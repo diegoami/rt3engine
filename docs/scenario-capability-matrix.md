@@ -38,7 +38,7 @@ open.
 
 ## Capabilities
 
-*Needed by* counts the scenarios whose medals test it, of 41. Held against the code on 2026-12-26, with `events` 3, `rules` 10, `rivals` 8, `trains` 4 and `towns` 2.
+*Needed by* counts the scenarios whose medals test it, of 41. Held against the code on 2026-12-26, with `events` 3, `rules` 10, `rivals` 9, `trains` 4 and `towns` 2.
 
 | Capability | Needed by | Reached | What is missing | Code | Proposed |
 | --- | ---: | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ open.
 | Other companies and control | 4 | P L S K O G | a choice of company; a second track laid by rivals. They look for an industry to buy since `rivals` 6. Since #429 those a map starts with run their trains, have books, and end ([rivals-v1.md](evidence/rivals-v1.md)); since #431 chairmen found companies, and all of them lay lines ([rivals-building-v1.md](evidence/rivals-building-v1.md)); since #433 the player's company can buy them ([mergers-v1.md](evidence/mergers-v1.md)) | `engine::rivals`, `engine::builders`, `rt3_kit::rivals`, `rt3_kit::companies` | 10b-7 |
 | Levels of difficulty | not a medal test | P L S K O G | how freight, track, upkeep and rivals go by *Easy*, *Normal*, *Hard* and *Expert* since #577; which part of a level was seen in the original and which is read is in [difficulty-v1.md](evidence/difficulty-v1.md) | `engine::level` | done (#577) |
 | A saved game of the original | not a medal test | P L S K O G | a game goes on from one, with its goals, news, companies and rights since #605, and from the window since #603 ([save-state-import-v1.md](evidence/save-state-import-v1.md), [for players](original-saves.md)). Not taken over: goods and passengers on their way, upgrades under way, shares sold short. Refused: a sandbox, a game of several people, one without a company later than its first minute | `rt3_kit::save`, `rt3_kit::events::progress`, `engine::session`, `rt3play::originals` | done (#605, #603), but for a try by hand |
-| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone and steel bridges, double track, tunnels and overpasses are built since #427, and a map's limit to track is kept ([building-structures-v1.md](evidence/building-structures-v1.md)). All of it can be taken down (#425, [taking-down-v1.md](evidence/taking-down-v1.md)). Nothing is built over rivers above sea level and dry valleys ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377) and for tunnels, overpasses and double track (#427); valleys and electric track are the owner's choice |
+| Bridges and tunnels | not a medal test | P L S K O G | bridges over water are built, priced and drawn ([bridges-v1.md](evidence/bridges-v1.md)). Stone and steel bridges, double track, tunnels and overpasses are built since #427, and a map's limit to track is kept ([building-structures-v1.md](evidence/building-structures-v1.md)). All of it can be taken down (#425, [taking-down-v1.md](evidence/taking-down-v1.md)). Nothing is built over rivers above sea level and dry valleys; since `rivals` 9 other companies plan around the map's rivers and lakes ([rules](evidence/track-laying-rules-v1.md), [structures](evidence/track-structures-v1.md)) | `engine::bridge`, `rt3_kit::rail` | done for water (#377) and for tunnels, overpasses and double track (#427); valleys and electric track are the owner's choice |
 
 "Needed by" 14 is any of book value, cash, revenue, profit, debt or track miles;
 12 for territories is any test that names one.
@@ -125,7 +125,7 @@ end with a medal, eighteen with gold: *South East USA* is won with gold, *Japan 
 **Since #433** the player can buy the shares of others and whole companies, and can lose their own. *Britain* and *Germantown* are won with gold, with seeds 7, 8 and 9. *Dutchlantis*, and with seed 7 *East of Mississippi*, are lost where they had bronze: the shareholders
 dismiss a player whose railway loses money for years ([the present version](evidence/scenario-plays-v1.md#the-present-version-shares-and-mergers)).
 
-**Since then** many rules have changed: towns by their year, weekly bills, levels, rivals 5 to 8, and what events destroy and hand over. **The 47 plays were last made with `trains` 3** ([*Trains 3*](evidence/scenario-plays-v1.md#trains-3-weekly-bills)); 320 plays of a script are in [experiments-campaign.md](experiments-campaign.md), of a program with `rules` 9
+**Since then** many rules have changed: towns by their year, weekly bills, levels, rivals 5 to 9, and what events destroy and hand over. **The 47 plays were last made with `trains` 3** ([*Trains 3*](evidence/scenario-plays-v1.md#trains-3-weekly-bills)); 320 plays of a script are in [experiments-campaign.md](experiments-campaign.md), of a program with `rules` 9
 and `trains` 2, before there were levels. **None of these is of the rules as they are now,** and games start on *Normal* now, which is harder than what those were played on.
 
 What would open most now:
