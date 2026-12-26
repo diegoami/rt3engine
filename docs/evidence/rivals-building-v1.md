@@ -413,6 +413,49 @@ above sea level is water; for the engine it is none ([bridges-v1.md](bridges-v1.
 - **In both pairs a stub begins or ends in a cell that the map's own table calls water and the engine does not.** If in neither, rivers are not why.
 - **None of the eight stubs that g1's lines have does.** One that does refutes the reading.
 
+#### What came of it
+
+The same day. 32 games of *Germantown* with `rivals` 8; the original is g1, one game. **It is the lines, and they come from what the first line earns.**
+
+| January | Lines, original | Engine | Trains a line, original | Engine | Share of the lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1853 | 4 | 5.0 | 2.0 | 1.9 | all |
+| 1855 | 4 | 6.9 | 2.0 | 1.9 | all |
+| 1857 | 4 | 9.0 | 2.25 | 2.3 | 98 % |
+| 1860 | 5 | 12.7 | 2.6 | 3.3 | 81 % |
+
+What a company brought in and had, in thousands of dollars; the engine's with one line alone, which are fewer and the poorer each year (all of them in brackets):
+
+| | Original, passengers and mail | Freight | Engine, passengers and mail | Freight | Cash the January after, original | Engine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1851 | **9** | 103 | **68** (73) | 138 (167) | 201 | 223 (216) |
+| 1852 | 30 | 141 | 69 (89) | 88 (171) | 206 | 218 (228) |
+| 1853 | 24 | 96 | 62 (104) | 115 (251) | 96 | 194 (252) |
+| 1854 | 20 | 55 | 62 (140) | 103 (325) | 25 | 159 (232) |
+
+- **(a) holds:** lines have 110 % of the share in 1855 and 81 % in 1860.
+- **(b) holds against the numbers it named, k1's, with 42 % more, and not against g1's own two years, with 15 %.** So it says little.
+- **(c) is refuted:** in 1851 the engine's companies earn $240,000 and the original's $112,000. On the original's own railway the engine earned the original's sum. So **its railways lie elsewhere**.
+- **The rule for the first cause failed as it was put.** The earliest January with $100,000 between them is 1851, and there the original has more: it had 1.25 bonds a company and the engine 0.87. From 1854 on the engine has more.
+
+**Where they lie.** 39 of the 128 first lines are *Detroit* to *Toledo* or *Rochester* to *Minneapolis*, which the original cannot lay. The original's own four and *Rochester* to *Mason City* of g2 are 11 of 128.
+
+**Both declared points about the rivers hold.** *Minneapolis* has its stub's end in water by the map's table, towards *Rochester*, and *Detroit* towards *Toledo*, with a reach up to 8.4; the engine sees none there. None of the eight stubs of g1 touches water, whatever the reach. By the same table *Cleveland* to *Akron*, *Memphis* to *Jackson* and *St. Louis* to *Springfield* fail, looked at afterwards. With them it is 64 of the 128.
+
+**How much it weighs,** by a copy in which the ends of the parts and the station's place go by the map's table. A measure of weight and no rule yet:
+
+| Months | Original | `rivals` 8 | With the rivers |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.0 (8 to 9) |
+| 36 | 8 | 9.3 | 8.8 (8 to 11) |
+| 60 | 8 | 13.1 | 10.6 (8 to 18) |
+| 84 | 9 | 20.6 | 14.3 (8 to 22) |
+| 120 | 13 | 41.3 | **23.4** (8 to 46) |
+
+**The original lies within the games at every month, for the first time.** The original's five first lines are 30 of the 128 now. The companies earn $190,000 in 1851, $53,000 of it from passengers and mail: still 1.7 times the original's, and that is the next thing to ask.
+
+**To take up first: rivers above sea level are water for a rival's line.** `rt3_kit::cellstate` reads the table already; the session has to be given it. Not measured: bridges over these rivers along the way, which the copy does not charge for, and *British Isles*.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
