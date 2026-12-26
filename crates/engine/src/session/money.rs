@@ -76,6 +76,11 @@ impl Money {
         money
     }
 
+    /// The cash that a company founded now starts with.
+    pub(super) fn founds_with(&self) -> f64 {
+        self.opening.company_cash() as f64
+    }
+
     pub fn purse(&self) -> &Purse {
         &self.purse
     }
@@ -153,10 +158,11 @@ impl Session {
     fn fresh_money(&self, version: u32, opening: Opening) -> Money {
         let year = self.start.map_or(0, |start| start.year);
         match self.saved_calendar {
-            Some(calendar) => {
+            // A company that is founded in it begins as one of a map does.
+            Some(calendar) if self.founds_a_company().is_none() => {
                 Money::from_save(version, opening, calendar.current.year, self.rules.seed)
             }
-            None => Money::begin(version, opening, year as u16, self.rules.seed),
+            _ => Money::begin(version, opening, year as u16, self.rules.seed),
         }
     }
 

@@ -17,6 +17,8 @@ pub(super) struct Before {
     pub access: Vec<bool>,
     /// What its industries earned this year and in the years before.
     pub earned: [f64; 2],
+    /// How much track the scenario still lets it lay, in a game whose scenario goes on.
+    pub track_left: Option<usize>,
 }
 
 impl Session {
@@ -52,6 +54,7 @@ impl Session {
             counts,
             access: books.territories.iter().map(|one| one.access).collect(),
             earned,
+            track_left: books.track_left.filter(|_| self.keeps_what_stood()),
         })
     }
 
@@ -68,5 +71,14 @@ impl Session {
             land.access = before.access;
         }
         self.earned_before(before.earned);
+        self.track_left = match self.founds_a_company() {
+            Some(limits) => limits.then_some(super::double::AT_THE_FOUNDING),
+            None => before.track_left,
+        };
+        if self.keeps_what_stood() {
+            if let Some(money) = self.money.as_deref_mut() {
+                money.books_mut().leave_the_effects();
+            }
+        }
     }
 }

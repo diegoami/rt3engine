@@ -4,6 +4,7 @@
 //! event is evaluated, its conditions and its effects.
 
 pub mod kind;
+pub mod progress;
 pub mod scenario;
 pub mod text;
 
