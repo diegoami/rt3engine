@@ -24,6 +24,7 @@ const LAYING: Laying = Laying {
     bridge: BridgeChoice::Wood,
     tunnels: Tunnels::Average,
     overpasses: true,
+    rivers: false,
 };
 /// How far ground that a building holds may lie from the mean of all that is held about a
 /// new station (`0x00415020`).
@@ -56,6 +57,14 @@ impl Session {
     pub(super) fn lays_straight(&self) -> bool {
         let rivals = self.rivals.as_ref();
         rivals.is_some_and(|rivals| rivals.start.lays_straight())
+    }
+
+    /// How a rival lays track in this game.
+    fn rivals_laying(&self) -> Laying {
+        Laying {
+            rivers: self.rivers.is_some(),
+            ..LAYING
+        }
     }
 
     /// The stub a new line has out of a town.
@@ -105,10 +114,16 @@ impl Session {
         for row in cells(z) {
             for col in cells(x) {
                 let middle = [col, row].map(|at| (f64::from(at) + 0.5) * CELL);
-                if !world.inside_map(middle) || world.is_water(middle) {
+                let shore = self.rivers.as_ref().is_some_and(|all| all.is_shore(middle));
+                if !world.inside_map(middle) || world.is_water(middle) || shore {
                     return false;
                 }
             }
+        }
+        // Nor does it stand by a bridge, and its own track would need one (`0x00494240`).
+        let pieces = piece_middles(&station_track(at, heading));
+        if pieces.into_iter().any(|at| world.is_river(at)) {
+            return false;
         }
         let Some(freight) = self.freight() else {
             return true;
@@ -244,7 +259,7 @@ impl Session {
             let (at, join, _) = free.into_iter().find(ahead)?;
             ends.push((at, join));
         }
-        let world = self.track_world_for(LAYING);
+        let world = self.track_world_for(self.rivals_laying());
         let wet = |at: WorldPoint| !world.inside_map(at) || world.is_water(at);
         if new.iter().any(|stub| wet(stub.end) || wet(stub.start)) {
             return None;
@@ -304,7 +319,7 @@ impl Session {
         {
             return None;
         }
-        let laying = LAYING.used(&path.points, &self.track_world());
+        let laying = self.rivals_laying().used(&path.points, &self.track_world());
         self.priced(towns, stations, path, laying, parts)
     }
 

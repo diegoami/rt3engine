@@ -538,6 +538,8 @@ pub(crate) fn import_session(
         .ok_or_else(|| fail("the saved railways do not read"))?;
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
+    let by_rivers = of_rivals >= engine::rivals::RIVERS_VERSION;
+    let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let market = load_market(source, bytes, &world.terrain).map_err(|why| fail(&why))?;
     let industry =
         IndustryRules::from_bytes(path, bytes, catalogue).map_err(|why| fail(&why.to_string()))?;
@@ -572,6 +574,10 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_saved_calendar(calendar))
         .and_then(|session| session.with_prices(prices))
         .and_then(|session| session.with_bridges(open))
+        .and_then(|session| match rivers {
+            Some(rivers) => session.with_rivers(rivers),
+            None => Some(session),
+        })
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_towns_of(towns))
         .and_then(|session| match community {
@@ -846,6 +852,8 @@ pub(crate) fn start_map_session(
         let cells = open_water(bytes, &world.terrain);
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
     });
+    let by_rivers = rivals.is_some_and(|version| version >= engine::rivals::RIVERS_VERSION);
+    let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let freight = freight
         .then(|| {
             opened_freight(
@@ -934,6 +942,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match open {
             Some(open) => session.with_bridges(open),
+            None => Some(session),
+        })
+        .and_then(|session| match rivers {
+            Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
         })
         .and_then(|session| match freight {
@@ -1059,6 +1071,17 @@ fn open_water(
         .map(|index| matches!(state.shore_class(index), Some(1 | 3 | 4 | 5)))
         .collect();
     engine::track::OpenWater::new(cells, grid.cols)
+}
+
+/// The cells of a map that its own table calls water, for rivals that go by it. `None` for a
+/// map whose table does not read: its rivers then are what the heights show.
+fn rivers(bytes: &[u8], grid: &rt3_kit::terrain::HeightGrid) -> Option<engine::track::Rivers> {
+    let state = rt3_kit::cellstate::read(bytes, grid)?;
+    let cells = (0..grid.rows)
+        .flat_map(|row| (0..grid.cols).map(move |col| row * (grid.cols + 1) + col))
+        .map(|index| Some([state.shore_class(index)? != 0, state.is_flagged(index)?]))
+        .collect::<Option<_>>()?;
+    engine::track::Rivers::new(cells, grid.cols)
 }
 
 /// The prices of a game with costs: the small station's and every
