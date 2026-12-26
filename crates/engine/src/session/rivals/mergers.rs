@@ -54,15 +54,23 @@ pub struct Outlook {
 
 /// All that a company hands over.
 struct Handed {
-    kept: Kept,
-    network: Network,
-    stations: Vec<BuiltStation>,
-    railway: Railway,
+    line: HandedLine,
+    aside: Aside,
     fleet: Option<Fleet>,
     access: Vec<bool>,
     cash: f64,
     bonds: Vec<Bond>,
     industries: std::collections::BTreeMap<usize, f64>,
+}
+
+/// A railway that goes from one company to another, or a part of one.
+#[derive(Default)]
+pub(in crate::session) struct HandedLine {
+    pub kept: Kept,
+    pub network: Network,
+    pub stations: Vec<BuiltStation>,
+    /// Its buildings, those of the map with their places in the list that `kept` goes by.
+    pub railway: Railway,
 }
 
 impl Session {
@@ -308,6 +316,33 @@ impl Session {
         // One that was wound up has track and stations to sell and nothing else.
         let goes_on = rivals.all[index].ended.is_none();
         let theirs = self.sit(&mut rivals.all[index], Session::hand_over);
+        self.aside.join(&theirs.aside, part);
+        self.join_line(theirs.line, part);
+        if goes_on {
+            self.player.cash += theirs.cash;
+            for (works, paid) in theirs.industries {
+                self.take_over(works, paid);
+            }
+            if let Some(money) = &mut self.money {
+                money.books_mut().take_bonds(&theirs.bonds);
+            }
+        }
+        if let Some(land) = &mut self.land {
+            for (own, theirs) in land.access.iter_mut().zip(&theirs.access) {
+                *own |= *theirs;
+            }
+        }
+        let company = rivals.all[index].id;
+        rivals.railways.retain(|one| one.company != company);
+        rivals.changes += 1;
+        self.rivals = Some(rivals);
+        self.take_trains(theirs.fleet);
+        self.count_track();
+    }
+
+    /// Puts a railway beside the company's own, which nothing joins to it yet. It stands at
+    /// such a part of what it did in the other's books.
+    pub(in crate::session) fn join_line(&mut self, theirs: HandedLine, part: f64) {
         let own = self.settle_books();
         let merged = self.network.with(&theirs.network);
         // The buildings of the map are known by their place in one list.
@@ -344,26 +379,6 @@ impl Session {
             station.label = self.free_label(&station.label);
             self.stations.push(station);
         }
-        if goes_on {
-            self.player.cash += theirs.cash;
-            for (works, paid) in theirs.industries {
-                self.take_over(works, paid);
-            }
-            if let Some(money) = &mut self.money {
-                money.books_mut().take_bonds(&theirs.bonds);
-            }
-        }
-        if let Some(land) = &mut self.land {
-            for (own, theirs) in land.access.iter_mut().zip(&theirs.access) {
-                *own |= *theirs;
-            }
-        }
-        let company = rivals.all[index].id;
-        rivals.railways.retain(|one| one.company != company);
-        rivals.changes += 1;
-        self.rivals = Some(rivals);
-        self.take_trains(theirs.fleet);
-        self.count_track();
     }
 
     /// A label that no station of the company has: the one asked for, or that with the next
@@ -389,10 +404,13 @@ impl Session {
         let network = std::mem::take(&mut self.network);
         let version = self.fleet.as_ref().map_or(0, Fleet::version);
         let handed = Handed {
-            kept,
-            network,
-            stations: std::mem::take(&mut self.stations),
-            railway,
+            line: HandedLine {
+                kept,
+                network,
+                stations: std::mem::take(&mut self.stations),
+                railway,
+            },
+            aside: std::mem::take(&mut self.aside),
             fleet: self.fleet.replace(Fleet::of(version)),
             access: self
                 .land

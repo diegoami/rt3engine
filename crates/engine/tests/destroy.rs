@@ -4,25 +4,18 @@
 mod beside;
 mod old_line;
 mod ore;
+mod two;
 
 use beside::*;
 use engine::effects::EVENTS_VERSION;
 use engine::freight::Freight;
-use engine::rivals::Rivals;
 use engine::session::Session;
-use engine::standing::{Line as Track, Railway, Railways, Train};
-use engine::track::WorldPoint;
 use old_line::*;
 use ore::*;
 use rt3_kit::companies::Line;
-use rt3_kit::events::kind::{Action, Belongings, Measure};
-use rt3_kit::events::scenario::{Comparison, ScenarioEvent, Territory as Filter, Trigger};
-use rt3_kit::money::Bars;
-
-const OWN: u32 = 3;
-const EAST: u32 = 2;
-/// The other company's line lies so far south of the player's.
-const SOUTH: f64 = 600.0;
+use rt3_kit::events::kind::{Action, Belongings};
+use rt3_kit::events::scenario::{ScenarioEvent, Trigger};
+use two::*;
 
 /// An event as the first month begins, for a company or for nobody, in a land or everywhere.
 fn quake(what: Belongings, company: Option<u32>, land: Option<u32>) -> ScenarioEvent {
@@ -35,91 +28,12 @@ fn at_a(
     company: Option<u32>,
     land: Option<u32>,
 ) -> ScenarioEvent {
-    // *Always* would ask for each company in turn.
-    let mut asked = vec![asks(Measure::CurrentYear, Comparison::Equal, 1_840)];
-    asked.extend(company.map(|id| asks(Measure::CompanyId, Comparison::Equal, id as i32)));
-    asked.extend(land.map(|_| asks(Measure::ForceTerritories, Comparison::Equal, 1)));
-    let mut event = event(1, trigger, asked, vec![effect(Action::Destroy(what), 1)]);
-    event.territory = land.map_or(Filter::None, Filter::One);
-    event
-}
-
-fn shifted(railway: Railway) -> Railway {
-    let down = |[x, z]: WorldPoint| [x, z + SOUTH];
-    let lines = railway.lines.iter().take(1).map(|line| {
-        let pieces = (0..PIECES).map(|n| {
-            engine::standing::Piece::of(
-                carrier(WEST + LONG * n as f64),
-                engine::standing::Layout::Single,
-                false,
-            )
-        });
-        let points: Vec<WorldPoint> = line.points().iter().copied().map(down).collect();
-        let heights = vec![14.5; points.len()];
-        Track::new(points, heights, pieces.collect(), [None, None]).expect("a line")
-    });
-    let lines = lines.collect();
-    let buildings = railway.buildings.iter().cloned().map(|mut one| {
-        one.at = down(one.at);
-        one.on = one.on.map(|(line, at)| (line, down(at)));
-        one.slot += 10;
-        one
-    });
-    Railway {
-        company: OTHERS,
-        buildings: buildings.collect(),
-        lines,
-        ..railway
-    }
-}
-
-/// Two companies with a line each, the northern one the player's.
-fn two(trains: [Vec<Train>; 2], version: u32, events: Vec<ScenarioEvent>) -> Session {
-    let [own, theirs] = trains;
-    let own = Railway {
-        company: OWN,
-        trains: own,
-        ..old_line()
-    };
-    let theirs = Railway {
-        trains: theirs,
-        ..shifted(old_line())
-    };
-    let railways = Railways {
-        own: Some(own),
-        others: vec![theirs],
-        ..Railways::default()
-    };
-    let rivals = Rivals::new(others(200_000.0)).expect("one is there");
-    begun_with((100_000, Bars::default()), Some(rivals), railways, events)
-        .with_events_of(version)
-        .expect("before any order")
-}
-
-fn game_of(events: Vec<ScenarioEvent>) -> Session {
-    let one = || vec![train_to_town(None)];
-    two([one(), one()], EVENTS_VERSION, events)
-}
-
-/// The books of the player's company and the other's, a line of them.
-fn lines(session: &Session, line: Line) -> [f64; 2] {
-    let own = session.books().expect("books");
-    [own, only(session).books].map(|books| books.line(line, 0).unwrap())
-}
-
-fn pieces(session: &Session) -> [usize; 2] {
-    let theirs = session.others()[0].count().pieces;
-    [session.standing_count(None).pieces, theirs]
-}
-
-fn replays(boot: &Session, session: &Session) {
-    let again = Session::replay(boot.clone(), session.orders(), session.tick()).expect("replays");
-    assert_eq!(again.state_digest(), session.state_digest());
+    on(trigger, &[Action::Destroy(what)], company, land)
 }
 
 #[test]
 fn the_players_own_goes_in_one_land_and_is_written_off() {
-    let boot = game_of(vec![quake(Belongings::Track, Some(OWN), Some(EAST))]);
+    let boot = game_of(vec![quake(Belongings::Track, Some(OWN), Some(EASTERN))]);
     let mut session = boot.clone();
     let mut quiet = game_of(Vec::new());
     assert_eq!(pieces(&session), [65, 55]);
@@ -183,7 +97,7 @@ fn where_nobody_is_named_everything_goes_with_every_building() {
 
 #[test]
 fn in_one_land_what_stands_in_the_other_stays() {
-    let mut session = game_of(vec![quake(Belongings::All, None, Some(EAST))]);
+    let mut session = game_of(vec![quake(Belongings::All, None, Some(EASTERN))]);
     session.step_ticks(TPM);
     let places: Vec<f64> = {
         let freight = session.freight().unwrap();
@@ -240,10 +154,10 @@ fn a_train_across_the_border_is_in_both_lands() {
         let session = two([Vec::new(), there(Z + SOUTH)], version, vec![event]);
         only(&session).trains.len()
     };
-    for land in [1, EAST] {
+    for land in [1, EASTERN] {
         assert_eq!(left(EVENTS_VERSION, land), 0, "{land}");
     }
-    assert_eq!((left(1, 1), left(1, EAST)), (1, 0));
+    assert_eq!((left(1, 1), left(1, EASTERN)), (1, 0));
 }
 
 /// A game kept by the first rules of events goes on by them: what is not a rival's alone is

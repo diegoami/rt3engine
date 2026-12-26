@@ -320,6 +320,9 @@ pub(super) struct Owned {
     /// The way through them and back to the first.
     route: Option<Route>,
     pub trip: Option<Train>,
+    /// Where it stands while it waits for stops, as far as that is known. A view, not in the
+    /// digest: it follows from the orders.
+    stands: Option<WorldPoint>,
     /// What its locomotive makes of its cars and the line, in a game where they differ.
     pub pulled: Option<Pulled>,
     state: State,
@@ -615,6 +618,23 @@ impl Fleet {
     /// What the company paid for its trains.
     pub fn paid(&self) -> f64 {
         self.trains.iter().map(|train| train.paid).sum()
+    }
+
+    /// Where a train stands that waits for stops, as far as that is known.
+    pub fn stands(&self, id: usize) -> Option<WorldPoint> {
+        self.position(id)
+            .and_then(|index| self.trains[index].stands)
+    }
+
+    /// Some of the trains, which are this fleet's no more.
+    pub fn part(&mut self, ids: &[usize]) -> Fleet {
+        let all = std::mem::take(&mut self.trains).into_iter();
+        let (go, stay) = all.partition(|train| ids.contains(&train.id));
+        self.trains = stay;
+        Fleet {
+            trains: go,
+            ..Fleet::of(self.version)
+        }
     }
 
     pub fn paid_for(&self, id: usize) -> Option<f64> {
@@ -1441,6 +1461,7 @@ impl Session {
                 stops: None,
                 route: None,
                 trip: None,
+                stands: None,
                 pulled,
                 state: State::Standing,
                 moved: 0.0,
@@ -1477,6 +1498,7 @@ impl Session {
                 return lost;
             };
             let owned = fleet.trains.last_mut().expect("just bought");
+            owned.stands = train.at;
             if let Some(pulled) = &mut owned.pulled {
                 let haul = &mut pulled.haul;
                 (haul.bought, haul.water) = (train.bought, train.water);
@@ -1978,6 +2000,11 @@ impl Session {
         if self.fleet.is_none() {
             return self.one_train_goes_on(gone);
         }
+        self.trains_go_on_without(&gone.into_iter().collect())
+    }
+
+    /// The same of several stations at once, in a game with several trains.
+    pub(super) fn trains_go_on_without(&mut self, gone: &BTreeSet<usize>) -> Vec<(usize, Fate)> {
         let trains = self.trains().into_iter().map(|train| train.id);
         let trains: Vec<usize> = trains.collect();
         let mut fates = Vec::new();
@@ -1993,13 +2020,13 @@ impl Session {
         fates
     }
 
-    fn goes_on(&mut self, id: usize, gone: Option<usize>) -> Fate {
+    fn goes_on(&mut self, id: usize, gone: &BTreeSet<usize>) -> Fate {
         let owned = self.fleet.as_ref().and_then(|fleet| fleet.get(id));
         let Some((mut stops, dwell)) = owned.and_then(|train| train.stops.clone()) else {
             return Fate::RunsOn;
         };
         let all = stops.len();
-        stops.retain(|stop| Some(*stop) != gone);
+        stops.retain(|stop| !gone.contains(stop));
         // Two calls in a row at one station are one.
         stops.dedup();
         let whole = stops.len() == all;
@@ -2011,6 +2038,8 @@ impl Session {
         let index = fleet.position(id).expect("a train of the company");
         let train = &mut fleet.trains[index];
         let Ok(route) = route else {
+            let head = train.trip.as_ref().map(|trip| trip.movement.position().1);
+            train.stands = head.map(|[x, z, _]| [x, z]).or(train.stands);
             (train.stops, train.route, train.trip) = (None, None, None);
             (train.state, train.moved) = (State::Standing, 0.0);
             train.aboard = Aboard::default();
