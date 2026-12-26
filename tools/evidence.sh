@@ -432,6 +432,11 @@ if [ -n "${RT3_RULES_RUNS:-}" ]; then
 else
     echo "RT3_RULES_RUNS unset; skipping named-car and rival-industry-played-$mode"
 fi
+# What rivals pay on Expert beside Normal (#577), from the tables of three games
+# that are kept here; no private file.
+produce docs/evidence/level-rivals-105-v1.json python3 tools/level-rivals.py Expert \
+    docs/evidence/rival-money-y3-105-v1.json --beside docs/evidence/rival-money-g1-105-v1.json \
+    docs/evidence/rival-money-g2-105-v1.json || status=$?
 # Other companies in new games of the original (#494, #538).
 if [ -n "${RT3_RIVALS_RUNS:-}" ]; then
     new="$RT3_RIVALS_RUNS/new-games"

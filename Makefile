@@ -60,6 +60,12 @@ research-tools-test:
 	python3 tools/rivals-count-test.py
 	python3 tools/rival-money-test.py
 	python3 tools/price-hold-test.py
+	python3 tools/line-refused-test.py
+	python3 tools/level-in-saves-test.py
+	python3 tools/level-trip-test.py
+	python3 tools/level-rivals-test.py
+	python3 tools/level-pay-test.py
+	python3 tools/one-way-test.py
 	python3 tools/oracle-play-on-test.py
 	python3 tools/fidelity-scoreboard-test.py
 	python3 tools/fidelity-scoreboard.py --check
