@@ -5,11 +5,11 @@ verified scenario guide and one scored competition. Run from the repository root
 with a local installation. Keep output outside the installation and out of Git.
 
 ```sh
-cargo build --release -p rt3ctl
+RT3_EXPERIMENT_COMMIT="$(git rev-parse HEAD)" cargo build --locked --release -p rt3ctl
 ctl=target/release/rt3ctl
 export RT3_HOME=/path/to/your/installation
 "$ctl" experiment run --scenario "Chicago to New York" --seed 7 \
-  --controller scripted --record --output .cache/experiments
+  --controller objective --record --output .cache/experiments
 ```
 
 The command prints one JSON document on stdout. Profile diagnostics go to stderr.
@@ -17,7 +17,11 @@ Use `--path` to select a root explicitly or `--profile` for one of the
 [installation profiles](compatibility-profiles.md). The default is vanilla 1.05.
 The command uses the selected profile's catalogue and fingerprint even on the
 default path. A changed installation, map, binary, controller, style, start or
-horizon gets a new run ID. The schema version is 1.
+horizon gets a new run ID. The schema version is 1. Build on a clean, fixed
+commit for a published experiment. The command above embeds that commit in
+`configuration.git_commit`. Keep the same binary for every start in a campaign
+and for same-seed comparisons. Each played result includes the exact `boot`
+inputs, including the version numbers used by replay.
 
 ## Decisions and fairness
 
@@ -26,8 +30,15 @@ the engine. The default `scripted` policy uses the same planner as
 `rt3play --example play_scenarios`. Both clients share the implementation in
 `crates/rt3ctl/src/player.rs`. Compare a fixed start with
 `cargo run --release -p rt3play --example play_scenarios -- "Chicago to New York" --seed 7 --json`.
-Differences are expected where a question occurs. The example can inspect hidden
-cash effects. Experiments take the first answer without consulting those effects.
+Experiments take the first offered answer by default. `--prefer-answer TEXT`
+lets `objective` and `freight` take a unique case-insensitive match among the
+displayed answers. A missing or ambiguous match uses the first answer. The
+research example can inspect hidden cash effects and uses the scripted planner's
+loss-trigger fallback.
+Use `--controller objective` for competitive play. It uses the medal dates in
+the objective pane and plans through the 30th year after the starting year when
+the pane supplies no date. The session determines when the scenario ends. The default
+`scripted` policy preserves the historical baseline for comparisons.
 
 | Observation | Player equivalent |
 | --- | --- |
@@ -35,6 +46,7 @@ cash effects. Experiments take the first answer without consulting those effects
 | Available towns, rights and freight | Map, territory and station displays |
 | Construction and locomotive costs | Route preview and train catalogue |
 | Past earnings and holdings | Train report, balance sheet and stock quotes |
+| Rival earnings and a proposed merger's terms | Rival company accounts and merger preview |
 
 The script scouts by placing a station, reading its offers and requesting undo.
 Those actions go through the normal order validator and appear in the replay.
@@ -42,6 +54,12 @@ This can be tedious by hand. A successful replay establishes engine legality,
 without establishing the accuracy of the original game's economics.
 
 Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning.
+The opt-in `freight` controller uses the objective policy and also sends supplies
+to reachable existing factories that make the cargo required by a medal. It
+uses the displayed industry recipes, station cargo lists and validated orders.
+The railway planners forecast cargo earnings at the game's current difficulty.
+The train setting limits routine expansion. The controller can add dedicated
+services while working on an objective.
 There is no track price override. Go West! uses a separate single-train model
 and is unsupported by this policy. The small `--controller investor` example
 buys lots of 1,000 shares when its personal savings cover twice the quoted
@@ -49,7 +67,7 @@ price. It does no construction. Additional Rust controllers implement
 `rt3ctl::player::Controller` and pass a mutable policy to `controlled`. Every
 month they receive an immutable observation and return ordered proposals.
 Session validation can refuse each proposal. The runner owns choices and the
-horizon. Keep policy state local to a run. The two built-ins use no separate
+horizon. Keep policy state local to a run. The built-in controllers use no separate
 random stream. A stochastic controller must declare and record its own seed
 before use in comparisons. No dynamic plugin loading is involved.
 
@@ -66,6 +84,15 @@ repeat `--scenario` for a smaller set. The map and seed lists form a Cartesian
 product. Use `planned`, `counts` and `runs` to account for every start, including
 unsupported starts and errors. A batch can return successfully with failed
 individual runs. Check counts before using the results.
+
+Each result includes opening cash and active rivals, final company accounts and
+personal net worth. `finish.date` is the simulation clock at the recorded stop.
+`finish.outcome_date` is when the engine awarded the medal or declared the loss.
+Those fields can differ by one month at a month-end evaluation. For each offered
+medal, `finish.objectives` includes the checks the objective pane can describe and
+flags whether the engine can judge that medal. Use the actual verdict for the
+award and the checks as a snapshot of progress at the stop. `unsupported_event_effects`
+counts event effects the engine encountered and could not apply.
 
 Each completed run has a private directory with its configuration and summary
 in `result.json`. Workers rename a staging directory only after completion.
@@ -84,8 +111,18 @@ DIR/session.json --log DIR/orders.jsonl --json`. Use the original run's profile.
 `decisions.json` records attempted actions, refusals, cash, dated observations,
 route estimates and reasons for selected investments. A successful action's
 `seq` is one-based. Notes refer to the order count at the time of the note.
-Only a verified win produces `walkthrough.md`. It summarizes the main decisions
-and annual accounts. Keep the underlying game data, logs and saves private.
+The `objective` and `freight` planners include the next eligible route when
+one exists. Its forecast records construction and train cost, annual net and
+the return used to rank it. A bond decision adds the contemplated route, the
+quoted fee and rate, the balance available with the bond and the minimum
+return the planner required. `first_seq` and `after_seq` identify the attempted
+plan's accepted order range. The individual order entries record refusals and
+cash before and after each attempt.
+A verified win with matching finishing checks and no reported omitted event
+effects produces `walkthrough.md`. Runs with a conflicting check or omitted
+effects remain in the campaign's outcome counts. Use `--record` to keep their
+replay for diagnosis. The guide summarizes the main decisions and annual
+accounts. Keep the underlying game data, logs and saves private.
 Original-executable validation is a separate step, related to
 [OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).
 
@@ -125,3 +162,17 @@ construction, excluding CLI startup, shared profile resolution and final summary
 publication. Benchmark runs bypass the cache. Use the batch wall clock for
 throughput. See [the long-game opening study](evidence/open-time-v1.md) for a
 different workload that times verification alone.
+
+## Vanilla 1.05 results
+
+- [Chicago to New York diagnostic gold](walkthroughs/chicago-to-new-york.md)
+- [Chicago to New York diagnostic gold with weekly train charges](walkthroughs/chicago-weekly-charges.md)
+- [Britain gold](walkthroughs/britain.md)
+- [Eastern Canada gold](walkthroughs/eastern-canada.md)
+- [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)
+- [Ireland gold](walkthroughs/ireland.md)
+- [Germantown ordinary competition](walkthroughs/germantown.md)
+- [East Coast, USA ordinary competition](walkthroughs/east-coast-ordinary.md)
+- [Headless performance and parallel scaling](experiments-performance.md)
+- [Paired strategy results](experiments-strategies.md)
+- [Follow-up work](experiments-backlog.md)
