@@ -1584,6 +1584,10 @@ impl Chrome {
                     // In the place of the advice: the page has no line to spare.
                     (true, Some(caution)) => format!("You have {cash}. {caution}"),
                     (true, None) if !advice => format!("You have {cash}."),
+                    // There is a railway, of the map or of the save the game goes on from.
+                    (true, None) if !state.trains.is_empty() => {
+                        format!("You have {cash}, and your trains earn from the first day.")
+                    }
                     (true, None) => format!(
                         "You have {cash}. Join two near towns first, and let a train earn the rest."
                     ),
@@ -1601,6 +1605,9 @@ impl Chrome {
                     "{clock} {}",
                     if !next {
                         ""
+                    } else if !state.trains.is_empty() {
+                        "Look at your railway, build on from it, and start the clock when you are \
+                         ready."
                     } else if self.towns.is_empty() {
                         "Build stations at two near towns, join them and let a train carry what \
                          one has and the other pays more for."

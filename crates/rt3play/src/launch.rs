@@ -11,6 +11,7 @@
 //! go-west-003.json            the checkpoint
 //! go-west-003.orders.jsonl    its log
 //! go-west-003.note            what the screen says about it
+//! british-isles-004.gms       the original's save it was begun from, if it was (#603)
 //! installation.txt            the game folder, remembered
 //! community-106/              the same four of RT3 1.06
 //! community-106-full/         and of 1.06 with all it adds (#458)
@@ -32,11 +33,13 @@ use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
+use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{
     map_computer_player_limit, run_as, Action, Choice as Run, SessionCommand, SessionStore,
 };
 
 use crate::chrome::{Chrome, Rect};
+use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
 
@@ -46,7 +49,7 @@ pub const SCENARIO: &str = "Go West!";
 /// from January 1840, with years to go on playing.
 pub const MONTHS: u32 = 400;
 /// How long another scenario runs: a century, past every date its rules name.
-const LONG: u32 = 1_200;
+pub(crate) const LONG: u32 = 1_200;
 
 /// A scenario the launcher offers: its map, and what the player is told of the
 /// medals a game with costs cannot judge (`docs/evidence/scenario-rules-v1.md`).
@@ -191,7 +194,7 @@ fn stem(map: &str) -> String {
         .collect();
     format!("{}-", words.join("-"))
 }
-const SEED: u64 = 7;
+pub(crate) const SEED: u64 = 7;
 const LOG: &str = ".orders.jsonl";
 const NOTE_FORMAT: &str = "rt3play saved game note 2";
 /// The file beside the saves that remembers the installation's folder.
@@ -479,12 +482,7 @@ impl Shelf {
         computer_players: u8,
         level: Level,
     ) -> Result<Pair, String> {
-        fs::create_dir_all(&self.dir).map_err(|error| {
-            format!(
-                "The folder for saved games, {}, cannot be made: {error}.",
-                self.shown
-            )
-        })?;
+        self.make_the_folder()?;
         let pair = self.next_pair(map);
         // The session's own initialization, which refuses to replace a file.
         // It says why it failed on the console only, and its exit code cannot
@@ -525,6 +523,56 @@ impl Shelf {
             ));
         }
         Ok(pair)
+    }
+
+    /// Makes a game that goes on from a save of the original that was looked into. The game
+    /// has a copy of the save beside it, for it is worked out from it each time, and the
+    /// original writes over its own.
+    pub fn take_over(&self, root: &Path, original: &Original, look: &Look) -> Result<Pair, String> {
+        self.make_the_folder()?;
+        let pair = self.next_pair(&look.map);
+        let copy = self.dir.join(format!("{}.gms", pair.name));
+        originals::copy(original, look, &copy)?;
+        let command = SessionCommand {
+            checkpoint: pair.checkpoint.clone(),
+            log: pair.log.clone(),
+            path: Some(root.to_path_buf()),
+            json: false,
+            action: Action::ImportSave {
+                save: copy.clone(),
+                inputs: BootInputs {
+                    months: LONG,
+                    seed: SEED,
+                    stations: Vec::new(),
+                    saved_consist: false,
+                    saved_route: false,
+                    saved_position: false,
+                },
+            },
+        };
+        let refused = run_as(command, run_of(self.profile)).err();
+        if let Some(refusal) = &refused {
+            eprintln!("rt3play: {refusal}");
+        }
+        if !pair.checkpoint.is_file() || !pair.log.is_file() {
+            // It was made here, for this game alone.
+            let _ = fs::remove_file(&copy);
+            return Err(format!(
+                "The game could not be made. Check that {} can be written to. Your save is as \
+                 it was.",
+                self.shown
+            ));
+        }
+        Ok(pair)
+    }
+
+    fn make_the_folder(&self) -> Result<(), String> {
+        fs::create_dir_all(&self.dir).map_err(|error| {
+            format!(
+                "The folder for saved games, {}, cannot be made: {error}.",
+                self.shown
+            )
+        })
     }
 
     /// The installation: `--path`, else `RT3_HOME`, else the folder
@@ -639,6 +687,8 @@ pub struct Search {
     pub profile: Option<Profile>,
     /// The folder it was given.
     pub path: Option<PathBuf>,
+    /// A save of the original it was given to begin from.
+    pub save: Option<PathBuf>,
     /// The profiles' variables, in the order of [`Profile::ALL`].
     pub homes: [Option<OsString>; 3],
 }
@@ -765,6 +815,16 @@ pub enum Target {
     Continue,
     /// Choose a game, by its place in the list.
     Game(usize),
+    /// Show the player's games, or the original's saves.
+    Games,
+    Originals,
+    /// Choose a save of the original, by its place in the list.
+    Original(usize),
+    /// Look into the chosen one, before a game begins from it.
+    Look,
+    /// Begin from the one that was looked into, or go back to the list.
+    Begin,
+    Back,
     /// Turn the list's page.
     Newer,
     Older,
@@ -792,6 +852,10 @@ pub enum Choice {
         costs: bool,
     },
     Continue(usize),
+    /// Look into a save of the original.
+    Look(usize),
+    /// Begin from the one that was looked into.
+    Begin,
     /// Show another profile's games and installation.
     Edition(Profile),
 }
@@ -802,6 +866,14 @@ pub struct Started {
     pub host: SessionHost,
     /// The pair, for its note.
     pub pair: Pair,
+}
+
+/// What the screen says of a save before a game begins from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub original: Original,
+    /// What the game would be, or why there can be none.
+    pub look: Result<Look, String>,
 }
 
 /// The launcher's screen.
@@ -827,6 +899,16 @@ pub struct Launcher {
     chosen: Option<usize>,
     /// The first game of the list's page.
     first: usize,
+    /// The saves of the original, and whether the panel lists them.
+    originals: Vec<Original>,
+    of_the_original: bool,
+    chosen_original: Option<usize>,
+    first_original: usize,
+    /// The one that was looked into, in place of the lists.
+    page: Option<Page>,
+    /// The save whose page was shown as the version was changed: it is wanted in the next
+    /// one too, wherever it lies.
+    wanted: Option<PathBuf>,
     /// Why the last choice failed.
     failure: Option<String>,
     opening: Option<Choice>,
@@ -857,6 +939,10 @@ const ROW: i64 = 22;
 const QUIT: [i64; 4] = [222, 542, 196, 44];
 const EDITION: [i64; 4] = [422, 542, 156, 44];
 const MARGIN: i64 = 10;
+/// The page of a save, over the whole column, with its two buttons.
+const PAGE_OF_A_SAVE: [i64; 4] = [222, 128, 356, 408];
+const BEGIN: [i64; 4] = [232, 488, 200, 40];
+const BACK: [i64; 4] = [438, 488, 130, 40];
 
 const INK: Rgb = [238, 236, 214];
 const NOTE: Rgb = [255, 222, 130];
@@ -887,6 +973,11 @@ impl Launcher {
         launcher.all = all;
         launcher.search = search;
         launcher.change(profile, boxes);
+        // A save that was given is looked into at once.
+        if launcher.search.save.is_some() && launcher.root.is_ok() {
+            launcher.of_the_original = true;
+            launcher.opening = Some(Choice::Look(0));
+        }
         launcher
     }
 
@@ -937,6 +1028,12 @@ impl Launcher {
             level: Level::default(),
             chosen: None,
             first: 0,
+            originals: Vec::new(),
+            of_the_original: false,
+            chosen_original: None,
+            first_original: 0,
+            page: None,
+            wanted: None,
             failure: None,
             opening: None,
             quitting: false,
@@ -974,6 +1071,37 @@ impl Launcher {
             .position(|game| game.about.is_ok())
             .or((!self.games.is_empty()).then_some(0));
         self.first = self.chosen.map_or(0, |index| index / PAGE * PAGE);
+        self.list_originals();
+    }
+
+    /// Reads the original's saves again: the one that was given, then those of the
+    /// installation.
+    fn list_originals(&mut self) {
+        self.page = None;
+        self.originals = match self.root.as_deref() {
+            Ok(root) => originals::find(root, self.profile),
+            Err(_) => Vec::new(),
+        };
+        let named = [&self.search.save, &self.wanted].into_iter().flatten();
+        for given in named.filter(|_| self.root.is_ok()) {
+            self.originals.retain(|one| one.path != *given);
+            self.originals.insert(0, Original::of(given, self.profile));
+        }
+        self.of_the_original &= !self.originals.is_empty();
+        let mut all = self.originals.iter();
+        self.chosen_original = all
+            .position(|one| one.about.is_ok())
+            .or((!self.originals.is_empty()).then_some(0));
+        self.first_original = self.chosen_original.map_or(0, |index| index / PAGE * PAGE);
+    }
+
+    pub fn originals(&self) -> &[Original] {
+        &self.originals
+    }
+
+    /// The save that was looked into, while the screen shows what is said of it.
+    pub fn page(&self) -> Option<&Page> {
+        self.page.as_ref()
     }
 
     pub fn games(&self) -> &[Game] {
@@ -1034,6 +1162,9 @@ impl Launcher {
         if self.opening.is_some() {
             return Vec::new();
         }
+        if let Some(page) = &self.page {
+            return self.targets_of_a_page(page);
+        }
         let ready = self.root.is_ok() && self.shelf.is_some();
         let placed = |target, rect, label: &str, detail: String, enabled| Placed {
             target,
@@ -1073,13 +1204,29 @@ impl Launcher {
                 format!("{} with free building", offer.map),
                 ready,
             ),
-            placed(
-                Target::Continue,
-                setup(CONTINUE),
-                "Continue",
-                continued,
-                ready && self.chosen.is_some(),
-            ),
+            match self.of_the_original {
+                false => placed(
+                    Target::Continue,
+                    setup(CONTINUE),
+                    "Continue",
+                    continued,
+                    ready && self.chosen.is_some(),
+                ),
+                true => {
+                    let one = self.chosen_original.and_then(|at| self.originals.get(at));
+                    let about = one.map(|one| match &one.about {
+                        Ok(about) => about.clone(),
+                        Err(why) => format!("{}: {why}", one.name),
+                    });
+                    placed(
+                        Target::Look,
+                        setup(CONTINUE),
+                        "Go on from this save",
+                        about.unwrap_or_default(),
+                        ready && one.is_some(),
+                    )
+                }
+            },
         ];
         if self.has_level() {
             let rect = match self.computer_player_limit {
@@ -1108,7 +1255,42 @@ impl Launcher {
             ]);
         }
         let [x, y, w, _] = self.saved_panel();
-        for (row, index) in (self.first..self.games.len()).take(PAGE).enumerate() {
+        let (first, count) = self.listed();
+        if self.of_the_original {
+            for (row, index) in (first..count).take(PAGE).enumerate() {
+                let one = &self.originals[index];
+                let detail = match &one.about {
+                    Ok(about) => about.clone(),
+                    Err(why) => why.clone(),
+                };
+                let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, w - 8, ROW];
+                targets.push(placed(
+                    Target::Original(index),
+                    rect,
+                    &one.name,
+                    detail,
+                    true,
+                ));
+            }
+        }
+        if !self.originals.is_empty() {
+            targets.push(placed(
+                Target::Games,
+                [x + 4, y + 4, 92, 22],
+                "Saved games",
+                String::new(),
+                true,
+            ));
+            targets.push(placed(
+                Target::Originals,
+                [x + 100, y + 4, 118, 22],
+                "Original saves",
+                String::new(),
+                true,
+            ));
+        }
+        let ours = if self.of_the_original { 0 } else { count };
+        for (row, index) in (first..ours).take(PAGE).enumerate() {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
                 Ok(about) => (
@@ -1121,7 +1303,7 @@ impl Launcher {
             targets.push(placed(Target::Game(index), rect, &label, detail, true));
         }
         let turn = |right: i64| [x + w - right, y + 4, 62, 22];
-        if self.first > 0 {
+        if first > 0 {
             targets.push(placed(
                 Target::Newer,
                 turn(134),
@@ -1130,7 +1312,7 @@ impl Launcher {
                 true,
             ));
         }
-        if self.first + PAGE < self.games.len() {
+        if first + PAGE < count {
             targets.push(placed(
                 Target::Older,
                 turn(68),
@@ -1147,6 +1329,33 @@ impl Launcher {
             true,
         ));
         targets.push(placed(Target::Quit, QUIT, "Quit", String::new(), true));
+        targets
+    }
+
+    /// The first of the list's page, and how many the list has.
+    fn listed(&self) -> (usize, usize) {
+        match self.of_the_original {
+            true => (self.first_original, self.originals.len()),
+            false => (self.first, self.games.len()),
+        }
+    }
+
+    fn targets_of_a_page(&self, page: &Page) -> Vec<Placed> {
+        let placed = |target, rect, label: &str, detail: &str| Placed {
+            target,
+            rect: self.place(rect),
+            label: label.to_string(),
+            detail: detail.to_string(),
+            enabled: true,
+        };
+        let mut targets = Vec::new();
+        if page.look.is_ok() {
+            targets.push(placed(Target::Begin, BEGIN, "Begin", ""));
+        }
+        targets.push(placed(Target::Back, BACK, "Back", ""));
+        let version = edition::name(self.profile);
+        targets.push(placed(Target::Edition, EDITION, version, "change version"));
+        targets.push(placed(Target::Quit, QUIT, "Quit", ""));
         targets
     }
 
@@ -1198,8 +1407,22 @@ impl Launcher {
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Game(index) => self.chosen = Some(index),
-            Target::Newer => self.first = self.first.saturating_sub(PAGE),
-            Target::Older => self.first += PAGE,
+            Target::Games => self.of_the_original = false,
+            Target::Originals => self.of_the_original = true,
+            Target::Original(index) => self.chosen_original = Some(index),
+            Target::Look => self.opening = self.chosen_original.map(Choice::Look),
+            Target::Begin => self.opening = Some(Choice::Begin),
+            Target::Back => (self.page, self.wanted) = (None, None),
+            Target::Newer | Target::Older => {
+                let first = match self.of_the_original {
+                    true => &mut self.first_original,
+                    false => &mut self.first,
+                };
+                *first = match target {
+                    Target::Newer => first.saturating_sub(PAGE),
+                    _ => *first + PAGE,
+                };
+            }
             Target::Edition => self.opening = Some(Choice::Edition(edition::next(self.profile))),
             Target::Quit => self.quitting = true,
         }
@@ -1212,7 +1435,20 @@ impl Launcher {
         let choice = self.opening.take()?;
         self.pressed = None;
         if let Choice::Edition(profile) = choice {
+            // The save that was looked into is looked into again, for the other version.
+            let shown = self.page.take().map(|page| page.original.path);
+            self.wanted = shown.or(self.wanted.take());
             self.change(profile, play.boxes);
+            let mut all = self.originals.iter();
+            let place = all.position(|one| Some(&one.path) == self.wanted.as_ref());
+            if let Some(place) = place {
+                self.of_the_original = true;
+                self.opening = Some(Choice::Look(place));
+            }
+            return None;
+        }
+        if let Choice::Look(index) = choice {
+            self.look_into(index);
             return None;
         }
         let play = Play {
@@ -1222,13 +1458,26 @@ impl Launcher {
         match self.begin(choice, play) {
             Ok(started) => Some(started),
             Err(failure) => {
-                if matches!(choice, Choice::New { .. }) {
+                if matches!(choice, Choice::New { .. } | Choice::Begin) {
                     self.list();
                 }
                 self.failure = Some(failure);
                 None
             }
         }
+    }
+
+    /// Tries what a game begun from a save would be, and says it on a page of its own.
+    fn look_into(&mut self, index: usize) {
+        let Some(original) = self.originals.get(index).cloned() else {
+            return;
+        };
+        self.chosen_original = Some(index);
+        let look = match &self.root {
+            Ok(root) => original.look(root, self.profile),
+            Err(missing) => Err(missing.clone()),
+        };
+        self.page = Some(Page { original, look });
     }
 
     fn begin(&self, choice: Choice, play: Play) -> Result<Started, String> {
@@ -1251,7 +1500,18 @@ impl Launcher {
                 .ok_or("There is no such game.")?
                 .pair
                 .clone(),
-            Choice::Edition(_) => return Err("There is no such game.".to_string()),
+            Choice::Begin => {
+                let page = self.page.as_ref();
+                let looked = page.and_then(|page| Some((&page.original, page.look.as_ref().ok()?)));
+                let (original, look) = looked.ok_or("There is no such save.")?;
+                let shelf = self.shelf.as_ref();
+                shelf
+                    .ok_or("There is no folder for saved games.")?
+                    .take_over(&root, original, look)?
+            }
+            Choice::Look(_) | Choice::Edition(_) => {
+                return Err("There is no such game.".to_string())
+            }
         };
         let (chrome, host) = prepare(
             pair.checkpoint.clone(),
@@ -1280,6 +1540,13 @@ impl Launcher {
         }
         if let Some(failure) = &self.failure {
             return (failure.clone(), REFUSED);
+        }
+        if self.of_the_original {
+            return (
+                "These are the original's own saved games. They are only read, never changed."
+                    .to_string(),
+                INK,
+            );
         }
         let (words, ink) = self.game_words();
         match edition::outlook(self.profile) {
@@ -1329,6 +1596,10 @@ impl Launcher {
             self.draw_opening(&mut frame, choice);
             return frame;
         }
+        if let Some(page) = &self.page {
+            self.draw_page(&mut frame, page);
+            return frame;
+        }
         if self.computer_player_limit > 0 {
             let line = self.place(COMPUTER_PLAYERS);
             self.felt(&mut frame, line);
@@ -1337,19 +1608,21 @@ impl Launcher {
         }
         let [x, y, w, h] = self.saved_panel();
         self.felt(&mut frame, self.place([x, y, w, h]));
-        let heading = if self.games.is_empty() {
-            "No saved games"
-        } else {
-            "Saved games, newest first"
+        let (first, count) = self.listed();
+        let heading = match (self.originals.is_empty(), count) {
+            // Two buttons stand there.
+            (false, _) => "",
+            (true, 0) => "No saved games",
+            (true, _) => "Saved games, newest first",
         };
         let margin = self.place([0, 0, MARGIN, 0]).w;
         let mut at = self.place([x + MARGIN, y + 6, w - 2 * MARGIN, ROW]);
-        if self.games.len() > PAGE {
+        if count > PAGE {
             at.w -= self.place([0, 0, 134, 0]).w;
         }
         self.left(&mut frame, Face::Body, heading, at, NOTE);
         let (words, ink) = self.words();
-        let rows = (self.games.len() - self.first).min(PAGE) as i64;
+        let rows = (count - first).min(PAGE) as i64;
         let top = y + ROWS_INSET + rows * ROW + MARGIN * rows.min(1);
         let mut line = self.place([x + MARGIN, top, w - 2 * MARGIN, y + h - MARGIN / 2 - top]);
         let (bottom, step) = (line.bottom(), self.skin.line(&self.board, Face::Body));
@@ -1363,11 +1636,106 @@ impl Launcher {
         }
         for placed in self.targets() {
             match placed.target {
-                Target::Game(index) => self.draw_game(&mut frame, &placed, index, margin),
+                Target::Game(_) | Target::Original(_) => {
+                    self.draw_game(&mut frame, &placed, margin)
+                }
                 _ => self.draw_button(&mut frame, &placed),
             }
         }
         frame
+    }
+
+    /// What a game begun from a save is and is not, so that nobody finds out later.
+    fn draw_page(&self, frame: &mut Frame, page: &Page) {
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        self.felt(frame, self.place(PAGE_OF_A_SAVE));
+        let title = match &page.look {
+            Ok(look) => &look.about.scenario,
+            Err(_) => &page.original.name,
+        };
+        let line = self.place([x + MARGIN, y + 8, w - 2 * MARGIN, 34]);
+        self.centred(frame, Face::Large, title, line, NOTE);
+        for (text, line, ink) in self.lines_of_a_page(page) {
+            self.left(frame, Face::Body, &text, line, ink);
+        }
+        for placed in self.targets_of_a_page(page) {
+            self.draw_button(frame, &placed);
+        }
+    }
+
+    /// Its paragraphs in lines, each in its place.
+    fn lines_of_a_page(&self, page: &Page) -> Vec<(String, Rect, Rgb)> {
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        let mut line = self.place([x + MARGIN, y + 48, w - 2 * MARGIN, 0]);
+        line.h = self.skin.line(&self.board, Face::Body);
+        let mut lines = Vec::new();
+        for (words, ink) in self.words_of_a_page(page) {
+            for text in self.wrap(&words, line.w) {
+                lines.push((text, line, ink));
+                line.y += line.h;
+            }
+            line.y += line.h / 2;
+        }
+        lines
+    }
+
+    /// Whether all that a page says stands above its buttons.
+    pub fn has_room_for(&self, page: &Page) -> bool {
+        let last = self.lines_of_a_page(page).pop();
+        last.is_none_or(|(_, line, _)| line.bottom() <= self.place(BEGIN).y)
+    }
+
+    /// The page's paragraphs.
+    pub fn words_of_a_page(&self, page: &Page) -> Vec<(String, Rgb)> {
+        let file = &page.original.name;
+        let look = match &page.look {
+            Ok(look) => look,
+            Err(why) => {
+                return vec![
+                    (why.clone(), REFUSED),
+                    ("Your save was only read. It is as it was.".to_string(), INK),
+                ]
+            }
+        };
+        let level = look.level.map(|level| format!(", level {level}"));
+        let mut words = vec![
+            (
+                format!(
+                    "{file}: {}{}, {}.",
+                    look.about.date,
+                    level.unwrap_or_default(),
+                    look.about.outcome
+                ),
+                NOTE,
+            ),
+            (look.company.clone(), NOTE),
+            (
+                "You go on from there: the railway, its trains and books, the towns and their \
+                 goods, the other companies, and the scenario's goals, news and questions."
+                    .to_string(),
+                INK,
+            ),
+            (originals::LEFT_OUT.to_string(), INK),
+        ];
+        if look.other_locomotive {
+            words.push((
+                "A locomotive that an event put on sale in 1.05 is another one in 1.06, as in \
+                 the original."
+                    .to_string(),
+                NOTE,
+            ));
+        }
+        if let Some(caution) = edition::caution(self.profile, Some(u32::MAX)) {
+            words.push((caution.to_string(), INK));
+        }
+        words.push((
+            format!(
+                "Your save is only read. A copy of it, {}, is kept beside your game.",
+                originals::size(look.bytes)
+            ),
+            INK,
+        ));
+        words
     }
 
     fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
@@ -1382,16 +1750,24 @@ impl Launcher {
                 Some(game) => game.pair.name.clone(),
                 None => String::new(),
             },
+            Choice::Look(index) => {
+                let one = self.originals.get(index);
+                one.map_or_else(String::new, |one| one.name.clone())
+            }
+            Choice::Begin => match self.page.as_ref().map(|page| &page.look) {
+                Some(Ok(look)) => look.about.words(),
+                _ => String::new(),
+            },
             Choice::Edition(profile) => {
                 format!("{}, {}", edition::name(profile), edition::about(profile))
             }
         };
         let large = self.place([226, 245, 348, 46]);
         let changing = matches!(choice, Choice::Edition(_));
-        let title = if changing {
-            "Changing..."
-        } else {
-            "Opening..."
+        let title = match choice {
+            _ if changing => "Changing...",
+            Choice::Look(_) => "Reading...",
+            _ => "Opening...",
         };
         self.centred(frame, Face::Large, title, large, NOTE);
         let small = self.place([226, 300, 348, 26]);
@@ -1404,21 +1780,29 @@ impl Launcher {
             Choice::New { .. } => "Its map is being read.",
             Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
+            Choice::Look(_) => "The save is looked into.",
+            Choice::Begin => "The save is copied, and its railway taken over.",
         };
         let lower = self.place([226, 322, 348, 26]);
         self.centred(frame, Face::Body, wait, lower, INK);
     }
 
-    fn draw_game(&self, frame: &mut Frame, placed: &Placed, index: usize, margin: i64) {
+    fn draw_game(&self, frame: &mut Frame, placed: &Placed, margin: i64) {
         let r = placed.rect;
-        let chosen = self.chosen == Some(index);
+        let (chosen, broken) = match placed.target {
+            Target::Original(index) => (
+                self.chosen_original == Some(index),
+                self.originals[index].about.is_err(),
+            ),
+            Target::Game(index) => (self.chosen == Some(index), self.games[index].about.is_err()),
+            _ => return,
+        };
         if chosen {
             fill(frame, r, FELT_DARK);
             edge(frame, r, NOTE);
         } else if self.hover == Some(placed.target) {
             fill(frame, r, FELT_PALE);
         }
-        let broken = self.games[index].about.is_err();
         let ink = match (chosen, broken) {
             (_, true) => REFUSED,
             (true, _) => NOTE,
@@ -1441,7 +1825,14 @@ impl Launcher {
 
     fn draw_button(&self, frame: &mut Frame, placed: &Placed) {
         let r = placed.rect;
-        let down = self.pressed == Some(Some(placed.target)) && self.hover == Some(placed.target);
+        // The list that is shown has its button down.
+        let shown = match placed.target {
+            Target::Games => !self.of_the_original,
+            Target::Originals => self.of_the_original,
+            _ => false,
+        };
+        let held = self.pressed == Some(Some(placed.target));
+        let down = shown || held && self.hover == Some(placed.target);
         let index = if down { BUTTON_DOWN } else { BUTTON_UP };
         let size = Some((r.w, r.h));
         if !self
@@ -1454,6 +1845,8 @@ impl Launcher {
         let face = match placed.target {
             Target::Newer
             | Target::Older
+            | Target::Games
+            | Target::Originals
             | Target::Level
             | Target::FewerComputerPlayers
             | Target::MoreComputerPlayers => Face::Body,
