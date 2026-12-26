@@ -124,11 +124,13 @@ fn benchmark(job: &Job) -> Result<Value, String> {
     let c = job.cfg;
     let mut samples = Vec::new();
     let mut reference = None;
+    let mut boot = None;
     for n in 0..c.repeats {
         let result = one(job, &c.maps[0], c.seeds[0], c.record, Some(n), None)?;
         if reference.get_or_insert_with(|| result["finish"].clone()) != &result["finish"] {
             return Err("benchmark runs diverged".into());
         }
+        boot.get_or_insert_with(|| result["boot"].clone());
         samples.push(result["timing_s"].clone());
     }
     let mut stats = json!({});
@@ -147,7 +149,7 @@ fn benchmark(job: &Job) -> Result<Value, String> {
             json!({"median":(times[(n-1)/2]+times[n/2])/2.0,"p95":times[(95*n).div_ceil(100)-1]});
     }
     Ok(
-        json!({"schema":1,"configuration":job.identity(&c.maps[0],c.seeds[0])?,"finish":reference,"workers":1,"architecture":std::env::consts::ARCH,
+        json!({"schema":1,"configuration":job.identity(&c.maps[0],c.seeds[0])?,"boot":boot,"finish":reference,"workers":1,"architecture":std::env::consts::ARCH,
           "cpu":field("/proc/cpuinfo","model name"),"peak_rss":field("/proc/self/status","VmHWM"),
           "available_workers":std::thread::available_parallelism().ok().map(usize::from),"record":c.record,"samples_s":samples,"statistics_s":stats,"games_per_hour":3600.0/stats["total"]["median"].as_f64().unwrap()}),
     )
@@ -159,7 +161,7 @@ fn failure(map: &str, seed: u64, why: String) -> Value {
     } else {
         "error"
     };
-    json!({"configuration":{"map":map,"seed":seed},"finish":{"result":status},"detail":why})
+    json!({"configuration":{"map":map,"seed":seed,"git_commit":git_commit()},"boot":null,"finish":{"result":status},"detail":why})
 }
 
 fn batch(job: &Job) -> Result<Value, String> {

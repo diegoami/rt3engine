@@ -5,11 +5,11 @@ verified scenario guide and one scored competition. Run from the repository root
 with a local installation. Keep output outside the installation and out of Git.
 
 ```sh
-cargo build --release -p rt3ctl
+RT3_EXPERIMENT_COMMIT="$(git rev-parse HEAD)" cargo build --locked --release -p rt3ctl
 ctl=target/release/rt3ctl
 export RT3_HOME=/path/to/your/installation
 "$ctl" experiment run --scenario "Chicago to New York" --seed 7 \
-  --controller scripted --record --output .cache/experiments
+  --controller objective --record --output .cache/experiments
 ```
 
 The command prints one JSON document on stdout. Profile diagnostics go to stderr.
@@ -17,7 +17,11 @@ Use `--path` to select a root explicitly or `--profile` for one of the
 [installation profiles](compatibility-profiles.md). The default is vanilla 1.05.
 The command uses the selected profile's catalogue and fingerprint even on the
 default path. A changed installation, map, binary, controller, style, start or
-horizon gets a new run ID. The schema version is 1.
+horizon gets a new run ID. The schema version is 1. Build on a clean, fixed
+commit for a published experiment. The command above embeds that commit in
+`configuration.git_commit`. Keep the same binary for every start in a campaign
+and for same-seed comparisons. Each played result includes the exact `boot`
+inputs, including the version numbers used by replay.
 
 ## Decisions and fairness
 
@@ -26,10 +30,12 @@ the engine. The default `scripted` policy uses the same planner as
 `rt3play --example play_scenarios`. Both clients share the implementation in
 `crates/rt3ctl/src/player.rs`. Compare a fixed start with
 `cargo run --release -p rt3play --example play_scenarios -- "Chicago to New York" --seed 7 --json`.
-The research example can inspect hidden cash effects and loss triggers.
-Experiments take the first offered answer. The scripted controller uses the medal
-dates in the objective pane and a 30-year planning window from the start when
-the pane supplies no date. The session determines when the scenario ends.
+Experiments take the first offered answer. The research example can inspect
+hidden cash effects and uses the scripted planner's loss-trigger fallback.
+Use `--controller objective` for competitive play. It uses the medal dates in
+the objective pane and plans through the 30th year after the starting year when
+the pane supplies no date. The session determines when the scenario ends. The default
+`scripted` policy preserves the historical baseline for comparisons.
 
 | Observation | Player equivalent |
 | --- | --- |

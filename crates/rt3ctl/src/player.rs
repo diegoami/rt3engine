@@ -101,8 +101,7 @@ pub struct Options<'a> {
     pub controller: Option<&'a mut dyn Controller>,
     pub ordinary: bool,
     pub trace: bool,
-    /// Legacy research only. Use the private choice costs and loss deadlines
-    /// used by play_scenarios.
+    /// Legacy research only. Inspect hidden choice costs as in play_scenarios.
     pub research_choices: bool,
 }
 
@@ -296,6 +295,8 @@ struct Player {
     diary: Vec<String>,
     trace: bool,
     visible_only: bool,
+    /// The opt-in objective player plans from the public objective pane.
+    visible_objectives: bool,
     decisions: Vec<Value>,
     simulation: Duration,
     trips_seen: u64,
@@ -368,6 +369,17 @@ pub fn controlled(
     style: &Style,
     options: Options<'_>,
 ) -> Result<Play, String> {
+    controlled_with_objectives(session, map, seed, style, options, false)
+}
+
+pub(crate) fn controlled_with_objectives(
+    session: Session,
+    map: &str,
+    seed: u64,
+    style: &Style,
+    options: Options<'_>,
+    visible_objectives: bool,
+) -> Result<Play, String> {
     if options.controller.is_none()
         && (!session.has_freight() || session.prices().is_none() || !session.has_several_trains())
     {
@@ -388,6 +400,7 @@ pub fn controlled(
     let mut player = Player::new(session, style.clone(), start);
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
+    player.visible_objectives = visible_objectives;
     let (years, steps) = player.run(options);
     Ok(Play {
         map: map.to_string(),
@@ -576,6 +589,7 @@ impl Player {
             diary: Vec::new(),
             trace: false,
             visible_only: false,
+            visible_objectives: false,
             decisions: Vec::new(),
             simulation: Duration::ZERO,
             trips_seen: 0,
@@ -1122,26 +1136,18 @@ impl Player {
     /// What a train between two towns should bring: the first round trip's gain,
     /// as often as it can go in a year. The goods run short after a time, which
     /// `lasting` allows for.
-    fn plan(
-        &self,
-        ends: [usize; 2],
-        chains: &[Option<usize>],
-        asked: Option<&str>,
-        true_part: f64,
-    ) -> Plan {
+    fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
         let [a, b] = ends.map(|town| &self.towns[town]);
         // Where the cargo that is asked for is, the train takes that alone.
         let told = asked.filter(|_| self.session.has_express());
         let told = told.and_then(|cargo| Some((self.source(ends, chains, cargo)?, cargo)));
-        let way = |from: usize, to: usize| {
+        let way = |from: usize, to: usize, cars: usize| {
             let mut lots = self.lots([from, to], chains);
             if let Some((_, cargo)) = told.filter(|(source, _)| *source == from) {
                 lots.retain(|lot| lot.cargo == cargo);
             }
-            lots
+            load(lots, cars, asked)
         };
-        let there = way(ends[0], ends[1]);
-        let back = way(ends[1], ends[0]);
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
         let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
@@ -1161,9 +1167,10 @@ impl Player {
         };
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
+        let true_part = self.true_part();
         let of = |cars: usize| {
-            let (there, loads_there) = load(there.clone(), cars, asked);
-            let (back, loads_back) = load(back.clone(), cars, asked);
+            let (there, loads_there) = way(ends[0], ends[1], cars);
+            let (back, loads_back) = way(ends[1], ends[0], cars);
             let offers = self.offers.iter().enumerate();
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, offer)| {
@@ -1349,7 +1356,6 @@ impl Player {
     /// Every plan of a line or a train, within `most` dollars.
     fn plans(&self, most: f64, asked: Option<&str>, at: Option<(Way, i32)>) -> Vec<Plan> {
         let chains = self.chains();
-        let true_part = self.true_part();
         let land = self.session.territories();
         let counts = |town: usize, id: i32| {
             land.and_then(|map| map.counted_at(self.towns[town].at)) == Some(id)
@@ -1373,7 +1379,7 @@ impl Player {
                 if asked.is_none() && self.takes_away([a, b]) {
                     continue;
                 }
-                let plan = self.plan([a, b], &chains, asked, true_part);
+                let plan = self.plan([a, b], &chains, asked);
                 // What a line the goal asks for takes comes first.
                 let left = self.session.track_left();
                 let wants = self.pieces_for([a, b]) + self.kept_back;
@@ -1623,7 +1629,7 @@ impl Player {
             };
             // The lists of both stations are open now.
             let chains = self.chains();
-            let seen = self.plan(plan.ends, &chains, None, self.true_part());
+            let seen = self.plan(plan.ends, &chains, None);
             let upkeep = self
                 .session
                 .prices()
@@ -1714,15 +1720,13 @@ impl Player {
         self.let_lay.0 = self.session.track_left();
     }
 
-    /// The years to the medal date displayed in the objective pane.
+    /// The years to the date the medal is given on, or could be given last.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let end = goal.first_year.or(goal.last_year).or_else(|| {
-            if self.visible_only {
-                None
-            } else {
-                self.lost_after()
-            }
-        });
+        let end = if self.visible_objectives {
+            goal.first_year.or(goal.last_year)
+        } else {
+            goal.first_year.or(goal.last_year).or(self.lost_after())
+        };
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
@@ -1989,7 +1993,7 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                let plan = self.plan(*hop, &chains, None, self.true_part());
+                let plan = self.plan(*hop, &chains, None);
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
@@ -2033,7 +2037,7 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                let plan = self.plan(hop, &chains, None, self.true_part());
+                let plan = self.plan(hop, &chains, None);
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
@@ -2085,7 +2089,7 @@ impl Player {
             if let Some(cost) = self.lay(hop, most) {
                 let cost = cost / 1_000.0;
                 self.note(format!("laid {names} for its miles, ${cost:.0}K"));
-                let plan = self.plan(hop, &self.chains(), None, self.true_part());
+                let plan = self.plan(hop, &self.chains(), None);
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
@@ -2409,7 +2413,22 @@ pub fn first_train(session: &Session) -> Consist {
 
 #[cfg(test)]
 mod tests {
-    use super::held_for;
+    use super::{goal, held_for, new_map_session, Player, Style};
+
+    #[test]
+    fn objective_planning_uses_no_private_loss_deadline() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "Chicago to New York", 1200, 8, true).unwrap();
+        let goal = goal(&session).unwrap();
+        assert_eq!((goal.first_year, goal.last_year), (None, None));
+
+        let mut player = Player::new(session, Style::default(), 1905);
+        assert_eq!(player.years_left(&goal), 26.0);
+        player.visible_objectives = true;
+        assert_eq!(player.years_left(&goal), 31.0);
+    }
 
     #[test]
     fn track_is_kept_for_a_line_only_where_the_map_gives_too_little_in_time() {

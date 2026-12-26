@@ -72,6 +72,7 @@ fn recorded_and_parallel_starts() {
     assert!(first["finish"]["outcome_date"].is_null());
     assert_eq!(first["finish"]["simulated_years"], 2.0 / 12.0);
     assert!(first["finish"]["book_value"].is_number());
+    assert_eq!(first["boot"]["seed"], 7);
     let b = lab.invoke("batch", &args).unwrap();
     let serial = lab
         .invoke("run", &["--controller", "investor", "--months", "2"])
@@ -83,6 +84,9 @@ fn recorded_and_parallel_starts() {
         assert_eq!(b["runs"][i]["finish"], a["runs"][i]["finish"]);
     }
     let folder = dir.join(a["runs"][0]["folder"].as_str().unwrap());
+    let checkpoint: Value =
+        serde_json::from_slice(&fs::read(folder.join("session.json")).unwrap()).unwrap();
+    assert_eq!(first["boot"], checkpoint["boot"]);
     assert!(!folder.join("walkthrough.md").exists());
     fs::write(folder.join("orders.jsonl"), b"tamper").unwrap();
     let c = lab.invoke("batch", &args).unwrap();

@@ -982,6 +982,10 @@ struct Checkpoint {
 
 /// `state_sha256` is the session's digest, in hex.
 fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256: &str) -> Vec<u8> {
+    canonical_checkpoint(&checkpoint_value(boot, session, log, state_sha256))
+}
+
+fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256: &str) -> Value {
     let stations: Vec<Value> = boot
         .inputs
         .stations
@@ -1129,7 +1133,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
         value["version"] = json!(PROFILE_CHECKPOINT_VERSION);
         value[PROFILE] = profile.json();
     }
-    canonical_checkpoint(&value)
+    value
 }
 
 /// The bytes a checkpoint value is written as: pretty JSON and a newline.
@@ -3155,14 +3159,14 @@ pub fn new_imported_save_session(
     .map_err(|why| why.message().to_string())
 }
 
-/// Use the same profile-specific boot as a durable session.
+/// Use the same profile-specific boot as a durable session and report its inputs.
 pub(crate) fn experiment_session(
     source: &Source,
     map: &str,
     months: u32,
     seed: u64,
     computers: u8,
-) -> Result<Session, String> {
+) -> Result<(Session, Value), String> {
     let mut recorded = new_map_game(
         source.root(),
         map,
@@ -3176,7 +3180,9 @@ pub(crate) fn experiment_session(
     if let Some(identity) = source.identity() {
         recorded.play_as(KeptProfile::of(identity));
     }
-    boot(&recorded, Some(source.clone())).map_err(|e| e.to_string())
+    let session = boot(&recorded, Some(source.clone())).map_err(|e| e.to_string())?;
+    let checkpoint = checkpoint_value(&recorded, &session, &[], "");
+    Ok((session, checkpoint["boot"].clone()))
 }
 
 /// Boots `recorded` and publishes its log and then its checkpoint.
