@@ -80,7 +80,7 @@ fn scenarios_end_as_the_record_says() {
     };
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
-    assert_eq!(canada.outcome.describe(), "gold in November 1896");
+    assert_eq!(canada.outcome.describe(), "gold in June 1901");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -100,9 +100,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 6);
+    assert_eq!(second.count(), 19);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 5);
+    assert_eq!(canada.session.industries_owned(), 20);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -131,7 +131,7 @@ fn scenarios_end_as_the_record_says() {
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
-    assert_eq!(central.outcome.describe(), "silver in December 1875");
+    assert_eq!(central.outcome.describe(), "gold in May 1872");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -162,7 +162,7 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1841
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1842
         ),
         "{}",
         britain.outcome.describe()

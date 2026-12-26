@@ -97,13 +97,15 @@ impl Pair {
 }
 
 /// Makes a new game's boot one of the version before the towns changed (#494). It had the
-/// trains' second rules: their upkeep came with the month (#567).
+/// trains' second rules: their upkeep came with the month (#567). It had no level of
+/// difficulty (#577).
 fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     if let Some(trains) = boot.get_mut("trains") {
         if *trains == json!(engine::session::TRAINS_VERSION) {
             *trains = json!(2);
         }
     }
+    boot.remove("level");
     boot.remove("towns")
 }
 
@@ -1989,6 +1991,8 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         assert_ne!(old["state_sha256"], start, "a new game is another");
         (old["boot"]["towns"], old["boot"]["trains"]) = (json!(1), json!(2));
+        let members = old["boot"].as_object_mut().expect("a boot");
+        members.remove("level");
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }
