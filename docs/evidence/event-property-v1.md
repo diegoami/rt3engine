@@ -64,7 +64,7 @@ What else the run shows:
 - **The new owner has the income.** In March the trains brought the person $100,558, and cost $2,704 upkeep and $2,925 fuel.
 - **The old owners go on paying for what they lost:** track and station upkeep of all four are the same to a cent or two from February to May, also after everything was destroyed. The person paid none.
 - **A computer's company without a railway founds one again.** *Indianapolis* did, two months after it had lost its own.
-- The four companies' books had $3,711,300 for track, the pieces themselves say $1,913,700, and the latter is what is written off. Why a rival's book has more is not explained here.
+- The four companies' books had $3,711,300 for track, the pieces themselves say $1,913,700, and the latter is what is written off. The reading of how rivals build (for `rivals` 7, on its own page) gives the reason: a line is charged in parts, and each part takes all pieces laid so far. **So the same track has two sums,** the book's and the pieces', and a write-off or a confiscation has to keep them apart.
 
 ## Declared: one short run
 
@@ -89,7 +89,7 @@ One new version of the events, `events` 2, for new games; those of 1 stay as the
 
 1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version. **Built.**
 2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`), with the write-off that taking down has. To be held against the four steps: that a train counts by either end, and that a station goes with its track.
-3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments. **It needs a value and an upkeep that can stand in the books of one company while the thing is another's,** and a value below nothing. That is the largest part.
+3. *Confiscate*: owners change between the player and the rivals, as in a merger (`mergers.rs`) without its payments. **It needs a value and an upkeep that can stand in the books of one company while the thing is another's,** and a value below nothing. That is the largest part. What a player will notice: track that was taken from them still costs them upkeep, and track they were given costs them none.
 4. A rival that lost its railway may found a line again.
 5. News: the original gives none of its own, the map's text is all there is.
 
