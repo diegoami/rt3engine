@@ -376,8 +376,10 @@ fn texas_tea_sells_the_rights_in_mexico() {
     window.click_control(Control::Dispatch, 3_600);
     assert!(serve_the_trains(&mut window, 3_610) > 0);
     // The clock stops where there is news: the rights are written off, so a share falls
-    // to a few dollars and the broker calls.
-    let end = window.host.session().tick() + 360 * 8;
+    // to a few dollars and the broker calls. Two years bring coffee; in the third the map's
+    // own raid takes the track in Mexico, and a company that does not lay it again is wound up
+    // before eight are over.
+    let end = window.host.session().tick() + 360 * 2;
     while window.host.session().tick() < end {
         let left = end - window.host.session().tick();
         window.host.advance(left);
