@@ -48,6 +48,11 @@ impl Industry {
         Box::new(Self::new(Arc::clone(&self.rules)))
     }
 
+    /// What each it owns stands at in its books.
+    pub(super) fn owned(&self) -> &BTreeMap<usize, f64> {
+        &self.owned
+    }
+
     pub(super) fn has_owned(&self) -> bool {
         !self.owned.is_empty()
     }
@@ -375,6 +380,22 @@ impl Session {
             self.note_industry_profits(earned);
         }
         owned
+    }
+
+    /// Industries that are no more leave the books, as a loss of the year's profits. What
+    /// they stood at.
+    pub(super) fn strike_industries(&mut self, gone: &[usize]) -> f64 {
+        let Some(industry) = self.industry.as_deref_mut() else {
+            return 0.0;
+        };
+        let stood = gone.iter().filter_map(|works| industry.owned.remove(works));
+        let stood: f64 = stood.sum();
+        industry.profits[0] -= stood;
+        industry.built.retain(|one| !gone.contains(&one.works));
+        let slot = |works: &usize| BUILT_WORKS_BASE + works;
+        let prints = &mut self.live_site.footprints;
+        prints.retain(|print| !gone.iter().any(|works| slot(works) == print.slot));
+        stood
     }
 
     pub(super) fn release_industries(&mut self) {

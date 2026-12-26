@@ -14,7 +14,7 @@ use rt3_kit::events::kind::{Action, Measure};
 use rt3_kit::events::scenario::{Operation, ScenarioEvent, Site, Trigger};
 
 use super::{At, CompanyNews, Outcome, ScenarioDate, Session, Verdict, PLAYER};
-use crate::effects::{has, Concerns, Economy, LeftOut, Place, Standing};
+use crate::effects::{has, Concerns, Economy, LeftOut, Place, Standing, EVENTS_VERSION};
 use crate::freight::CELL_UNITS;
 use crate::industry::check_site;
 use crate::market::Effects;
@@ -58,6 +58,8 @@ pub(super) enum Moment {
 /// The state of a game that has the map's news, choices and effects.
 #[derive(Debug, Clone)]
 pub(super) struct Happenings {
+    /// Of the rules, a boot input.
+    version: u32,
     /// The moment that a choice holds up.
     open: Option<(Course, ScenarioDate)>,
     /// What comes after it.
@@ -141,12 +143,17 @@ impl ChoiceRefusal {
 impl Session {
     /// Gives the game the map's news, choices and effects, a boot input: on a map
     /// start, before any order, or `None`.
-    pub fn with_events(mut self) -> Option<Session> {
+    pub fn with_events(self) -> Option<Session> {
+        self.with_events_of(EVENTS_VERSION)
+    }
+
+    /// The same by the rules of a version, as a game kept with it goes on.
+    pub fn with_events_of(mut self, version: u32) -> Option<Session> {
         self.start?;
-        if !self.orders.is_empty() || self.tick != 0 {
+        if !(1..=EVENTS_VERSION).contains(&version) || !self.orders.is_empty() || self.tick != 0 {
             return None;
         }
-        self.events = Some(Box::new(self.nothing_happened()));
+        self.events = Some(Box::new(self.nothing_happened(version)));
         self.boot_digest.take();
         if self.scenario.is_some() {
             self.outcome = Outcome::Pending;
@@ -160,9 +167,15 @@ impl Session {
         self.events.is_some()
     }
 
-    fn nothing_happened(&self) -> Happenings {
+    /// The version of the rules by which events change things, in a game where they do.
+    pub fn events_version(&self) -> Option<u32> {
+        self.events.as_deref().map(|events| events.version)
+    }
+
+    fn nothing_happened(&self, version: u32) -> Happenings {
         let carriage = self.carriage.as_deref();
         Happenings {
+            version,
             open: None,
             moments: VecDeque::new(),
             draws: SplitMix64::new(self.rules.seed ^ DRAWS),
@@ -177,16 +190,16 @@ impl Session {
     /// The game before its first event: with its first cash and the freight as it
     /// opened, which events of the founding can change.
     pub(super) fn restart_events(&mut self) {
-        if self.events.is_none() {
+        let Some(version) = self.events_version() else {
             return;
-        }
+        };
         self.player.cash = self.rules.company.initial_cash;
         self.carriage = self
             .carriage
             .take()
             .map(|carriage| Box::new(carriage.restarted()));
         self.restart_industry();
-        self.events = Some(Box::new(self.nothing_happened()));
+        self.events = Some(Box::new(self.nothing_happened(version)));
     }
 
     /// The choice that waits for an answer. The clock stands still until it has
@@ -572,6 +585,9 @@ impl Session {
     /// Whether this game has what an effect changes.
     fn can_apply(&self, action: Action, name: Option<&[u8]>) -> bool {
         let carriage = self.carriage.as_deref();
+        if matches!(action, Action::Destroy(_)) {
+            return self.destroys_by_the_original();
+        }
         has(action)
             && match action {
                 Action::CompanyTrackPiecesBuildable => self.track_left.is_some(),
@@ -631,6 +647,8 @@ impl Session {
                 if let (Some(site), Some(name)) = (sites.next(), name) {
                     self.put_up(&String::from_utf8_lossy(name), site);
                 }
+            } else if let Action::Destroy(what) = change.action {
+                self.destroy(what, change.subject);
             }
             stands |= self.take_change(&change, place);
         }

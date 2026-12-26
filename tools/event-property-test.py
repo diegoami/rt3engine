@@ -31,7 +31,7 @@ class Reading(unittest.TestCase):
         month = ep.told(saves())["months"]["earthquake"]
         self.assertEqual(month["before"], month["after"])
         self.assertEqual(month["after"], {"pieces": {"2": 2, "3": 1}, "stations": {"2": 2}, "works": {"3": 1}, "trains": {"2": 1}})
-        self.assertEqual((month["gone"], month["books"], month["trains_same"], month["buildings"]), ([], {}, True, [3, 3]))
+        self.assertEqual((month["gone"], month["books"], month["trains_same"], month["buildings"], month["stayed"]), ([], {}, True, [3, 3], 3))
 
     def test_what_went_and_what_moved_is_told(self):
         held = saves()
@@ -42,10 +42,16 @@ class Reading(unittest.TestCase):
         after["books"]["2"]["track"] = 4.5
         month = ep.told(held)["months"]["confiscate"]
         self.assertEqual((month["after"]["trains"], month["after"]["pieces"]), ({"1": 1}, {"1": 3}))
-        self.assertEqual((month["gone"], month["books"]), (["House"], {"2": {"track": -5.5}}))
+        self.assertEqual((month["gone"], month["stayed"], month["books"]), (["House"], 2, {"2": {"track": -5.5}}))
         self.assertTrue(month["trains_same"], "an owner is no order")
         held["a3"]["trains"][0]["stops"] = [2, 1]
         self.assertFalse(ep.told(held)["months"]["confiscate"]["trains_same"])
+
+    def test_the_other_case_is_one_month_alone(self):
+        held = {tag: one for tag, one in saves().items() if tag in ("b2", "a2")}
+        held["a2"]["placed"] = [["Barn", 0.0, 0.0]]
+        months = ep.told(held, ep.EVERYTHING)["months"]
+        self.assertEqual([(name, month["stayed"], month["buildings"]) for name, month in months.items()], [("destroy_all_of_nobody", 0, [3, 1])])
 
     def test_saves_of_other_days_are_refused(self):
         held = copy.deepcopy(saves())
@@ -59,6 +65,7 @@ class Case(unittest.TestCase):
         lines = ep.stage()
         self.assertEqual([line.split("-")[-1] for line in lines if line.startswith("keep")], ["b2", "a2", "b3", "a3", "b4", "a4", "b5", "a5"])
         self.assertEqual({month for _, month, *_ in ep.CASE}, set(ep.MONTHS))
+        self.assertEqual({month for _, month, *_ in ep.CASE_OF_ALL}, set(ep.EVERYTHING))
         self.assertEqual([line for line in lines if line.startswith("waitdate")][:2], ["waitdate 1851-01-28 240", "waitdate 1851-02-01 240"])
 
     def test_only_the_earthquake_is_for_the_whole_game(self):

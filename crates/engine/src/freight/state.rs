@@ -129,6 +129,15 @@ impl Freight {
                 out.push('\n');
             }
         }
+        // Where the towns change, their line says which are gone.
+        if self.change.is_none() && self.works.iter().any(|works| works.gone) {
+            out.push_str("gone");
+            let all = self.works.iter().enumerate();
+            for (index, _) in all.filter(|(_, works)| works.gone) {
+                let _ = write!(out, " {index}");
+            }
+            out.push('\n');
+        }
         if let Some(change) = &self.change {
             let (draws, density) = (change.draws.state, change.density.to_bits());
             let _ = write!(out, "towns {draws:016x} {density:08x}");
@@ -372,6 +381,13 @@ impl Freight {
                         return Err(parts.wrong("towns that change, and no plan"));
                     };
                     (change.draws, change.density) = (SplitMix64::new(draws), density);
+                    while let Some(gone) = parts.fields.next() {
+                        let gone = gone.parse().ok();
+                        let works = gone.and_then(|gone: usize| freight.works.get_mut(gone));
+                        works.ok_or_else(|| parts.wrong("another building"))?.gone = true;
+                    }
+                }
+                "gone" => {
                     while let Some(gone) = parts.fields.next() {
                         let gone = gone.parse().ok();
                         let works = gone.and_then(|gone: usize| freight.works.get_mut(gone));

@@ -957,7 +957,7 @@ enum BootSource {
         territories: bool,
         industry: bool,
         market: bool,
-        events: bool,
+        events: Option<u32>,
         express: bool,
         money: Option<u32>,
         pull: bool,
@@ -975,6 +975,7 @@ enum BootSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportedRules {
     pub trains: u32,
+    pub events: u32,
     pub towns: u32,
     pub money: u32,
     pub rivals: u32,
@@ -986,13 +987,12 @@ pub(crate) struct ImportedRules {
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
-const RULES_OF_ONE_VERSION: [(&str, u32); 8] = [
+const RULES_OF_ONE_VERSION: [(&str, u32); 7] = [
     ("bridges", engine::bridge::BRIDGES_VERSION),
     ("freight", engine::carriage::FREIGHT_VERSION),
     ("express", engine::carriage::EXPRESS_VERSION),
     ("industry", engine::industry::INDUSTRY_VERSION),
     ("market", engine::market::MARKET_VERSION),
-    ("events", engine::effects::EVENTS_VERSION),
     ("pull", engine::pull::PULL_VERSION),
     ("standing", engine::standing::STANDING_VERSION),
 ];
@@ -1013,6 +1013,7 @@ impl ImportedRules {
         let patched = rules != Rules::V105;
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
+            events: engine::effects::EVENTS_VERSION,
             towns: engine::freight::TOWNS_VERSION,
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
@@ -1024,6 +1025,7 @@ impl ImportedRules {
     /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
+        events: 1,
         towns: 2,
         money: 2,
         rivals: engine::rivals::INDUSTRY_VERSION,
@@ -1144,6 +1146,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
+                value["boot"]["events"] = json!(rules.events);
                 value["boot"]["towns"] = json!(rules.towns);
                 value["boot"]["money"] = json!(rules.money);
                 value["boot"]["rivals"] = json!(rules.rivals);
@@ -1216,8 +1219,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["market"] = json!(engine::market::MARKET_VERSION);
             }
             // Absent where a choice is never asked and most effects pass.
-            if *events {
-                value["boot"]["events"] = json!(engine::effects::EVENTS_VERSION);
+            if let Some(version) = events {
+                value["boot"]["events"] = json!(version);
             }
             // Absent where trains carry goods alone.
             if *express {
@@ -1469,7 +1472,15 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 COMPUTER_PLAYERS,
             ];
             // A game begun from a save's state names the rest too.
-            let of_a_state = ["trains", "towns", "money", "rivals", "community", LEVEL];
+            let of_a_state = [
+                "trains",
+                "events",
+                "towns",
+                "money",
+                "rivals",
+                "community",
+                LEVEL,
+            ];
             let trip = !boot.contains_key("save_state");
             let has = |field: &&str| boot.contains_key(*field);
             if map_only.iter().any(has)
@@ -1511,6 +1522,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             let first = ImportedRules::UNNAMED;
             let rules = ImportedRules {
                 trains: named("trains", engine::session::TRAINS_VERSION, first.trains)?,
+                events: named("events", engine::effects::EVENTS_VERSION, first.events)?,
                 towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
@@ -1594,7 +1606,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 industry: versioned("industry", u64::from(engine::industry::INDUSTRY_VERSION))?
                     .is_some(),
                 market: versioned("market", u64::from(engine::market::MARKET_VERSION))?.is_some(),
-                events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?.is_some(),
+                events: versioned("events", u64::from(engine::effects::EVENTS_VERSION))?,
                 express: versioned("express", u64::from(engine::carriage::EXPRESS_VERSION))?
                     .is_some(),
                 money: versioned("money", u64::from(engine::money::MONEY_VERSION))?,
@@ -3256,7 +3268,7 @@ fn new_map_game(
             territories: whole,
             industry: whole,
             market: whole,
-            events: whole,
+            events: whole.then_some(engine::effects::EVENTS_VERSION),
             express: whole,
             // Nothing costs anything in a sandbox.
             money: (whole && costs).then_some(engine::money::MONEY_VERSION),
