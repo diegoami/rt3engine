@@ -1,0 +1,819 @@
+//! The buildings of a new game as the original draws them, draw for draw
+//! (`docs/evidence/new-game-openings-v1.md`, #616): `0x004235c0`, `0x00422ee0` and
+//! `0x00419860`. Everything is counted in single precision where the original keeps it so.
+
+use std::sync::Arc;
+
+use rt3_kit::quarters::{Quarters, QUARTERS};
+use rt3_kit::typed::BuildingType;
+
+use super::draws::{OpeningDraws, Original};
+use super::settle::{is_open, original_sizes, range, target};
+use super::settle::{Builder, Class, Settlement, Town, FITTING};
+use super::{Ground, Land, Placed, CELL_SIDE};
+
+/// What a quarter of a terrain cell under a building must be, as its type says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Under {
+    /// Dry and free, and no street.
+    Land,
+    /// Water, and free.
+    Water,
+    /// Free.
+    Free,
+    /// Nothing is asked and nothing taken.
+    Nothing,
+}
+
+/// The ground under a building type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Body {
+    /// Half its width and depth, in quarters.
+    half: [i32; 2],
+    /// Sixteenths of a cell, by what they ask for: column, row.
+    parts: Vec<(i32, i32, Under)>,
+    /// It has parts in water, or parts that may be.
+    port: bool,
+}
+
+impl Body {
+    pub fn of(kind: &BuildingType) -> Body {
+        let mut parts = Vec::new();
+        for (value, under) in [
+            (1, Under::Land),
+            (2, Under::Water),
+            (3, Under::Free),
+            (4, Under::Nothing),
+        ] {
+            let Some(grid) = &kind.grid else { continue };
+            for row in 0..grid.rows() / 3 {
+                for col in 0..grid.cols() / 3 {
+                    let sample = |k: usize| grid.get(row * 3 + k / 3, col * 3 + k % 3);
+                    if (0..9).any(|k| sample(k) == Some(value)) {
+                        // The original swaps the pairs of rows in each block of four.
+                        parts.push((col as i32, (row ^ 2) as i32, under));
+                    }
+                }
+            }
+        }
+        Body {
+            half: [kind.dims.0, kind.dims.1].map(|side| i32::from(side) * 2),
+            port: parts
+                .iter()
+                .any(|part| matches!(part.2, Under::Water | Under::Free)),
+            parts,
+        }
+    }
+}
+
+/// A building that stands on the map before a new game draws its own.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Standing {
+    pub body: Arc<Body>,
+    pub crop: bool,
+    /// In terrain cells, and the turn in radians.
+    pub at: [f32; 2],
+    pub turn: f32,
+}
+
+/// What the original's drawing needs to know of a map beside [`super::Settlement`].
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Plot {
+    /// The heights of the corners of the terrain cells, one more each way than these.
+    pub heights: Vec<f32>,
+    pub streets: Quarters,
+    pub taken: Quarters,
+    /// By the index of [`super::Settlement::models`].
+    pub bodies: Vec<Arc<Body>>,
+    pub standing: Vec<Standing>,
+}
+
+/// A look at a place is given up, and nothing changes.
+struct Refused;
+
+/// The fields a farm may have around it, 8 by 8 cells (`0x005edd30`).
+#[rustfmt::skip]
+const FIELDS: [[u8; 8]; 12] = [
+    [0b1111_1111, 0b1111_1111, 0b1111_1100, 0b1111_0000, 0b1110_0000, 0b1110_0000, 0b1111_0000, 0b1111_1000],
+    [0b1111_1111, 0b1111_1111, 0b1111_1111, 0b0000_1111, 0b0000_1111, 0b0000_1111, 0b0000_1111, 0b0000_1111],
+    [0b0000_0111, 0b0000_1111, 0b0000_1111, 0b0001_1111, 0b0111_1111, 0b1111_1111, 0b1111_1111, 0b1111_1111],
+    [0b1111_0000, 0b1110_0000, 0b1110_0000, 0b1111_1000, 0b1111_1100, 0b1111_1110, 0b1111_1110, 0b1111_1110],
+    [0b0000_0000, 0b0000_0000, 0b1110_0111, 0b1110_0111, 0b1111_1111, 0b1111_1111, 0b1111_1111, 0b1111_1111],
+    [0b0000_0000, 0b0000_0000, 0b0000_0000, 0b1100_0011, 0b1111_1111, 0b1111_1111, 0b1111_1111, 0b1111_1111],
+    [0b1111_1111, 0b1111_1111, 0b1111_1111, 0b1111_1111, 0b1100_0011, 0b0000_0000, 0b0000_0000, 0b0000_0000],
+    [0b1111_1111, 0b1111_1111, 0b1111_1111, 0b1110_0111, 0b1110_0111, 0b1110_0111, 0b0000_0000, 0b0000_0000],
+    [0b0111_1100, 0b1111_1110, 0b1111_1111, 0b0000_1111, 0b1100_0111, 0b1100_0111, 0b0111_1110, 0b0011_1100],
+    [0b0011_1100, 0b0111_1110, 0b1111_1100, 0b1111_0000, 0b1110_0000, 0b1110_0000, 0b0111_0000, 0b0011_1000],
+    [0b0000_0000, 0b0111_1000, 0b0111_1000, 0b0110_0000, 0b0110_0000, 0b0110_0000, 0b0110_0000, 0b0110_0000],
+    [0b0000_0000, 0b0111_1100, 0b0111_1110, 0b0110_0110, 0b0110_0110, 0b0000_0110, 0b0000_0000, 0b0000_0000],
+];
+/// Cells along the side of the ground a field takes.
+const FIELD: i32 = 8;
+/// Of them, those before the farm's own first.
+const FIELD_BEFORE: i32 = 3;
+/// The most a field may rise and fall while towns are built.
+const FIELD_SLOPE: f32 = 150.0;
+/// How far a corner under a building may be from the level of those already made even, in a
+/// region and in a town.
+const UNEVEN: [f32; 2] = [40.0, 4.0];
+/// Places tried for one building, and for one at a shore.
+const PLACES: [i32; 2] = [35, 700];
+/// Looks of a kind tried for one building. The thirteenth draws from a number of its own.
+const LOOKS: usize = 15;
+const FIXED_LOOK: (usize, u32) = (13, 0xa7);
+/// Coarse cells drawn for one place in a region before the building is given up.
+const CELLS_DRAWN: usize = 120;
+
+/// Pi as the original writes it for degrees, and in single precision elsewhere.
+#[allow(clippy::approx_constant)]
+const PI_LONG: f64 = 3.14159265359;
+const PI_SINGLE: f64 = std::f32::consts::PI as f64;
+const TURN_SINGLE: f64 = std::f32::consts::TAU as f64;
+
+/// Kept in single precision.
+fn single(value: f64) -> f32 {
+    value as f32
+}
+
+/// The ground while buildings go up.
+struct Site<'a> {
+    land: &'a Land,
+    ground: &'a Ground,
+    owners: &'a [u16],
+    streets: Quarters,
+    taken: Quarters,
+    /// Terrain cells under a farm's field.
+    fields: Vec<bool>,
+    heights: Vec<f32>,
+    /// Corners that were made even.
+    even: Vec<bool>,
+    /// The sine and cosine of each whole degree.
+    circle: Vec<[f32; 2]>,
+}
+
+/// A building at a place it is tried at.
+struct Try<'a> {
+    body: &'a Body,
+    crop: bool,
+    at: [f32; 2],
+    turn: f32,
+    /// The town it is for; `None` for one that stands on the map, which asks nothing.
+    town: Option<&'a Town>,
+}
+
+/// Terrain cells from and to, both included.
+#[derive(Clone, Copy)]
+struct Span {
+    x: [i32; 2],
+    z: [i32; 2],
+}
+
+impl Span {
+    fn cells(self) -> impl Iterator<Item = (i32, i32)> {
+        let [from, to] = self.x;
+        (self.z[0]..=self.z[1]).flat_map(move |z| (from..=to).map(move |x| (x, z)))
+    }
+}
+
+impl Site<'_> {
+    fn side(&self) -> [i32; 2] {
+        [self.land.cols as i32, self.land.rows as i32]
+    }
+
+    fn class(&self, x: i32, z: i32) -> Option<u8> {
+        let [cols, rows] = self.side();
+        let on = x >= 0 && z >= 0 && x < cols && z < rows;
+        on.then(|| self.land.classes[(z * cols + x) as usize])
+    }
+
+    fn is_water(&self, x: i32, z: i32) -> bool {
+        matches!(self.class(x, z), Some(1 | 3 | 4 | 5))
+    }
+
+    /// Neither the cell nor one beside it is of a shore (`0x004499c0`).
+    fn is_dry(&self, x: i32, z: i32) -> bool {
+        let mut around = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (x + dx, z + dz)));
+        around.all(|(x, z)| self.class(x, z).unwrap_or(0) == 0)
+    }
+
+    fn corner(&self, x: i32, z: i32) -> usize {
+        z as usize * (self.land.cols + 1) + x as usize
+    }
+
+    fn cell(&self, x: i32, z: i32) -> usize {
+        z as usize * self.land.cols + x as usize
+    }
+
+    /// The quarters a building would take, or why it cannot be there.
+    fn under(&self, one: &Try) -> Result<Vec<(i32, i32, Under)>, Refused> {
+        let degrees = (f64::from(one.turn) * 180.0 / PI_LONG) as i32 % 360;
+        let [sine, cosine] = self.circle[degrees.unsigned_abs() as usize].map(f64::from);
+        let [half_x, half_z] = one.body.half.map(f64::from);
+        let [x4, z4] = one.at.map(|at| single(f64::from(at) * 4.0));
+        let west = single(f64::from(x4) - half_x);
+        let north = single(f64::from(z4) + half_z);
+        let middle_x = f64::from(single(half_x + f64::from(west)));
+        let middle_z = f64::from(single(f64::from(north) - half_z));
+        let mut quarters = Vec::new();
+        for &(col, row, under) in &one.body.parts {
+            let [u, w] = [col, row].map(|at| f64::from(single(f64::from(at) - half_x * 4.0)));
+            let x = f64::from(single(u * cosine - w * sine));
+            let z = f64::from(single(w * cosine + u * sine));
+            let (x, z) = ((x / 4.0 + middle_x) as i32, (middle_z - z / 4.0) as i32);
+            let [cols, rows] = self.side().map(|side| side * QUARTERS as i32);
+            if x < 0 || z < 0 || x >= cols || z >= rows {
+                return Err(Refused);
+            }
+            if one.town.is_some() {
+                let (cell_x, cell_z) = (x / 4, z / 4);
+                let free = !self.taken.at(x, z);
+                let good = match under {
+                    Under::Land => {
+                        let dry = match one.body.port {
+                            true => !self.is_water(cell_x, cell_z),
+                            false => self.is_dry(cell_x, cell_z),
+                        };
+                        free && dry && !self.streets.at(x, z)
+                    }
+                    Under::Water => free && self.is_water(cell_x, cell_z),
+                    Under::Free => free,
+                    Under::Nothing => true,
+                };
+                if !good {
+                    return Err(Refused);
+                }
+            }
+            quarters.push((x, z, under));
+        }
+        if quarters.is_empty() {
+            return Err(Refused);
+        }
+        Ok(quarters)
+    }
+
+    /// Whether a field of a shape fits a farm whose ground begins at a cell.
+    fn has_room(&self, x: i32, z: i32, shape: usize) -> bool {
+        let [cols, rows] = self.side();
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        for (dz, row) in FIELDS[shape].iter().enumerate() {
+            for dx in 0..FIELD {
+                let (x, z) = (x + dx - FIELD_BEFORE, z + dz as i32 - FIELD_BEFORE);
+                if x < 0 || z < 0 || x >= cols - 1 || z >= rows - 1 {
+                    return false;
+                }
+                let sown = row >> (FIELD - 1 - dx) & 1 == 1;
+                if sown
+                    && (self.taken.at(x * 4, z * 4)
+                        || !self.is_dry(x, z)
+                        || self.fields[self.cell(x, z)])
+                {
+                    return false;
+                }
+                let height = self.heights[self.corner(x, z)];
+                (low, high) = (low.min(height), high.max(height));
+            }
+        }
+        high - low <= FIELD_SLOPE
+    }
+
+    /// Puts a building down where it can stand (`0x00419860`) and makes the ground even.
+    fn put(&mut self, one: &Try, draws: &mut Original) -> Result<(), Refused> {
+        let quarters = self.under(one)?;
+        let [cols, rows] = self.side();
+        let bounds = |of: fn(&(i32, i32, Under)) -> i32, most: i32| {
+            let cells = quarters.iter().map(|quarter| of(quarter) / 4);
+            let (low, high) = cells.fold((i32::MAX, i32::MIN), |(low, high), cell| {
+                (low.min(cell), high.max(cell))
+            });
+            [low, (high + 1).min(most)]
+        };
+        let mut span = Span {
+            x: bounds(|quarter| quarter.0, cols),
+            z: bounds(|quarter| quarter.1, rows),
+        };
+        let in_town = one.town.is_some_and(|town| !town.region);
+        if in_town && !one.crop {
+            let mut on_map = span.cells().filter(|(x, z)| *x < cols && *z < rows);
+            if on_map.any(|(x, z)| self.fields[self.cell(x, z)]) {
+                return Err(Refused);
+            }
+        }
+        let mut shape = None;
+        if one.crop {
+            let (x, z) = (span.x[0], span.z[0]);
+            let drawn = draws.between(0, FIELDS.len() as i32 - 1) as usize;
+            let mut shapes = std::iter::once(drawn).chain(0..FIELDS.len());
+            let fits = shapes.find(|shape| self.has_room(x, z, *shape));
+            shape = Some(fits.ok_or(Refused)?);
+            span = Span {
+                x: [x - FIELD_BEFORE, x - FIELD_BEFORE + FIELD],
+                z: [z - FIELD_BEFORE, z - FIELD_BEFORE + FIELD],
+            };
+        }
+        let inside = |ends: [i32; 2], side: i32| ends.iter().all(|end| *end > 0 && *end < side - 1);
+        if !inside(span.x, cols) || !inside(span.z, rows) {
+            return Err(Refused);
+        }
+
+        let (mut sum, mut count) = (0.0f32, 0);
+        for (x, z) in span.cells() {
+            let corner = self.corner(x, z);
+            if self.even[corner] {
+                sum += self.heights[corner];
+                count += 1;
+            }
+        }
+        let mut level = (count > 0).then(|| sum / count as f32);
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        for (x, z) in span.cells() {
+            let corner = self.corner(x, z);
+            let height = self.heights[corner];
+            // In a town only the corners that were made even are asked.
+            if one.town.is_some_and(|town| town.region) || (in_town && self.even[corner]) {
+                let level = *level.get_or_insert(height);
+                if !one.body.port && (height - level).abs() > UNEVEN[usize::from(in_town)] {
+                    return Err(Refused);
+                }
+            }
+            (low, high) = (low.min(height), high.max(height));
+        }
+        if let Some(town) = one.town {
+            let cell = self
+                .ground
+                .cell_at(f64::from(one.at[0] as i32), f64::from(one.at[1] as i32));
+            if cell.and_then(|cell| self.owners.get(cell)) != Some(&town.id) {
+                return Err(Refused);
+            }
+        }
+
+        for &(x, z, under) in &quarters {
+            if under != Under::Nothing || one.town.is_none() {
+                self.taken.set(x, z);
+            }
+        }
+        if let Some(shape) = shape {
+            for (dz, row) in FIELDS[shape].iter().enumerate() {
+                for dx in (0..FIELD).filter(|dx| row >> (FIELD - 1 - dx) & 1 == 1) {
+                    let cell = self.cell(span.x[0] + dx, span.z[0] + dz as i32);
+                    self.fields[cell] = true;
+                }
+            }
+        }
+        if one.crop && !one.body.port {
+            self.even_a_field(span);
+        } else if !one.body.port {
+            self.make_even(span, level.unwrap_or((low + high) * 0.5));
+        }
+        for (x, z) in span.cells() {
+            let corner = self.corner(x, z);
+            self.even[corner] = true;
+        }
+        Ok(())
+    }
+
+    /// The cells under a farm get the height of its middle (`0x004159e0`).
+    fn even_a_field(&mut self, span: Span) {
+        let middle = |[from, to]: [i32; 2]| (from + to) >> 1;
+        let level = self.heights[self.corner(middle(span.x), middle(span.z))];
+        for (x, z) in span.cells() {
+            let taken = (0..4).any(|dz| (0..4).any(|dx| self.taken.at(x * 4 + dx, z * 4 + dz)));
+            if taken && !self.even[self.corner(x, z)] {
+                for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let corner = self.corner(x + dx, z + dz);
+                    self.heights[corner] = level;
+                }
+            }
+        }
+    }
+
+    /// Corners under a building come to its level, and those beside it nearer to it
+    /// (`0x004159e0`).
+    fn make_even(&mut self, span: Span, level: f32) {
+        for (x, z) in span.cells() {
+            let mut near: Option<f32> = None;
+            for (dx, dz) in (-4..4).flat_map(|dz| (-4..4).map(move |dx| (dx, dz))) {
+                let (at_x, at_z) = (x * 4 + dx, z * 4 + dz);
+                if at_x > 0 && at_z > 0 && self.taken.at(at_x, at_z) {
+                    let [dx, dz] = [dx, dz].map(|by| f64::from(by) + 0.5);
+                    let away = f64::from(single((dx * dx + dz * dz).sqrt())) / 4.0;
+                    if near.is_none_or(|near| f64::from(near) > away) {
+                        near = Some(single(away));
+                    }
+                }
+            }
+            let Some(near) = near.map(f64::from) else {
+                continue;
+            };
+            let near = if near <= 0.1875 { 0.0 } else { near };
+            let give = |most: f64| match near < 0.01 {
+                true => 0.0,
+                false => single(1.0 / (1.0 - near.min(0.95)) * most * 1.1),
+            };
+            let corner = self.corner(x, z);
+            let height = self.heights[corner];
+            self.heights[corner] = match height > level {
+                true => height.min(give(10.0) + level),
+                false => height.max(level - give(18.0)),
+            };
+        }
+    }
+}
+
+/// The streets of a town: a cross of four arms from its marker, with a square at each end
+/// and two strips beside the middle (`0x0041fb00`).
+fn lay_streets(town: &Town, streets: &mut Quarters) {
+    const ACROSS: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
+    const DOWN: [i32; 8] = [-1, -1, 0, 1, 1, 1, 0, -1];
+    let [x, z] = [town.x, town.z].map(|at| (at * QUARTERS as f64) as i32);
+    let turn = (x + z) & 3;
+    for step in 0..=42 {
+        let wider = match step {
+            31.. => 6,
+            29.. => 4,
+            27.. => 2,
+            25.. => 1,
+            _ => 0,
+        };
+        for way in [0, 2, 4, 6] {
+            let side = (way + 2) & 7;
+            let (mut before, mut after) = (wider, wider + 2);
+            // By the turn, one side is a quarter wider.
+            let later = match turn {
+                0 => side == 0 || side == 6,
+                1 => side == 4 || side == 6,
+                2 => side == 2 || side == 4,
+                _ => side == 0 || side == 2,
+            };
+            if later {
+                after += 1;
+            } else {
+                before += 1;
+            }
+            let (x, z) = (x + ACROSS[way] * step, z + DOWN[way] * step);
+            for aside in -before - 1..after {
+                streets.set(x + ACROSS[side] * aside, z + DOWN[side] * aside);
+            }
+        }
+    }
+    for along in -1..12 {
+        for aside in 1..=6 {
+            for (across, down) in [(along, aside), (aside, along)] {
+                let across = if turn >= 2 { -across } else { across };
+                let down = if turn == 1 || turn == 2 { -down } else { down };
+                streets.set(x + across, z + down);
+            }
+        }
+    }
+}
+
+/// Draws the sizes of all towns and then the buildings of all towns and regions in their
+/// order, and returns `standing` with them added.
+pub(super) fn raise(
+    plot: &Plot,
+    land: &Land,
+    ground: &Ground,
+    rules: &Settlement,
+    standing: Vec<Placed>,
+    drawn: OpeningDraws,
+) -> Vec<Placed> {
+    let mut rng = Original {
+        state: drawn.number,
+    };
+    let sizes = original_sizes(rules, &mut rng);
+    let mut builder = Builder {
+        land,
+        ground,
+        rules,
+        rng,
+        placed: standing,
+        year: rules.year,
+        looks: LOOKS,
+        shore_tries: PLACES[1],
+        clear: None,
+    };
+    let degree = |degree: i32| {
+        let angle = f64::from(degree) * (1.0 / 180.0) * PI_SINGLE;
+        [angle.sin(), angle.cos()].map(single)
+    };
+    let mut site = Site {
+        land,
+        ground,
+        owners: &rules.owners,
+        streets: plot.streets.clone(),
+        taken: plot.taken.clone(),
+        fields: vec![false; land.cols * land.rows],
+        heights: plot.heights.clone(),
+        even: vec![false; plot.heights.len()],
+        circle: (0..360).map(degree).collect(),
+    };
+    for town in rules.towns.iter().filter(|town| !town.region) {
+        lay_streets(town, &mut site.streets);
+    }
+    for one in &plot.standing {
+        // The field of a farm that stands is not known; its draw is none of the game's.
+        let mut aside = Original {
+            state: drawn.number,
+        };
+        let one = Try {
+            body: &one.body,
+            crop: one.crop,
+            at: one.at,
+            turn: one.turn,
+            town: None,
+        };
+        // One at the very edge takes no ground.
+        let _ = site.put(&one, &mut aside);
+    }
+    for (town, size) in rules.towns.iter().zip(sizes) {
+        build_up(&mut builder, &mut site, plot, town, size);
+    }
+    builder.placed
+}
+
+fn build_up(
+    builder: &mut Builder<'_, Original>,
+    site: &mut Site,
+    plot: &Plot,
+    town: &Town,
+    size: f64,
+) {
+    let (rules, ground) = (builder.rules, builder.ground);
+    let open: Vec<usize> = (0..ground.cells())
+        .filter(|cell| rules.owners.get(*cell) == Some(&town.id))
+        .filter(|cell| is_open(builder.land, ground, *cell))
+        .collect();
+    if town.region && open.is_empty() {
+        return;
+    }
+    let ends = |of: &dyn Fn(usize) -> usize| {
+        let all = open.iter().map(|cell| of(*cell) as i32);
+        let low = all.clone().min().unwrap_or(0);
+        [low, all.max().unwrap_or(0)]
+    };
+    let span = Span {
+        x: ends(&|cell| cell % ground.cols),
+        z: ends(&|cell| cell / ground.cols),
+    };
+    for class in [Class::Industry, Class::Municipal, Class::House] {
+        let of_class = |b: &&Placed| b.town == town.id && rules.traits[b.kind].class == class;
+        let standing = builder.placed.iter().filter(of_class);
+        let standing: u32 = standing.map(|b| b.size).sum();
+        let cells = open.len();
+        let wanted = target(town, size, cells, class, rules.economy, rules.density);
+        let lack = single(f64::from(single(wanted)) - f64::from(standing));
+        let mut left = lack.max(0.0) as i64;
+        while left > 0 {
+            let Some(kind) = builder.choose(town, size, class) else {
+                break;
+            };
+            let house = class == Class::House;
+            let built = place(builder, site, plot, (town, size, span), (kind, house));
+            left -= i64::from(built).max(1);
+        }
+    }
+}
+
+/// Puts one of a kind's models down and returns its size, or 0 when no place was found
+/// (`0x00422ee0`).
+fn place(
+    builder: &mut Builder<'_, Original>,
+    site: &mut Site,
+    plot: &Plot,
+    (town, size, span): (&Town, f64, Span),
+    (kind, house): (usize, bool),
+) -> u32 {
+    let rules = builder.rules;
+    let has = |styles: u32| town.style > 31 || styles >> town.style & 1 == 1;
+    let models: Vec<usize> = (0..rules.models.len())
+        .filter(|&at| rules.models[at].kind == kind && has(rules.models[at].styles))
+        .collect();
+    if models.is_empty() {
+        return 0;
+    }
+    let fitting = f64::from(single(FITTING[range(size)][usize::from(house)]));
+    let places = PLACES[usize::from(rules.traits[kind].at_shore)];
+    let draws = &mut builder.rng;
+    for look in 1..=LOOKS {
+        let suited = |draws: &mut Original| {
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                let model = models[draws.between(0, models.len() as i32 - 1) as usize];
+                let suits = suits(
+                    rules.models[model].size,
+                    fitting,
+                    (town.region, house),
+                    tries,
+                    draws,
+                );
+                if suits || tries >= 30 {
+                    return model;
+                }
+            }
+        };
+        let model = match look == FIXED_LOOK.0 {
+            true => suited(&mut Original {
+                state: FIXED_LOOK.1,
+            }),
+            false => suited(draws),
+        };
+        let crop = rules.models[model].outside;
+        let base = single(f64::from(draws.between(0, 3)) / 4.0 * TURN_SINGLE);
+        for attempt in 1..=places {
+            let at = match town.region {
+                true => match in_region(site, town, span, draws) {
+                    Some(at) => at,
+                    None => return 0,
+                },
+                false if crop => outside_town(town, draws),
+                false => in_town(town, attempt, draws),
+            };
+            let turn = match attempt {
+                ..=25 => single(f64::from(attempt) * PI_SINGLE * 0.5 + f64::from(base)),
+                _ => single(f64::from(draws.between(0, 999)) / 1000.0 * TURN_SINGLE),
+            };
+            let one = Try {
+                body: &plot.bodies[model],
+                crop,
+                at,
+                turn,
+                town: Some(town),
+            };
+            if site.put(&one, draws).is_ok() {
+                let size = rules.models[model].size;
+                builder.placed.push(Placed {
+                    kind,
+                    x: f64::from(at[0]),
+                    z: f64::from(at[1]),
+                    size,
+                    town: town.id,
+                });
+                return size;
+            }
+        }
+    }
+    0
+}
+
+/// Whether a model of a size suits a town that wants another.
+fn suits(
+    size: u32,
+    fitting: f64,
+    (region, house): (bool, bool),
+    tries: i32,
+    draws: &mut Original,
+) -> bool {
+    if region && tries < 10 {
+        return size == 1;
+    }
+    let off = f64::from(single((f64::from(size) - fitting).abs()));
+    if house {
+        let chance = single((3.0 - off) / off * 100.0);
+        return off < 1.5 || (chance > 0.0 && (draws.between(0, 100) as f32) < chance);
+    }
+    let chance = (100.0 - off * 50.0) as i32;
+    let chance = if tries > 20 { chance.max(20) } else { chance };
+    draws.between(0, 100) < chance
+}
+
+/// Somewhere in a coarse cell of a region, or `None` when none of its own was drawn.
+fn in_region(site: &Site, town: &Town, span: Span, draws: &mut Original) -> Option<[f32; 2]> {
+    let mut cell = None;
+    for _ in 0..CELLS_DRAWN {
+        let x = draws.between(span.x[0], span.x[1]);
+        let z = draws.between(span.z[0], span.z[1]);
+        if site.owners[z as usize * site.ground.cols + x as usize] == town.id {
+            cell = Some([x, z]);
+            break;
+        }
+    }
+    let side = CELL_SIDE as i32;
+    let mut inside =
+        |cell: i32| single(f64::from(draws.between(0, 39)) / 10.0 + f64::from(cell * side));
+    let [x, z] = cell?;
+    Some([inside(x), inside(z)])
+}
+
+/// On the ring around a town where its farms with fields stand.
+fn outside_town(town: &Town, draws: &mut Original) -> [f32; 2] {
+    let reach = f64::from(single(town.reach));
+    let away = draws.between((reach * 4.0) as i32, (reach * 9.5) as i32);
+    let away = f64::from(single(f64::from(away) / 10.0));
+    let angle = f64::from(draws.between(0, 1000)) / 1000.0 * TURN_SINGLE;
+    let angle = f64::from(single(angle));
+    [
+        single(angle.sin() * away + town.x),
+        single(angle.cos() * away + town.z),
+    ]
+}
+
+/// Close to a town's marker at first, and wider with each attempt.
+fn in_town(town: &Town, attempt: i32, draws: &mut Original) -> [f32; 2] {
+    let mut reach = f64::from(single(town.reach));
+    if attempt < 20 {
+        reach = f64::from(single(f64::from(attempt + 2) / 22.0 * reach));
+    }
+    let [least, most] = [reach * -10.0, reach * 10.0].map(|end| end as i32);
+    [town.x, town.z].map(|at| single(f64::from(draws.between(least, most)) / 10.0 + at))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::settle::{Model, Trait};
+    use super::*;
+
+    const SIDE: usize = 64;
+
+    /// One town in the middle of flat land, which builds houses of one cell.
+    fn town(streets: Quarters) -> (Land, Ground, Settlement, Plot) {
+        let land = Land {
+            cols: SIDE,
+            rows: SIDE,
+            heights: vec![10.0; SIDE * SIDE],
+            classes: vec![0; SIDE * SIDE],
+        };
+        let ground = Ground::new(&land).unwrap();
+        let rules = Settlement {
+            towns: vec![Town {
+                id: 1,
+                name: "Middle".to_owned(),
+                region: false,
+                x: 32.0,
+                z: 32.0,
+                reach: 14.0,
+                size: 100.0,
+                style: 0,
+                industries: Vec::new(),
+            }],
+            owners: vec![1; ground.cells()],
+            traits: vec![Trait {
+                class: Class::House,
+                at_shore: false,
+                first_year: 1800,
+                allowed: true,
+                most: 99,
+                weights: [0; 5],
+            }],
+            models: vec![Model {
+                kind: 0,
+                size: 2,
+                styles: 1,
+                outside: false,
+            }],
+            economy: 2,
+            density: 1.0,
+            year: 1830,
+        };
+        let middle = 48 - 8..48 + 8;
+        let parts = middle
+            .clone()
+            .flat_map(|row| middle.clone().map(move |col| (col, row)));
+        let body = Body {
+            half: [12, 12],
+            parts: parts.map(|(col, row)| (col, row, Under::Land)).collect(),
+            port: false,
+        };
+        let plot = Plot {
+            heights: vec![10.0; (SIDE + 1) * (SIDE + 1)],
+            streets,
+            taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
+            bodies: vec![Arc::new(body)],
+            standing: Vec::new(),
+        };
+        (land, ground, rules, plot)
+    }
+
+    fn raised(streets: Quarters, number: u32) -> Vec<Placed> {
+        let (land, ground, rules, plot) = town(streets);
+        let drawn = OpeningDraws::of(1, Some(number), 0).unwrap();
+        raise(&plot, &land, &ground, &rules, Vec::new(), drawn)
+    }
+
+    #[test]
+    fn houses_stand_apart_and_beside_the_streets() {
+        let none = || Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS);
+        let houses = raised(none(), 314);
+        assert!(houses.len() >= 7, "{}", houses.len());
+        assert_eq!(houses, raised(none(), 314));
+        assert_ne!(houses, raised(none(), 315));
+        let mut crossed = none();
+        let (_, _, rules, _) = town(none());
+        lay_streets(&rules.towns[0], &mut crossed);
+        for (at, house) in houses.iter().enumerate() {
+            let [x, z] = [house.x, house.z].map(|at| (at * 4.0) as i32);
+            assert!(!crossed.at(x, z), "on a street: {house:?}");
+            for other in &houses[at + 1..] {
+                let away = (house.x - other.x).hypot(house.z - other.z);
+                assert!(away > 0.7, "{house:?} on {other:?}");
+            }
+        }
+        // Where the map has streets everywhere there is no room.
+        let mut all = none();
+        for z in 0..(SIDE * QUARTERS) as i32 {
+            for x in 0..(SIDE * QUARTERS) as i32 {
+                all.set(x, z);
+            }
+        }
+        assert!(raised(all, 314).is_empty());
+    }
+}

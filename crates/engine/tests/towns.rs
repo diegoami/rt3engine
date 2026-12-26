@@ -472,16 +472,7 @@ fn the_sizes_are_those_the_opening_builds_by() {
     // Larger towns open with more.
     let count = |seed| {
         let kinds = map(0.0).kinds;
-        settle(
-            &plan.land,
-            &ground,
-            &kinds,
-            &plan.rules,
-            Vec::new(),
-            seed,
-            None,
-        )
-        .len()
+        settle(&plan.land, &ground, &kinds, &plan.rules, Vec::new(), seed).len()
     };
     let mut both: Vec<(f64, usize)> = (1..40).map(|seed| (one(seed), count(seed))).collect();
     both.sort_by(|a, b| a.0.total_cmp(&b.0));

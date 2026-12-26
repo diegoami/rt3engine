@@ -35,6 +35,24 @@ impl OpeningDraws {
     }
 }
 
+/// Whole numbers drawn one after the other.
+pub(super) trait Draws {
+    /// One from `low` to `high`, both included.
+    fn between(&mut self, low: i32, high: i32) -> i32;
+}
+
+impl Draws for SplitMix64 {
+    fn between(&mut self, low: i32, high: i32) -> i32 {
+        SplitMix64::between(self, low, high)
+    }
+}
+
+impl Draws for Original {
+    fn between(&mut self, low: i32, high: i32) -> i32 {
+        Original::between(self, low, high)
+    }
+}
+
 /// The original's own generator (`0x00518be0`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Original {

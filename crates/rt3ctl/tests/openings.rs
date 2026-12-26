@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use engine::freight::{OpeningDraws, OPENING_VERSION};
+use engine::freight::{load, OpeningDraws, Placed, OPENING_VERSION};
 use engine::session::Session;
 use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, SessionStore};
 use serde_json::Value;
@@ -56,6 +56,84 @@ fn towns_open_with_the_sizes_of_the_originals() {
         let equal = pairs.filter(|(ours, (region, size))| !region && *ours == size);
         assert_eq!(equal.count(), towns, "{save}: towns of one size");
         assert_eq!(theirs.iter().filter(|(region, _)| !region).count(), towns);
+    }
+}
+
+/// The buildings of the original's new games stand in the engine's, in the same order, each
+/// of the same kind and size at the same place (`new-game-openings-v1.md`, *The buildings*).
+#[test]
+fn towns_open_with_the_buildings_of_the_originals() {
+    let Some(home) = home() else {
+        return;
+    };
+    let Some(runs) = std::env::var_os("RT3_RIVALS_RUNS").map(PathBuf::from) else {
+        eprintln!("RT3_RIVALS_RUNS unset; skipping the buildings of the original's towns");
+        return;
+    };
+    // How many of the original's, and how many are equal before the first that is not.
+    for (map, save, number, theirs, equal) in [
+        ("British Isles", "new-games/n2/start.gms", 1620, 520, 520),
+        ("Germantown", "germantown/g1/start.gms", 314, 999, 999),
+        ("France", "seats/seat-france-start.gms", 1620, 991, 991),
+        ("Louisiana", "seats/seat-louisiana-start.gms", 314, 674, 674),
+        (
+            "Mississippi Valley",
+            "seats/seat-mississippi-start.gms",
+            1620,
+            1222,
+            1222,
+        ),
+        (
+            "Coast to Coast",
+            "seats/seat-coast-start.gms",
+            1620,
+            2763,
+            2763,
+        ),
+        (
+            "Alternate USA",
+            "seats/seat-alternate-a-start.gms",
+            314,
+            2494,
+            2494,
+        ),
+        (
+            "Alternate USA",
+            "seats/seat-alternate-b-start.gms",
+            1620,
+            2810,
+            2810,
+        ),
+        // Kept back until the rules were done.
+        ("Germany", "heldout/ht2.gms", 314, 1830, 1830),
+        ("Mexico", "heldout/ht3.gms", 1620, 1589, 1589),
+        ("Tex-Mex", "heldout/ht4.gms", 314, 894, 894),
+        // Those that part: a port, a map the program itself corrects, standing track.
+        ("British Isles", "new-games/n1/start.gms", 314, 513, 105),
+        ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 13),
+        (
+            "East Coast, USA",
+            "seats/seat-east-start.gms",
+            207,
+            403,
+            177,
+        ),
+    ] {
+        let read = |path: &Path| load(path, &home).expect("a map or save");
+        let original = read(&runs.join(save)).map.buildings;
+        let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
+        let ours = read(&home.join(format!("maps/{map}.gmp"))).settled(0, drawn);
+        let same = |(ours, theirs): &(&Placed, &Placed)| {
+            let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+            (ours.kind, ours.size, ours.town) == (theirs.kind, theirs.size, theirs.town)
+                && near(ours.x, theirs.x)
+                && near(ours.z, theirs.z)
+        };
+        let first = ours.buildings.iter().zip(&original).take_while(same);
+        assert_eq!((original.len(), first.count()), (theirs, equal), "{save}");
+        if theirs == equal {
+            assert_eq!(ours.buildings.len(), theirs, "{save}");
+        }
     }
 }
 
