@@ -207,6 +207,33 @@ Each cause alone and then all, in a copy of the engine with round numbers (see [
 
 Two more of Track C's finds were in the engine before, and have a test each now: the money less $100,000 where the bank would not lend, and an exchange that repays before it asks the new rate.
 
+**What came of it, the same day.** Means of the trains of all others, 32 games each, each step with those before it:
+
+| | *Germantown* at 36, 60, 84 and 120 months | *British Isles* |
+| --- | --- | --- |
+| Charged by parts, stations by the town | 10.0, 17.8, 33.4, 69.9 | 2.2, 2.7, 3.2, 4.0 |
+| Three lines or none, of 20 pairs | the same in every figure | the same in every figure |
+| A second search by the company | 10.5, 18.5, 34.4, 70.6 | 2.2, 2.6, 3.1, 4.1 |
+| Ten towns for a later line | the same in every figure | the same in every figure |
+
+- **"Three or none" does nothing on *British Isles*: refuted.** All 32 games have a company, as before. The engine can lay the first three pairs that it tries, where the original's stubs, bends and places for stations fail for most. So the rule is the original's and has no weight here until the ways are.
+- **The second search** changes *Germantown* by 5 % at the most: holds. *British Isles* has as many companies, as declared, but a tenth of a train more after 120 months, where fewer lines had been guessed.
+- **Ten towns bring no more trains: refuted.** No look in *Germantown* tried more than four.
+- **None of it costs time.** 32 games of ten years take 51 to 54 seconds on *Germantown* and 19 to 20 on *British Isles* in each step, 0.16 and 0.06 seconds a year.
+- A company without a line of its own did not come up in 80 foundings on the two maps. A test has a country where it does.
+
+**What the looks for a later line end in,** 32 games of *Germantown* with the whole rule, counted by a copy that writes it down, beside the twelve looks of the original ([rival-line-refused-v1.md](rival-line-refused-v1.md)):
+
+| | Looks | For want of money | No town worth it | The way or its price | Laid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The original, first four years | 12 | 10 | 0 | 2 | **0** |
+| The engine, first four years | 456 | 266 | 67 | 13 | **110** |
+| The engine, years five to seven | 446 | 143 | 108 | 32 | 163 |
+| The engine, years eight to ten | 442 | 99 | 104 | 41 | 198 |
+
+- **Of the 110 lines of the first four years 55 were laid with less than $400,000 of cash,** on what the bank would add. In the original the bank's part was nothing in all twelve looks: with $1,000,000 more owed the rating of companies of that size is under 0. Here it was 5 and more, with the point for few stations, in up to 74 of the 110. **Why the engine's companies have the better rating is the next question.**
+- **The way refuses 13 of the 123 looks that had a town to try, and 2 of 2 in the original.**
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
