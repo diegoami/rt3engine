@@ -211,6 +211,24 @@ Read for each of the four companies in every save, and nothing concluded but thi
 - Trains, stations, track, and the look for industry in November.
 - The save of month 24 has been read for its trains, stations, track, cash and industry. **The marks for the next line have not been looked at in any save of this map.**
 
+### Added to the declaration of `k1` and `g2`, before either was played
+
+2026-12-26, for [#538](https://github.com/diegoami/rt3engine/issues/538): the engine's rivals have 77 trains after ten years where the original's had 13. Nothing is held against a rule here but what is said in the last paragraph; the runs are to show what the original does with its money.
+
+**Read in every month's save**, for each of the four companies, by `tools/rival-money.py`: cash; each bond's principal, due year and rate; shares out, their price, the dividend; each line of the year's books; what stations, track, trains and industry stand at; its stations; the marks of its next look for a line (`+0xd1d`), of its trains' turn
+(`+0xd25`) and of its last look for an industry (`+0xd29`); the year's loads; for each train its year bought and the year's revenue, upkeep and fuel (`+0x109`, `+0x131`, `+0x159` of its record, by years ago; the first was found by the known pay of [cargo-trip-v1.md](cargo-trip-v1.md)); for the towns of its stations the six sums of the year (`+0x2ca`) and the three that a line's worth is made of
+(`+0x306`).
+
+**What a change is called**, between one month's save and the next: a bond *issued*, *repaid*, or *exchanged* (as much owed as before, other bonds); shares sold or bought back; trains; a look for a line, *laid* if the company's track is worth more and the map has more pieces, else *none*; a look for an industry and what was paid. Each is given with the cash and the debt before and
+after. The order of two changes in one month is not seen.
+
+**The questions**: at what cash a company borrows, repays or exchanges; when a line is looked for and none laid, and what cash and debt it had then; what its trains bring in the second year beside the first.
+
+**What was known**: the yearly saves of `g1` were read for cash, trains, track and industry; its bonds after the first year were counted by another hand ($2.50 million together, #538). While the tool was made, two trains of `g1` were read in four saves: their revenue fell from $199,990 and $144,186 in 1850 to $48,528 and $60,419 in 1851. The marks for a line had not been looked at in any save of this
+map.
+
+**What would refute the reading** of the turn ([rivals-v1.md](rivals-v1.md), [rivals-building-v1.md](rivals-building-v1.md)): a mark for the next line that is past at two turns running without a move; a bond issued in a month that began with cash above −$30,000 and ended so, the bond taken off; one repaid with less than $15,000 over its principal, by the cash of the save before and the month's books.
+
 ### Declared before it was played
 
 2026-12-25. Whether the original ever finds a first line, on a map where four chairmen sit by the map's word.
