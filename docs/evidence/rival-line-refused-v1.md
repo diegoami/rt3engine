@@ -94,3 +94,15 @@ The same day, in vanilla 1.05. **The watch is good:** in `w2` the search says ye
 
 - For a station that is refused after all track was laid, **the test named last before "station stands: 0" is the reason.** If none is named, one was missed, and that is said.
 - For a way that fails, the page gives where it began, where it was to end, and where it stopped. **At water, or off the map: the ground is the reason.** On dry land with room: something else, to be read next.
+
+### What the closer watch showed: a line that could be laid, thrown away
+
+The same day, `w3`, another draw of the same turn. *Dublin* to *Wexford* stops on the way after 48 pieces, 17 cells short of the bend. *Dublin* to *Dundalk* fails at *Dublin*: **the ground cannot be made flat** (191). *Cardiff* to *Newton* fails at *Cardiff*: **something in the way** (190). *Cardiff* to *Pembroke* would end in water or on something (`0x00449980`). **And *Belfast* to *Dundalk* can be laid, both stations with it, for $588,542.** Yet the search says no.
+
+**Read after that,** in `0x00404ce0`: pairs are tried until three can be laid, or 20 have been tried. After each try one of its two towns is struck out. Then the best of those that can be laid is taken (`0x0040528b`). **But if no pair is left before that, it goes to the end at once and says none (`0x00405208` to `0x004058f4`), whatever it had found.**
+So a founder needs **three pairs that can be laid** where the pairs run out before 20 tries. Eight open towns give seven tries at the most. *Germantown* has 93 towns, and got its three in five tries.
+
+**Declared to test it, before it was run:** `w4` and `w5`, *British Isles* from `n1`'s save of month 6 and `n5`'s of month 5, each at the turn at which its chairman was set back.
+
+- In each, the search that says no has fewer than three tries that say 1, and its last line before the answer is `pair worth 0`. **A no with three, or with a pair left and under 20 tries, refutes the reading.**
+- A search that says yes has three, or 20 tries. **One with fewer refutes it.** A chairman who founds a company here is no refutation if he has three.
