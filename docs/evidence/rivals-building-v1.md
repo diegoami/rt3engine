@@ -203,6 +203,7 @@ Each cause alone and then all, in a copy of the engine with round numbers (see [
 - **In *Germantown* each of them changes the means at 36, 60, 84 and 120 months by less than 15 %.** There are towns enough.
 - **In *British Isles* the first makes fewer companies: under 32 in 32 games after 120 months.** All 32 as before refute that it does anything there. The engine finds ways that the original's straight stubs do not, so nobody at all is not expected.
 - **The second makes no more of them** and, if anything, fewer lines.
+- **A third change, ten towns for a later line** where the engine tried four, was ordered the same day and is measured last. It gives *Germantown* **more** trains at 120 months, by less than 25 %: a company then finds a line where it found none.
 
 Two more of Track C's finds were in the engine before, and have a test each now: the money less $100,000 where the bank would not lend, and an exchange that repays before it asks the new rate.
 
@@ -294,7 +295,7 @@ What was missing for the second was **merging**.
 
 - **A town is worth** the loads its registered buildings made and used in the previous full year, plus 0.12 loads per unit of house size, since `rivals` 5. The same value enters the first-line and extension searches, at `0x00404d90` and `0x00406280` in vanilla 1.05. The annual pass at `0x00422378` calls `0x00420d40` to collect the building counters. Every partial year leaves the previous total in use. The three-year warm-up supplies the first valuation. In older games, or without the town records, a builder estimates loads from the building types within four cells of the town.
 - **The way** is looked for by the engine's own search, as the *Route* button does, not laid straight. It costs what the ground costs, keeps off other lines and may cost up to half more than the cheapest: that takes much less time. No tunnel and no overpass is planned, and other lines are crossed on the level.
-- **Fewer tries:** four towns for the next line, where the original tries ten. Before `rivals` 7 five pairs for a first line; since then 20, as the original.
+- **Fewer tries** before `rivals` 7: five pairs for a first line, four towns for the next one. Since then 20 and 10, as the original.
 - A first line costs no more than the company has, before `rivals` 7.
 - The name of a company: the two towns of its first line. The original has a list of names.
 - It pays the player's price of track, without the computer's factor.

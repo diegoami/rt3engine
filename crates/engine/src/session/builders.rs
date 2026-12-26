@@ -22,8 +22,8 @@ use super::{BuiltStation, Session};
 use crate::bridge::PIECE;
 use crate::builders::{
     charged, first_lines, has_room, next_towns, services, station_size, stub_reach, until_the_next,
-    worth, Budget, Means, Served, Town, Traits, ALL_FIRST_LINES, ENOUGH_FOR_NOW, FIRST_LINES,
-    FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
+    worth, Budget, Means, Served, Town, Traits, ALL_FIRST_LINES, ALL_NEXT_LINES, ENOUGH_FOR_NOW,
+    FIRST_LINES, FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
 };
 use crate::freight::CELL_UNITS;
 use crate::laying::Laying;
@@ -713,7 +713,7 @@ impl Session {
         let mut best: Option<(f64, [usize; 2], Planned)> = None;
         let rivals = self.rivals.as_ref();
         let wants_three = rivals.is_some_and(|all| all.start.wants_three_lines());
-        let [tries, enough] = match wants_three {
+        let [tries, enough] = match rivals.is_some_and(|all| all.start.tries_all()) {
             true => ALL_FIRST_LINES,
             false => FIRST_LINES,
         };
@@ -823,7 +823,11 @@ impl Session {
         let next = if new.is_empty() { old } else { new };
         let mut failed: Vec<usize> = Vec::new();
         let mut best: Option<(f64, (usize, usize), f64, Planned)> = None;
-        let [tries, enough] = NEXT_LINES;
+        let rivals = self.rivals.as_ref();
+        let [tries, enough] = match rivals.is_some_and(|all| all.start.tries_all()) {
+            true => ALL_NEXT_LINES,
+            false => NEXT_LINES,
+        };
         let (mut tried, mut found) = (0, 0);
         for town in &next {
             let Some(most) = budget.most(town) else {

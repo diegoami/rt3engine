@@ -26,10 +26,11 @@ pub(crate) const MOST_COMPANIES: usize = 29;
 
 /// How many ways a company looks for in a turn at most, and of how many that it found it
 /// takes the best: a first line's (`0x00404ce0`), and one to another town (`0x00406050`).
-/// The original looks for 20 and 10 at most. Declared: fewer, so that a month stays short;
-/// for a first line only before the seventh version of these rules.
+/// The original looks for 20 and 10 at most. Before the seventh version of these rules it
+/// was fewer here.
 pub(crate) const FIRST_LINES: [usize; 2] = [5, 3];
 pub(crate) const ALL_FIRST_LINES: [usize; 2] = [20, 3];
+pub(crate) const ALL_NEXT_LINES: [usize; 2] = [10, 2];
 pub(crate) const NEXT_LINES: [usize; 2] = [4, 2];
 /// Towns that no line was found to are passed over the next time, so many.
 pub(crate) const PASSED_OVER: usize = 10;

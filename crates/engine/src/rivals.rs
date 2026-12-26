@@ -420,6 +420,11 @@ impl Rivals {
         self.version >= INDUSTRY_VERSION
     }
 
+    /// Whether a company tries as many towns and pairs of them as the original does.
+    pub(crate) fn tries_all(&self) -> bool {
+        self.version >= PARTS_VERSION
+    }
+
     /// Whether a founder whose pairs of towns run out before three lines or twenty tries has
     /// none, whatever was found (`0x00405208`).
     pub(crate) fn wants_three_lines(&self) -> bool {
