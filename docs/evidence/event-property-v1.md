@@ -26,7 +26,7 @@ The price of a piece (`0x0048abf0`) asks for the five effects on track, 61 to 65
 
 Whose: the event's company, or everybody's where it names none. Where: the event's territory, or everywhere. In this order:
 
-1. **Buildings** that belong to a railway: stations, towers and sheds for *stations*, all others for *buildings*, both for *all*. By the territory they stand in.
+1. **Buildings:** stations, towers and sheds for *stations*, all others for *buildings*, both for *all*. By the territory they stand in. **Where no company is named these are all buildings that stand there, houses and industries too.** (Until 2026-12-26 this page said *that belong to a railway*. The byte that is asked, `+0x3d4`, is 1 in each of the 1,058 buildings of a save of the run below, houses too; it tells a building from the picture of one about to be placed.)
 2. **Trains**, for *trains* and *all*: those of which either end, the first vehicle or the last (`+0x41`, `+0x45`), is in the territory.
 3. **Track**, for *track* and *all*: each piece whose middle is in the territory. With a piece of a bridge or a tunnel goes the whole of it (`0x004937f0`).
 4. Then, for each piece that went: **a station within 6 cells that no longer stands on track goes too**, whosever it is, and so does **a train with a vehicle on that piece**.
@@ -65,6 +65,10 @@ What else the run shows:
 - **The old owners go on paying for what they lost:** track and station upkeep of all four are the same to a cent or two from February to May, also after everything was destroyed. The person paid none.
 - **A computer's company without a railway founds one again.** *Indianapolis* did, two months after it had lost its own.
 - The four companies' books had $3,711,300 for track, the pieces themselves say $1,913,700, and the latter is what is written off. The reading of how rivals build (for `rivals` 7, on its own page) gives the reason: a line is charged in parts, and each part takes all pieces laid so far. **So the same track has two sums,** the book's and the pieces', and a write-off or a confiscation has to keep them apart.
+
+## Declared: a second run, for *all* without a company
+
+2026-12-26, before it is played. *East Coast, USA* has an event (9) that does *Destroy all* as the scenario starts, on no territory and for no company, and two (14, 15) with *Destroy track*. A new game of it is begun in 1.05 as `play_on.py` does, and saved in its first minute and a month later. **By the reading** no piece, no train and no station of the 555 pieces, 8 stations and 4 trains that stand on the map is left, and none of the map's own houses and industries; what stands in the first save was put up after the event. Any building that stands in the map and in the save at the same place, or any piece of track, refutes it.
 
 ## Declared: one short run
 
