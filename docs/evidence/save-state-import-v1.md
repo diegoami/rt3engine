@@ -74,4 +74,29 @@ counters written into the player's record: every number above is then what the e
 **The counts of a territory for everybody** are here the sum over the companies, those that were wound up among them. In the original they are counters of the territory's own (`+0x45`, `+0x1fd`, `+0x49`, `+0x201`). In three saves with hauls (`g1` at December 1850 and January 1860, `h1` at November 1850) both are the same: 16.8,
 626.02 and 19.56 loads. No save at hand with hauls has a company that is gone, so that case was not compared.
 
-**Not yet:** the limit to track, the variables and the goals themselves, the other half of #605.
+## The scenario goes on
+
+2026-12-26, the second half of #605. A game from a save has **the map's goals, news and questions**, from where the save has them ([events-in-saves-v1.md](events-in-saves-v1.md) says where that is). A checkpoint names it as `boot.rules` 10; one that does not has none, as before.
+
+| What | Becomes |
+| --- | --- |
+| Events that are done | done. The events of the start do not come a second time |
+| The variables, and every standing effect of the game, a company, a player or a territory | the same here |
+| An event that ends an effect | the end of that effect; it comes after a medal too, as in the original |
+| The outcome and its date | the game's outcome. A game that was won stays won, and nothing more is judged |
+| The limit to track | the company's |
+
+**Without rules, as before:** a sandbox, in which the original looks at no event, and a save in which the player has no company yet.
+
+**What a number names.** The tables have a cargo or a locomotive by a number alone. Cargoes count from 1 by their files. Locomotives do not: 1.05 goes over their folder twice and leaves eight files for the second time (`0x00461f10`: *242 A1*, *Class 460*, *A1*, *P8*, *QJ*, *GP 35*, *U1*,
+*Zephyr*), so those count after the other 58. **Corroborated:** all 254 effects of the installed maps that name one have its number so. By the files' order alone a save's *Firefly* would have been another locomotive.
+
+**Beside the original** (`crates/rt3ctl/tests/scenario_of_saves.rs`): from `g1`'s save of January 1852 the engine plays a year and gives the question of December the answer it had there. The events that are done, and all three effects that stand, are then **those of the original's own save of January
+1853**. From January 1860 the war of April 1861 comes, with its two prices.
+
+**No save has them, so they are written into copies of one,** where the program keeps them: the end of an effect, with and without a medal before it; an outcome; a limit; a sandbox.
+
+**Not carried over:** a question that was open as the game was saved, which nothing in the save tells; the half-year's drive of the economy; and which event changed an object last, which matters on the same day alone. The books' own part of what events do to a share's price is taken out, for it stands
+with the rest now and would count twice.
+
+**Not seen beside the original:** a medal given from the same save, here and there.

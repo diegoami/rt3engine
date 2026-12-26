@@ -488,6 +488,7 @@ pub(crate) fn import_session(
         rivals: of_rivals,
         community,
         counts,
+        rules: judged,
     } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
@@ -532,6 +533,18 @@ pub(crate) fn import_session(
     let territories = counts
         .map(|_| map_territories(bytes).ok_or_else(|| fail("the saved territories do not read")))
         .transpose()?;
+    let scenario = judged
+        .map(|version| {
+            let rules =
+                map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
+            let before = rt3_kit::events::progress::read(bytes)
+                .ok_or_else(|| fail("what the saved events have done does not read"))?;
+            let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
+                fail("an effect stands for goods or a locomotive that is not there")
+            })?;
+            Ok((rules, before))
+        })
+        .transpose()?;
     let rules = SessionRules {
         months,
         seed,
@@ -570,6 +583,10 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_railways(railways))
         .and_then(|session| match rivals {
             Some(rivals) => session.with_rivals(rivals),
+            None => Some(session),
+        })
+        .and_then(|session| match scenario {
+            Some((rules, before)) => session.with_rules_of_the_save(rules, before),
             None => Some(session),
         })
         .ok_or_else(|| fail("could not restore the saved state"))

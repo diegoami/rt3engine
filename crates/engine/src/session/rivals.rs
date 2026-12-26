@@ -704,7 +704,12 @@ impl Session {
         let territories = one.books.territories.clone();
         let before = self.before(&one.books);
         let earned = before.as_ref().map_or([0.0; 2], |before| before.earned);
+        let left = before.as_ref().map(|before| before.track_left);
         let (counted, held) = before.map(|one| (one.counts, one.access)).unzip();
+        let mut one = one;
+        if self.keeps_what_stood() {
+            one.books.leave_the_effects();
+        }
         let opening = Opening {
             cash: one.cash,
             company: Some((one.books, one.own_shares)),
@@ -766,7 +771,8 @@ impl Session {
                 counts: counted
                     .or_else(|| counts.map(|one| one.no_counts()))
                     .unwrap_or_default(),
-                track_left: limited.then_some(super::double::AT_THE_FOUNDING),
+                track_left: left
+                    .unwrap_or_else(|| limited.then_some(super::double::AT_THE_FOUNDING)),
                 without: [0; 2],
             },
             name: one.name,
