@@ -362,14 +362,6 @@ fn a_save_that_is_not_proven_is_refused_with_the_reason() {
         let said = Pair::new("old-under-106", FULL).refusal(&path);
         assert!(said.contains("a save of 1.05"), "{said}");
     }
-    // The Firefly that an event put on sale has its number of 1.05.
-    let runs = named("RT3_RIVALS_RUNS")
-        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
-    let firefly = runs.join("germantown/g1/month-120.gms");
-    if firefly.is_file() && installed(FULL) {
-        let said = Pair::new("firefly-under-106", FULL).refusal(&firefly);
-        assert!(said.contains("a locomotive on sale"), "{said}");
-    }
     // The full patch has types that the minimal one has not.
     if let Some(path) = original("rt3c-bi-1829-106-full.gms").filter(|_| installed(CORE)) {
         let said = Pair::new("other-content", CORE).refusal(&path);
@@ -412,4 +404,32 @@ fn a_save_of_1_05_goes_on_under_1_06() {
         later["state_sha256"]
     );
     assert_eq!(pair.open().tick(), 360);
+}
+
+/// The Firefly that an event of *Germantown* put on sale has a number in the save, which 1.06
+/// leaves as it is and takes for another locomotive: the F3.
+#[test]
+fn a_locomotive_on_sale_is_another_one_under_1_06() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let save = runs.join("germantown/g1/month-120.gms");
+    if !save.is_file() {
+        eprintln!("the saves of germantown/g1 are not there; skipping");
+        return;
+    }
+    let save = save.canonicalize().expect("the save");
+    for (profile, sold) in [(VANILLA, "available fireflyl"), (FULL, "available f3l")] {
+        if !installed(profile) {
+            continue;
+        }
+        let pair = Pair::new(sold.split(' ').next_back().unwrap(), profile);
+        let begun = pair.begin(&save);
+        assert!(begun.status.success(), "{begun:?}");
+        let sums = pair.open().standing_sums();
+        let of_one = sums.iter().filter(|(key, ..)| key.starts_with("available"));
+        let of_one: Vec<_> = of_one
+            .map(|(key, at, sum)| (key.as_str(), *at, *sum))
+            .collect();
+        assert_eq!(of_one, [(sold, (1, 1), 1)]);
+    }
 }

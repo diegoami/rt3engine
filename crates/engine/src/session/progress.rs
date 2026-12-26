@@ -8,6 +8,7 @@ use rt3_kit::catalogue::Catalogue;
 use rt3_kit::events::kind::Action;
 use rt3_kit::events::progress::{Ended, Progress};
 use rt3_kit::events::scenario::Operation;
+use rt3_kit::profile::Rules;
 
 use super::{Outcome, ScenarioDate, ScenarioRules, Session};
 use crate::effects::Place;
@@ -27,10 +28,22 @@ pub struct Before {
 impl Before {
     /// `None` where an effect stands for a cargo or a locomotive that the installation does
     /// not have.
-    pub fn of(progress: Progress, catalogue: &Catalogue) -> Option<Before> {
+    ///
+    /// A number is what the program of `rules` takes it for. 1.06 leaves those of a save of
+    /// 1.05 as they are, so that an effect stands for another locomotive there.
+    pub fn of(progress: Progress, catalogue: &Catalogue, rules: Rules) -> Option<Before> {
         let mut sums = Vec::new();
         for sum in &progress.sums {
-            let action = Action::from_kind(sum.kind);
+            let (action, name) = match by_1_06(sum.kind).filter(|_| rules != Rules::V105) {
+                Some(action) => {
+                    let one = catalogue.locomotive_numbered_by_1_06(number_of(action));
+                    (action, Some(one.map(|one| one.name.as_bytes())))
+                }
+                None => {
+                    let action = Action::from_kind(sum.kind);
+                    (action, named(action, catalogue))
+                }
+            };
             if matches!(action, Action::Variable(..)) {
                 continue;
             }
@@ -39,7 +52,7 @@ impl Before {
                 value: sum.value,
                 operation: Operation::Set,
                 lasts: None,
-                name: match named(action, catalogue) {
+                name: match name {
                     Some(name) => Some(name?.to_vec()),
                     None => None,
                 },
@@ -62,6 +75,25 @@ impl Before {
             founds: Some(limits),
             ..self
         }
+    }
+}
+
+/// What a kind of effect is in 1.06, where it is of a locomotive: 240 and 351 and its number
+/// (`0x00442a85`, `0x00442aac`), where 1.05 has 251 and 352. What it has for more than a
+/// hundred is not read: no installation has them.
+fn by_1_06(kind: i32) -> Option<Action> {
+    let number = |base: i32| u8::try_from(kind - base).ok();
+    match kind {
+        0xf1..=0x15f => number(0xf0).map(Action::LocomotiveAvailable),
+        0x160..=0x1c4 => number(0x15f).map(Action::LocomotiveCost),
+        _ => None,
+    }
+}
+
+fn number_of(action: Action) -> usize {
+    match action {
+        Action::LocomotiveAvailable(number) | Action::LocomotiveCost(number) => number.into(),
+        _ => 0,
     }
 }
 
@@ -155,5 +187,20 @@ impl Session {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_is_another_locomotive_in_1_06() {
+        // The Firefly is the 48th file of the full patch, and 288 in a save of it.
+        assert_eq!(by_1_06(288), Some(Action::LocomotiveAvailable(48)));
+        // In one of 1.05 it is 286, which 1.06 takes for the 46th.
+        assert_eq!(by_1_06(286), Some(Action::LocomotiveAvailable(46)));
+        assert_eq!(by_1_06(0x160), Some(Action::LocomotiveCost(1)));
+        assert_eq!((by_1_06(240), by_1_06(453)), (None, None));
     }
 }

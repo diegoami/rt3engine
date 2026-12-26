@@ -166,7 +166,7 @@ catalogue as well. A command that names its profile refuses such a save ([#457](
 | Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks, and as refused loads where a profile is named (#457) |
 | A directional table, no silent downgrade, no writing back | met |
 
-**Open:** a 9801 **save** in a run of 1.06, which 1.06's code opens and nobody has seen it do; a 9701 one in which an event has put a locomotive on sale; and a file with something new in it, from an edited map of 1.06, to play those.
+**Open:** a 9801 **save** in a run of 1.06, which 1.06's code opens and nobody has seen it do; and a file with something new in it, from an edited map of 1.06, to play those.
 
 ## A session from the state
 
@@ -194,7 +194,9 @@ of either kind is in `tools/fixtures/session-state-9801` and `-9901`, without th
 installation has not; a damaged one, with the section that does not read.
 
 **A 9701 save in a run of 1.06** is played since 2026-12-26. 1.06 was seen to open one and to write it again as 9901 with the same 135 fields, buildings, cells and events (Track C's run). Here the 9701 railway of *British Isles* begins under both contents of 1.06 with
-the file's own cells, books, track and trains, and plays by 1.06's rules (`community` 5). **Refused by name:** one in which an event has put a locomotive on sale or changed its price. The save has it by its number of 1.05, 1.06 counts otherwise, and what it makes of such a table was not seen.
+the file's own cells, books, track and trains, and plays by 1.06's rules (`community` 5). **One thing changes for the player, as in the original:** where an event of 1.05 has put a locomotive on sale, or changed its
+price, for good, the save has it by its number, and 1.06 counts locomotives otherwise. It leaves the number (Track C's run: 286 stays 286), and so it stands for another one: *Germantown*'s *Firefly* becomes the *F3*. 1.05 has 251 for a sale and 352 for a price, and the number in
+[its own order](save-state-import-v1.md#the-scenario-goes-on); 1.06 has 240 and 351, and the files' order (`0x00442a85`, `0x00442aac`). With 288 for the *Firefly*, the 48th file, a save of 1.06 says the same.
 
 **Which rules it is played by** its checkpoint now names, all of them: `trains`, `towns`, `money`, `rivals`, `level`, `community`, and the eight that have had one version so far. A game that names none is of the first imports
 ([#566](https://github.com/diegoami/rt3engine/pull/566)): trains 2, towns 2, money 2, rivals 6, the others 1, no level. It gives the state of the program of that time. Whoever makes a second version of one of the

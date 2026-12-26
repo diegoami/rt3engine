@@ -544,16 +544,10 @@ pub(crate) fn import_session(
                 map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
             let before = rt3_kit::events::progress::read(bytes)
                 .ok_or_else(|| fail("what the saved events have done does not read"))?;
-            // A table has a locomotive by its number alone, and 1.06 counts them otherwise.
-            if source.rules() != Rules::V105 && before.names_a_locomotive() {
-                return Err(fail(
-                    "an event has put a locomotive on sale or changed its price. How 1.06 \
-                     takes that over from 1.05 was not seen yet: leave the profile out",
-                ));
-            }
-            let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
-                fail("an effect stands for goods or a locomotive that is not there")
-            })?;
+            let before = engine::session::Before::of(before, catalogue, source.rules())
+                .ok_or_else(|| {
+                    fail("an effect stands for goods or a locomotive that is not there")
+                })?;
             let before = match founds {
                 Some(limits) => before.and_found_a_company(limits),
                 None => before,
