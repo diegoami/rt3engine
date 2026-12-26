@@ -320,10 +320,11 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("trains".to_string(), json!(2));
     boot.insert("events".to_string(), json!(1));
     boot.insert("bridges".to_string(), json!(1));
+    boot.insert("freight".to_string(), json!(1));
     boot.remove("services");
     boot.remove("level");
     assert_eq!(boot.remove("counts"), Some(json!(2)));
-    assert_eq!(boot.remove("rules"), Some(json!(10)));
+    assert_eq!(boot.remove("rules"), Some(json!(11)));
     let write = |kept: &Value| {
         let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
         fs::write(&pair.files()[0], text).expect("written");
@@ -467,6 +468,7 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
             ("bridges", 1),
             ("counts", 1),
             ("events", 3),
+            ("freight", 1),
             ("money", 2),
             ("rivals", 7),
             ("trains", 4),

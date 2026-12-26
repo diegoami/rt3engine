@@ -89,7 +89,7 @@ The script has these buildings to pay for as well, so it plays another game, and
 
 **Dry trains in the scripted plays:** 28 train-months of 53,995 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 22 of them on *Rhodes Unfinished*, and none without oil. Before the two faults were found it was about one month in a hundred.
 
-***Central Pacific* with seed 7 is lost** with $6M in hand and 297 pieces of track that the map still lets it lay, too few for the last stretch: the script's old weakness on that map. Seeds 8, 9 and 10 win gold.
+***Central Pacific* with seed 7 was lost** when towers came: the script bought three towers and a shed for $190,000 just before its last line, found the line too dear by what was left, and never tried it again, with $6M in hand for two years. A fault of the script, not of a rule. Seeds 8, 9 and 10 won gold.
 
 ## What it cannot say
 
