@@ -335,7 +335,7 @@ type BehindKey = (ViewState, (usize, u32), usize, Option<Vec<WorldPoint>>);
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
 /// changes it.
-type ReadGoal = ((usize, u32, usize), Option<Goal>);
+type ReadGoal = ((usize, u32, usize, engine::session::Outcome), Option<Goal>);
 
 /// A press on an end of track in the Track tool, and what became of it.
 #[derive(Debug, Clone)]
@@ -1718,6 +1718,8 @@ impl SessionHost {
             self.session.orders().len(),
             self.session.month(),
             self.session.changes_by_others(),
+            // A medal can come on any day (#576).
+            self.session.outcome(),
         );
         let mut kept = self.goal.borrow_mut();
         match &*kept {
