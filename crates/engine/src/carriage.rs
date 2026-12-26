@@ -169,10 +169,21 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
+        Self::read_with_town_loads(map, home, seed, express, false)
+    }
+
+    /// Also records the opening's previous-year town loads when rivals use them.
+    pub fn read_with_town_loads(
+        map: &Path,
+        home: &Path,
+        seed: u64,
+        express: bool,
+        town_loads: bool,
+    ) -> Result<Opening, WorldError> {
         let loaded = freight::load(map, home)?;
         let engines = catalogue::locomotives(home)
             .map_err(|failure| WorldError::new(&home.join("Data/EngineTypes"), failure.detail()))?;
-        Opening::of(map, loaded, &engines, seed, express)
+        Opening::of(map, loaded, &engines, seed, express, town_loads)
     }
 
     /// [`Opening::read_as`] with the typed data of a catalogue that was read.
@@ -183,8 +194,27 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
+        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, express, false)
+    }
+
+    /// [`Opening::read_with_town_loads`] with a catalogue that was read.
+    pub fn read_catalogue_with_town_loads(
+        rules: Rules,
+        map: &Path,
+        catalogue: &Catalogue,
+        seed: u64,
+        express: bool,
+        town_loads: bool,
+    ) -> Result<Opening, WorldError> {
         let loaded = freight::load_with(rules, map, catalogue)?;
-        Opening::of(map, loaded, &catalogue.locomotives, seed, express)
+        Opening::of(
+            map,
+            loaded,
+            &catalogue.locomotives,
+            seed,
+            express,
+            town_loads,
+        )
     }
 
     /// The locomotives come by their files, whose names without the `.lco`
@@ -195,12 +225,9 @@ impl Opening {
         engines: &Family<Locomotive>,
         seed: u64,
         express: bool,
+        town_loads: bool,
     ) -> Result<Opening, WorldError> {
-        let freight = if express {
-            loaded.open_with_express(seed)
-        } else {
-            loaded.open(seed)
-        };
+        let freight = loaded.open_for_builders(seed, express, town_loads);
         let towns = &loaded.settlement.towns;
         let engines = || {
             let named = |(file, engine): &(String, Locomotive)| {

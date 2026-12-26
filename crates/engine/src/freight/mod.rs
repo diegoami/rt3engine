@@ -45,6 +45,7 @@ pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
 pub use works::{BuildingKind, Recipe, Special};
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::rng::SplitMix64;
@@ -141,6 +142,7 @@ impl FreightMap {
             owner: IndustryOwner::Unowned,
             gone: false,
             books: Books::new(year),
+            year_loads: 0.0,
         })
     }
 }
@@ -186,6 +188,7 @@ pub(crate) struct Works {
     /// It went, and only its place in the list is left.
     gone: bool,
     books: Books,
+    year_loads: f64,
 }
 
 /// Loads of one cargo since the run began.
@@ -247,6 +250,8 @@ pub struct Freight {
     /// What the towns build by, and the step of a game whose towns change.
     plan: Option<Arc<Plan>>,
     change: Option<Box<change::Change>>,
+    /// Loads last year and the house-size allowance, by the town that has the buildings.
+    town_loads: Option<BTreeMap<u16, f64>>,
 }
 
 impl Freight {
@@ -338,6 +343,7 @@ impl Freight {
             express: None,
             plan: None,
             change: None,
+            town_loads: None,
             map,
         };
         freight.survey();
@@ -419,6 +425,7 @@ impl Freight {
             }
             self.quarter = end;
             if end.is_multiple_of(QUARTERS_A_YEAR) {
+                self.close_town_loads();
                 self.works
                     .iter_mut()
                     .for_each(|works| works.books.end_year());
@@ -427,6 +434,45 @@ impl Freight {
                 self.survey();
             }
         }
+    }
+
+    /// Keep a year's actual building activity for a rival's town valuation.
+    fn close_town_loads(&mut self) {
+        let Some(plan) = &self.plan else { return };
+        if self.town_loads.is_none() {
+            return;
+        }
+        let mut totals = BTreeMap::new();
+        for (index, placed) in self.standing().filter(|(_, placed)| placed.town != 0) {
+            let house = plan
+                .rules
+                .traits
+                .get(placed.kind)
+                .is_some_and(|kind| kind.class == Class::House);
+            let size = if house {
+                0.12 * f64::from(placed.size)
+            } else {
+                0.0
+            };
+            *totals.entry(placed.town).or_default() += self.works[index].year_loads + size;
+        }
+        for works in &mut self.works {
+            works.year_loads = 0.0;
+        }
+        self.town_loads = Some(totals);
+    }
+
+    /// The last complete year's loads and house allowance at a town's marker, in terrain cells.
+    pub(crate) fn recorded_town_loads(&self, [x, z]: [f64; 2]) -> Option<f64> {
+        let loads = self.town_loads.as_ref()?;
+        let town = self
+            .plan
+            .as_ref()?
+            .rules
+            .towns
+            .iter()
+            .find(|town| !town.region && town.x == x && town.z == z)?;
+        Some(loads.get(&town.id).copied().unwrap_or_default())
     }
 
     /// The calendar year. The warm-up counts through the years before the
@@ -628,4 +674,139 @@ fn turns() -> [u8; 256] {
             .wrapping_add(i32::from((state >> 16) as i16) as u32);
         ((state & 0x7fff_ffff) % 14) as u8
     })
+}
+
+#[cfg(test)]
+mod town_load_tests {
+    use super::*;
+
+    #[test]
+    fn town_values_use_the_finished_year_of_registered_buildings() {
+        let land = Land {
+            cols: 4,
+            rows: 4,
+            heights: vec![0.0; 16],
+            classes: vec![0; 16],
+        };
+        let kinds = [
+            ("Mine", Some((0, 12.0)), vec![]),
+            ("House", None, vec![(0, 1.0)]),
+        ]
+        .into_iter()
+        .map(|(name, output, inputs)| BuildingKind {
+            name: name.into(),
+            industry: false,
+            port: false,
+            upgradeable: false,
+            special: Special::None,
+            capacity: 1.0,
+            cost: 0.0,
+            recipes: vec![Recipe {
+                output,
+                inputs,
+                years: (1800, 2000),
+            }],
+        })
+        .collect();
+        let map = FreightMap {
+            ground: Ground::new(&land).unwrap(),
+            cargo: vec![Cargo {
+                name: "Ore".into(),
+                price: 30_000.0,
+                factor: 0.1,
+                from_year: 1800,
+                offered: true,
+                express: false,
+            }],
+            kinds,
+            buildings: vec![
+                Placed {
+                    kind: 0,
+                    x: 2.0,
+                    z: 2.0,
+                    size: 1,
+                    town: 1,
+                },
+                Placed {
+                    kind: 1,
+                    x: 2.0,
+                    z: 2.0,
+                    size: 2,
+                    town: 2,
+                },
+            ],
+            start_year: 1850,
+            economy: 2,
+            opening: Vec::new(),
+        };
+        let towns = [1, 2]
+            .into_iter()
+            .map(|id| Town {
+                id,
+                name: id.to_string(),
+                region: false,
+                x: f64::from(id),
+                z: 2.0,
+                reach: 4.0,
+                size: 50.0,
+                style: 0,
+                industries: Vec::new(),
+            })
+            .collect();
+        let traits = [Class::Industry, Class::House]
+            .into_iter()
+            .map(|class| Trait {
+                class,
+                at_shore: false,
+                first_year: 1800,
+                allowed: true,
+                most: 1,
+                weights: [0; 5],
+            })
+            .collect();
+        let plan = Plan {
+            land,
+            rules: Settlement {
+                towns,
+                owners: vec![1],
+                traits,
+                models: Vec::new(),
+                economy: 2,
+                density: 1.0,
+                year: 1850,
+            },
+            sizes: vec![50.0; 2],
+            growth: [0.0; 5],
+            slow: false,
+            moneyless: false,
+            fixed: 2,
+            seed: 1,
+        };
+        let mut freight = Freight::new(map.clone(), 1, 0).unwrap();
+        freight.plan_towns(plan.clone());
+        freight.let_towns_change(1);
+        assert_eq!(freight.recorded_town_loads([1.0, 2.0]), None);
+        freight.town_loads = Some(BTreeMap::new());
+        freight.work(0, false);
+        freight.work(1, false);
+        assert!(freight.flow(0).made > 0.0 && freight.flow(0).used > 0.0);
+        assert_eq!(freight.recorded_town_loads([1.0, 2.0]), Some(0.0));
+        assert_eq!(freight.recorded_town_loads([2.0, 2.0]), Some(0.0));
+
+        freight.quarter = QUARTERS_A_YEAR - 1;
+        let state = freight.state();
+        let mut resumed = Freight::resume_changing(map, None, Some(plan), &state).unwrap();
+        assert_eq!(resumed.state(), state);
+        freight.advance_to(QUARTERS_A_YEAR);
+        resumed.advance_to(QUARTERS_A_YEAR);
+        let flow = freight.flow(0);
+        assert_eq!(freight.recorded_town_loads([1.0, 2.0]), Some(flow.made));
+        assert_eq!(
+            freight.recorded_town_loads([2.0, 2.0]),
+            Some(flow.used + 0.24)
+        );
+        assert_eq!(resumed.state(), freight.state());
+        freight.work(0, false);
+        assert_eq!(freight.recorded_town_loads([1.0, 2.0]), Some(flow.made));
+    }
 }

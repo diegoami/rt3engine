@@ -4,7 +4,7 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current: [*The present version*](#the-present-version-shares-and-mergers)** (#433), which changes 22 scenarios; the other 10 come out as in [*Rivals build*](#rivals-build) (#431) or, where that did not change them, as in [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427), and *Japan Trembles* as in [*Other companies do business*](#other-companies-do-business) (#429). Everything else is history, kept as it was written: *Rivals build* is the version before it, *Other companies do business* the one before that, *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current launcher notes: [*Rivals 5*](#rivals-5).** [*Shares and mergers*](#the-present-version-shares-and-mergers) (#433) changed 22 scenarios; the other 10 come out as in [*Rivals build*](#rivals-build) (#431) or, where that did not change them, as in [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427), and *Japan Trembles* as in [*Other companies do business*](#other-companies-do-business) (#429). Everything else is history, kept as it was written: *Rivals build* is the version before it, *Other companies do business* the one before that, *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -13,6 +13,32 @@ Claim level: **plays of this engine by a script.** No person played them, and no
 game was run. They show that a medal *can* be reached in this version, not that it is as
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
+
+## Rivals 5
+
+The engine played all 32 offered scenarios with freight at seed 7 on the vanilla 1.05 installation, with towns 2,
+the map's default seats, and [annual town loads](rivals-building-v1.md#germantown-with-annual-town-loads-538).
+The three sampled scenarios also ran at seeds 8 through 12. The launcher uses the [47 final results](scenario-plays-rivals-5-v1.csv).
+
+| Scenario | Earlier launcher note | Current seed-7 result |
+| --- | --- | --- |
+| Italy | Silver | Gold in June 1968 |
+| Crossing the Alps | Gold | Silver in December 1910 |
+| Japan Trembles | No medal | Silver in December 1985 |
+| Germany | Gold | Silver in December 1902 |
+| East of Mississippi | No medal | Silver in December 2015 |
+| Texas Tea | No medal | Gold in February 1915 |
+| Mississippi Valley | No medal | Gold in October 1913 |
+| California Island | No medal | Bronze in December 2080 |
+
+The sample notes still read gold in 2/6 for *Eastern China*, silver in 1/6 for *Dutchlantis*, and gold in 5/6 for
+*Chicago to New York*. Their seed-7 medals were gold, bronze, and silver, respectively.
+
+```sh
+cargo run --release -p rt3play --example play_scenarios -- --seed 7 --csv
+cargo run --release -p rt3play --example play_scenarios -- \
+  "Eastern China" Dutchlantis "Chicago to New York" --seed 8,9,10,11,12 --csv
+```
 
 ## Towns whose sizes change
 

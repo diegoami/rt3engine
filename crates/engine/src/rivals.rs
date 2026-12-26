@@ -21,7 +21,9 @@ use crate::freight::Offer;
 /// nobody deals in the shares of others, and no company buys another.
 /// Seats and their starting cash come from the map's setup table.
 pub const SEATING_VERSION: u32 = 4;
-pub const RIVALS_VERSION: u32 = SEATING_VERSION;
+/// Builders value a town by the loads its buildings handled in the previous year.
+pub const TOWN_LOADS_VERSION: u32 = 5;
+pub const RIVALS_VERSION: u32 = TOWN_LOADS_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;

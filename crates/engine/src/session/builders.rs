@@ -410,12 +410,28 @@ impl Session {
         let cells = |at: WorldPoint| at.map(|part| part / CELL_UNITS);
         let at: Vec<[f64; 2]> = self.places.iter().map(|place| cells(place.at)).collect();
         let reach = STATION_CATCHMENT / CELL_UNITS;
-        let Some(loads) = self
-            .freight()
-            .map(|freight| freight.loads_about(&at, reach))
-        else {
+        let Some(freight) = self.freight() else {
             return Vec::new();
         };
+        let estimate = || freight.loads_about(&at, reach);
+        let recorded = self
+            .rivals
+            .as_ref()
+            .is_some_and(|rivals| rivals.start.version >= crate::rivals::TOWN_LOADS_VERSION);
+        let loads = if recorded {
+            let mut estimates = None;
+            at.iter()
+                .enumerate()
+                .map(|(index, centre)| {
+                    freight
+                        .recorded_town_loads(*centre)
+                        .unwrap_or_else(|| estimates.get_or_insert_with(estimate)[index])
+                })
+                .collect()
+        } else {
+            estimate()
+        };
+        drop(freight);
         let served = self.guest.as_deref().map(|guest| &guest.served);
         let mut towns = Vec::with_capacity(at.len());
         for (place, at) in at.into_iter().enumerate() {

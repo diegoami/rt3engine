@@ -352,11 +352,11 @@ fn the_notes_say_what_was_reached() {
         ("Pacific NW", "Our test player won no medal here"),
         ("Central Pacific", "Our test player won gold here"),
         ("South East Australia", "Our test player won no medal here"),
-        ("Texas Tea", "Our test player won no medal here"),
+        ("Texas Tea", "Our test player won gold here"),
         ("Germantown", "Our test player won gold here"),
         ("Orient Express", "Our test player won no medal here"),
-        ("Germany", "Our test player won gold here"),
-        ("East of Mississippi", "Our test player won no medal here"),
+        ("Germany", "Our test player won silver here"),
+        ("East of Mississippi", "Our test player won silver here"),
         ("South East USA", "Our test player won gold here"),
         ("Britain", "Our test player won gold here"),
         ("Poland", "Our test player won no medal here"),
@@ -463,10 +463,10 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
     );
 }
 
-/// The earlier results agree with the last year of each recorded seed-7 play.
+/// The seed-7 notes agree with the recorded result for each scenario.
 #[test]
 fn the_notes_are_those_of_the_record() {
-    let record = include_str!("../../../docs/evidence/scenario-plays-mergers-v1.csv");
+    let record = include_str!("../../../docs/evidence/scenario-plays-rivals-5-v1.csv");
     let mut last = BTreeMap::new();
     for line in record.lines().skip(1) {
         let (map, rest) = line[1..].split_once("\",").expect("a map's name");

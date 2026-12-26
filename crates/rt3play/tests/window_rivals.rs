@@ -761,8 +761,15 @@ fn a_company_that_is_founded_is_told_of_and_shown() {
     };
     window.host.look_at(middle);
     settle(&mut window, t_ms + 400);
-    let note = said_at(&mut window, middle, t_ms + 500);
-    assert_eq!(note[0], format!("The track of {one}"), "{note:?}");
+    // Project the exact point on the new route into the 3D view.
+    let spot = pixel_in(&window, middle);
+    window.poll(&pointer(Some(spot), false, 0.0, t_ms + 500));
+    let note = window.host.tool_panel().note;
+    assert_eq!(
+        note.first(),
+        Some(&format!("The track of {one}")),
+        "{note:?}"
+    );
     dump(&mut window, "f5-track");
     // The next line is told in the corner, and the clock runs on.
     window.host.save().expect("saved");

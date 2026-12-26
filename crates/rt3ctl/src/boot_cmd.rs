@@ -672,6 +672,7 @@ pub(crate) fn start_map_session(
                 &source.root().join("maps").join(&file),
                 seed,
                 express,
+                rivals.is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
             )
         })
         .transpose()
@@ -828,18 +829,32 @@ fn opened_freight(
     map: &FsPath,
     seed: u64,
     express: bool,
+    town_loads: bool,
 ) -> Result<Opening, world::WorldError> {
-    type Key = (PathBuf, u64, bool, Option<Identity>);
+    type Key = (PathBuf, u64, bool, bool, Option<Identity>);
     type Kept = Option<(Key, Opening)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|broken| broken.into_inner());
-    let key = (map.to_path_buf(), seed, express, source.identity());
+    let key = (
+        map.to_path_buf(),
+        seed,
+        express,
+        town_loads,
+        source.identity(),
+    );
     if let Some((_, opening)) = kept.as_ref().filter(|(at, _)| *at == key) {
         return Ok(opening.clone());
     }
     let opening = match source.catalogue() {
-        None => Opening::read_as(map, source.root(), seed, express)?,
-        Some(catalogue) => Opening::read_with(source.rules(), map, catalogue, seed, express)?,
+        None => Opening::read_with_town_loads(map, source.root(), seed, express, town_loads)?,
+        Some(catalogue) => Opening::read_catalogue_with_town_loads(
+            source.rules(),
+            map,
+            catalogue,
+            seed,
+            express,
+            town_loads,
+        )?,
     };
     *kept = Some((key, opening.clone()));
     Ok(opening)

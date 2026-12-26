@@ -123,7 +123,7 @@ What was missing for the second was **merging**.
 
 ## Declared
 
-- **A town is worth** the loads the buildings within four cells of it make and use in a year by their types, not what they did make: that is what a station there reaches.
+- **A town is worth** the loads its registered buildings made and used in the previous full year, plus 0.12 loads per unit of house size, since `rivals` 5. The same value enters the first-line and extension searches, at `0x00404d90` and `0x00406280` in vanilla 1.05. The annual pass at `0x00422378` calls `0x00420d40` to collect the building counters. Every partial year leaves the previous total in use. The three-year warm-up supplies the first valuation. In older games, or without the town records, a builder estimates loads from the building types within four cells of the town.
 - **The way** is looked for by the engine's own search, as the *Route* button does, not laid straight. It costs what the ground costs, keeps off other lines and may cost up to half more than the cheapest: that takes much less time. No tunnel and no overpass is planned, and other lines are crossed on the level.
 - **Fewer tries:** five pairs for a first line, four towns for the next one.
 - A first line costs no more than the company has.
@@ -134,6 +134,12 @@ What was missing for the second was **merging**.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
 - A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares. They are there since #433 ([mergers-v1.md](mergers-v1.md)).
+
+For `rivals` 5, a building's activity belongs to its registered town. Production or consumption
+during a partial year must not change the stored value. A house adds its size allowance at the
+rollover. A resumed calculation must retain both the completed-year town totals and the running
+building counters. A kept `rivals` 4 *Germantown* game must retain its digest after 14 months,
+including the route choices made during that time.
 
 ## Not built
 
@@ -300,6 +306,47 @@ A month has 30 ticks, so one takes 4 ms at most on the mean. The longest are tho
 another's track went through all of it. That is quicker now for the player's track too. **Opening a saved game replays it**, rivals and all: the script's *Britain* of 25 years opens in 16 s. *Mississippi Valley* after ten years without a player's railway opens in 5.5 s in the development build.
 
 What the scripted player reached beside them is in [scenario-plays-v1.md](scenario-plays-v1.md#rivals-build).
+
+## Germantown with annual town loads (#538)
+
+The engine counts each building's production and consumption in its registered town. Both the first-line search and the
+extension search read the previous year's total, including the house-size allowance. The saved original building counters
+reproduced 482 of 483 town totals within 0.01 loads. The engine's recorded loads come from its own game.
+
+The same 32 seeds (100–131) were measured against `main` at `03e7821`, with seating and towns 2. All four rivals survived
+in every game. Figures in parentheses give the engine's declared middle 99% interval for one original observation.
+
+| Months | Original trains | Rivals 4 | Rivals 5 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 (8–9) | 8.1 (8–9) |
+| 36 | 8 | 12.8 (9–20) | 12.2 (9–20) |
+| 60 | 8 | 26.7 (14–49) | 23.5 (13–35) |
+| 84 | 9 | 51.1 (32–77) | 44.0 (28–73) |
+| 120 | 13 | 106.5 (54–159) | 88.8 (50–145) |
+
+The original is still outside the interval from year three onward. In the archived game the first extension took place
+between months 108 and 120. Three separate probes tested opening track billing, station approaches and operating cash.
+Repeated billing explains 99.2% of the original's difference between the opening piece payments and the track ledger.
+Applying that ordering to the engine's paths closed 14.5% of the year-ten train gap. Changing the approach geometry
+closed 0.9%. Substituting historical cash flows helped isolate the size of the financial difference. The remaining work is
+to account for original first-line affordability and pre-extension cash with rules that use each game's own routes and
+operating results. [Baseline and account comparison](https://github.com/diegoami/rt3engine/issues/538#issuecomment-8078580583)
+
+Drew retired $500,000 of principal during 1851 in the original. The voluntary repayment gate for that bond was cash
+above $515,000. In six engine runs that opened at the original towns and kept only their first line through 1851,
+Drew's peak cash at that gate was $357,388–$435,075. Charging the $510,000 retirement early in 32 controlled replays
+with the original's pre-extension rail cash flow reduced the year-ten mean from 40.7 to 34.7 trains. That closed 22%
+of the remaining gap in those replays, and every run still extended before month 108. The original saves bound the
+retirement to the year without showing the cash or date at that turn.
+
+In the seed-7 *Ireland* clothing playthrough, rivals 5 opened Ballina–Castlebar where rivals 4 opened Belfast–Ballymena.
+Keeping the Firefly on Londonderry–Coleraine for twelve years led to the board dismissing the player in December 1871.
+Replacing it with the Fairlie after five years preserved the original test's requirement of at least 50 loads of Clothing
+and a bronze medal in December 1890, including a save and reopen during play.
+
+The seed-7 scripted player still won *Britain* by acquiring both rivals, in August 1841 instead of June. It earned gold
+in *East Coast, USA* in October 1837 instead of February 1838, with industry profit above $1 million and more than ten
+industries owned. The *Central Pacific* gold and *War Effort* loss kept their previous dates.
 
 ## In the real program
 

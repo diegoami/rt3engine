@@ -83,6 +83,39 @@ fn a_game_kept_before_seating_replays_with_its_original_chairmen() {
 }
 
 #[test]
+fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the kept Germantown game");
+        return;
+    };
+    let pair = Pair::new("kept-town-loads");
+    let checkpoint = include_bytes!("../../../tools/fixtures/session-rivals-4/checkpoint.json");
+    let log = include_bytes!("../../../tools/fixtures/session-rivals-4/orders.jsonl");
+    fs::write(&pair.checkpoint, checkpoint).unwrap();
+    fs::write(&pair.log, log).unwrap();
+    let saved: Value = serde_json::from_slice(checkpoint).unwrap();
+    assert_eq!(saved["boot"]["rivals"], 4);
+    let opened = SessionStore::open(
+        pair.checkpoint.clone(),
+        pair.log.clone(),
+        Some(home.clone()),
+    )
+    .expect("the kept pair opens at its saved digest");
+    assert_eq!(opened.session.tick(), 420);
+    assert_eq!(opened.session.rivals().len(), 4);
+    let new = new_map_session(&home, "Germantown", 30, 100, true).expect("a new game");
+    assert!(new
+        .freight()
+        .unwrap()
+        .state()
+        .lines()
+        .any(|line| line.starts_with("town-loads ")));
+    drop(opened);
+    SessionStore::open(pair.checkpoint.clone(), pair.log.clone(), Some(home))
+        .expect("a kept pair can still use the old warm-up after a new boot");
+}
+
+#[test]
 fn the_cli_keeps_the_number_of_added_computer_players_in_both_files() {
     let Some(home) = std::env::var_os("RT3_HOME") else {
         eprintln!("RT3_HOME unset; skipping computer player setup");
@@ -133,7 +166,10 @@ fn the_cli_keeps_the_number_of_added_computer_players_in_both_files() {
     let checkpoint =
         || serde_json::from_slice::<Value>(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(checkpoint()["boot"]["computer_players"], 1);
-    assert_eq!(checkpoint()["boot"]["rivals"], 4);
+    assert_eq!(
+        checkpoint()["boot"]["rivals"],
+        engine::rivals::RIVALS_VERSION
+    );
     let log = fs::read_to_string(&pair.log).unwrap();
     let header: Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
     assert_eq!(header["computer_players"], 1);
