@@ -1,0 +1,52 @@
+{
+ "schema": "line-refused/v1",
+ "games": {
+  "g1": {
+   "looks": [
+    {"month": 12, "company": 2, "cash": [ 484492, 496277 ], "owed": 500000, "spend": 100, "extend": 100, "money": 496276, "enough": true, "bank_lends": true, "line_may_cost": 646276, "nothing": 1, "failed": [ 27 ], "refused": "the way or its price"},
+    {"month": 12, "company": 3, "cash": [ 232497, 246832 ], "owed": 500000, "spend": 100, "extend": 200, "money": 266831, "enough": false, "bank_lends": false, "line_may_cost": 166831, "nothing": 0, "failed": [], "refused": "money or size"}
+   ],
+   "months_without_a_look": 19,
+   "set_without_a_look": [],
+   "new_bonds": [
+    {"month": 8, "company": 2, "foretold": [ 0.11 ], "seen": [ 0.11 ]},
+    {"month": 12, "company": 3, "foretold": [ 0.12 ], "seen": [ 0.12 ]},
+    {"month": 12, "company": 5, "foretold": [ 0.13, 0.13 ], "seen": [ 0.13, 0.13 ]}
+   ],
+   "result": "holds"
+  },
+  "g2": {
+   "looks": [
+    {"month": 12, "company": 2, "cash": [ 476201, 450335 ], "owed": 500000, "spend": 100, "extend": 200, "money": 470334, "enough": true, "bank_lends": false, "line_may_cost": 370334, "nothing": 1, "failed": [ 27, 30 ], "refused": "the way or its price"}
+   ],
+   "months_without_a_look": 14,
+   "set_without_a_look": [],
+   "new_bonds": [
+    {"month": 12, "company": 2, "foretold": [ 0.11 ], "seen": [ 0.11 ]},
+    {"month": 12, "company": 3, "foretold": [ 0.12 ], "seen": [ 0.12 ]},
+    {"month": 12, "company": 4, "foretold": [ 0.13 ], "seen": [ 0.13 ]},
+    {"month": 12, "company": 5, "foretold": [ 0.13 ], "seen": [ 0.13 ]}
+   ],
+   "result": "holds"
+  },
+  "k1": {
+   "looks": [
+    {"month": 28, "company": 2, "cash": [ 390588, 384244 ], "owed": 500000, "spend": 100, "extend": 100, "money": 384244, "enough": false, "bank_lends": true, "line_may_cost": 534244, "nothing": 0, "failed": [ 27 ], "refused": "money or size"},
+    {"month": 29, "company": 3, "cash": [ 286440, 263421 ], "owed": 500000, "spend": 100, "extend": 200, "money": 263421, "enough": false, "bank_lends": true, "line_may_cost": 413421, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 30, "company": 5, "cash": [ -67763, -77329 ], "owed": 500000, "spend": 85, "extend": 100, "money": -73462, "enough": false, "bank_lends": false, "line_may_cost": -173462, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 31, "company": 4, "cash": [ 141943, 135121 ], "owed": 500000, "spend": 200, "extend": 100, "money": 180161, "enough": false, "bank_lends": false, "line_may_cost": 80161, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 37, "company": 3, "cash": [ 293200, 284964 ], "owed": 500000, "spend": 100, "extend": 200, "money": 284964, "enough": false, "bank_lends": true, "line_may_cost": 434964, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 41, "company": 2, "cash": [ 373526, 356134 ], "owed": 500000, "spend": 100, "extend": 100, "money": 356133, "enough": false, "bank_lends": true, "line_may_cost": 506133, "nothing": 0, "failed": [ 27 ], "refused": "money or size"},
+    {"month": 44, "company": 3, "cash": [ 341252, 321326 ], "owed": 500000, "spend": 100, "extend": 200, "money": 321326, "enough": false, "bank_lends": true, "line_may_cost": 471326, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 44, "company": 4, "cash": [ 85824, 62571 ], "owed": 500000, "spend": 200, "extend": 100, "money": 83427, "enough": false, "bank_lends": false, "line_may_cost": -16573, "nothing": 0, "failed": [], "refused": "money or size"},
+    {"month": 45, "company": 5, "cash": [ -124970, -135532 ], "owed": 500000, "spend": 85, "extend": 100, "money": -128755, "enough": false, "bank_lends": false, "line_may_cost": -228755, "nothing": 0, "failed": [], "refused": "money or size"}
+   ],
+   "months_without_a_look": 87,
+   "set_without_a_look": [],
+   "new_bonds": [
+    {"month": 36, "company": 3, "foretold": [ 0.08 ], "seen": [ 0.08 ]}
+   ],
+   "result": "holds"
+  }
+ }
+}
