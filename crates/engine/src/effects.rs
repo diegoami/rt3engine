@@ -287,7 +287,9 @@ pub fn of_pull(modifier: &str) -> bool {
 }
 
 /// Whether the engine has the thing a standing change changes. Those of one cargo
-/// and of buildings are the session's to say.
+/// and of buildings are the session's to say. An earthquake and the cost of electric
+/// track change nothing in the original either (`0x0043bc00`, `0x0048ad72`), so there is
+/// nothing to have (`docs/evidence/event-property-v1.md`).
 pub fn has(action: Action) -> bool {
     match action {
         Action::CompanyCash
@@ -302,7 +304,8 @@ pub fn has(action: Action) -> bool {
         | Action::LocomotiveAvailable(_)
         | Action::LocomotiveCost(_)
         | Action::CompanyTrackPiecesBuildable
-        | Action::AddBuilding(_) => true,
+        | Action::AddBuilding(_)
+        | Action::Earthquake(_) => true,
         Action::Modifier(what) => {
             matches!(
                 what,
@@ -310,6 +313,7 @@ pub fn has(action: Action) -> bool {
                     | "industry-buy-build-cost"
                     | "track-cost"
                     | "graded-track-cost"
+                    | "electric-track-cost"
                     | "bridge-cost"
                     | "tunnel-cost"
                     | "track-maintenance"
