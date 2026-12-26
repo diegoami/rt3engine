@@ -1,4 +1,4 @@
-//! A rival's annual opportunity to buy an industry, and the valuation it uses.
+//! A rival's opportunity to buy an industry, and the valuation it uses.
 
 use std::collections::BTreeSet;
 
@@ -20,12 +20,21 @@ const READINESS: [i16; 41] = [
     170, 175,
 ];
 
-fn may_look(date: ScenarioDate, last: Option<ScenarioDate>, joined: usize, barred: bool) -> bool {
+fn may_look(
+    date: ScenarioDate,
+    last: Option<ScenarioDate>,
+    joined: usize,
+    barred: bool,
+    monthly: bool,
+) -> bool {
+    if barred || joined == 0 {
+        return false;
+    }
+    if monthly {
+        return last != Some(date);
+    }
     let month = |date: ScenarioDate| u64::from(date.year) * 12 + u64::from(date.month);
-    !barred
-        && joined > 0
-        && matches!(date.month, 11 | 12)
-        && last.is_none_or(|last| month(date) > month(last) + WAIT_MONTHS)
+    matches!(date.month, 11 | 12) && last.is_none_or(|last| month(date) > month(last) + WAIT_MONTHS)
 }
 
 fn may_buy(joined: usize, cash: f64, building_barred: bool) -> bool {
@@ -71,6 +80,7 @@ fn best_purchase(
 impl Session {
     /// Marks a look even when the company lacks cash or there is nothing worth buying.
     pub(in crate::session) fn guest_industry_turn(&mut self, date: ScenarioDate) {
+        let monthly = self.community() >= Some(5);
         let (Some(industry), Some(guest)) = (&self.industry, &mut self.guest) else {
             return;
         };
@@ -80,6 +90,7 @@ impl Session {
             guest.industry_look,
             joined,
             industry.rules.bars_buying,
+            monthly,
         ) {
             return;
         }
@@ -148,15 +159,29 @@ mod tests {
     #[test]
     fn a_look_requires_a_joined_station_and_a_late_month_past_the_wait() {
         let november = date(1830, 11);
-        assert!(!may_look(date(1830, 10), None, 2, false));
-        assert!(!may_look(november, None, 0, false));
-        assert!(!may_look(november, None, 2, true));
-        assert!(may_look(november, None, 1, false));
-        assert!(!may_look(november, Some(date(1830, 5)), 2, false));
-        assert!(may_look(november, Some(date(1830, 4)), 2, false));
-        assert!(!may_look(date(1830, 12), Some(november), 2, false));
-        assert!(may_look(date(1830, 12), None, 2, false));
-        assert!(may_look(date(1831, 11), Some(november), 2, false));
+        let annual = |now, last, joined, barred| may_look(now, last, joined, barred, false);
+        assert!(!annual(date(1830, 10), None, 2, false));
+        assert!(!annual(november, None, 0, false));
+        assert!(!annual(november, None, 2, true));
+        assert!(annual(november, None, 1, false));
+        assert!(!annual(november, Some(date(1830, 5)), 2, false));
+        assert!(annual(november, Some(date(1830, 4)), 2, false));
+        assert!(!annual(date(1830, 12), Some(november), 2, false));
+        assert!(annual(date(1830, 12), None, 2, false));
+        assert!(annual(date(1831, 11), Some(november), 2, false));
+    }
+
+    #[test]
+    fn a_monthly_look_keeps_the_station_and_permission_bars() {
+        let january = date(1830, 1);
+        let june = date(1830, 6);
+        let monthly = |now, last, joined, barred| may_look(now, last, joined, barred, true);
+        assert!(monthly(january, Some(date(1829, 12)), 1, false));
+        assert!(monthly(june, None, 1, false));
+        assert!(monthly(june, Some(date(1830, 5)), 1, false));
+        assert!(!monthly(june, Some(june), 1, false));
+        assert!(!monthly(june, None, 0, false));
+        assert!(!monthly(june, None, 2, true));
     }
 
     #[test]

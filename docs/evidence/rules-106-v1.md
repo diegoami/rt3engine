@@ -111,10 +111,12 @@ switches.
 - **1.06:** the jump at `0x00401bde` leads to the next instruction, and the wait at
   `0x00401bed` is 0. The rest is unchanged: $300,000, two stations, the scenario's bans and
   the choice itself (`0x004014b0`).
-- **Touches:** nothing yet. In this engine a rival does not buy industry under 1.05
-  either. That comes first, and is read in [rival-industry-v1.md](rival-industry-v1.md).
-- **Boundary:** a rival with $300,001 and two stations on 1 June: 1.05 buys nothing, 1.06 does,
-  and again at its next turn.
+- **Touches:** `community` 5 changes the timing of the existing
+  [rival industry rule](rival-industry-v1.md). Eligible rivals can look on every
+  month's turn. The search can also run when a new rival opens its first line, so
+  the last-look date prevents a second look in the same month.
+- **Boundary:** on 1 June a rival with $300,001 and two stations can look in 1.06
+  and at its next turn. The same rival cannot look on either turn in 1.05.
 - **Run:** one save in June with such a rival, for two months in each.
 
 #### Engine acceptance for community 5
@@ -133,6 +135,13 @@ or November last-look marks move, compatibility is refuted. Keep the 1.05 baseli
 funded check as further controls. The price, profit hurdle, purchase permission, company cash and
 station thresholds still belong to the common buying rule. These runs compare timing and do not
 require the engine to select the original's industries.
+
+Set `RT3_INDUSTRY_106_HOME` and `RT3_INDUSTRY_106_FULL_HOME` to scratch copies of the respective
+installations. In each, use `author()` from `tools/rival-industry.py` to prepare a private copy of
+`maps/East Coast, USA.gmp`. It changes only the two opening cash balances to $3,000,000. The
+[kept engine pairs](../../tools/fixtures/session-community-4-industry) were saved at tick 330 on
+`f143690`. Each opens only with its matching effective content. The code check runs with
+`cargo test --release -p rt3ctl --test session_identity the_funded_community_rivals_look_each_month`.
 
 ### F. One cargo by name, at any price
 
