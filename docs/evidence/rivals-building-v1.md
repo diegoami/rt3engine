@@ -168,7 +168,7 @@ Each cause alone and then all, in a copy of the engine with round numbers (see [
 
 **Sheds and towers,** at the end of `0x00402cb0`: with n pieces between the ends of the line, there are n / 2.8 / 47 sheds, and n / 2.8 / 37 towers before 1950 and n / 2.8 / 30 from then on, each cut to a whole number and one at least. The lines of g1 fit: 120, 172 and 126 pieces have one of each, 212 pieces have one shed and two towers. They are spread along the line, each in equal steps, moved a little where there are as many of one as of the other, and looked for within 100 pieces of that place. *Not settled:* the later line above got a tower, and no second shed was seen in the save.
 
-**Not explained:** with all four, 30.3 trains after ten years and not 13. And the same line, *Mount Pleasant* to *Saginaw*, has 120 pieces at $3,394 in the original, by what they keep, and 144 at $2,225 in the engine.
+**Not explained:** with all four, 30.3 trains after ten years and not 13. And the same line, *Mount Pleasant* to *Saginaw*, has 120 pieces at $3,394 in the original, by what they keep, and 144 at $2,225 in the engine. Since explained in part: [the level and the way](#why-the-bank-lends-here).
 
 #### Declared for `rivals` 7 before it was measured
 
