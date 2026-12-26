@@ -1121,18 +1121,26 @@ impl Player {
     /// What a train between two towns should bring: the first round trip's gain,
     /// as often as it can go in a year. The goods run short after a time, which
     /// `lasting` allows for.
-    fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
+    fn plan(
+        &self,
+        ends: [usize; 2],
+        chains: &[Option<usize>],
+        asked: Option<&str>,
+        true_part: f64,
+    ) -> Plan {
         let [a, b] = ends.map(|town| &self.towns[town]);
         // Where the cargo that is asked for is, the train takes that alone.
         let told = asked.filter(|_| self.session.has_express());
         let told = told.and_then(|cargo| Some((self.source(ends, chains, cargo)?, cargo)));
-        let way = |from: usize, to: usize, cars: usize| {
+        let way = |from: usize, to: usize| {
             let mut lots = self.lots([from, to], chains);
             if let Some((_, cargo)) = told.filter(|(source, _)| *source == from) {
                 lots.retain(|lot| lot.cargo == cargo);
             }
-            load(lots, cars, asked)
+            lots
         };
+        let there = way(ends[0], ends[1]);
+        let back = way(ends[1], ends[0]);
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
         let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
@@ -1152,10 +1160,9 @@ impl Player {
         };
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
-        let true_part = self.true_part();
         let of = |cars: usize| {
-            let (there, loads_there) = way(ends[0], ends[1], cars);
-            let (back, loads_back) = way(ends[1], ends[0], cars);
+            let (there, loads_there) = load(there.clone(), cars, asked);
+            let (back, loads_back) = load(back.clone(), cars, asked);
             let offers = self.offers.iter().enumerate();
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, offer)| {
@@ -1341,6 +1348,7 @@ impl Player {
     /// Every plan of a line or a train, within `most` dollars.
     fn plans(&self, most: f64, asked: Option<&str>, at: Option<(Way, i32)>) -> Vec<Plan> {
         let chains = self.chains();
+        let true_part = self.true_part();
         let land = self.session.territories();
         let counts = |town: usize, id: i32| {
             land.and_then(|map| map.counted_at(self.towns[town].at)) == Some(id)
@@ -1364,7 +1372,7 @@ impl Player {
                 if asked.is_none() && self.takes_away([a, b]) {
                     continue;
                 }
-                let plan = self.plan([a, b], &chains, asked);
+                let plan = self.plan([a, b], &chains, asked, true_part);
                 // What a line the goal asks for takes comes first.
                 let left = self.session.track_left();
                 let wants = self.pieces_for([a, b]) + self.kept_back;
@@ -1614,7 +1622,7 @@ impl Player {
             };
             // The lists of both stations are open now.
             let chains = self.chains();
-            let seen = self.plan(plan.ends, &chains, None);
+            let seen = self.plan(plan.ends, &chains, None, self.true_part());
             let upkeep = self
                 .session
                 .prices()
@@ -1974,7 +1982,7 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                let plan = self.plan(*hop, &chains, None);
+                let plan = self.plan(*hop, &chains, None, self.true_part());
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
@@ -2018,7 +2026,7 @@ impl Player {
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
-                let plan = self.plan(hop, &chains, None);
+                let plan = self.plan(hop, &chains, None, self.true_part());
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
@@ -2070,7 +2078,7 @@ impl Player {
             if let Some(cost) = self.lay(hop, most) {
                 let cost = cost / 1_000.0;
                 self.note(format!("laid {names} for its miles, ${cost:.0}K"));
-                let plan = self.plan(hop, &self.chains(), None);
+                let plan = self.plan(hop, &self.chains(), None, self.true_part());
                 if plan.net > 10_000.0 {
                     self.run_train(&plan, None);
                 }
