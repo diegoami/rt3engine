@@ -502,14 +502,18 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
         CompanyNews::Founded { company, towns } => {
             let [from, to] = towns.map(town);
             let who = of(company).and_then(|one| one.chairman);
-            (
-                format!("{} founds a company", who.unwrap_or("A chairman")),
-                format!(
+            let line = match of(company).is_some_and(|one| one.stations.is_empty()) {
+                true => format!("The {} has no line yet.", named(company)),
+                false => format!(
                     "The {} opens its first line, from {from} to {to}. Its trains take goods, \
                      passengers and mail from the towns it serves, as yours do. You can lay track \
                      across its line, but not join it.",
                     named(company)
                 ),
+            };
+            (
+                format!("{} founds a company", who.unwrap_or("A chairman")),
+                line,
             )
         }
         CompanyNews::Voted { vote, .. } => {

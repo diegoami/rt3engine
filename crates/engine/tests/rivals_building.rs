@@ -58,7 +58,7 @@ fn at(cell: [f64; 2]) -> WorldPoint {
 }
 
 /// Every town has a mine and houses that want its ore, the first two the most.
-fn goods() -> Goods {
+fn goods(towns: &[(&str, [f64; 2])]) -> Goods {
     let mine = map(200.0);
     let land = Land {
         cols: COLS,
@@ -67,8 +67,8 @@ fn goods() -> Goods {
         classes: vec![0; COLS * ROWS],
     };
     let mut buildings = Vec::new();
-    for (index, (_, [x, z])) in TOWNS.iter().enumerate() {
-        let size = [4, 4, 2, 2][index];
+    for (index, (_, [x, z])) in towns.iter().enumerate() {
+        let size = [4, 4, 2, 2, 4][index];
         let kind = index % 2;
         for (kind, aside) in [(kind, -2.0), (1, 2.0)] {
             buildings.push(Placed {
@@ -164,6 +164,9 @@ struct Country {
     events: Vec<ScenarioEvent>,
     limited: bool,
     version: Option<u32>,
+    /// A fifth town.
+    more: Option<(&'static str, [f64; 2])>,
+    seed: Option<u64>,
 }
 
 fn begun(rivals: kit::Rivals, country: Country) -> Session {
@@ -187,7 +190,7 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
     let rules = SessionRules {
         ticks_per_month: TPM as u32,
         months: 2_000,
-        seed: 5,
+        seed: country.seed.unwrap_or(5),
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
@@ -202,7 +205,8 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
             upkeep: 6_000.0,
         }],
     };
-    let places = TOWNS.iter().map(|(name, cell)| Place {
+    let towns: Vec<_> = TOWNS.into_iter().chain(country.more).collect();
+    let places = towns.iter().map(|(name, cell)| Place {
         name: name.to_string(),
         at: at(*cell),
     });
@@ -243,7 +247,7 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
     let rivals = Rivals::of_version(rivals, version);
     Session::from_map(world, 1840, rules)
         .and_then(|session| session.with_prices(prices))
-        .and_then(|session| session.with_freight(goods()))
+        .and_then(|session| session.with_freight(goods(&towns)))
         .and_then(Session::with_trains)
         .and_then(|session| session.with_pull(stock()))
         .and_then(|session| session.with_territories(lands.expect("two lands")))
@@ -733,6 +737,38 @@ fn a_founder_needs_three_lines_to_choose_from() {
     assert!(!founds(7, Some(60)));
     // With all four there are three pairs to try before the towns run out.
     assert!(founds(7, None));
+}
+
+/// The chairman asks for a line, and the company searches again with other draws. Three of the
+/// towns here lie on one side of a river and two on the other, so that a search finds three
+/// lines or not by chance.
+#[test]
+fn a_company_can_be_founded_and_find_no_line() {
+    let (mut without, mut with) = (0, 0);
+    for seed in 0..40 {
+        let country = Country {
+            river: Some(58..62),
+            more: Some(("Elm", [32.0, 50.0])),
+            seed: Some(seed),
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(YEAR);
+        let Some(one) = session.rivals().into_iter().next() else {
+            continue;
+        };
+        if !one.stations.is_empty() {
+            with += 1;
+            continue;
+        }
+        without += 1;
+        assert!(one.trains.is_empty() && one.books.cash() >= 1_000_000.0);
+        assert!(matches!(told(&session)[0].0, CompanyNews::Founded { .. }));
+        // It stands, and looks again at its next turn.
+        session.step_ticks(YEAR);
+        assert!(session.rivals()[0].ended.is_none());
+    }
+    assert!(without > 0 && with > 0, "{without} {with}");
 }
 
 /// The same line by the version that is charged by its parts and by the one before.

@@ -139,6 +139,13 @@ struct Planned {
     dear: Option<Dear>,
 }
 
+/// The first line a company would lay: its towns, and what it may cost.
+struct FirstLine {
+    towns: [usize; 2],
+    line: Planned,
+    most: f64,
+}
+
 /// What a line costs a company that is charged by its parts.
 struct Dear {
     /// How large the new stations are.
@@ -250,16 +257,15 @@ impl Session {
                     plans.founded = founded;
                 }
             }
-            let line = session.lay_a_founders_line(
-                start.seat_players() && start.map.ignore_territories_at_start,
-            )?;
+            let line = session
+                .found_with_a_line(start.seat_players() && start.map.ignore_territories_at_start)?;
             session.set_next_turn(days);
             Some(line)
         });
         let Some(rivals) = &mut self.rivals else {
             return;
         };
-        let Some(towns) = line else {
+        let Some((towns, _)) = line else {
             // No order was given and nothing was built: the company never was.
             if let Some(one) = rivals.lone.iter_mut().find(|one| one.id == player) {
                 one.plans.from += NOWHERE;
@@ -684,9 +690,9 @@ impl Session {
         }
     }
 
-    /// Lays the first line of a company, between the best two of the towns nobody serves
+    /// Finds the first line of a company, between the best two of the towns nobody serves
     /// (`0x00404ce0`): of three that can be laid the one that is worth most for its price.
-    fn lay_a_first_line(&mut self) -> Option<[usize; 2]> {
+    fn find_a_first_line(&mut self) -> Option<FirstLine> {
         let mut towns = self.towns_for_a_line();
         let served = self.guest.as_deref().map(|guest| guest.served.clone());
         for town in &mut towns {
@@ -734,6 +740,12 @@ impl Session {
             left.insert(pair.towns[usize::from(!first)]);
         }
         let (_, towns, line) = best?;
+        Some(FirstLine { towns, line, most })
+    }
+
+    /// Lays the first line of a company.
+    fn lay_a_first_line(&mut self) -> Option<[usize; 2]> {
+        let FirstLine { towns, line, most } = self.find_a_first_line()?;
         if !self.build_planned(&line, most) {
             return None;
         }
@@ -747,8 +759,22 @@ impl Session {
         Some(towns)
     }
 
+    /// Finds a founder's line and lays it: the two towns, by which the company is named, and
+    /// whether there is a line. Since the seventh version the chairman asks first
+    /// (`0x004073a0`), and the company searches again with other draws (`0x004019e0`): where
+    /// only that finds none it stands without a line until its next turn.
+    fn lay_a_founders_line(&mut self) -> Option<([usize; 2], bool)> {
+        let rivals = self.rivals.as_ref();
+        if !rivals.is_some_and(|all| all.start.searches_twice()) {
+            return self.lay_a_first_line().map(|towns| (towns, true));
+        }
+        let asked = self.find_a_first_line()?.towns;
+        let laid = self.lay_a_first_line();
+        Some((laid.unwrap_or(asked), laid.is_some()))
+    }
+
     /// The map can lift a founder's territory checks for its first line only.
-    fn lay_a_founders_line(&mut self, ignore_territories: bool) -> Option<[usize; 2]> {
+    fn found_with_a_line(&mut self, ignore_territories: bool) -> Option<([usize; 2], bool)> {
         let access = self
             .land
             .as_mut()
@@ -758,7 +784,7 @@ impl Session {
                 land.access.fill(true);
                 original
             });
-        let line = self.lay_a_first_line();
+        let line = self.lay_a_founders_line();
         if let Some((land, access)) = self.land.as_mut().zip(access) {
             land.access = access;
         }
