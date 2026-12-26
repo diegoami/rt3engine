@@ -115,7 +115,7 @@ train is a `ClassA1L` with its tender, and nothing had to be changed for it. It 
   buildings`, `map terrain` and `map list` list it for anybody.
 - **Not if it has something new.** `formats::new_in_1_06` looks for what
   [rules-106-v1.md](rules-106-v1.md#driven-by-data) names as driven by data, and the run says which it found: a locked economy, a
-  weather or a speed; an event about a locomotive (numbered anew), one that subtracts, multiplies or reckons otherwise, a
+  weather or a speed; an event about a locomotive past the hundredth, one that subtracts, multiplies or reckons otherwise, a
   condition, an effect or a kind 1.05 has not, or one that takes track away; a recipe before or after an upgrade. **No file with any of these is at
   hand, so none is played.**
 - **What a 9901 file means is told on the same terms.** The readers of trade, money, rivals, shares, standing railways,
@@ -196,7 +196,7 @@ installation has not; a damaged one, with the section that does not read.
 **A 9701 save in a run of 1.06** is played since 2026-12-26. 1.06 was seen to open one and to write it again as 9901 with the same 135 fields, buildings, cells and events (Track C's run). Here the 9701 railway of *British Isles* begins under both contents of 1.06 with
 the file's own cells, books, track and trains, and plays by 1.06's rules (`community` 5). **One thing changes for the player, as in the original:** where an event of 1.05 has put a locomotive on sale, or changed its
 price, for good, the save has it by its number, and 1.06 counts locomotives otherwise. It leaves the number (Track C's run: 286 stays 286), and so it stands for another one: *Germantown*'s *Firefly* becomes the *F3*. 1.05 has 251 for a sale and 352 for a price, and the number in
-[its own order](save-state-import-v1.md#the-scenario-goes-on); 1.06 has 240 and 351, and the files' order (`0x00442a85`, `0x00442aac`). With 288 for the *Firefly*, the 48th file, a save of 1.06 says the same.
+[its own order](save-state-import-v1.md#the-scenario-goes-on); 1.06 has 240 and 351, and the files' order (`0x00442a85`, `0x00442aac`). With 288 for the *Firefly*, the 48th file, a save of 1.06 says the same, and since these numbers are read **a file of 1.06 with such an event is played** too (*Germantown* of `h1`), where it was refused before.
 
 **Which rules it is played by** its checkpoint now names, all of them: `trains`, `towns`, `money`, `rivals`, `level`, `community`, and the eight that have had one version so far. A game that names none is of the first imports
 ([#566](https://github.com/diegoami/rt3engine/pull/566)): trains 2, towns 2, money 2, rivals 6, the others 1, no level. It gives the state of the program of that time. Whoever makes a second version of one of the

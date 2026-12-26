@@ -34,16 +34,17 @@ impl Before {
     pub fn of(progress: Progress, catalogue: &Catalogue, rules: Rules) -> Option<Before> {
         let mut sums = Vec::new();
         for sum in &progress.sums {
-            let (action, name) = match by_1_06(sum.kind).filter(|_| rules != Rules::V105) {
-                Some(action) => {
-                    let one = catalogue.locomotive_numbered_by_1_06(number_of(action));
-                    (action, Some(one.map(|one| one.name.as_bytes())))
-                }
-                None => {
-                    let action = Action::from_kind(sum.kind);
-                    (action, named(action, catalogue))
-                }
-            };
+            let (action, name) =
+                match Action::of_a_locomotive_in_1_06(sum.kind).filter(|_| rules != Rules::V105) {
+                    Some(action) => {
+                        let one = catalogue.locomotive_numbered_by_1_06(number_of(action));
+                        (action, Some(one.map(|one| one.name.as_bytes())))
+                    }
+                    None => {
+                        let action = Action::from_kind(sum.kind);
+                        (action, named(action, catalogue))
+                    }
+                };
             if matches!(action, Action::Variable(..)) {
                 continue;
             }
@@ -75,18 +76,6 @@ impl Before {
             founds: Some(limits),
             ..self
         }
-    }
-}
-
-/// What a kind of effect is in 1.06, where it is of a locomotive: 240 and 351 and its number
-/// (`0x00442a85`, `0x00442aac`), where 1.05 has 251 and 352. What it has for more than a
-/// hundred is not read: no installation has them.
-fn by_1_06(kind: i32) -> Option<Action> {
-    let number = |base: i32| u8::try_from(kind - base).ok();
-    match kind {
-        0xf1..=0x15f => number(0xf0).map(Action::LocomotiveAvailable),
-        0x160..=0x1c4 => number(0x15f).map(Action::LocomotiveCost),
-        _ => None,
     }
 }
 
@@ -197,10 +186,25 @@ mod tests {
     #[test]
     fn a_number_is_another_locomotive_in_1_06() {
         // The Firefly is the 48th file of the full patch, and 288 in a save of it.
-        assert_eq!(by_1_06(288), Some(Action::LocomotiveAvailable(48)));
+        assert_eq!(
+            Action::of_a_locomotive_in_1_06(288),
+            Some(Action::LocomotiveAvailable(48))
+        );
         // In one of 1.05 it is 286, which 1.06 takes for the 46th.
-        assert_eq!(by_1_06(286), Some(Action::LocomotiveAvailable(46)));
-        assert_eq!(by_1_06(0x160), Some(Action::LocomotiveCost(1)));
-        assert_eq!((by_1_06(240), by_1_06(453)), (None, None));
+        assert_eq!(
+            Action::of_a_locomotive_in_1_06(286),
+            Some(Action::LocomotiveAvailable(46))
+        );
+        assert_eq!(
+            Action::of_a_locomotive_in_1_06(0x160),
+            Some(Action::LocomotiveCost(1))
+        );
+        assert_eq!(
+            (
+                Action::of_a_locomotive_in_1_06(240),
+                Action::of_a_locomotive_in_1_06(453)
+            ),
+            (None, None)
+        );
     }
 }

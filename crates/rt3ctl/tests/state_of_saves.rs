@@ -479,3 +479,31 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
         assert_eq!(stepped["state_sha256"], later, "{rules:?}");
     }
 }
+
+/// A save of 1.06 whose events put a locomotive on sale: the *Firefly* is on sale, by the
+/// number that 1.06 has for it, and ten months on the events stand as in the original.
+#[test]
+fn a_locomotive_on_sale_in_a_save_of_1_06_is_that_one() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let runs = runs.join("germantown/h1");
+    let there = runs.is_dir() && installed(FULL);
+    if !there {
+        eprintln!("the saves of germantown/h1 are not there; skipping");
+        return;
+    }
+    let pair = Pair::new("firefly-of-106", FULL);
+    let begun = pair.begin(&runs.join("start.gms"));
+    assert!(begun.status.success(), "{begun:?}");
+    let mut session = pair.open();
+    let sold = |session: &engine::session::Session| session.standing_sums();
+    let firefly = [("available fireflyl".to_string(), (1, 1), 1)];
+    assert_eq!(sold(&session), firefly);
+    session.step_ticks(10 * 30);
+    assert_eq!(sold(&session), firefly);
+    let later = fs::read(runs.join("month-10.gms")).expect("the save");
+    let theirs = rt3_kit::events::progress::read(&later).expect("it reads");
+    assert_eq!(theirs.sums.len(), 1);
+    let done = format!("done {} {}", theirs.done[0], theirs.done[1]);
+    assert!(session.rules_state().canonical().contains(&done), "{done}");
+}
