@@ -150,9 +150,10 @@ opening they do not.
 
 - **Random draws** come from the engine's SplitMix64. The original's days of a cell
   are reproduced, since they come from a fixed seed.
-- **An opening is drawn from the game's seed** by the engine's own generator. The original's
-  is one of 4,901 ([#616](https://github.com/diegoami/rt3engine/issues/616)); which of the
-  engine's is like which of those cannot be said.
+- **An opening** is the original's in new games since #616: the seed gives one of its 4,901 numbers, and
+  towns and buildings are drawn from it as the original draws them ([new-game-openings-v1.md](new-game-openings-v1.md#in-the-engine)).
+  Games kept before are drawn by the engine's own generator, and the next two points are of these and of
+  the buildings that come in play.
 - **Where a building fits:** its spot belongs to its town, it stands on a dry
   terrain cell, or for a port on a wet one with land within 3, and half a terrain
   cell from the next. The original also looks at slopes and footprints. The

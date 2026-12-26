@@ -33,10 +33,11 @@ impl Drop for Game {
 impl Game {
     /// A new game of a map with costs, on *Normal*.
     fn new(home: &Path, map: &str, tag: &str) -> Game {
-        Game::on(Level::Normal, home, map, tag)
+        Game::on(Level::Normal, home, map, tag, 7)
     }
 
-    fn on(level: Level, home: &Path, map: &str, tag: &str) -> Game {
+    /// The seed says what stands in the towns, and so what a line between two carries.
+    fn on(level: Level, home: &Path, map: &str, tag: &str, seed: u64) -> Game {
         let dir = std::env::temp_dir().join(format!("rt3ctl-loads-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -56,7 +57,7 @@ impl Game {
                 level,
                 map: map.to_string(),
                 months: 600,
-                seed: 7,
+                seed,
                 computer_players: 0,
             },
         });
@@ -201,7 +202,9 @@ fn home() -> Option<PathBuf> {
 #[test]
 fn ireland_is_won_by_hauling_clothing() {
     let Some(home) = home() else { return };
-    let mut game = Game::new(&home, "Ireland", "won");
+    // Of the towns that seeds from 7 on draw as the original does (#616), those of 10 are the
+    // first with a mill's clothing for this line and enough of it.
+    let mut game = Game::on(Level::Normal, &home, "Ireland", "won", 10);
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
     // A mill's clothing to a town that pays more for it.
@@ -311,7 +314,8 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let Some(home) = home() else { return };
     const MEXICO: i32 = 2;
     // Its lines take all the money there is, and track costs least on *Easy*.
-    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee");
+    // With the towns of seed 7 (#616) no train is left after the raid.
+    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 8);
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
     // Its gold asks for the player's own worth, which such a game has since #403.

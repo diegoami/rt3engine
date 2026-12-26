@@ -1,12 +1,14 @@
 # From what the original draws a new game's towns (v1)
 
 For [#616](https://github.com/diegoami/rt3engine/issues/616), 2026-12-26: why new games of the original open on nearly the same towns, and how many openings there can be.
-Read in vanilla 1.05 (image base `0x00400000`), watched in the running program by reading two words of its memory, and held against the saves at hand. **No rule of the engine is changed.** Saves are private.
+Read in vanilla 1.05 (image base `0x00400000`), watched in the running program by reading two words of its memory, and held against the saves at hand. New games of the engine draw their towns by these rules since [the opening's version 1](#in-the-engine). Saves are private.
 
 ## In short
 
 **An opening is one number from 100 to 5,000**, and the number comes from how many draws a second generator has made since the program began, always from the same state. So there are at most 4,901 openings of a map by chance. Our scripted games reach the map after 7 or 8 such draws and have therefore only ever had two: **1620 and 314**. Older saves have five other numbers, most likely of games begun by hand.
 From the number alone the sizes of all towns follow exactly: 44 of 44 and 69 of 69.
+
+**And so do the buildings.** A copy of the rules gives eleven of fourteen start saves whole: every building in the same order, of the same kind and at the same place. Three of the eleven are of maps that were kept back until the rules were done. The other three part at a building that is named [below](#where-it-parts).
 
 ## The number
 
@@ -55,18 +57,71 @@ The names of maps that share their towns are not told apart by this (*Alternate 
 - **What parts them is not known.** It is neither generator: both had made the same draws until then, the second to the end.
 - **The control save has the number 1620 and shares only 472 of its 530 buildings** with the others of that number. Its settings are the same, but its density is 0.93833 with other last bits. So it was reckoned with another rounding, on another machine or in another way, and I infer that a chance on the edge fell otherwise and moved all draws after it.
 
-## For the engine
+## The buildings
 
-- A version of its own could open on the original's sizes of towns now: the rule is whole and tested.
-- For the buildings every draw must be met, also those thrown away, and the chances rounded as the original does. The control save shows how little is enough to part them.
-- The number of the game's seed may be any of 4,901. To take 314 or 1620 alone would copy our script and not a player.
+Read in `0x004235c0`, `0x00422ee0`, `0x00419860` and `0x004159e0`, and made whole by comparing with saves. What follows was not known, or was told otherwise, in our notes:
+
+- **The map keeps streets of its own**: one bit for each quarter of a terrain cell, between the tags `0x2ee4` and `0x2ee5`. They count together with the cross of each town (`0x0041fb00`). **No building of an opening stands on either**, in a town or a region. A second block, `0x2ef4` to `0x2ef5`, has the ground taken by what stands on the map; it is empty where nothing does.
+- **The ground under a building** is that of its type, 3 by 3 samples to a sixteenth of a cell, turned by whole degrees and cut to quarters. The original swaps the two pairs of rows in each block of four rows, so a building takes slightly other ground than its picture.
+- **What the ground must be** is by the sample: 1 dry, free and no street; 2 water and free; 3 free; 4 nothing.
+- **Level.** In a region every corner under a building may be 40 from the mean of those made even before, or else from the first corner; in a town only those made even count, within 4 of their mean. **No limit of steepness holds at the opening**: buildings stand on ground that differs by up to 392.
+- **The ground is made even** after each building, and the next one meets the new heights.
+- **A farm with a crop** draws one of twelve shapes of field, 8 by 8 cells, and takes the first that fits if that one does not. Its ground may differ by 150. Other buildings of a town keep off the fields.
+- **Tries.** 15 looks at a kind; the thirteenth draws its model from a state of its own, `0xa7`. 35 places for each, 700 at a shore. In a region up to 120 coarse cells are drawn for one place, and then the building is given up.
+- **The turn** is a draw of four, a quarter more with each try, and free from the 26th on.
+
+### How it was tested
+
+The rules were made from start saves of nine maps: *British Isles*, *Germantown*, *France*, *Louisiana*, *Mississippi Valley*, *Third Republic*, *Coast to Coast*, *Alternate USA* and *East Coast, USA*. **All of these were used in making them**, so their agreement shows only that the rules are whole. Then the program was frozen, its predictions for the other maps were written down with their hashes, and four new games were begun in the original: *Chicago to New York* by name, the others by their place in the list of maps. Expected was agreement in full on maps without standing track.
+
+| Kept back | Number | Buildings | Equal |
+|---|---:|---:|---|
+| *Germany* | 314 | 1,830 | all |
+| *Mexico* | 1620 | 1,589 | all |
+| *Tex-Mex* | 314 | 894 | all |
+| *Chicago to New York* | 1620 | 1,075 | **parts at the 14th** |
+
+**Three of four held, and the expectation failed on the fourth.** The maps used:
+
+| Used | Number | Buildings | Equal before the first that is not |
+|---|---:|---:|---|
+| *Germantown* | 314 | 999 | all |
+| *British Isles* | 1620 | 520 | all |
+| *France* | 1620 | 991 | all |
+| *Louisiana* | 314 | 674 | all |
+| *Mississippi Valley* | 1620 | 1,222 | all |
+| *Coast to Coast* | 1620 | 2,763 | all |
+| *Alternate USA* | 314, 1620 | 2,494, 2,810 | all, all |
+| *British Isles* | 314 | 513 | 105 |
+| *East Coast, USA* | 207 | 403 | 177, of them 8 that stand on the map |
+
+*Third Republic* (314) agreed whole in the prototype, 1,014 of 1,014, and is not in the engine's test. So did *Germantown* of 1.06 (314), 989 of 989.
+
+### Where it parts
+
+- ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine does not have the correction.** The program has such for other maps too; that of *France* changes events' data and *France* agrees without it. The rest were not gone through.
+- ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. Waved through, all 513 agree. **Not explained.**
+- ***East Coast, USA***: the one map tried with track and stations on it. **Not explained.**
+
+## In the engine
+
+New games have `opening: 1` in their boot since #616. The number comes from the game's seed and may be any of the 4,901; `--opening <number>` names one, for tests and measurements, and is kept as `opening_number`. To take 314 or 1620 alone would copy our script and not a player. Games kept before open as they did, by the engine's own draws; so do *Go West!* and imported saves, which draw no towns.
+
+- **Declared:** the ground that the original makes even is so only while the towns are drawn. The engine's map keeps the heights of the file.
+- **Declared:** sine and cosine are the platform's, rounded to single precision; a platform whose last bit differs would seldom part.
+- **The three years after** are the engine's own, as before. So stocks and prices at the opening are not the original's.
+- The month's buildings (`town-change-v1.md`) are placed as before.
 
 ## Declared, and wrong
 
+- **That a map without standing track would agree in full**: *Chicago to New York* does not.
+- Guesses made and dropped while the rules were found: cells of rivers as taken ground, a smoothing of towns, a rule about track in regions, which made *East Coast, USA* part at the 15th.
 - **That the second generator begins at 15.** That is the word in the file; the program sets it to 7 as it starts. I had missed that.
 - **That two saves of one map and version share all buildings or nearly none.** The control save shares most.
 
 ## Do it again
+
+`cargo test --release -p rt3ctl --test openings` with `RT3_HOME` and `RT3_RIVALS_RUNS` compares the engine with fourteen saves.
 
 ```sh
 cargo run --release -p rt3ctl --example opening_number -- "$RT3_HOME/maps/Germantown.gmp" START.gms
