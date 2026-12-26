@@ -620,6 +620,49 @@ fn a_kept_game_of_1_06_goes_on_by_the_rules_it_was_begun_with() {
     }
 }
 
+/// A game of 1.05 made before there were levels of difficulty (#577), with four other
+/// companies that lay track and run trains: it names none and plays on to the digest of the
+/// program that made it. A new one of the map names *Normal*, or the level that was asked for.
+#[test]
+fn a_game_made_before_levels_plays_on_and_new_ones_have_one() {
+    let Some(home) = need(VANILLA.root_variable()) else {
+        return;
+    };
+    let choice = Choice::of(VANILLA);
+    let temp = Temp::new();
+    let pair = Pair::at(&temp.0);
+    let kept = Pair::at(&repository().join("tools/fixtures/session-vanilla-105-no-level"));
+    fs::copy(&kept.checkpoint, &pair.checkpoint).expect("copied");
+    fs::copy(&kept.log, &pair.log).expect("copied");
+    done(
+        &pair,
+        &home,
+        &Choice::default(),
+        &["step", "--ticks", "300"],
+    );
+    let after = checkpoint(&pair);
+    assert_eq!(
+        after["state_sha256"],
+        "6560ee536ad9d5e7a2753d64953f5b0df4a17d954fbecdb6f6aa2d0295c4d050"
+    );
+    assert_eq!(after["boot"], checkpoint(&kept)["boot"]);
+    assert_eq!(after["boot"].get("level"), None);
+
+    let start = ["init", "--map", "Germantown", "--months", "12"];
+    for (more, level) in [
+        (&["--costs"][..], json!(1)),
+        (&["--costs", "--level", "easy"], json!(0)),
+        (&["--costs", "--level", "Expert"], json!(3)),
+        (&[], Value::Null),
+    ] {
+        let temp = Temp::new();
+        let pair = Pair::at(&temp.0);
+        done(&pair, &home, &choice, &[&start[..], more].concat());
+        assert_eq!(checkpoint(&pair)["boot"]["level"], level, "{more:?}");
+        done(&pair, &home, &choice, &["resume"]);
+    }
+}
+
 /// The one map whose event sets the economy below nothing: *New Beginnings*, in January
 /// 1999. 1.05 passes over it, and 1.06 makes a depression of it.
 #[test]

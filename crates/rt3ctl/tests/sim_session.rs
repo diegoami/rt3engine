@@ -69,6 +69,8 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
     );
+    // The save's own level, which is *Normal*.
+    assert_eq!(checkpoint["boot"]["level"], 1);
     assert_eq!(pair.resume(), start);
 
     let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
@@ -76,6 +78,29 @@ fn save_state_starts_and_resumes_a_company_without_track() {
     assert_eq!(imported.freight().unwrap().standing().count(), 530);
     assert_eq!(imported.track_pieces(None), 0);
     assert_eq!(start["state_sha256"], hex(&imported.state_digest()));
+}
+
+/// A game begun from a save's state is on the level that the save has.
+#[test]
+fn a_save_state_takes_the_saves_own_level() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the level of a save");
+        return;
+    };
+    let mut bytes = fs::read(&save).expect("the save");
+    assert_eq!(save::level(&bytes), Some(1));
+    // The settings' tag stands at 0x73bb of a save of this version.
+    let at = 0x73bb + 4 + 0x7d;
+    for (number, level) in [(0, Some(0)), (3, Some(3)), (4, None)] {
+        bytes[at] = number;
+        assert_eq!(save::level(&bytes), level);
+        let temp = Temp::new("level-of-a-save");
+        let changed = temp.path.join("changed.gms");
+        fs::write(&changed, &bytes).expect("written");
+        let session = rt3ctl::session_cmd::new_imported_save_session(&home, &changed, 2, 0);
+        let told = session.map(|session| session.level().map(|level| level.number()));
+        assert_eq!(told.ok().flatten(), level.map(u32::from));
+    }
 }
 
 /// A game begun from a save's state before its checkpoint named the trains' rules (#566) goes
@@ -94,6 +119,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     let boot = kept["boot"].as_object_mut().unwrap();
     assert!(boot.remove("trains").is_some());
+    assert!(boot.remove("level").is_some());
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";

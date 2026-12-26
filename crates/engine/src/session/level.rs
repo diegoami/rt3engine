@@ -17,6 +17,9 @@ impl Session {
         self.level = Some(level);
         self.pay_by_level();
         self.boot_digest.take();
+        // Companies that stand on the map have loaded their trains by now.
+        self.outcome = super::Outcome::Pending;
+        self.start_rules();
         Some(self)
     }
 
