@@ -526,6 +526,7 @@ fn launch(mut options: Options) -> Result<(), String> {
         && options.frames.is_none_or(|limit| frames < limit)
     {
         launcher.route(&poll_window(&window, &clock));
+        launcher.begin_early();
         let frame = launcher.draw();
         if frame.rgba != drawn {
             buffer = pixels(&frame);
@@ -539,7 +540,7 @@ fn launch(mut options: Options) -> Result<(), String> {
         if launcher.opening().is_some() {
             // Once more, so that the words are on the screen for the wait.
             present(&mut window, &buffer, width, height)?;
-            if let Some(started) = launcher.open(how) {
+            if let Some(started) = launcher.go_on_opening(how) {
                 options.frames = options.frames.map(|limit| limit - frames);
                 let Started { chrome, host, pair } = started;
                 return play_in(&mut window, chrome, host, Some(&pair), &options);
