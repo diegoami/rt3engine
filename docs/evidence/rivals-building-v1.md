@@ -295,6 +295,104 @@ where something is in the way (190) and where the ground cannot be made flat (19
 | `rivals` 7, two trains | no clothing | 130.5 | 50.1 | 115.6 | 180.1 | 88.4 | 89.7 | no clothing |
 
 - ***Britain*** with seed 7 is won in gold by buying both others in October 1842, before in November 1841. Seeds 8, 9 and 10: November 1842, February 1843 and June 1843, before July, November and December 1842.
+### The original's way (`rivals` 8)
+
+Read on 2026-12-26, in vanilla 1.05. A line is laid where a straight one falls. Nothing looks for a cheap or a level way, and what cannot be laid is given up.
+
+**The parts** (`0x00402cb0`). Lengths are in cells of 92 units.
+
+| Part | Rule | Where |
+| --- | --- | --- |
+| **The axis** of a new town's stub | East or west, or north or south: whichever of the two is further to the other end. North or south where they are the same | `0x00402cb0` |
+| **The station's middle** | On that axis through the town's marker, 1.4375 to one side of it. Which side: by the quarters of a cell before the marker, columns and rows added, in fours | `0x00401300` |
+| **The stub** | Straight along the axis, from 6.4, 7.4, 8.4 or 9.4 out of the marker to 1 behind the station's middle. It is laid towards the town | `0x00401070` |
+| **The bend, over 20 between the stubs' ends** | One of nine places from 30 to 70 % of the way: the one whose ground is nearest to the straight line between the two ends' heights, with up to 20 units of favour for the middle, dearer by the third power of 1 and its slope, never in water or on a slope of more than 0.52 rad | `0x00402cb0` |
+| **The bend, from 12 to 20** | By the two angles, a quarter to three quarters of the way, between points up to 3 on from the stubs' ends. The program holds a mirrored angle against the way's, so a stub that runs north or south is followed backwards | the same |
+| **Under 12** | No bend: from one stub to the other at once | the same |
+| **The order** | From the lower end to the bend, then from the other end to it. Under 15 between the ends, or with 7 or less on a side, from the end that is nearer to the bend | the same |
+
+**What stops a part** (`0x004a01a0`, `0x0049d380`):
+
+- Its start or its end is in water or in a cell that a building holds (`0x00449980`).
+- **Something in the way.** It goes straight unless a quarter cell on it is taken; then it goes around by a corner beside it, up to 24.5 off (`0x0049cc40`). A piece that comes upon one all the same ends it.
+- **Water that no bridge crosses:** open water before 1895, no far bank before the part's end, or none of the three plain pieces a bridge wants before it.
+- **Ground steeper than 0.8 rad** between the middles of a piece's two ends.
+- The edge of the map, and land the company may not use.
+- **A join that is too tight:** arcs of 3.62 cells, then of 1.81; and none that is longer than twice the way.
+
+**It turns** by 0.1 rad a piece, or by more where the way that is left needs it. A computer has bridges and tunnels at *Average* and overpasses on.
+
+**What refuses a station,** after all track was laid (`0x004197e0`):
+
+- **190:** a building, water or track in its way; also a bridge, a tunnel or a ramp in the cells about it (`0x00494240`).
+- **191, the ground cannot be made flat** (`0x00418610`, `0x00415020`): only the corners of cells that **another building holds already** are asked. Where one of those lies more than 40 from the mean of them, the station is refused. A slope that nothing stands on is made flat, whatever it is. An industry is judged by all its corners.
+
+#### Declared before any of it was run
+
+2026-12-26. What is known from the original: the four first lines of g1, and the pairs that Track C watched on both maps ([rival-line-refused-v1.md](rival-line-refused-v1.md)).
+
+1. **Where the parts lie.** For each of the four first lines of g1 the pieces of the two stubs lie on the axis that is read, end within half a cell of the reach, and the third part ends within a cell of the bend. One that does not refutes the reading of that part.
+2. **How long they are.** Each of the four has the original's number of pieces (120, 172, 126 and 212) to 5 %, and its track costs what the pieces keep as paid to 10 %.
+3. **The pairs that failed.** *Holyhead*'s stub fails to all three towns; *Dublin* has ground that cannot be made flat; *Cardiff* has something in the way to *Newton*. *Belfast* to *Dundalk* and *Wexford* to *Dundalk* can be laid. In *Germantown* a stub fails for *Rochester* to *Minneapolis* and for *Detroit* to *Toledo*.
+4. ***British Isles:*** in the original nobody founds a company in twelve games. Here in at most 3 of 32.
+5. ***Germantown* at 120 months, with the *Normal* fare:** a mean under 47.6, which is what the level alone gave, and the original's 13 within the games.
+
+#### What came of the way
+
+The same day. *Germantown* and *British Isles* with seed 100; the original's pieces are those of g1's saves.
+
+**1. Where the parts lie: holds four times of four.** All eight stubs end within 0.05 cells of the reach that was read. All four bends lie within 0.35 of the third part's end, and all four lines are begun at the end that was read. **But the side of the station was read wrongly at first:** by whole cells five of eight fitted. The instructions multiply
+the marker by 4 before they cut it (`0x0040130c`), which the decompiler does not show. By quarters all eight fit.
+
+**2. How long and how dear:**
+
+| Line | Pieces, original | Engine | What the pieces keep as paid | Engine, at a rival's price |
+| --- | ---: | ---: | ---: | ---: |
+| *Mount Pleasant* to *Saginaw* | 120 | 124 | 407,223 | 407,761 |
+| *Dubuque* to *Madison* | 172 | 176 | 435,516 | 431,974 |
+| *Indianapolis* to *Lafayette* | 126 | 131 | 412,030 | 412,071 |
+| *Lansing* to *Toledo* | 212 | 216 | 658,931 | 663,090 |
+
+The pieces are four or five too many each, since a station of the engine brings 120 units of track on either side. **The prices are within 0.9 %.** The engine charged 0.9 of the last column as it was run, the price of *Easy* for a person (#577); as declared, to 10 %, it holds for three and *Dubuque* is off by 10.7 %.
+
+**3. The pairs:**
+
+| Pair | Original | Engine |
+| --- | --- | --- |
+| *Holyhead* to *Newton*, *Pembroke*, *Dundalk* | a stub fails | water at the station |
+| *Dublin* to *Dundalk*, *Wexford* | ground that cannot be made flat | the same |
+| *Dublin* to *Belfast* | the way to the bend fails | ground that cannot be made flat |
+| *Cardiff* to *Newton*, *Pembroke* | something in the way of the station; the end in water or on something | water at the station |
+| *Belfast* to *Dundalk* | laid, $588,542 | laid, $618,065 |
+| *Wexford* to *Dundalk* | laid, $2.85 million | **refuted:** ground of 47° where 45.8° is the most |
+| *Rochester* to *Minneapolis*, *Detroit* to *Toledo* | a stub fails | **refuted:** laid |
+
+**The two of *Germantown* were known to fail at a stub, and nothing in the engine stands there.** The likely reason is a building of that start. The engine draws its towns otherwise and does not know of the strips that the original keeps free, so its houses stood on every one of the eight places above. They are therefore not in the way of
+a rival's stub or station (declared); the levels under them count. In the original a building barred 2 of 176 places.
+
+**4. *British Isles:* nobody founds a company in 32 games of 32, in ten years, before the levels and with them. Holds,** as in the original's twelve. Before there was one in every game.
+
+**5. *Germantown*** on *Normal*, 32 games with the levels: **the mean holds, the range is refuted.**
+
+| Months | Original | `rivals` 7 | `rivals` 8 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.2 | 8.1 (8 to 9) |
+| 36 | 8 | 9.5 | 9.3 (8 to 14) |
+| 60 | 8 | 15.0 | 13.1 (8 to 22) |
+| 84 | 9 | 27.0 | 20.6 (11 to 34) |
+| 120 | 13 | 53.2 | **41.3** (16 to 71) |
+
+41.3 is under the 47.6 that was declared. The original's 13 lies under all 32 games, though it was to lie among them, and so does its 9 after 84 months. Before the levels came, at the price of *Easy*, the mean was 53.0 after 120 months, and 68.3 with `rivals` 7.
+
+Both columns came out the same to the train on main at b9aa528, with `rules` 10 and `events` 2. There *British Isles* has 2.0, 2.1, 2.2, 2.6 and 3.1 trains with `rivals` 7 and none with 8.
+
+**Two scripted games** went otherwise by it. ***Britain*** is won in gold with each of the seeds 7 to 10: in July 1843, April 1842, November 1842 and May 1842, and with `rivals` 7 in May, January, December and March 1842. ***Texas Tea*** (seed 7) had its $600,000 for the line to *San Antonio* four years sooner,
+and could then not pay $180,000 for the locomotive on sale in 1893. The script now waits for $750,000.
+
+**A rival's line counts as track that was placed** (trigger 6 of a map's events, `0x00404564`), as [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged) has it: at once, since nothing takes it back. Declared before it was run: a game in which the player places nothing sees such an event with `rivals` 8 and not with 7. It does
+(`a_rivals_line_counts_as_track_that_was_placed`).
+
+**Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
 ### The next line (`0x004019e0`, `0x00406050`)
 
