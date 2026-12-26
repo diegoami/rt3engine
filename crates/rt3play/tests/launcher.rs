@@ -344,21 +344,33 @@ fn the_notes_say_what_was_reached() {
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
-        ("Eastern Canada", "Our test player won gold here"),
-        ("Eastern China", "Best test: gold in 5/6 runs"),
-        ("Dutchlantis", "Best test: bronze in 2/6 runs"),
-        ("Coast to Coast", "Our test player won gold here"),
-        ("Chicago to New York", "Best test: gold in 4/6 runs"),
+        ("Eastern Canada", "A test won gold here on an easier level"),
+        ("Eastern China", "Best test: gold in 5/6, easier level"),
+        ("Dutchlantis", "Best test: bronze in 2/6, easier level"),
+        ("Coast to Coast", "A test won gold here on an easier level"),
+        (
+            "Chicago to New York",
+            "Best test: gold in 4/6, easier level",
+        ),
         ("Pacific NW", "Our test player won no medal here"),
-        ("Central Pacific", "Our test player won silver here"),
+        (
+            "Central Pacific",
+            "A test won silver here on an easier level",
+        ),
         ("South East Australia", "Our test player won no medal here"),
-        ("Texas Tea", "Our test player won gold here"),
-        ("Germantown", "Our test player won gold here"),
-        ("Orient Express", "Our test player won silver here"),
-        ("Germany", "Our test player won silver here"),
-        ("East of Mississippi", "Our test player won silver here"),
-        ("South East USA", "Our test player won gold here"),
-        ("Britain", "Our test player won gold here"),
+        ("Texas Tea", "A test won gold here on an easier level"),
+        ("Germantown", "A test won gold here on an easier level"),
+        (
+            "Orient Express",
+            "A test won silver here on an easier level",
+        ),
+        ("Germany", "A test won silver here on an easier level"),
+        (
+            "East of Mississippi",
+            "A test won silver here on an easier level",
+        ),
+        ("South East USA", "A test won gold here on an easier level"),
+        ("Britain", "A test won gold here on an easier level"),
         ("Poland", "Our test player won no medal here"),
     ] {
         assert_eq!(notes[map], words, "{map}");

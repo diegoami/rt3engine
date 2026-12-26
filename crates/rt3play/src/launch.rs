@@ -72,7 +72,8 @@ impl Offer {
     }
 
     /// What the player is told of the scenario before a new game with costs. No
-    /// person has played most of them.
+    /// person has played most of them. The record is of games before there were levels
+    /// (#577), which paid more for a load than *Normal* does and less for track.
     fn words(&self, profile: Profile) -> String {
         if profile != Profile::Vanilla105 && self.map != SCENARIO {
             // The test player's games were of 1.05.
@@ -82,7 +83,7 @@ impl Offer {
             };
         }
         if let Some((medal, wins, runs)) = self.sample {
-            return format!("Best test: {} in {wins}/{runs} runs", medal.name());
+            return format!("Best test: {} in {wins}/{runs}, easier level", medal.name());
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
@@ -94,7 +95,7 @@ impl Offer {
             };
         };
         match self.unjudged {
-            "" => format!("Our test player won {} here", medal.name()),
+            "" => format!("A test won {} here on an easier level", medal.name()),
             GOLD => format!("No gold in this version; a test won {}", medal.name()),
             _ => format!("Only {} here; our test player won it", medal.name()),
         }
