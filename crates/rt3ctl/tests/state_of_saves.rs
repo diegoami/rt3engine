@@ -123,10 +123,14 @@ fn installed(profile: Profile) -> bool {
 }
 
 #[test]
-fn a_session_begins_with_what_a_save_of_9801_or_9901_says() {
+fn a_session_begins_with_what_a_save_says() {
     // Its version, the pieces of its railway, and its companies that are no more.
     for (name, profile, version, pieces, gone) in [
         ("rt3c-ec-line-105.gms", VANILLA, 9801, 99, 0),
+        ("rt3c-bi-line-105.gms", VANILLA, 9701, 33, 2),
+        // One of 1.05 goes on by the rules of 1.06, with either content.
+        ("rt3c-bi-line-105.gms", CORE, 9701, 33, 2),
+        ("rt3c-bi-line-105.gms", FULL, 9701, 33, 2),
         ("rt3c-bi-1829-106.gms", CORE, 9901, 0, 2),
         ("rt3c-bi-1829-106-full.gms", FULL, 9901, 0, 2),
         ("rt3c-bi-line-106-full.gms", FULL, 9901, 33, 2),
@@ -354,11 +358,17 @@ fn a_save_that_is_not_proven_is_refused_with_the_reason() {
         let said = Pair::new("under-105", VANILLA).refusal(path);
         assert!(said.contains("name a profile of 1.06"), "{said}");
     }
-    for name in ["rt3c-bi-line-105.gms", "rt3c-ec-line-105.gms"] {
-        if let Some(path) = original(name).filter(|_| installed(FULL)) {
-            let said = Pair::new("old-under-106", FULL).refusal(&path);
-            assert!(said.contains("a save of 1.05"), "{said}");
-        }
+    if let Some(path) = original("rt3c-ec-line-105.gms").filter(|_| installed(FULL)) {
+        let said = Pair::new("old-under-106", FULL).refusal(&path);
+        assert!(said.contains("a save of 1.05"), "{said}");
+    }
+    // The Firefly that an event put on sale has its number of 1.05.
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let firefly = runs.join("germantown/g1/month-120.gms");
+    if firefly.is_file() && installed(FULL) {
+        let said = Pair::new("firefly-under-106", FULL).refusal(&firefly);
+        assert!(said.contains("a locomotive on sale"), "{said}");
     }
     // The full patch has types that the minimal one has not.
     if let Some(path) = original("rt3c-bi-1829-106-full.gms").filter(|_| installed(CORE)) {
@@ -385,4 +395,21 @@ fn a_save_that_is_not_proven_is_refused_with_the_reason() {
         bytes[..4].copy_from_slice(&9902_u32.to_le_bytes());
     });
     assert!(strange.contains("not a supported"), "{strange}");
+}
+
+/// A save of 1.05 under 1.06 is played by 1.06's rules, for a year, and comes back.
+#[test]
+fn a_save_of_1_05_goes_on_under_1_06() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(FULL)) else {
+        return;
+    };
+    let pair = Pair::new("year-under-106", FULL);
+    assert!(pair.begin(&path).status.success());
+    assert_eq!(pair.checkpoint()["boot"]["community"], 5);
+    let later = pair.run(&["step", "--ticks", "360"]);
+    assert_eq!(
+        pair.run(&["resume", "--json"])["state_sha256"],
+        later["state_sha256"]
+    );
+    assert_eq!(pair.open().tick(), 360);
 }

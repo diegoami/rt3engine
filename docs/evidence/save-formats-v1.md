@@ -162,11 +162,11 @@ catalogue as well. A command that names its profile refuses such a save ([#457](
 | --- | --- |
 | Audit of version assumptions | met |
 | 9701, 9801 and 9901 apart, for maps and saves | met, but for a 9801 **map**, of which there is none |
-| A supported map and a populated save per profile | met for maps, 9701 on all three roots and 9901 on 1.06's; and for saves: 9701 and 9801 on 1.05's, 9901 on 1.06's |
+| A supported map and a populated save per profile | met for maps, 9701 on all three roots and 9901 on 1.06's; and for saves: 9701 and 9801 on 1.05's, 9701 and 9901 on 1.06's |
 | Missing locomotive, invalid cargo number, malformed, truncated, wrong profile | met on the saves at hand, as library checks, and as refused loads where a profile is named (#457) |
 | A directional table, no silent downgrade, no writing back | met |
 
-**Open:** a 9701 or 9801 **save** in a run of 1.06, which 1.06's code opens and nobody has seen it do; and a file with something new in it, from an edited map of 1.06, to play those.
+**Open:** a 9801 **save** in a run of 1.06, which 1.06's code opens and nobody has seen it do; a 9701 one in which an event has put a locomotive on sale; and a file with something new in it, from an edited map of 1.06, to play those.
 
 ## A session from the state
 
@@ -190,8 +190,11 @@ The guards were opened first, in a private copy, to see what stops these files. 
 The Class A1 of the 9801 save, for whose sake 1.05 writes that number, has its way, burns fuel and is kept. All five saves at hand (these and one more start) play a year and resume to the same state. One kept game
 of either kind is in `tools/fixtures/session-state-9801` and `-9901`, without the save.
 
-**Refused, with a sentence that says what to do:** a 9901 save in a run of 1.05, as the original does; a 9701 or 9801 one in a run of 1.06; one with something that only 1.06 knows; one that names what the
+**Refused, with a sentence that says what to do:** a 9901 save in a run of 1.05, as the original does; a 9801 one in a run of 1.06; one with something that only 1.06 knows; one that names what the
 installation has not; a damaged one, with the section that does not read.
+
+**A 9701 save in a run of 1.06** is played since 2026-12-26. 1.06 was seen to open one and to write it again as 9901 with the same 135 fields, buildings, cells and events (Track C's run). Here the 9701 railway of *British Isles* begins under both contents of 1.06 with
+the file's own cells, books, track and trains, and plays by 1.06's rules (`community` 5). **Refused by name:** one in which an event has put a locomotive on sale or changed its price. The save has it by its number of 1.05, 1.06 counts otherwise, and what it makes of such a table was not seen.
 
 **Which rules it is played by** its checkpoint now names, all of them: `trains`, `towns`, `money`, `rivals`, `level`, `community`, and the eight that have had one version so far. A game that names none is of the first imports
 ([#566](https://github.com/diegoami/rt3engine/pull/566)): trains 2, towns 2, money 2, rivals 6, the others 1, no level. It gives the state of the program of that time. Whoever makes a second version of one of the

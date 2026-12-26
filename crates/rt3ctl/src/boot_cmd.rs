@@ -437,7 +437,7 @@ impl StartFailure {
 /// Reads a save that a session of these rules can begin from, or says to the player why
 /// none can (`docs/evidence/save-formats-v1.md`).
 pub(crate) fn state_of(rules: Rules, bytes: &[u8]) -> Result<save::SaveGame, String> {
-    use rt3_kit::formats::{new_in_1_06, V9701, V9801, V9901};
+    use rt3_kit::formats::{new_in_1_06, V9801, V9901};
     let version = rt3_kit::map::GmpMap::peek_version(bytes);
     match (version, rules) {
         (Some(V9901), Rules::V105) => {
@@ -447,10 +447,12 @@ pub(crate) fn state_of(rules: Rules, bytes: &[u8]) -> Result<save::SaveGame, Str
                     .to_string(),
             )
         }
-        (Some(V9701 | V9801), Rules::Community106) => {
+        // One of 9701 is opened by 1.06 as it is, and written again with the same in it.
+        (Some(V9801), Rules::Community106) => {
             return Err(
-                "this is a save of 1.05. That 1.06 opens those was not seen yet, so \
-                        none is played by it: leave the profile out"
+                "this is a save of 1.05 with one of its eight late locomotives. That 1.06 \
+                        opens those was not seen yet, so none is played by it: leave the \
+                        profile out"
                     .to_string(),
             )
         }
@@ -539,6 +541,13 @@ pub(crate) fn import_session(
                 map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
             let before = rt3_kit::events::progress::read(bytes)
                 .ok_or_else(|| fail("what the saved events have done does not read"))?;
+            // A table has a locomotive by its number alone, and 1.06 counts them otherwise.
+            if source.rules() != Rules::V105 && before.names_a_locomotive() {
+                return Err(fail(
+                    "an event has put a locomotive on sale or changed its price. How 1.06 \
+                     takes that over from 1.05 was not seen yet: leave the profile out",
+                ));
+            }
             let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
                 fail("an effect stands for goods or a locomotive that is not there")
             })?;

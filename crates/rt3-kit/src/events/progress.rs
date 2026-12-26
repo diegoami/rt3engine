@@ -71,6 +71,18 @@ pub struct Progress {
     pub outcome: Option<(Ended, Date)>,
 }
 
+impl Progress {
+    /// Whether anything that stands is of one locomotive.
+    pub fn names_a_locomotive(&self) -> bool {
+        self.sums.iter().any(|sum| {
+            matches!(
+                Action::from_kind(sum.kind),
+                Action::LocomotiveAvailable(_) | Action::LocomotiveCost(_)
+            )
+        })
+    }
+}
+
 fn word(data: &[u8], at: usize) -> Option<i32> {
     let bytes = data.get(at..at.checked_add(4)?)?;
     Some(i32::from_le_bytes(bytes.try_into().ok()?))
