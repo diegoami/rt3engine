@@ -71,4 +71,7 @@ names it as `boot.counts` 1; **one that does not is played as before**, to its o
 **Checked** (`crates/rt3ctl/tests/counts_of_saves.rs`) on saves of `g1` from December 1850 and January 1860. The four other companies begin with their own loads, equal to a thousandth. **No save at hand has a company of the player's that hauled**, so a copy of the save gets a rival's
 counters written into the player's record: every number above is then what the engine answers, the year ends as it should, and the start can be come back to.
 
-**Not yet:** the game's own counts of a territory, for all companies together, are the sum of the companies that are in the save. One that is gone is not in it, as its record is not looked at for this. The limit to track, the variables and the goals themselves are the other half of #605.
+**The counts of a territory for everybody** are here the sum over the companies, those that were wound up among them. In the original they are counters of the territory's own (`+0x45`, `+0x1fd`, `+0x49`, `+0x201`). In three saves with hauls (`g1` at December 1850 and January 1860, `h1` at November 1850) both are the same: 16.8,
+626.02 and 19.56 loads. No save at hand with hauls has a company that is gone, so that case was not compared.
+
+**Not yet:** the limit to track, the variables and the goals themselves, the other half of #605.
