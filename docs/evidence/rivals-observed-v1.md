@@ -215,7 +215,7 @@ Read for each of the four companies in every save, and nothing concluded but thi
 
 2026-12-26, for [#538](https://github.com/diegoami/rt3engine/issues/538): the engine's rivals have 77 trains after ten years where the original's had 13. Nothing is held against a rule here but what is said in the last paragraph; the runs are to show what the original does with its money.
 
-**Read in every month's save**, for each of the four companies, by `tools/rival-money.py`: cash; each bond's principal, due year and rate; shares out, their price, the dividend; each line of the year's books; what stations, track, trains and industry stand at; its stations; the marks of its next look for a line (`+0xd1d`), of its trains' turn
+**Read in every month's save**, for each of the four companies, by `tools/rival-money.py`: cash; each bond's principal, due year and rate; shares out, their price, the dividend; each line of the year's books; what stations, track, trains and industry stand at; its buildings by model (asked for by Track A before the run was read; service towers and maintenance sheds have station records too); the marks of its next look for a line (`+0xd1d`), of its trains' turn
 (`+0xd25`) and of its last look for an industry (`+0xd29`); the year's loads; for each train its year bought and the year's revenue, upkeep and fuel (`+0x109`, `+0x131`, `+0x159` of its record, by years ago; the first was found by the known pay of [cargo-trip-v1.md](cargo-trip-v1.md)); for the towns of its stations the six sums of the year (`+0x2ca`) and the three that a line's worth is made of
 (`+0x306`).
 

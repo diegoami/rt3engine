@@ -53,9 +53,11 @@ class Reading(unittest.TestCase):
     def test_a_save_with_its_trains_stations_and_towns(self):
         train = lambda owner: record(rm.TRAIN, x51=f"i {owner}", xd4="i 1850", x109="f 90", x131="f -3", x159="f -4")
         building = lambda number, owner, town: record(rm.PREFIX + 993, **{"x%x" % (8 + 0x2a4): f"i {number}", "x%x" % (8 + 0x276): f"i {owner}", "x%x" % (8 + 0x26e): f"H {town}"})
+        named = building(7, 2, 9)
+        named[rm.PREFIX + rm.KIND:rm.PREFIX + rm.KIND + 6] = b"Tower\0"
         town = lambda size: record(rm.save_state.CITY, **{"x%x" % (8 + 0x25e): f"f {size}", "x%x" % (8 + 0x2ca): "f 5", "x%x" % (8 + 0x306): "f 6"})
         parts = {rm.save_state.PLAYER: [record(rm.save_state.PLAYER, x1e1="i 1", x1dd="i 1")], rm.save_state.COMPANY: [a_company(1), a_company(2), record(rm.save_state.COMPANY, x0="i 3")],
-                 rm.TRAIN: [train(1), train(2), train(2)], rm.save_state.CITY: [town(50), town(60)], rm.save_state.BUILDING: [building(7, 2, 9), building(8, 1, 4)],
+                 rm.TRAIN: [train(1), train(2), train(2)], rm.save_state.CITY: [town(50), town(60)], rm.save_state.BUILDING: [named, building(8, 1, 4)],
                  rm.STATION: [record(rm.STATION, x4="i 7"), record(rm.STATION, x4="i 8"), record(rm.STATION, x4="i 7")]}
         held = {name: name for name in ("players", "companies", "trains", "cities", "buildings", "stations")} | {"calendar": {"minutes": START}, "track": {"records": 12}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rm.save_state, "inspect", lambda path: held), mock.patch.object(rm.save_state, "tail", lambda data, section, size: parts[size]):
@@ -67,6 +69,7 @@ class Reading(unittest.TestCase):
         self.assertEqual(list(found["companies"]), [2], "not the player's, not one wound up")
         one = found["companies"][2]
         self.assertEqual((one["trains"], one["stations"]), ([{"bought": 1850, "revenue": 90.0, "upkeep": -3.0, "fuel": -4.0}] * 2, 2))
+        self.assertEqual(one["buildings"], {"Tower": 1})
         self.assertEqual({number: town["size"] for number, town in one["towns"].items()}, {"9": 60.0}, "by the town's number, which has a gap before it")
 
 

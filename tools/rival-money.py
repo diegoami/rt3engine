@@ -4,7 +4,7 @@
     python3 tools/rival-money.py FOLDER [--from N] [--to N] [--check FILE | --out FILE] [--table]
 
 FOLDER holds a game's saves `month-N.gms`, a month apart. For each company that is not the
-player's: cash, each bond, shares, the year's books, trains, stations, track, and the marks of its last
+player's: cash, each bond, shares, the year's books, trains, buildings, track, and the marks of its last
 look for a line and for an industry; for each of its trains the year's revenue, upkeep and fuel;
 for the towns of its stations the sums of the year. Then what changed between two saves: bonds
 issued, repaid or exchanged, shares, trains, a look for a line and whether the track grew.
@@ -39,6 +39,7 @@ REVENUE, UPKEEP, FUEL = 0x109, 0x131, 0x159             # of a train by years ag
 STATION, STATION_BUILDING = 1549, 0x4
 NUMBER, OWNED, TOWN_OF, TOWN_SUMS, TOWN_WORTH = 0x2a4, 0x276, 0x26e, 0x2ca, 0x306
 PREFIX = 8
+KIND = 0x3ae                                            # the name of a building's model
 LINES = ("express_revenue", "freight_revenue", "industry_profits", "misc_revenue", "track_maintenance", "station_maintenance", "train_maintenance",
          "fuel", "interest", "overhead", "salaries", "misc_costs")
 
@@ -91,7 +92,10 @@ def read(path, numbers):
     towns = {number: record[PREFIX:] for number, record in zip(numbers, records)}
     buildings = {word(record, PREFIX + NUMBER): record[PREFIX:] for record in part("buildings", save_state.BUILDING)}
     for one in companies.values():
-        one.update(trains=[], stations=0, towns={})
+        one.update(trains=[], stations=0, towns={}, buildings=Counter())
+    for building in buildings.values():
+        if word(building, OWNED) in companies:
+            companies[word(building, OWNED)]["buildings"][building[KIND:].split(b"\0")[0].decode("latin-1")] += 1
     for record in trains:
         if word(record, OWNER) in companies:
             found = train(record)
@@ -106,6 +110,8 @@ def read(path, numbers):
             body = towns[number]
             one["towns"][str(number)] = {"size": round(word(body, 0x25e, "f"), 2), "year": [round(word(body, TOWN_SUMS + 4 * n, "f"), 2) for n in range(6)],
                                                        "worth": [round(word(body, TOWN_WORTH + 4 * n, "f"), 2) for n in range(3)]}
+    for one in companies.values():
+        one["buildings"] = dict(sorted(one["buildings"].items()))
     return {"minutes": held["calendar"]["minutes"], "track": held["track"]["records"], "companies": companies}
 
 
