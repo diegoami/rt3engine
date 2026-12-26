@@ -957,6 +957,7 @@ mod tests {
             cols: 12,
             heights: vec![10 * 16; 144],
             water: vec![false; 144],
+            by_cell: false,
         }
     }
 
@@ -1092,6 +1093,7 @@ mod tests {
             cols: 40,
             heights: vec![10 * 16; 1600],
             water: vec![false; 1600],
+            by_cell: false,
         };
         let mut view = ViewState::at([1840.0, 1840.0], 32).expect("a zoom");
         view.turn(-i32::from(DEFAULT_YAW), -i32::from(DEFAULT_PITCH));

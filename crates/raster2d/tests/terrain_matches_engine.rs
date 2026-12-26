@@ -54,6 +54,7 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
             rows: ROWS,
             cols: COLS,
             heights: HEIGHTS.iter().map(|height| f64::from(*height)).collect(),
+            water: None,
         }),
         ..SceneInput::default()
     });

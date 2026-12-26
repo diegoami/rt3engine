@@ -2584,9 +2584,9 @@ impl Session {
         self.with_rivers(rivers)
     }
 
-    /// Whether lakes and rivers above the sea are water for the player's track.
-    pub fn has_water_table(&self) -> bool {
-        self.water_by_table
+    /// The map's own table of water, in a game where it is what water is for everybody.
+    pub fn water_table(&self) -> Option<&Rivers> {
+        self.rivers.as_ref().filter(|_| self.water_by_table)
     }
 
     /// Whether track that crosses water is a bridge in this game.
