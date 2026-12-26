@@ -50,7 +50,7 @@ fn one(
                 ("decisions.json", "decisions_sha256"),
                 ("walkthrough.md", "guide_sha256"),
             ] {
-                if (key == "decisions_sha256" || won(&v))
+                if (key == "decisions_sha256" || guide_candidate(&v))
                     && v[key] != digest_hex(&fs::read(dir.join(file)).map_err(err)?)
                 {
                     return Err(format!("changed recording file {file}"));
@@ -71,6 +71,7 @@ fn one(
     v["configuration"] = identity;
     v["id"] = json!(id);
     v["resumed"] = json!(false);
+    v["walkthrough_eligible"] = json!(guide_candidate(&v));
     if let Some(base) = job.cfg.output.as_ref() {
         let dir = attempt(base)?;
         if record {
@@ -84,7 +85,7 @@ fn one(
             replay::verify(job, &dir, &v)?;
             v["timing_s"]["verification"] = json!(check.elapsed().as_secs_f64());
             v["verified"] = json!(true);
-            if won(&v) {
+            if guide_candidate(&v) {
                 let guide = guide::markdown(&v, &play.decisions, &play.steps)?;
                 v["guide_sha256"] = json!(digest_hex(guide.as_bytes()));
                 fs::write(dir.join("walkthrough.md"), guide).map_err(err)?;
@@ -193,7 +194,7 @@ fn batch(job: &Job) -> Result<Value, String> {
     let fresh = runs.iter().filter(|v| v["resumed"] == false).count();
     if let Some(limit) = cfg.keep {
         for group in runs.chunks_mut(cfg.seeds.len()) {
-            let mut winners: Vec<_> = group.iter_mut().filter(|v| won(v)).collect();
+            let mut winners: Vec<_> = group.iter_mut().filter(|v| guide_candidate(v)).collect();
             winners.sort_by_key(|v| {
                 let f = &v["finish"];
                 let tier = match f["result"].as_str() {

@@ -104,7 +104,9 @@ DIR/session.json --log DIR/orders.jsonl --json`. Use the original run's profile.
 `decisions.json` records attempted actions, refusals, cash, dated observations,
 route estimates and reasons for selected investments. A successful action's
 `seq` is one-based. Notes refer to the order count at the time of the note.
-Only a verified win produces `walkthrough.md`. It summarizes the main decisions
+A verified win with matching finishing checks produces `walkthrough.md`.
+Recordings with a conflicting check keep their replay and report the game
+verdict for diagnosis. The guide summarizes the main decisions
 and annual accounts. Keep the underlying game data, logs and saves private.
 Original-executable validation is a separate step, related to
 [OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).

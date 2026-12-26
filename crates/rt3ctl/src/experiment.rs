@@ -322,11 +322,17 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "unsupported_event_effects": s.left_out(),
     }))
 }
-fn won(v: &Value) -> bool {
-    matches!(
-        v["finish"]["result"].as_str(),
-        Some("gold" | "silver" | "bronze" | "win")
-    )
+fn guide_candidate(v: &Value) -> bool {
+    let finish = &v["finish"];
+    let Some(result @ ("gold" | "silver" | "bronze" | "win")) = finish["result"].as_str() else {
+        return false;
+    };
+    let checks = &finish["objectives"][result]["checks_at_finish"];
+    checks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .all(|check| check["met"] != false)
 }
 
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
@@ -422,6 +428,11 @@ mod tests {
             assert!(s.contains(word), "{s}")
         }
         assert!(!s.contains("/private") && !s.contains("Issue a bond"));
+        run["finish"]["objectives"] =
+            json!({"gold":{"checks_at_finish":[{"text":"Pit to Market","met":false}]}});
+        assert!(render(&run).is_err());
+        run["finish"]["objectives"]["gold"]["checks_at_finish"][0]["met"] = json!(true);
+        assert!(render(&run).is_ok());
         run["finish"]["result"] = json!("loss");
         assert!(render(&run).is_err());
     }

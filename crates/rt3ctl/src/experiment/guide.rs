@@ -54,8 +54,8 @@ pub(super) fn markdown(
     events: &[Value],
     steps: &[(String, bool)],
 ) -> Result<String, String> {
-    if v["verified"] != true || !won(v) {
-        return Err("a verified victory is required".into());
+    if v["verified"] != true || !guide_candidate(v) {
+        return Err("a verified victory with matching objective checks is required".into());
     }
     let c = &v["configuration"];
     let f = &v["finish"];
