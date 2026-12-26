@@ -785,3 +785,9 @@ fn the_program_without_arguments_opens_the_launcher() {
     );
     assert!(output.status.success());
 }
+
+#[test]
+fn experiment_maps_follow_the_freight_launcher() {
+    let offered = rt3play::launch::OFFERS[1..].iter().map(|offer| offer.map);
+    assert!(offered.eq(include_str!("../../rt3ctl/src/experiment/scenarios.txt").lines()));
+}

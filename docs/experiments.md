@@ -1,0 +1,127 @@
+# Human-seat experiments
+
+The first target of [#554](https://github.com/diegoami/rt3engine/issues/554) is one
+verified scenario guide and one scored competition. Run from the repository root
+with a local installation. Keep output outside the installation and out of Git.
+
+```sh
+cargo build --release -p rt3ctl
+ctl=target/release/rt3ctl
+export RT3_HOME=/path/to/your/installation
+"$ctl" experiment run --scenario "Chicago to New York" --seed 7 \
+  --controller scripted --record --output .cache/experiments
+```
+
+The command prints one JSON document on stdout. Profile diagnostics go to stderr.
+Use `--path` to select a root explicitly or `--profile` for one of the
+[installation profiles](compatibility-profiles.md). The default is vanilla 1.05.
+The command uses the selected profile's catalogue and fingerprint even on the
+default path. A changed installation, map, binary, controller, style, start or
+horizon gets a new run ID. The schema version is 1.
+
+## Decisions and fairness
+
+The local company pays costs. Its rival code, difficulty and game RNG stay in
+the engine. The default `scripted` policy uses the same planner as
+`rt3play --example play_scenarios`. Both clients share the implementation in
+`crates/rt3ctl/src/player.rs`. Compare a fixed start with
+`cargo run --release -p rt3play --example play_scenarios -- "Chicago to New York" --seed 7 --json`.
+Differences are expected where a question occurs. The example can inspect hidden
+cash effects. Experiments take the first answer without consulting those effects.
+
+| Observation | Player equivalent |
+| --- | --- |
+| Goal and progress | Scenario status and objectives |
+| Available towns, rights and freight | Map, territory and station displays |
+| Construction and locomotive costs | Route preview and train catalogue |
+| Past earnings and holdings | Train report, balance sheet and stock quotes |
+
+The script scouts by placing a station, reading its offers and requesting undo.
+Those actions go through the normal order validator and appear in the replay.
+This can be tedious by hand. A successful replay establishes engine legality,
+without establishing the accuracy of the original game's economics.
+
+Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning.
+There is no track price override. Go West! uses a separate single-train model
+and is unsupported by this policy. The small `--controller investor` example
+buys lots of 1,000 shares when its personal savings cover twice the quoted
+price. It does no construction. Additional Rust controllers implement
+`rt3ctl::player::Controller` and pass a mutable policy to `controlled`. Every
+month they receive an immutable observation and return ordered proposals.
+Session validation can refuse each proposal. The runner owns choices and the
+horizon. Keep policy state local to a run. The two built-ins use no separate
+random stream. A stochastic controller must declare and record its own seed
+before use in comparisons. No dynamic plugin loading is involved.
+
+## Batch and resume
+
+```sh
+mkdir -p .cache/experiments
+"$ctl" experiment batch --all --seed 7,8,9,10,11,12,13,14,15,16 \
+  --workers 4 --keep 3 --output .cache/experiments > .cache/campaign.json
+```
+
+The 32 freight maps follow the launcher's list, checked by a test. Alternatively
+repeat `--scenario` for a smaller set. The map and seed lists form a Cartesian
+product. Use `planned`, `counts` and `runs` to account for every start, including
+unsupported starts and errors. A batch can return successfully with failed
+individual runs. Check counts before using the results.
+
+Each completed run has a private directory with its configuration and summary
+in `result.json`. Workers rename a staging directory only after completion.
+Rerun the same command after interruption. Completed summaries are reused and
+saved replays are checked again. Incomplete `.attempt-*` directories are ignored.
+Use a fresh output directory to investigate corrupted results. Keep the same
+binary for resume. Output directories must not include a parent traversal.
+
+`--record` saves every run. `--keep 3` first searches in memory, then reruns up
+to three winners per map with recording enabled. Prefer higher medals, earlier
+finishes, fewer orders, then lower seeds. A different final state on rerun
+fails the comparison. The private pair `session.json` and `orders.jsonl` can
+be opened with `rt3ctl sim session resume --profile vanilla-105 --checkpoint
+DIR/session.json --log DIR/orders.jsonl --json`. Use the original run's profile.
+
+`decisions.json` records attempted actions, refusals, cash, dated observations,
+route estimates and reasons for selected investments. A successful action's
+`seq` is one-based. Notes refer to the order count at the time of the note.
+Only a verified win produces `walkthrough.md`. It summarizes the main decisions
+and annual accounts. Keep the underlying game data, logs and saves private.
+Original-executable validation is a separate step, related to
+[OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).
+
+## Ordinary competition
+
+```sh
+"$ctl" experiment run --scenario "East Coast, USA" --ordinary-years 25 \
+  --seed 7 --record --output .cache/experiments
+```
+
+Use a map with active rival chairmen. `--computer-players N` requests a setup
+within the map's seat limit. The map's events remain active. The scripted
+player pursues net worth and the runner ignores the medal stopping condition.
+The native scenario result is separate from the competition score. At the
+deadline the highest personal net worth wins. A shared lead is a tie. A human
+dismissal or winding-up ends the run as eliminated. A player without a company
+can still own shares. Missing valuations prevent scoring and a sole remaining
+participant is uncontested. Free construction is excluded.
+
+## Timing
+
+```sh
+for map in "East Coast, USA" Germantown; do
+  "$ctl" experiment bench --scenario "$map" --seed 7 --repeat 5
+  "$ctl" experiment bench --scenario "$map" --seed 7 --repeat 5 \
+    --record --output .cache/bench
+done
+```
+
+Compare finish digests across commands. Repetitions within a command must
+agree. Record CPU, build and peak RSS (Linux reports these automatically),
+worker count and load. Median and nearest-rank p95 are in seconds. Loading
+covers session boot, simulation covers stepping, strategy includes observations
+and order application, persistence includes reapplying orders into the store,
+and verification reopens the pair. Total includes map fingerprinting and result
+construction, excluding CLI startup, shared profile resolution and final summary
+publication. Benchmark runs bypass the cache. Use the batch wall clock for
+throughput. See [the long-game opening study](evidence/open-time-v1.md) for a
+different workload that times verification alone.

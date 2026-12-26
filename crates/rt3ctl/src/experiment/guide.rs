@@ -1,0 +1,157 @@
+//! Only a replay-verified winner is eligible for a guide. No local paths.
+use super::*;
+use std::fmt::Write;
+
+fn plain(v: &str) -> String {
+    v.chars()
+        .flat_map(|c| match c {
+            '\n' | '\r' => vec![' '],
+            '<' | '>' | '[' | ']' | '*' | '_' | '#' | '\\' | '|' | '`' | '!' => vec!['\\', c],
+            _ => vec![c],
+        })
+        .collect()
+}
+fn text(v: &Value) -> String {
+    plain(v.as_str().unwrap_or(""))
+}
+fn instruction(event: &Value) -> Option<String> {
+    event["seq"].as_u64()?;
+    let (kind, detail) = event["action"].as_object()?.iter().next()?;
+    Some(match kind.as_str() {
+        "buy-train" => format!(
+            "Buy {} with {} cars",
+            text(&detail["locomotive"]),
+            detail["cars"].as_array()?.len()
+        ),
+        "issue-bond" => "Issue a bond".into(),
+        "repay-bond" => format!("Repay bond {}", detail["bond"]),
+        "buy-shares" | "sell-shares" => format!(
+            "{} {} shares",
+            if kind == "buy-shares" { "Buy" } else { "Sell" },
+            detail["shares"]
+        ),
+        "buy-shares-of" | "sell-shares-of" => format!(
+            "{} {} shares of company {}",
+            if kind == "buy-shares-of" {
+                "Buy"
+            } else {
+                "Sell"
+            },
+            detail["shares"],
+            detail["company"]
+        ),
+        "build-industry" => format!("Build {} at {}", text(&detail["kind"]), detail["at"]),
+        "buy-industry" => format!("Buy industry {}", detail["works"]),
+        "sell-industry" => format!("Sell industry {}", detail["works"]),
+        "buy-access" => format!("Buy access to territory {}", detail["territory"]),
+        "retire-train" => format!("Retire train {}", detail["train"]),
+        _ => return None,
+    })
+}
+
+pub(super) fn markdown(
+    v: &Value,
+    events: &[Value],
+    steps: &[(String, bool)],
+) -> Result<String, String> {
+    if v["verified"] != true || !won(v) {
+        return Err("a verified victory is required".into());
+    }
+    let c = &v["configuration"];
+    let f = &v["finish"];
+    let mut s=format!("# {} — {}\n\nVerified in rt3engine on {} using {} with seed {}. Costs enabled, engine default difficulty. Requested computer players {}.\n\nBuild `{}`\n\n",
+      text(&c["map"]),text(&f["result"]),text(&c["profile"]),text(&c["controller"]),c["seed"],c["computer_players"],text(&c["binary_sha256"]));
+    if c["ordinary"] == true {
+        writeln!(
+            s,
+            "Rank first in personal net worth after {} months.\n",
+            c["months"]
+        )
+        .unwrap();
+    } else {
+        for (step, _) in steps {
+            writeln!(s, "- {}", plain(step)).unwrap()
+        }
+    }
+    let mut date = String::new();
+    let mut chapter = "";
+    for e in events {
+        let instruction = instruction(e);
+        if instruction.is_none() && e["note"].is_null() && e["reason"].is_null() {
+            continue;
+        }
+        let at = e["tick"].as_u64().unwrap_or_default();
+        let phase = if at < 360 {
+            "Opening year"
+        } else if at * 4 < f["tick"].as_u64().unwrap_or_default() * 3 {
+            "Expansion"
+        } else {
+            "Final moves"
+        };
+        if phase != chapter {
+            chapter = phase;
+            writeln!(s, "\n## {phase}").unwrap()
+        }
+        if date != text(&e["date"]) {
+            date = text(&e["date"]);
+            writeln!(s, "\n### {date}\n").unwrap()
+        }
+        let seq = &e["after_seq"];
+        if let Some(action) = instruction {
+            writeln!(
+                s,
+                "- {action}. Company cash ${:.0} before and ${:.0} after (order {}).",
+                e["cash_before"].as_f64().unwrap_or_default(),
+                e["cash_after"].as_f64().unwrap_or_default(),
+                e["seq"]
+            )
+            .unwrap()
+        } else if let Some(note) = e["note"].as_str() {
+            writeln!(
+                s,
+                "- {}. Cash ${:.0} (after order {seq}).",
+                plain(note),
+                e["cash"].as_f64().unwrap_or_default()
+            )
+            .unwrap();
+        } else {
+            let route = &e["route"];
+            let action = if route.is_array() {
+                format!("{} to {}", text(&route[0]), text(&route[1]))
+            } else {
+                "Borrow for expansion".into()
+            };
+            writeln!(s,"- {action}. {}. Estimated cost ${:.0} against ${:.0} available (through order {seq}).",text(&e["reason"]),e["estimated_cost"].as_f64().unwrap_or_default(),e["budget"].as_f64().unwrap_or_default()).unwrap();
+        }
+    }
+    s.push_str("\n## Annual accounts (dollars)\n\nYear | Cash | Revenue | Costs | Debt | Personal net worth\n---|---:|---:|---:|---:|---:\n");
+    for y in v["years"].as_array().into_iter().flatten() {
+        writeln!(
+            s,
+            "{} | {:.0} | {:.0} | {:.0} | {:.0} | {}",
+            y["year"],
+            y["cash"].as_f64().unwrap(),
+            y["revenue"].as_f64().unwrap(),
+            y["costs"].as_f64().unwrap(),
+            y["debt"].as_f64().unwrap(),
+            y["net_worth"]
+        )
+        .unwrap();
+    }
+    let result = if c["ordinary"] == true {
+        let mut table = String::from("Player | Net worth (dollars)\n---|---:\n");
+        for row in f["standings"].as_array().into_iter().flatten() {
+            let name = if row["human"] == true {
+                "You".into()
+            } else {
+                format!("Rival {}", row["id"])
+            };
+            writeln!(table, "{name} | {}", row["net_worth"]).unwrap();
+        }
+        format!("{table}\nFirst place by personal net worth")
+    } else {
+        text(&f["scenario"])
+    };
+    writeln!(s,"\n## Finish\n\n{result}. Replay matched {} orders through {}. State `{}`.\n\nThis documents one engine run. Original-game reproduction and other seeds remain untested.",f["orders"],text(&f["date"]),text(&f["state_sha256"])).unwrap();
+    Ok(s)
+}

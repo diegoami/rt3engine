@@ -77,6 +77,9 @@ impl Player {
             return;
         };
         if cost > have && gain > WORTH_BORROWING * bond.rate && self.deal(Deal::IssueBond) {
+            if self.trace {
+                self.decisions.push(serde_json::json!({"date":self.session.date().map(|d|d.to_string()),"tick":self.session.tick(),"after_seq":self.session.orders().len(),"reason":"The best candidate costs more than available cash and its projected return exceeds twice the bond rate","estimated_cost":cost,"budget":have,"return_rate":gain,"bond_rate":bond.rate}));
+            }
             let (sum, rate) = (BOND / 1_000, bond.rate * 100.0);
             self.note(format!("borrowed ${sum}K at {rate:.0} %"));
         }
