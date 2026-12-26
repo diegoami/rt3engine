@@ -163,6 +163,7 @@ different workload that times verification alone.
 ## Vanilla 1.05 results
 
 - [Chicago to New York gold](walkthroughs/chicago-to-new-york.md)
+- [Chicago to New York gold with weekly train charges](walkthroughs/chicago-weekly-charges.md)
 - [Britain gold](walkthroughs/britain.md)
 - [Eastern Canada gold](walkthroughs/eastern-canada.md)
 - [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)

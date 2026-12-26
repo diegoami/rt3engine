@@ -64,3 +64,7 @@ The following pairs used revision `1869fed858d64903b20370d63e761b385e76c1e2`, th
 | 8 | 41 | 8 | $23.609 million | $26.911 million |
 
 Factory supply raised reported industry profit on both starts while reducing automobile deliveries. These starts ended below the 50-load target. The next comparison needs to measure actual supply delivered to the manufacturers and the share of service dedicated to finished automobiles.
+
+On the `b96a71d` build, the six-car setting increased the seed-7 cutoff count from 20 to 24 and the seed-8 count from 41 to 53. Seed 8 earned gold in January 1919. A full-horizon recording independently verified all 962 orders, including the USRA asset counts at the earlier choice. [Chicago walkthrough with weekly charges](walkthroughs/chicago-weekly-charges.md)
+
+A separate seed-8 pair on `f3c27db07b7f403a9a0632e394312ccdc63df77a` used the shorter-braking train rules `4`. At the January 1920 cutoff `objective` had 29 automobile loads and `freight` had 34. Both finished below the 50-load target on that build.
