@@ -164,6 +164,45 @@ fn replays(boot: &Session, session: &Session) {
     assert_eq!(fresh.state_line(), boot.state_line());
 }
 
+/// The train's keep is on its line as each week ends, the rest of the railway's at the
+/// month's turn. The week that ends with a year is in the next one's books. What the
+/// trains bring is counted in the books as in the game.
+#[test]
+fn the_books_have_the_trains_by_the_week_and_what_they_bring() {
+    let boot = game();
+    let mut session = boot.clone();
+    railway(&mut session);
+    let buy = SessionOrder::BuyTrain {
+        locomotive: "Quick".to_string(),
+        cars: vec!["Boxcar".to_string(); 4],
+    };
+    order(&mut session, buy);
+    let assign = SessionOrder::AssignSchedule {
+        train: session.player_train_id(),
+        stops: vec![MINE, TOWN],
+        dwell_ticks: 5,
+    };
+    order(&mut session, assign);
+    let kept = |session: &Session| -line(session, Line::TrainMaintenance);
+    for week in 1..=48 {
+        session.step_ticks(TPM / 4 - 1);
+        assert_eq!(kept(&session), 125.0 * f64::from(week - 1));
+        session.step();
+        let booked = if week < 48 { week } else { 1 };
+        assert_eq!(kept(&session), 125.0 * f64::from(booked), "week {week}");
+        let books = session.books().expect("books");
+        let brought = |period| session.hauled(None, period).expect("a count") as f32;
+        assert_eq!(books.loads.this_year, brought(Period::YearToDate));
+        assert_eq!(books.loads.lifetime(), brought(Period::LifeToDate));
+        assert_eq!(books.freight_loads, books.loads);
+        assert_eq!(books.express_loads.lifetime(), 0.0);
+    }
+    let books = session.books().expect("books");
+    assert!(books.loads.prior_years > 1.0 && books.loads.this_year == 0.0);
+    assert_eq!(books.line(Line::TrainMaintenance, 1), Some(-125.0 * 47.0));
+    replays(&boot, &session);
+}
+
 #[test]
 fn a_founder_starts_in_debt_to_the_broker_and_worth_what_they_put_in() {
     let session = game();

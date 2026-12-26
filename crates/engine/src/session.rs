@@ -3927,10 +3927,10 @@ impl Session {
         let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
         if let Some(week) = week.filter(|_| of_month != 0) {
             let (date, ends) = (self.date(), week as u32 * 7);
-            self.go_through([
-                judge(Trigger::WeekEnd, date, ends),
-                judge(Trigger::WeekBeginning, date, ends + 1),
-            ]);
+            let bills = self.bills_by_the_week().then_some(Moment::Trains);
+            let ending = [judge(Trigger::WeekEnd, date, ends)].into_iter();
+            let begins = [judge(Trigger::WeekBeginning, date, ends + 1)];
+            self.go_through(ending.chain(bills).chain(begins));
         }
         if of_month == 0 && self.economy.month() < self.month_limit() {
             let ending = self.date();
@@ -3939,10 +3939,18 @@ impl Session {
             // below zero; then nothing more can be built. In a game with bonds and
             // shares it comes with the month's other charges.
             if !self.has_money() {
-                let upkeep = self.yearly_upkeep() / 12.0;
-                self.player.cash -= upkeep;
-                self.player.costs += upkeep;
-                self.record_train_upkeep();
+                let mut upkeep = self.yearly_upkeep();
+                if self.bills_by_the_week() {
+                    // The trains have bills of their own.
+                    upkeep -= self
+                        .prices
+                        .as_ref()
+                        .map_or(0.0, |all| self.engines_upkeep(all));
+                } else {
+                    self.record_train_upkeep();
+                }
+                self.player.cash -= upkeep / 12.0;
+                self.player.costs += upkeep / 12.0;
             }
             self.check_deadline();
             let year_ends = ending.is_some_and(|date| date.month == 12);
@@ -3961,6 +3969,7 @@ impl Session {
             }
             moments.push(judge(Trigger::MonthBeginning, begins, 1));
             moments.extend(self.towns_change().then_some(Moment::Towns));
+            moments.extend(self.bills_by_the_week().then_some(Moment::Trains));
             moments.push(judge(Trigger::WeekBeginning, begins, 1));
             self.go_through(self.with_the_months_money(moments, ending, begins));
         }

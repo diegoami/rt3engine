@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use rt3_kit::catalogue::{self, Catalogue, Family};
-use rt3_kit::companies::speed_to_date;
+use rt3_kit::companies::{speed_to_date, Counter, Finance};
 use rt3_kit::events::kind::TrainClass;
 use rt3_kit::profile::Rules;
 use rt3_kit::typed::Locomotive;
@@ -1260,6 +1260,21 @@ impl Carriage {
             return Some(self.counts.iter().map(count).sum());
         };
         Some(count(&self.counts[self.carried(name)?]))
+    }
+
+    /// Writes the loads a company has hauled to its books: all, those of the three that
+    /// travel, and goods. The books only show them; the count by cargo is kept here, or in
+    /// `other` for another company.
+    pub(crate) fn count_into(&self, books: &mut Finance, other: Option<&Counts>) {
+        let counts = other.map_or(&self.counts, |other| &other.loads);
+        let mut sums = [Counter::default(); 3];
+        for (count, cargo) in counts.iter().zip(&self.opening.freight.map().cargo) {
+            for kind in [0, if cargo.express { 1 } else { 2 }] {
+                sums[kind].this_year += count.year;
+                sums[kind].prior_years += count.before;
+            }
+        }
+        [books.loads, books.express_loads, books.freight_loads] = sums;
     }
 
     /// The number of a cargo that trains carry, by its name.

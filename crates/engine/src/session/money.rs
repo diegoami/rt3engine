@@ -190,9 +190,12 @@ impl Session {
         Some(books)
     }
 
-    /// Writes what the company has and owes to its books.
+    /// Writes what the company has, owes and has hauled to its books.
     fn balance(&self, books: &mut Finance) {
         balance(books, &self.assets());
+        if let Some(carriage) = &self.carriage {
+            carriage.count_into(books, None);
+        }
     }
 
     /// What the company owes on its bonds.
@@ -578,7 +581,12 @@ impl Session {
             return 0.0;
         }
         let market = self.market_on(date, 1);
-        let upkeep = self.upkeep_by_kind().map(|yearly| yearly / 12.0);
+        let mut upkeep = self.upkeep_by_kind().map(|yearly| yearly / 12.0);
+        let by_the_week = self.bills_by_the_week();
+        if by_the_week {
+            // The trains have bills of their own.
+            upkeep[2] = 0.0;
+        }
         let overhead = self.dearness("company-overhead");
         let events = self.events.as_ref();
         // The company's own effects are not its chairman's.
@@ -614,7 +622,7 @@ impl Session {
             purse.cash += purse.interest(prime);
             dividend
         });
-        if dividend.is_some() {
+        if dividend.is_some() && !by_the_week {
             self.record_train_upkeep();
         }
         match dividend {

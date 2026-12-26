@@ -388,10 +388,11 @@ impl Session {
     }
 
     fn view<'a>(&'a self, one: &'a Rival) -> Option<RivalView<'a>> {
-        let books = one.books()?;
+        let mut books = one.books()?;
         let price = books.computed_share_price(&self.market_for(one)?);
         let trains = one.seat.fleet.as_ref();
         let carriage = self.carriage.as_ref()?;
+        carriage.count_into(&mut books, Some(&one.seat.counts));
         Some(RivalView {
             id: one.id,
             name: &one.name,
@@ -839,7 +840,13 @@ impl Session {
         }
     }
 
-    // ---- a month ---------------------------------------------------------
+    // ---- a week and a month ----------------------------------------------
+
+    /// Every company's trains are billed for a week.
+    pub(super) fn bill_all_trains(&mut self) {
+        self.bill_trains();
+        self.each_rival(Session::bill_trains);
+    }
 
     /// The charges of a month, as the player's company has them.
     pub(super) fn charge_rivals(&mut self, date: ScenarioDate) {
