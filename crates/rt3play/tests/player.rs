@@ -9,7 +9,7 @@ use engine::money::Deal;
 use engine::prices::{LocomotivePrice, Prices};
 use engine::session::{Medal, Outcome, Place, Session, SessionOrder};
 use rt3_kit::events::kind::Period;
-use rt3ctl::session_cmd::new_map_session;
+use rt3ctl::session_cmd::{new_map_session, SessionStore};
 use rt3play::player::{play, play_on, Style};
 use std::path::PathBuf;
 
@@ -58,6 +58,39 @@ fn it_lays_the_line_that_pays_and_plays_the_same_twice() {
     assert_eq!(digest(&first), digest(&rich()));
 }
 
+/// The script reckons freight by the level of its game (#594). In one made before there were
+/// levels it gives the orders that it gave when it reckoned with a number of its own.
+#[test]
+fn a_game_without_a_level_is_played_as_it_was() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the play of a kept game");
+        return;
+    };
+    let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tools/fixtures/session-vanilla-105-no-level");
+    let dir = std::env::temp_dir().join(format!("rt3play-no-level-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let [checkpoint, log] = ["session.json", "orders.jsonl"].map(|name| {
+        std::fs::copy(kept.join(name), dir.join(name)).expect("copied");
+        dir.join(name)
+    });
+    let opened = SessionStore::open(checkpoint, log, Some(home)).map_err(|why| why.to_string());
+    let session = opened.expect("opens").session;
+    assert_eq!((session.level(), session.freight_pays()), (None, 1.37));
+    let before = session.orders().len();
+    let play = play_on(session, "Germantown", 7, &Style::default()).expect("a play");
+    let _ = std::fs::remove_dir_all(&dir);
+    let digest: String = (play.session.state_digest().iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    println!("{} {digest}", play.outcome.describe());
+    assert!(play.orders().len() > before + 50, "{}", play.orders().len());
+    assert_eq!(
+        digest,
+        "40f1bd35680e814d2171ca381f2dc641341d69e5f286c177c121abb138b9e3be"
+    );
+}
+
 /// *Eastern Canada* for its gold, with industry bought on the way, and played again
 /// from its orders alone; *East Coast, USA*, whose gold industry earns; *War Effort*, whose map forbids industry and whose
 /// ammunition only the original's own mode gives, to its loss.
@@ -82,8 +115,8 @@ fn scenarios_end_as_the_record_says() {
     println!("{} {:?}", canada.outcome.describe(), canada.years.last());
     // The plays on record are of `trains` 3 and of no level of difficulty. With `trains` 4 (#567)
     // it was won in October 1896, with 9 second tracks and 7 works; on *Normal* (#577) it takes
-    // four years more.
-    assert_eq!(canada.outcome.describe(), "gold in August 1900");
+    // four years more: until August 1900 while the script reckoned freight a fifth too high (#594).
+    assert_eq!(canada.outcome.describe(), "gold in December 1900");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -103,9 +136,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 16);
+    assert_eq!(second.count(), 12);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 11);
+    assert_eq!(canada.session.industries_owned(), 7);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -135,8 +168,8 @@ fn scenarios_end_as_the_record_says() {
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
     // Silver in December 1875 with `trains` 3 (#567), and gold in April 1874 before it was
-    // on *Normal* (#577).
-    assert_eq!(central.outcome.describe(), "gold in April 1872");
+    // on *Normal* (#577); in April 1872 before the script went by the level (#594).
+    assert_eq!(central.outcome.describe(), "gold in July 1873");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });

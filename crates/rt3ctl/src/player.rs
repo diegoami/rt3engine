@@ -121,8 +121,6 @@ const YEARS_KEPT: i32 = 10;
 const TRAINS_OF: [usize; 3] = [4, 6, 8];
 /// The minutes of a year.
 const MINUTES_A_YEAR: f64 = 12.0 * 40_320.0;
-/// What the easy level multiplies a gain by.
-const EASY: f64 = 1.37;
 
 /// What the player buys, where it is not what the window sells at its price.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -1153,6 +1151,8 @@ impl Player {
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
         let true_part = self.true_part();
+        // What the game's level multiplies a gain by.
+        let pays = self.session.freight_pays();
         let of = |cars: usize| {
             let (there, loads_there) = way(ends[0], ends[1], cars);
             let (back, loads_back) = way(ends[1], ends[0], cars);
@@ -1160,7 +1160,7 @@ impl Player {
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, offer)| {
                 let (trips, costs) = self.trips(ends, length, offer, cars);
-                let brings = (there + back) * EASY * trips * lasting * true_part - costs;
+                let brings = (there + back) * pays * trips * lasting * true_part - costs;
                 let loads = (loads_there + loads_back) * trips * lasting;
                 (engine, cars, brings, loads)
             })
@@ -1290,7 +1290,7 @@ impl Player {
             let part = leg / (leg + rest).max(1.0);
             let sum = kinds.entry(one.cargo.as_str()).or_default();
             sum.0 += one.loads;
-            sum.1 += one.loads * one.fare * part / EASY;
+            sum.1 += one.loads * one.fare * part / self.session.freight_pays();
         }
         let kinds = kinds.into_iter().filter(|(_, (loads, _))| *loads >= 0.5);
         found.extend(kinds.map(|(cargo, (loads, sum))| Lot {
