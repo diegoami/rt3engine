@@ -26,6 +26,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::SystemTime;
 
 use engine::level::Level;
@@ -35,7 +37,8 @@ use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{
-    map_computer_player_limit, run_as, Action, Choice as Run, SessionCommand, SessionStore,
+    map_computer_player_limit, run_as, Action, Choice as Run, Opened, Progress, Refusal,
+    SessionCommand, SessionStore, WorkedOut,
 };
 
 use crate::chrome::{Chrome, Rect};
@@ -777,15 +780,22 @@ pub fn prepare(
     skin: Rc<Skin>,
     play: Play,
 ) -> Result<(Chrome, SessionHost), String> {
+    let opened = SessionStore::open_as(checkpoint, log, root, run_of(play.profile))
+        .map_err(|refusal| refusal.to_string())?;
+    prepare_opened(opened, skin, play)
+}
+
+/// The same of a pair that is open.
+fn prepare_opened(
+    opened: Opened,
+    skin: Rc<Skin>,
+    play: Play,
+) -> Result<(Chrome, SessionHost), String> {
     let mut chrome = Chrome::new(play.width, play.height).with_skin(Rc::clone(&skin));
     let viewport = chrome.viewport();
-    let opening = store::Opening {
-        choice: run_of(play.profile),
-        boxes: play.boxes,
-        ..store::Opening::new(checkpoint, log, root)
-    };
-    let host = store::open_as(
-        opening,
+    let host = store::show(
+        opened,
+        play.boxes,
         window::opening_view,
         viewport.w as u32,
         viewport.h as u32,
@@ -871,6 +881,83 @@ pub struct Started {
     pub pair: Pair,
 }
 
+/// A game that is worked out beside the window, from its files alone. Whoever lets go of it
+/// lets the work end.
+struct Working {
+    pair: Pair,
+    root: PathBuf,
+    profile: Profile,
+    progress: Arc<Progress>,
+    work: Option<JoinHandle<Result<WorkedOut, Refusal>>>,
+    /// The player asked for it, and nobody else had it then.
+    asked: bool,
+}
+
+impl Working {
+    /// Begins one, on `one_core` of the machine or on all.
+    fn on(pair: &Pair, root: &Path, profile: Profile, one_core: bool) -> Working {
+        let progress = Arc::new(Progress::default());
+        progress.keep_to_one_core(one_core);
+        let (pair, root) = (pair.clone(), root.to_path_buf());
+        let work = {
+            let (pair, root, progress) = (pair.clone(), root.clone(), Arc::clone(&progress));
+            std::thread::spawn(move || {
+                let run = run_of(profile);
+                WorkedOut::of(pair.checkpoint, pair.log, Some(root), run, &progress)
+            })
+        };
+        Working {
+            pair,
+            root,
+            profile,
+            progress,
+            work: Some(work),
+            asked: false,
+        }
+    }
+
+    fn is_of(&self, pair: &Pair, root: &Path, profile: Profile) -> bool {
+        (&self.pair, self.root.as_path(), self.profile) == (pair, root, profile)
+    }
+
+    /// The player waits for it now: it uses the whole machine. Whoever has the pair open is
+    /// told of at once, and not after the wait.
+    fn ask(&mut self) -> Result<(), String> {
+        self.progress.keep_to_one_core(false);
+        if !self.asked {
+            SessionStore::is_free(&self.pair.checkpoint, &self.pair.log)
+                .map_err(|refusal| refusal.to_string())?;
+            self.asked = true;
+        }
+        Ok(())
+    }
+
+    /// The player went back, and may come again.
+    fn wait_again(&mut self) {
+        self.progress.keep_to_one_core(true);
+        self.asked = false;
+    }
+
+    fn done(&self) -> bool {
+        self.work.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Waits for it and keeps the game.
+    fn keep(mut self) -> Result<Opened, String> {
+        let work = self.work.take().ok_or("There is no such game.")?;
+        // It panicked, and has said so on the console.
+        let worked = work.join().map_err(|_| "The game cannot be worked out.")?;
+        let opened = worked.and_then(WorkedOut::keep);
+        opened.map_err(|refusal| refusal.to_string())
+    }
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        self.progress.stop();
+    }
+}
+
 /// What the screen says of a save before a game begins from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
@@ -915,6 +1002,8 @@ pub struct Launcher {
     /// Why the last choice failed.
     failure: Option<String>,
     opening: Option<Choice>,
+    /// The game that is being opened, or the one that *Continue* offers, begun early.
+    working: Option<Working>,
     quitting: bool,
     hover: Option<Target>,
     /// What the held press began on; the outer `Some` is a held press.
@@ -946,6 +1035,10 @@ const MARGIN: i64 = 10;
 const PAGE_OF_A_SAVE: [i64; 4] = [222, 128, 356, 408];
 const BEGIN: [i64; 4] = [232, 488, 200, 40];
 const BACK: [i64; 4] = [438, 488, 130, 40];
+/// The words of a game that is opened, the way it has come, and the way back.
+const OPENING: [i64; 4] = [222, 230, 356, 128];
+const WAY: [i64; 4] = [242, 366, 316, 14];
+const BACK_FROM_OPENING: [i64; 4] = [325, 396, 150, 40];
 
 const INK: Rgb = [238, 236, 214];
 const NOTE: Rgb = [255, 222, 130];
@@ -1039,6 +1132,7 @@ impl Launcher {
             wanted: None,
             failure: None,
             opening: None,
+            working: None,
             quitting: false,
             hover: None,
             pressed: None,
@@ -1166,6 +1260,16 @@ impl Launcher {
 
     /// Every target that is shown, as it is drawn and hit.
     pub fn targets(&self) -> Vec<Placed> {
+        if matches!(self.opening, Some(Choice::Continue(_))) {
+            // A long game takes its time, and the player may think better of it.
+            return vec![Placed {
+                target: Target::Back,
+                rect: self.place(BACK_FROM_OPENING),
+                label: "Back".to_string(),
+                detail: String::new(),
+                enabled: true,
+            }];
+        }
         if self.opening.is_some() {
             return Vec::new();
         }
@@ -1374,7 +1478,7 @@ impl Launcher {
     }
 
     /// Answers a poll of the window: a click is a press and a release over
-    /// the same target. While a game is being opened nothing is clicked.
+    /// the same target. While a game is being opened nothing is clicked but the way back.
     pub fn route(&mut self, poll: &Poll) {
         let targets = self.targets();
         let over = poll.pointer.position.and_then(|(x, y)| {
@@ -1419,6 +1523,12 @@ impl Launcher {
             Target::Original(index) => self.chosen_original = Some(index),
             Target::Look => self.opening = self.chosen_original.map(Choice::Look),
             Target::Begin => self.opening = Some(Choice::Begin),
+            Target::Back if self.opening.is_some() => {
+                self.opening = None;
+                if let Some(working) = &mut self.working {
+                    working.wait_again();
+                }
+            }
             Target::Back => (self.page, self.wanted) = (None, None),
             Target::Newer | Target::Older => {
                 let first = match self.of_the_original {
@@ -1439,7 +1549,69 @@ impl Launcher {
     /// done: `None` when nothing was, or when it failed, which the screen
     /// then explains. A pair that cannot be opened stays as it is.
     pub fn open(&mut self, play: Play) -> Option<Started> {
-        let choice = self.opening.take()?;
+        self.go_on(play, true)
+    }
+
+    /// The same, but it does not wait for a game that is being worked out: call it with each
+    /// frame until [`Launcher::opening`] is `None` or a game started.
+    pub fn go_on_opening(&mut self, play: Play) -> Option<Started> {
+        self.go_on(play, false)
+    }
+
+    /// Begins to work out the game that *Continue* offers, while the player looks at the
+    /// screen: from its files alone, on one core. Call it with each frame. What was begun is
+    /// let go as soon as another game is chosen.
+    pub fn begin_early(&mut self) {
+        if self.opening.is_some() {
+            return;
+        }
+        let offered = self.chosen().filter(|game| game.about.is_ok());
+        let offered = offered.filter(|_| !self.of_the_original && self.page.is_none());
+        let offered = offered.map(|game| game.pair.clone());
+        let wanted = offered.zip(self.root.as_ref().ok().cloned());
+        let Some((pair, root)) = wanted else {
+            self.working = None;
+            return;
+        };
+        let begun = self.working.as_ref();
+        if !begun.is_some_and(|one| one.is_of(&pair, &root, self.profile)) {
+            self.working = Some(Working::on(&pair, &root, self.profile, true));
+        }
+    }
+
+    /// How far the game that is opened has come, from 0 to 1, and in which year it is.
+    pub fn so_far(&self) -> Option<(f64, Option<u32>)> {
+        self.opening?;
+        Some(self.working.as_ref()?.progress.so_far())
+    }
+
+    fn go_on(&mut self, play: Play, wait: bool) -> Option<Started> {
+        let choice = self.opening?;
+        if let Choice::Continue(index) = choice {
+            // What is offered was perhaps begun already. Now it may use the whole machine.
+            let pair = self.games.get(index).map(|game| game.pair.clone());
+            if let (Some(pair), Ok(root)) = (pair, &self.root) {
+                let begun = self.working.take();
+                let begun = begun.filter(|one| one.is_of(&pair, root, self.profile));
+                let mut one =
+                    begun.unwrap_or_else(|| Working::on(&pair, root, self.profile, false));
+                if let Err(refusal) = one.ask() {
+                    self.failure = Some(explain(&refusal));
+                    (self.opening, self.pressed) = (None, None);
+                    one.wait_again();
+                    self.working = Some(one);
+                    return None;
+                }
+                let done = wait || one.done();
+                self.working = Some(one);
+                if !done {
+                    return None;
+                }
+            }
+        } else {
+            self.working = None;
+        }
+        self.opening = None;
         self.pressed = None;
         if let Choice::Edition(profile) = choice {
             // The save that was looked into is looked into again, for the other version.
@@ -1487,8 +1659,16 @@ impl Launcher {
         self.page = Some(Page { original, look });
     }
 
-    fn begin(&self, choice: Choice, play: Play) -> Result<Started, String> {
+    fn begin(&mut self, choice: Choice, play: Play) -> Result<Started, String> {
         let root = self.root.clone()?;
+        if let (Choice::Continue(_), Some(worked)) = (choice, self.working.take()) {
+            let pair = worked.pair.clone();
+            let opened = worked.keep().map_err(|refusal| explain(&refusal))?;
+            let (chrome, host) = prepare_opened(opened, Rc::clone(&self.skin), play)
+                .map_err(|refusal| explain(&refusal))?;
+            let _ = pair.note(host.session());
+            return Ok(Started { chrome, host, pair });
+        }
         let pair = match choice {
             Choice::New { costs } => self
                 .shelf
@@ -1746,7 +1926,7 @@ impl Launcher {
     }
 
     fn draw_opening(&self, frame: &mut Frame, choice: Choice) {
-        self.felt(frame, self.place([222, 230, 356, 128]));
+        self.felt(frame, self.place(OPENING));
         let what = match choice {
             Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
@@ -1791,7 +1971,23 @@ impl Launcher {
             Choice::Begin => "The save is copied, and its railway taken over.",
         };
         let lower = self.place([226, 322, 348, 26]);
-        self.centred(frame, Face::Body, wait, lower, INK);
+        let Some((part, year)) = self.so_far() else {
+            self.centred(frame, Face::Body, wait, lower, INK);
+            return;
+        };
+        let words = match year {
+            Some(year) => format!("It is played again up to where you saved it: {year}"),
+            None => wait.to_string(),
+        };
+        self.centred(frame, Face::Body, &words, lower, INK);
+        let way = self.place(WAY);
+        fill(frame, way, FELT_DARK);
+        let come = (way.w as f64 * part.clamp(0.0, 1.0)) as i64;
+        fill(frame, Rect { w: come, ..way }, BRASS);
+        edge(frame, way, WOOD_EDGE);
+        for placed in self.targets() {
+            self.draw_button(frame, &placed);
+        }
     }
 
     fn draw_game(&self, frame: &mut Frame, placed: &Placed, margin: i64) {

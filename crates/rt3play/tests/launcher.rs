@@ -661,10 +661,12 @@ fn start(screen: &mut Launcher, target: Target) -> Option<Started> {
         h: 16,
     };
     assert!(inked(&shown, word, NOTE) > 20, "Opening is shown first");
-    assert!(
-        screen.targets().is_empty(),
-        "nothing else is clicked meanwhile"
-    );
+    // A kept game can be long, and the player may go back. Nothing else is clicked.
+    let shown: Vec<_> = screen.targets().iter().map(|one| one.target).collect();
+    match target {
+        Target::Continue => assert_eq!(shown, [Target::Back]),
+        _ => assert_eq!(shown, []),
+    }
     screen.open(PLAY)
 }
 
