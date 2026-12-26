@@ -145,3 +145,13 @@ construction, excluding CLI startup, shared profile resolution and final summary
 publication. Benchmark runs bypass the cache. Use the batch wall clock for
 throughput. See [the long-game opening study](evidence/open-time-v1.md) for a
 different workload that times verification alone.
+
+## Vanilla 1.05 results
+
+- [Chicago to New York gold](walkthroughs/chicago-to-new-york.md)
+- [Britain gold](walkthroughs/britain.md)
+- [Eastern Canada gold](walkthroughs/eastern-canada.md)
+- [Germantown ordinary competition](walkthroughs/germantown.md)
+- [Headless performance and parallel scaling](experiments-performance.md)
+- [Paired strategy results](experiments-strategies.md)
+- [Follow-up work](experiments-backlog.md)
