@@ -55,7 +55,10 @@ pub(super) fn markdown(
     steps: &[(String, bool)],
 ) -> Result<String, String> {
     if v["verified"] != true || !guide_candidate(v) {
-        return Err("a verified victory with matching objective checks is required".into());
+        return Err(
+            "a verified victory with matching objectives and no omitted event effects is required"
+                .into(),
+        );
     }
     let c = &v["configuration"];
     let f = &v["finish"];
@@ -146,7 +149,21 @@ pub(super) fn markdown(
             } else {
                 "Borrow for expansion".into()
             };
-            writeln!(s,"- {action}. {}. Estimated cost ${:.0} against ${:.0} available (through order {seq}).",text(&e["reason"]),e["estimated_cost"].as_f64().unwrap_or_default(),e["budget"].as_f64().unwrap_or_default()).unwrap();
+            write!(s,"- {action}. {}. Estimated cost ${:.0} against ${:.0} available (through order {seq}).",text(&e["reason"]),e["estimated_cost"].as_f64().unwrap_or_default(),e["budget"].as_f64().unwrap_or_default()).unwrap();
+            let alternative = &e["forecast_alternative"];
+            if let Some(rate) = alternative["return_rate"].as_f64() {
+                let route = &alternative["route"];
+                writeln!(
+                    s,
+                    " The next eligible plan was {} to {}, with an estimated {:.1}% annual return.",
+                    text(&route[0]),
+                    text(&route[1]),
+                    100.0 * rate,
+                )
+                .unwrap();
+            } else {
+                s.push('\n');
+            }
         }
     }
     s.push_str("\n## Annual accounts (dollars)\n\nYear | Cash | Revenue | Costs | Debt | Personal net worth\n---|---:|---:|---:|---:|---:\n");

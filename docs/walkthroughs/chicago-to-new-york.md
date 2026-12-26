@@ -28,7 +28,7 @@ This play uses seed 8, vanilla 1.05 data, the default scenario setup, the object
 | Earn $5 million in industry profit | $29.758 million recorded in the objective pane before the award |
 | Haul 50 loads of automobiles | 52 shown before the award |
 
-At the verified stop the company had $13.815 million cash, zero company debt and 60 trains. The player's personal net worth was $9.847 million. The engine awarded gold for January 1919 and saved at the following month boundary, February 1919. The 1917 year-end choice shows a limit of this run. The controller took the first offered answer using the normal game order. The engine applied other effects and reported three omitted confiscations affecting a rival. The recorded result is specific to these rt3engine rules. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575)
+At the verified stop the company had $13.815 million cash, zero company debt and 60 trains. The player's personal net worth was $9.847 million. The engine awarded gold for January 1919 and saved at the following month boundary, February 1919. At the 1917 year-end choice, order 899 took the first offered answer through the normal controls. The engine applied other effects and reported three omitted confiscations affecting the USRA. An independent replay checked the choice itself. The USRA had zero track miles, stations and trains on both sides of the order, while the human company's cash fell from $9.161 million to $8.616 million. The recorded result is specific to these rt3engine rules. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575)
 
 ## Reproduce the play
 

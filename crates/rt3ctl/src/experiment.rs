@@ -29,6 +29,7 @@ enum Strategy {
     #[default]
     Scripted,
     Objective,
+    Freight,
     Investor,
 }
 
@@ -37,6 +38,7 @@ impl Strategy {
         match self {
             Self::Scripted => "scripted",
             Self::Objective => "objective",
+            Self::Freight => "freight",
             Self::Investor => "investor",
         }
     }
@@ -103,7 +105,8 @@ impl Config {
                         "investor" => Strategy::Investor,
                         "scripted" => Strategy::Scripted,
                         "objective" => Strategy::Objective,
-                        _ => return Err("choose scripted, objective or investor".into()),
+                        "freight" => Strategy::Freight,
+                        _ => return Err("choose scripted, objective, freight or investor".into()),
                     }
                 }
                 "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
@@ -134,7 +137,7 @@ impl Config {
             return Err("a train takes at most eight cars".into());
         }
         if cfg.strategy == Strategy::Investor && cfg.style != Style::default() {
-            return Err("train settings require scripted or objective".into());
+            return Err("train settings require a railway controller".into());
         }
         if cfg.seeds.is_empty() {
             cfg.seeds.push(7)
@@ -217,7 +220,11 @@ impl Job<'_> {
             seed,
             &cfg.style,
             opts,
-            cfg.strategy == Strategy::Objective,
+            match cfg.strategy {
+                Strategy::Objective => player::Planning::Objective,
+                Strategy::Freight => player::Planning::Freight,
+                Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
+            },
         )?;
         let elapsed = clock.elapsed();
         let mut result = json!({"schema":1,"boot":boot,"opening":opening,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
@@ -327,6 +334,12 @@ fn guide_candidate(v: &Value) -> bool {
     let Some(result @ ("gold" | "silver" | "bronze" | "win")) = finish["result"].as_str() else {
         return false;
     };
+    if finish["unsupported_event_effects"]
+        .as_object()
+        .is_some_and(|effects| !effects.is_empty())
+    {
+        return false;
+    }
     let checks = &finish["objectives"][result]["checks_at_finish"];
     checks
         .as_array()
@@ -338,7 +351,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|investor","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|freight|investor","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args
@@ -398,6 +411,24 @@ mod tests {
     }
 
     #[test]
+    fn factory_feeding_is_opt_in() {
+        let plain = ["--scenario", "Crossing the Alps"].map(str::to_string);
+        assert!(Config::parse("run", &plain).unwrap().strategy == Strategy::Scripted);
+        let freight = [
+            "--scenario",
+            "Crossing the Alps",
+            "--controller",
+            "freight",
+            "--trains",
+            "40",
+        ]
+        .map(str::to_string);
+        let config = Config::parse("run", &freight).unwrap();
+        assert!(config.strategy == Strategy::Freight);
+        assert_eq!(config.style.trains, Some(40));
+    }
+
+    #[test]
     fn standings_distinguish_ties_dismissals_and_missing_values() {
         let score = |r, lost| rank(vec![(0, true, Some(12)), (1, false, r)], lost).map(|p| p.0);
         assert_eq!(score(Some(11), false).unwrap(), "win");
@@ -432,6 +463,10 @@ mod tests {
             json!({"gold":{"checks_at_finish":[{"text":"Pit to Market","met":false}]}});
         assert!(render(&run).is_err());
         run["finish"]["objectives"]["gold"]["checks_at_finish"][0]["met"] = json!(true);
+        assert!(render(&run).is_ok());
+        run["finish"]["unsupported_event_effects"] = json!({"earthquake":1});
+        assert!(render(&run).is_err());
+        run["finish"]["unsupported_event_effects"] = json!({});
         assert!(render(&run).is_ok());
         run["finish"]["result"] = json!("loss");
         assert!(render(&run).is_err());
