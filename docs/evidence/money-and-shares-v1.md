@@ -129,7 +129,7 @@ They were not charged. In *Tutorial 2*'s larger company of 1878, on revenue of $
 
 ## Not built
 
-- Selling short. Other companies' shares and merging came with #433 ([mergers-v1.md](mergers-v1.md)).
+- Other companies' shares and merging came with #433, and selling short with `money` 3 ([mergers-v1.md](mergers-v1.md)).
 - **The end of a bad company.** The original warns after two bad years, and creditors wind the company up after three; shareholders
   can dismiss a player who has not the most votes (`0x00428ad0`, inferred). Since #433 it holds here too ([mergers-v1.md](mergers-v1.md)), in games with `boot.money: 2`; another's company ends since #429.
 - *Highest of all players* is answered since #429 where no player could still found a company. Since #431 those who can do ([rivals-building-v1.md](rivals-building-v1.md)), and it is answered everywhere: *Third Republic*'s gold is judged.

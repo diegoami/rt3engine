@@ -1939,6 +1939,7 @@ fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
             before_towns(boot),
             Some(json!(engine::freight::TOWNS_VERSION))
         );
+        boot.insert("money".to_string(), json!(2));
         if let Some(rivals) = boot.get_mut("rivals") {
             *rivals = json!(3);
         }
@@ -2004,6 +2005,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         members.remove("level");
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
+        members.insert("money".to_string(), json!(2));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }

@@ -151,6 +151,14 @@ fn row(window: &Window, what: &str) -> String {
 
 /// The sheet and its buttons are whole in the window and lie on nothing of each other, and
 /// every row of the page has room.
+/// Writes a picture when `RT3_SCENARIO_SHOTS` names a directory.
+fn picture(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
+        let path = PathBuf::from(dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
 fn tidy(window: &Window) {
     let sheet = window.chrome.bank_rect().expect("a sheet");
     assert!(sheet.x >= 0 && sheet.right() <= i64::from(WIDTH));
@@ -309,6 +317,26 @@ fn a_company_is_bought_with_the_mouse() {
     };
     click(&mut window, Control::AskDeal(sell));
     tidy(&window);
+    click(&mut window, Control::MakeDeal);
+    assert_eq!(row(&window, "Yours"), "0");
+
+    // The same button sells what the player does not have, after a question that says so.
+    click(&mut window, Control::AskDeal(sell));
+    tidy(&window);
+    picture(&mut window, "short-question");
+    let card = window.host.railway().deal.expect("a question");
+    let title = "Sell 1,000 shares you do not have, at $";
+    assert!(card.title.starts_with(title), "{card:?}");
+    assert!(card.lines[0].contains("owe 1,000 shares"), "{card:?}");
+    click(&mut window, Control::MakeDeal);
+    tidy(&window);
+    picture(&mut window, "short-page");
+    assert_eq!(row(&window, "You sold short"), "1,000");
+    click(&mut window, Control::AskDeal(buy));
+    tidy(&window);
+    let card = window.host.railway().deal.expect("a question");
+    assert!(card.title.starts_with("Buy back 1,000 shares"), "{card:?}");
+    assert_eq!(card.lines[1], "You then owe none any more.");
     click(&mut window, Control::MakeDeal);
     assert_eq!(row(&window, "Yours"), "0");
 

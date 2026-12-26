@@ -461,7 +461,13 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
             "a new one has the newest counts"
         );
         let boot = kept["boot"].as_object_mut().expect("a boot");
-        for (name, version) in [("counts", 1), ("events", 3), ("rivals", 7), ("trains", 4)] {
+        for (name, version) in [
+            ("counts", 1),
+            ("events", 3),
+            ("money", 2),
+            ("rivals", 7),
+            ("trains", 4),
+        ] {
             boot.insert(name.to_string(), json!(version));
         }
         match rules {

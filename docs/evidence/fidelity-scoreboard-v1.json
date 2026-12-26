@@ -1153,7 +1153,7 @@
     "crates/rt3-kit/src/companies.rs::Finance",
     "crates/rt3-kit/src/money.rs::read_saved"
    ],
-   "gap": "the explicit import restores company books and signed player cash. Personal stock history, short positions outside the player's company, and historic liquidation dates are unavailable",
+   "gap": "the explicit import restores company books and signed player cash. Personal stock history and historic liquidation dates are unavailable",
    "evidence": "observed",
    "refs": [
     "docs/evidence/company-finance-v1.md#checks-against-the-saves",
@@ -1279,7 +1279,7 @@
    "entry_points": [
     "crates/engine/src/dealing.rs::best_deal"
    ],
-   "gap": "selling short, and becoming chairman of another company, are missing",
+   "gap": "becoming chairman of another company is missing",
    "evidence": "static",
    "refs": [
     "docs/evidence/mergers-v1.md#what-the-original-does",
