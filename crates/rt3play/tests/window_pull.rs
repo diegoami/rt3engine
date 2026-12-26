@@ -265,7 +265,7 @@ fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
         window.host.look_at(part(by));
         settle(&mut window, now + 200);
         let at = pixel_in(&window, part(by));
-        dump(&window, serves.name());
+        dump(&mut window, serves.name());
         window.poll(&pointer(Some(at), false, 0.0, now + 300));
         let panel = window.host.tool_panel();
         assert_eq!(panel.notice, None, "{panel:?}");

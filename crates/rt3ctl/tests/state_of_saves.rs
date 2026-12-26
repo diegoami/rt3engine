@@ -320,6 +320,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("trains".to_string(), json!(2));
     boot.insert("events".to_string(), json!(1));
     boot.insert("bridges".to_string(), json!(1));
+    boot.remove("services");
     boot.remove("level");
     assert_eq!(boot.remove("counts"), Some(json!(2)));
     assert_eq!(boot.remove("rules"), Some(json!(10)));
@@ -471,6 +472,7 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
         ] {
             boot.insert(name.to_string(), json!(version));
         }
+        boot.remove("services");
         match rules {
             Some(version) => boot.insert("rules".to_string(), json!(version)),
             None => boot.remove("rules"),
