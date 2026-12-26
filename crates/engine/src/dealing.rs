@@ -3,9 +3,9 @@
 //! month each of them buys or sells a thousand shares at a time, always the best deal there
 //! is, until none is good enough. What a session does with it is in `session/shares.rs`.
 //!
-//! Declared: nobody sells short here, neither the player nor these.
+//! Selling short came with the third rules of money: before them nobody has room for it.
 
-use crate::money::{COMMISSION, LOT};
+use crate::money::{lot, COMMISSION, LOT};
 
 /// By the original's 41 characters, how much in percent they like to buy on borrowed money
 /// (`0x005f2d2f` and every 39 bytes after).
@@ -14,6 +14,15 @@ const ON_CREDIT: [u16; 41] = [
     130, 100, 100, 100, 100, 100, 100, 100, 100, 100, 200, 100, 100, 115, 100, 100, 30, 20, 120,
     120, 100,
 ];
+/// How much in percent they like to sell what they do not have (`0x005f2d33` and every 39
+/// bytes after).
+const SHORT: [u16; 41] = [
+    100, 100, 55, 25, 100, 10, 125, 180, 75, 145, 100, 70, 200, 100, 190, 100, 100, 35, 100, 70,
+    100, 100, 100, 100, 40, 100, 100, 100, 100, 100, 200, 100, 100, 100, 100, 100, 30, 20, 115, 80,
+    100,
+];
+/// Nothing is sold short for less a share.
+pub(crate) const LEAST_SHORT: i64 = 5;
 /// So many deals in a month are the most.
 pub(crate) const MOST_DEALS: usize = 200;
 /// A deal has to be this good.
@@ -29,14 +38,18 @@ pub(crate) struct Taste {
     /// the usual player.
     pub deals: f64,
     pub credit: f64,
+    /// And to sell what they do not have.
+    pub shorts: f64,
 }
 
 impl Taste {
     pub fn of(character: u8) -> Taste {
-        let credit = ON_CREDIT.get(usize::from(character)).copied();
+        let of = |all: [u16; 41]| all.get(usize::from(character)).copied();
+        let (credit, short) = (of(ON_CREDIT), of(SHORT));
         Taste {
             deals: crate::rivals::deals(character),
             credit: f64::from(credit.unwrap_or(100)) / 100.0,
+            shorts: f64::from(short.unwrap_or(100)) / 100.0,
         }
     }
 }
@@ -53,6 +66,8 @@ pub(crate) struct Stock {
     /// Shares that no player has, and those that this one has.
     pub public: i64,
     pub held: i64,
+    /// Fewer than so many can be sold short by those whom no person plays.
+    pub room: i64,
     /// Whether it is the company this player runs.
     pub own: bool,
 }
@@ -63,6 +78,8 @@ pub(crate) struct Means {
     pub cash: i64,
     /// What all their shares are worth.
     pub stock: i64,
+    /// What is sold short, at its price: nothing, or less.
+    pub short: i64,
     /// Whether they run a company.
     pub runs: bool,
     /// Whether the map lets nobody borrow for shares.
@@ -72,7 +89,7 @@ pub(crate) struct Means {
 impl Means {
     /// What can be spent on shares.
     pub fn power(&self) -> i64 {
-        self.cash + self.stock / 2
+        self.cash + self.stock / 2 + self.short
     }
 }
 
@@ -111,7 +128,9 @@ pub(crate) fn best_deal(taste: Taste, means: Means, stocks: &[Stock]) -> Option<
         let others = means.runs && !one.own;
         let value = one.worth.max(0.01) * if one.own { 1.1 } else { 1.0 };
         let asked = one.price * LOT;
-        let able = asked < means.power() && (!means.no_credit || asked < means.cash);
+        // What is short can always be bought back.
+        let able =
+            one.held <= -LOT || asked < means.power() && (!means.no_credit || asked < means.cash);
         if one.public >= LOT && able {
             let price = (one.bought as f64).max(LEAST);
             let mut score = value / price;
@@ -129,12 +148,21 @@ pub(crate) fn best_deal(taste: Taste, means: Means, stocks: &[Stock]) -> Option<
             }
             look(score, Trade::Buy(index));
         }
-        if one.held >= LOT && value > LEAST_SOLD {
+        let short = lot(one.held.abs());
+        let able = one.held >= LOT
+            || !one.own
+                && !means.no_credit
+                && short < one.room
+                && one.price >= LEAST_SHORT
+                && one.price * short <= means.power();
+        if able && value > LEAST_SOLD {
             let mut score = one.sold as f64 / value;
             if others {
                 score = eased(score, taste.deals / 2.0);
             }
-            if score > 0.92 {
+            if one.held < 1 {
+                score = eased(score, taste.shorts / 2.0);
+            } else if score > 0.92 {
                 // The more they borrowed, the sooner they sell.
                 let pressed = if lever > 1.1 {
                     (lever - 1.1) * 3.0 + 1.1
@@ -173,6 +201,7 @@ mod tests {
     const USUAL: Taste = Taste {
         deals: 1.0,
         credit: 1.0,
+        shorts: 1.0,
     };
 
     fn stock(worth: f64, price: i64, held: i64) -> Stock {
@@ -183,6 +212,7 @@ mod tests {
             sold: price - 1,
             public: 50_000,
             held,
+            room: 0,
             own: false,
         }
     }
@@ -191,6 +221,7 @@ mod tests {
         Means {
             cash,
             stock,
+            short: 0,
             runs: true,
             no_credit: false,
         }
@@ -244,6 +275,53 @@ mod tests {
         };
         assert_eq!(deal(&[own(1_000)]), None);
         assert_eq!(deal(&[own(2_000)]), Some(Trade::Sell(0)));
+    }
+
+    #[test]
+    fn those_who_run_a_company_sell_short_what_costs_far_more_than_it_is_worth() {
+        let with_room = |worth, price, held| Stock {
+            room: 12_500,
+            ..stock(worth, price, held)
+        };
+        let rich = means(100_000, 0);
+        let deal = |means, one| best_deal(USUAL, means, &[one]);
+        // Half for another's company and half again for being short: 1.6 times is not enough.
+        assert_eq!(deal(rich, with_room(20.0, 32, 0)), None);
+        assert_eq!(deal(rich, with_room(20.0, 40, 0)), Some(Trade::Sell(0)));
+        let keen = Taste::of(12);
+        assert_eq!((keen.shorts, Taste::of(5).shorts), (2.0, 0.1));
+        let one = [with_room(20.0, 32, 0)];
+        assert_eq!(best_deal(keen, rich, &one), Some(Trade::Sell(0)));
+        // Not without room, not under $5 or beyond their means, not where a map bars it, not
+        // of their own, and not those who run nothing.
+        let far = with_room(20.0, 60, 0);
+        assert_eq!(deal(rich, far), Some(Trade::Sell(0)));
+        assert_eq!(deal(rich, Stock { room: LOT, ..far }), None);
+        assert_eq!(deal(means(50_000, 0), far), None);
+        assert_eq!(deal(rich, Stock { own: true, ..far }), None);
+        let barred = Means {
+            no_credit: true,
+            ..rich
+        };
+        assert_eq!(deal(barred, far), None);
+        assert_eq!(
+            deal(
+                Means {
+                    runs: false,
+                    ..rich
+                },
+                far
+            ),
+            None
+        );
+        // What is short is bought back with whatever there is.
+        let back = with_room(80.0, 40, -1_000);
+        let broke = Means {
+            short: -40_000,
+            ..means(41_000, -40_000)
+        };
+        assert_eq!(broke.power(), -19_000);
+        assert_eq!(deal(broke, back), Some(Trade::Buy(0)));
     }
 
     #[test]

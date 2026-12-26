@@ -333,6 +333,11 @@ fn closed(date: String, works: usize, session: &Session) -> Card {
 /// dialog for each of these).
 fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
     let sum = |sum: i64| crate::host::money(sum as f64);
+    let name_of = |company: u32| {
+        let rivals = session.rivals();
+        let one = rivals.iter().find(|one| one.id == company);
+        one.map_or_else(|| "another company".to_string(), |one| one.name.to_string())
+    };
     let (kind, words) = match news {
         MoneyNews::DividendCut { cents } => (
             Kind::Dialog,
@@ -376,6 +381,15 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
                 sum(paid)
             ),
         ),
+        MoneyNews::MarginCall { short } if session.stakes().iter().any(|one| one.1 < 0) => (
+            Kind::Dialog,
+            format!(
+                "Your broker calls. What you have no longer covers what you borrowed and the \
+                 shares you sold short: {} is missing. Buy those back, sell others, or find the \
+                 money, by the end of next month. After that the broker does it for you.",
+                sum(short)
+            ),
+        ),
         MoneyNews::MarginCall { short } => (
             Kind::Dialog,
             format!(
@@ -392,19 +406,32 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
                 shares / 1_000
             ),
         ),
-        MoneyNews::SoldOthersByBroker { company, shares } => {
-            let rivals = session.rivals();
-            let of = rivals.iter().find(|one| one.id == company);
-            (
-                Kind::Dialog,
-                format!(
-                    "Your broker sold {} thousand of your shares of {} to get the borrowed money \
-                     back.",
-                    shares / 1_000,
-                    of.map_or("another company", |one| one.name)
-                ),
-            )
-        }
+        MoneyNews::SoldOthersByBroker { company, shares } => (
+            Kind::Dialog,
+            format!(
+                "Your broker sold {} thousand of your shares of {} to get the borrowed money back.",
+                shares / 1_000,
+                name_of(company)
+            ),
+        ),
+        MoneyNews::BoughtBackByBroker { company, shares } => (
+            Kind::Dialog,
+            format!(
+                "Your broker bought back {} thousand shares of {} that you had sold short, because \
+                 you no longer had enough to cover them.",
+                shares / 1_000,
+                name_of(company)
+            ),
+        ),
+        MoneyNews::Squeezed { company, shares } => (
+            Kind::Dialog,
+            format!(
+                "Too few shares of {} are left with the public, and those you sold short were \
+                 called back. You had to buy {} thousand at today's price.",
+                name_of(company),
+                shares / 1_000
+            ),
+        ),
         MoneyNews::ShareholdersWarn => (
             Kind::Dialog,
             "Your shareholders are angry: two bad years, one after the other. They give you one \

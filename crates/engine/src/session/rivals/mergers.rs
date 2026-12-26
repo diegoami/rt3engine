@@ -215,6 +215,8 @@ impl Session {
         };
         let mood = mood.drawn(rivals.votes.between(-10, 10));
         let mut held: Vec<(i32, i64)> = rivals.stakes.who_has(company);
+        // Who is short has no vote.
+        held.retain(|(_, shares)| *shares > 0);
         let own = rivals.all[index].purse().map_or(0, |purse| purse.shares);
         held.extend(chairman.filter(|_| own > 0).map(|player| (player, own)));
         held.sort_unstable();

@@ -123,6 +123,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    boot.insert("money".to_string(), json!(2));
     assert!(boot.remove("rules").is_some());
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());
@@ -167,6 +168,7 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
     assert!(boot.remove("events").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    boot.insert("money".to_string(), json!(2));
     assert!(boot.remove("rules").is_some());
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());
@@ -216,6 +218,7 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
     assert!(boot.remove("rivals").is_some());
     assert!(boot.remove("level").is_some());
     assert!(boot.remove("counts").is_some());
+    boot.insert("money".to_string(), json!(2));
     assert!(boot.remove("rules").is_some());
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());

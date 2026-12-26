@@ -146,7 +146,6 @@ fn the_player_buys_and_sells_shares_of_another_company() {
     let quote = session.quote(sells(1_000)).expect("held");
     deal(&mut session, sells(1_000));
     assert_eq!((cash(&session), session.shares_of(OTHERS)), (quote.left, 0));
-    assert_eq!(refused(&session, sells(1_000)), MoneyRefusal::NoneHeld);
     // Not of no company, nor by this order of the player's own.
     for company in [3, 9] {
         let other = Deal::BuySharesOf {

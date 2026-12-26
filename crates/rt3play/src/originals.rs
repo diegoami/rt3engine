@@ -258,9 +258,8 @@ pub fn explain(refusal: &str) -> String {
 }
 
 /// What a game begun from any save goes without, for the page before it starts.
-pub const LEFT_OUT: &str = "Not taken over: goods aboard trains, passengers on their way, how \
-     far an upgrade of an industry has come, and shares of other companies you sold short. A \
-     question of the scenario that was open when you saved is not asked again; it is not in the \
+pub const LEFT_OUT: &str = "Not taken over: goods aboard trains, passengers on their way, and \
+     how far an upgrade of an industry has come. A question of the scenario that was open when you saved is not asked again; it is not in the \
      original either.";
 
 #[cfg(test)]

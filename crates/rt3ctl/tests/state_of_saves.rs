@@ -467,6 +467,7 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
             ("bridges", 1),
             ("counts", 1),
             ("events", 3),
+            ("money", 2),
             ("rivals", 7),
             ("trains", 4),
         ] {

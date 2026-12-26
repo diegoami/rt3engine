@@ -78,7 +78,7 @@ pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHIC
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, Outlook, RivalView, Vote};
+pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 pub use ways::NoWay;
