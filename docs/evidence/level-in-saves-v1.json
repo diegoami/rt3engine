@@ -1,0 +1,73 @@
+{
+ "schema": "level-in-saves/v1",
+ "groups": {
+  "germantown": {
+   "saves": 33,
+   "not_read": 0,
+   "levels": {"1": 33},
+   "companies_at": {
+    "person": {"0.0": 33},
+    "other, no person holds shares": {"1.0": 81}
+   }
+  },
+  "new-games": {
+   "saves": 70,
+   "not_read": 0,
+   "levels": {"1": 70},
+   "companies_at": {
+    "person": {"0.0": 70}
+   }
+  },
+  "rival-industry": {
+   "saves": 52,
+   "not_read": 0,
+   "levels": {"1": 52},
+   "companies_at": {
+    "other, no person holds shares": {"0.264": 8, "0.3229": 8, "0.377": 8, "0.4269": 8, "0.4727": 8, "0.5149": 8, "0.5537": 8, "0.5894": 8, "0.6223": 8, "0.6525": 8, "0.6803": 24, "1.0": 40}
+   }
+  },
+  "seats": {
+   "saves": 7,
+   "not_read": 0,
+   "levels": {"1": 7},
+   "companies_at": {
+    "other, no person holds shares": {"0.2": 2}
+   }
+  },
+  "k1": {
+   "saves": 12,
+   "not_read": 0,
+   "levels": {"1": 12},
+   "companies_at": {
+    "person": {"0.0": 12},
+    "other, no person holds shares": {"1.0": 48}
+   }
+  },
+  "k1b": {
+   "saves": 13,
+   "not_read": 0,
+   "levels": {"1": 13},
+   "companies_at": {
+    "person": {"0.0": 13},
+    "other, no person holds shares": {"1.0": 52}
+   }
+  },
+  "g2": {
+   "saves": 13,
+   "not_read": 0,
+   "levels": {"1": 13},
+   "companies_at": {
+    "person": {"0.0": 13},
+    "other, no person holds shares": {"1.0": 19}
+   }
+  },
+  "third": {
+   "saves": 2,
+   "not_read": 0,
+   "levels": {"1": 2},
+   "companies_at": {
+    "person": {"0.0": 2}
+   }
+  }
+ }
+}
