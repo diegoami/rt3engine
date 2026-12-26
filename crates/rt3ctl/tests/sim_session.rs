@@ -36,6 +36,100 @@ fn fixture() -> Option<(PathBuf, PathBuf)> {
 }
 
 #[test]
+fn save_state_starts_and_resumes_a_company_without_track() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the original-state start");
+        return;
+    };
+    let temp = Temp::new("original-state");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let start = pair.ok(
+        "init",
+        &[
+            "--save",
+            save.to_str().expect("UTF-8 path"),
+            "--import-state",
+            "--months",
+            "2",
+        ],
+    );
+    assert_eq!(start["tick"], 0);
+    assert_eq!(start["save_import"]["calendar_minute"], 884_943_360);
+    assert_eq!(start["save_import"]["player_cash"], -10_000);
+    assert_eq!(start["rivals"].as_array().unwrap().len(), 2);
+    assert!(start["rivals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
+    assert!(start["railway"].is_null());
+    let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    assert_eq!(checkpoint["boot"]["save_state"], 1);
+    assert_eq!(pair.resume(), start);
+
+    let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
+    assert_eq!(imported.books().unwrap().cash(), 1_100_000.0);
+    assert_eq!(imported.freight().unwrap().standing().count(), 530);
+    assert_eq!(imported.track_pieces(None), 0);
+    assert_eq!(start["state_sha256"], hex(&imported.state_digest()));
+}
+
+#[test]
+fn save_state_keeps_the_minute_and_standing_railway_of_a_populated_save() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the mid-month state import");
+        return;
+    };
+    let temp = Temp::new("original-state-mid-month");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let start = pair.ok(
+        "init",
+        &[
+            "--save",
+            save.to_str().expect("UTF-8 path"),
+            "--import-state",
+            "--months",
+            "2",
+        ],
+    );
+    assert_eq!(start["save_import"]["calendar_minute"], 885_001_140);
+    assert_eq!(start["save_import"]["player_cash"], -9_220);
+    assert_eq!(start["railway"]["taken_over"]["pieces"], 61);
+    assert_eq!(start["railway"]["taken_over"]["trains"], 1);
+    let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
+    assert_eq!(imported.books().unwrap().cash(), 776_427.25);
+    assert_eq!(imported.freight().unwrap().standing().count(), 515);
+    assert_eq!(pair.step(17)["date"], "February 1829");
+    let marched = pair.step(1);
+    assert_eq!(marched["date"], "March 1829");
+    assert_eq!(marched["save_import"]["calendar_minute"], 885_025_332);
+    assert_eq!(pair.resume(), marched);
+}
+
+#[test]
+fn save_state_refuses_an_unproven_save_without_publishing_a_pair() {
+    let temp = Temp::new("original-state-refusal");
+    let save = temp.path.join("partial.gms");
+    fs::write(&save, 9701_u32.to_le_bytes()).unwrap();
+    let home = stand_in_home(&temp);
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let refusal = pair.run(
+        "init",
+        &[
+            "--save",
+            save.to_str().expect("UTF-8 path"),
+            "--import-state",
+            "--months",
+            "2",
+        ],
+    );
+    assert!(!refusal.status.success());
+    assert!(String::from_utf8_lossy(&refusal.stderr).contains("partial.gms"));
+    assert!(!pair.checkpoint.exists());
+    assert!(!pair.log.exists());
+}
+
+#[test]
 fn resume_rejects_an_installation_with_a_different_cargo_factor() {
     let Some((home, save_path)) = fixture() else {
         eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the cargo factor resume check");

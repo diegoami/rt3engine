@@ -60,6 +60,22 @@ impl Money {
         }
     }
 
+    /// A saved company keeps the books it had when the player saved.
+    pub(super) fn from_save(version: u32, opening: Opening, year: u16, seed: u64) -> Money {
+        let mut money = Self::begin(version, opening, year, seed);
+        if let Some((books, held)) = &money.opening.company {
+            money.books = books.clone();
+            money.purse = Purse::of(money.opening.cash, *held);
+        } else {
+            money.books.active = false;
+            money.books.id = 0;
+            money.books.shares = 0;
+            money.books.set_balance(Line::Cash, 0.0);
+            money.purse = Purse::of(money.opening.cash, 0);
+        }
+        money
+    }
+
     pub fn purse(&self) -> &Purse {
         &self.purse
     }
@@ -112,12 +128,17 @@ impl Session {
             || self.tick != 0
             || self.prices.is_none()
             || !self.has_events()
-            || !(0..=100_000_000).contains(&opening.cash)
+            || (self.saved_calendar.is_none() && !(0..=100_000_000).contains(&opening.cash))
         {
             return None;
         }
-        self.rules.company.initial_cash = opening.company_cash() as f64;
-        self.money = Some(Box::new(self.fresh_money(version, opening)));
+        let money = self.fresh_money(version, opening);
+        self.rules.company.initial_cash = if self.saved_calendar.is_some() {
+            money.books.cash()
+        } else {
+            money.opening.company_cash() as f64
+        };
+        self.money = Some(Box::new(money));
         self.boot_digest.take();
         for company in [&mut self.player, &mut self.competitor] {
             company.cash = self.rules.company.initial_cash;
@@ -131,7 +152,12 @@ impl Session {
 
     fn fresh_money(&self, version: u32, opening: Opening) -> Money {
         let year = self.start.map_or(0, |start| start.year);
-        Money::begin(version, opening, year as u16, self.rules.seed)
+        match self.saved_calendar {
+            Some(calendar) => {
+                Money::from_save(version, opening, calendar.current.year, self.rules.seed)
+            }
+            None => Money::begin(version, opening, year as u16, self.rules.seed),
+        }
     }
 
     /// The money before the first event.
@@ -204,6 +230,9 @@ impl Session {
 
     /// The day of the month, 1 to 28.
     pub(super) fn day(&self) -> u32 {
+        if let Some(minute) = self.saved_calendar.and_then(|_| self.calendar_minute()) {
+            return (minute % MONTH_MINUTES as u64 / 1440) as u32 + 1;
+        }
         let month = u64::from(self.rules.ticks_per_month);
         (self.tick % month * 28 / month) as u32 + 1
     }

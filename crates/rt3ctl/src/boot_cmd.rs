@@ -432,6 +432,87 @@ impl StartFailure {
     }
 }
 
+/// Starts a 9701 save with its own calendar, freight, companies and cash.
+pub(crate) fn import_session(
+    source: &Source,
+    path: &FsPath,
+    save: &save::SaveGame,
+    bytes: &[u8],
+    months: u32,
+    seed: u64,
+) -> Result<Session, StartFailure> {
+    let label = file_label(path);
+    let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
+    if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)
+        || source.rules() != rt3_kit::profile::Rules::V105
+    {
+        return Err(fail(
+            "save-state import requires a version-9701 save and a 1.05 installation",
+        ));
+    }
+    let calendar = calendar::read(bytes).ok_or_else(|| fail("the saved calendar does not read"))?;
+    let local;
+    let catalogue = match source.catalogue() {
+        Some(catalogue) => catalogue,
+        None => {
+            local = rt3_kit::catalogue::Catalogue::read(source.root())
+                .map_err(|why| fail(&why.to_string()))?;
+            &local
+        }
+    };
+    let cargo = catalogue
+        .cargoes
+        .iter()
+        .map(|(_, kind)| kind.clone())
+        .collect();
+    let world = world::from_save(save, cargo);
+    let places = map_places(bytes).ok_or_else(|| fail("the saved city markers do not read"))?;
+    let site = engine::site::site_from_save(bytes, &source.extents())
+        .ok_or_else(|| fail("the saved building markers do not read"))?;
+    let freight = Opening::from_saved_cells(path, bytes, save, calendar, catalogue, seed)
+        .map_err(|why| fail(&why.to_string()))?;
+    let money = rt3_kit::money::read_saved(bytes, save)
+        .map(engine::money::Opening::from)
+        .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
+    let rivals = rt3_kit::rivals::read_saved(bytes)
+        .and_then(|rivals| {
+            engine::rivals::Rivals::of_version(rivals, engine::rivals::RIVALS_VERSION)
+        })
+        .ok_or_else(|| fail("the saved rival companies do not read"))?;
+    let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
+    let railways = engine::standing::read(bytes, &rail_catalogue)
+        .ok_or_else(|| fail("the saved railways do not read"))?;
+    let open = open_water(bytes, &world.terrain)
+        .ok_or_else(|| fail("the saved shore state does not read"))?;
+    let market = load_market(source, bytes, &world.terrain).map_err(|why| fail(&why))?;
+    let industry =
+        IndustryRules::from_bytes(path, bytes, catalogue).map_err(|why| fail(&why.to_string()))?;
+    let prices = load_prices(source).map_err(|why| fail(&why))?;
+    let stock = engine::pull::Stock::read_with(catalogue);
+    let rules = SessionRules {
+        months,
+        seed,
+        ..SessionRules::default()
+    };
+    Session::from_map(world, u32::from(calendar.start.year), rules)
+        .and_then(|session| session.with_saved_calendar(calendar))
+        .and_then(|session| session.with_prices(prices))
+        .and_then(|session| session.with_bridges(open))
+        .and_then(|session| session.with_freight(freight))
+        .and_then(|session| session.with_towns_of(engine::freight::TOWNS_VERSION))
+        .and_then(|session| session.with_trains())
+        .and_then(|session| session.with_pull(stock))
+        .and_then(|session| session.with_industry(industry))
+        .and_then(|session| session.with_market(market))
+        .and_then(|session| session.with_events())
+        .and_then(|session| session.with_money(money))
+        .and_then(|session| session.with_track_site(site))
+        .and_then(|session| session.with_places(places))
+        .and_then(|session| session.with_railways(railways))
+        .and_then(|session| session.with_rivals(rivals))
+        .ok_or_else(|| fail("could not restore the saved state"))
+}
+
 /// Boots the session `inputs` declare from `save`, reading the source map,
 /// the cargo table and the consist catalogue from the installation at
 /// `root`. `label` names the save in messages.

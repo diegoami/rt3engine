@@ -2,9 +2,8 @@
 //! what it holds at the start and at each month boundary, for
 //! `tools/fidelity-compare.py` (`docs/evidence/fidelity-first-difference-v1.md`).
 //!
-//! No command starts a game from a save without track. So the save is read as a map: `root`
-//! is a scratch folder that `fidelity-compare.py` makes, with the save under `maps/` and the
-//! installation's `Data` linked. What the engine then does not take from the save shows in the trace.
+//! The historical comparison reads the save under `maps/`. With `--import-state`, the
+//! second argument is the original save's path and the trace uses the save-state entry.
 //!
 //! ```sh
 //! cargo run --release -p rt3ctl --example fidelity_trace -- <root> <map name> <months> <seed>
@@ -33,20 +32,26 @@ const LINES: [(&str, Line); 12] = [
 ];
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let [root, map, months, seed] = args.as_slice() else {
-        eprintln!("usage: fidelity_trace <root> <map name> <months> <seed>");
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let imported = args.last().is_some_and(|last| last == "--import-state");
+    if imported {
+        args.pop();
+    }
+    let [root, source, months, seed] = args.as_slice() else {
+        eprintln!(
+            "usage: fidelity_trace <root> <map name or save path> <months> <seed> [--import-state]"
+        );
         return ExitCode::from(2);
     };
     let (Ok(months), Ok(seed)) = (months.parse::<u32>(), seed.parse::<u64>()) else {
         eprintln!("fidelity_trace: the months and the seed are whole numbers");
         return ExitCode::from(2);
     };
-    match trace(Path::new(root), map, months, seed) {
+    match trace(Path::new(root), source, months, seed, imported) {
         Ok(points) => {
             println!(
                 "{}",
-                json!({"schema": "fidelity-trace/v1", "map": map, "seed": seed, "points": points})
+                json!({"schema": "fidelity-trace/v1", "map": source, "seed": seed, "points": points})
             );
             ExitCode::SUCCESS
         }
@@ -57,10 +62,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn trace(root: &Path, map: &str, months: u32, seed: u64) -> Result<Vec<Value>, String> {
+fn trace(
+    root: &Path,
+    source: &str,
+    months: u32,
+    seed: u64,
+    imported: bool,
+) -> Result<Vec<Value>, String> {
     // A longer horizon than is run, so that the game does not end at the last boundary.
-    let mut session =
-        rt3ctl::session_cmd::new_map_session(root, map, months.saturating_add(12), seed, true)?;
+    let horizon = months.saturating_add(12);
+    let mut session = if imported {
+        rt3ctl::session_cmd::new_imported_save_session(root, Path::new(source), horizon, seed)?
+    } else {
+        rt3ctl::session_cmd::new_map_session(root, source, horizon, seed, true)?
+    };
     let mut points = vec![point(&session, "start".to_owned())?];
     for month in 1..=months {
         while session.month() < month {
@@ -82,10 +97,8 @@ fn point(session: &Session, tag: String) -> Result<Value, String> {
     let mut put = |name: &str, value: Value| {
         fields.insert(name.to_owned(), value);
     };
-    if let Some(date) = session.date() {
-        // The original's minute counter at the first of the month.
-        let months = i64::from(date.year) * 12 + i64::from(date.month) - 1;
-        put("minutes", json!(months * 28 * 1440));
+    if let Some(minutes) = session.calendar_minute() {
+        put("minutes", json!(minutes));
     }
     if let Some(state) = session.economy_state() {
         put("economic_state", json!(state));

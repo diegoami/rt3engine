@@ -38,6 +38,7 @@ pub use change::{Changed, Plan, Wider, TOWNS_VERSION};
 pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};
+pub(crate) use load::load_saved;
 pub use load::{load, load_with, Loaded, Site};
 pub use outside::{Output, Outside};
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
@@ -610,6 +611,30 @@ impl Freight {
         self.flow[cargo].used += (-change).max(0.0);
     }
 
+    /// Copies the original's cell state without counting it as production or demand met.
+    fn import_cells(&mut self, cells: &[rt3_kit::tiles::TileRecord]) -> Result<(), FreightError> {
+        let cargoes = self.map.cargo.len();
+        if self.map.ground.cells() != cells.len() || cargoes >= rt3_kit::tiles::ARRAY_LEN {
+            return Err(FreightError("saved freight cells do not fit".into()));
+        }
+        for (cell, record) in cells.iter().enumerate() {
+            for cargo in 0..cargoes {
+                let slot = cargo + 1;
+                let stock = record.values_f32[slot];
+                if !stock.is_finite() || stock < 0.0 {
+                    return Err(FreightError(format!(
+                        "invalid stock at cell {cell}, cargo {slot}"
+                    )));
+                }
+                let (plane, lane) = self.place[cargo];
+                self.planes[plane].price[cell][lane] = record.first_u16[slot];
+                self.set_demand(cell, cargo, record.second_u16[slot]);
+                *self.stock_mut(cell, cargo) = stock;
+            }
+        }
+        Ok(())
+    }
+
     /// What the buildings within `reach` terrain cells of each place make and use in a year,
     /// roughly: a factory at the rate it keeps to at least, and an eighth of a load for the
     /// size of each building (`0x00420d40`, which counts what a town made and used).
@@ -682,6 +707,62 @@ fn turns() -> [u8; 256] {
 #[cfg(test)]
 mod town_load_tests {
     use super::*;
+
+    #[test]
+    fn saved_cells_keep_the_original_lanes_without_making_cargo() {
+        use rt3_kit::tiles::{TileRecord, ARRAY_LEN, PRESENCE_BYTES};
+
+        let land = Land {
+            cols: 4,
+            rows: 4,
+            heights: vec![0.0; 16],
+            classes: vec![0; 16],
+        };
+        let ground = Ground::new(&land).unwrap();
+        let cells = ground.cells();
+        let map = FreightMap {
+            ground,
+            cargo: ["Ore", "Grain"]
+                .into_iter()
+                .map(|name| Cargo {
+                    name: name.into(),
+                    price: 30_000.0,
+                    factor: 0.1,
+                    from_year: 1800,
+                    offered: true,
+                    express: false,
+                })
+                .collect(),
+            kinds: Vec::new(),
+            buildings: Vec::new(),
+            start_year: 1850,
+            economy: 2,
+            opening: Vec::new(),
+        };
+        let mut freight = Freight::new(map, 7, 0).unwrap();
+        let mut saved = vec![
+            TileRecord {
+                presence: [0; PRESENCE_BYTES],
+                first_u16: [0; ARRAY_LEN],
+                second_u16: [0; ARRAY_LEN],
+                values_f32: [0.0; ARRAY_LEN],
+                fixed: [0; 12],
+                entries: Vec::new(),
+            };
+            cells
+        ];
+        saved[0].first_u16[1..3].copy_from_slice(&[11, 37]);
+        saved[0].second_u16[1..3].copy_from_slice(&[128, 512]);
+        saved[0].values_f32[1..3].copy_from_slice(&[0.625, 2.25]);
+        freight.import_cells(&saved).unwrap();
+        assert_eq!([freight.price(0, 0), freight.price(0, 1)], [176, 592]);
+        assert_eq!([freight.demand(0, 0), freight.demand(0, 1)], [0.125, 0.5]);
+        assert_eq!([freight.stock(0, 0), freight.stock(0, 1)], [0.625, 2.25]);
+        assert_eq!(freight.flow, vec![Flow::default(); 2]);
+        assert_eq!(freight.wanted[0], 0b11);
+        saved[0].values_f32[2] = f32::NAN;
+        assert!(freight.import_cells(&saved).is_err());
+    }
 
     #[test]
     fn town_values_use_the_finished_year_of_registered_buildings() {

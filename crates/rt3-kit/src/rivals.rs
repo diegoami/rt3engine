@@ -102,7 +102,12 @@ pub struct Rivals {
 
 /// Reads the map's records as kept games did, including every in-use computer chairman.
 pub fn read(bytes: &[u8]) -> Option<Rivals> {
-    read_with_seats(bytes, None)
+    read_with_seats(bytes, None, false)
+}
+
+/// Reads the companies and actual chairmen in a save, including liquidated companies.
+pub fn read_saved(bytes: &[u8]) -> Option<Rivals> {
+    read_with_seats(bytes, None, true)
 }
 
 /// How many optional computer players a map lets the player add. A campaign map fills
@@ -136,7 +141,7 @@ pub fn read_start(bytes: &[u8], computer_players: u8) -> Option<Rivals> {
     if remaining != 0 {
         return None;
     }
-    read_with_seats(bytes, Some(&selected))
+    read_with_seats(bytes, Some(&selected), false)
 }
 
 /// The first seat is the player's. The others have the same one-based IDs as
@@ -159,7 +164,7 @@ fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8; SEAT_
     )
 }
 
-fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>) -> Option<Rivals> {
+fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -> Option<Rivals> {
     crate::formats::meaning(bytes)?;
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
@@ -168,7 +173,15 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>) -> Option<Riva
         Some(i32::from_le_bytes(word) != 0)
     };
     let records = companies::read(bytes)?.records;
-    let own = money::read(bytes)?.company.map(|(one, _)| one.id);
+    let people = players::read(bytes)?;
+    let own = if saved {
+        let player = Chairman::read(people.records.first()?)?;
+        u32::try_from(player.company)
+            .ok()
+            .filter(|company| *company != 0)
+    } else {
+        money::read(bytes)?.company.map(|(one, _)| one.id)
+    };
     let mut all = Vec::with_capacity(records.len());
     for record in &records {
         let name = companies::name(record).unwrap_or("A company").to_string();
@@ -177,7 +190,7 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>) -> Option<Riva
     let next = all.iter().map(|(_, one)| one.id).max().unwrap_or(0) + 1;
     let player_company = own.unwrap_or(next);
     let mut players = Vec::new();
-    for record in &players::read(bytes)?.records {
+    for record in &people.records {
         let one = Chairman::read(record)?;
         let cash = match selected {
             Some(seats) => {
@@ -225,7 +238,7 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>) -> Option<Riva
         player_company,
         companies: active.into_iter().map(company).collect(),
         gone: (gone.into_iter())
-            .filter(|(_, books)| left(books))
+            .filter(|(_, books)| saved || left(books))
             .map(company)
             .collect(),
         players,

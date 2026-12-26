@@ -1446,10 +1446,12 @@ impl Session {
             }
             owned.stops = Some((ids.clone(), STANDING_DWELL));
             owned.route = Some(route);
-            if let Some(carriage) = &self.carriage {
-                carriage.announce(self.tick, &ids, &owned.choices);
+            if self.saved_calendar.is_none() {
+                if let Some(carriage) = &self.carriage {
+                    carriage.announce(self.tick, &ids, &owned.choices);
+                }
+                self.load_first(owned, 0.0);
             }
-            self.load_first(owned, 0.0);
             if owned.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
                 self.leave_a_stop(owned);
                 owned.state = State::Waiting;

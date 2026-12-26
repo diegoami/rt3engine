@@ -29,6 +29,20 @@ impl Date {
             ..self
         })
     }
+
+    /// The original clock's minute counter for a valid date.
+    pub fn absolute_minute(self) -> Option<u32> {
+        if !(1..=12).contains(&self.month)
+            || !(1..=28).contains(&self.day)
+            || self.hour >= 24
+            || self.minute >= 60
+        {
+            return None;
+        }
+        let months = u64::from(self.year) * 12 + u64::from(self.month - 1);
+        let days = months * 28 + u64::from(self.day - 1);
+        u32::try_from(days * 1440 + u64::from(self.hour) * 60 + u64::from(self.minute)).ok()
+    }
 }
 
 impl fmt::Display for Date {
@@ -84,11 +98,7 @@ pub fn read(bytes: &[u8]) -> Option<Calendar> {
     let start = decode_date(&payload[1..9])?;
     let current = decode_date(&payload[9..17])?;
     let minutes = u32::from_le_bytes(payload[17..21].try_into().ok()?);
-    let days = (u64::from(current.year) * 12 + u64::from(current.month)) * 28
-        + u64::from(current.day)
-        - 29;
-    let current_minutes = days * 1440 + u64::from(current.hour) * 60 + u64::from(current.minute);
-    (u64::from(minutes) == current_minutes).then_some(Calendar {
+    (minutes == current.absolute_minute()?).then_some(Calendar {
         start,
         current,
         minutes,

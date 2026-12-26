@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
 
-use rt3_kit::companies::Line;
+use rt3_kit::calendar::Calendar;
+use rt3_kit::companies::{Line, MONTH_MINUTES};
 use rt3_kit::events::kind::{Action, Haul, Measure, Period, TrackOwner, TrackPart, TrainClass};
 use rt3_kit::events::scenario::Trigger;
 use rt3_kit::rail::{
@@ -289,6 +290,8 @@ pub struct Session {
     consist: Option<Consist>,
     /// What a map start declared; `None` for a save-backed session.
     start: Option<ScenarioStart>,
+    /// The clock restored by the explicit save-state import.
+    saved_calendar: Option<Calendar>,
     /// The scenario's objective: a boot input; `None` without one.
     objective: Option<Objective>,
     /// The map's own rules, for a session judged by them: a boot input;
@@ -1549,6 +1552,7 @@ impl Session {
             schedule: Some(schedule),
             consist: Some(consist),
             start: None,
+            saved_calendar: None,
             objective: None,
             scenario: None,
             rules_state: rules::State::default(),
@@ -1629,6 +1633,7 @@ impl Session {
             schedule: None,
             consist: None,
             start: Some(ScenarioStart { year: start_year }),
+            saved_calendar: None,
             objective: None,
             scenario: None,
             rules_state: rules::State::default(),
@@ -1920,13 +1925,52 @@ impl Session {
         self.outcome
     }
 
-    /// The scenario's date: the start year's January plus the session's
-    /// completed months. `None` without a map start.
+    /// Uses an original save's clock as the starting point for the session.
+    pub fn with_saved_calendar(mut self, calendar: Calendar) -> Option<Session> {
+        let start = self.start?;
+        if self.tick != 0
+            || !self.orders.is_empty()
+            || self.saved_calendar.is_some()
+            || start.year != u32::from(calendar.start.year)
+            || calendar.current.absolute_minute()? != calendar.minutes
+        {
+            return None;
+        }
+        self.saved_calendar = Some(calendar);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The original calendar minute, where the game has a scenario clock.
+    pub fn calendar_minute(&self) -> Option<u64> {
+        let start = self.start?;
+        let began = self.saved_calendar.map_or(
+            u64::from(start.year) * 12 * MONTH_MINUTES as u64,
+            |calendar| u64::from(calendar.minutes),
+        );
+        let ticks_per_month = u64::from(self.rules.ticks_per_month);
+        let elapsed = self.tick / ticks_per_month * MONTH_MINUTES as u64
+            + self.tick % ticks_per_month * MONTH_MINUTES as u64 / ticks_per_month;
+        Some(began + elapsed)
+    }
+
+    /// The tick phase of the saved clock in its first month.
+    fn saved_month_phase(&self) -> u64 {
+        self.saved_calendar.map_or(0, |calendar| {
+            let minute = u64::from(calendar.minutes) % MONTH_MINUTES as u64;
+            minute * u64::from(self.rules.ticks_per_month) / MONTH_MINUTES as u64
+        })
+    }
+
+    /// The scenario's date at the completed month boundary.
     pub fn date(&self) -> Option<ScenarioDate> {
         let start = self.start?;
-        let months = self.economy.month();
+        let (year, month) = self.saved_calendar.map_or((start.year, 1), |calendar| {
+            (u32::from(calendar.current.year), calendar.current.month)
+        });
+        let months = self.economy.month().saturating_add(u32::from(month - 1));
         Some(ScenarioDate {
-            year: start.year.saturating_add(months / 12),
+            year: year.saturating_add(months / 12),
             month: (months % 12) as u8 + 1,
         })
     }
@@ -3460,8 +3504,12 @@ impl Session {
     /// The clock's bound in ticks: the horizon in months times ticks per
     /// month, or `None` when unbounded.
     pub fn horizon_ticks(&self) -> Option<u64> {
-        self.horizon_months
-            .map(|months| u64::from(months) * u64::from(self.rules.ticks_per_month))
+        self.horizon_months.map(|months| self.ticks_through(months))
+    }
+
+    fn ticks_through(&self, months: u32) -> u64 {
+        (u64::from(months) * u64::from(self.rules.ticks_per_month))
+            .saturating_sub(self.saved_month_phase())
     }
 
     /// Applies `order` at the current tick and records it with that tick.
@@ -3831,7 +3879,8 @@ impl Session {
     /// Whether a week ends with this tick: four to a month, as the original's.
     fn week_ends(&self) -> bool {
         let month = u64::from(self.rules.ticks_per_month);
-        (1..=4).any(|week| (self.tick - 1) % month + 1 == month * week / 4)
+        let clock = self.tick + self.saved_month_phase();
+        (1..=4).any(|week| (clock - 1) % month + 1 == month * week / 4)
     }
 
     /// Advances the run by one fixed tick, if the horizon allows. Before a choice
@@ -3849,7 +3898,8 @@ impl Session {
         self.step_builders();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
-        let of_month = self.tick % u64::from(self.rules.ticks_per_month);
+        let of_month =
+            (self.tick + self.saved_month_phase()) % u64::from(self.rules.ticks_per_month);
         let judge = |trigger, date, day| Moment::Judge { trigger, date, day };
         let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
         if let Some(week) = week.filter(|_| of_month != 0) {
@@ -3859,11 +3909,7 @@ impl Session {
                 judge(Trigger::WeekBeginning, date, ends + 1),
             ]);
         }
-        if self
-            .tick
-            .is_multiple_of(u64::from(self.rules.ticks_per_month))
-            && self.economy.month() < self.month_limit()
-        {
+        if of_month == 0 && self.economy.month() < self.month_limit() {
             let ending = self.date();
             self.economy.step_month();
             // Upkeep is due at the end of each month. It can take the cash
@@ -3910,7 +3956,7 @@ impl Session {
     /// An unbounded session finishes only at `u32::MAX` months, where the
     /// economy's month counter ends.
     pub fn finished(&self) -> bool {
-        self.tick >= u64::from(self.month_limit()) * u64::from(self.rules.ticks_per_month)
+        self.tick >= self.ticks_through(self.month_limit())
     }
 
     /// Completed economy months.
@@ -4164,6 +4210,9 @@ impl Session {
             }
             if let Some(start) = &self.start {
                 writeln!(out, "scenario-start {}", start.year).unwrap();
+            }
+            if let Some(calendar) = self.saved_calendar {
+                writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
             writeln!(out, "\nchain {}", self.chain.len()).unwrap();
             for &(piece, [x, z]) in &self.chain {

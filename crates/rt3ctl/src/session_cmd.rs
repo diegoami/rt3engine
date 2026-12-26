@@ -38,8 +38,8 @@ use rt3_kit::trade::limits_track;
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
-    has_own_rules, is_first_scenario, parse_named, start_map_session, start_session, BootInputs,
-    MapGame, StartFailure,
+    has_own_rules, import_session, is_first_scenario, parse_named, start_map_session,
+    start_session, BootInputs, MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -82,9 +82,10 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 29] = [
+const BOOT_FIELDS: [&str; 30] = [
     "save",
     "save_sha256",
+    "save_state",
     "map",
     "map_sha256",
     "costs",
@@ -161,6 +162,10 @@ pub struct SessionCommand {
 /// What a `sim session` command does.
 pub enum Action {
     Init {
+        save: PathBuf,
+        inputs: BootInputs,
+    },
+    ImportSave {
         save: PathBuf,
         inputs: BootInputs,
     },
@@ -464,6 +469,7 @@ where
     let mut ticks = None;
     let mut months = None;
     let mut costs = false;
+    let mut import_state = false;
     let mut computer_players = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
@@ -538,6 +544,7 @@ where
                 boot_args.push(value(&mut args, arg)?);
             }
             "--costs" if name == "init" => costs = true,
+            "--import-state" if name == "init" => import_state = true,
             "--computer-players" if name == "init" => {
                 let text = value(&mut args, "--computer-players")?;
                 computer_players = Some(text.parse::<u8>().ok().filter(|count| *count <= 15).ok_or_else(|| {
@@ -557,6 +564,9 @@ where
     let log = log.ok_or_else(|| format!("{command}: --log is required"))?;
     let action = match name {
         "init" if map.is_some() => {
+            if import_state {
+                return Err(format!("{command}: --import-state goes with --save"));
+            }
             if boot_args.iter().any(|arg| {
                 matches!(
                     arg.as_str(),
@@ -615,16 +625,24 @@ where
         }
         "init" => {
             let boot = parse_named(&command, boot_args.into_iter())?;
-            Action::Init {
-                save: boot.save,
-                inputs: BootInputs {
-                    months: boot.months,
-                    seed: boot.seed,
-                    stations: boot.stations,
-                    saved_consist: boot.saved_consist,
-                    saved_route: boot.saved_route,
-                    saved_position: boot.saved_position,
-                },
+            let inputs = BootInputs {
+                months: boot.months,
+                seed: boot.seed,
+                stations: boot.stations,
+                saved_consist: boot.saved_consist,
+                saved_route: boot.saved_route,
+                saved_position: boot.saved_position,
+            };
+            if import_state {
+                Action::ImportSave {
+                    save: boot.save,
+                    inputs,
+                }
+            } else {
+                Action::Init {
+                    save: boot.save,
+                    inputs,
+                }
             }
         }
         "step" => Action::Step {
@@ -689,7 +707,8 @@ pub(crate) fn dispatch(
     let command = Job { command, choice };
     guard(&command)?;
     match &command.action {
-        Action::Init { save, inputs } => init(&command, save, inputs),
+        Action::Init { save, inputs } => init(&command, save, inputs, false),
+        Action::ImportSave { save, inputs } => init(&command, save, inputs, true),
         Action::InitMap {
             map,
             months,
@@ -791,7 +810,10 @@ fn log_relative_to_checkpoint(command: &Job) -> Result<String, Refusal> {
 /// checkpoint's: a mismatch to name, not the plain error that resolving or
 /// locking it would give. `init` has no checkpoint yet and is not asked.
 fn require_log_directory(command: &Job) -> Result<(), Refusal> {
-    if matches!(command.action, Action::Init { .. } | Action::InitMap { .. }) {
+    if matches!(
+        command.action,
+        Action::Init { .. } | Action::InitMap { .. } | Action::ImportSave { .. }
+    ) {
         return Ok(());
     }
     match fs::canonicalize(parent_directory(&command.log)) {
@@ -843,7 +865,11 @@ struct Recorded {
 #[derive(Debug, Clone)]
 enum BootSource {
     /// An original save, by its absolute path and SHA-256.
-    Save { path: PathBuf, sha256: String },
+    Save {
+        path: PathBuf,
+        sha256: String,
+        import_state: bool,
+    },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
     /// one judged by the map's own rules, with the facts of that version.
@@ -984,10 +1010,17 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
         "state_sha256": state_sha256,
     });
     match &boot.source {
-        BootSource::Save { path, sha256 } => {
+        BootSource::Save {
+            path,
+            sha256,
+            import_state,
+        } => {
             value["boot"]["save"] =
                 json!(path.to_str().expect("init records only UTF-8 save paths"));
             value["boot"]["save_sha256"] = json!(sha256);
+            if *import_state {
+                value["boot"]["save_state"] = json!(1);
+            }
         }
         BootSource::Map {
             name,
@@ -1296,9 +1329,29 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                      and no map"
                 )));
             }
+            let import_state = match boot.get("save_state") {
+                None => false,
+                Some(revision) if revision.as_u64() == Some(1) => true,
+                Some(_) => {
+                    return Err(corrupt(format!(
+                        "{what} has an unknown save-state revision"
+                    )))
+                }
+            };
+            if import_state
+                && (!stations.is_empty()
+                    || bool_field(boot, "saved_consist", what)?
+                    || bool_field(boot, "saved_route", what)?
+                    || boot.contains_key("saved_position"))
+            {
+                return Err(corrupt(format!(
+                    "{what} combines save-state import with trip options"
+                )));
+            }
             BootSource::Save {
                 path: save,
                 sha256: digest_field(boot, "save_sha256", what)?,
+                import_state,
             }
         }
         (None, Some(_)) => {
@@ -1309,6 +1362,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             if boot.contains_key("save_sha256")
+                || boot.contains_key("save_state")
                 || !stations.is_empty()
                 || bool_field(boot, "saved_consist", what)?
                 || bool_field(boot, "saved_route", what)?
@@ -2459,11 +2513,24 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
     }
     let bytes = recorded_bytes(recorded, root)?;
     match &recorded.source {
-        BootSource::Save { path, .. } => {
+        BootSource::Save {
+            path, import_state, ..
+        } => {
             let label = file_label(path);
             let save = save::from_bytes_or_why(&bytes).map_err(|why| {
                 Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
             })?;
+            if *import_state {
+                return import_session(
+                    &source,
+                    path,
+                    &save,
+                    &bytes,
+                    recorded.inputs.months,
+                    recorded.inputs.seed,
+                )
+                .map_err(|failure| Refusal::BootFailed(failure.message().to_string()));
+            }
             start_session(
                 &source,
                 &label,
@@ -2536,7 +2603,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
 /// The save or the map a game was booted from, which is still the one it was.
 fn recorded_bytes(recorded: &Recorded, root: &Path) -> Result<Vec<u8>, Refusal> {
     match &recorded.source {
-        BootSource::Save { path, sha256 } => {
+        BootSource::Save { path, sha256, .. } => {
             let bytes = fs::read(path).map_err(|error| {
                 Refusal::MapMismatch(format!(
                     "cannot read the recorded save {} ({error})",
@@ -2586,6 +2653,33 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
         "orders": session.orders().len(),
         "state_sha256": hex(&session.state_digest()),
     });
+    if matches!(
+        recorded.source,
+        BootSource::Save {
+            import_state: true,
+            ..
+        }
+    ) {
+        value["save_import"] = json!({
+            "calendar_minute": session.calendar_minute(),
+            "buildings": session.freight().map(|freight| freight.standing().count()),
+            "player_cash": session.purse().map(|purse| purse.cash),
+            "not_imported": [
+                "scenario event history and pending choices",
+                "temporary effects and victory progress",
+                "original random number state",
+                "industry profit history and upgrade progress",
+                "the rivals' industry look dates and previous-year town loads",
+                "individual car models, onboard cargo and in-progress stops or service",
+                "express destinations and journeys in progress",
+                "territory access and track limits",
+                "personal stock history and short positions outside the player's company",
+                "the historical date of a company already inactive at import"
+            ],
+            "railway": "standing geometry and routes, subject to the railway reconstruction report",
+        });
+        value["date"] = json!(session.date().map(|date| date.to_string()));
+    }
     // A scenario with an objective or rules also reports its date and how it
     // stands, and which of its medals this version cannot judge.
     if session.objective().is_some() || session.scenario_rules().is_some() {
@@ -2660,6 +2754,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 "share_price": one.share_price,
                 "loads": one.loads as i64,
             });
+            if one.inactive_at_import {
+                shown["wound_up"] = Value::Null;
+                shown["inactive_at_import"] = json!(true);
+            }
             if let Some(date) = one.industry_look {
                 shown["industry_last_look"] = json!(date.to_string());
                 shown["industry_value"] = json!(one
@@ -2786,7 +2884,22 @@ fn new_session_id(checkpoint: &Path) -> String {
     digest_hex(&seed)
 }
 
-fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refusal> {
+fn init(
+    command: &Job,
+    save_path: &Path,
+    inputs: &BootInputs,
+    import_state: bool,
+) -> Result<(), Refusal> {
+    if import_state
+        && (!inputs.stations.is_empty()
+            || inputs.saved_consist
+            || inputs.saved_route
+            || inputs.saved_position)
+    {
+        return Err("init: --import-state cannot be combined with trip options"
+            .to_owned()
+            .into());
+    }
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
             .to_string()
@@ -2831,6 +2944,7 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
         source: BootSource::Save {
             path: save,
             sha256: digest_hex(&bytes),
+            import_state,
         },
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
@@ -3017,6 +3131,28 @@ pub fn new_map_session(
     new_map_game(root, map, months, seed, costs, 0, no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
+}
+
+/// A session as started by `init --save --import-state`, without checkpoint files.
+pub fn new_imported_save_session(
+    root: &Path,
+    path: &Path,
+    months: u32,
+    seed: u64,
+) -> Result<Session, String> {
+    let label = file_label(path);
+    let bytes = fs::read(path).map_err(|why| format!("cannot read {label}: {why}"))?;
+    let save = save::from_bytes_or_why(&bytes)
+        .map_err(|why| format!("{label}: {}", crate::save_cmd::refusal(why)))?;
+    import_session(
+        &Source::plain(root.to_path_buf()),
+        path,
+        &save,
+        &bytes,
+        months,
+        seed,
+    )
+    .map_err(|why| why.message().to_string())
 }
 
 /// Use the same profile-specific boot as a durable session.

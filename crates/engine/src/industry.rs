@@ -92,7 +92,21 @@ impl IndustryRules {
         models: &Family<BuildingType>,
     ) -> Result<IndustryRules, WorldError> {
         let bytes = fs::read(map).map_err(|error| WorldError::new(map, error))?;
-        let scenario = trade::read(&bytes)
+        Self::of_bytes(map, &bytes, industries, models)
+    }
+
+    /// Reads the scenario rules from the bytes already verified for a session.
+    pub fn from_bytes(map: &Path, bytes: &[u8], catalogue: &Catalogue) -> Result<Self, WorldError> {
+        Self::of_bytes(map, bytes, &catalogue.industries, &catalogue.buildings)
+    }
+
+    fn of_bytes(
+        map: &Path,
+        bytes: &[u8],
+        industries: &Family<Industry>,
+        models: &Family<BuildingType>,
+    ) -> Result<IndustryRules, WorldError> {
+        let scenario = trade::read(bytes)
             .ok_or_else(|| WorldError::new(map, "no trade in the scenario record"))?;
         let extents = Extents::from_building_types(models);
         let types = industries

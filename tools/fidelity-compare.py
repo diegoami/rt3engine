@@ -2,12 +2,13 @@
 """Sets the engine beside the original from one save, and says what differs
 first (#438).
 
-    python3 tools/fidelity-compare.py <save> --runs DIR [--home ROOT] [--seeds 7,8,9] [--out FILE]
+    python3 tools/fidelity-compare.py <save> --runs DIR [--home ROOT] [--seeds 7,8,9] [--import-state] [--out FILE]
 
 DIR holds runs of the original from that save, `<name>/vanilla-105/` as
 tools/oracle/replay_save.py leaves them; at least two. The engine runs from the
 same save, once for each seed, through the example `fidelity_trace`, and from a new
-game of the save's map as a side check. No original is booted here.
+game of the save's map as a side check. The historical comparison uses the save
+as a map. `--import-state` compares a real save-state start (#488). No original is booted here.
 
 Each value of the engine is one of
 
@@ -232,13 +233,14 @@ def original_name(state, field):
     return "players[0].holdings" if field == "players[0].shares" else field.replace("{own}", slot)
 
 
-def engine_runs(root, name, months, seeds, tracer=None):
+def engine_runs(root, name, months, seeds, tracer=None, import_state=False):
     """The engine's trace for each seed. The first seed is run twice: an
     engine that does not repeat itself has nothing to compare."""
     command = shlex.split(tracer or os.environ.get("RT3_FIDELITY_TRACER") or TRACER)
+    options = ["--import-state"] if import_state else []
     traces = []
     for seed in (seeds[0], *seeds):
-        run = subprocess.run([*command, str(root), name, str(months), str(seed)], cwd=REPO, capture_output=True, text=True)
+        run = subprocess.run([*command, str(root), name, str(months), str(seed), *options], cwd=REPO, capture_output=True, text=True)
         if run.returncode:
             raise Incomplete(f"the engine did not run: {(run.stderr.strip().splitlines() or ['it said nothing'])[-1]}")
         trace = json.loads(run.stdout)
@@ -262,7 +264,7 @@ def scratch_root(folder, home, save):
     return root
 
 
-def derive(save, runs, home, seeds, tracer=None):
+def derive(save, runs, home, seeds, tracer=None, import_state=False):
     opened = save_state.read(save)
     folders = sorted(folder / "vanilla-105" for folder in Path(runs).iterdir() if (folder / "vanilla-105").is_dir())
     out = {"schema": SCHEMA, "status": "incomplete", "reasons": [],
@@ -290,9 +292,13 @@ def derive(save, runs, home, seeds, tracer=None):
     out["build"] = {"original": loaded[0][0]["run"]["executable_sha256"]}
     months = len(states[0]) - 1
     try:
-        SCRATCH.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="fidelity-", dir=SCRATCH) as folder:
-            traces = engine_runs(scratch_root(folder, home, save), MAP, months, seeds, tracer)
+        if import_state:
+            out["engine_start"] = "save-state"
+            traces = engine_runs(home, str(Path(save).resolve()), months, seeds, tracer, import_state=True)
+        else:
+            SCRATCH.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="fidelity-", dir=SCRATCH) as folder:
+                traces = engine_runs(scratch_root(folder, home, save), MAP, months, seeds, tracer)
         fresh = engine_runs(home, opened["fields"]["source_map"].removesuffix(".gmp"), months, seeds, tracer)
         same, other = compare(states, traces), compare(states, fresh)
     except (Incomplete, OSError, ValueError) as exc:
@@ -332,6 +338,7 @@ def main(argv=None):
     ap.add_argument("--runs", type=Path, required=True)
     ap.add_argument("--home", type=Path, default=os.environ.get("RT3_HOME"))
     ap.add_argument("--seeds", default="7,8,9")
+    ap.add_argument("--import-state", action="store_true")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     try:
@@ -340,7 +347,7 @@ def main(argv=None):
             raise Incomplete("three seeds are needed to tell the engine's chance from its rules")
         if not args.home:
             raise Incomplete("no installation: pass --home or set RT3_HOME")
-        out = derive(args.save, args.runs, args.home, seeds)
+        out = derive(args.save, args.runs, args.home, seeds, import_state=args.import_state)
     except (Incomplete, save_state.Unreadable, OSError, ValueError) as exc:
         print(f"fidelity-compare: {exc}", file=sys.stderr)
         return 1

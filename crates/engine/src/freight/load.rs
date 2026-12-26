@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use rt3_kit::calendar::Calendar;
 use rt3_kit::catalogue::{self, Catalogue, Family, MOST_CARGOES};
 use rt3_kit::map::GmpMap;
 use rt3_kit::profile::Rules;
@@ -86,6 +87,32 @@ impl Loaded {
         Ok(freight)
     }
 
+    /// The buildings and freight cells that already stand in an original save.
+    pub(crate) fn open_saved(
+        &self,
+        saved: &tiles::TileSections,
+        calendar: Calendar,
+        seed: u64,
+    ) -> Result<Freight, FreightError> {
+        let mut map = self.map.clone();
+        map.start_year = i32::from(calendar.current.year);
+        let mut freight = Freight::new(map, seed, 0)?;
+        let within_year = (u64::from(calendar.current.month) - 1) * 28 * 1440
+            + (u64::from(calendar.current.day) - 1) * 1440
+            + u64::from(calendar.current.hour) * 60
+            + u64::from(calendar.current.minute);
+        // The existing cells are already at this quarter of the year.
+        freight.quarter = within_year / 360;
+        freight.warm_up = freight.quarter;
+        freight.import_cells(&saved.records)?;
+        freight.plan_towns(Plan {
+            seed,
+            ..self.plan_as_it_is()
+        });
+        freight.let_travel(self.draws.clone(), seed);
+        Ok(freight)
+    }
+
     /// What the towns of a new game build by from its opening on.
     pub fn plan(&self, seed: u64) -> Plan {
         Plan {
@@ -162,6 +189,22 @@ pub fn load_with(rules: Rules, map: &Path, catalogue: &Catalogue) -> Result<Load
     read(rules, map, cargoes, industries, buildings)
 }
 
+pub(crate) fn load_saved(
+    path: &Path,
+    bytes: &[u8],
+    catalogue: &Catalogue,
+) -> Result<Loaded, WorldError> {
+    check_cargo_count(catalogue.cargoes.len())?;
+    read_bytes(
+        Rules::V105,
+        path,
+        bytes,
+        &catalogue.cargoes,
+        &catalogue.industries,
+        &catalogue.buildings,
+    )
+}
+
 fn read(
     rules: Rules,
     map: &Path,
@@ -169,38 +212,50 @@ fn read(
     industries: &Family<Industry>,
     types: &Family<BuildingType>,
 ) -> Result<Loaded, WorldError> {
-    // A cell of a map has that many places, and the model reads one for each.
-    if cargo_types.len() > MOST_CARGOES {
+    check_cargo_count(cargo_types.len())?;
+    let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
+    read_bytes(rules, map, &bytes, cargo_types, industries, types)
+}
+
+fn check_cargo_count(count: usize) -> Result<(), WorldError> {
+    if count > MOST_CARGOES {
         return Err(WorldError::new(
             Path::new("Data/CargoTypes"),
-            format!(
-                "{} cargoes, and a map has room for {MOST_CARGOES}",
-                cargo_types.len()
-            ),
+            format!("{count} cargoes, and a map has room for {MOST_CARGOES}"),
         ));
     }
+    Ok(())
+}
+
+fn read_bytes(
+    rules: Rules,
+    map: &Path,
+    bytes: &[u8],
+    cargo_types: &Family<CargoType>,
+    industries: &Family<Industry>,
+    types: &Family<BuildingType>,
+) -> Result<Loaded, WorldError> {
     let industries: Vec<&Industry> = industries.iter().map(|(_, record)| record).collect();
     let types: Vec<&BuildingType> = types.iter().map(|(_, record)| record).collect();
-    let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
     let fail = |what: &str| WorldError::new(map, what);
-    let record = GmpMap::from_bytes_by(rules, map, &bytes)
+    let record = GmpMap::from_bytes_by(rules, map, bytes)
         .map_err(|e| fail(&format!("not a supported version-9701 map: {}", e.detail())))?;
-    let grid = terrain::read_framed(&bytes).ok_or_else(|| fail("no framed terrain grid"))?;
-    let tile_sections = tiles::read(&bytes, &grid).ok_or_else(|| fail("no tile section"))?;
-    let land = read_land(&bytes, &grid).ok_or_else(|| fail("no terrain cell state"))?;
+    let grid = terrain::read_framed(bytes).ok_or_else(|| fail("no framed terrain grid"))?;
+    let tile_sections = tiles::read(bytes, &grid).ok_or_else(|| fail("no tile section"))?;
+    let land = read_land(bytes, &grid).ok_or_else(|| fail("no terrain cell state"))?;
     let ground = Ground::new(&land).ok_or_else(|| fail("the terrain makes no coarse grid"))?;
     if tile_sections.records.len() != ground.cells() {
         return Err(fail("the tile section does not fit the terrain"));
     }
-    let scenario = trade::read(&bytes).ok_or_else(|| fail("no trade in the scenario record"))?;
+    let scenario = trade::read(bytes).ok_or_else(|| fail("no trade in the scenario record"))?;
     let owners =
-        trade::owners(&bytes, &tile_sections).ok_or_else(|| fail("no owners of the cells"))?;
-    let city_records = cities::read(&bytes).ok_or_else(|| fail("no city collection"))?;
+        trade::owners(bytes, &tile_sections).ok_or_else(|| fail("no owners of the cells"))?;
+    let city_records = cities::read(bytes).ok_or_else(|| fail("no city collection"))?;
     let markers =
-        cities::read_markers(&bytes, &city_records).ok_or_else(|| fail("no city markers"))?;
-    let standing = buildings::read(&bytes).ok_or_else(|| fail("no building collection"))?;
+        cities::read_markers(bytes, &city_records).ok_or_else(|| fail("no city markers"))?;
+    let standing = buildings::read(bytes).ok_or_else(|| fail("no building collection"))?;
     let standing_markers =
-        buildings::read_markers(&bytes, &standing).ok_or_else(|| fail("no building markers"))?;
+        buildings::read_markers(bytes, &standing).ok_or_else(|| fail("no building markers"))?;
 
     let mut missing = Vec::new();
     let places: BTreeMap<usize, cities::Place> = city_records

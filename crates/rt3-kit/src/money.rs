@@ -91,6 +91,31 @@ pub fn read(bytes: &[u8]) -> Option<Start> {
     })
 }
 
+/// A saved chairman's cash and company before any new-game events or funding.
+pub fn read_saved(bytes: &[u8], save: &crate::save::SaveGame) -> Option<Start> {
+    let bars = read(bytes)?.bars;
+    let player = Chairman::read(save.players.records.first()?)?;
+    if !player.cash.is_finite() || player.cash.abs() >= i64::MAX as f64 {
+        return None;
+    }
+    let company = if player.company == 0 {
+        None
+    } else {
+        let id = usize::try_from(player.company).ok()?;
+        let held = i64::from(*player.holdings.get(id)?);
+        let finance = save.companies.records.iter().filter_map(Finance::read);
+        let books = finance
+            .into_iter()
+            .find(|one| one.id as usize == id && one.active)?;
+        Some((books, held))
+    };
+    Some(Start {
+        cash: player.cash as i64,
+        company,
+        bars,
+    })
+}
+
 /// The company of the map's first player, unless the scenario winds it up as it starts.
 fn company(bytes: &[u8]) -> Option<(Finance, i64)> {
     let player = players::read(bytes)?

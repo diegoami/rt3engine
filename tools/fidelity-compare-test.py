@@ -214,15 +214,20 @@ class WholeRun(unittest.TestCase):
         scratch.start()
         self.addCleanup(scratch.stop)
 
-    def derive(self, seeds=(7, 8), engine=None):
+    def derive(self, seeds=(7, 8), engine=None, import_state=False):
         script = self.tmp / "engine.py"
         (self.tmp / "trace.json").write_text(json.dumps(self.trace))
         script.write_text(engine or (
-            "import json, os, sys\nroot, name, months, seed = sys.argv[1:]\n"
+            "import json, os, sys\nroot, name, months, seed, *flags = sys.argv[1:]\n"
             f"trace = json.load(open({str(self.tmp / 'trace.json')!r}))\n"
-            "saved = os.path.join(root, 'maps', name + '.gmp')\n"
-            "assert name == 'Made Up' or open(saved, 'rb').read() == b'save', 'not the save'\n"
-            f"assert name == 'Made Up' or os.path.dirname(root) == {str(self.tmp / 'scratch')!r}, 'made elsewhere'\n"
+            "if flags:\n"
+            "    assert flags == ['--import-state']\n"
+            f"    assert root == {str(self.tmp / 'home')!r} and name == {str(self.save)!r}\n"
+            "    assert open(name, 'rb').read() == b'save'\n"
+            "else:\n"
+            "    saved = os.path.join(root, 'maps', name + '.gmp')\n"
+            "    assert name == 'Made Up' or open(saved, 'rb').read() == b'save', 'not the save'\n"
+            f"    assert name == 'Made Up' or os.path.dirname(root) == {str(self.tmp / 'scratch')!r}, 'made elsewhere'\n"
             "assert months == '1' and os.path.isdir(os.path.join(root, 'Data'))\n"
             "print(json.dumps({**trace, 'seed': int(seed)}))\n"))
         record = {"run": {"executable_sha256": "e"}}
@@ -230,7 +235,8 @@ class WholeRun(unittest.TestCase):
                                   self.wrong[folder.parent.name])
         with mock.patch.object(fidelity.baseline, "load_run", load), \
                 mock.patch.object(save_state, "read", lambda path: copy.deepcopy(original("start"))):
-            return fidelity.derive(self.save, self.tmp / "runs", self.tmp / "home", seeds, f"{sys.executable} {script}")
+            return fidelity.derive(self.save, self.tmp / "runs", self.tmp / "home", seeds, f"{sys.executable} {script}",
+                                   import_state=import_state)
 
     def test_a_run_is_compared_and_a_mismatch_is_a_result(self):
         out = self.derive()
@@ -250,6 +256,12 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(out["status"], "incomplete")
         self.assertTrue([said for said in out["reasons"] if why in said], out["reasons"])
         self.assertNotIn("save_itself", out)
+
+    def test_explicit_import_passes_the_save_to_the_engine(self):
+        out = self.derive(import_state=True)
+        self.assertEqual(out["status"], "compared")
+        self.assertEqual(out["engine_start"], "save-state")
+        self.assertFalse((self.tmp / "scratch").exists())
 
     def test_what_is_missing_or_went_wrong_is_not_compared(self):
         self.wrong["b"] = ["the driver ended with 3"]
@@ -272,7 +284,7 @@ class WholeRun(unittest.TestCase):
             for status, code in (("compared", 0), ("incomplete", 1)):
                 out = {"status": status, "reasons": [], "rows": {}, "save_itself": {"first_difference": None, "counts": {}, "entries": []},
                        "new_game": {"counts": {}}}
-                with mock.patch.object(fidelity, "derive", lambda *_: out):
+                with mock.patch.object(fidelity, "derive", lambda *_, **__: out):
                     self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h"]), code)
                     self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7,8"]), 1)
                     self.assertEqual(fidelity.main([str(self.save), "--runs", "r", "--home", "h", "--seeds", "7,8,8"]), 1)
