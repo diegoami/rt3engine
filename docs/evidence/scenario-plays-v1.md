@@ -18,7 +18,7 @@ hard as in the original. All money is that of a game with costs, on the engine's
 
 2026-12-26 · [#567](https://github.com/diegoami/rt3engine/issues/567), `boot.trains` 3: trains are billed by the week and leave their first loading at once
 ([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md)). The same 47 plays as [*Rivals 5*](#rivals-5), by the unchanged script, on vanilla 1.05. The launcher uses
-[these results](scenario-plays-trains-3-v1.csv). With seed 7 five of 32 end in another medal:
+[these results](scenario-plays-trains-3-v1.csv). With seed 7 six of 32 end in another medal:
 
 | Scenario | *Rivals 5* | Now |
 | --- | --- | --- |
@@ -27,6 +27,7 @@ hard as in the original. All money is that of a game with costs, on the engine's
 | *Chicago to New York* | silver in December 1930 | gold in January 1928 |
 | *Central Pacific* | gold in September 1873 | silver in December 1875 |
 | *Orient Express* | lost in January 1914 | silver in December 1913 |
+| *New Beginnings* | lost in January 2022 | silver in December 2021 |
 
 With seeds 7 to 12:
 
@@ -39,7 +40,7 @@ With seeds 7 to 12:
 So they go both ways. **Why each went as it did was not looked into**, and one seed says little of a scenario: any change of the rules sends the script another way.
 *Eastern Canada* is won in its second year instead of its fourth, with 5 works in place of 14.
 
-*New Beginnings* alone takes more than twenty minutes, in the search for ways of the script's lines. It does with the program from before this change too (both were
+*New Beginnings* alone takes about half an hour, in the search for ways of the script's lines. It does with the program from before this change too (both were
 stopped after 100 seconds, where every other scenario ends within 90).
 
 ## Rivals 5

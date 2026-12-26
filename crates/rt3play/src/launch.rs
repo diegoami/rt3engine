@@ -139,7 +139,7 @@ pub const OFFERS: [Offer; 33] = [
     asks_for_own_money("British Isles", GOLD_AND_SILVER, WON_GOLD),
     asks_for_own_money("Mississippi Valley", GOLD_AND_SILVER, WON_GOLD),
     asks_for_own_money("California Island", EVERY, WON_BRONZE),
-    asks_for_own_money("New Beginnings", EVERY, None),
+    asks_for_own_money("New Beginnings", EVERY, WON_SILVER),
     asks_for_own_money("Poland", GOLD, None),
 ];
 
