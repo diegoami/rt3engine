@@ -29,6 +29,7 @@ use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
 use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
+use crate::level::Level;
 use crate::market::{Dealings, Effects, Market, Offer};
 use crate::money::{Deal, Loss, MoneyRefusal};
 use crate::movement::Path;
@@ -53,6 +54,7 @@ mod ending;
 mod events;
 mod fleet;
 mod industry;
+mod level;
 mod money;
 mod pull;
 mod quick;
@@ -426,6 +428,8 @@ pub struct Session {
     /// The other companies, in a game where they do business: a boot input and the state
     /// that follows. `None` where there is none, and in every game made before.
     rivals: Option<Box<rivals::Rivals>>,
+    /// The level of difficulty: a boot input; `None` in a sandbox and in older games.
+    level: Option<Level>,
     /// The company in whose place the session works just now, which is another's than the
     /// player's: its trains, track and books are then where the player's are else. Never
     /// outside a step.
@@ -747,6 +751,9 @@ impl Facts for At<'_> {
         }
         if question.measure == Measure::Companies && self.session.knows_everybody() {
             return Some(self.session.parties().len() as i64);
+        }
+        if question.measure == Measure::Difficulty {
+            return self.session.level.map(|level| i64::from(level.number()));
         }
         if question.measure == Measure::CompanyTrackPiecesBuildable {
             return Some(self.session.track_left? as i64);
@@ -1602,6 +1609,7 @@ impl Session {
             without_works: 0,
             kept: None,
             rivals: None,
+            level: None,
             guest: None,
             grown: None,
             lost: None,
@@ -1683,6 +1691,7 @@ impl Session {
             without_works: 0,
             kept: None,
             rivals: None,
+            level: None,
             guest: None,
             grown: None,
             lost: None,
@@ -1749,29 +1758,32 @@ impl Session {
         self.scenario.as_ref().is_some_and(|scenario| {
             let known = |measure, cargo: Option<&[u8]>| {
                 let ever = Period::LifeToDate;
-                measured(measure, scenario.version)
-                    && match measure {
-                        Measure::Loads(haul, _) | Measure::CargoLoads(haul, ..) => {
-                            match way(haul) {
-                                None => self.hauled(cargo, ever).is_some(),
-                                Some(way) => self.hauled_by(0, way, cargo, ever).is_some(),
+                measure == Measure::Difficulty && self.level.is_some()
+                    || measured(measure, scenario.version)
+                        && match measure {
+                            Measure::Loads(haul, _) | Measure::CargoLoads(haul, ..) => {
+                                match way(haul) {
+                                    None => self.hauled(cargo, ever).is_some(),
+                                    Some(way) => self.hauled_by(0, way, cargo, ever).is_some(),
+                                }
                             }
+                            Measure::TerritoryRevenue(..) => {
+                                self.paid_by(0, Way::To, ever).is_some()
+                            }
+                            Measure::CompanyHasAccess
+                            | Measure::TerritoryToTerritory { .. }
+                            | Measure::TerritoryToCity { .. } => self.land.is_some(),
+                            Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
+                            Measure::CompanySpeed(class, _) => self.speed(class, ever).is_some(),
+                            Measure::CompanyTerritoriesConnected => self.land.is_some(),
+                            Measure::TrackPieces(owner, _) => {
+                                matches!(owner, TrackOwner::Game | TrackOwner::Company)
+                                    || self.land.is_some()
+                            }
+                            _ if events::drawn_or_felt(measure) => self.has_events(),
+                            _ if of_money(measure) => self.has_money(),
+                            _ => true,
                         }
-                        Measure::TerritoryRevenue(..) => self.paid_by(0, Way::To, ever).is_some(),
-                        Measure::CompanyHasAccess
-                        | Measure::TerritoryToTerritory { .. }
-                        | Measure::TerritoryToCity { .. } => self.land.is_some(),
-                        Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
-                        Measure::CompanySpeed(class, _) => self.speed(class, ever).is_some(),
-                        Measure::CompanyTerritoriesConnected => self.land.is_some(),
-                        Measure::TrackPieces(owner, _) => {
-                            matches!(owner, TrackOwner::Game | TrackOwner::Company)
-                                || self.land.is_some()
-                        }
-                        _ if events::drawn_or_felt(measure) => self.has_events(),
-                        _ if of_money(measure) => self.has_money(),
-                        _ => true,
-                    }
             };
             if self.has_events() {
                 let everybody = self.knows_everybody();
@@ -2388,7 +2400,7 @@ impl Session {
             .on_sale_to(self.has_wire(), when, &trade.effects);
         if self.has_events() {
             for offer in &mut offers {
-                offer.upkeep *= self.dearness_of("maintenance", &offer.name);
+                offer.upkeep *= self.dearness_of("maintenance", &offer.name) * self.kept_at();
                 offer.top_speed *= self.dearness_of("speed", &offer.name);
             }
         }
@@ -2991,7 +3003,7 @@ impl Session {
             let assets = self.assets();
             let kept = assets.track * self.dearness("track-maintenance")
                 + assets.stations * self.dearness("station-maintenance");
-            return kept * prices.upkeep_per_year + self.engines_upkeep(prices);
+            return kept * self.kept_at() * prices.upkeep_per_year + self.engines_upkeep(prices);
         }
         if self.has_pull() {
             return built * prices.upkeep_per_year + self.engines_upkeep(prices);
@@ -3008,8 +3020,9 @@ impl Session {
     /// One locomotive's annual upkeep at today's age, oil level and events.
     fn locomotive_upkeep(&self, prices: &Prices, train: &TrainStatus<'_>) -> Option<f64> {
         let locomotive = &train.consist.locomotive;
-        let upkeep =
-            prices.locomotive(locomotive)?.upkeep * self.dearness_of("maintenance", locomotive);
+        let upkeep = prices.locomotive(locomotive)?.upkeep
+            * self.dearness_of("maintenance", locomotive)
+            * self.kept_at();
         if !self.has_pull() {
             return Some(upkeep);
         }
@@ -3050,8 +3063,8 @@ impl Session {
         };
         let (assets, part) = (self.assets(), prices.upkeep_per_year);
         [
-            assets.track * self.dearness("track-maintenance") * part,
-            assets.stations * self.dearness("station-maintenance") * part,
+            assets.track * self.dearness("track-maintenance") * self.kept_at() * part,
+            assets.stations * self.dearness("station-maintenance") * self.kept_at() * part,
             self.engines_upkeep(prices),
         ]
     }
@@ -4363,6 +4376,9 @@ impl Session {
                 let version = crate::standing::STANDING_VERSION;
                 let all = rt3_kit::save::sha256(standing.canonical().as_bytes());
                 writeln!(out, "standing {version} {}", digest_hex(&all)).unwrap();
+            }
+            if let Some(level) = self.level {
+                writeln!(out, "level {}", level.number()).unwrap();
             }
             if let Some(line) = self.rivals_boot_line() {
                 writeln!(out, "{line}").unwrap();

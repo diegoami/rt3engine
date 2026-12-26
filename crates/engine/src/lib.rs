@@ -36,6 +36,7 @@ mod exact;
 pub mod freight;
 pub mod industry;
 pub mod laying;
+pub mod level;
 pub mod market;
 pub mod money;
 pub mod movement;

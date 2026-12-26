@@ -68,6 +68,9 @@ pub struct Company {
     pub books: Finance,
     /// Who runs it, by the number of their record; `None` for nobody.
     pub chairman: Option<u32>,
+    /// How far it is from what the level of difficulty gives a person's company to what it
+    /// gives a computer's, 0 to 1 (`+0xd31`). 0 on a map.
+    pub leans: f32,
 }
 
 /// A player no person plays.
@@ -185,9 +188,9 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -
     let mut all = Vec::with_capacity(records.len());
     for record in &records {
         let name = companies::name(record).unwrap_or("A company").to_string();
-        all.push((name, Finance::read(record)?));
+        all.push((name, Finance::read(record)?, companies::leans(record)?));
     }
-    let next = all.iter().map(|(_, one)| one.id).max().unwrap_or(0) + 1;
+    let next = all.iter().map(|(_, one, _)| one.id).max().unwrap_or(0) + 1;
     let player_company = own.unwrap_or(next);
     let mut players = Vec::new();
     for record in &people.records {
@@ -226,19 +229,20 @@ fn read_with_seats(bytes: &[u8], selected: Option<&[(u32, i64)]>, saved: bool) -
         value(Line::Track) + value(Line::Stations) > 0.0
     };
     let (active, gone): (Vec<_>, Vec<_>) = (all.into_iter())
-        .filter(|(_, one)| one.id != player_company)
-        .partition(|(_, one)| one.active);
-    let company = |(name, books): (String, Finance)| Company {
+        .filter(|(_, one, _)| one.id != player_company)
+        .partition(|(_, one, _)| one.active);
+    let company = |(name, books, leans): (String, Finance, f32)| Company {
         id: books.id,
         name,
         chairman: runs(&books).filter(|_| books.active),
+        leans,
         books,
     };
     Some(Rivals {
         player_company,
         companies: active.into_iter().map(company).collect(),
         gone: (gone.into_iter())
-            .filter(|(_, books)| saved || left(books))
+            .filter(|(_, books, _)| saved || left(books))
             .map(company)
             .collect(),
         players,

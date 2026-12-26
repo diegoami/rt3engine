@@ -39,18 +39,35 @@ impl SaveGame {
     }
 }
 
+/// The tag before the settings of a save's game, and where they have the map's name.
+const SETTINGS: u32 = 0x3714;
+const NAME_IN_SETTINGS: usize = 17;
+
 /// Where a save of version 9901 has the source map's name: in the block of
 /// 264 bytes behind the tag that follows the scenario's list of building types
 /// (`0x00443f1a`). The list is longer there than 1.05's, and grows with the
 /// catalogue. In every save of version 9701 at hand the place is
 /// [`SOURCE_MAP_OFFSET`].
 fn source_map_offset(bytes: &[u8]) -> Option<usize> {
-    const SETTINGS: u32 = 0x3714;
-    const NAME_IN_SETTINGS: usize = 17;
     let (_, end) = crate::trade::industry_list(bytes)?;
     // The list's own end tag, which `industry_list` has checked, is before it.
     let tag = bytes.get(end + 4..end + 8)?;
     (tag == SETTINGS.to_le_bytes()).then_some(end + 8 + NAME_IN_SETTINGS)
+}
+
+/// The level of difficulty a save's game is played on, 0 (*Easy*) to 3 (*Expert*): a byte of
+/// its settings (`+0x7d`, `0x0041be5f`), whose tag stands before them as the map's name
+/// stands in them. `None` where they do not read.
+pub fn level(bytes: &[u8]) -> Option<u8> {
+    let name = match GmpMap::peek_version(bytes)? {
+        V9701 | V9801 => SOURCE_MAP_OFFSET,
+        _ => source_map_offset(bytes)?,
+    };
+    source_map_name(bytes, name)?;
+    let settings = name - NAME_IN_SETTINGS;
+    let tag = bytes.get(settings - 4..settings)?;
+    let level = *bytes.get(settings + 0x7d)?;
+    (tag == SETTINGS.to_le_bytes() && level <= 3).then_some(level)
 }
 
 /// Reads the save-populated source-map basename at an offset. The 51-byte

@@ -225,6 +225,7 @@ impl Session {
             cash: cash - founding.paid,
             own_shares: founding.founders,
             others_shares: 0,
+            leans: 1.0,
         };
         let mut company = self.rival(&start, newcomer, date.year, Railway::default());
         let line = self.build_as(&mut company, |session| {

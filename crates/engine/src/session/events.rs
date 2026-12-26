@@ -819,6 +819,9 @@ impl Session {
     pub(super) fn track_factors(&self) -> Option<Factors> {
         let mut factors = self.trade.as_ref()?.effects.of_track();
         factors.tunnel = self.dearness("tunnel-cost");
+        if let Some(level) = self.level {
+            factors.level = level.lays(self.leans());
+        }
         if let Some(events) = &self.events {
             factors.overall *= events.economy.of_track();
         }

@@ -46,6 +46,12 @@ pub fn name(record: &CompanyRecord) -> Option<&str> {
     std::str::from_utf8(used).ok()
 }
 
+/// How far a company is from what the level of difficulty gives a person's to what it gives
+/// a computer's, 0 to 1 (`docs/evidence/difficulty-v1.md`).
+pub fn leans(record: &CompanyRecord) -> Option<f32> {
+    f32_at(&record.data, 0xd31).filter(|leans| (0.0..=1.0).contains(leans))
+}
+
 pub fn founded_year(record: &CompanyRecord) -> Option<u32> {
     let end = COMPANY_FOUNDED_YEAR_OFFSET.checked_add(4)?;
     Some(u32::from_le_bytes(

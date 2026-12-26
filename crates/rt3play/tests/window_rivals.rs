@@ -90,6 +90,7 @@ fn game_of(own: i64, chairman: bool, cash: f64) -> Session {
             name: "Rival & Sons".to_string(),
             books,
             chairman: chairman.then_some(2),
+            leans: 0.0,
         }],
         players: vec![Rival {
             id: 2,
@@ -497,6 +498,7 @@ fn a_company_that_fails_is_told_of_and_stays_on_the_list() {
             name: "Rival & Sons".to_string(),
             books,
             chairman: None,
+            leans: 0.0,
         }],
         ..kit::Rivals::default()
     };

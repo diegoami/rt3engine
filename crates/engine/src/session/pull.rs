@@ -277,7 +277,10 @@ impl Session {
         let year = self.year();
         ["steam", "diesel", "electric"].map(|kind| {
             let Some(events) = &self.events else {
-                return Outside::of_year(year);
+                return Outside {
+                    kept: self.kept_at(),
+                    ..Outside::of_year(year)
+                };
             };
             let of = |key: &str| events.standing.factor(key, Concerns::COMPANY);
             let both = |what: &str| of(&format!("engine-{what}")) * of(&format!("{kind}-{what}"));
@@ -292,6 +295,7 @@ impl Session {
                 oil: of("oil-use"),
                 reliability: sum("engine-reliability") + sum(&format!("{kind}-reliability")),
                 // The original multiplies the two sums, so one alone does nothing.
+                kept: self.kept_at(),
                 fuel: f64::from(sum("fuel-cost")) * f64::from(sum(&format!("{kind}-fuel-cost"))),
             }
         })

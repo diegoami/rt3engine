@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use engine::carriage::Opening;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
+use engine::level::Level;
 use engine::movement::Path;
 use engine::schedule::Consist;
 use engine::session::{
@@ -440,6 +441,7 @@ pub(crate) fn import_session(
     save: &save::SaveGame,
     bytes: &[u8],
     trains: u32,
+    level: Option<Level>,
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
@@ -506,6 +508,10 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_pull(stock))
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))
+        .and_then(|session| match level {
+            Some(level) => session.with_level(level),
+            None => Some(session),
+        })
         .and_then(|session| session.with_events())
         .and_then(|session| session.with_money(money))
         .and_then(|session| session.with_track_site(site))
@@ -678,6 +684,8 @@ pub(crate) struct MapGame {
     pub towns: Option<u32>,
     /// By this version of 1.06's own rules, else by those of 1.05.
     pub community: Option<u32>,
+    /// On a level of difficulty, else as before there were any.
+    pub level: Option<Level>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -710,6 +718,7 @@ pub(crate) fn start_map_session(
         computer_players,
         towns,
         community,
+        level,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -868,6 +877,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match market {
             Some(market) => session.with_market(market),
+            None => Some(session),
+        })
+        .and_then(|session| match level {
+            Some(level) => session.with_level(level),
             None => Some(session),
         })
         .and_then(|session| match events {

@@ -32,6 +32,7 @@ use crate::builders::Served;
 use crate::carriage::Counts;
 use crate::effects::Whose;
 use crate::freight::CELL_UNITS;
+use crate::level;
 use crate::market::{Effects, Offer};
 use crate::money::{Opening, Purse};
 use crate::rivals::{self as rules, Fate, Looks, Supply, Ways};
@@ -52,7 +53,7 @@ const DRAWS: u64 = 0x7269_7661_6c73_0429;
 /// How far the ids of one company's stations are from those of the next.
 pub(super) const STATION_IDS: usize = 1_000_000;
 /// The player's number among the players, as the map's first.
-const PLAYER: i32 = 1;
+pub(super) const PLAYER: i32 = 1;
 /// A cargo worth less than this is no reason to keep an old train, in dollars
 /// (`0x005c8950`).
 const POOR: f64 = 30_000.0;
@@ -118,6 +119,15 @@ pub(super) struct Rival {
     pub bought: bool,
 }
 
+impl Rival {
+    /// Moves it between the rows of the level of difficulty.
+    pub fn lean_on(&mut self, to: impl FnOnce(f64) -> f64) {
+        if let Some(guest) = &mut self.guest {
+            guest.leans = to(guest.leans);
+        }
+    }
+}
+
 /// A company as it begins, before it has a place of its own.
 #[derive(Debug, Clone)]
 pub(super) struct Newcomer {
@@ -130,6 +140,8 @@ pub(super) struct Newcomer {
     pub cash: i64,
     pub own_shares: i64,
     pub others_shares: i64,
+    /// Where it stands between the rows of the level ([`crate::level`]).
+    pub leans: f64,
 }
 
 impl Newcomer {
@@ -149,6 +161,7 @@ impl Newcomer {
             cash: chairman.map_or(0, |one| one.cash),
             own_shares: own,
             others_shares: all.sum::<i64>() - own,
+            leans: f64::from(company.leans),
         }
     }
 }
@@ -193,6 +206,8 @@ pub(super) struct Guest {
     patience: f64,
     /// Whether its books tell the stations that stood on the map from those it built.
     exact: bool,
+    /// How far it is from a person's row of the level to the computers'.
+    pub(super) leans: f64,
     bars: rt3_kit::rivals::Bars,
     pub draws: SplitMix64,
     /// What it means to build, in a game where rivals do.
@@ -517,6 +532,7 @@ impl Session {
         };
         let before = look(self, one.whose());
         self.guest = one.guest.take();
+        self.pay_by_level();
         let done = work(self);
         // Which of its stations stood on the map hangs on whose place it is. Before the third
         // version they were taken for built ones, and their price for track's.
@@ -528,6 +544,7 @@ impl Session {
             look(self, before);
         }
         self.change_seats(&mut one.seat);
+        self.pay_by_level();
         done
     }
 
@@ -599,7 +616,10 @@ impl Session {
             let found = railways.iter().find(|one| one.company == company.id);
             let mut railway = found.cloned().unwrap_or_default();
             railway.stands_at(&company.books);
-            let of_the_map = Newcomer::of_the_map(&start.map, company);
+            let mut of_the_map = Newcomer::of_the_map(&start.map, company);
+            if self.saved_calendar.is_none() {
+                of_the_map.leans = level::without_a_person(of_the_map.leans);
+            }
             let mut one = self.rival(&start, of_the_map, year, railway);
             self.sit(&mut one, |session| {
                 if let Some(own) = session.standing.clone().and_then(|all| all.own.clone()) {
@@ -736,6 +756,7 @@ impl Session {
                 held: one.others_shares,
                 patience: rules::patience(character),
                 exact: start.deal(),
+                leans: one.leans,
                 bars: start.map.bars,
                 draws: SplitMix64::new(seed ^ DRAWS),
                 plans: start.build().then(|| Lines::of(character)),
@@ -851,6 +872,7 @@ impl Session {
     /// The charges of a month, as the player's company has them.
     pub(super) fn charge_rivals(&mut self, date: ScenarioDate) {
         let mut paid: Vec<(u32, f64)> = Vec::new();
+        self.lean_rivals();
         self.each_rival(|session| {
             let share = session.charge_month(date);
             let company = session.guest.as_ref().map_or(0, |guest| guest.id);
@@ -1179,6 +1201,7 @@ impl Session {
                 if let Some(one) = rivals.all.iter_mut().find(runs) {
                     one.chairman = None;
                     if let Some(guest) = &mut one.guest {
+                        guest.leans = level::without_a_person(guest.leans);
                         guest.whose.player = 0;
                     }
                 }
@@ -1638,6 +1661,9 @@ impl Session {
                     write!(out, " {station}").unwrap();
                 }
                 out.push('\n');
+                if self.level.is_some() {
+                    writeln!(out, "leans {:x}", guest.leans.to_bits()).unwrap();
+                }
                 if let Some(plans) = &guest.plans {
                     plans.write(out);
                     if let Some(left) = seat.track_left {

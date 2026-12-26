@@ -39,7 +39,7 @@ Usage:
   rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--saved-position] [--json]
   rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--saved-position] [--path <install-root>]
   rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --import-state --months <n> [--seed <n>] [--path <install-root>]
-  rt3ctl sim session init --checkpoint <file> --log <file> --map <name> --months <n> [--seed <n>] [--costs [--computer-players <n>]] [--path <install-root>]
+  rt3ctl sim session init --checkpoint <file> --log <file> --map <name> --months <n> [--seed <n>] [--costs [--computer-players <n>] [--level easy|normal|hard|expert]] [--path <install-root>]
   rt3ctl sim session step --checkpoint <file> --log <file> --ticks <n> [--path <install-root>]
   rt3ctl sim session set-horizon --checkpoint <file> --log <file> --months <n|none> [--path <install-root>]
   rt3ctl sim session order --checkpoint <file> --log <file> --order <json> [--path <install-root>]
@@ -367,6 +367,7 @@ fn run_session(command: session_cmd::SessionCommand, choice: Choice) -> ExitCode
         command.action,
         session_cmd::Action::Init { .. }
             | session_cmd::Action::InitMap { .. }
+            | session_cmd::Action::InitMapOn { .. }
             | session_cmd::Action::ImportSave { .. }
     );
     if choice.profile.is_none() {
