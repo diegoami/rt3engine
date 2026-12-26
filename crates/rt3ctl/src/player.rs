@@ -121,8 +121,6 @@ const YEARS_KEPT: i32 = 10;
 const TRAINS_OF: [usize; 3] = [4, 6, 8];
 /// The minutes of a year.
 const MINUTES_A_YEAR: f64 = 12.0 * 40_320.0;
-/// The historical freight multiplier used by the frozen scripted policy.
-const EASY: f64 = 1.37;
 
 /// What the player buys, where it is not what the window sells at its price.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -1226,7 +1224,8 @@ impl Player {
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
         let true_part = self.true_part();
-        let freight_multiplier = self.forecast_freight_multiplier();
+        // What the game's level multiplies a gain by.
+        let pays = self.session.freight_pays();
         let of = |cars: usize| {
             let (there, loads_there) = way(ends[0], ends[1], cars);
             let (back, loads_back) = way(ends[1], ends[0], cars);
@@ -1234,8 +1233,7 @@ impl Player {
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, offer)| {
                 let (trips, costs) = self.trips(ends, length, offer, cars);
-                let brings =
-                    (there + back) * freight_multiplier * trips * lasting * true_part - costs;
+                let brings = (there + back) * pays * trips * lasting * true_part - costs;
                 let loads = (loads_there + loads_back) * trips * lasting;
                 (engine, cars, brings, loads)
             })
@@ -1276,14 +1274,6 @@ impl Player {
         *known
             .entry(ends)
             .or_insert_with(|| self.session.is_wired([a, b]))
-    }
-
-    fn forecast_freight_multiplier(&self) -> f64 {
-        if self.visible_objectives {
-            self.session.freight_pays()
-        } else {
-            EASY
-        }
     }
 
     /// The part of what was hoped of its trains that they did bring, of those that had a
@@ -1360,7 +1350,6 @@ impl Player {
         let mut found = lots(&self.towns[from].goods, &self.towns[to].goods);
         let here = &self.towns[from];
         let mut kinds: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
-        let freight_multiplier = self.forecast_freight_multiplier();
         for one in &here.travellers {
             let end = one.to;
             let onward = end != to;
@@ -1374,7 +1363,7 @@ impl Player {
             let part = leg / (leg + rest).max(1.0);
             let sum = kinds.entry(one.cargo.as_str()).or_default();
             sum.0 += one.loads;
-            sum.1 += one.loads * one.fare * part / freight_multiplier;
+            sum.1 += one.loads * one.fare * part / self.session.freight_pays();
         }
         let kinds = kinds.into_iter().filter(|(_, (loads, _))| *loads >= 0.5);
         found.extend(kinds.map(|(cargo, (loads, sum))| Lot {
@@ -2528,21 +2517,6 @@ mod tests {
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;
         assert_eq!(player.years_left(&goal), 31.0);
-    }
-
-    #[test]
-    fn objective_freight_forecast_uses_the_installed_normal_payout() {
-        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
-            return;
-        };
-        let session = new_map_session(&root, "Chicago to New York", 1200, 8, true).unwrap();
-        assert_eq!(session.level(), Some(engine::level::Level::Normal));
-        let actual = session.freight_pays();
-        let mut player = Player::new(session, Style::default(), 1905);
-        assert_eq!(player.forecast_freight_multiplier(), super::EASY);
-        assert_ne!(player.forecast_freight_multiplier(), actual);
-        player.visible_objectives = true;
-        assert_eq!(player.forecast_freight_multiplier(), actual);
     }
 
     #[test]
