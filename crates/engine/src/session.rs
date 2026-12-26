@@ -320,6 +320,9 @@ pub struct Session {
     /// together; `None` is unbounded. It starts at `rules.months` and changes
     /// only through [`Session::apply`], so it is private.
     horizon_months: Option<u32>,
+    /// How much was placed since the map's rules looked last, less what was taken back. It
+    /// follows from the orders.
+    placed: usize,
     /// The orders applied since boot, each with the tick it was applied at;
     /// private so the list cannot disagree with the state it produced.
     orders: Vec<TimedOrder>,
@@ -619,8 +622,12 @@ pub struct ScenarioRules {
 /// since the rules draw numbers and the economy moves, 7 since passengers, mail and
 /// troops travel and count among the loads, 8 since the company owes, its shares have a
 /// price and the player has money, 9 since the company's speed, its miles of track and the
-/// territories it joins are counted.
-pub const RULES_VERSION: u32 = 9;
+/// territories it joins are counted, 10 since the rules look at what the player placed when
+/// time goes on, and no more at what was taken back by then (#576).
+pub const RULES_VERSION: u32 = 10;
+/// The first version that looks at what was placed as time goes on. The original does as
+/// the track pane is left, from when on no undo reaches it (`0x004a3db0`).
+const PLACED_SINCE: u32 = 10;
 
 /// The rules of the community patch 1.06 that a game can be played by, for a game's boot
 /// record (#455, `docs/evidence/rules-106-v1.md`). A game keeps its number; without one
@@ -1574,6 +1581,7 @@ impl Session {
             competitor_next_start: rules.policy.start_tick,
             tick: 0,
             horizon_months: Some(rules.months),
+            placed: 0,
             orders: Vec::new(),
             orders_text: String::new(),
             site: TrackSite::default(),
@@ -1656,6 +1664,7 @@ impl Session {
             competitor_next_start: rules.policy.start_tick,
             tick: 0,
             horizon_months: Some(rules.months),
+            placed: 0,
             orders: Vec::new(),
             orders_text: String::new(),
             site: TrackSite::default(),
@@ -3282,6 +3291,7 @@ impl Session {
         self.horizon_months = Some(self.rules.months);
         self.orders.clear();
         self.orders_text.clear();
+        self.placed = 0;
         self.network = Network::default();
         self.kept = None;
         self.live_site = self.site.clone();
@@ -3658,6 +3668,7 @@ impl Session {
                     self.forget_station(station);
                 }
                 self.network = self.network.without_last().expect("checked");
+                self.placed = self.placed.saturating_sub(1);
                 let cleared = self.cleared.pop().expect("one cleared route per build");
                 self.player.cash += cleared.paid;
                 if let Some(ways) = ways {
@@ -3739,8 +3750,13 @@ impl Session {
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();
                 self.deal(deal).map_err(Refusal::Money)?;
-                // No track was laid, and the map's rules look at a railway that grew.
-                self.log(order, self.changes_by_others() != before);
+                self.log(order, false);
+                // No track was laid, and the map's rules look at a railway that grew, at
+                // once (`0x00427e20`): no undo reaches it.
+                if self.changes_by_others() != before {
+                    self.count_track();
+                    self.go_through([self.placing()]);
+                }
                 return Ok(());
             }
             SessionOrder::Deal(deal) => {
@@ -3846,11 +3862,21 @@ impl Session {
         });
         if places {
             self.count_track();
-            self.go_through([Moment::Judge {
-                trigger: Trigger::TrackOrStationPlaced,
-                date: self.date(),
-                day: self.day(),
-            }]);
+            let scenario = self.scenario.as_ref();
+            if scenario.is_some_and(|rules| rules.version >= PLACED_SINCE) {
+                self.placed += 1;
+            } else {
+                self.go_through([self.placing()]);
+            }
+        }
+    }
+
+    /// The map's rules look at what was placed now.
+    fn placing(&self) -> Moment {
+        Moment::Judge {
+            trigger: Trigger::TrackOrStationPlaced,
+            date: self.date(),
+            day: self.day(),
         }
     }
 
@@ -3925,6 +3951,7 @@ impl Session {
         if self.finished() || self.asked().is_some() {
             return;
         }
+        let placed = (std::mem::take(&mut self.placed) > 0).then(|| self.placing());
         self.tick += 1;
         self.step_company(true);
         self.step_company(false);
@@ -3936,6 +3963,8 @@ impl Session {
         // by the date that ends, its beginning by the next one.
         let of_month =
             (self.tick + self.saved_month_phase()) % u64::from(self.rules.ticks_per_month);
+        // What was placed since the last tick comes first, on the day it was placed.
+        self.go_through(placed);
         let judge = |trigger, date, day| Moment::Judge { trigger, date, day };
         let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
         if let Some(week) = week.filter(|_| of_month != 0) {

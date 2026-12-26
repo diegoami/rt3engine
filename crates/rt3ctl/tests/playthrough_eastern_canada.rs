@@ -106,6 +106,12 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
         }
     }
     boot.remove("level");
+    // Its map's rules looked at once at what was placed (#576).
+    if let Some(rules) = boot.get_mut("rules") {
+        if *rules == json!(engine::session::RULES_VERSION) {
+            *rules = json!(9);
+        }
+    }
     boot.remove("towns")
 }
 
@@ -1993,6 +1999,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         (old["boot"]["towns"], old["boot"]["trains"]) = (json!(1), json!(2));
         let members = old["boot"].as_object_mut().expect("a boot");
         members.remove("level");
+        members.insert("rules".to_string(), json!(9));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }
