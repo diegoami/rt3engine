@@ -19,6 +19,16 @@ fn home() -> Option<PathBuf> {
     home
 }
 
+/// A save of the original among the private runs, if this machine has it.
+fn there(runs: &Path, save: &str) -> Option<PathBuf> {
+    let path = runs.join(save);
+    if !path.is_file() {
+        eprintln!("no {save} there; skipping its comparison");
+        return None;
+    }
+    Some(path)
+}
+
 /// The sizes of the towns that are no regions, by the list of a map or a save.
 fn sizes(path: &Path) -> Vec<(bool, f32)> {
     let bytes = fs::read(path).expect("a map or save");
@@ -48,7 +58,10 @@ fn towns_open_with_the_sizes_of_the_originals() {
         ("British Isles", "new-games/n1", 314, 44),
         ("British Isles", "new-games/n2", 1620, 44),
     ] {
-        let theirs = sizes(&runs.join(save).join("start.gms"));
+        let Some(path) = there(&runs, &format!("{save}/start.gms")) else {
+            continue;
+        };
+        let theirs = sizes(&path);
         let ours = new_map_session_opened(&home, map, 12, 7, true, number).expect("a game");
         let ours = of_session(&ours);
         assert_eq!(ours.len(), theirs.len(), "{save}");
@@ -121,8 +134,10 @@ fn towns_open_with_the_buildings_of_the_originals() {
             177,
         ),
     ] {
-        let read = |path: &Path| load(path, &home).expect("a map or save");
-        let original = read(&runs.join(save)).map.buildings;
+        let Some(path) = there(&runs, save) else {
+            continue;
+        };
+        let original = load(&path, &home).expect("a save").map.buildings;
         let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
         let ours = load_corrected(&home.join(format!("maps/{map}.gmp")), &home, true);
         let ours = ours.expect("a map").settled(0, drawn);

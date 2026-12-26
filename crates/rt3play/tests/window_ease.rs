@@ -283,6 +283,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
     click(&mut window, Control::LeaveDeal);
     shot(&mut window, "20-back");
     while window.host.session().asked().is_none() {
+        let month = window.host.session().month();
+        assert!(month < 10 * 12, "nothing was asked in ten years");
         window.host.advance(30);
         settle(&mut window, 200_000);
         if window.host.session().asked().is_none() {
@@ -296,19 +298,30 @@ fn eastern_canada_is_clear_to_a_new_player() {
     shot(&mut window, "16-question");
     window.click_control(Control::Answer(1), 200_200);
 
-    // What the guide says a line costs is what it then costs, and no more.
-    while window.host.session().player().cash < 1_200_000.0 {
+    // What the guide says a line costs is what it then costs, to a tenth: it is a rough sum,
+    // for the player chooses the site. So a tenth more is saved up, or the station may leave
+    // too little for its line. With one small station in towns as wide as the original's
+    // (#616) and three towers paid for (#613) that takes more than ten years.
+    let sum = |window: &Window| -> Option<f64> {
+        let next = window.host.guide().next;
+        let sum = next.strip_prefix("Next: build toward Quebec. Station and line cost about $");
+        let sum = sum?.strip_suffix("K.")?.replace(',', "");
+        Some(1_000.0 * sum.parse::<f64>().expect("a sum"))
+    };
+    let begun = window.host.session().month();
+    let said = loop {
+        let session = window.host.session();
+        let (months, cash) = (session.month() - begun, session.player().cash);
+        if let Some(said) = sum(&window).filter(|said| cash >= 1.1 * said) {
+            break said;
+        }
+        let next = window.host.guide().next;
+        assert!(months < 20 * 12, "after 20 years it has ${cash:.0}: {next}");
         window.host.advance(30);
         settle(&mut window, 210_000);
         window.read_on(210_100);
-    }
+    };
     let before = window.host.session().player().cash;
-    let next = window.host.guide().next;
-    let said = next
-        .strip_prefix("Next: build toward Quebec. Station and line cost about $")
-        .and_then(|sum| sum.strip_suffix("K."))
-        .unwrap_or_else(|| panic!("{next}"));
-    let said = 1_000.0 * said.replace(',', "").parse::<f64>().expect("a sum");
     click(&mut window, Control::Tool(Tool::Station));
     click(&mut window, Control::Focus(1));
     let town = window.host.objective_towns()[1].at;

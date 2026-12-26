@@ -144,6 +144,10 @@ fn louisville_stands_where_the_original_puts_it() {
         return;
     };
     let save = runs.join("heldout/ht1.gms");
+    if !save.is_file() {
+        eprintln!("no heldout/ht1.gms there; skipping the original's Chicago to New York");
+        return;
+    }
     let theirs = load(&save, &home).expect("a save").settlement;
     let ours = engine::freight::load_corrected(&home.join(format!("maps/{name}.gmp")), &home, true);
     let ours = ours.expect("a map").settlement;

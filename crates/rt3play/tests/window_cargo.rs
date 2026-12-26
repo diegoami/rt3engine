@@ -209,7 +209,10 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
         session.aboard().iter().any(|one| one.cargo == "Clothing")
             && train.is_some_and(|train| train.movement.speed > 20.0)
     };
+    let begun = window.host.session().tick();
     while !under_way(&window) {
+        let days = window.host.session().tick() - begun;
+        assert!(days < 5 * 360, "no clothing under way in five years");
         window.host.advance(1);
     }
     window.click_control(Control::FocusTrain, 1_650);
