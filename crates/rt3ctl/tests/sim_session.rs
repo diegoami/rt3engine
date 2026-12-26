@@ -108,6 +108,36 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     assert_eq!(kept["boot"]["trains"], 2);
 }
 
+/// A game begun from a populated save's state with the third rules of trains goes on by them:
+/// both digests are of the program of that time.
+#[test]
+fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
+    let Some((home, save)) = fixture() else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping the state start with trains 3");
+        return;
+    };
+    let temp = Temp::new("original-state-trains-3");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    pair.ok("init", &["--save", save, "--import-state", "--months", "2"]);
+    let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    let first = "5b5353552cd8462c6f19e856eb3a8e60db229b39189a5dd20c815add301d612e";
+    assert_ne!(
+        kept["state_sha256"], first,
+        "a new one has the newest rules"
+    );
+    kept["boot"]["trains"] = json!(3);
+    kept["state_sha256"] = json!(first);
+    let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, text).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    let later = pair.ok("step", &["--ticks", "40"]);
+    assert_eq!(
+        later["state_sha256"],
+        "afc0360495c1c0dc675c074c5f84456d9c6def0be34001e1a2840d6b0db5613a"
+    );
+}
+
 #[test]
 fn save_state_keeps_the_minute_and_standing_railway_of_a_populated_save() {
     let Some((home, save)) = fixture() else {
