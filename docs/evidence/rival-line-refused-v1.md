@@ -106,3 +106,14 @@ So a founder needs **three pairs that can be laid** where the pairs run out befo
 
 - In each, the search that says no has fewer than three tries that say 1, and its last line before the answer is `pair worth 0`. **A no with three, or with a pair left and under 20 tries, refutes the reading.**
 - A search that says yes has three, or 20 tries. **One with fewer refutes it.** A chairman who founds a company here is no refutation if he has three.
+
+**It holds in both.** `w4`: six tries, one can be laid (*Wexford* to *Dundalk*, $2.85 million), then no pair is left: none. `w5`: five tries, the same one can be laid, then no pair is left: none. The controls fit: `w2`'s two searches on *Germantown* stop at the third that can be laid, after five tries each.
+
+**So *British Isles* founds nobody for two reasons together:** its eight open towns give five to seven tries, of which one or none could be laid in the four searches watched to their end; and the program wants three, and forgets the one it has. How often three of them could be laid was not counted; twelve games and these four searches have none.
+
+| Station refused after all the track was laid | Test | Seen in |
+|---|---|---|
+| *Dublin*, for the line to *Dundalk* or *Wexford* | the ground cannot be made flat (191) | `w3`, `w4`, `w5` |
+| *Cardiff*, for the line to *Newton* | something in the way (190): a building, water or another object | `w3`, `w4`, `w5` |
+
+*Dublin* to *Belfast*, and at times to *Wexford*, fails on the way to the bend; why the pieces stop there was not read.
