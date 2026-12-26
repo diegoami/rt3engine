@@ -52,6 +52,31 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 - **Up to 20 pairs** are tried until three can be laid. The one with most of that for its price is built. After each try one of its two towns is left out.
 - **How:** one track, wood for bridges, tunnels and bridges over valleys on *Average*, overpasses on. A station with its own track at either end, a straight line between them bent at the flattest place near its middle, and service towers and sheds along it (`0x00402cb0`).
 
+### How a founder pays for the first line
+
+Read on 2026-12-26 for [#538](https://github.com/diegoami/rt3engine/issues/538), in the order of the program. All of it happens at one month's turn, in the turn of the chairman (`0x004073a0`), which ends with the company's own first turn (`0x004019e0`).
+
+1. **The company gets** the chairman's cash, cut to whole thousands, and from others what is missing to $1,500,000, at most nine times as much. No bond is taken for it.
+2. **The line is chosen without a look at the price.** Of up to three that can be laid the one with most worth for its price is built, whatever it costs (`0x00404ce0`). The one place that asks for cash turns a company away with under $350,000 that is also paid less than 0.7 times (`0x00404ed0`), which is no founder.
+3. **Two trains** are bought at once, at any price (`0x00409950`).
+4. **Then it borrows** (`0x00401c50`): bonds of $500,000 for 30 years, one after the other, until cash is no longer below -$30,000. That bound holds in a turn in which the company **laid a line** (`0x0040458f` sets `+0xd56`) as in one in which it bought a train. In others it is -$250,000. No rating is asked.
+5. **What is left stays with the company.** With nothing to build it may repay a bond later, or buy back shares over $800,000.
+
+**The engine differs in two of these.** It looks only among lines that the founder's cash pays for (`lay_a_first_line` in `session/builders.rs`), and it knows the bound of -$30,000 for trains alone. So its founders never need a bond.
+
+#### Declared before the saves of the first year were opened
+
+The game is g1 of `research/original-rivals-2026-12-25`: *Germantown*, 1.05, four chairmen, a save at each month's turn. Known from #538: after the first year the four have $1.52M in cash and $2.50M of bonds together, one of them $476,773 and two bonds of $500,000. Not known: what each paid, borrowed and had left in the month it was founded.
+
+In the first save that has the company, for each of the four:
+
+- **a.** its shares brought ten times the chairman's cash, cut to whole thousands, and at most $1,500,000;
+- **b.** every bond is of $500,000, and if it has any, its cash is at least -$30,000 and would be below that with one bond less;
+- **c.** it has no bond only if what it spent left it at -$30,000 or more;
+- **d.** cash is what the shares and bonds brought, less the line, the stations, the trains and the bonds' fee, to within $1,000: nothing else is paid at the founding.
+
+**Any of the four that does not fit refutes its point.** And if no founder of the four spent more than its shares brought, the engine's bound does no harm in this game, and is not the reason for the missing bonds.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
