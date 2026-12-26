@@ -407,6 +407,14 @@ if [ -n "${RT3_TRIP_RUNS:-}" ]; then
         --watch "$RT3_TRIP_RUNS/w/watch-w-trip.json" || status=$?
     produce docs/evidence/cargo-trip-engine-105-v1.json python3 tools/cargo-trip-engine.py \
         "$RT3_TRIP_RUNS" || status=$?
+    # The same way timed, here and there (#567).
+    trace=$(mktemp) || exit 2
+    if "$CARGO" run -q --release -p rt3ctl --example cargo_trip_trace -- "$RT3_HOME" "$RT3_TRIP_RUNS/b/b-built.gms" trip > "$trace"; then
+        produce docs/evidence/one-way-105-v1.json python3 tools/one-way.py "$RT3_TRIP_RUNS/a" "$RT3_TRIP_RUNS/b" --engine "$trace" || status=$?
+    else
+        status=1
+    fi
+    rm "$trace"
 else
     echo "RT3_TRIP_RUNS unset; skipping cargo-trip-$mode"
     echo "RT3_TRIP_RUNS unset; skipping cargo-trip-engine-$mode"
