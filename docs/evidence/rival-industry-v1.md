@@ -2,7 +2,7 @@
 
 For rule **E** of [rules-106-v1.md](rules-106-v1.md)
 ([#455](https://github.com/diegoami/rt3engine/issues/455)): 1.06 changes only *when* a rival
-looks for an industry, so 1.05's whole rule has to be here first. **Nothing of it is built.**
+looks for an industry, so 1.05's whole rule has to be here first. The engine uses the vanilla rule in new games with `rivals` 6.
 
 **Claim level: static.** Read from 1.05 (`accb099b…`), base `0x00400000`. No original was run
 for it. `0x004014b0`, which chooses and buys, is the same in 1.06.
@@ -78,6 +78,27 @@ A company with two joined stations and one industry in reach, unless it says oth
 | Two of equal score | the first in the list |
 | Two worth buying and money for both | the better one only |
 | The map forbids buying; or only building | no; no, though it has then looked |
+
+### Engine acceptance for rivals 6
+
+Start *East Coast, USA* with the vanilla 1.05 installation, seed 7 and default seats. Set only the two existing
+companies' opening cash to $3,000,000 each, as in the paired original runs. Record the last-look mark at each turn
+of the first year. A mark outside November, a missing November mark for either company with joined stations, or
+a second mark in December refutes the implementation. A purchase must debit cash and put the same amount into
+the acquiring company's industry assets. A plant the rival owns must accrue to its accounts and pass to a buyer
+in a merger, or become available again when its owner winds up. Check those transitions independently of which
+plants the seeded engine opening makes worthwhile. An old `rivals` 5 start must keep its replay baseline.
+
+The engine uses the presence of the scenario's industry rules for its industry switch. The game-wide original
+switch has no independent engine setting. The existing price calculation supplies the quote and event effects.
+
+Both funded engine companies kept an empty mark through October, first looked in November, and kept that
+November mark in December. Each bought one industry. Atlantic & Southern carried $277,500 in industry
+assets and booked $4,719 of industry profit by December. Roanoke Railroad carried $210,000 and booked $3,669.
+The funded run also checks that neither plant is available to the player and that replay reaches the same digest.
+A third company founded during the year. The timing check follows the two funded companies from the opening.
+In a separate run with a funded player, a successful merger transferred the rival's plant and its carrying value
+to the player.
 
 ## The run that could refute it
 

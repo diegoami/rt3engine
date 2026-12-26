@@ -108,6 +108,9 @@ impl Freight {
         }
         if self.keeps_books {
             let _ = writeln!(out, "profits {:016x}", self.profits.to_bits());
+            for (company, profit) in &self.rival_profits {
+                let _ = writeln!(out, "rival-profit {company} {:016x}", profit.to_bits());
+            }
             for (index, works) in self.works.iter().enumerate() {
                 if !self.map.kinds[works.kind].industry {
                     continue;
@@ -393,6 +396,16 @@ impl Freight {
                 "profits" => {
                     freight.keep_books();
                     freight.profits = f64::from_bits(parts.bits()?);
+                }
+                "rival-profit" => {
+                    let company = parts.number()?;
+                    let profit = f64::from_bits(parts.bits()?);
+                    if !freight.keeps_books
+                        || !profit.is_finite()
+                        || freight.rival_profits.insert(company, profit).is_some()
+                    {
+                        return Err(parts.wrong("invalid rival industry profit"));
+                    }
                 }
                 "books" => {
                     let index: usize = parts.number()?;

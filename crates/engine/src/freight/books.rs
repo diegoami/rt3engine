@@ -154,6 +154,14 @@ impl Freight {
     pub fn take_profits(&mut self) -> f64 {
         std::mem::take(&mut self.profits)
     }
+
+    pub(crate) fn take_rival_profits(&mut self) -> std::collections::BTreeMap<u32, f64> {
+        std::mem::take(&mut self.rival_profits)
+    }
+
+    pub(crate) fn take_rival_profit(&mut self, company: u32) -> f64 {
+        self.rival_profits.remove(&company).unwrap_or_default()
+    }
 }
 
 #[cfg(test)]

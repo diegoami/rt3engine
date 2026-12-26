@@ -2,6 +2,8 @@
 //! orders to buy, build and sell one, its profits as they come, and what a host
 //! can show of each.
 
+mod rivals;
+
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
@@ -30,6 +32,34 @@ pub(super) struct Industry {
     /// What they earned this year and in the years before, the losses of sales
     /// taken off (ledger line 3).
     profits: [f64; 2],
+}
+
+impl Industry {
+    fn new(rules: Arc<IndustryRules>) -> Self {
+        Self {
+            rules,
+            owned: BTreeMap::new(),
+            built: Vec::new(),
+            profits: [0.0; 2],
+        }
+    }
+
+    pub(super) fn for_rival(&self) -> Box<Self> {
+        Box::new(Self::new(Arc::clone(&self.rules)))
+    }
+
+    pub(super) fn has_owned(&self) -> bool {
+        !self.owned.is_empty()
+    }
+
+    pub(super) fn write(&self, out: &mut String) {
+        let [year, before] = self.profits.map(f64::to_bits);
+        write!(out, "industry {year:016x} {before:016x}").unwrap();
+        for (works, paid) in &self.owned {
+            write!(out, " {works} {:016x}", paid.to_bits()).unwrap();
+        }
+        out.push('\n');
+    }
 }
 
 /// An industry the company built.
@@ -91,12 +121,7 @@ impl Session {
             return None;
         }
         self.carriage.as_mut()?.keep_books();
-        self.industry = Some(Box::new(Industry {
-            rules: Arc::new(rules),
-            owned: BTreeMap::new(),
-            built: Vec::new(),
-            profits: [0.0; 2],
-        }));
+        self.industry = Some(Box::new(Industry::new(Arc::new(rules))));
         self.boot_digest.take();
         Some(self)
     }
@@ -328,8 +353,40 @@ impl Session {
         let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
             return;
         };
-        carriage.freight(self.tick).set_owned(works, true);
+        let owner = self
+            .guest
+            .as_deref()
+            .map_or(IndustryOwner::Player, |guest| {
+                IndustryOwner::Rival(guest.whose.company as u32)
+            });
+        carriage.freight(self.tick).set_industry_owner(works, owner);
         industry.owned.insert(works, paid);
+    }
+
+    /// Settles what a departing rival's industries earned and removes its assets.
+    pub(super) fn hand_over_industries(&mut self) -> BTreeMap<usize, f64> {
+        let Some(industry) = self.industry.as_deref_mut().filter(|one| one.has_owned()) else {
+            return BTreeMap::new();
+        };
+        let owned = std::mem::take(&mut industry.owned);
+        if let (Some(guest), Some(carriage)) = (&self.guest, &self.carriage) {
+            let company = guest.whose.company as u32;
+            let earned = carriage.freight(self.tick).take_rival_profit(company);
+            self.note_industry_profits(earned);
+        }
+        owned
+    }
+
+    pub(super) fn release_industries(&mut self) {
+        let owned = self.hand_over_industries();
+        if !owned.is_empty() {
+            if let Some(carriage) = &self.carriage {
+                let mut freight = carriage.freight(self.tick);
+                for works in owned.into_keys() {
+                    freight.set_industry_owner(works, IndustryOwner::Unowned);
+                }
+            }
+        }
     }
 
     pub(super) fn build_industry(
@@ -386,14 +443,33 @@ impl Session {
     /// this tick: a quarter of the buildings each week, so each once a month
     /// (`0x00413580`). A loss is taken from the cash.
     pub(super) fn take_profits(&mut self) {
-        let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
-            return;
-        };
         let week = |tick: u64| tick * 4 / u64::from(self.rules.ticks_per_month);
-        if industry.owned.is_empty() || week(self.tick) == week(self.tick - 1) {
+        if week(self.tick) == week(self.tick - 1) {
             return;
         }
-        let earned = carriage.freight(self.tick).take_profits();
+        let player = self.industry.as_deref().is_some_and(Industry::has_owned);
+        let rivals = self.rivals_have_industry();
+        if !player && !rivals {
+            return;
+        }
+        let Some(mut freight) = self.freight() else {
+            return;
+        };
+        let earned = player.then(|| freight.take_profits());
+        let rival_profits = freight.take_rival_profits();
+        drop(freight);
+        if let Some(earned) = earned {
+            self.note_industry_profits(earned);
+        }
+        for (company, earned) in rival_profits {
+            self.pay_rival_industry(company, earned);
+        }
+    }
+
+    pub(super) fn note_industry_profits(&mut self, earned: f64) {
+        let Some(industry) = &mut self.industry else {
+            return;
+        };
         industry.profits[0] += earned;
         self.player.cash += earned;
         self.player.revenue += earned;
@@ -420,21 +496,21 @@ impl Session {
     /// The company's part of the session's digest. The books themselves are the
     /// freight's.
     pub(super) fn write_industry(&self, out: &mut String) {
-        let Some(industry) = &self.industry else {
-            return;
-        };
-        let [year, before] = industry.profits.map(f64::to_bits);
-        write!(out, "industry {year:016x} {before:016x}").unwrap();
-        for (works, paid) in &industry.owned {
-            write!(out, " {works} {:016x}", paid.to_bits()).unwrap();
+        if let Some(industry) = &self.industry {
+            industry.write(out);
         }
-        out.push('\n');
     }
 }
 
 /// A price with what events do to it, in whole dollars.
 fn dearer(price: i64, factor: f64) -> i64 {
     (price as f64 * factor + 1e-6) as i64
+}
+
+fn price(freight: &Freight, one: &IndustryType, books: &Books, upgraded: bool, dear: f64) -> i64 {
+    let upgrade = one.upgrade.filter(|_| upgraded).unwrap_or(0);
+    let cost = (one.base + upgrade) as f64;
+    dearer(books.price(cost, freight.year(), freight.month()), dear)
 }
 
 /// What a kind makes and takes in now.
@@ -475,12 +551,10 @@ fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Opti
     let upgraded = freight.is_upgraded(works);
     let mut trade = trade(freight, placed.kind);
     trade.capacity *= f64::from(placed.size) * if upgraded { 2.0 } else { 1.0 };
-    let upgrade = one.upgrade.filter(|_| upgraded).unwrap_or(0);
     let owned = industry.owned.get(&works).copied();
-    let cost = (one.base + upgrade) as f64;
-    let price = || dearer(books.price(cost, freight.year(), freight.month()), dear);
+    let owner = freight.industry_owner(works)?;
     Some(IndustryView {
-        owner: freight.industry_owner(works)?,
+        owner,
         works,
         kind: kind.name.clone(),
         label: one.label.clone(),
@@ -489,6 +563,7 @@ fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Opti
         upgraded,
         books,
         owned,
-        price: (one.can_buy && owned.is_none()).then(price),
+        price: (one.can_buy && owner == IndustryOwner::Unowned)
+            .then(|| price(freight, one, &books, upgraded, dear)),
     })
 }

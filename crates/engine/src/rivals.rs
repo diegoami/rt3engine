@@ -23,7 +23,9 @@ use crate::freight::Offer;
 pub const SEATING_VERSION: u32 = 4;
 /// Builders value a town by the loads its buildings handled in the previous year.
 pub const TOWN_LOADS_VERSION: u32 = 5;
-pub const RIVALS_VERSION: u32 = TOWN_LOADS_VERSION;
+/// A rival can buy one industry on its annual look.
+pub const INDUSTRY_VERSION: u32 = 6;
+pub const RIVALS_VERSION: u32 = INDUSTRY_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -409,6 +411,10 @@ impl Rivals {
 
     pub(crate) fn seat_players(&self) -> bool {
         self.version >= SEATING_VERSION
+    }
+
+    pub(crate) fn buys_industry(&self) -> bool {
+        self.version >= INDUSTRY_VERSION
     }
 
     /// Whether a player without a company would found one in the original and does not here.

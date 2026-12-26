@@ -182,6 +182,8 @@ pub(super) struct Seat {
 pub(super) struct Guest {
     id: u32,
     pub whose: Whose,
+    pub(super) industry_character: Option<u8>,
+    pub(super) industry_look: Option<ScenarioDate>,
     /// The ways between its stations. They follow from its track.
     pub ways: Ways,
     /// The stations a train of its has come to.
@@ -246,6 +248,8 @@ pub struct RivalView<'a> {
     pub chairman: Option<&'a str>,
     /// When it was wound up. What it built still stands.
     pub ended: Option<ScenarioDate>,
+    /// The last turn on which the company looked for an industry.
+    pub industry_look: Option<ScenarioDate>,
     pub trains: Vec<TrainStatus<'a>>,
     pub stations: &'a [BuiltStation],
     /// Its miles of line: two pieces to one, a double one once.
@@ -391,6 +395,7 @@ impl Session {
             name: &one.name,
             chairman: one.chairman.as_ref().map(|(_, name)| name.as_str()),
             ended: one.ended,
+            industry_look: one.guest.as_deref().and_then(|guest| guest.industry_look),
             trains: trains.map_or_else(Vec::new, Fleet::statuses),
             stations: &one.seat.stations,
             miles: self.rivals_count(one).pieces.div_ceil(2),
@@ -530,6 +535,29 @@ impl Session {
         }
     }
 
+    pub(super) fn rivals_have_industry(&self) -> bool {
+        self.rivals.as_ref().is_some_and(|rivals| {
+            rivals.start.buys_industry()
+                && rivals.all.iter().any(|rival| {
+                    rival
+                        .seat
+                        .industry
+                        .as_deref()
+                        .is_some_and(Industry::has_owned)
+                })
+        })
+    }
+
+    pub(super) fn pay_rival_industry(&mut self, company: u32, earned: f64) {
+        if let Some(index) = self
+            .rivals
+            .as_ref()
+            .and_then(|rivals| rivals.place(company as i32))
+        {
+            self.as_rival(index, |session| session.note_industry_profits(earned));
+        }
+    }
+
     // ---- the beginning ---------------------------------------------------
 
     /// The rivals before the first event: each with its railway, its trains and its books
@@ -622,6 +650,7 @@ impl Session {
         railway: Railway,
     ) -> Rival {
         let seed = self.rules.seed ^ (u64::from(one.id) << 32);
+        let buys_industry = one.books.active && start.buys_industry();
         let territories = one.books.territories.clone();
         let opening = Opening {
             cash: one.cash,
@@ -669,7 +698,11 @@ impl Session {
                 }),
                 grown: None,
                 access,
-                industry: None,
+                industry: self
+                    .industry
+                    .as_deref()
+                    .filter(|_| buys_industry)
+                    .map(Industry::for_rival),
                 counts: counts.map_or_else(Counts::default, |one| one.no_counts()),
                 track_left: limited.then_some(super::double::AT_THE_FOUNDING),
                 without: [0; 2],
@@ -679,6 +712,8 @@ impl Session {
             guest: Some(Box::new(Guest {
                 id: one.id,
                 whose,
+                industry_character: character,
+                industry_look: None,
                 ways: Ways::default(),
                 visited: BTreeSet::new(),
                 held: one.others_shares,
@@ -843,9 +878,10 @@ impl Session {
         if self.deals_in_others() {
             self.players_deal();
         }
-        let count = self.rivals.as_ref().map_or(0, |rivals| rivals.all.len());
+        let Some(rivals) = &self.rivals else { return };
+        let (count, buys_industry) = (rivals.all.len(), rivals.start.buys_industry());
         for index in 0..count {
-            let bankrupt = self.as_rival(index, |session| session.guests_turn(date));
+            let bankrupt = self.as_rival(index, |session| session.guests_turn(date, buys_industry));
             if bankrupt == Some(true) {
                 let company = self.rivals.as_ref().map_or(0, |all| all.all[index].id);
                 self.tell_company(CompanyNews::Bankrupt { company });
@@ -873,8 +909,11 @@ impl Session {
     }
 
     /// Whether it went bankrupt.
-    fn guests_turn(&mut self, date: ScenarioDate) -> bool {
+    fn guests_turn(&mut self, date: ScenarioDate, buys_industry: bool) -> bool {
         let mut bought = self.run_guests_trains();
+        if buys_industry {
+            self.guest_industry_turn(date);
+        }
         let Some(guest) = self.guest.as_deref_mut() else {
             return false;
         };
@@ -1064,6 +1103,7 @@ impl Session {
     fn wind_up(&mut self, index: usize, date: ScenarioDate, end: End) {
         self.as_rival(index, |session| {
             session.fleet = session.fleet.take().map(|own| Fleet::of(own.version()));
+            session.release_industries();
         });
         let Some(rivals) = &mut self.rivals else {
             return;
@@ -1582,6 +1622,9 @@ impl Session {
                     }
                     out.push('\n');
                 }
+                if let Some(looked) = guest.industry_look {
+                    writeln!(out, "industry-look {} {}", looked.year, looked.month).unwrap();
+                }
             }
             let held = (0..seat.access.len()).filter(|id| seat.access[*id]);
             out.push_str("access");
@@ -1591,6 +1634,9 @@ impl Session {
             out.push('\n');
             if let (Some(money), Some(books)) = (seat.money.as_deref(), one.books()) {
                 write_state(out, money, &books);
+            }
+            if let Some(industry) = &seat.industry {
+                industry.write(out);
             }
             out.push_str(&seat.counts.canonical());
         }
