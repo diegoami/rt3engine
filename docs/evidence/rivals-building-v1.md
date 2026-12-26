@@ -52,6 +52,250 @@ A map has a table of 16 seats, of 9 bytes each (`+0x69d8` of the scenario, byte 
 - **Up to 20 pairs** are tried until three can be laid. The one with most of that for its price is built. After each try one of its two towns is left out.
 - **How:** one track, wood for bridges, tunnels and bridges over valleys on *Average*, overpasses on. A station with its own track at either end, a straight line between them bent at the flattest place near its middle, and service towers and sheds along it (`0x00402cb0`).
 
+### How a founder pays for the first line
+
+Read on 2026-12-26 for [#538](https://github.com/diegoami/rt3engine/issues/538), in the order of the program. All of it happens at one month's turn, in the turn of the chairman (`0x004073a0`), which ends with the company's own first turn (`0x004019e0`).
+
+1. **The company gets** the chairman's cash, cut to whole thousands, and from others what is missing to $1,500,000, at most nine times as much. No bond is taken for it.
+2. **The line is chosen without a look at the price.** Of up to three that can be laid the one with most worth for its price is built, whatever it costs (`0x00404ce0`). The one place that asks for cash turns a company away with under $350,000 that is also paid less than 0.7 times (`0x00404ed0`), which is no founder.
+3. **Two trains** are bought at once, at any price (`0x00409950`).
+4. **Then it borrows** (`0x00401c50`): bonds of $500,000 for 30 years, one after the other, until cash is no longer below -$30,000. That bound holds in a turn in which the company **laid a line** (`0x0040458f` sets `+0xd56`) as in one in which it bought a train. In others it is -$250,000. No rating is asked.
+5. **What is left stays with the company.** With nothing to build it may repay a bond later, or buy back shares over $800,000.
+
+**Before `rivals` 7 the engine differed in two of these.** It looked only among lines that the founder's cash pays for (`lay_a_first_line` in `session/builders.rs`), and it knew the bound of -$30,000 for trains alone. Neither is why its founders need no bond: see [below](#what-came-of-it).
+
+#### Declared before the saves of the first year were opened
+
+The game is g1 of `research/original-rivals-2026-12-25`: *Germantown*, 1.05, four chairmen, a save at each month's turn. Known from #538: after the first year the four have $1.52M in cash and $2.50M of bonds together, one of them $476,773 and two bonds of $500,000. Not known: what each paid, borrowed and had left in the month it was founded.
+
+In the first save that has the company, for each of the four:
+
+- **a.** its shares brought ten times the chairman's cash, cut to whole thousands, and at most $1,500,000;
+- **b.** every bond is of $500,000, and if it has any, its cash is at least -$30,000 and would be below that with one bond less;
+- **c.** it has no bond only if what it spent left it at -$30,000 or more;
+- **d.** cash is what the shares and bonds brought, less the line, the stations, the trains and the bonds' fee, to within $1,000: nothing else is paid at the founding.
+
+**Any of the four that does not fit refutes its point.** And if no founder of the four spent more than its shares brought, the engine's bound does no harm in this game, and is not the reason for the missing bonds.
+
+#### What came of it
+
+2026-12-26, from g1. In the month of its founding, in dollars:
+
+| Company | Shares brought | Stations and what serves them | Track | Two trains | Bonds of $500,000 | Cash left |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| *Saginaw Western* (April) | 1,000,000 | 280,000 | 771,934 | 90,000 | 1 | 347,858 |
+| *Madison & Dubuque* (June) | 1,000,000 | 330,000 | 914,635 | 90,000 | 1 | 155,157 |
+| *Indianapolis & Lafayette* (August) | 1,020,000 | 280,000 | 876,193 | 90,000 | 1 | 263,599 |
+| *Toledo & Lansing* (September) | 1,020,000 | 360,000 | 1,148,538 | 90,000 | 2 | 401,254 |
+
+- **a is refuted for two of four:** they brought $1,000,000 and not $1,010,000. A share costs its price cut to whole dollars, $50 for $50.50 (`0x00428420`). The engine does that already; the declaration forgot it.
+- **b holds four times of four,** and so does **c**, for which there was no case.
+- **d holds to the dollar** with that price, $10,000 of fee for each bond and $208 of the trains' first upkeep.
+- **Each of the four lines cost more than the shares brought.** But the engine's bound is not why its founders need no bond: with it lifted, all 32 first lines of eight games stay the same. They cost $296,511 to $619,088, $385,934 in the middle, where the original's cost $1,051,934 to $1,508,538. **The line itself is too cheap.**
+
+*Mount Pleasant* to *Saginaw* was built in both: $280,000 and $771,934 in the original, $100,000 and $320,354 in the engine.
+
+**Stations.** The original builds a small, medium or large station by the sizes of the town's houses (`0x00401000`), and a maintenance shed and service towers along the line. The four accounts give $50,000 for a small one, $100,000 for a medium one, $100,000 for a shed and $30,000 for a tower, if a small one costs what the engine takes for it. The engine builds two small ones and nothing else.
+
+### What a rival is charged for a line
+
+Read on 2026-12-26. **A rival pays for most of its line more than once.** It lays a first line in four parts within one job (`0x00402cb0`): a stub out of the first town, one out of the second, from the first stub to the bend, and from there to the second. As each part is done the program adds up what the pieces cost, and takes **all pieces laid
+since the job began** (`0x0049af50`: from the job's first serial number on, `+0x88`), not those of the part. That sum goes to the books (`0x0049ae00`). So the first stub is charged four times, the second three times, the first half twice and the last part once. A person lays a line in one part and pays once.
+What the piece itself keeps as paid (`+0x230`) is written once.
+
+**Declared before the parts were looked at in a save:** the pieces of each of the four first lines of g1, in the order of their serial numbers (`+0x240`), fall into four runs that lie apart from each other or turn back, and 4, 3, 2 and 1 times what the runs' pieces keep as paid come to the track in the company's books, to 3 %. Known: the
+books have 1.74 to 2.13 times what the pieces keep, and a check of the same kind on #538 explained 99.2 %. **A line that is further off refutes the reading for it.**
+
+**What came of it, the same day: it holds for all four.** Each line falls into four runs, in the order that was read.
+
+| Company | What the pieces of the runs keep as paid | 4, 3, 2 and 1 times | In the books | Off by |
+| --- | --- | ---: | ---: | ---: |
+| *Saginaw Western* | 75,425; 27,028; 71,848; 232,922 | 759,402 | 771,934 | -1.6 % |
+| *Madison & Dubuque* | 81,739; 30,539; 174,155; 149,083 | 915,966 | 914,635 | +0.1 % |
+| *Indianapolis & Lafayette* | 52,643; 54,524; 197,420; 107,443 | 876,427 | 876,193 | +0.03 % |
+| *Toledo & Lansing* | 96,180; 25,178; 148,001; 389,572 | 1,145,828 | 1,148,538 | -0.2 % |
+
+**The upkeep follows:** track and stations each cost 5 % of what the books have for them in a year, so a line that is charged twice is kept for twice as much.
+
+**How much it weighs,** measured in a copy of the engine and not built: track at 1.95 times its price for rivals, $106,000 more for each of their stations, no bound of cash for a founder, and a laid line as a reason to borrow. These are round means of the four lines and no rule. *Germantown*, 32 games, trains of all others:
+
+| Months | Original | Engine | With these costs | And the *Normal* fare factor (#567) |
+| ---: | ---: | ---: | ---: | ---: |
+| 36 | 8 | 10.1 | 8.6 | 8.4, not refuted |
+| 60 | 8 | 20.6 | 11.9 | 11.0, not refuted |
+| 84 | 9 | 37.0 | 19.2 | 17.0, not refuted |
+| 120 | 13 | 77.5 | 37.0 | 30.3, refuted |
+
+### The running accounts on one railway
+
+2026-12-26. The engine began from g1's save of January 1851 and ran a year in which no rival may lay a line (a copy of the engine, seeds 100 to 103), beside the save of January 1852. The four companies together, in dollars:
+
+| | Original | Engine | Ratio |
+| --- | ---: | ---: | ---: |
+| Upkeep of track; of stations; overhead; salaries | 185,565; 62,500; 25,502; 39,000 | the same to the dollar, in each company | 1.00 |
+| Upkeep of trains | 43,264 | 40,560 | 0.94 |
+| Fuel | 38,557 | 40,189 | 1.04 |
+| Interest | 232,419 | 275,307 | 1.18 |
+| Freight | 410,886 | 534,721 | **1.30** |
+| Passengers and mail | 34,783 | 56,771 | **1.63** |
+
+- **The upkeep is right.** That new games had half of the original's comes from the price of the lines alone.
+- **What is earned is wrong by the fare factor and by nothing else that shows.** With 1.13 for *Normal* in place of 1.37 (#567), over 32 seeds, the original's $445,669 lies within the engine's $373,289 to $566,265, the mean $469,832, and its 45.0 loads within 35.0 to 46.9. A load brought $9,906 there and $10,078 to $12,388 here; the mix of cargo was not looked at.
+- **Interest** differs by what is repaid and exchanged: *Toledo & Lansing* repaid one of its two bonds in the original, and in no more than one of these four games. The comment of 2026-12-26 on #538 has the gate.
+
+### What makes rivals grow too fast, in order of weight
+
+Each cause alone and then all, in a copy of the engine with round numbers (see [above](#what-a-rival-is-charged-for-a-line)); trains of others in *Germantown*, the mean of 32 games. **A measure of weight and no rule.**
+
+| Cause | 36 months | 60 | 84 | 120 |
+| --- | ---: | ---: | ---: | ---: |
+| The engine as it is | 10.1 | 20.6 | 37.0 | 77.5 |
+| 1. A line is charged by its parts | 8.9 | 14.2 | 23.8 | 46.7 |
+| 2. Stations by the town, shed and towers | 9.8 | 17.8 | 32.2 | 64.6 |
+| 3. The *Normal* fare | 9.8 | 18.2 | 32.3 | 66.9 |
+| 4. No bound of cash for a founder; a laid line is a reason to borrow | 10.1 | 20.9 | 37.2 | 78.9 |
+| All four | 8.4 | 11.0 | 17.0 | 30.3 |
+| **The original**, one game | 8 | 8 | 9 | 13 |
+
+| | Rule | Read in | A test at its boundary | Whose |
+| --- | --- | --- | --- | --- |
+| 1 | After each part of a line the books take the price of all pieces laid since the job began. The line it is judged by counts each piece once | `0x00402cb0`, `0x0049af50`, `0x0049ae00` | four parts of prices a, b, c, d are charged 4a + 3b + 2c + d; a person's line once | `rivals` |
+| 2 | A town with 5 or less of (`+0x30e`) gets a small station, up to 13 a medium one, over that a large one; a shed and towers along the line | `0x00401000`; `0x00402cb0`, its end | 5 and just over; 13 and just over. Sheds and towers by the length: 207 and 208 pieces | `rivals` |
+| 3 | 1.13 on *Normal* in place of 1.37 | `0x005f3cf8` ff. | #567 | #567 |
+| 4 | As said | `0x00404ce0`, `0x0040458f` | a founder with $1,000,000 before a line of $1,100,000; cash of -$30,000 and one dollar less after a line | `rivals` |
+
+**A later line** is laid by the same function (`0x004046a0` calls `0x00402cb0`), so it is charged by its parts too: a stub out of the new town, the way from there to the bend, and the way from the old track to the bend. A fourth part, a stub at the old track, comes only where that lies within 0.8 of the reach of a town and has a free end. **One such line was looked at** and has three: *Madison & Dubuque* laid 142 pieces between the ninth and the tenth year of g1. The parts keep 73,798, 116,140 and 134,683 as paid. 3, 2 and 1 times that is $588,357, and the books grew by $586,679 (0.3 %). It was looked at before anything was declared for it, so it is a finding and no test.
+
+**Sheds and towers,** at the end of `0x00402cb0`: with n pieces between the ends of the line, there are n / 2.8 / 47 sheds, and n / 2.8 / 37 towers before 1950 and n / 2.8 / 30 from then on, each cut to a whole number and one at least. The lines of g1 fit: 120, 172 and 126 pieces have one of each, 212 pieces have one shed and two towers. They are spread along the line, each in equal steps, moved a little where there are as many of one as of the other, and looked for within 100 pieces of that place. *Not settled:* the later line above got a tower, and no second shed was seen in the save.
+
+**Not explained:** with all four, 30.3 trains after ten years and not 13. And the same line, *Mount Pleasant* to *Saginaw*, has 120 pieces at $3,394 in the original, by what they keep, and 144 at $2,225 in the engine. Since explained in part: [the level and the way](#why-the-bank-lends-here).
+
+#### Declared for `rivals` 7 before it was measured
+
+2026-12-26, with the rule built and its games not yet run over years. *Germantown*, 32 games as above, means of the trains of all others. The copy with round numbers gave 8.6, 11.9, 19.2 and 37.0 at 36, 60, 84 and 120 months, and with the *Normal* fare 8.4, 11.0, 17.0 and 30.3.
+
+- **The rule gives the same means to 25 %** at each of these months, in both columns. A mean further off says that the round numbers measured something else than the rule.
+- **After ten years the original's 13 trains lie outside the middle 99 % still**, with the *Normal* fare too.
+- **In *British Isles* there are fewer trains** with the rule than without it. By how much was not estimated.
+
+**What came of it, the same day: two of the three are refuted.** *Germantown*, 32 games, means of the trains of all others, with the range of the games:
+
+| Months | Original | `rivals` 6 | `rivals` 7 | `rivals` 7 with the *Normal* fare | Declared |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 12 | 8 | 8.1 | 8.1 | 8.0 | |
+| 36 | 8 | 10.1 | 10.0 (8 to 16) | 9.5 (8 to 15) | 8.6 and 8.4: holds |
+| 60 | 8 | 20.6 | 17.8 (10 to 31) | 14.5 (9 to 29) | 11.9 and 11.0: **refuted**, +50 and +32 % |
+| 84 | 9 | 37.0 | 33.4 (14 to 62) | 26.0 (10 to 59) | 19.2 and 17.0: **refuted**, +74 and +53 % |
+| 120 | 13 | 77.5 | 69.9 (28 to 130) | 54.1 (29 to 110) | 37.0 and 30.3: **refuted**, +89 and +78 % |
+
+- **The means are not those of the copy, because larger stations reach further.** The copy took money for them and left them small. A medium station reaches 1.6 times as far as a small one and a large one 2.4 times ([standing-railways-v1.md](standing-railways-v1.md)), so a rival now finds more to carry. With the reach of a small one and all else of the rule the means are 8.8, 13.5, 23.1 and 46.5, and with the *Normal* fare 8.5, 11.2, 18.9 and 36.3: within 25 % of the declared ones but for 120 months without the *Normal* fare (+26 %).
+- **The reach is kept.** It was in the year [on one railway](#the-running-accounts-on-one-railway) above, whose stations came from the original's save, and there the original's loads and revenue lie within the engine's games with the *Normal* fare.
+- **The original lies outside the middle 99 % from 60 months on,** in both columns. So the price of a line and the fare together are not enough: what is left is how often a rival lays a line and buys a train. In the 48 months of the original that were read one by one, in two games, nobody laid a second line, and in the 24 months after January 1852 nobody bought a train ([rivals-observed-v1.md](rivals-observed-v1.md)).
+- **In *British Isles* there are more trains, not fewer: refuted.** The mean of 32 games is 2.0, 2.2, 2.7, 3.2 and 4.0 at 12, 36, 60, 84 and 120 months, and was 2.0, 2.2, 2.3, 2.5 and 2.8. With the *Normal* fare it is 2.0, 2.1, 2.3, 2.7 and 3.6. One company in every game, as before.
+
+#### Declared for the founder's search before it was measured
+
+2026-12-26. Track C watched the original search ([rival-line-refused-v1.md](rival-line-refused-v1.md)). Two rules come from it into `rivals` 7, after the charges above and measured one after the other on the same 32 games of *Germantown* and of *British Isles*:
+
+1. **Three lines or none.** A founder tries up to 20 pairs until three can be laid, and has none where the pairs run out first (`0x00405208`). The engine tried five pairs at most and took one line of one.
+2. **Two searches.** The chairman asks whether there is a line, and the company he founds searches again with new draws. If only the second finds nothing, the company stands without a line and looks again at its next turn.
+
+- **In *Germantown* each of them changes the means at 36, 60, 84 and 120 months by less than 15 %.** There are towns enough.
+- **In *British Isles* the first makes fewer companies: under 32 in 32 games after 120 months.** All 32 as before refute that it does anything there. The engine finds ways that the original's straight stubs do not, so nobody at all is not expected.
+- **The second makes no more of them** and, if anything, fewer lines.
+- **A third change, ten towns for a later line** where the engine tried four, was ordered the same day and is measured last. It gives *Germantown* **more** trains at 120 months, by less than 25 %: a company then finds a line where it found none.
+
+Two more of Track C's finds were in the engine before, and have a test each now: the money less $100,000 where the bank would not lend, and an exchange that repays before it asks the new rate.
+
+**What came of it, the same day.** Means of the trains of all others, 32 games each, each step with those before it:
+
+| | *Germantown* at 36, 60, 84 and 120 months | *British Isles* |
+| --- | --- | --- |
+| Charged by parts, stations by the town | 10.0, 17.8, 33.4, 69.9 | 2.2, 2.7, 3.2, 4.0 |
+| Three lines or none, of 20 pairs | the same in every figure | the same in every figure |
+| A second search by the company | 10.5, 18.5, 34.4, 70.6 | 2.2, 2.6, 3.1, 4.1 |
+| Ten towns for a later line | the same in every figure | the same in every figure |
+
+- **"Three or none" does nothing on *British Isles*: refuted.** All 32 games have a company, as before. The engine can lay the first three pairs that it tries, where the original's stubs, bends and places for stations fail for most. So the rule is the original's and has no weight here until the ways are.
+- **The second search** changes *Germantown* by 5 % at the most: holds. *British Isles* has as many companies, as declared, but a tenth of a train more after 120 months, where fewer lines had been guessed.
+- **Ten towns bring no more trains: refuted.** No look in *Germantown* tried more than four.
+- **None of it costs time.** 32 games of ten years take 51 to 54 seconds on *Germantown* and 19 to 20 on *British Isles* in each step, 0.16 and 0.06 seconds a year.
+- A company without a line of its own did not come up in 80 foundings on the two maps. A test has a country where it does.
+
+**What the looks for a later line end in,** 32 games of *Germantown* with the whole rule, counted by a copy that writes it down, beside the twelve looks of the original ([rival-line-refused-v1.md](rival-line-refused-v1.md)):
+
+| | Looks | For want of money | No town worth it | The way or its price | Laid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The original, first four years | 12 | 10 | 0 | 2 | **0** |
+| The engine, first four years | 456 | 266 | 67 | 13 | **110** |
+| The engine, years five to seven | 446 | 143 | 108 | 32 | 163 |
+| The engine, years eight to ten | 442 | 99 | 104 | 41 | 198 |
+
+- **Of the 110 lines of the first four years 55 were laid with less than $400,000 of cash,** on what the bank would add. In the original the bank's part was nothing in all twelve looks: with $1,000,000 more owed the rating of companies of that size is under 0. Here it was 5 and more, with the point for few stations, in up to 74 of the 110. Why they have the better rating: [below](#why-the-bank-lends-here).
+- **The way refuses 13 of the 123 looks that had a town to try, and 2 of 2 in the original.**
+
+#### Why the bank lends here
+
+2026-12-26, asked after the looks were counted. **No rule and no line of the books is wrong: most of the engine's companies owe nothing, because their first line is too cheap.**
+
+- **The formula is the same** in `credit_rating` and in Track C's `tools/line-refused.py`, term by term. It takes the $1,000,000 more *off* the debt where it works out the interest. So a company with one bond of $500,000 has nothing that covers its interest and rates under 0. **One without a bond has no interest at all, and that counts as covered in full.**
+- **All eight companies of the original's two games had a bond** at their first look. Of the engine's 128, with the *Normal* fare, 71 had none. By bonds, all looks of the first four years with two stations:
+
+| Bonds | Looks | Rated 4 or more with $1,000,000 more | Laid | Track and stations in the books |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 227 | 57 | 47 | $916,000 |
+| 1 | 159 | **0** | 9 | $1,218,000 |
+| 2 | 5 | 0 | 0 | $1,655,000 |
+
+- **With a bond the engine agrees with the original:** the bank adds nothing, 164 looks of 164 and 12 of 12. The original's five first lines stand at $1,052,000 to $1,509,000.
+
+**Why the line is cheaper: the level and the way.** The original's four first lines were priced again on their own points by the engine's formula. All 16 stretches come out lower and evenly so, $1,692,000 against the $1,914,000 that was paid, 0.88 times.
+
+- **The level explains 0.90 of it.** The engine charges track as *Easy* does a person; a rival pays 1.0 in *Easy* and *Normal*. That is [#577](https://github.com/diegoami/rt3engine/issues/577). It leaves 2 %. So the class of track is not it.
+- **The way is the rest.** *Mount Pleasant* to *Saginaw*, each piece once: 120 pieces and $407,000 in the original, 144 pieces and $320,000 here, $356,000 at the rival's price. The engine looks for the cheapest way and goes around hills. The original lays straight stubs and one bend, over whatever is there: its rails lie 4 to 15 units off the ground.
+
+**How much it weighs,** by a copy in which rivals pay so many times more for track, with the *Normal* fare; 32 games of *Germantown*. A measure of weight and no rule:
+
+| Track | 36 months | 60 | 84 | 120 | Lines laid in four years | Companies without a bond |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| As it is | 9.6 | 14.7 | 25.8 | 55.6 (24 to 113) | 86 | 71 of 128 |
+| 1.11 times: the level | 9.3 | 12.8 | 22.2 | 47.6 (17 to 87) | 75 | 51 |
+| 1.25 times: the level and the way | 9.2 | 12.5 | 19.2 | 37.8 (11 to 56) | 55 | 22 |
+| 1.4 times | 8.9 | 11.2 | 16.7 | 29.6 (9 to 65) | 42 | 10 |
+| **The original**, one game | 8 | 8 | 9 | 13 | 0 in twelve looks | 0 of 8 |
+
+With the level and the way together the original's 13 lies within the games for the first time. The mean is still three times as high.
+
+**The second lead is therefore the way** and not built. It would take: the two stubs and the bend as they were read [above](#what-a-rival-is-charged-for-a-line), laid as straight stretches and priced by the formula that is there; the engine's own refusals along them (water, buildings, grade); and the two tests of a station's place that Track C saw refuse,
+where something is in the way (190) and where the ground cannot be made flat (191, `0x00418610`). **Not read yet:** what stops `0x004a01a0` on its way to the bend, and the test of the flat ground. It also brings the rule of three lines to life, and with it *British Isles*.
+
+#### The figures with the levels
+
+2026-12-26, on main with `trains` 4 and the levels (#567, #577), both columns on *Normal*, where a rival pays the whole price of track. Means of the trains of all others in 32 games, with their range:
+
+| Months | *Germantown*, original | `rivals` 6 | `rivals` 7 | *British Isles*, 6 | 7 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.2 (8 to 10) | 2.0 | 2.0 |
+| 36 | 8 | 9.9 | 9.5 (8 to 17) | 2.1 | 2.1 |
+| 60 | 8 | 17.7 | 15.0 (8 to 28) | 2.3 | 2.2 |
+| 84 | 9 | 32.4 | 27.0 (8 to 54) | 2.4 | 2.6 |
+| 120 | 13 | 65.8 | **53.2** (20 to 102) | 2.9 | 3.1 |
+
+- **The copy with track 1.11 times as dear had 47.6 at 120 months.** That was no declaration; the rule gives 53.2.
+- **The original's 8 and 9 trains after 60 and 84 months lie within the games' range for the first time,** at its very end. After 120 months its 13 lies outside.
+
+**Two scripted games** went otherwise by it:
+
+- ***Ireland*** needs 50 loads of clothing. The script's one train brought 45.3 with seed 7, where 101.4 came before. In its last twelve years it now has two trains. Seeds 1 to 8:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rivals` 6, one train | no clothing | 82.7 | 53.6 | 94.1 | 173.7 | 63.6 | 101.4 | no clothing |
+| `rivals` 7, one train | no clothing | 85.6 | **36.8** | 83.2 | 170.6 | 61.3 | **45.3** | no clothing |
+| `rivals` 7, two trains | no clothing | 130.5 | 50.1 | 115.6 | 180.1 | 88.4 | 89.7 | no clothing |
+
+- ***Britain*** with seed 7 is won in gold by buying both others in October 1842, before in November 1841. Seeds 8, 9 and 10: November 1842, February 1843 and June 1843, before July, November and December 1842.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
@@ -112,6 +356,21 @@ to 36 months. Its replay checks the saved digest and the early company the older
 
 **In the window** a paper says who founds a company and where its first line runs, and the clock waits. A line that is opened later is said in the corner and kept in the news. All else is as for the companies a map starts with: the list, the page, *Go there*, the words by the pointer.
 
+### What a line costs, since `rivals` 7
+
+A new game has it. Kept games go on by the rule they began with; `tools/fixtures/session-rivals-6` is a *Germantown* of 20 months from before it, with four first lines, made by the program of `989f966`.
+
+- **By its parts.** The engine finds one way between two stations and lays it as one line, as before. For the price it cuts the way where the original's parts meet: the stub of a new station reaches as far from the town's marker as the original's does (6.4 to 9.4 cells, by how many buildings the town has), and the rest is cut in the middle. The track under a station belongs to its stub. A first line has four parts, a later one three. The half at the lower end is laid first.
+- **Stations** are small, medium or large by the houses of their town, at $50,000, $100,000 and $200,000 in the original's files, times what the map's events do to that price.
+- **A larger station reaches further,** 1.6 and 2.4 times as far as a small one, as those that stood on the map do. It is drawn in its size, but stands in the way as a small one does.
+- **A shed is $100,000 and a tower $30,000.** The original's files say so (`Maintenance Facility.bca`, `Service Tower.bca`), and with them the station sums of g1's four companies come out.
+- **Sheds and towers are in the books and the upkeep only.** They stand with the last new station of the line under *Stations*. **The window draws none, nothing can destroy them alone, and every station still does their work.**
+- **A line is judged by the price of its pieces once and its stations.** Sheds, towers and the repeated charge are not in it, as in the original.
+- **A founder builds the best of its lines at any price.** A laid line is then a reason to borrow until the account is above -$30,000, as a bought train is.
+- **A person's line stays one part,** with a small station and no shed.
+
+**Assumed:** the cut in the middle (the original's bend lies at 30 to 70 % of the way, at the flattest place); three parts for every later line, though a stub at the old track is possible; that the lower end is the one a line goes on from, where the original compares the ground at the ends of the stubs (three of g1's four lines go on from the lower stub). The place of sheds and towers has no use yet and is not worked out.
+
 ## Medals
 
 | What is asked | Now |
@@ -125,11 +384,11 @@ What was missing for the second was **merging**.
 
 - **A town is worth** the loads its registered buildings made and used in the previous full year, plus 0.12 loads per unit of house size, since `rivals` 5. The same value enters the first-line and extension searches, at `0x00404d90` and `0x00406280` in vanilla 1.05. The annual pass at `0x00422378` calls `0x00420d40` to collect the building counters. Every partial year leaves the previous total in use. The three-year warm-up supplies the first valuation. In older games, or without the town records, a builder estimates loads from the building types within four cells of the town.
 - **The way** is looked for by the engine's own search, as the *Route* button does, not laid straight. It costs what the ground costs, keeps off other lines and may cost up to half more than the cheapest: that takes much less time. No tunnel and no overpass is planned, and other lines are crossed on the level.
-- **Fewer tries:** five pairs for a first line, four towns for the next one.
-- A first line costs no more than the company has.
+- **Fewer tries** before `rivals` 7: five pairs for a first line, four towns for the next one. Since then 20 and 10, as the original.
+- A first line costs no more than the company has, before `rivals` 7.
 - The name of a company: the two towns of its first line. The original has a list of names.
 - It pays the player's price of track, without the computer's factor.
-- No towers and no sheds: every station does their work.
+- No towers and no sheds stand along a line: every station does their work. Since `rivals` 7 they are paid for and kept up.
 - It buys its first trains as it opens the line.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.

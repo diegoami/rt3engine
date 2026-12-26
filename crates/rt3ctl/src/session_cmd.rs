@@ -975,6 +975,7 @@ enum BootSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportedRules {
     pub trains: u32,
+    pub rivals: u32,
     /// The save's own level of difficulty.
     pub level: Option<Level>,
 }
@@ -985,6 +986,7 @@ impl ImportedRules {
         let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
+            rivals: engine::rivals::RIVALS_VERSION,
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
         })
     }
@@ -992,6 +994,7 @@ impl ImportedRules {
     /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
         trains: 2,
+        rivals: engine::rivals::INDUSTRY_VERSION,
         level: None,
     };
 }
@@ -1104,6 +1107,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
+                value["boot"]["rivals"] = json!(rules.rivals);
                 if let Some(level) = rules.level {
                     value["boot"][LEVEL] = json!(level.number());
                 }
@@ -1425,7 +1429,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "pull",
                 "standing",
                 "track_limit",
-                "rivals",
                 COMPUTER_PLAYERS,
                 "towns",
                 "community",
@@ -1433,7 +1436,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             // A game begun from a save's state names some rules too.
             let trip = !boot.contains_key("save_state");
             if map_only.iter().any(|field| boot.contains_key(*field))
-                || trip && ["trains", LEVEL].iter().any(|one| boot.contains_key(*one))
+                || trip
+                    && ["trains", "rivals", LEVEL]
+                        .iter()
+                        .any(|one| boot.contains_key(*one))
             {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
@@ -1462,8 +1468,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
             let imported = import_state.then(|| ImportedRules {
                 trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
+                rivals: rivals.unwrap_or(ImportedRules::UNNAMED.rivals),
                 level,
             });
             BootSource::Save {
