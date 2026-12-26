@@ -323,7 +323,7 @@ impl Site<'_> {
                 count += 1;
             }
         }
-        let mut level = (count > 0).then(|| sum / count as f32);
+        let mut level = (count > 0).then_some(sum / count as f32);
         let (mut low, mut high) = (f32::MAX, f32::MIN);
         for (x, z) in span.cells() {
             let corner = self.corner(x, z);
