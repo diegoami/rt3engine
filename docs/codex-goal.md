@@ -1,5 +1,9 @@
 # The queue for unattended work
 
+> **This queue is closed since 2026-12-26.** All items are `done` or `parked`; the parked one,
+> [#538](https://github.com/diegoami/rt3engine/issues/538), is in work in the Claude sessions. Take nothing from it.
+> Who does what now, the experiments of Codex among it: [`work-split.md`](work-split.md).
+
 For Codex under `/goal`, or any tool that works for hours without the owner. The owner asked on
 2026-12-25 that it need no babysitting. **The goal is reached when every item below is `done` or
 `parked` in the table, and not before.** One finished item is no reason to stop: take the next.
