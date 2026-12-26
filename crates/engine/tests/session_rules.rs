@@ -315,6 +315,9 @@ fn track_between_the_cities_wins_without_a_train() {
     assert_eq!(holds(&session), [Some(false), Some(true)]);
     track(&mut session);
     assert_eq!(holds(&session), [Some(true), Some(true)]);
+    // The track can still be taken back: the rules look at it as time goes on.
+    assert_eq!(session.outcome(), Outcome::Pending);
+    session.step();
     let won = Outcome::Medal {
         medal: Medal::Gold,
         date: at(1841, 3),
@@ -324,6 +327,58 @@ fn track_between_the_cities_wins_without_a_train() {
     session.apply(SessionOrder::RemoveLastBuild).unwrap();
     session.step_ticks(TPM * 40);
     assert_eq!(session.outcome(), won);
+}
+
+/// The order pair of #576: a line that joins the cities and is taken back in the same moment
+/// wins nothing. In a game made before, it did.
+#[test]
+fn track_that_is_taken_back_at_once_wins_nothing() {
+    let after = |version: u32| {
+        let rules = ScenarioRules { version, ..rules() };
+        let mut session = plain().with_rules(rules).expect("a map start");
+        session.step_ticks(TPM * 14 + 3);
+        stations(&mut session);
+        track(&mut session);
+        session.apply(SessionOrder::RemoveLastBuild).unwrap();
+        session.step_ticks(TPM);
+        let gold = session.standing(Verdict::Won(kind::Medal::Gold))[0].holds;
+        assert_eq!(gold, Some(false), "nothing joins them");
+        let again = Session::replay(
+            plain()
+                .with_rules(ScenarioRules {
+                    version,
+                    ..self::rules()
+                })
+                .unwrap(),
+            session.orders(),
+            session.tick(),
+        );
+        assert_eq!(again.unwrap().state_digest(), session.state_digest());
+        session.outcome()
+    };
+    assert_eq!(after(RULES_VERSION), Outcome::Pending);
+    let date = at(1841, 3);
+    let medal = Medal::Gold;
+    assert_eq!(after(9), Outcome::Medal { medal, date });
+}
+
+/// Track laid on the last day that counts wins on that day, though the rules look at it as
+/// the next begins.
+#[test]
+fn track_counts_for_the_day_it_was_laid() {
+    let on = |ticks: u64| {
+        let mut session = session();
+        // To the end of 1841, the last year of gold.
+        session.step_ticks(TPM * 24 - 1);
+        stations(&mut session);
+        session.step_ticks(ticks);
+        track(&mut session);
+        session.step();
+        session.outcome()
+    };
+    let (medal, date) = (Medal::Gold, at(1841, 12));
+    assert_eq!(on(0), Outcome::Medal { medal, date });
+    assert_eq!(on(1), Outcome::Pending);
 }
 
 #[test]
