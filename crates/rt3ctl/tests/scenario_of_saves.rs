@@ -12,7 +12,7 @@ use rt3_kit::catalogue::Catalogue;
 use rt3_kit::events::progress::{self, stands, Progress};
 use rt3_kit::events::{self, kind::Action};
 use rt3_kit::save;
-use rt3ctl::session_cmd::new_imported_save_session;
+use rt3ctl::session_cmd::{new_imported_save_session, new_map_session};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -317,7 +317,7 @@ fn an_effect_for_a_time_ends_as_the_save_says() {
     }
 }
 
-/// What the game is not made for is said as it is to begin, and no company is made up.
+/// What the game is not made for is said as it is to begin.
 #[test]
 fn a_save_that_cannot_be_played_on_is_refused() {
     let Some((home, runs)) = saves("germantown/g1") else {
@@ -345,11 +345,82 @@ fn a_save_that_cannot_be_played_on_is_refused() {
         bytes[at + 0x1e1] = 1;
     };
     refused(&save, second, "several persons");
-    let seats = runs.join("../../seats");
-    let mut without = 0;
-    for one in fs::read_dir(seats).expect("the starts") {
-        refused(&one.expect("a start").path(), |_| {}, "you have no company");
-        without += 1;
+    // One without a company is played on from the game's first minute alone.
+    let start = runs.join("../../seats/seat-coast-start.gms");
+    let later = |bytes: &mut Vec<u8>| {
+        // The calendar's day, its place in the week and the minute counter.
+        let read = rt3_kit::calendar::read(bytes).expect("a calendar");
+        let packed = [2u8, 0, 0];
+        let at = SCENARIO + 0x11;
+        assert_eq!(bytes[at], 1);
+        bytes[at] = packed[0];
+        let minutes = read.minutes + 1440;
+        bytes[SCENARIO + 0x15..SCENARIO + 0x19].copy_from_slice(&minutes.to_le_bytes());
+    };
+    refused(&start, later, "you have no company");
+}
+
+/// A save from the game's first minute, before a company is founded: it is founded as a new
+/// game of the same map does it, and the two games are one from then on.
+#[test]
+fn a_company_is_founded_where_the_save_has_none() {
+    let Some((home, seats)) = saves("seats") else {
+        return;
+    };
+    let mut played = 0;
+    for (start, map) in [
+        ("seat-alternate-a-start", "Alternate USA"),
+        ("seat-coast-start", "Coast to Coast"),
+        ("seat-east-start", "East Coast, USA"),
+        ("seat-france-start", "France"),
+        ("seat-louisiana-start", "Louisiana"),
+        ("seat-mississippi-start", "Mississippi Valley"),
+    ] {
+        let mut ours = session(&home, &seats.join(format!("{start}.gms")));
+        let mut new = new_map_session(&home, map, 60, 0, true).expect("a new game");
+        let told = |session: &Session| {
+            let books = session.books().expect("books");
+            (
+                (books.id, books.active, books.shares, books.cash()),
+                session.purse().map(|purse| (purse.cash, purse.shares)),
+                session.date(),
+                session.track_left(),
+            )
+        };
+        assert_eq!(told(&ours), told(&new), "{map}");
+        // The save of *France* was made over the question the scenario begins with. It is not
+        // asked again, in the original neither.
+        let asked = |session: &Session| session.asked().map(|asked| asked.event.id);
+        let lost = (map == "France").then_some(12);
+        assert_eq!(
+            asked(&new).filter(|event| Some(*event) != lost),
+            asked(&ours)
+        );
+        assert!(ours.books().unwrap().active && ours.books().unwrap().cash() > 0.0);
+        // The questions of the founding, but not those that the scenario began with.
+        for game in [&mut ours, &mut new] {
+            while let Some(event) = game.asked().map(|asked| asked.event.id) {
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                game.apply(answer).expect("an answer");
+            }
+        }
+        let rights = |session: &Session| -> Vec<_> {
+            (1..25).map(|land| session.has_access(land)).collect()
+        };
+        assert_eq!(rights(&ours), rights(&new), "{map}");
+        // A station in the first town that has room for one costs the same in both.
+        let towns: Vec<_> = ours.places().iter().map(|one| one.at).collect();
+        let order = |at| SessionOrder::BuildStation { at, heading: 0.0 };
+        let at = towns.into_iter().find(|at| ours.apply(order(*at)).is_ok());
+        let at = at.unwrap_or_else(|| panic!("{map}: no station"));
+        new.apply(order(at)).expect("the same station");
+        assert_eq!(ours.books().unwrap().cash(), new.books().unwrap().cash());
+        for game in [&mut ours, &mut new] {
+            game.step_ticks(60);
+        }
+        assert_eq!(ours.date(), new.date(), "{map}");
+        assert!(ours.asked().is_some() || ours.tick() == 60);
+        played += 1;
     }
-    assert_eq!(without, 7);
+    assert_eq!(played, 6);
 }

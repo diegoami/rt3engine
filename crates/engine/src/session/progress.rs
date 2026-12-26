@@ -19,6 +19,9 @@ pub struct Before {
     progress: Progress,
     /// What stands of the effects, with whose it is.
     sums: Vec<(Change, Place)>,
+    /// The player has no company yet, and founds one as the game begins. Whether the
+    /// scenario limits the track it may lay.
+    founds: Option<bool>,
 }
 
 impl Before {
@@ -44,7 +47,21 @@ impl Before {
             };
             sums.push((change, sum.holder));
         }
-        Some(Before { progress, sums })
+        Some(Before {
+            progress,
+            sums,
+            founds: None,
+        })
+    }
+
+    /// The same for a player who has no company yet: it is founded as in a new game of the
+    /// map, with what the original's window proposes. `limits` is whether the scenario
+    /// limits its track.
+    pub fn and_found_a_company(self, limits: bool) -> Before {
+        Before {
+            founds: Some(limits),
+            ..self
+        }
     }
 }
 
@@ -77,6 +94,12 @@ impl Session {
             return None;
         }
         self.before = Some(Arc::new(before));
+        if self.founds_a_company().is_some() {
+            // The money was made for a company of the save.
+            let money = self.money.take()?;
+            self.rules.company.initial_cash = money.founds_with();
+            self.money = Some(money);
+        }
         let made = self.before.as_ref()?.progress.made.clone();
         let rules = scenario.rules.without(&made);
         self.with_rules(ScenarioRules { rules, ..scenario })
@@ -88,6 +111,12 @@ impl Session {
         let all = events.flat_map(|events| events.standing.sums());
         all.map(|(key, place, sum)| (key.to_string(), place, sum))
             .collect()
+    }
+
+    /// Whether the player founds their company as the game begins, and then whether its track
+    /// is limited.
+    pub(super) fn founds_a_company(&self) -> Option<bool> {
+        self.before.as_ref()?.founds
     }
 
     /// Whether what stood when the game was saved is kept with the events, and not in the

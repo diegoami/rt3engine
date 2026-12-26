@@ -71,7 +71,10 @@ impl Session {
             land.access = before.access;
         }
         self.earned_before(before.earned);
-        self.track_left = before.track_left;
+        self.track_left = match self.founds_a_company() {
+            Some(limits) => limits.then_some(super::double::AT_THE_FOUNDING),
+            None => before.track_left,
+        };
         if self.keeps_what_stood() {
             if let Some(money) = self.money.as_deref_mut() {
                 money.books_mut().leave_the_effects();

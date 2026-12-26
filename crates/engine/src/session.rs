@@ -1889,11 +1889,15 @@ impl Session {
         self.take_up_counts();
         self.stand_railway();
         self.restart_rivals();
-        if self.go_on_with_the_scenario() {
-            return;
-        }
+        let goes_on = self.go_on_with_the_scenario();
         let date = self.date();
-        let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted];
+        let triggers = [Trigger::ScenarioStart, Trigger::CompanyStarted].into_iter();
+        // Those of the start came before the save, and so did the company's where it has one.
+        let triggers = triggers.skip(match (goes_on, self.founds_a_company()) {
+            (false, _) => 0,
+            (true, Some(_)) => 1,
+            (true, None) => 2,
+        });
         self.go_through(triggers.map(|trigger| Moment::Judge {
             trigger,
             date,

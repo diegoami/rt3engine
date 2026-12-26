@@ -1040,9 +1040,12 @@ impl ImportedRules {
         }
         let start = rt3_kit::money::read_saved(bytes, state)
             .ok_or("the saved player and company accounts do not read")?;
-        if start.company.is_none() {
+        // A game founds the player's company as it begins, and no order founds one later.
+        let calendar = rt3_kit::calendar::read(bytes).ok_or("the saved calendar does not read")?;
+        if start.company.is_none() && calendar.current != calendar.start {
             return Err(
-                "you have no company in this save yet: found one in the original and save again",
+                "you have no company in this save, and one is founded here only as a game \
+                 begins: found one in the original and save again",
             );
         }
         Ok(ImportedRules {

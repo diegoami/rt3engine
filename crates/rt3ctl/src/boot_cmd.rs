@@ -518,6 +518,9 @@ pub(crate) fn import_session(
     let money = rt3_kit::money::read_saved(bytes, save)
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
+    // The player founds one as the game begins, as in a new game of the map.
+    let founds =
+        (money.company.is_none()).then(|| rt3_kit::trade::limits_track(bytes) == Some(true));
     let rivals = rt3_kit::rivals::read_saved(bytes)
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     // There may be none at all, as on *Eastern China*.
@@ -551,6 +554,10 @@ pub(crate) fn import_session(
             let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
                 fail("an effect stands for goods or a locomotive that is not there")
             })?;
+            let before = match founds {
+                Some(limits) => before.and_found_a_company(limits),
+                None => before,
+            };
             Ok((rules, before))
         })
         .transpose()?;
