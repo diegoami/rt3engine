@@ -74,6 +74,16 @@ counters written into the player's record: every number above is then what the e
 **The counts of a territory for everybody** are here the sum over the companies, those that were wound up among them. In the original they are counters of the territory's own (`+0x45`, `+0x1fd`, `+0x49`, `+0x201`). In three saves with hauls (`g1` at December 1850 and January 1860, `h1` at November 1850) both are the same: 16.8,
 626.02 and 19.56 loads. No save at hand with hauls has a company that is gone, so that case was not compared.
 
+**What the towns made and used,** since `counts` 2. A rival values a town for a line by what its buildings did in the last full year. An imported game did not have that and took an estimate from what stood there, for as long as it was played (found by Track A).
+
+| What | Where |
+| --- | --- |
+| A town's last year: made, used, and the size of its houses, which counts 0.12 | the town's record, `+0x306`, `+0x30a`, `+0x30e` |
+| A building's ten years, the running one first: used, made | the building's record, `+0x2c0`, `+0x2e8` (`0x0040ca70`, `0x0040ca80`) |
+
+**Corroborated:** in every save from just after a New Year (*Germantown* at 1850, 1851, 1852, *British Isles* at 1829 and 1830) each town's two sums are those of its buildings' last year, to a thousandth, for all 93 and 68 towns; in January 1860 to 0.13. **Beside the original:** from `g1`'s save of December 1850 the engine plays over New Year, and
+the towns' new sums are 0.1 loads from those of the original's save of January 1851, all 93 together, of 1,054. A game with `counts` 1 goes on with the estimate, to the states of its own program.
+
 ## The scenario goes on
 
 2026-12-26, the second half of #605. A game from a save has **the map's goals, news and questions**, from where the save has them ([events-in-saves-v1.md](events-in-saves-v1.md) says where that is). A checkpoint names it as `boot.rules` 10; one that does not has none, as before.
@@ -110,4 +120,5 @@ Until now such a game began, with the player's own money and no company, and not
 **Not carried over:** the half-year's drive of the economy; and which event changed an object last, which matters on the same day alone. The books' own part of what events do to a share's price is taken out, for it stands
 with the rest now and would count twice.
 
-**Not seen beside the original:** a medal given from the same save, here and there.
+**A medal beside the original:** in a save of *Germantown* of January 1851 the event that loses the game is made into *bronze as March begins*. The original gave it on 1 March 1851 at 0:00, had the event done, and looked at no other from then on ([short-starts-v1.md](short-starts-v1.md), 6). The engine gives it from the
+same case as March begins, not a tick before, and nothing comes after. The case is made anew from `g1`'s save here; the file that the original played is another one, made alike. A medal that hangs on a long play, by loads or fortune, was not compared.

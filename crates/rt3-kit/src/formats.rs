@@ -13,7 +13,7 @@ use std::fmt;
 use crate::catalogue::Catalogue;
 use crate::events::kind::{Action, Measure};
 use crate::events::scenario::{
-    Comparison, Display, Join, Mode, Operation, Scenario, Target, Tested, Trigger,
+    Comparison, Display, Join, Mode, Operand, Operation, Scenario, Target, Tested, Trigger,
 };
 use crate::profile::Rules;
 use crate::save::SaveGame;
@@ -104,9 +104,10 @@ pub(crate) fn meaning(bytes: &[u8]) -> Option<()> {
 /// weather and speed (`0x00434af0`, `0x00435603`). 1.05 has no use for the four bytes, and
 /// 1.06 clears them of an older file.
 const LOCKS_AT: usize = 0x39;
-/// The kinds of effect that put a locomotive on sale or change its price: 1.06 numbers them
-/// anew (`0x00442a40` to `0x00442ac2`), over kinds that are something else in 1.05.
-const OF_LOCOMOTIVES: std::ops::RangeInclusive<i32> = 0xf1..=0x1f6;
+/// The kinds of effect of the locomotives past the hundredth, which 1.05 has not. Those before
+/// have other numbers in 1.06, and are read
+/// ([`Action::of_a_locomotive_in_1_06`](crate::events::kind::Action::of_a_locomotive_in_1_06)).
+const PAST_THE_HUNDREDTH: std::ops::RangeInclusive<i32> = 0x1c9..=0x1f6;
 
 /// What of a file of version 9901 has a meaning that 1.05 does not give it, by
 /// `docs/evidence/rules-106-v1.md`, *Driven by data*: the first such thing found. A file
@@ -155,10 +156,17 @@ fn new_in_events(scenario: &Scenario) -> Option<&'static str> {
             if matches!(one.comparison, Comparison::Unknown(_)) {
                 return Some("an event with a comparison of 1.06");
             }
+            // No file at hand compares with one, so how it is numbered was not seen.
+            if matches!(
+                one.operand,
+                Operand::Current(Action::LocomotiveAvailable(_) | Action::LocomotiveCost(_))
+            ) {
+                return Some("an event that asks for what is changed of a locomotive");
+            }
         }
         for one in lists.flat_map(|list| &list.effects) {
-            if OF_LOCOMOTIVES.contains(&one.kind) {
-                return Some("an event about a locomotive, which 1.06 numbers anew");
+            if PAST_THE_HUNDREDTH.contains(&one.kind) {
+                return Some("an event about a locomotive past the hundredth");
             }
             if matches!(one.action, Action::Unknown(_)) {
                 return Some("an event with an effect of 1.06");
@@ -362,7 +370,10 @@ mod tests {
         assert_eq!(told(&keep, &stay), None);
         assert_eq!(told(&keep, &|one| one.kind = 0xf0), None);
         assert_eq!(told(&keep, &|one| one.kind = 0x1f7), None);
-        for kind in [0xf1, 0xfb, 0x160, 0x1c9, 0x1f6] {
+        for kind in [0xf1, 0xfb, 0x160, 0x1c4] {
+            assert_eq!(told(&keep, &|one| one.kind = kind), None, "{kind}");
+        }
+        for kind in [0x1c9, 0x1f6] {
             assert!(told(&keep, &|one| one.kind = kind).is_some(), "{kind}");
         }
         assert!(told(&keep, &|one| one.operation = Operation::Unknown(3)).is_some());

@@ -97,6 +97,12 @@ impl Catalogue {
         Some(cargo)
     }
 
+    /// The locomotive that 1.06 counts with a number, from 1: it goes by the files alone.
+    pub fn locomotive_numbered_by_1_06(&self, number: usize) -> Option<&Locomotive> {
+        let (_, one) = self.locomotives.get(number.checked_sub(1)?)?;
+        Some(one)
+    }
+
     /// The locomotive that 1.05 counts with a number, from 1.
     pub fn locomotive_numbered(&self, number: usize) -> Option<&Locomotive> {
         let last = |file: &str| {

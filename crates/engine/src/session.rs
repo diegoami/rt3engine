@@ -70,7 +70,7 @@ mod towns;
 mod ways;
 
 use confiscate::Aside;
-pub use counts::COUNTS_VERSION;
+pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
@@ -360,8 +360,8 @@ pub struct Session {
     /// Boot inputs are immutable during play. Hash the terrain and site once
     /// per boot configuration, rather than at every snapshot.
     boot_digest: OnceLock<[u8; 32]>,
-    /// Whether it goes on from what the companies of a save have counted ([`counts`]).
-    goes_on: bool,
+    /// The version by which it goes on from what a save has counted ([`counts`]).
+    goes_on: Option<u32>,
     /// How far the scenario had come in the save it goes on from.
     before: Option<Arc<Before>>,
     /// The player's train's path and schedule: the boot ones, none after a
@@ -1611,7 +1611,7 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            goes_on: false,
+            goes_on: None,
             before: None,
             player_route,
             player_stops: None,
@@ -1699,7 +1699,7 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            goes_on: false,
+            goes_on: None,
             before: None,
             player_route: None,
             player_stops: None,
@@ -4373,8 +4373,8 @@ impl Session {
             if let Some(calendar) = self.saved_calendar {
                 writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
-            if self.goes_on {
-                writeln!(out, "counts {}", counts::COUNTS_VERSION).unwrap();
+            if let Some(version) = self.goes_on {
+                writeln!(out, "counts {version}").unwrap();
             }
             if self.before.is_some() {
                 out.push_str("scenario goes on\n");

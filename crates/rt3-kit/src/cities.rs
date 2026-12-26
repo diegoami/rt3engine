@@ -43,6 +43,16 @@ impl CityRecord {
     }
 }
 
+impl CityRecord {
+    /// What the town's buildings made and used last year, and 0.12 for each size of its
+    /// houses (`0x00420d40`): by it a rival values the town.
+    pub fn loads_last_year(&self) -> Option<f64> {
+        let float = |at: usize| Some(f64::from(f32::from_bits(u32_at(&self.data, at)?)));
+        let loads = float(0x306)? + float(0x30a)? + 0.12 * float(0x30e)?;
+        Some(loads).filter(|loads| loads.is_finite())
+    }
+}
+
 /// A city record read as a place: a town, or one of the regions that fill the
 /// land between them.
 #[derive(Debug, Clone, Copy, PartialEq)]

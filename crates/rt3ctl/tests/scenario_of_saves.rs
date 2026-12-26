@@ -424,3 +424,58 @@ fn a_company_is_founded_where_the_save_has_none() {
     }
     assert_eq!(played, 6);
 }
+
+/// A medal as in the original, which was seen to give it (`docs/evidence/short-starts-v1.md`,
+/// 6): in a save of January 1851 the event that loses the game is made into *bronze as March
+/// begins*. The original has no outcome on 28 February and bronze from 1 March, 0:00; the event
+/// is done, and no other is looked at from then on.
+#[test]
+fn a_medal_comes_on_the_day_it_came_in_the_original() {
+    let Some((home, runs)) = saves("germantown/g1") else {
+        return;
+    };
+    let mut session = changed(&home, &runs.join("month-12.gms"), |bytes| {
+        let records = events::read(bytes).expect("events").records;
+        let lose = records.iter().find(|one| one.slot == 4).expect("the event");
+        let mut all = bytes.windows(lose.data.len());
+        let at = all.position(|one| one == lose.data).expect("its place");
+        // As a month begins; once, as it was.
+        bytes[at + 0x7ef] = 2;
+        // Its one condition, *more than 30 years*, and behind the tag its one effect, the loss.
+        let mut old = 1i32.to_le_bytes().to_vec();
+        old.extend(5i32.to_le_bytes());
+        old.push(2);
+        old.extend(0i32.to_le_bytes());
+        old.extend(30i32.to_le_bytes());
+        let found: Vec<_> = bytes
+            .windows(old.len())
+            .enumerate()
+            .filter(|(_, one)| *one == old)
+            .map(|(at, _)| at + 4)
+            .collect();
+        let [at] = found[..] else {
+            panic!("{} places", found.len());
+        };
+        bytes[at..at + 4].copy_from_slice(&8i32.to_le_bytes());
+        bytes[at + 4] = 0;
+        bytes[at + 9..at + 13].copy_from_slice(&3i32.to_le_bytes());
+        let effect = at + 22 + 8;
+        assert_eq!(bytes[effect..effect + 4], 7i32.to_le_bytes());
+        bytes[effect..effect + 4].copy_from_slice(&4i32.to_le_bytes());
+    });
+    play_to(&mut session, 1851, 2);
+    let date = session.date();
+    while session.date() == date {
+        assert_eq!(session.outcome(), Outcome::Pending, "not before March");
+        session.step_ticks(1);
+    }
+    assert_eq!(session.outcome().describe(), "bronze in March 1851");
+    assert_eq!(done(&session), [4, 6, 10]);
+    // The question of December 1852 does not come any more.
+    play_to(&mut session, 1853, 2);
+    assert_eq!(done(&session), [4, 6, 10]);
+    assert!(session
+        .news()
+        .iter()
+        .all(|said| said.voice != engine::session::Voice::Event(11)));
+}

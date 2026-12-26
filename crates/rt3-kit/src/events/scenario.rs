@@ -7,6 +7,8 @@
 
 use super::kind::{condition_names_cargo, effect_has_name, Action, Measure};
 use super::{EventCollection, EventRecord, EVENT_BLOB_BYTES};
+use crate::formats::V9901;
+use crate::map::GmpMap;
 
 const NAME_BYTES: usize = 100;
 const LISTS_TAG: u32 = 0x4eb8;
@@ -488,6 +490,15 @@ pub(crate) fn read_any(bytes: &[u8]) -> Option<Scenario> {
         .map(|record| event(record, &mut r).map(Some))
         .collect::<Option<Vec<_>>>()?;
     r.tag(SECTION_END)?;
+    if GmpMap::peek_version(bytes) == Some(V9901) {
+        let all = events.iter_mut().flatten();
+        let lists = all.flat_map(|event| &mut event.effects);
+        for effect in lists.flat_map(|list| &mut list.effects) {
+            if let Some(action) = Action::of_a_locomotive_in_1_06(effect.kind) {
+                effect.action = action;
+            }
+        }
+    }
     let events = order(bytes, &collection)?
         .into_iter()
         .map(|slot| {

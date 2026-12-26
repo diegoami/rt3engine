@@ -51,7 +51,9 @@ the pane supplies no date. The session determines when the scenario ends. The de
 The script scouts by placing a station, reading its offers and requesting undo.
 Those actions go through the normal order validator and appear in the replay.
 This can be tedious by hand. A successful replay establishes engine legality,
-without establishing the accuracy of the original game's economics.
+without establishing the accuracy of the original game's economics. The
+[installed fair-play audit](experiments-fair-play.md) covers cash and territory
+refusals and repeats station placement and undo through the player CLI.
 
 Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning.
 The opt-in `freight` controller uses the objective policy and also sends supplies
@@ -72,6 +74,9 @@ random stream. A stochastic controller must declare and record its own seed
 before use in comparisons. No dynamic plugin loading is involved.
 
 ## Batch and resume
+
+The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the
+32 standard freight scenarios and ten paired seeds per controller.
 
 ```sh
 mkdir -p .cache/experiments
@@ -118,11 +123,12 @@ quoted fee and rate, the balance available with the bond and the minimum
 return the planner required. `first_seq` and `after_seq` identify the attempted
 plan's accepted order range. The individual order entries record refusals and
 cash before and after each attempt.
-A verified win with matching finishing checks and no reported omitted event
-effects produces `walkthrough.md`. Runs with a conflicting check or omitted
-effects remain in the campaign's outcome counts. Use `--record` to keep their
-replay for diagnosis. The guide summarizes the main decisions and annual
-accounts. Keep the underlying game data, logs and saves private.
+A verified win with matching finishing checks and an empty omission report can
+produce `walkthrough.md`, which summarizes major decisions and annual accounts.
+The result records the player for a medal event that targets the tested player.
+Automatic walkthrough selection skips medals attributed to a rival. Campaign
+reports retain these awards. Use `--record` to keep their replays for diagnosis.
+Keep the game data, logs and saves private. [#604](https://github.com/diegoami/rt3engine/issues/604)
 Original-executable validation is a separate step, related to
 [OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).
 
@@ -165,6 +171,10 @@ different workload that times verification alone.
 
 ## Vanilla 1.05 results
 
+- [Chicago to New York gold on Normal with the troop pledge](walkthroughs/chicago-normal-gold.md)
+- [Chicago to New York gold before the wartime choice](walkthroughs/chicago-prewar-gold.md)
+- [Third Republic gold through railway and industry investment](walkthroughs/third-republic.md)
+- [New Beginnings silver with both capital connections](walkthroughs/new-beginnings-silver.md)
 - [Chicago to New York diagnostic gold](walkthroughs/chicago-to-new-york.md)
 - [Chicago to New York diagnostic gold with weekly train charges](walkthroughs/chicago-weekly-charges.md)
 - [Britain gold](walkthroughs/britain.md)

@@ -437,7 +437,7 @@ impl StartFailure {
 /// Reads a save that a session of these rules can begin from, or says to the player why
 /// none can (`docs/evidence/save-formats-v1.md`).
 pub(crate) fn state_of(rules: Rules, bytes: &[u8]) -> Result<save::SaveGame, String> {
-    use rt3_kit::formats::{new_in_1_06, V9701, V9801, V9901};
+    use rt3_kit::formats::{new_in_1_06, V9801, V9901};
     let version = rt3_kit::map::GmpMap::peek_version(bytes);
     match (version, rules) {
         (Some(V9901), Rules::V105) => {
@@ -447,10 +447,12 @@ pub(crate) fn state_of(rules: Rules, bytes: &[u8]) -> Result<save::SaveGame, Str
                     .to_string(),
             )
         }
-        (Some(V9701 | V9801), Rules::Community106) => {
+        // One of 9701 is opened by 1.06 as it is, and written again with the same in it.
+        (Some(V9801), Rules::Community106) => {
             return Err(
-                "this is a save of 1.05. That 1.06 opens those was not seen yet, so \
-                        none is played by it: leave the profile out"
+                "this is a save of 1.05 with one of its eight late locomotives. That 1.06 \
+                        opens those was not seen yet, so none is played by it: leave the \
+                        profile out"
                     .to_string(),
             )
         }
@@ -512,8 +514,16 @@ pub(crate) fn import_session(
     let places = map_places(bytes).ok_or_else(|| fail("the saved city markers do not read"))?;
     let site = engine::site::site_from_save(bytes, &source.extents())
         .ok_or_else(|| fail("the saved building markers do not read"))?;
-    let freight = Opening::from_saved_cells(path, bytes, save, calendar, catalogue, seed)
-        .map_err(|why| fail(&why.to_string()))?;
+    let freight = Opening::from_saved_cells(
+        path,
+        bytes,
+        save,
+        calendar,
+        catalogue,
+        seed,
+        counts >= Some(engine::session::TOWNS_COUNT_SINCE),
+    )
+    .map_err(|why| fail(&why.to_string()))?;
     let money = rt3_kit::money::read_saved(bytes, save)
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
@@ -546,9 +556,10 @@ pub(crate) fn import_session(
                 map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
             let before = rt3_kit::events::progress::read(bytes)
                 .ok_or_else(|| fail("what the saved events have done does not read"))?;
-            let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
-                fail("an effect stands for goods or a locomotive that is not there")
-            })?;
+            let before = engine::session::Before::of(before, catalogue, source.rules())
+                .ok_or_else(|| {
+                    fail("an effect stands for goods or a locomotive that is not there")
+                })?;
             let before = match founds {
                 Some(limits) => before.and_found_a_company(limits),
                 None => before,
@@ -591,7 +602,7 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_events_of(events))
         .and_then(|session| session.with_money_of(money, of_money))
         .and_then(|session| match counts {
-            Some(_) => session.with_counts_of_the_save(),
+            Some(version) => session.with_counts_of_the_save(version),
             None => Some(session),
         })
         .and_then(|session| session.with_track_site(site))
