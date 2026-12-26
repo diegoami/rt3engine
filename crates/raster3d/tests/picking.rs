@@ -92,6 +92,7 @@ fn a_hill_that_a_far_zoom_does_not_draw_is_not_picked() {
         cols: 5,
         heights: vec![0; 25],
         water: vec![false; 25],
+        by_cell: false,
     };
     terrain.heights[17] = 154 * 16;
     let sky = client_core::scene::build(&SceneInput::default());
@@ -121,6 +122,7 @@ fn what_is_drawn_is_picked_at_every_zoom() {
         cols,
         heights: (0..rows * cols).map(height).collect(),
         water: vec![false; rows * cols],
+        by_cell: false,
     };
     let sky = client_core::scene::build(&SceneInput::default());
     let mut scene = client_core::scene::build(&SceneInput::default());
@@ -180,6 +182,7 @@ fn ground_beside_the_maps_outer_edges_is_drawn_and_picked() {
         cols: 2,
         heights: vec![0; 4],
         water: vec![false; 4],
+        by_cell: false,
     };
     let sky = client_core::scene::build(&SceneInput::default());
     let middle = 4 * (HEIGHT / 2 * WIDTH + WIDTH / 2) as usize;
@@ -279,6 +282,7 @@ fn on_flat_ground_the_cast_agrees_with_the_closed_form() {
         cols,
         heights: vec![10 * 16; rows * cols],
         water: vec![false; rows * cols],
+        by_cell: false,
     };
     let camera = make([500.0, 500.0], 32, 3, 1);
     for (sx, sy) in [(80, 60), (10, 10), (150, 110), (40, 100), (120, 30)] {
@@ -348,6 +352,7 @@ fn a_scene_without_a_terrain_draws_its_items_on_height_zero() {
             rows: 1,
             cols: 4,
             heights: vec![1.0; 4],
+            water: None,
         }),
         ..SceneInput::default()
     });

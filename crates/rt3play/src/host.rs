@@ -2048,7 +2048,7 @@ impl SessionHost {
         };
         let per_px = self.core.view().world_per_px();
         let world = self.world_to_lay();
-        let (at, end) = track.snap_at(pointer, &world, per_px);
+        let (at, end) = track.reach(pointer, &world, per_px);
         Some(track.laid(at, end, &world))
     }
 
@@ -2063,14 +2063,42 @@ impl SessionHost {
             .map(|(percent, band)| format!("grade {percent:.1}%, {}", steepness(band)));
         let bridges = self.draft_bridges();
         let double = self.laid_as.double.then(|| "double track".to_string());
+        let shore = self.ends_at_shore().then(|| "up to the shore".to_string());
         let parts: Vec<String> = self
             .draft_cost()
             .into_iter()
             .chain(double)
             .chain(bridges)
             .chain(grade)
+            .chain(shore)
             .collect();
         (!parts.is_empty()).then(|| capital(&parts.join(", ")))
+    }
+
+    /// Whether water keeps the drag from the pointer: it would end at the shore.
+    fn ends_at_shore(&self) -> bool {
+        let (Some(pointer), world) = (self.pointer, self.world_to_lay()) else {
+            return false;
+        };
+        let (track, per_px) = (self.core.track(), self.core.view().world_per_px());
+        track.draft().is_some()
+            && track.reach(pointer, &world, per_px) != track.snap_at(pointer, &world, per_px)
+    }
+
+    /// Why the drag ends at the shore, if it does.
+    fn why_the_shore(&self) -> Option<String> {
+        let pointer = self.pointer.filter(|_| self.ends_at_shore())?;
+        let world = self.world_to_lay();
+        let since = engine::bridge::SUSPENSION_YEAR;
+        // On the far bank it is open water that keeps the track from getting there.
+        let open = !world.is_water(pointer) || world.is_open_water(pointer);
+        let early = world.bridge_year().is_some_and(|year| year < since);
+        Some(match open && early {
+            true => format!("Up to the shore: no bridge crosses open water before {since}"),
+            false => {
+                "Up to the shore: track cannot end in water. Go on to the far bank".to_string()
+            }
+        })
     }
 
     /// What the Track tool's draft up to the pointer would cost, in a game
@@ -2659,7 +2687,7 @@ impl SessionHost {
         let pointer = self.pointer?;
         let world = self.world_to_lay();
         let per_px = self.core.view().world_per_px();
-        let (at, end) = self.core.track().snap_at(pointer, &world, per_px);
+        let (at, end) = self.core.track().reach(pointer, &world, per_px);
         Some(TrackPreview {
             at,
             end,
@@ -3125,6 +3153,7 @@ impl SessionHost {
                             lines.push(format!("Takes: {bridges}"));
                         }
                         lines.extend(self.draft_pull());
+                        lines.extend(self.why_the_shore());
                         spoken(preview.refusal.as_ref().map(words::track))
                     }
                     None => {

@@ -360,6 +360,7 @@ pub fn parse(text: &str) -> Result<Scenario, ScenarioError> {
                         rows: done.rows,
                         cols: done.cols,
                         heights: done.heights,
+                        water: None,
                     });
                 }
             }

@@ -964,6 +964,79 @@ fn a_wet_end_is_named_by_the_preview_and_refused_at_the_commit() {
     assert!(core.orders().is_empty());
 }
 
+/// `WORLD` with water across the way north of station A, z 1400 to 1700, in `year`: a lake,
+/// or a river.
+struct Across {
+    year: u32,
+    lake: bool,
+}
+
+impl TrackWorld for Across {
+    fn targets(&self) -> Vec<SnapTarget> {
+        WORLD.targets()
+    }
+    fn inside_map(&self, at: WorldPoint) -> bool {
+        WORLD.inside_map(at)
+    }
+    fn is_water(&self, at: WorldPoint) -> bool {
+        (1400.0..1700.0).contains(&at[1])
+    }
+    fn height(&self, _: WorldPoint) -> f64 {
+        0.0
+    }
+    fn footprints(&self) -> Vec<Footprint> {
+        WORLD.footprints()
+    }
+    fn bridge_year(&self) -> Option<u32> {
+        Some(self.year)
+    }
+    fn is_open_water(&self, _: WorldPoint) -> bool {
+        self.lake
+    }
+}
+
+/// As played in the original (`docs/evidence/water-track-played-v1.md`).
+#[test]
+fn a_drag_ends_at_the_shore_that_it_cannot_leave() {
+    let far = [700.0, 1900.0];
+    let mid = [700.0, 1550.0];
+    // In which year, over a lake or not, let go where, and whether it gets there.
+    for (year, lake, to, whole) in [
+        (1850, false, far, true),
+        (1850, false, mid, false),
+        (1850, true, far, false),
+        (1850, true, mid, false),
+        (1895, true, far, true),
+        (1895, true, mid, false),
+    ] {
+        let case = format!("{year}, a lake {lake}, to {to:?}");
+        let world = Across { year, lake };
+        let mut core = core();
+        let px = core.view().world_per_px();
+        assert!(core.lay_from(A1, &world), "{case}");
+        let (at, _) = core.track().reach(to, &world, px);
+        assert_eq!(core.track().preview(to, &world, px), None, "{case}");
+        let shown = core.track().laid(at, End::Free, &world);
+        let Some(Outcome::Order(path)) = core.lay_to(to, &world) else {
+            panic!("{case}: {:?}", core.last_refusal());
+        };
+        assert_eq!(path.points, shown, "{case}");
+        let end = *path.points.last().unwrap();
+        if whole {
+            assert_eq!(end, to, "{case}");
+        } else {
+            assert!((1390.0..1400.0).contains(&end[1]), "{case}: {end:?}");
+        }
+    }
+    // One that begins in the water lays nothing.
+    let mut core = core();
+    let world = Across {
+        year: 1896,
+        lake: true,
+    };
+    assert!(!core.lay_from(mid, &world));
+}
+
 /// Two saved chains on flat open ground: chain 0 with ends 0 and 1, chain 1
 /// with ends 2 and 3.
 struct TwoChains;

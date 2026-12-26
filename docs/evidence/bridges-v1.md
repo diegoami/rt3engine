@@ -33,9 +33,47 @@ for its price and its refusal, by the draft's preview, by the views.
 $4,500 and $18,000 each on Easy, and for its ramps as banks of earth
 ([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)). Route then weighs its steps by their price.
 
+## Water above the sea (`bridges` 2, #613)
+
+Until 2026-12-26 water was a height of 0, so the Great Lakes and every river inland were land
+to the player's track. In the original they are water by the map's own table, and Track C has
+played it there ([water-track-played-v1.md](water-track-played-v1.md)). New games of every map but
+*Go West!* have `boot.bridges: 2`:
+
+- **The table alone says what is water,** for track, stations, the route search, the scripted
+  player and the drawing. Lakes and rivers are drawn as water, on the small map too.
+- **A river is bridged at any time; a lake from 1895,** a wide one on a suspension bridge whatever
+  is picked.
+- **No station has a shore cell among the eight about its own.** It may touch the outer cells of a
+  river. Its own track lies on no water.
+- **A drag let go over water lays its part on land,** up to the shore, and so does one to the far
+  bank of a lake before 1895. The window draws and prices that part, and says why it ends there.
+  A drag that begins in water lays nothing. This is the window's own and holds in older games too.
+  At the sea it is **declared** to be the same: the original was played at lakes and rivers.
+- **The deck stands over the bank it begins at** (40, or 120 for a suspension bridge) and at least
+  10 over the highest ground on its way.
+- **A ramp of 20 pieces or more is tried steeper:** 6.25, 7.5, then 8.75 a piece.
+
+Held against the played figures, on *Germantown*, *Normal*. The lines are near Track C's and not
+the same, for its page gives places on the screen:
+
+| | Original | Here |
+| --- | --- | --- |
+| Lake Winnebago where it is 9 cells wide: the bridge | 26 pieces, $520,000 | 26 pieces, $521,500 with trees; 24 on a line beside it |
+| its two ramps | $442,000 | $389,000 and $453,000 on two lines |
+| a ramp at Lake St. Clair | 17 or 18 pieces, $336,000 to $440,000 | 17 and 19 pieces, $279,000 and $350,000 |
+| a wooden piece | $5,000 | $5,000 |
+
+So the ramps are dear here as there. At Lake St. Clair they are lower than the played ones, on
+another line of 36 pieces for its 62. How much of that is the ground was not looked at.
+
+A game made before keeps `bridges` 1 and its digests; `tools/fixtures/session-bridges-1` is one
+whose line runs straight over Lake Winnebago. In a new game that order is refused, and the
+search goes round.
+
 ## A game's version
 
-New games from a map have `boot.bridges: 1` and the table of open water in their
+New games from a map have `boot.bridges` and the table of open water in their
 digest. Absent, in every game made before and in a start from a save, track lies on the
 water and costs what track costs, as it did. Both kinds of digest are pinned.
 
@@ -43,11 +81,11 @@ water and costs what track costs, as it did. Both kinds of digest are pinned.
 
 | Here | The original |
 | --- | --- |
-| water is a height of 0, as for stations and the ends of a path | the shore class, or a river flag. **Rivers and lakes above sea level are no water here and take no bridge** ([#613](https://github.com/diegoami/rt3engine/issues/613)), but for a rival's line since `rivals` 9 |
+| water is a height of 0, as for stations and the ends of a path | the shore class, or a river flag. ~~Rivers and lakes above sea level are no water here~~ since `bridges` 2 as in the original |
 | water under 33.3 units, one piece, is filled in: no bridge, the price of track | looks at the middle of each piece |
 | a narrow bridge is built and has a deck of at least four pieces | refuses a far bank less than four pieces away |
-| the deck may be lower, so that a ramp of 8.75 a piece still reaches the ground before the path ends | refuses, or tries the steeper ramps |
-| the deck's height is measured from the water | from the ground at the start |
+| the deck may be lower, so that a ramp of 8.75 a piece still reaches the ground before the path ends | refuses, or tries the steeper ramps (since `bridges` 2 here too) |
+| the deck's height is measured from the water, until `bridges` 2 | from the ground at the start |
 | ~~the player chooses no kind; no stone, steel or double track~~ Since #427 as in the original ([building-structures-v1.md](building-structures-v1.md)) | the track pane offers wood, stone, and steel from 1865 |
 | a bridge may bend; a span that bends more than 4 units from a model is drawn as the declared shape | straight, piece by piece |
 | trains keep their speed | wood 0.5, suspension 0.9 of it |

@@ -411,7 +411,8 @@ fn land_shade(gx: i64, gz: i64) -> Rgb {
 ///   is in the upper triangle (through `(r, c + 1)`) when `u ≥ v`, else in
 ///   the lower one (through `(r + 1, c)`); each cell is split along
 ///   `(r, c)–(r + 1, c + 1)`, as the decoded sampler splits it;
-/// - a triangle is water when any of its corners is.
+/// - a triangle is water when any of its corners is, or its cell by the map's own table
+///   ([`TerrainLayer::wet`]).
 ///
 /// This is the exact form of the engine's rule: the engine divides in
 /// `f64`, so at a point exactly on a cell edge or diagonal its rounding may
@@ -432,8 +433,9 @@ fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
     for r in 0..rows - 1 {
         for c in 0..cols - 1 {
             let (a, b, d, e) = (at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1));
+            let wet = terrain.wet(r, c);
             let colour = |side: usize, shade: Rgb| {
-                if [a, side, e].iter().any(|&index| terrain.water[index]) {
+                if wet[side] {
                     palette::WATER
                 } else {
                     shade
@@ -441,11 +443,11 @@ fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
             };
             cells.push((
                 colour(
-                    b,
+                    0,
                     land_shade(h(b).saturating_sub(h(a)), h(e).saturating_sub(h(b))),
                 ),
                 colour(
-                    d,
+                    1,
                     land_shade(h(e).saturating_sub(h(d)), h(d).saturating_sub(h(a))),
                 ),
             ));
@@ -1126,6 +1128,7 @@ mod tests {
             cols,
             heights: heights.to_vec(),
             water: heights.iter().map(|height| *height == 0).collect(),
+            by_cell: false,
         }
     }
 
@@ -1357,6 +1360,7 @@ mod tests {
                         rows: 4,
                         cols: 4,
                         heights: vec![10.0; 16],
+                        water: None,
                     }),
                     trains: vec![TrainInput {
                         lengths: Vec::new(),
