@@ -441,6 +441,10 @@ if [ -n "${RT3_RIVALS_RUNS:-}" ]; then
         --years "$RT3_RIVALS_RUNS/germantown/g1" || status=$?
     produce docs/evidence/rival-trains-106-v1.json python3 tools/rival-trains.py 106 \
         "$RT3_RIVALS_RUNS/germantown/h1" || status=$?
+    produce docs/evidence/rival-money-g1-105-v1.json python3 tools/rival-money.py \
+        "$RT3_RIVALS_RUNS/germantown/g1" --to 12 || status=$?
+    produce docs/evidence/price-hold-106-v1.json python3 tools/price-hold.py 106 \
+        "$RT3_RIVALS_RUNS/germantown/h1" || status=$?
 else
     echo "RT3_RIVALS_RUNS unset; skipping rivals-observed-$mode"
 fi
