@@ -44,8 +44,12 @@ impl Industry {
         }
     }
 
-    pub(super) fn for_rival(&self) -> Box<Self> {
-        Box::new(Self::new(Arc::clone(&self.rules)))
+    /// Another company's, that earned so much this year and before.
+    pub(super) fn for_rival(&self, profits: [f64; 2]) -> Box<Self> {
+        Box::new(Self {
+            profits,
+            ..Self::new(Arc::clone(&self.rules))
+        })
     }
 
     /// What each it owns stands at in its books.
@@ -495,6 +499,13 @@ impl Session {
         self.player.cash += earned;
         self.player.revenue += earned;
         self.note_line(Line::IndustryProfits, earned);
+    }
+
+    /// What its industries had earned this year and before when the game began.
+    pub(super) fn earned_before(&mut self, earned: [f64; 2]) {
+        if let Some(industry) = &mut self.industry {
+            industry.profits = earned;
+        }
     }
 
     pub(super) fn end_industry_year(&mut self) {

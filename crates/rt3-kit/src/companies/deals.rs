@@ -236,6 +236,7 @@ impl Finance {
             loads: super::Counter::default(),
             express_loads: super::Counter::default(),
             freight_loads: super::Counter::default(),
+            haste: Default::default(),
             cargo: Vec::new(),
             territories: Vec::new(),
             variables: [0; 4],
