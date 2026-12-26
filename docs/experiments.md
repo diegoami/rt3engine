@@ -171,6 +171,31 @@ publication. Benchmark runs bypass the cache. Use the batch wall clock for
 throughput. See [the long-game opening study](evidence/open-time-v1.md) for a
 different workload that times verification alone.
 
+All times are taken by the wall clock. A machine that stands still, or is shared, is in them.
+
+### Where the planner's time went (2026-12-26, #596, #572)
+
+`scripted`, seeds 8 and 9, one start at a time on four cores, before and after:
+
+| Scenario | Strategy, seed 8 | Strategy, seed 9 |
+| --- | --- | --- |
+| *New Beginnings* | 271 s to 26 s | 1,044 s to 28 s |
+| *Argentina Opens Up* | 39 s to 32 s | 35 s to 22 s |
+| *East Coast, USA* | 4.3 s to 3.6 s | 15.2 s to 3.6 s |
+| *Third Republic* | 9.1 s to 5.5 s | 10.8 s to 7.1 s |
+| *Pacific NW* | 17.9 s to 15.6 s | 12.6 s to 10.7 s |
+| *Germantown* | 13.1 s to 10.8 s | 15.0 s to 12.5 s |
+| *Louisiana* | 19.2 s to 18.5 s | 28.3 s to 20.3 s |
+| *Eastern Canada* | 11.9 s to 10.2 s | 8.6 s to 8.1 s |
+| *Britain* | 1.2 s to 1.2 s | 1.5 s to 1.1 s |
+
+*Pacific NW*, *Third Republic*, *Germantown* and *Argentina* with seed 8 are the middle of three alternating runs, the others single ones, which differ by some 20 % by themselves.
+
+- **All 18 pairs have the same orders to the last one**, with the same state digest after each, and the same record of decisions. So have two plays each with `objective` and `freight`.
+- **99 searches for a way took 266 of the 271 s** in *New Beginnings*. Nearly all of their tries were for a place in a territory that the company cannot reach by its rights, and looked at the whole map four times each. The engine divides the map into such lands first. The window's Route button and other companies' searches use the same.
+- **The planner** lists what waits at the two ends of a line once for all trains, and leaves out lines that cost too much or lack track before it weighs them. It keeps how a train goes over a line as it was when first asked, in the year of that day, so it still asks for each line when it did before.
+- **What is left:** in *Argentina*, a third for how each locomotive goes over each line, and a fifth for ways.
+
 ## Vanilla 1.05 results
 
 - [Chicago to New York gold on Normal with the troop pledge](walkthroughs/chicago-normal-gold.md)
