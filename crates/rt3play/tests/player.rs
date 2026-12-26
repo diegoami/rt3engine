@@ -163,11 +163,13 @@ fn britain_is_won_in_gold_by_buying_the_others() {
         return;
     };
     let britain = play(&home, "Britain", 7, &Style::default()).expect("a play");
-    // The rivals' opening lines can change when the player can buy them.
+    // The rivals' opening lines can change when the player can buy them: in November 1841 by
+    // their sixth rules, in October 1842 by the seventh, with dearer lines and larger
+    // stations (#538).
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1841
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1842
         ),
         "{}",
         britain.outcome.describe()

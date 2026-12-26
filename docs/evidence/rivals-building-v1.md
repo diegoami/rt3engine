@@ -269,6 +269,33 @@ With the level and the way together the original's 13 lies within the games for 
 **The second lead is therefore the way** and not built. It would take: the two stubs and the bend as they were read [above](#what-a-rival-is-charged-for-a-line), laid as straight stretches and priced by the formula that is there; the engine's own refusals along them (water, buildings, grade); and the two tests of a station's place that Track C saw refuse,
 where something is in the way (190) and where the ground cannot be made flat (191, `0x00418610`). **Not read yet:** what stops `0x004a01a0` on its way to the bend, and the test of the flat ground. It also brings the rule of three lines to life, and with it *British Isles*.
 
+#### The figures with the levels
+
+2026-12-26, on main with `trains` 4 and the levels (#567, #577), both columns on *Normal*, where a rival pays the whole price of track. Means of the trains of all others in 32 games, with their range:
+
+| Months | *Germantown*, original | `rivals` 6 | `rivals` 7 | *British Isles*, 6 | 7 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.2 (8 to 10) | 2.0 | 2.0 |
+| 36 | 8 | 9.9 | 9.5 (8 to 17) | 2.1 | 2.1 |
+| 60 | 8 | 17.7 | 15.0 (8 to 28) | 2.3 | 2.2 |
+| 84 | 9 | 32.4 | 27.0 (8 to 54) | 2.4 | 2.6 |
+| 120 | 13 | 65.8 | **53.2** (20 to 102) | 2.9 | 3.1 |
+
+- **The copy with track 1.11 times as dear had 47.6 at 120 months.** That was no declaration; the rule gives 53.2.
+- **The original's 8 and 9 trains after 60 and 84 months lie within the games' range for the first time,** at its very end. After 120 months its 13 lies outside.
+
+**Two scripted games** went otherwise by it:
+
+- ***Ireland*** needs 50 loads of clothing. The script's one train brought 45.3 with seed 7, where 101.4 came before. In its last twelve years it now has two trains. Seeds 1 to 8:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rivals` 6, one train | no clothing | 82.7 | 53.6 | 94.1 | 173.7 | 63.6 | 101.4 | no clothing |
+| `rivals` 7, one train | no clothing | 85.6 | **36.8** | 83.2 | 170.6 | 61.3 | **45.3** | no clothing |
+| `rivals` 7, two trains | no clothing | 130.5 | 50.1 | 115.6 | 180.1 | 88.4 | 89.7 | no clothing |
+
+- ***Britain*** with seed 7 is won in gold by buying both others in October 1842, before in November 1841. Seeds 8, 9 and 10: November 1842, February 1843 and June 1843, before July, November and December 1842.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
