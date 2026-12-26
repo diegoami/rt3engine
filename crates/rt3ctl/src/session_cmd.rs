@@ -916,16 +916,21 @@ enum BootSource {
 
 /// The versions of the rules that a game begun from a save's state is played by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ImportedRules {
-    trains: u32,
+pub(crate) struct ImportedRules {
+    pub trains: u32,
+    pub rivals: u32,
 }
 
 impl ImportedRules {
     const NEWEST: ImportedRules = ImportedRules {
         trains: engine::session::TRAINS_VERSION,
+        rivals: engine::rivals::RIVALS_VERSION,
     };
-    /// Of a game whose checkpoint names none, as the first ones did not (#566).
-    const UNNAMED: ImportedRules = ImportedRules { trains: 2 };
+    /// Of a game whose checkpoint does not name them, as the first ones did not (#566).
+    const UNNAMED: ImportedRules = ImportedRules {
+        trains: 2,
+        rivals: engine::rivals::INDUSTRY_VERSION,
+    };
 }
 
 impl Recorded {
@@ -1036,6 +1041,7 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
                 value["boot"]["trains"] = json!(rules.trains);
+                value["boot"]["rivals"] = json!(rules.rivals);
             }
         }
         BootSource::Map {
@@ -1341,7 +1347,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "pull",
                 "standing",
                 "track_limit",
-                "rivals",
                 COMPUTER_PLAYERS,
                 "towns",
                 "community",
@@ -1349,7 +1354,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             // A game begun from a save's state names some rules too.
             let trip = !boot.contains_key("save_state");
             if map_only.iter().any(|field| boot.contains_key(*field))
-                || trip && boot.contains_key("trains")
+                || trip && (boot.contains_key("trains") || boot.contains_key("rivals"))
             {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
@@ -1378,8 +1383,10 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
             let imported = import_state.then(|| ImportedRules {
                 trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
+                rivals: rivals.unwrap_or(ImportedRules::UNNAMED.rivals),
             });
             BootSource::Save {
                 path: save,
@@ -2547,7 +2554,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                     path,
                     &save,
                     &bytes,
-                    rules.trains,
+                    *rules,
                     recorded.inputs.months,
                     recorded.inputs.seed,
                 )
@@ -3171,7 +3178,7 @@ pub fn new_imported_save_session(
         path,
         &save,
         &bytes,
-        ImportedRules::NEWEST.trains,
+        ImportedRules::NEWEST,
         months,
         seed,
     )

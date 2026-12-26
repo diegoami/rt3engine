@@ -30,6 +30,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
+use crate::session_cmd::ImportedRules;
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -432,14 +433,14 @@ impl StartFailure {
     }
 }
 
-/// Starts a 9701 save with its own calendar, freight, companies and cash, by a version of
-/// the trains' rules.
+/// Starts a 9701 save with its own calendar, freight, companies and cash, by the versions of
+/// the rules its checkpoint names.
 pub(crate) fn import_session(
     source: &Source,
     path: &FsPath,
     save: &save::SaveGame,
     bytes: &[u8],
-    trains: u32,
+    versions: ImportedRules,
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
@@ -477,9 +478,7 @@ pub(crate) fn import_session(
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
     let rivals = rt3_kit::rivals::read_saved(bytes)
-        .and_then(|rivals| {
-            engine::rivals::Rivals::of_version(rivals, engine::rivals::RIVALS_VERSION)
-        })
+        .and_then(|rivals| engine::rivals::Rivals::of_version(rivals, versions.rivals))
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let railways = engine::standing::read(bytes, &rail_catalogue)
@@ -502,7 +501,7 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_towns_of(engine::freight::TOWNS_VERSION))
-        .and_then(|session| session.with_trains_of(trains))
+        .and_then(|session| session.with_trains_of(versions.trains))
         .and_then(|session| session.with_pull(stock))
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))
