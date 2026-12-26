@@ -106,6 +106,12 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
         }
     }
     boot.remove("level");
+    // Its map's rules looked at once at what was placed (#576).
+    if let Some(rules) = boot.get_mut("rules") {
+        if *rules == json!(engine::session::RULES_VERSION) {
+            *rules = json!(9);
+        }
+    }
     boot.remove("towns")
 }
 
@@ -186,14 +192,11 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
         assert_eq!(built["outcome"], "pending");
         let (from, to) = (onto.to_string(), (index + 2).to_string());
         let laid = pair.run(&["route", "--from", &from, "--to", &to]);
-        let last = city == "Boston";
-        let expected = if last {
-            "gold in January 1893"
-        } else {
-            "pending"
-        };
-        assert_eq!(laid["outcome"], expected, "{city}");
+        // The last line too, until time goes on.
+        assert_eq!(laid["outcome"], "pending", "{city}");
     }
+    let next = pair.run(&["step", "--ticks", "1"]);
+    assert_eq!(next["outcome"], "gold in January 1893");
     let ended = pair.run(&["step", "--ticks", "400"]);
     let resumed = pair.run(&["resume", "--json"]);
     assert_eq!(resumed["state_sha256"], ended["state_sha256"]);
@@ -1993,6 +1996,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         (old["boot"]["towns"], old["boot"]["trains"]) = (json!(1), json!(2));
         let members = old["boot"].as_object_mut().expect("a boot");
         members.remove("level");
+        members.insert("rules".to_string(), json!(9));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }
