@@ -111,6 +111,33 @@ impl GmpMap {
     /// community patch wrote, for a run of 1.06, if it has nothing that is new there
     /// ([`crate::formats::new_in_1_06`]).
     pub fn from_bytes_by(rules: Rules, path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
+        let whole = Self::parse(path, bytes)?;
+        let new = match whole.version {
+            V9701 => return Ok(whole),
+            V9901 if rules == Rules::Community106 => new_in_1_06(bytes),
+            version => {
+                return Err(MapError {
+                    path: path.to_path_buf(),
+                    detail: format!("unsupported .gmp version {version}"),
+                })
+            }
+        };
+        match new {
+            None => Ok(whole),
+            Some(what) => Err(MapError {
+                path: path.to_path_buf(),
+                detail: format!("version 9901 with {what}, which is not played yet"),
+            }),
+        }
+    }
+
+    /// The map's own record in a save, which begins as a map does. Who asks has seen that
+    /// the save is one a session can begin from ([`crate::save::state_from_bytes`]).
+    pub fn of_save(path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
+        Self::parse(path, bytes)
+    }
+
+    fn parse(path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
         let err = |detail: String| MapError {
             path: path.to_path_buf(),
             detail,
@@ -123,15 +150,6 @@ impl GmpMap {
             )));
         }
         let version = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
-        if version == V9901 && rules == Rules::Community106 {
-            if let Some(what) = new_in_1_06(bytes) {
-                return Err(err(format!(
-                    "version 9901 with {what}, which is not played yet"
-                )));
-            }
-        } else if version != V9701 {
-            return Err(err(format!("unsupported .gmp version {version}")));
-        }
         let record = &bytes[4..4 + MAP_RECORD_LEN];
         let mut extents = [0u32; 8];
         for (i, slot) in extents.iter_mut().enumerate() {

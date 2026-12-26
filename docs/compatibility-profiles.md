@@ -175,7 +175,7 @@ The revisions are described in [#455](https://github.com/diegoami/rt3engine/issu
 
 - **Who has it:** a new game of either community profile, begun from a map whose freight
   runs. **Not** *Go West!*, whose game has neither freight nor events nor an economy here,
-  so that none of the rules could act, and not a session from a save.
+  so that none of the rules could act. A session begun from the state of a 9901 save has it too (#454); another from a save does not.
 - **Vanilla never has it.** A checkpoint that says so without a community profile is
   damaged. A number this program does not know is a later version's.
 - **A kept game keeps its number, or its lack of one**, and so its states.
@@ -251,9 +251,9 @@ yet.
 | The file's version | `vanilla-105` | Both community profiles |
 | --- | --- | --- |
 | 9701, map or save | a world | a world |
-| 9801, save | **listed only** | **listed only** |
+| 9801, save | **a session begins from its state** | **listed only**: that 1.06 opens one was not seen |
 | 9801, map | refused, none known | refused, none known |
-| 9901, save | makes no world, as in the original; listed | **listed only** |
+| 9901, save | makes no world, as in the original; listed | **a session begins from its state, if it has nothing that is new in 1.06**; else refused, by name |
 | 9901, map | refused, as the original does | a world, **if it has nothing that is new in 1.06**; else refused, by name |
 | 9609 and 9610, map | listed only, as before | listed only, as before |
 
@@ -262,7 +262,11 @@ yet.
   patch. `formats::unknown_to` tells what a save names that a catalogue has
   not; an empty answer proves nothing.
 - **No profile chooses a reader.** `save inspect` and `save diff` name a
-  file and list all three versions. Whatever makes a world of a save takes 9701 alone.
+  file and list all three versions. `sim session init --save <file> --import-state` takes what the table says, and
+  a 9701 save under `vanilla-105` alone. What makes a trip of a save (`sim`, `boot`, `observe`, `session init --save` without `--import-state`) takes 9701 alone.
+- **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): the events that went before and a choice that is open, effects for a time
+  and progress to a medal, the random numbers, what industry earned and its upgrades, what is aboard a train and a stop under way, passengers under way, rights in territories and limits to track,
+  shares held before and short positions. **In `rt3ctl` alone:** the window opens no original save.
 - **Nothing is converted or written back.**
 
 ## The catalogue
@@ -352,7 +356,7 @@ there.
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root, and a 9901 map beside its 9701 twin | #454 |
 | Original save | a 9701 railway runs | the same 9701 railway runs by 1.05 rules | the same 9701 railway runs by 1.05 rules | #454, #459 |
-| Original saves of 9801 and 9901 | listed only | listed only | listed only | #454 |
+| Original saves of 9801 and 9901 | real root: a session from a 9801 one, against its bytes | real root: from a 9901 start | real root: from a 9901 start and a 9901 railway | #454 |
 | Orders, month ends, resume, replay | baseline | real root, including `community` 5 in new map games with freight | the same | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic and installed freight game | the same, with `community` 5 | the same, with `community` 5 | #456 |
