@@ -10,6 +10,9 @@ from a 9701 save, the paired cargo trip, the profiles' pairings and profit by tr
 | B | [#567](https://github.com/diegoami/rt3engine/issues/567): the first loading, the weekly charges, the loads in the books; **the one change of a simulation rule in progress**. Then, static, what the four levels change |
 | C | two years of *Germantown* by the month (`k1`) for #538, a second first year, the start of *Third Republic* ([#551](https://github.com/diegoami/rt3engine/issues/551)) |
 
+**Beside these sessions Codex works on the headless AI experiments** (#554 to #562, #483): [`../work-split.md`](../work-split.md) says
+whose is what. Their files are not ours, and the policy `scripted` stands still for both.
+
 The table below is the record up to 2026-12-25.
 
 Kept by the orchestrator. One row per child session; the rules are in
