@@ -488,6 +488,7 @@ pub(crate) fn import_session(
         rivals: of_rivals,
         community,
         counts,
+        rules: judged,
     } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
@@ -515,6 +516,9 @@ pub(crate) fn import_session(
     let money = rt3_kit::money::read_saved(bytes, save)
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
+    // The player founds one as the game begins, as in a new game of the map.
+    let founds =
+        (money.company.is_none()).then(|| rt3_kit::trade::limits_track(bytes) == Some(true));
     let rivals = rt3_kit::rivals::read_saved(bytes)
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     // There may be none at all, as on *Eastern China*.
@@ -533,6 +537,22 @@ pub(crate) fn import_session(
     let stock = engine::pull::Stock::read_with(catalogue);
     let territories = counts
         .map(|_| map_territories(bytes).ok_or_else(|| fail("the saved territories do not read")))
+        .transpose()?;
+    let scenario = judged
+        .map(|version| {
+            let rules =
+                map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
+            let before = rt3_kit::events::progress::read(bytes)
+                .ok_or_else(|| fail("what the saved events have done does not read"))?;
+            let before = engine::session::Before::of(before, catalogue).ok_or_else(|| {
+                fail("an effect stands for goods or a locomotive that is not there")
+            })?;
+            let before = match founds {
+                Some(limits) => before.and_found_a_company(limits),
+                None => before,
+            };
+            Ok((rules, before))
+        })
         .transpose()?;
     let rules = SessionRules {
         months,
@@ -576,6 +596,10 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_railways(railways))
         .and_then(|session| match rivals {
             Some(rivals) => session.with_rivals(rivals),
+            None => Some(session),
+        })
+        .and_then(|session| match scenario {
+            Some((rules, before)) => session.with_rules_of_the_save(rules, before),
             None => Some(session),
         })
         .ok_or_else(|| fail("could not restore the saved state"))

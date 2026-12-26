@@ -13,6 +13,7 @@ pub type PlayerCollection = FixedBlobCollection;
 pub const PLAYER_BLOB_BYTES: usize = 3_243;
 pub const PLAYER_NAME_OFFSET: usize = 8;
 pub const PLAYER_NAME_BYTES: usize = 31;
+const PERSON_AT: usize = 0x1e1;
 
 pub fn name_bytes(record: &PlayerRecord) -> Option<&[u8]> {
     record
@@ -45,6 +46,12 @@ pub fn read(bytes: &[u8]) -> Option<PlayerCollection> {
             end: [0x520a, 0x520b],
         },
     )
+}
+
+/// Whether a person plays them, and not the computer (`+0x1e1`).
+pub fn is_a_person(record: &PlayerRecord) -> bool {
+    let mark = record.data.get(PERSON_AT..PERSON_AT + 4);
+    mark.is_some_and(|mark| mark.iter().any(|byte| *byte != 0))
 }
 
 /// Which of the original's characters a player is: the byte that chooses their traits

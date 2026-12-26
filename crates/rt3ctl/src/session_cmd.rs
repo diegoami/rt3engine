@@ -137,6 +137,8 @@ const SEATING_LOG_VERSION: u64 = 3;
 const COMPUTER_PLAYERS: &str = "computer_players";
 /// The level of difficulty in a boot, by the original's number: 0 *Easy* to 3 *Expert*.
 const LEVEL: &str = "level";
+/// The first version of a map's own rules that a game from a save goes on by.
+const IMPORTED_RULES_SINCE: u32 = 10;
 /// The boot field of what an imported game goes on counting from.
 const COUNTS: &str = "counts";
 
@@ -989,6 +991,9 @@ pub(crate) struct ImportedRules {
     /// What the companies have counted, and the territories it is counted by. Without it all
     /// counts begin at nothing and there are no territories.
     pub counts: Option<u32>,
+    /// The scenario's own rules, which go on from where the save has them. Without them
+    /// there is no goal, no news and no question.
+    pub rules: Option<u32>,
 }
 
 /// The rules of an imported game that have had one version so far, by their names in a
@@ -1014,9 +1019,35 @@ const _: () = {
 
 impl ImportedRules {
     /// Of a new game from a save's bytes, by the rules of a run.
-    fn newest(rules: Rules, bytes: &[u8]) -> Result<ImportedRules, &'static str> {
+    fn newest(
+        rules: Rules,
+        state: &save::SaveGame,
+        bytes: &[u8],
+    ) -> Result<ImportedRules, &'static str> {
         let level = save::level(bytes).and_then(|level| Level::of(u64::from(level)));
         let patched = rules != Rules::V105;
+        // Kept games of these are opened as before: they are refused as they begin.
+        if save::sandbox(bytes).ok_or("the saved settings do not read")? {
+            return Err("this is a save of a sandbox game, and those are not played on yet");
+        }
+        let players = state.players.records.iter();
+        if players
+            .filter(|one| rt3_kit::players::is_a_person(one))
+            .count()
+            > 1
+        {
+            return Err("several persons play in this save, and only games of one are played on");
+        }
+        let start = rt3_kit::money::read_saved(bytes, state)
+            .ok_or("the saved player and company accounts do not read")?;
+        // A game founds the player's company as it begins, and no order founds one later.
+        let calendar = rt3_kit::calendar::read(bytes).ok_or("the saved calendar does not read")?;
+        if start.company.is_none() && calendar.current != calendar.start {
+            return Err(
+                "you have no company in this save, and one is founded here only as a game \
+                 begins: found one in the original and save again",
+            );
+        }
         Ok(ImportedRules {
             trains: engine::session::TRAINS_VERSION,
             events: engine::effects::EVENTS_VERSION,
@@ -1026,6 +1057,7 @@ impl ImportedRules {
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
+            rules: Some(engine::session::RULES_VERSION),
         })
     }
 
@@ -1039,6 +1071,7 @@ impl ImportedRules {
         community: None,
         level: None,
         counts: None,
+        rules: None,
     };
 }
 
@@ -1169,6 +1202,9 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 }
                 if let Some(version) = rules.counts {
                     value["boot"][COUNTS] = json!(version);
+                }
+                if let Some(version) = rules.rules {
+                    value["boot"]["rules"] = json!(version);
                 }
             }
         }
@@ -1477,7 +1513,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             let map_only = [
                 "map_sha256",
                 "costs",
-                "rules",
                 "territories",
                 "track_limit",
                 COMPUTER_PLAYERS,
@@ -1492,6 +1527,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "community",
                 LEVEL,
                 COUNTS,
+                "rules",
             ];
             let trip = !boot.contains_key("save_state");
             let has = |field: &&str| boot.contains_key(*field);
@@ -1541,10 +1577,21 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
+                rules: versioned("rules", u64::from(engine::session::RULES_VERSION))?,
             };
             if rules.community.is_some() && !patched {
                 return Err(corrupt(format!(
                     "{what} has rules of 1.06, and the game is of no community profile"
+                )));
+            }
+            // The first games from saves had no rules, and those need what is counted.
+            if rules
+                .rules
+                .is_some_and(|version| version < IMPORTED_RULES_SINCE)
+                || rules.rules.is_some() && rules.counts.is_none()
+            {
+                return Err(corrupt(format!(
+                    "{what} has rules of the map that no game from a save has"
                 )));
             }
             let imported = import_state.then_some(rules);
@@ -2852,29 +2899,43 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
         ..
     } = &recorded.source
     {
-        let [industry, limits] = match rules.counts {
-            Some(_) => ["industry upgrade progress", "track limits"],
-            None => [
-                "industry profit history and upgrade progress",
-                "territory access and track limits",
-            ],
-        };
+        let left_out = [
+            (rules.rules.is_none(), "scenario event history"),
+            (
+                rules.rules.is_none(),
+                "temporary effects and victory progress",
+            ),
+            (true, "a choice that was open"),
+            (true, "original random number state"),
+            (rules.counts.is_none(), "industry profit history"),
+            (true, "industry upgrade progress"),
+            (
+                true,
+                "the rivals' industry look dates and previous-year town loads",
+            ),
+            (
+                true,
+                "individual car models, onboard cargo and in-progress stops or service",
+            ),
+            (true, "express destinations and journeys in progress"),
+            (rules.counts.is_none(), "territory access"),
+            (rules.rules.is_none(), "track limits"),
+            (
+                true,
+                "personal stock history and short positions outside the player's company",
+            ),
+            (
+                true,
+                "the historical date of a company already inactive at import",
+            ),
+        ];
+        let left_out = left_out.iter().filter(|(out, _)| *out);
+        let left_out: Vec<_> = left_out.map(|(_, what)| *what).collect();
         value["save_import"] = json!({
             "calendar_minute": session.calendar_minute(),
             "buildings": session.freight().map(|freight| freight.standing().count()),
             "player_cash": session.purse().map(|purse| purse.cash),
-            "not_imported": [
-                "scenario event history and pending choices",
-                "temporary effects and victory progress",
-                "original random number state",
-                industry,
-                "the rivals' industry look dates and previous-year town loads",
-                "individual car models, onboard cargo and in-progress stops or service",
-                "express destinations and journeys in progress",
-                limits,
-                "personal stock history and short positions outside the player's company",
-                "the historical date of a company already inactive at import"
-            ],
+            "not_imported": left_out,
             "railway": "standing geometry and routes, subject to the railway reconstruction report",
         });
         value["date"] = json!(session.date().map(|date| date.to_string()));
@@ -3133,7 +3194,7 @@ fn init(
     let failed = |why: &str| Refusal::BootFailed(format!("{label}: {why}"));
     let (read, imported) = if import_state {
         let read = state_of(rules, &bytes).map_err(|why| failed(&why))?;
-        let rules = ImportedRules::newest(rules, &bytes).map_err(failed)?;
+        let rules = ImportedRules::newest(rules, &read, &bytes).map_err(failed)?;
         (Some(read), Some(rules))
     } else {
         (save::from_bytes(&bytes), None)
@@ -3351,8 +3412,8 @@ pub fn new_imported_save_session(
     let label = file_label(path);
     let bytes = fs::read(path).map_err(|why| format!("cannot read {label}: {why}"))?;
     let save = state_of(Rules::V105, &bytes).map_err(|why| format!("{label}: {why}"))?;
-    let rules =
-        ImportedRules::newest(Rules::V105, &bytes).map_err(|why| format!("{label}: {why}"))?;
+    let rules = ImportedRules::newest(Rules::V105, &save, &bytes)
+        .map_err(|why| format!("{label}: {why}"))?;
     import_session(
         &Source::plain(root.to_path_buf()),
         path,

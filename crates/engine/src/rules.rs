@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rt3_kit::events::kind::{scope, Action, Measure, Medal, Owner};
+use rt3_kit::events::progress::Progress;
 use rt3_kit::events::scenario::{
     Comparison, Condition, Display, EffectList, Join, Mode, Operand, Operation, Scenario,
     ScenarioEvent, Target, Territory, Tested, Trigger,
@@ -225,6 +226,46 @@ fn stops(event: &ScenarioEvent) -> bool {
 }
 
 impl State {
+    /// How far the scenario of a save has come: which of the map's events are done, the
+    /// variables by whose they are, and what ends an effect. The stamps of a day are not
+    /// taken over: they tell nothing on another.
+    pub(crate) fn of_a_save(
+        progress: &Progress,
+        verdict: Option<Verdict>,
+        party: impl Fn(i32) -> Party,
+    ) -> State {
+        let variables = progress.sums.iter().filter_map(|sum| {
+            let Action::Variable(_, number) = Action::from_kind(sum.kind) else {
+                return None;
+            };
+            Some(((sum.holder.0, sum.holder.1, number), sum.value))
+        });
+        State {
+            done: progress.done.iter().copied().collect(),
+            variables: variables.collect(),
+            verdict,
+            undo: progress
+                .ends
+                .iter()
+                .map(|end| Undo {
+                    year: end.year,
+                    month: end.month,
+                    at_end: end.at_end,
+                    action: end.effect.action,
+                    value: end.effect.value,
+                    operation: end.effect.operation,
+                    name: end.effect.name.clone(),
+                    subject: Subject {
+                        company: end.company.map(&party),
+                        player: end.player.map(&party),
+                        territory: end.territory,
+                    },
+                })
+                .collect(),
+            ..State::default()
+        }
+    }
+
     pub fn verdict(&self) -> Option<Verdict> {
         self.verdict
     }
@@ -344,6 +385,12 @@ impl Rules {
         Rules {
             events: scenario.events,
         }
+    }
+
+    /// The rules without some of the events, by their ids.
+    pub(crate) fn without(mut self, ids: &[usize]) -> Rules {
+        self.events.retain(|event| !ids.contains(&event.id));
+        self
     }
 
     /// The events, in the order they are evaluated within one moment.

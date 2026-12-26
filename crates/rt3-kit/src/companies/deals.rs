@@ -241,6 +241,7 @@ impl Finance {
             territories: Vec::new(),
             variables: [0; 4],
             share_price_effect: 0,
+            track_left: None,
         };
         finance.set_balance(Line::Cash, founding.cash as f64);
         finance
