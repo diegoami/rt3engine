@@ -1,0 +1,88 @@
+{
+ "schema": "one-way/v1",
+ "original": {
+  "a": {
+   "left": 8086,
+   "braked": 41067,
+   "stood": [
+    47522,
+    48966
+   ],
+   "peak": 12.48,
+   "gained_a_day": 0.5304,
+   "braking_way": 101.0,
+   "way_before_braking": 800.5,
+   "before_braking": 32981,
+   "braking": [
+    6455,
+    7899
+   ],
+   "pieces": 27.0,
+   "reach": [
+    24.988,
+    25.0
+   ]
+  },
+  "b": {
+   "left": 8085,
+   "braked": 41068,
+   "stood": [
+    48249,
+    48601
+   ],
+   "peak": 12.481,
+   "gained_a_day": 0.5304,
+   "braking_way": 101.0,
+   "way_before_braking": 800.6,
+   "before_braking": 32983,
+   "braking": [
+    7181,
+    7533
+   ],
+   "pieces": 27.0,
+   "reach": [
+    24.988,
+    25.0
+   ]
+  }
+ },
+ "engine": {
+  "left": 12096,
+  "braked": 43490,
+  "stood": [
+   55104,
+   56448
+  ],
+  "peak": 11.704,
+  "gained_a_day": 0.5319,
+  "braking_way": 163.8,
+  "way_before_braking": 702.7,
+  "before_braking": 31394,
+  "braking": [
+   11614,
+   12958
+  ],
+  "tick": 1344
+ },
+ "rule": {
+  "five_pieces": 12839,
+  "three_pieces": 8913,
+  "sooner_by": 3926,
+  "peak_with_three": 12.24,
+  "original_peak": 12.48
+ },
+ "on_the_way": {
+  "original": [
+   39436,
+   40880
+  ],
+  "engine": [
+   43008,
+   44352
+  ],
+  "engine_with_three": [
+   39082,
+   40426
+  ]
+ }
+}

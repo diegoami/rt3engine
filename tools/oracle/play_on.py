@@ -3,7 +3,7 @@
 month's or year's beginning, in the original (#494).
 
     python3 tools/oracle/play_on.py <profile> NAME (--map MAP | --save SAVE) --from N --to N [--yearly]
-                                    [--work DIR] [--keep DIR]
+                                    [--level LEVEL] [--work DIR] [--keep DIR]
 
 `--map` begins a new game by *New Scenario* with the setup as it opens, the default company and
 the first answer to what the game asks at its start. The list shows no campaign map: a copy
@@ -39,6 +39,7 @@ QUICKSAVE = "Saved Games/Quicksave.gms"
 MONTHS = 12
 # Points of the window and their colours, read off frames of the original at 800 x 600.
 PAPER, LEDGER, TOLERANCE = ((230, 95), "dddcd3"), ((182, 395), "bc361f"), 16
+LEVELS = {"easy": 340, "normal": 405, "hard": 468, "expert": 533}       # the buttons of the setup, at y 172
 CLOSE_PAPER, CLOSE_LEDGER = "click 638 104", "click 182 414"
 OK_LEFT, OK_RIGHT, OK_MIDDLE, OK_ROWS, OK_HEIGHT = 360, 411, 386, range(230, 470), 12
 
@@ -60,10 +61,12 @@ def begun(data, new):
     return struct.unpack_from("<H", data, OFFERED if new else save_state.SCENARIO + 5)[0]
 
 
-def beginning(name):
-    """The stage lines of a new game of the first map of the list, up to its first minute."""
+def beginning(name, level=None):
+    """The stage lines of a new game of the first map of the list, up to its first minute; a level
+    is clicked where one is asked for, and else stays as the setup opens, on *Normal*."""
+    chosen = [f"click {LEVELS[level]} 172", "settle 30", f"shot {name}-level"] if level else []
     return ["settle 240", "click 400 238", "settle 30", "click 400 294", "settle 30", "click 266 131", "settle 30", "hold 387 235", "settle 30", f"shot {name}-map",
-            "click 466 500", "settle 30", f"shot {name}-setup", "click 404 446", "waitfor 387 466 dbc063 180", f"shot {name}-briefing", "click 384 456", "wait 4",
+            "click 466 500", "settle 30", f"shot {name}-setup", *chosen, "click 404 446", "waitfor 387 466 dbc063 180", f"shot {name}-briefing", "click 384 456", "wait 4",
             "dblclick 545 443", "waitfor 347 444 d5b85a", "click 326 458", "wait 4", f"shot {name}-begun"]
 
 
@@ -185,13 +188,14 @@ def main(argv=None):
     ap.add_argument("--from", dest="first", type=int, required=True)
     ap.add_argument("--to", dest="last", type=int, required=True)
     ap.add_argument("--yearly", action="store_true")
+    ap.add_argument("--level", choices=LEVELS, help="of a new game; as the setup opens if not given")
     ap.add_argument("--work", type=Path, default=profiles.REPO / "review-tmp" / "oracle")
     ap.add_argument("--keep", type=Path, default=profiles.REPO / "review-tmp" / "games")
     args = ap.parse_args(argv)
     place, keep = profiles.Place(args.profile, args.work.absolute() / args.profile), args.keep / args.name
     drive_ = [sys.executable, "-u", str(HERE / "drive.py"), "--profile", args.profile, "--work", str(args.work)]
     try:
-        if not args.name.replace("-", "").isalnum() or args.last <= args.first or (args.first == 0) != bool(args.map):
+        if not args.name.replace("-", "").isalnum() or args.last <= args.first or (args.first == 0) != bool(args.map) or (args.level and not args.map):
             raise Stopped("a name of letters and digits, months in order, and a new game from month 0 or a save from a later one")
         if keep.exists() and any(keep.iterdir()):
             raise Stopped(f"{args.name} has been played: another name")
@@ -205,7 +209,7 @@ def main(argv=None):
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     if args.map:
-        put, lines = place.game / "maps" / f"{FIRST.format(name=args.name)}.gmp", beginning(args.name)
+        put, lines = place.game / "maps" / f"{FIRST.format(name=args.name)}.gmp", beginning(args.name, args.level)
         put.write_bytes(cleared(args.map.read_bytes()))
     else:
         put, lines = saves / "start.gms", loading(args.name)
