@@ -114,10 +114,11 @@ quoted fee and rate, the balance available with the bond and the minimum
 return the planner required. `first_seq` and `after_seq` identify the attempted
 plan's accepted order range. The individual order entries record refusals and
 cash before and after each attempt.
-A verified win with matching finishing checks produces `walkthrough.md`.
-Recordings with a conflicting check keep their replay and report the game
-verdict for diagnosis. The guide summarizes the main decisions
-and annual accounts. Keep the underlying game data, logs and saves private.
+A verified win with matching finishing checks and no reported omitted event
+effects produces `walkthrough.md`. Runs with a conflicting check or omitted
+effects remain in the campaign's outcome counts. Use `--record` to keep their
+replay for diagnosis. The guide summarizes the main decisions and annual
+accounts. Keep the underlying game data, logs and saves private.
 Original-executable validation is a separate step, related to
 [OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).
 

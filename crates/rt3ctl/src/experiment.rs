@@ -334,6 +334,12 @@ fn guide_candidate(v: &Value) -> bool {
     let Some(result @ ("gold" | "silver" | "bronze" | "win")) = finish["result"].as_str() else {
         return false;
     };
+    if finish["unsupported_event_effects"]
+        .as_object()
+        .is_some_and(|effects| !effects.is_empty())
+    {
+        return false;
+    }
     let checks = &finish["objectives"][result]["checks_at_finish"];
     checks
         .as_array()
@@ -457,6 +463,10 @@ mod tests {
             json!({"gold":{"checks_at_finish":[{"text":"Pit to Market","met":false}]}});
         assert!(render(&run).is_err());
         run["finish"]["objectives"]["gold"]["checks_at_finish"][0]["met"] = json!(true);
+        assert!(render(&run).is_ok());
+        run["finish"]["unsupported_event_effects"] = json!({"earthquake":1});
+        assert!(render(&run).is_err());
+        run["finish"]["unsupported_event_effects"] = json!({});
         assert!(render(&run).is_ok());
         run["finish"]["result"] = json!("loss");
         assert!(render(&run).is_err());
