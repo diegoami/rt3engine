@@ -56,7 +56,7 @@ maps are held by the tests `playthrough_eastern_canada` and
 
 **2026-12-26, the level of difficulty ([#577](https://github.com/diegoami/rt3engine/issues/577), [difficulty-v1.md](difficulty-v1.md#in-the-engine)).**
 Only `games[1]`, a new *British Isles* game: it has `boot.level` 1, *Normal*, and so its six order digests and three month-end digests move. The sums the report has are the chairman's purse and
-the shares, and none of them moved. `tools/profile-baseline.py --begun-by <rt3ctl of #584> --check <the previous report>` gave the previous report with this program handling every command
+the shares, and none of them moved. (`boot.trains` went from 3 to 4 just before, by [#567](https://github.com/diegoami/rt3engine/issues/567): b72583d.) `tools/profile-baseline.py --begun-by <rt3ctl at 3a139ba> --check <the previous report>` gave the previous report with this program handling every command
 after `init`. The three save-backed cases were not run.
 
 **2026-12-26, trains billed by the week ([#567](https://github.com/diegoami/rt3engine/issues/567), [several-trains-v1.md](several-trains-v1.md)).**
