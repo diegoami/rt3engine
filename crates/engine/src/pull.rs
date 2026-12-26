@@ -895,8 +895,9 @@ fn crashes(year: i32, trains: usize) -> f64 {
 
 /// How long it takes to unload and to load a train at a stop, in minutes
 /// (`0x004adf30`, `0x004ac6d0`). The original varies the first by a quarter either way.
-pub fn at_the_station(unloaded: f64, cars: usize, quicker: f64) -> f64 {
-    let unloading = (3.0 + 4.0 * unloaded) * 1_152.0;
+/// `None` is unloaded by a train that did not come here but was put here.
+pub fn at_the_station(unloaded: Option<f64>, cars: usize, quicker: f64) -> f64 {
+    let unloading = unloaded.map_or(0.0, |loads| (3.0 + 4.0 * loads) * 1_152.0);
     let loading = match cars {
         0 => 0.0,
         cars => 8_064.0 + 3_456.0 * (cars - 1) as f64,

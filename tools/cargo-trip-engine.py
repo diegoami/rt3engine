@@ -102,7 +102,12 @@ def expenses(trace, original):
     monthly_costs_match = all(abs(engine.get(line, 0) - saved.get(line, 0)) <= MONEY_TOLERANCE
                               for engine, saved in zip(month_ends, original_ends, strict=True)
                               for line in ("train_maintenance", "fuel"))
-    return {"engine_weeks": weeks, "original_weeks": original.get("upkeep"),
+    # The original's weeks are told by the save that shows them first: a tick or less apart.
+    upkeep = original.get("upkeep")
+    weekly = upkeep and len(upkeep) == len(weeks) and all(
+        abs(one["delta"].get("train_maintenance", 0) - saved[1]) <= MONEY_TOLERANCE
+        for one, saved in zip(weeks, upkeep))
+    return {"weekly_maintenance_matches": bool(weekly), "engine_weeks": weeks, "original_weeks": original.get("upkeep"),
             "original_months": original["months"], "monthly_train_costs_match": monthly_costs_match}
 
 
@@ -204,10 +209,19 @@ def read(runs, home, reference):
                         and abs(one["purchase"]["taken"] - 1) <= LOAD_TOLERANCE for one in paired)
     delivery_holds = all(abs(one["delivery"]["freight"] - one["delivery"]["original_freight"]) <= MONEY_TOLERANCE
                          for one in paired)
+    timing_holds = {name: all(one["timing"][name] for one in paired)
+                    for name in ("loading_holds", "arrival_holds", "unloading_holds")}
+    weeks_hold = all(one["expenses"]["weekly_maintenance_matches"] for one in paired)
+    counted = all(abs(one["delivery"]["book_loads"] - one["purchase"]["loads"]) <= LOAD_TOLERANCE for one in paired)
+    says = lambda held: "pass" if held else "mismatch"
     expenses_hold = all(one["expenses"]["monthly_train_costs_match"] for one in paired)
     rows = {"station-loading": "pass" if loading_holds else "mismatch",
             "delivery-pay": "pass" if delivery_holds else "mismatch",
-            "train-costs": "pass" if expenses_hold else "mismatch"}
+            "train-costs": says(expenses_hold),
+            "first-loading": says(timing_holds["loading_holds"]),
+            "arrival": says(timing_holds["arrival_holds"]),
+            "unloading": says(timing_holds["unloading_holds"]),
+            "train-maintenance": says(weeks_hold), "loads-in-the-books": says(counted)}
     return {"schema": "engine-cargo-trip/v1", "runs": result, "rows": rows,
             "columns": ["tick", "game_minute", "bath_near_loads", "gloucester_cell_loads",
                         "gloucester_near_loads", "bath_price", "gloucester_price", "onboard_loads",

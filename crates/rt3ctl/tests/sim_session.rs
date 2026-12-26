@@ -65,6 +65,10 @@ fn save_state_starts_and_resumes_a_company_without_track() {
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
     assert_eq!(checkpoint["boot"]["save_state"], 1);
+    assert_eq!(
+        checkpoint["boot"]["trains"],
+        engine::session::TRAINS_VERSION
+    );
     assert_eq!(pair.resume(), start);
 
     let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
@@ -72,6 +76,36 @@ fn save_state_starts_and_resumes_a_company_without_track() {
     assert_eq!(imported.freight().unwrap().standing().count(), 530);
     assert_eq!(imported.track_pieces(None), 0);
     assert_eq!(start["state_sha256"], hex(&imported.state_digest()));
+}
+
+/// A game begun from a save's state before its checkpoint named the trains' rules (#566) goes
+/// on by those of then. The digests are of the program of that time, at its first tick and
+/// its fortieth.
+#[test]
+fn a_save_state_kept_without_trains_goes_on_as_it_was() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the older state start");
+        return;
+    };
+    let temp = Temp::new("older-original-state");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    pair.ok("init", &["--save", save, "--import-state", "--months", "2"]);
+    let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    let boot = kept["boot"].as_object_mut().unwrap();
+    assert!(boot.remove("trains").is_some());
+    let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
+    kept["state_sha256"] = json!(first);
+    let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, text).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    let later = pair.ok("step", &["--ticks", "40"]);
+    assert_eq!(
+        later["state_sha256"],
+        "51c5944a24b7e5741bbae6978b98da4f9fd4ecbb67ad8cd158834b9287cb4bd7"
+    );
+    let kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+    assert_eq!(kept["boot"]["trains"], 2);
 }
 
 #[test]

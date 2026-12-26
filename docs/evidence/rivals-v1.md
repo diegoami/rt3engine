@@ -50,7 +50,7 @@ All **inferred** unless it says otherwise.
 | **Bankruptcy** by its own choice, when debt is far above what it ever earned, or cash below -$300,000 after three bad years: half its debt goes, and it runs on | `0x00401c50` |
 | **The end:** after three bad years without a chairman and four with one: share below $5, worth less than nothing, a loss over $10,000, cash below nothing. Its trains are sold off, its industry has no owner, its shares are worth nothing. **Its track and stations stay** and can be bought, for two thirds of what they stand at (this said half before #433) | `0x00428ad0`, `0x00426d60`, `0x004ec640` |
 | **What a chairman's character decides:** seven numbers for each of 41 characters: how readily they found a company, buy on margin, sell short, deal in others' shares, extend lines and buy industry; the meaning of one is **unknown** | table `0x005f2d2b` |
-| **Paid more on the easy level:** 1.37 times as much at first, 1.12 later, and other factors | the record's `+0xd31` |
+| **Paid by a table of their own:** 1.12 on *Easy* where a human gets 1.37, 1.19 on *Normal* for 1.13, and other factors ([difficulty-v1.md](difficulty-v1.md); this line had it the wrong way round before #567) | the record's `+0xd31` |
 | **Bars of a map:** no replacing, no trains given up, no buying of trains, no winding up, no founding, no second founding | scenario `+0x4a97` to `+0x4ad7` |
 | ***The highest* of all** compares every active company, or every player; one that ties has it; the number written beside it is not looked at | `0x004323a0` |
 

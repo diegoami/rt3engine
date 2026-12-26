@@ -48,3 +48,9 @@ rt3ctl sim session init --checkpoint start.json --log orders.jsonl \
   --save "$RT3_CONTROL_SAVE_105" --import-state --months 2
 python3 tools/fidelity-compare.py "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS" --import-state
 ```
+
+## Which rules such a game is played by
+
+Since [#567](https://github.com/diegoami/rt3engine/issues/567) its checkpoint names the version of the trains' rules beside `save_state` (`boot.trains`). One without it was begun
+before that, and is played by version 2, as it was: it gives the digests of the program of that time (`a_save_state_kept_without_trains_goes_on_as_it_was`). The other versioned rules
+it is given (rivals, towns, money and the rest) are the newest and are **not named yet**. Whoever raises one of them has to name it here too, with today's number where there is none.

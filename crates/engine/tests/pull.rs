@@ -10,7 +10,7 @@ use engine::pull::{
     at_the_station, mean_age, older, quicker, Car, Engine, Haul, Load, Outside, Puller, Slopes,
     Stock, Under,
 };
-use engine::session::{Session, SessionOrder, TrainStatus};
+use engine::session::{Session, SessionOrder, TrainStatus, TRAINS_VERSION};
 use engine::track::BuildTrackPath;
 use ore::*;
 use rt3_kit::typed::Power;
@@ -362,10 +362,14 @@ fn fuel_is_paid_by_weight_and_way_and_upkeep_by_age() {
     );
     near(mean_age(2), (1.0 + 1.04 * 1.04) / 2.0, 1e-12);
     near(
-        at_the_station(2.0, 3, 1.0),
+        at_the_station(Some(2.0), 3, 1.0),
         11.0 * 1_152.0 + 8_064.0 + 6_912.0,
         1e-9,
     );
+    // One that comes in empty is seen to. One that was put here has nothing to unload.
+    near(at_the_station(Some(0.0), 1, 1.0), 11_520.0, 1e-9);
+    near(at_the_station(None, 1, 1.0), 8_064.0, 1e-9);
+    assert_eq!(at_the_station(None, 0, 1.0), 0.0);
     assert_eq!((quicker(1830), quicker(2100)), (1.0, 0.33));
     near(quicker(1925), 0.665, 1e-9);
 }
@@ -384,6 +388,10 @@ fn cars_weigh_by_what_they_hold_and_when_they_are_loaded() {
 
 /// A game over ground whose height is told by column.
 fn game(height: impl Fn(usize) -> f32) -> Session {
+    game_of(TRAINS_VERSION, height)
+}
+
+fn game_of(version: u32, height: impl Fn(usize) -> f32) -> Session {
     let price = |name: &str, price, upkeep| LocomotivePrice {
         name: name.to_string(),
         price,
@@ -402,7 +410,7 @@ fn game(height: impl Fn(usize) -> f32) -> Session {
     let mut session = over(height)
         .with_prices(prices)
         .and_then(|session| session.with_freight(opening(48.0)))
-        .and_then(Session::with_trains)
+        .and_then(|session| session.with_trains_of(version))
         .and_then(|session| session.with_pull(stock()))
         .expect("a game with pull");
     railway(&mut session);
@@ -440,8 +448,14 @@ fn status(session: &Session, id: usize) -> TrainStatus<'_> {
 }
 
 #[test]
-fn fare_fuel_and_monthly_upkeep_are_attributed_to_each_train() {
-    let boot = game(|_| 10.0);
+fn fare_fuel_and_upkeep_are_attributed_to_each_train() {
+    for version in [2, TRAINS_VERSION] {
+        attributes(version);
+    }
+}
+
+fn attributes(version: u32) {
+    let boot = game_of(version, |_| 10.0);
     let mut session = boot.clone();
     let running = send(&mut session, "Strong", 4);
     order(
@@ -483,10 +497,62 @@ fn fare_fuel_and_monthly_upkeep_are_attributed_to_each_train() {
         assert_eq!(account(&replayed, id), account(&session, id));
     }
 
-    session.step_ticks(9 * TPM);
-    for id in [running, idle] {
-        assert_eq!(account(&session, id), Default::default());
-    }
+    // By the week, the bill for a year's last is in the next year's account, at the
+    // train's next age.
+    session.step_ticks(9 * TPM - 1);
+    let old = account(&session, idle);
+    session.step();
+    let new = account(&session, idle);
+    let weeks = if version < 3 { 0.0 } else { 1.0 };
+    near(new.upkeep, weeks * 6_000.0 / 48.0 * 1.04 * 1.04, 1e-8);
+    assert_eq!((new.revenue, new.fuel), (0.0, 0.0));
+    let months = if version < 3 { 11.0 } else { 11.75 };
+    near(old.upkeep, 6_000.0 * months / 12.0, 1e-8);
+    assert_eq!(account(&session, running).fuel > 0.0, version >= 3);
+}
+
+/// $125 on the 8th, 15th and 22nd and as the month turns, where it was $500 then.
+#[test]
+fn a_train_is_kept_by_the_week() {
+    let paid = |version: u32| {
+        let mut session = game_of(version, |_| 10.0);
+        let railway = session.yearly_upkeep() / 12.0;
+        let quick = SessionOrder::BuyTrain {
+            locomotive: "Quick".to_string(),
+            cars: vec!["Boxcar".to_string()],
+        };
+        order(&mut session, quick);
+        let mut last = session.player().costs;
+        let steps = (1..=TPM).filter_map(|tick| {
+            session.step();
+            let more = session.player().costs - last;
+            last += more;
+            let kept = if tick == TPM { more - railway } else { more };
+            (kept.abs() > 1e-6).then_some((tick, kept.round()))
+        });
+        steps.collect::<Vec<_>>()
+    };
+    let weeks = [7, 14, 21, 28].map(|tick| (tick, 125.0));
+    assert_eq!(paid(TRAINS_VERSION), weeks);
+    assert_eq!(paid(2), [(TPM, 500.0)]);
+}
+
+/// A train that was bought and sent stands for its cars alone; one that comes in, for what
+/// it brought too.
+#[test]
+fn the_first_loading_has_nothing_to_unload() {
+    let left = |version: u32| {
+        let mut session = game_of(version, |_| 10.0);
+        let id = send(&mut session, "Strong", 1);
+        let cars = session.aboard_train(id).len();
+        while status(&session, id).trip.expect("a trip").dwelling() {
+            session.step();
+        }
+        (cars, session.tick())
+    };
+    // A tick is a day here. One car takes 8,064 minutes, 5.6 days, and 3,456 more were for nothing.
+    assert_eq!(left(TRAINS_VERSION), (1, 6));
+    assert_eq!(left(2), (1, 8));
 }
 
 #[test]

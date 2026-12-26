@@ -96,6 +96,17 @@ impl Pair {
     }
 }
 
+/// Makes a new game's boot one of the version before the towns changed (#494). It had the
+/// trains' second rules: their upkeep came with the month (#567).
+fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
+    if let Some(trains) = boot.get_mut("trains") {
+        if *trains == json!(engine::session::TRAINS_VERSION) {
+            *trains = json!(2);
+        }
+    }
+    boot.remove("towns")
+}
+
 /// Gives a game the first rules of money, as it was made with if it has any: by them the
 /// player's own company went on however badly it did.
 fn with_the_first_money(boot: &mut serde_json::Map<String, Value>) {
@@ -241,13 +252,12 @@ fn a_medal_that_cannot_be_judged_is_named_and_an_older_game_has_no_rules() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        boot.remove("towns");
+        before_towns(boot);
         // Neither version had bridges, freight, several trains, territories,
         // industry, a market or the map's news.
         assert_eq!(boot.remove("bridges"), Some(json!(1)));
         assert_eq!(boot.remove("freight"), Some(json!(1)));
-        let trains = json!(engine::session::TRAINS_VERSION);
-        assert_eq!(boot.remove("trains"), Some(trains));
+        assert_eq!(boot.remove("trains"), Some(json!(2)));
         assert_eq!(boot.remove("territories"), Some(json!(1)));
         assert_eq!(boot.remove("industry"), Some(json!(1)));
         assert_eq!(boot.remove("market"), Some(json!(1)));
@@ -280,7 +290,7 @@ fn before_freight(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("freight");
     boot.remove("trains");
     boot.remove("territories");
@@ -343,7 +353,7 @@ fn before_trains(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("trains");
     boot.remove("territories");
     boot.remove("industry");
@@ -479,7 +489,7 @@ fn before_territories(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("territories");
     boot.remove("industry");
     boot.remove("market");
@@ -569,7 +579,7 @@ fn a_game_made_with_the_first_several_trains_keeps_its_digests() {
         .expect("boot")
         .remove("industry");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("market");
     boot.remove("events");
     boot.remove("express");
@@ -613,7 +623,7 @@ fn before_industry(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("industry");
     boot.remove("market");
     boot.remove("events");
@@ -797,7 +807,7 @@ fn before_the_market(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     assert_eq!(boot.remove("market"), Some(json!(1)));
     assert_eq!(boot.remove("events"), Some(json!(1)));
     assert_eq!(boot.remove("express"), Some(json!(1)));
@@ -875,7 +885,7 @@ fn before_events(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("events");
     boot.remove("express");
     boot.remove("money");
@@ -1017,7 +1027,7 @@ fn before_express(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("express");
     boot.remove("money");
     boot.remove("pull");
@@ -1098,7 +1108,7 @@ fn before_money(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     boot.remove("money");
     boot.remove("pull");
     boot.remove("standing");
@@ -1238,7 +1248,7 @@ fn before_speeds(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     with_the_first_money(boot);
     boot.remove("pull");
     boot.remove("standing");
@@ -1318,7 +1328,7 @@ fn before_pull(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     with_the_first_money(boot);
     boot.remove("pull");
     boot.remove("standing");
@@ -1399,7 +1409,7 @@ fn before_standing(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     with_the_first_money(boot);
     // Its companies came after their railways did.
     boot.remove("rivals");
@@ -1474,7 +1484,7 @@ fn before_rivals(pair: &Pair, digest: &str) {
     let path = &pair.files()[0];
     let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
     let boot = old["boot"].as_object_mut().expect("boot");
-    boot.remove("towns");
+    before_towns(boot);
     with_the_first_money(boot);
     boot.remove("rivals");
     old["state_sha256"] = json!(digest);
@@ -1569,7 +1579,7 @@ fn a_game_made_before_the_limit_to_track_lays_what_it_likes_and_keeps_its_digest
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        boot.remove("towns");
+        before_towns(boot);
         with_the_first_money(boot);
         assert_eq!(boot.remove("track_limit"), Some(json!(1)));
         old["state_sha256"] = json!(start);
@@ -1697,7 +1707,7 @@ fn a_game_made_before_others_did_business_has_idle_ones_and_keeps_its_digests() 
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        boot.remove("towns");
+        before_towns(boot);
         with_the_first_money(boot);
         assert!(boot.remove("rivals").is_some(), "{map}");
         old["state_sha256"] = json!(start);
@@ -1760,7 +1770,7 @@ fn a_game_made_before_rivals_built_keeps_those_it_had_and_its_digests() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        boot.remove("towns");
+        before_towns(boot);
         with_the_first_money(boot);
         boot.remove("rivals");
         if map != "Louisiana" {
@@ -1860,7 +1870,7 @@ fn a_game_made_before_mergers_keeps_its_companies_and_its_digests() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         let boot = old["boot"].as_object_mut().expect("boot");
-        boot.remove("towns");
+        before_towns(boot);
         assert_eq!(boot.remove("rivals").is_some(), rivals.is_some(), "{map}");
         if let Some(version) = rivals {
             boot.insert("rivals".to_string(), json!(version));
@@ -1915,7 +1925,7 @@ fn a_game_made_before_towns_changed_keeps_its_buildings_and_its_digests() {
         assert_ne!(old["state_sha256"], start, "a new game is another");
         let boot = old["boot"].as_object_mut().expect("boot");
         assert_eq!(
-            boot.remove("towns"),
+            before_towns(boot),
             Some(json!(engine::freight::TOWNS_VERSION))
         );
         if let Some(rivals) = boot.get_mut("rivals") {
@@ -1978,7 +1988,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         let path = &pair.files()[0];
         let mut old: Value = serde_json::from_slice(&fs::read(path).expect("read")).expect("JSON");
         assert_ne!(old["state_sha256"], start, "a new game is another");
-        old["boot"]["towns"] = json!(1);
+        (old["boot"]["towns"], old["boot"]["trains"]) = (json!(1), json!(2));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }

@@ -15,7 +15,7 @@ use engine::rules::{answers, Rules, Verdict};
 use engine::session::DoubleRefusal;
 use engine::session::{
     ChoiceRefusal, Outcome, Refusal, ReplayError, ScenarioRules, Session, SessionOrder, Voice,
-    RULES_VERSION,
+    RULES_VERSION, TRAINS_VERSION,
 };
 use engine::territory::{Territories, Territory};
 use engine::track::{BuildTrackPath, Refusal as Track, StationRefusal, Stretch};
@@ -197,6 +197,10 @@ fn game(events: Vec<ScenarioEvent>) -> Session {
 
 /// [`game`], by a version of 1.06's own rules.
 fn game_by(community: Option<u32>, events: Vec<ScenarioEvent>) -> Session {
+    game_with(community, TRAINS_VERSION, events)
+}
+
+fn game_with(community: Option<u32>, trains: u32, events: Vec<ScenarioEvent>) -> Session {
     let engine = LocomotivePrice {
         name: "Quick".to_string(),
         price: 10_000.0,
@@ -209,7 +213,7 @@ fn game_by(community: Option<u32>, events: Vec<ScenarioEvent>) -> Session {
             Some(version) => session.with_community(version),
             None => Some(session),
         })
-        .and_then(|session| session.with_trains())
+        .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_territories(countries()))
         .and_then(|session| session.with_industry(works()))
         .and_then(|session| session.with_market(market()))
@@ -696,8 +700,14 @@ fn a_choice_stops_the_clock_until_it_is_answered() {
     assert_eq!(session.tick(), TPM);
     // Nothing after it has happened: not even that the month begins.
     assert_eq!(session.player().cash, CASH);
-    let open = session.state_line();
-    assert!(open.contains("\nasked 5 1840 1 2 "), "{open}");
+    // Two things of the clock wait behind it, and the trains' bill where it is weekly.
+    for (trains, wait) in [(2, 2), (TRAINS_VERSION, 3)] {
+        let mut session = game_with(None, trains, asking());
+        session.step_ticks(TPM);
+        let open = session.state_line();
+        let asked = format!("\nasked 5 1840 1 {wait} ");
+        assert!(open.contains(&asked), "{open}");
+    }
 
     // Nothing else is done before the answer, and no wrong answer is one.
     let before = session.state_digest();

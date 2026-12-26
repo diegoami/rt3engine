@@ -381,10 +381,16 @@ impl Session {
         Some(Load::of(engine, cars, VEHICLE_SPACE))
     }
 
-    /// How many ticks a train stands at a stop, where it put down so many loads and took
-    /// on so many cars: as long as that takes, as its water, sand and oil take if they
+    /// How many ticks a train stands at a stop, where it put down so many loads, if it came
+    /// there, and took on so many cars: as long as that takes, as its water, sand and oil take if they
     /// are low, and as long as it was told to.
-    pub(super) fn stand(&self, haul: &mut Haul, unloaded: f64, cars: usize, told: u64) -> u64 {
+    pub(super) fn stand(
+        &self,
+        haul: &mut Haul,
+        unloaded: Option<f64>,
+        cars: usize,
+        told: u64,
+    ) -> u64 {
         let minutes = self.minutes_a_tick();
         let quicker = quicker(self.year());
         let work = at_the_station(unloaded, cars, quicker) * self.dearness("load-unload-time");
@@ -405,14 +411,14 @@ impl Session {
         }
     }
 
-    /// Pays for what the trains burnt since the last week's end.
-    pub(super) fn pay_fuel(&mut self, dollars: f64) {
+    /// Pays a bill for the trains and books it on its line.
+    pub(super) fn pay_bill(&mut self, line: Line, dollars: f64) {
         if self.prices.is_none() || dollars == 0.0 {
             return;
         }
         self.player.cash -= dollars;
         self.player.costs += dollars;
-        self.note_line(Line::Fuel, -dollars);
+        self.note_line(line, -dollars);
     }
 
     pub(super) fn note_mishap(&mut self, train: usize, crash: bool, locomotive: &str) {
@@ -514,7 +520,7 @@ impl Session {
     /// cars.
     pub fn work_at_a_stop(&self, unloaded: f64, cars: usize) -> f64 {
         let quicker = quicker(self.year());
-        at_the_station(unloaded, cars, quicker) * self.dearness("load-unload-time")
+        at_the_station(Some(unloaded), cars, quicker) * self.dearness("load-unload-time")
     }
 
     /// Of what is on sale, what a player who has not chosen is offered (declared): the one

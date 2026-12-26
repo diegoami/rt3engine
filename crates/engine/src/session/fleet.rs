@@ -21,8 +21,11 @@ use crate::rng::SplitMix64;
 use crate::track::Roads;
 
 /// The version of these rules a new game is started with: 2 since a train that
-/// stands at a stop keeps its place when its way is found again (#387).
-pub const TRAINS_VERSION: u32 = 2;
+/// stands at a stop keeps its place when its way is found again (#387), 3 since a train is
+/// billed by the week and one that was put at a stop has nothing to unload (#567).
+pub const TRAINS_VERSION: u32 = 3;
+/// The first version with both.
+const BY_THE_WEEK: u32 = 3;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -34,6 +37,9 @@ pub const VEHICLE_SPACE: f64 = 28.0;
 /// Cargoes whose worth differs by no more than this count as equal, in dollars,
 /// and the faster train goes first (`0x005c87f8`).
 const LIKE_WORTH: f64 = 1_000.0;
+
+/// Weeks of a year of twelve months of 28 days.
+const WEEKS_A_YEAR: f64 = 48.0;
 
 /// Declared: the steps of a tick in which trains are watched for a meeting, so
 /// that one stops a few units from the other.
@@ -573,6 +579,17 @@ impl Fleet {
         self.version
     }
 
+    /// Whether its trains are billed as each week ends.
+    fn by_the_week(&self) -> bool {
+        self.version >= BY_THE_WEEK
+    }
+
+    /// What a train that is put at a stop unloads there: nothing. By earlier versions it
+    /// took the time of an empty one that comes in.
+    fn unloads_unmoved(&self) -> Option<f64> {
+        (self.version < BY_THE_WEEK).then_some(0.0)
+    }
+
     /// How near a point a train may be to stand at it: in the first version it was
     /// taken for past it when the sums of the way's lengths differed at all.
     fn slack(&self) -> f64 {
@@ -827,7 +844,7 @@ fn wear(
     fleet: &mut Fleet,
     rule: &Rule,
     draws: Option<SplitMix64>,
-    week_ends: bool,
+    bills: bool,
     has_costs: bool,
 ) -> Wear {
     let mut wear = Wear {
@@ -873,7 +890,7 @@ fn wear(
         if let (Some(trip), Some(stop)) = (&train.trip, stop) {
             haul.nears(stop - head, rule.mph(trip.movement.speed));
         }
-        if week_ends {
+        if bills {
             let charge = haul.bill(&puller);
             wear.fuel += charge;
             if has_costs {
@@ -1465,6 +1482,7 @@ impl Session {
             let Some(mut fleet) = self.fleet.take() else {
                 return lost;
             };
+            let put = fleet.unloads_unmoved();
             let owned = fleet.trains.last_mut().expect("just bought");
             for (stop, cargo) in ids.iter().zip(&train.cargo) {
                 use crate::standing::Cargo;
@@ -1493,7 +1511,7 @@ impl Session {
                 if let Some(carriage) = &self.carriage {
                     carriage.announce(self.tick, &ids, &owned.choices);
                 }
-                self.load_first(owned, 0.0);
+                self.load_first(owned, put);
             }
             if owned.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
                 self.leave_a_stop(owned);
@@ -1541,7 +1559,7 @@ impl Session {
         let Some(mut fleet) = self.fleet.take() else {
             return;
         };
-        let slack = fleet.slack();
+        let (slack, put) = (fleet.slack(), fleet.unloads_unmoved());
         if let Some(index) = fleet.position(id) {
             let train = &mut fleet.trains[index];
             let on = train
@@ -1563,7 +1581,7 @@ impl Session {
             if let Some(carriage) = &self.carriage {
                 carriage.announce(self.tick, stops, &train.choices);
             }
-            self.load_first(train, 0.0);
+            self.load_first(train, put);
         }
         self.fleet = Some(fleet);
         self.follow_ways(Some(id), ground.stations());
@@ -1580,8 +1598,8 @@ impl Session {
     }
 
     /// Loads a train that begins a trip at its first stop, where it has put down so many
-    /// loads.
-    fn load_first(&mut self, train: &mut Owned, unloaded: f64) {
+    /// loads, if it came there.
+    fn load_first(&mut self, train: &mut Owned, unloaded: Option<f64>) {
         let Some(trip) = train.trip.as_ref().filter(|trip| !trip.stops.is_empty()) else {
             return;
         };
@@ -1594,7 +1612,7 @@ impl Session {
 
     /// Lets a train that has come to a stop stand there as long as the work takes, in a
     /// game where locomotives differ in pull.
-    fn stand_at_a_stop(&self, train: &mut Owned, unloaded: f64) {
+    fn stand_at_a_stop(&self, train: &mut Owned, unloaded: Option<f64>) {
         let (Some(pulled), Some(trip)) = (&mut train.pulled, &mut train.trip) else {
             return;
         };
@@ -1626,7 +1644,7 @@ impl Session {
     /// A train that would leave its first stop now without a car, and waits for one, looks
     /// again for cargo, as the original does all the while it stands there (`0x004aee44`,
     /// `0x004ac6d0`). It stands on, or as long as the car it found takes.
-    fn wait_for_a_car(&mut self, train: &mut Owned) {
+    fn wait_for_a_car(&mut self, train: &mut Owned, put: Option<f64>) {
         let leaves = |trip: &&Train| trip.schedule_progress() == (1, 1);
         let Some(trip) = train.trip.as_ref().filter(leaves).filter(|_| train.waits) else {
             return;
@@ -1639,7 +1657,7 @@ impl Session {
             session.load_goods(trip, 0, true, choices)
         });
         if !train.aboard.is_empty() {
-            self.stand_at_a_stop(train, 0.0);
+            self.stand_at_a_stop(train, put);
         } else if let Some(trip) = &mut train.trip {
             // This tick, and then it looks again.
             trip.stand_for(2);
@@ -1667,8 +1685,9 @@ impl Session {
             .iter()
             .filter_map(|train| Some((train.id, calls(train.trip.as_ref()?))))
             .collect();
+        let put = fleet.unloads_unmoved();
         for train in &mut fleet.trains {
-            self.wait_for_a_car(train);
+            self.wait_for_a_car(train, put);
         }
         let (carriage, tick) = (self.carriage.as_deref(), self.tick);
         let rule = self.rule();
@@ -1676,7 +1695,7 @@ impl Session {
             &|aboard| carriage.map_or(0.0, |carriage| carriage.worth(aboard, tick)),
             rule.as_ref(),
         );
-        let week_ends = self.week_ends();
+        let (week_ends, by_the_week) = (self.week_ends(), fleet.by_the_week());
         // Another company's trains look for the best way on.
         let bound = self.guest.is_some().then(|| fleet.bound().0);
         if let Some(rule) = rule {
@@ -1684,7 +1703,7 @@ impl Session {
                 &mut fleet,
                 &rule,
                 self.draws(),
-                week_ends,
+                week_ends && !by_the_week,
                 self.prices.is_some(),
             );
             self.take_wear(&mut fleet, after);
@@ -1714,7 +1733,7 @@ impl Session {
                 let now = calls(&trip);
                 train.trip = Some(trip);
                 if now.0 != before.0 {
-                    self.stand_at_a_stop(train, brought);
+                    self.stand_at_a_stop(train, Some(brought));
                 }
                 if now.1 != before.1 {
                     self.leave_a_stop(train);
@@ -1747,7 +1766,7 @@ impl Session {
                 }
                 train.trip = again.or_else(|| self.first_trip(&train.consist, route));
             }
-            self.load_first(train, brought);
+            self.load_first(train, Some(brought));
             if let (Some(pulled), Some(trip)) = (&mut train.pulled, &train.trip) {
                 if let Some(way) = self.under(&trip.movement.path) {
                     pulled.way = way;
@@ -1767,11 +1786,49 @@ impl Session {
         }
     }
 
+    /// Whether the trains are billed as each week ends, by themselves.
+    pub(super) fn bills_by_the_week(&self) -> bool {
+        self.fleet.as_ref().is_some_and(Fleet::by_the_week)
+    }
+
+    /// Bills each train of the company for the week that has ended: the fuel for the track it
+    /// ran, and a 48th of its year's upkeep (`0x004aead0`). The original does it after the
+    /// date has turned and a new month's other charges are paid (`0x0040a910`), so that the
+    /// last week of a year is in the next one's books, at the train's next age.
+    pub(super) fn bill_trains(&mut self) {
+        let Some(prices) = self.prices.as_ref().filter(|_| self.bills_by_the_week()) else {
+            return;
+        };
+        let upkeep: Vec<f64> = (self.trains().iter())
+            .map(|train| self.locomotive_upkeep(prices, train).unwrap_or_default() / WEEKS_A_YEAR)
+            .collect();
+        let Some(mut fleet) = self.fleet.take() else {
+            return;
+        };
+        let rule = self.rule();
+        let mut fuel = 0.0;
+        for (train, upkeep) in fleet.trains.iter_mut().zip(&upkeep) {
+            train.operating.upkeep += upkeep;
+            let (Some(pulled), Some(rule)) = (&mut train.pulled, &rule) else {
+                continue;
+            };
+            let bought = pulled.haul.bought;
+            if let Some(puller) = rule.puller(&train.consist.locomotive, bought) {
+                let burnt = pulled.haul.bill(&puller);
+                train.operating.fuel += burnt;
+                fuel += burnt;
+            }
+        }
+        self.fleet = Some(fleet);
+        self.pay_bill(Line::Fuel, fuel);
+        self.pay_bill(Line::TrainMaintenance, upkeep.iter().sum());
+    }
+
     /// Takes what a tick's running did to the trains: pays their fuel, and tells of those
     /// that broke down. A train that crashed is gone, as if it were retired.
     fn take_wear(&mut self, fleet: &mut Fleet, wear: Wear) {
         self.keep_draws(wear.draws);
-        self.pay_fuel(wear.fuel);
+        self.pay_bill(Line::Fuel, wear.fuel);
         for (train, crash, locomotive) in &wear.mishaps {
             self.note_mishap(*train, *crash, locomotive);
         }

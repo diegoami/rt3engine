@@ -72,9 +72,32 @@ boundaries. Original train maintenance is $125 per week. The engine posts $500 a
 the month. The [paired report](cargo-trip-engine-105-v1.json) retains the weekly fuel changes
 and the stock, price, cargo, revenue and cash time series for both runs and the control.
 
+## Again, with weekly bills
+
+2026-12-26, for [#567](https://github.com/diegoami/rt3engine/issues/567): the same saves and orders in a game with `trains` 3
+([several-trains-v1.md](several-trains-v1.md)). The report has these figures now; the tables above are those of the first run, of `trains` 2.
+
+| Stage | Original run `b` | `trains` 2 | `trains` 3 |
+| --- | ---: | ---: | ---: |
+| Left Bath, minutes after purchase | 7,930–8,280 | 12,096 | **8,064** |
+| On the way | about 40,300 | 44,352 | 44,352 |
+| Arrival | 6 February, by 18:01 | 12 February, 04:48 | 9 February, 09:36 |
+| Kept portion at arrival | 0.9802219 | 0.9773372 | 0.9782977 |
+| Paid, at the original's level | $12,211.141 | $12,175.205 | $12,187.169 |
+| Loads in the company's books | 1 | 0 | **1** |
+| Train maintenance, each of eight weeks | −$125.00 | none, −$500 a month | **−$125.00** |
+| Fuel, by week | 0, 37.20, 65.10, 111.60, 37.20, 0, 31.00, 62.00 | 0, 9.30, 55.80, 102.30, 65.10, 9.30, 7.75, 38.75 | 0, 27.90, 65.10, 120.90, 27.90, 0, 15.50, 54.25 |
+
+**What is left:**
+
+- **The way takes a tenth longer**, 44,352 minutes for about 40,300. It is now the only cause of the late arrival, and with it of the smaller part kept ($23.97). Not explained. The train leaves at the
+  same minute, so the two runs can be laid side by side from there: its speed each day against the original's saves.
+- **Fuel** follows the way: over two months $311.55 for $344.10.
+- **The level**, 1.37 for 1.13 ([difficulty-v1.md](difficulty-v1.md)).
+
 ## Repeat
 
-The engine behavior is from `c2f5846`, with a read-only observation of running cargo value.
+The first run was of `c2f5846`, with a read-only observation of running cargo value.
 The report records the SHA-256 of each private pre-purchase save and the initial and final
 engine state. The original observations come from [its report](cargo-trip-105-v1.json).
 

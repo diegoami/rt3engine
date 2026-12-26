@@ -27,6 +27,14 @@ def screen(points=(), ok=None):
     return colour
 
 
+class Beginning(unittest.TestCase):
+    def test_a_level_is_clicked_in_the_setup_and_nowhere_else(self):
+        plain, expert = po.beginning("g"), po.beginning("g", "expert")
+        at = expert.index("click 533 172")
+        self.assertEqual(expert[at - 1], "shot g-setup")
+        self.assertEqual(expert[:at] + expert[at + 3:], plain)
+
+
 class Windows(unittest.TestCase):
     def test_what_stands_over_the_map(self):
         self.assertIsNone(po.window(screen()))
