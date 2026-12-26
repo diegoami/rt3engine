@@ -170,14 +170,16 @@ fn scenarios_end_as_the_record_says() {
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
     // Seed 7 stood here until there were towers and sheds: gold from April 1872 to December
-    // 1873 by the rules of each time, and lost now with $6M in hand and 297 pieces to lay,
-    // too few for the last stretch.
+    // 1873 by the rules of each time, and silver now. The towers it bought just before the
+    // last stretch made that too dear; it is laid when there is money for it again.
     let central = play(&home, "Central Pacific", 10, &window).expect("a play");
     assert_eq!(central.outcome.describe(), "gold in April 1872");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
     assert!(!central.orders().iter().any(second));
+    let dear = play(&home, "Central Pacific", 7, &window).expect("a play");
+    assert_eq!(dear.outcome.describe(), "silver in December 1875");
     // It keeps back what the goal's line takes and the map will not give in time. This one
     // was lost with $11M in hand and too little track left for the last stretch.
     let other = play(&home, "Central Pacific", 8, &window).expect("a play");

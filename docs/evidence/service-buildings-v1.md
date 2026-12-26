@@ -89,7 +89,7 @@ The script has these buildings to pay for as well, so it plays another game, and
 
 **Dry trains in the scripted plays:** 28 train-months of 53,995 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 22 of them on *Rhodes Unfinished*, and none without oil. Before the two faults were found it was about one month in a hundred.
 
-***Central Pacific* with seed 7 is lost** with $6M in hand and 297 pieces of track that the map still lets it lay, too few for the last stretch: the script's old weakness on that map. Seeds 8, 9 and 10 win gold.
+***Central Pacific* with seed 7 was lost with the towers,** and is silver now. In February 1874 the script bought three towers and a shed for $190,000 just before the last stretch of the goal's line. That then cost more than it allows itself and was taken back, and it noted a line that was only too dear as one that cannot be built, so it never tried again, with $6M in hand and track enough. (Until 2026-12-26, 23:10 UTC this page said that 297 pieces of track were too few for the stretch. It takes 171.) Such a line is tried again now, in the last nine years, when there is money for it. That made seed 8's gold a year earlier, left seeds 9 to 11 and 13 and 14 as they were, kept seed 12's silver by another course, and changed no medal in ten other scenarios with seed 7.
 
 ## What it cannot say
 

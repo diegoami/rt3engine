@@ -300,6 +300,8 @@ struct Player {
     services: Vec<Service>,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
+    /// What a line of those cost that was laid and taken back for its price alone.
+    dear: BTreeMap<[usize; 2], f64>,
     /// Pairs a line was not laid between for want of track the map lets it lay, and how much
     /// there was then.
     short: BTreeMap<[usize; 2], usize>,
@@ -615,6 +617,7 @@ impl Player {
             towns,
             services,
             apart: BTreeSet::new(),
+            dear: BTreeMap::new(),
             short: BTreeMap::new(),
             kept_back: 0,
             let_lay: (None, 0),
@@ -1526,6 +1529,8 @@ impl Player {
         let mut good = true;
         // Whether it was the map's limit to track that refused it.
         let mut wanting = false;
+        // What it cost, where that alone was in the way.
+        let mut dear = None;
         for town in ends {
             let had = self.towns[town].station.is_some();
             good = good && self.build_station(town);
@@ -1556,6 +1561,7 @@ impl Player {
                     if now - before <= most {
                         return Some(now - before);
                     }
+                    dear = Some(now - before);
                     built += 1;
                 }
             }
@@ -1573,9 +1579,26 @@ impl Player {
             }
             None => {
                 self.apart.insert(key);
+                match dear {
+                    Some(cost) => self.dear.insert(key, cost),
+                    None => self.dear.remove(&key),
+                };
             }
         }
         None
+    }
+
+    /// Opens the lines again that were only too dear, and that it can pay for now.
+    fn look_at_the_dear(&mut self) {
+        let most = self.spare();
+        let apart = &mut self.apart;
+        self.dear.retain(|line, cost| {
+            let still = *cost > most;
+            if !still {
+                apart.remove(line);
+            }
+            still
+        });
     }
 
     /// Buys a train with one of the locomotives on sale and sends it between two
@@ -2025,6 +2048,9 @@ impl Player {
         if near && !std::mem::replace(&mut self.hurries, true) {
             // What was too dear is looked at again.
             self.apart.clear();
+        }
+        if near {
+            self.look_at_the_dear();
         }
         let kept = self.kept_back;
         for _ in 0..12 {
