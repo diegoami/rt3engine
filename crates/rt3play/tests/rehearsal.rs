@@ -632,6 +632,9 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     assert_eq!(news_kind(&game.window).as_deref(), Some("newspaper"));
     let first = game.window.chrome.news_words().join(" ");
     assert!(first.contains("18 miles of track"), "{first}");
+    // Where every paper is closed.
+    let (x, y) = rect_of(&game.window.chrome, Control::CloseNews).centre();
+    let close = (x as f32, y as f32);
     game.control("read-what-is-taken-over", Control::CloseNews);
     assert!(game.open().is_empty(), "{:?}", game.open());
     game.control("money", Control::Bank(BankPage::Company));
@@ -655,11 +658,7 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.station("ottawa-station", towns[1].at);
     game.control("track-tool", Control::Tool(Tool::Track));
     game.control("route", Control::Route);
-    // The papers tell of it at once.
-    assert_eq!(news_kind(&game.window).as_deref(), Some("newspaper"));
-    let (x, y) = rect_of(&game.window.chrome, Control::CloseNews).centre();
-    let close = (x as f32, y as f32);
-    game.control("read-the-paper", Control::CloseNews);
+    // The papers tell of it when the clock runs: it can still be taken back (#576).
     assert!(game.open().is_empty());
     let station = "build-trackside-station";
     assert_eq!(

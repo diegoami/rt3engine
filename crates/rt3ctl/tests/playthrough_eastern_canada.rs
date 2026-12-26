@@ -192,14 +192,11 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
         assert_eq!(built["outcome"], "pending");
         let (from, to) = (onto.to_string(), (index + 2).to_string());
         let laid = pair.run(&["route", "--from", &from, "--to", &to]);
-        let last = city == "Boston";
-        let expected = if last {
-            "gold in January 1893"
-        } else {
-            "pending"
-        };
-        assert_eq!(laid["outcome"], expected, "{city}");
+        // The last line too, until time goes on.
+        assert_eq!(laid["outcome"], "pending", "{city}");
     }
+    let next = pair.run(&["step", "--ticks", "1"]);
+    assert_eq!(next["outcome"], "gold in January 1893");
     let ended = pair.run(&["step", "--ticks", "400"]);
     let resumed = pair.run(&["resume", "--json"]);
     assert_eq!(resumed["state_sha256"], ended["state_sha256"]);

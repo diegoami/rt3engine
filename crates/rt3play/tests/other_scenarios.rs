@@ -279,13 +279,32 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
         window.read_on(t + 100);
     };
     click(&mut window, Control::Start);
-    while window.host.session().outcome() == Outcome::Pending {
+    loop {
         let joined = lay_next_line(&mut window, &mut click);
         if joined == 2 {
             click(&mut window, Control::Tool(Tool::Select));
             shot(&mut window, "canada-two-lines");
         }
+        if joined == 5 {
+            break;
+        }
     }
+    // The last line can still be taken back: it counts as the clock runs (#576).
+    assert_eq!(window.host.session().outcome(), Outcome::Pending);
+    let next = window.host.guide().next;
+    assert!(
+        next.starts_with("Every line is there. Run the clock"),
+        "{next}"
+    );
+    let run = Control::Clock { paused: false };
+    window.click_control(run, 1_000_000);
+    for beat in 1..100 {
+        if window.host.session().outcome() != Outcome::Pending {
+            break;
+        }
+        settle(&mut window, 1_000_000 + beat * 500);
+    }
+    assert!(window.host.session().tick() <= 2, "the first day it runs");
     assert!(window
         .host
         .session()
