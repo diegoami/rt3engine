@@ -559,6 +559,29 @@ impl Carriage {
         }
     }
 
+    /// What a company's record has counted of its hauls and how fast they went.
+    pub(crate) fn counts_of(&self, books: &Finance) -> Counts {
+        // Slot 0 of the record is no cargo.
+        let of = |cargo: usize| books.cargo.get(cargo + 1).copied().unwrap_or_default();
+        Counts {
+            loads: (0..self.counts.len())
+                .map(|cargo| Count {
+                    year: of(cargo).this_year,
+                    before: of(cargo).prior_years,
+                })
+                .collect(),
+            abroad: Hauls::of_the_record(&books.territories),
+            speeds: Some(Speeds {
+                year: books.haste.map(|one| Miles {
+                    loads: one.miles,
+                    sped: one.sped,
+                }),
+                before: books.haste.map(|one| one.before),
+            }),
+            ..Counts::default()
+        }
+    }
+
     /// Counts for another company from now on, and gives back what was counted for the
     /// last: the goods and the stations are the same for all.
     pub(crate) fn count_for(&mut self, other: &mut Counts) {

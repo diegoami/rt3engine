@@ -836,3 +836,25 @@ fn the_last_company_left_is_the_players() {
     );
     assert_eq!(session.company_lost(), None::<Loss>);
 }
+
+/// What an event left in the books of a company that lost its railway comes with it: with the
+/// thing in one hand and its value in the other, both are the buyer's in the end (#575).
+#[test]
+fn the_value_of_what_was_seized_comes_with_the_company() {
+    use rt3_kit::events::kind::Belongings::{Stations, Track};
+    let seize = |actions: Vec<Effect>| {
+        let own = vec![asks(Measure::CompanyId, Comparison::Equal, 3)];
+        event(1, Trigger::MonthBeginning, own, actions)
+    };
+    let effects = [Track, Stations].map(|what| effect(Action::Confiscate(what), 1));
+    let bars = Bars::default();
+    let mut session = rich_with(others(200_000.0), bars, vec![seize(effects.to_vec())]);
+    session.step_ticks(TPM);
+    let track = |session: &Session| session.books().unwrap().line(Line::Track, 0).unwrap();
+    assert!(session.track_pieces(None) > 0, "it has the line");
+    assert_eq!(track(&session), 0.0, "and none of its value");
+    let theirs = only(&session).books.line(Line::Track, 0).unwrap();
+    assert!(theirs > 300_000.0);
+    merge(&mut session);
+    assert!((track(&session) - theirs).abs() < 1e-6);
+}
