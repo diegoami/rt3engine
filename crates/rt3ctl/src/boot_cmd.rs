@@ -487,6 +487,7 @@ pub(crate) fn import_session(
         money: of_money,
         rivals: of_rivals,
         community,
+        counts,
     } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
@@ -528,6 +529,9 @@ pub(crate) fn import_session(
         IndustryRules::from_bytes(path, bytes, catalogue).map_err(|why| fail(&why.to_string()))?;
     let prices = load_prices(source).map_err(|why| fail(&why))?;
     let stock = engine::pull::Stock::read_with(catalogue);
+    let territories = counts
+        .map(|_| map_territories(bytes).ok_or_else(|| fail("the saved territories do not read")))
+        .transpose()?;
     let rules = SessionRules {
         months,
         seed,
@@ -551,8 +555,16 @@ pub(crate) fn import_session(
             Some(level) => session.with_level(level),
             None => Some(session),
         })
+        .and_then(|session| match territories {
+            Some(territories) => session.with_territories(territories),
+            None => Some(session),
+        })
         .and_then(|session| session.with_events_of(events))
         .and_then(|session| session.with_money_of(money, of_money))
+        .and_then(|session| match counts {
+            Some(_) => session.with_counts_of_the_save(),
+            None => Some(session),
+        })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
         .and_then(|session| session.with_railways(railways))

@@ -185,6 +185,17 @@ impl Counter {
     }
 }
 
+/// How fast a company hauled, of one kind of cargo or of all (`0x0042a2e0`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Haste {
+    /// This year's loads times the miles they went.
+    pub miles: f32,
+    /// The same, each times its train's mean speed.
+    pub sped: f32,
+    /// The mean speed of the finished years ([`speed_to_date`]).
+    pub before: f64,
+}
+
 /// What a company did in one territory.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerritoryAccount {
@@ -242,6 +253,8 @@ pub struct Finance {
     pub loads: Counter,
     pub express_loads: Counter,
     pub freight_loads: Counter,
+    /// Of all, of what travels and of goods.
+    pub haste: [Haste; 3],
     pub cargo: Vec<Counter>,
     pub territories: Vec<TerritoryAccount>,
     /// The four company variables of the event editor.
@@ -386,6 +399,13 @@ impl Finance {
                 prior_years: lifetime[line] as f32,
             })
         };
+        let haste = |miles: usize, line: usize| {
+            Some(Haste {
+                miles: f32_at(data, miles)?,
+                sped: f32_at(data, miles + 4)?,
+                before: lifetime[line],
+            })
+        };
         let mut variables = [0; 4];
         for (index, value) in variables.iter_mut().enumerate() {
             *value = i32_at(data, 0x407 + index * 4)?;
@@ -412,6 +432,7 @@ impl Finance {
             loads: hauled(0x323, 22)?,
             express_loads: hauled(0x32f, 24)?,
             freight_loads: hauled(0x33b, 26)?,
+            haste: [haste(0x327, 38)?, haste(0x333, 39)?, haste(0x33f, 40)?],
             ledger,
             lifetime,
             cargo: cargo_counters(data, 0x24f, 0x17b)?,
