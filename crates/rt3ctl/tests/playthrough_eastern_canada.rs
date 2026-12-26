@@ -2003,6 +2003,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         let members = old["boot"].as_object_mut().expect("a boot");
         members.remove("level");
         members.insert("rules".to_string(), json!(9));
+        members.insert("events".to_string(), json!(1));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }
