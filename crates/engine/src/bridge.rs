@@ -47,6 +47,14 @@ pub const RAMP_FALL: f64 = 5.0 / PIECE;
 /// that does not reach the ground before the path ends, the deck is lower.
 pub const STEEPEST_RAMP: f64 = 8.75 / PIECE;
 
+/// Where a ramp would take this many pieces or more, the original tries the next steeper of
+/// these falls a piece. A game whose water is the map's table does the same.
+const LONG_RAMP: usize = 20;
+const RAMP_FALLS: [f64; 4] = [5.0, 6.25, 7.5, 8.75];
+
+/// How far a deck stands over the highest ground on its way, at least.
+const OVER_THE_WAY: f64 = 10.0;
+
 /// How far apart the heights of a ramp are taken, at most.
 const RAMP_STEP: f64 = 15.0;
 
@@ -351,6 +359,23 @@ pub fn raised(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Raised> {
     found
 }
 
+/// How far a ramp falls a unit that has `room` to come down: the gentlest of the original's
+/// falls that meets the ground in fewer than [`LONG_RAMP`] pieces, or else the steepest.
+/// `below` is how far under the deck the ground is so far from its end.
+fn ramp_fall(room: f64, below: impl Fn(f64) -> f64) -> f64 {
+    let depths: Vec<f64> = (1..LONG_RAMP)
+        .map(|piece| piece as f64 * PIECE)
+        .take_while(|away| *away <= room)
+        .map(below)
+        .collect();
+    let lands = |fall: &f64| {
+        let mut down = depths.iter().zip(1..);
+        down.any(|(depth, piece)| fall * f64::from(piece) >= *depth)
+    };
+    let fall = RAMP_FALLS.into_iter().find(lands);
+    fall.unwrap_or(RAMP_FALLS[3]) / PIECE
+}
+
 /// Those of its bridges over water: the decks, and the ramps from the ground to them. A
 /// deck is a whole number of the bridge's models long, so it reaches a little over both
 /// banks.
@@ -396,17 +421,28 @@ pub(crate) fn over_water(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<R
             let highest = heights.iter().copied().fold(f64::MIN, f64::max);
             let water = heights.iter().copied().fold(f64::MAX, f64::min);
             let sides = [(0.0, from), (total, total - to)];
+            // The original's deck stands so high over the bank it begins at, and at least
+            // [`OVER_THE_WAY`] over what it passes (`docs/evidence/track-laying-rules-v1.md`).
+            let wanted = match world.water_table() {
+                Some(_) => (ground(from) + kind.clearance()).max(highest + OVER_THE_WAY),
+                None => water + kind.clearance(),
+            };
             let height = sides
                 .iter()
                 .map(|(end, room)| ground(*end) + STEEPEST_RAMP * room)
-                .fold(water + kind.clearance(), f64::min)
+                .fold(wanted, f64::min)
                 .max(highest);
             // Down to the ground where the path ends, at the latest.
             let falls = sides.map(|(end, room)| {
+                let (way, foot) = if end > 0.0 { (1.0, to) } else { (-1.0, from) };
+                let least = match world.water_table() {
+                    Some(_) => ramp_fall(room, |away| height - ground(foot + way * away)),
+                    None => RAMP_FALL,
+                };
                 if room > 0.0 {
-                    RAMP_FALL.max((height - ground(end)) / room)
+                    least.max((height - ground(end)) / room)
                 } else {
-                    RAMP_FALL
+                    least
                 }
             });
             Deck {
