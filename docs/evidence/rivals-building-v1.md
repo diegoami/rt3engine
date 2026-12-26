@@ -269,6 +269,48 @@ With the level and the way together the original's 13 lies within the games for 
 **The second lead is therefore the way** and not built. It would take: the two stubs and the bend as they were read [above](#what-a-rival-is-charged-for-a-line), laid as straight stretches and priced by the formula that is there; the engine's own refusals along them (water, buildings, grade); and the two tests of a station's place that Track C saw refuse,
 where something is in the way (190) and where the ground cannot be made flat (191, `0x00418610`). **Not read yet:** what stops `0x004a01a0` on its way to the bend, and the test of the flat ground. It also brings the rule of three lines to life, and with it *British Isles*.
 
+### The original's way (`rivals` 8)
+
+Read on 2026-12-26, in vanilla 1.05. A line is laid where a straight one falls. Nothing looks for a cheap or a level way, and what cannot be laid is given up.
+
+**The parts** (`0x00402cb0`). Lengths are in cells of 92 units.
+
+| Part | Rule | Where |
+| --- | --- | --- |
+| **The axis** of a new town's stub | East or west, or north or south: whichever of the two is further to the other end. North or south where they are the same | `0x00402cb0` |
+| **The station's middle** | On that axis through the town's marker, 1.4375 to one side of it. Which side: by the whole cells of the marker, column less row, in fours | `0x00401300` |
+| **The stub** | Straight along the axis, from 6.4, 7.4, 8.4 or 9.4 out of the marker to 1 behind the station's middle. It is laid towards the town | `0x00401070` |
+| **The bend, over 20 between the stubs' ends** | One of nine places from 30 to 70 % of the way: the one whose ground is nearest to the straight line between the two ends' heights, with up to 20 units of favour for the middle, dearer by the third power of 1 and its slope, never in water or on a slope of more than 0.52 rad | `0x00402cb0` |
+| **The bend, from 12 to 20** | By the two angles, a quarter to three quarters of the way, between points 3 on from the stubs' ends | the same |
+| **Under 12** | No bend: from one stub to the other at once | the same |
+| **The order** | From the lower end to the bend and from there to the other. Under 15 between the ends, or with 7 or less on a side, from the end that is nearer to the bend | the same |
+
+**What stops a part** (`0x004a01a0`, `0x0049d380`):
+
+- Its start or its end is in water or in a cell that a building holds (`0x00449980`).
+- **Something in the way.** It goes straight unless a quarter cell on it is taken; then it goes around by a corner beside it, up to 24.5 off (`0x0049cc40`). A piece that comes upon one all the same ends it.
+- **Water that no bridge crosses:** open water before 1895, no far bank before the part's end, or none of the three plain pieces a bridge wants before it.
+- **Ground steeper than 0.8 rad** between the middles of a piece's two ends.
+- The edge of the map, and land the company may not use.
+- **A join that is too tight:** arcs of 3.62 cells, then of 1.81; and none that is longer than twice the way.
+
+**It turns** by 0.1 rad a piece, or by more where the way that is left needs it. A computer has bridges and tunnels at *Average* and overpasses on.
+
+**What refuses a station,** after all track was laid (`0x004197e0`):
+
+- **190:** a building, water or track in its way; also a bridge, a tunnel or a ramp in the cells about it (`0x00494240`).
+- **191, the ground cannot be made flat** (`0x00418610`, `0x00415020`): only the corners of cells that **another building holds already** are asked. Where one of those lies more than 40 from the mean of them, the station is refused. A slope that nothing stands on is made flat, whatever it is. An industry is judged by all its corners.
+
+#### Declared before any of it was run
+
+2026-12-26. What is known from the original: the four first lines of g1, and the pairs that Track C watched on both maps ([rival-line-refused-v1.md](rival-line-refused-v1.md)).
+
+1. **Where the parts lie.** For each of the four first lines of g1 the pieces of the two stubs lie on the axis that is read, end within half a cell of the reach, and the third part ends within a cell of the bend. One that does not refutes the reading of that part.
+2. **How long they are.** Each of the four has the original's number of pieces (120, 172, 126 and 212) to 5 %, and its track costs what the pieces keep as paid to 10 %.
+3. **The pairs that failed.** *Holyhead*'s stub fails to all three towns; *Dublin* has ground that cannot be made flat; *Cardiff* has something in the way to *Newton*. *Belfast* to *Dundalk* and *Wexford* to *Dundalk* can be laid. In *Germantown* a stub fails for *Rochester* to *Minneapolis* and for *Detroit* to *Toledo*.
+4. ***British Isles:*** in the original nobody founds a company in twelve games. Here in at most 3 of 32.
+5. ***Germantown* at 120 months, with the *Normal* fare:** a mean under 47.6, which is what the level alone gave, and the original's 13 within the games.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |
