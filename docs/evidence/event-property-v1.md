@@ -127,7 +127,7 @@ Tests: `crates/engine/tests/destroy.rs` and `events.rs`. Left alone from start t
 - **A train that waits for stops** is found where it stands, by *Destroy* too. **`events` 2 did not find one,** and so *War Effort* left the player both of the two locomotives of which its first question takes one. Mended here and not in 2, so that games kept with 2 stay what they are.
 - **What a player will notice:** in ***Chicago to New York*** the government takes the railway in 1917 if it is let, with its trains and what they earn, while the player goes on paying the upkeep of the track; in March 1920 all of it comes back, **with what the government has built beside it,** whose upkeep stays the government's. In ***War Effort*** the locomotives of the depots are won. In *Japan Trembles* the other company is given what trains are in Niigata.
 
-Seen with the maps: *Chicago to New York* from 1905 to 1922 with a line from Chicago to Milwaukee, lent and given back; *War Effort*'s first question, which takes one of the two; *Japan Trembles* to 1970, where nothing is left out any more. The depots' locomotives are seen in the engine's own test alone, not won on the map.
+Seen with the maps: *Chicago to New York* from 1905 to 1922 with a line from Chicago to Milwaukee, lent and given back; *War Effort*'s first question, which takes one of the two, and the *GG1* of its second depot, which the player gets for nothing (`crates/rt3ctl/tests/war_effort.rs`: the map's own events, but that the 35 loads at the port which event 23 asks for are none); *Japan Trembles* to 1970, where nothing is left out any more.
 
 Tests: `crates/engine/tests/confiscate.rs`, `destroy.rs` and `mergers.rs`.
 
