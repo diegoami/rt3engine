@@ -297,6 +297,7 @@ struct Player {
     visible_only: bool,
     /// The opt-in objective player plans from the public objective pane.
     visible_objectives: bool,
+    feed_existing_factories: bool,
     decisions: Vec<Value>,
     simulation: Duration,
     trips_seen: u64,
@@ -369,7 +370,13 @@ pub fn controlled(
     style: &Style,
     options: Options<'_>,
 ) -> Result<Play, String> {
-    controlled_with_objectives(session, map, seed, style, options, false)
+    controlled_with_objectives(session, map, seed, style, options, Planning::Scripted)
+}
+
+pub(crate) enum Planning {
+    Scripted,
+    Objective,
+    Freight,
 }
 
 pub(crate) fn controlled_with_objectives(
@@ -378,7 +385,7 @@ pub(crate) fn controlled_with_objectives(
     seed: u64,
     style: &Style,
     options: Options<'_>,
-    visible_objectives: bool,
+    planning: Planning,
 ) -> Result<Play, String> {
     if options.controller.is_none()
         && (!session.has_freight() || session.prices().is_none() || !session.has_several_trains())
@@ -400,7 +407,8 @@ pub(crate) fn controlled_with_objectives(
     let mut player = Player::new(session, style.clone(), start);
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
-    player.visible_objectives = visible_objectives;
+    player.visible_objectives = !matches!(planning, Planning::Scripted);
+    player.feed_existing_factories = matches!(planning, Planning::Freight);
     let (years, steps) = player.run(options);
     Ok(Play {
         map: map.to_string(),
@@ -590,6 +598,7 @@ impl Player {
             trace: false,
             visible_only: false,
             visible_objectives: false,
+            feed_existing_factories: false,
             decisions: Vec::new(),
             simulation: Duration::ZERO,
             trips_seen: 0,
@@ -1694,7 +1703,7 @@ impl Player {
         self.kept_back = 0;
         self.note_what_it_may_lay();
         let saving = self.work_for_the_goal(&goal, left);
-        self.feed_the_works();
+        self.feed_the_works(&goal);
         if self.session.month().is_multiple_of(3) {
             self.move_poor_trains(left);
         }

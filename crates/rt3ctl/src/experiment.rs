@@ -29,6 +29,7 @@ enum Strategy {
     #[default]
     Scripted,
     Objective,
+    Freight,
     Investor,
 }
 
@@ -37,6 +38,7 @@ impl Strategy {
         match self {
             Self::Scripted => "scripted",
             Self::Objective => "objective",
+            Self::Freight => "freight",
             Self::Investor => "investor",
         }
     }
@@ -103,7 +105,8 @@ impl Config {
                         "investor" => Strategy::Investor,
                         "scripted" => Strategy::Scripted,
                         "objective" => Strategy::Objective,
-                        _ => return Err("choose scripted, objective or investor".into()),
+                        "freight" => Strategy::Freight,
+                        _ => return Err("choose scripted, objective, freight or investor".into()),
                     }
                 }
                 "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
@@ -134,7 +137,7 @@ impl Config {
             return Err("a train takes at most eight cars".into());
         }
         if cfg.strategy == Strategy::Investor && cfg.style != Style::default() {
-            return Err("train settings require scripted or objective".into());
+            return Err("train settings require a railway controller".into());
         }
         if cfg.seeds.is_empty() {
             cfg.seeds.push(7)
@@ -217,7 +220,11 @@ impl Job<'_> {
             seed,
             &cfg.style,
             opts,
-            cfg.strategy == Strategy::Objective,
+            match cfg.strategy {
+                Strategy::Objective => player::Planning::Objective,
+                Strategy::Freight => player::Planning::Freight,
+                Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
+            },
         )?;
         let elapsed = clock.elapsed();
         let mut result = json!({"schema":1,"boot":boot,"opening":opening,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
@@ -332,7 +339,7 @@ fn won(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|investor","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|freight|investor","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args
