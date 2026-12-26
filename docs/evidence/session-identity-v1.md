@@ -153,3 +153,11 @@ must have the same digest and orders as a game played without a stop. A
 relocated root must open that same game. An edited cargo record must cause a
 refusal and putting it back must restore access. The existing v0.11.0 fixture
 must replay to the frozen file digests and both 1.06 selectors must refuse it.
+
+All three installed games reached the first month. Four pairings opened and
+32 were refused with both files intact. All three interrupted games reached tick
+45 with the same orders and state digest as the uninterrupted plays. Each
+relocated copy reopened its game. Changing the coal record caused the expected
+refusal, and restoring it allowed the game to reopen. The v0.11.0 fixture
+matched the previously recorded digests. Both `community` 4 fixtures also kept
+their annual industry marks beside the new monthly runs.

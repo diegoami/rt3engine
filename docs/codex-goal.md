@@ -50,7 +50,7 @@ a simulation rule while one is unmerged.
 | 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | done | [#565](https://github.com/diegoami/rt3engine/pull/565) records all eleven monthly looks in both 1.06 profiles. Both `community` 4 fixtures replay with their November marks. |
 | 5 | [#488](https://github.com/diegoami/rt3engine/issues/488): a run begins as its save | done | [#566](https://github.com/diegoami/rt3engine/pull/566) imports the 9701 clock, buildings, freight and company accounts. Both scoreboard rows pass at time zero. |
 | 6 | The engine's side of [#440](https://github.com/diegoami/rt3engine/issues/440) | done | [#568](https://github.com/diegoami/rt3engine/pull/568) reconciles the load and cash and retains the differences in timing, pay and charges for [#567](https://github.com/diegoami/rt3engine/issues/567). |
-| 7 | [#456](https://github.com/diegoami/rt3engine/issues/456): its pairings again with 1.06's rules | open | |
+| 7 | [#456](https://github.com/diegoami/rt3engine/issues/456): its pairings again with 1.06's rules | done | [#569](https://github.com/diegoami/rt3engine/pull/569) verifies all 36 installed pairings after a freight month, including `community` 5 on both 1.06 profiles. |
 | 8 | [#485](https://github.com/diegoami/rt3engine/issues/485): profit by train | open | |
 
 **1. The seats.** The rule is right and reviewed: *Germantown*'s first year still agrees with the original (4 companies, 8
