@@ -445,7 +445,11 @@ pub(crate) fn import_session(
     months: u32,
     seed: u64,
 ) -> Result<Session, StartFailure> {
-    let ImportedRules { trains, level } = rules;
+    let ImportedRules {
+        trains,
+        rivals: others,
+        level,
+    } = rules;
     let label = file_label(path);
     let fail = |detail: &str| StartFailure::Other(format!("{label}: {detail}"));
     if rt3_kit::map::GmpMap::peek_version(bytes) != Some(rt3_kit::formats::V9701)
@@ -480,9 +484,7 @@ pub(crate) fn import_session(
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
     let rivals = rt3_kit::rivals::read_saved(bytes)
-        .and_then(|rivals| {
-            engine::rivals::Rivals::of_version(rivals, engine::rivals::RIVALS_VERSION)
-        })
+        .and_then(|rivals| engine::rivals::Rivals::of_version(rivals, others))
         .ok_or_else(|| fail("the saved rival companies do not read"))?;
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let railways = engine::standing::read(bytes, &rail_catalogue)
