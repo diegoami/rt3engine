@@ -3624,7 +3624,7 @@ pub fn new_map_session_of_money(
     version: u32,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, (0, None), no_files);
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
     begun
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
