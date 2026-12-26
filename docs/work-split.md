@@ -1,5 +1,10 @@
 # Two efforts on one repository
 
+> **Closed on 2026-12-26, 20:15 UTC.** The Codex session has stopped, and by the owner's word the Claude sessions do all tasks,
+> those of the experiments too. The table below says who did what until then. Of *Where they meet* these still hold: a
+> campaign runs on one commit, the policy `scripted` stands still but for a mend of the game's side, and what is said before a
+> merge. One such mend is agreed: in a game whose trains need towers and sheds, `scripted` builds them.
+
 By the owner's direction of 2026-12-26 two efforts work here at the same time. Each keeps to its side; a third
 party asks the owner.
 
