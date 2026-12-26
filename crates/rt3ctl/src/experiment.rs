@@ -7,7 +7,10 @@ use crate::{
     profile::{Choice, Source},
     session_cmd,
 };
-use engine::session::{Outcome, Session};
+use engine::{
+    rules::Verdict,
+    session::{Outcome, Session},
+};
 use serde_json::{json, Value};
 use session_cmd::{digest_hex, hex};
 use std::{
@@ -155,6 +158,14 @@ impl Job<'_> {
         let start = Instant::now();
         let session =
             session_cmd::experiment_session(self.source, map, cfg.months, seed, cfg.computers)?;
+        let opening = json!({
+            "date": session.date().map(|d| d.to_string()),
+            "cash": session.player().cash,
+            "personal_net_worth": session.net_worth(),
+            "active_rivals": session.rivals().iter().filter(|rival| rival.ended.is_none()).count(),
+            "stations": session.built_stations().len(),
+            "trains": session.trains().len(),
+        });
         let loading = start.elapsed();
         if !cfg.investor && (!session.has_freight() || !session.has_several_trains()) {
             return Err("unsupported: scripted requires freight and several trains".into());
@@ -173,7 +184,7 @@ impl Job<'_> {
         let clock = Instant::now();
         let play = player::controlled(session, map, seed, &cfg.style, opts)?;
         let elapsed = clock.elapsed();
-        let mut result = json!({"schema":1,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
+        let mut result = json!({"schema":1,"opening":opening,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
           "timing_s":{"loading":loading.as_secs_f64(),"simulation":play.simulation.as_secs_f64(),
           "strategy":elapsed.saturating_sub(play.simulation).as_secs_f64(),"persistence":0.0,"verification":0.0}});
         result["years"]=Value::Array(play.years.iter().map(|y|json!({"year":y.year,"cash":y.cash,"revenue":y.revenue,"costs":y.costs,"debt":y.debt,"net_worth":y.net_worth,"trains":y.trains,"industry":y.industry})).collect());
@@ -209,11 +220,12 @@ fn rank(
     ))
 }
 fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
+    let outcome = s.outcome();
     let (result, standings) = if ordinary {
         rank(s.personal_standings(), s.company_lost().is_some())?
     } else {
         (
-            match s.outcome() {
+            match outcome {
                 Outcome::Medal { medal, .. } => medal.name(),
                 Outcome::Lost { .. } => "loss",
                 Outcome::Pending => "pending",
@@ -221,9 +233,58 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
             Value::Null,
         )
     };
-    Ok(
-        json!({"result":result,"scenario":s.outcome().describe(),"standings":standings,"date":s.date().map(|d|d.to_string()),"tick":s.tick(),"orders":s.orders().len(),"state_sha256":hex(&s.state_digest()),"cash":s.player().cash}),
-    )
+    let outcome_date = match outcome {
+        Outcome::Medal { date, .. } | Outcome::Lost { date } => Some(date.to_string()),
+        Outcome::Pending => None,
+    };
+    let mut objectives = serde_json::Map::new();
+    if let Some(scenario) = s.scenario_rules() {
+        for verdict in scenario.rules.verdicts() {
+            let Verdict::Won(medal) = verdict else {
+                continue;
+            };
+            let judged = s.can_judge(verdict);
+            let goal = judged
+                .then(|| crate::goal::goal_for(s, Some(medal)))
+                .flatten();
+            let checks: Vec<_> = goal
+                .iter()
+                .flat_map(|g| &g.steps)
+                .map(|(text, met)| json!({"text": text, "met": met}))
+                .collect();
+            objectives.insert(
+                engine::rules::medal_name(medal).to_string(),
+                json!({
+                    "judged": judged,
+                    "first_year": goal.as_ref().and_then(|g| g.first_year),
+                    "last_year": goal.as_ref().and_then(|g| g.last_year),
+                    "checks_at_finish": checks,
+                }),
+            );
+        }
+    }
+    let assets = s.assets();
+    let player = s.player();
+    Ok(json!({
+        "result": result,
+        "scenario": outcome.describe(),
+        "outcome_date": outcome_date,
+        "standings": standings,
+        "date": s.date().map(|d|d.to_string()),
+        "tick": s.tick(),
+        "simulated_years": s.tick() as f64 / f64::from(s.rules().ticks_per_month) / 12.0,
+        "orders": s.orders().len(),
+        "state_sha256": hex(&s.state_digest()),
+        "cash": player.cash,
+        "book_value": assets.book_value(),
+        "debt": assets.bonds,
+        "personal_net_worth": s.net_worth(),
+        "lifetime_revenue": player.revenue,
+        "lifetime_costs": player.costs,
+        "company_lost_on": s.company_lost_on().map(|d| d.to_string()),
+        "objectives": objectives,
+        "unsupported_event_effects": s.left_out(),
+    }))
 }
 fn won(v: &Value) -> bool {
     matches!(

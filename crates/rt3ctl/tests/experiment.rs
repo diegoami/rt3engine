@@ -67,6 +67,11 @@ fn recorded_and_parallel_starts() {
         .invoke("batch", &[&args[..], &["--workers", "2"]].concat())
         .unwrap();
     assert_eq!(a["counts"]["pending"], 2, "{a}");
+    let first = &a["runs"][0];
+    assert!(first["opening"]["cash"].is_number());
+    assert!(first["finish"]["outcome_date"].is_null());
+    assert_eq!(first["finish"]["simulated_years"], 2.0 / 12.0);
+    assert!(first["finish"]["book_value"].is_number());
     let b = lab.invoke("batch", &args).unwrap();
     let serial = lab
         .invoke("run", &["--controller", "investor", "--months", "2"])

@@ -101,7 +101,8 @@ pub struct Options<'a> {
     pub controller: Option<&'a mut dyn Controller>,
     pub ordinary: bool,
     pub trace: bool,
-    /// Legacy research only. Inspect hidden choice costs as in play_scenarios.
+    /// Legacy research only. Use the private choice costs and loss deadlines
+    /// used by play_scenarios.
     pub research_choices: bool,
 }
 
@@ -1713,9 +1714,15 @@ impl Player {
         self.let_lay.0 = self.session.track_left();
     }
 
-    /// The years to the date the medal is given on, or could be given last.
+    /// The years to the medal date displayed in the objective pane.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let end = goal.first_year.or(goal.last_year).or(self.lost_after());
+        let end = goal.first_year.or(goal.last_year).or_else(|| {
+            if self.visible_only {
+                None
+            } else {
+                self.lost_after()
+            }
+        });
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month

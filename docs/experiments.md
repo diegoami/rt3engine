@@ -26,8 +26,10 @@ the engine. The default `scripted` policy uses the same planner as
 `rt3play --example play_scenarios`. Both clients share the implementation in
 `crates/rt3ctl/src/player.rs`. Compare a fixed start with
 `cargo run --release -p rt3play --example play_scenarios -- "Chicago to New York" --seed 7 --json`.
-Differences are expected where a question occurs. The example can inspect hidden
-cash effects. Experiments take the first answer without consulting those effects.
+The research example can inspect hidden cash effects and loss triggers.
+Experiments take the first offered answer. The scripted controller uses the medal
+dates in the objective pane and a 30-year planning window from the start when
+the pane supplies no date. The session determines when the scenario ends.
 
 | Observation | Player equivalent |
 | --- | --- |
@@ -35,6 +37,7 @@ cash effects. Experiments take the first answer without consulting those effects
 | Available towns, rights and freight | Map, territory and station displays |
 | Construction and locomotive costs | Route preview and train catalogue |
 | Past earnings and holdings | Train report, balance sheet and stock quotes |
+| Rival earnings and a proposed merger's terms | Rival company accounts and merger preview |
 
 The script scouts by placing a station, reading its offers and requesting undo.
 Those actions go through the normal order validator and appear in the replay.
@@ -42,6 +45,8 @@ This can be tedious by hand. A successful replay establishes engine legality,
 without establishing the accuracy of the original game's economics.
 
 Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning.
+The train setting limits routine expansion. The controller can add dedicated
+services while working on an objective.
 There is no track price override. Go West! uses a separate single-train model
 and is unsupported by this policy. The small `--controller investor` example
 buys lots of 1,000 shares when its personal savings cover twice the quoted
@@ -66,6 +71,15 @@ repeat `--scenario` for a smaller set. The map and seed lists form a Cartesian
 product. Use `planned`, `counts` and `runs` to account for every start, including
 unsupported starts and errors. A batch can return successfully with failed
 individual runs. Check counts before using the results.
+
+Each result includes opening cash and active rivals, final company accounts and
+personal net worth. `finish.date` is the simulation clock at the recorded stop.
+`finish.outcome_date` is when the engine awarded the medal or declared the loss.
+Those fields can differ by one month at a month-end evaluation. For each offered
+medal, `finish.objectives` includes the checks the objective pane can describe and
+flags whether the engine can judge that medal. Use the actual verdict for the
+award and the checks as a snapshot of progress at the stop. `unsupported_event_effects`
+counts event effects the engine encountered and could not apply.
 
 Each completed run has a private directory with its configuration and summary
 in `result.json`. Workers rename a staging directory only after completion.
