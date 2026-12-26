@@ -384,6 +384,11 @@ pub trait TrackWorld {
     fn inside_map(&self, at: WorldPoint) -> bool;
     /// Whether a point is water by the declared point rule.
     fn is_water(&self, at: WorldPoint) -> bool;
+    /// Whether the map's own table has water there, at whatever height: only track that is
+    /// laid so ([`Laying::rivers`]) takes that for water.
+    fn is_river(&self, _at: WorldPoint) -> bool {
+        false
+    }
     /// The terrain height at a point on the map.
     fn height(&self, at: WorldPoint) -> f64;
     /// The building footprints to keep track out of.
@@ -2063,6 +2068,8 @@ pub struct SessionTrackWorld<'a> {
     pub funds: Option<Funds>,
     /// The game's bridges and the year; `None` where it has none.
     pub bridges: Option<(&'a OpenWater, u32)>,
+    /// Where the map's own table has water; `None` in a game that does not ask.
+    pub rivers: Option<&'a Rivers>,
     /// The company's rights; `None` where anybody builds anywhere.
     pub rights: Option<Rights<'a>>,
     /// The original's prices of track and the map's trees; `None` where track has
@@ -2111,6 +2118,52 @@ impl OpenWater {
     /// The table as text for a digest.
     pub(crate) fn canonical(&self) -> String {
         let bytes: Vec<u8> = self.cells.iter().map(|open| u8::from(*open)).collect();
+        let digest = rt3_kit::save::sha256(&bytes);
+        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        format!("{} {} {hex}", self.cols, self.cells.len())
+    }
+}
+
+/// Which cells of a map its own table calls water, at whatever height they lie: a shore
+/// class, or the flag of a river (`0x00449980`, `docs/evidence/terrain-cell-state-v1.md`).
+/// A boot input of a game whose rivals lay track by it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rivers {
+    /// Row by row, `cols` to a row: whether it has a shore class, and the flag.
+    cells: Vec<[bool; 2]>,
+    cols: usize,
+}
+
+impl Rivers {
+    /// `None` unless it is whole rows of `cols`.
+    pub fn new(cells: Vec<[bool; 2]>, cols: usize) -> Option<Rivers> {
+        (cols > 0 && cells.len().is_multiple_of(cols)).then_some(Rivers { cells, cols })
+    }
+
+    fn at(&self, [x, z]: WorldPoint) -> [bool; 2] {
+        let (col, row) = (x / TERRAIN_CELL_UNITS, z / TERRAIN_CELL_UNITS);
+        if !(col >= 0.0 && row >= 0.0 && col < self.cols as f64) {
+            return [false; 2];
+        }
+        let cell = self.cells.get(row as usize * self.cols + col as usize);
+        cell.copied().unwrap_or_default()
+    }
+
+    /// Whether a point is in water of either kind.
+    pub fn is_water(&self, at: WorldPoint) -> bool {
+        self.at(at).contains(&true)
+    }
+
+    /// Whether the cell of a point has a shore class, which keeps stations off the cells
+    /// about it (`0x004499c0`). The flag alone does not.
+    pub fn is_shore(&self, at: WorldPoint) -> bool {
+        self.at(at)[0]
+    }
+
+    /// The table as text for a digest.
+    pub(crate) fn canonical(&self) -> String {
+        let byte = |cell: &[bool; 2]| u8::from(cell[0]) + 2 * u8::from(cell[1]);
+        let bytes: Vec<u8> = self.cells.iter().map(byte).collect();
         let digest = rt3_kit::save::sha256(&bytes);
         let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         format!("{} {} {hex}", self.cols, self.cells.len())
@@ -2180,9 +2233,16 @@ impl TrackWorld for SessionTrackWorld<'_> {
         let Some((r, c, v, u)) = self.cell(at) else {
             return true;
         };
+        if self.laying.rivers && self.is_river(at) {
+            return true;
+        }
         self.triangle(r, c, v, u)
             .iter()
             .any(|height| height.is_nan() || *height == 0.0)
+    }
+
+    fn is_river(&self, at: WorldPoint) -> bool {
+        self.rivers.is_some_and(|rivers| rivers.is_water(at))
     }
 
     /// The decoded sampler's plane height; 0 off the grid.
@@ -2467,6 +2527,7 @@ mod tests {
         let world = SessionTrackWorld {
             funds: None,
             bridges: None,
+            rivers: None,
             rights: None,
             others: &[],
             pieces: None,
@@ -2502,6 +2563,7 @@ mod tests {
             let nan = SessionTrackWorld {
                 funds: None,
                 bridges: None,
+                rivers: None,
                 rights: None,
                 others: &[],
                 pieces: None,

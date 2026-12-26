@@ -456,6 +456,25 @@ What a company brought in and had, in thousands of dollars; the engine's with on
 
 **To take up first: rivers above sea level are water for a rival's line.** `rt3_kit::cellstate` reads the table already; the session has to be given it. Not measured: bridges over these rivers along the way, which the copy does not charge for, and *British Isles*.
 
+### Rivers above sea level (`rivals` 9)
+
+**The rule.** For a rival's line water is what the map's own table calls so (`0x00449980`): a shore class, or the flag of a river, at whatever height, beside what the heights show. By that
+
+- no stub and no bend begins or ends in such a cell;
+- a bridge carries the line over one on its way, and is paid for; one with the shore class of open water waits for 1895;
+- no station stands with a shore class in the cells about it (`0x004499c0`, where the flag alone does not count), or with its own track over a river, where a bridge would stand beside it (`0x00494240`).
+
+The player's track, and that of older games, goes by the heights as before.
+
+#### Declared before it was measured
+
+2026-12-26, with the rule built and no game run. Known: the copy above, which had no bridges and only the ends and the station's cells.
+
+1. ***Germantown:*** the mean at 120 months is within 25 % of the copy's 23.4, and the original's figure lies within the 32 games at each of the five times.
+2. ***British Isles:*** still nobody founds a company, in 32 of 32.
+3. **The four first lines of g1** are laid at the same places with the same number of pieces. Their price may grow by bridges: by less than 2 %, since they came within 0.9 % of what the original's pieces keep.
+4. **The two pairs of *Germantown* that failed for Track C** are refused.
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |

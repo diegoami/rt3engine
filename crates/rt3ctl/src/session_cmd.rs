@@ -2089,6 +2089,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
                 overpasses: flag(overpasses, "overpasses")?,
+                rivers: false,
             };
             if laying == Laying::default() {
                 return Err("lay-track asks for nothing: write it as build-track-path".into());

@@ -188,6 +188,7 @@ fn double_track_costs_the_tables_part_more_and_counts_twice() {
         bridge: BridgeChoice::Stone,
         tunnels: Tunnels::Common,
         overpasses: true,
+        rivers: false,
     };
     let plain = session.order_for(straight(), all);
     assert_eq!(plain, SessionOrder::BuildTrackPath(straight()));
