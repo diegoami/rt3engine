@@ -544,18 +544,18 @@ The same day. **Neither the towns' size nor the stations are why; what the towns
 
 **Given the original's own sums, the founders choose as its founders do:** *Dubuque* to *Madison* 32, *Mount Pleasant* to *Saginaw* 30, *Indianapolis* to *Lafayette* 29 and *Lansing* to *Toledo* 15 of 128: **106, where 32 were declared.** With *Mason City* to *Rochester* of g2 it is 119. So the search, the worth of a town, the pairs and the way are right on this map.
 
-**The original's openings are nearly always the same; the engine's are not.** Buildings of the saves of new games just begun, by model and place:
+**The project's runs of the original share their openings.** Buildings of the saves of new games just begun, by model and place:
 
 | Map | Games | What is the same |
 | --- | --- | --- |
 | *British Isles* | n1, n3, n5; n2, n4 | 513 of 513 in the first three, 520 of 520 in the other two, none between the two kinds. The control save has 472 of its 530 with the second kind |
 | *Germantown* | g1 (1.05) and h1 (1.06) | 831 of 999 and 989 |
 
-Five new games of *British Isles* had two openings. [freight-model-v1.md](freight-model-v1.md) says that every game draws its own towns: that is refuted for the original. The engine draws them from the game's seed: over 32 seeds *Mount Pleasant* is worth 0.4 to 9.6 loads and in g1 11.1, *Minneapolis* 3.1 to 23.1 and 22.8, *Milwaukee* 1.3 to 13.4 and 1.6. The sum of all towns agrees, 196 to 287 for 226.
+**First read as "the original's openings hardly vary": that was wrong.** Track C read the generator the same evening ([#616](https://github.com/diegoami/rt3engine/issues/616)): an opening is one number from 100 to 5,000, and the project's script came to 314 (g1, g2, h1, n1, n3, n5) or 1620 (n2, n4) each time. A player gets any of 4,901. I had taken a habit of the runs for a rule of the game.
 
-**So 32 games of the engine have been held against one opening of the original.** A part of what was called too many trains is that *Germantown* as the original opens it is a poor map for its rivals, and the engine's *Germantown* another map each time.
+What stands: **g1, g2 and h1 are one draw,** and 32 games of the engine are 32. To hold many of ours beside it is right, but the original's side of every comparison on *Germantown* has been that single opening, and it has towns unlike most of the engine's: over 32 seeds *Mount Pleasant* is worth 0.4 to 9.6 loads and in g1 11.1, *Minneapolis* 3.1 to 23.1 and 22.8, *Milwaukee* 1.3 to 13.4 and 1.6. The sum of all towns agrees, 196 to 287 for 226. So a part of the difference in trains may be the luck of that opening, and no fault of the rules.
 
-**Ten years from the original's opening,** in a copy that begins from g1's save of month 3 and takes the towns' sums of the first year from it; 32 games with `rivals` 9. Fewer than 23.4 at 120 months had been guessed:
+**Ten years from g1's opening,** in a copy that begins from g1's save of month 3 and takes the towns' sums of the first year from it; 32 games with `rivals` 9. Fewer than 23.4 at 120 months had been guessed:
 
 | Months | Original, g1 | The engine from its opening | The engine's own openings |
 | ---: | ---: | ---: | ---: |
@@ -567,7 +567,7 @@ Five new games of *British Isles* had two openings. [freight-model-v1.md](freigh
 
 After 12 months there are fewer than the original's 8: some chairmen found later than theirs did. Why was not looked at. The original has one game, so its 13 being below the middle of 18 may be chance or not.
 
-**To ask next:** from what state the original draws an opening, how many different ones there are, and whether the engine can draw the same. It would need the original's generator, its order of draws and its rules for the ground.
+**Next:** to begin the engine's games from the towns of number 314, which Track C builds as an option. That sets like beside like.
 
 **A fault found on the way:** a game begun from a save of the first year reads the towns' worth from counters that are empty then. The save has the sums (`+0x306` and the two after it).
 

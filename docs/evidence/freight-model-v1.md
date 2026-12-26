@@ -106,13 +106,15 @@ and grain farms. The likely reason is the ground the original refuses to large
 farms, which is not modelled.
 
 **The guides.** A player's screens show dollars in thousands a load, so `$114` is
-$114,000. Every game *of the engine* draws its own towns, so a price at a place can only
-fall in the range the seeds give.
+$114,000. Every game draws its own towns, so a price at a place can only fall in the
+range the seeds give.
 
-**Correction (2026-12-26, [#616](https://github.com/diegoami/rt3engine/issues/616)):** the original does not draw them
-anew. Five new games of *British Isles* had two openings, 513 of 513 and 520 of 520 buildings the
-same, and two of *Germantown* share 831 of about 1,000. So the guide's prices belong to one of few
-openings, and a seed of the engine in whose range they fall says little. Counted by
+**What the original's saves can show of that (2026-12-26,
+[#616](https://github.com/diegoami/rt3engine/issues/616)):** the original draws an opening from
+one number between 100 and 5,000, so a player gets one of 4,901. The project's own runs reached
+the menu the same way each time and came to 314 or 1620: three of five new games of *British
+Isles* have the same 513 buildings, the other two the same 520, and the runs of *Germantown* are
+all of 314. **So many saves of new games here are one draw, and not several.** Counted by
 `cargo run --release -p rt3-kit --example same_buildings -- <save>...`.
 
 | Seen | Model, cells within 6 terrain cells of the town, 16 seeds | The *Go West!* save |
@@ -148,9 +150,9 @@ opening they do not.
 
 - **Random draws** come from the engine's SplitMix64. The original's days of a cell
   are reproduced, since they come from a fixed seed.
-- **An opening is drawn from the game's seed,** where the original has nearly the same one each
-  time ([#616](https://github.com/diegoami/rt3engine/issues/616)). The number of buildings and
-  the loads of all towns together agree; which town gets what does not.
+- **An opening is drawn from the game's seed** by the engine's own generator. The original's
+  is one of 4,901 ([#616](https://github.com/diegoami/rt3engine/issues/616)); which of the
+  engine's is like which of those cannot be said.
 - **Where a building fits:** its spot belongs to its town, it stands on a dry
   terrain cell, or for a port on a wet one with land within 3, and half a terrain
   cell from the next. The original also looks at slopes and footprints. The
