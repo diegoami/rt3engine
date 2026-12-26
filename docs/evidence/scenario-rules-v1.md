@@ -46,7 +46,7 @@ decision of 2026-12-23 (#388); a new game of it is judged by the map too.
 
 - **Moments.** A month has four weeks. At a month's end the order is week, month and
   year end by the date that ends, then year, month and week beginning by the next. A
-  build is judged at once, and the scenario's start when the session starts.
+  build is judged at once ([since version 10](#when-a-build-is-judged) as time goes on), and the scenario's start when the session starts.
 - **Facts it has:** the date, cities joined by track, the company's cash, and that one
   human runs the one company. *Joined* means two different stations, one serving each
   city, on track that hangs together; no train is needed.
@@ -140,6 +140,43 @@ of *East of Mississippi* and *State of Germany*. What still cannot be:
 | *Greenland Growing* | every medal | seeded land |
 
 *Southern Pacific*, whose medals ask for the highest of all companies, can be judged since #429.
+
+### When a build is judged
+
+2026-12-26, for [#576](https://github.com/diegoami/rt3engine/issues/576). The gold of *Eastern Canada* (event 5) asks at trigger 6, *track or station placed*, whether *Montreal* is joined to five
+towns, by anybody's track (condition 863). Three of six plays by the script won it with *Montreal* and *Boston* not joined: a line was laid between them and taken back by the next order,
+at the same tick, and the rules had looked in between. The list of links in the window was right, and **the award was wrong**.
+
+**In the original** (1.05, static; no game was run for it) laid track raises the trigger only when it is there to stay. `0x004a3db0` frees the list that *Undo* goes by, and after that raises trigger 6, if any
+of what was laid is left. It is called
+
+- as the track pane is left (`0x0050db10`), and as the bulldozer is taken up in it (`0x0050d7ed`);
+- where a computer's company has laid a line to a town (`0x00402cb0`, from `0x004046a0`): **if the line fails it is taken back (`0x004a3ec0`) and no trigger is raised; if it holds it is made
+  permanent, and the trigger follows** (`0x00404564`). That is what the script does, and it wins a computer nothing;
+- after the track that a station brings with it (`0x00480d1c`, from `0x0040ef10`), and after a line that came as an order in a record (`0x0046f0a0`, inferred: a game of several persons).
+
+A station that is set raises the trigger for itself, at once, and *Undo* does not reach it (`0x0040ef10`). A company that is bought raises it at once (`0x00427e20`).
+
+**In the engine, since version 10:** the rules look at what the player placed **as time goes on**: with the next tick, by the date and the day on which it was placed, and before what a week or a month brings.
+What is taken back before that is not looked at. A bought company is looked at at once, as before. A game with a lower version, and *Go West!* (version 4), judge at once, to the same digests.
+
+- **Declared:** a tick stands for leaving the pane, since the engine has orders and no pane. So a medal comes when the game goes on, not while it is paused; and a station, which can be undone here, waits as track does.
+- **Declared:** *Undo* still reaches what was looked at. A medal won by a line stands if the line goes later, as in the original where it is bulldozed.
+- **Not built:** a line that another company lays raises no trigger in the engine, and does in the original. A map whose condition counts anybody's track could be won there by a rival's line on the day it is laid.
+
+By the script, on *Normal*, with version 9 and 10; *joined* is what the window says at the end of *Montreal* and *Boston*:
+
+| Seed | Version 9 | Joined | Version 10 | Joined |
+| --- | --- | --- | --- | --- |
+| 7 | gold in August 1900 | yes | the same | yes |
+| 8 | gold in July 1897 | **no** | gold in February 1898 | yes |
+| 9 | gold in March 1897 | yes | the same | yes |
+| 13 | gold in December 1897 | **no** | gold in April 1898 | yes |
+| 15 | gold in June 1898 | yes | the same | yes |
+| 16 | gold in December 1896 | **no** | gold in September 1897 | yes |
+
+The issue has seeds 9 and 15 too: it was of a version before the levels of difficulty and `trains` 4, and of another controller. Tests: `track_that_is_taken_back_at_once_wins_nothing`,
+`track_counts_for_the_day_it_was_laid`.
 
 ## Checks
 
