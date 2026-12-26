@@ -230,7 +230,7 @@ def main(argv=None):
     except (OSError, ValueError, StopIteration, KeyError, subprocess.CalledProcessError, SAVE.Unreadable) as error:
         print(f"cargo-trip-engine: {getattr(error, 'stderr', None) or error}", file=sys.stderr)
         return 2
-    output = json.dumps(report, indent=1) + "\n"
+    output = ORIGINAL["format_report"](report)
     if args.check:
         if args.check.read_text() != output:
             print("cargo-trip-engine: the artifact differs from the paired runs", file=sys.stderr)

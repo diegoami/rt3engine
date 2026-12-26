@@ -337,6 +337,11 @@ def told(trips, control, watched=None):
     return out
 
 
+def format_report(found):
+    text = json.dumps(found, indent=1) + "\n"
+    return re.sub(r"\[\s+((?:[^\[\]{}]|\n)*?)\s+\]", lambda m: "[" + re.sub(r"\s*\n\s*", " ", m.group(1)) + "]", text)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="does", required=True)
@@ -361,8 +366,7 @@ def main(argv=None):
     except (Unfit, save_state.Unreadable, OSError, KeyError, ValueError) as exc:
         print(f"cargo-trip: refused: {exc}", file=sys.stderr)
         return 2
-    text = json.dumps(found, indent=1) + "\n"
-    text = re.sub(r"\[\s+((?:[^\[\]{}]|\n)*?)\s+\]", lambda m: "[" + re.sub(r"\s*\n\s*", " ", m.group(1)) + "]", text)
+    text = format_report(found)
     if args.check:
         if args.check.read_text(encoding="utf-8") != text:
             print("cargo-trip: the artifact is not what the runs give", file=sys.stderr)
