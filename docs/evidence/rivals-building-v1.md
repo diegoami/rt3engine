@@ -62,7 +62,7 @@ Read on 2026-12-26 for [#538](https://github.com/diegoami/rt3engine/issues/538),
 4. **Then it borrows** (`0x00401c50`): bonds of $500,000 for 30 years, one after the other, until cash is no longer below -$30,000. That bound holds in a turn in which the company **laid a line** (`0x0040458f` sets `+0xd56`) as in one in which it bought a train. In others it is -$250,000. No rating is asked.
 5. **What is left stays with the company.** With nothing to build it may repay a bond later, or buy back shares over $800,000.
 
-**The engine differs in two of these.** It looks only among lines that the founder's cash pays for (`lay_a_first_line` in `session/builders.rs`), and it knows the bound of -$30,000 for trains alone. So its founders never need a bond.
+**The engine differs in two of these.** It looks only among lines that the founder's cash pays for (`lay_a_first_line` in `session/builders.rs`), and it knows the bound of -$30,000 for trains alone. Neither is why its founders need no bond: see [below](#what-came-of-it).
 
 #### Declared before the saves of the first year were opened
 
@@ -77,6 +77,26 @@ In the first save that has the company, for each of the four:
 
 **Any of the four that does not fit refutes its point.** And if no founder of the four spent more than its shares brought, the engine's bound does no harm in this game, and is not the reason for the missing bonds.
 
+#### What came of it
+
+2026-12-26, from g1. In the month of its founding, in dollars:
+
+| Company | Shares brought | Stations and what serves them | Track | Two trains | Bonds of $500,000 | Cash left |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| *Saginaw Western* (April) | 1,000,000 | 280,000 | 771,934 | 90,000 | 1 | 347,858 |
+| *Madison & Dubuque* (June) | 1,000,000 | 330,000 | 914,635 | 90,000 | 1 | 155,157 |
+| *Indianapolis & Lafayette* (August) | 1,020,000 | 280,000 | 876,193 | 90,000 | 1 | 263,599 |
+| *Toledo & Lansing* (September) | 1,020,000 | 360,000 | 1,148,538 | 90,000 | 2 | 401,254 |
+
+- **a is refuted for two of four:** they brought $1,000,000 and not $1,010,000. A share costs its price cut to whole dollars, $50 for $50.50 (`0x00428420`). The engine does that already; the declaration forgot it.
+- **b holds four times of four,** and so does **c**, for which there was no case.
+- **d holds to the dollar** with that price, $10,000 of fee for each bond and $208 of the trains' first upkeep.
+- **Each of the four lines cost more than the shares brought.** But the engine's bound is not why its founders need no bond: with it lifted, all 32 first lines of eight games stay the same. They cost $296,511 to $619,088, $385,934 in the middle, where the original's cost $1,051,934 to $1,508,538. **The line itself is too cheap.**
+
+*Mount Pleasant* to *Saginaw* was built in both: $280,000 and $771,934 in the original, $100,000 and $320,354 in the engine.
+
+**Stations.** The original builds a small, medium or large station by the town's loads (`0x00401000`), and a maintenance shed and service towers along the line. The four accounts give $50,000 for a small one, $100,000 for a medium one, $100,000 for a shed and $30,000 for a tower, if a small one costs what the engine takes for it. The engine builds two small ones and nothing else.
+
 ### What a rival is charged for a line
 
 Read on 2026-12-26. **A rival pays for most of its line more than once.** It lays a first line in four parts within one job (`0x00402cb0`): a stub out of the first town, one out of the second, from the first stub to the bend, and from there to the second. As each part is done the program adds up what the pieces cost, and takes **all pieces laid
@@ -85,6 +105,26 @@ What the piece itself keeps as paid (`+0x230`) is written once.
 
 **Declared before the parts were looked at in a save:** the pieces of each of the four first lines of g1, in the order of their serial numbers (`+0x240`), fall into four runs that lie apart from each other or turn back, and 4, 3, 2 and 1 times what the runs' pieces keep as paid come to the track in the company's books, to 3 %. Known: the
 books have 1.74 to 2.13 times what the pieces keep, and a check of the same kind on #538 explained 99.2 %. **A line that is further off refutes the reading for it.**
+
+**What came of it, the same day: it holds for all four.** Each line falls into four runs, in the order that was read.
+
+| Company | What the pieces of the runs keep as paid | 4, 3, 2 and 1 times | In the books | Off by |
+| --- | --- | ---: | ---: | ---: |
+| *Saginaw Western* | 75,425; 27,028; 71,848; 232,922 | 759,402 | 771,934 | -1.6 % |
+| *Madison & Dubuque* | 81,739; 30,539; 174,155; 149,083 | 915,966 | 914,635 | +0.1 % |
+| *Indianapolis & Lafayette* | 52,643; 54,524; 197,420; 107,443 | 876,427 | 876,193 | +0.03 % |
+| *Toledo & Lansing* | 96,180; 25,178; 148,001; 389,572 | 1,145,828 | 1,148,538 | -0.2 % |
+
+**The upkeep follows:** track and stations each cost 5 % of what the books have for them in a year, so a line that is charged twice is kept for twice as much.
+
+**How much it weighs,** measured in a copy of the engine and not built: track at 1.95 times its price for rivals, $106,000 more for each of their stations, no bound of cash for a founder, and a laid line as a reason to borrow. These are round means of the four lines and no rule. *Germantown*, 32 games, trains of all others:
+
+| Months | Original | Engine | With these costs | And the *Normal* fare factor (#567) |
+| ---: | ---: | ---: | ---: | ---: |
+| 36 | 8 | 10.1 | 8.6 | 8.4, not refuted |
+| 60 | 8 | 20.6 | 11.9 | 11.0, not refuted |
+| 84 | 9 | 37.0 | 19.2 | 17.0, not refuted |
+| 120 | 13 | 77.5 | 37.0 | 30.3, refuted |
 
 ### The next line (`0x004019e0`, `0x00406050`)
 
