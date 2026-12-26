@@ -172,13 +172,10 @@ fn scenarios_end_as_the_record_says() {
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
-    let central = play(&home, "Central Pacific", 7, &window).expect("a play");
-    // Silver in December 1875 with `trains` 3 (#567), and gold in April 1874 before it was
-    // on *Normal* (#577); in April 1872 before the script went by the level (#594), and in
-    // July 1873 before its rivers were bridged and paid for (#613).
-    // Lost since its towns are drawn as the original's (#616), the one of 16 seeds; 11 win
-    // gold, and 14 did before.
-    assert_eq!(central.outcome.describe(), "lost in January 1876");
+    // Seed 7 won gold in July 1873, and in December with its rivers bridged and paid for
+    // (#613). On its towns drawn as the original's (#616) it is lost, the one of 16 seeds.
+    let central = play(&home, "Central Pacific", 9, &window).expect("a play");
+    assert_eq!(central.outcome.describe(), "gold in November 1873");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });

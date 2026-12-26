@@ -99,7 +99,7 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 
 ### Where it parts
 
-- ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine does not have the correction.** The program has such for other maps too; that of *France* changes events' data and *France* agrees without it. The rest were not gone through.
+- ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine does not have the correction.** It is one of those of [#529](https://github.com/diegoami/rt3engine/issues/529), *corrections of named maps*, which waits for the owner; that of *France* there does not touch its buildings, for *France* agrees without it.
 - ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. Waved through, all 513 agree. **Not explained.**
 - ***East Coast, USA***: the one map tried with track and stations on it. **Not explained.**
 
@@ -131,7 +131,18 @@ There are about as many buildings as before. **But a station at the marker gets 
 | *Central Pacific* | 14 gold, 2 silver | 1873 | 11 gold, 4 silver, 1 lost | 1874 |
 | *East Coast, USA* | 16 gold | 1840 | 16 gold | 1849 |
 
-That the spread is the reason is inferred: with the original's sizes alone and the old places, *Eastern Canada* from seed 7 was won sooner and not later. That is one game. Whether the player should choose its places otherwise, or what the engine reckons for freight and passengers was fitted to crowded towns, is **not settled here**. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
+**The spread takes a small station's freight, and a better place does not bring it back; a larger station does.** The size of the buildings in reach, houses and all others together, on *Eastern Canada* over the 16 seeds (`cargo run --release -p rt3ctl --example station_reach -- "$RT3_HOME" "Eastern Canada" Montreal Ottawa`); the best place is the best within the 4 cells in which a station serves its town, whether or not one can stand there:
+
+| | Small: at the marker, at the best place | Medium | Large |
+|---|---|---|---|
+| *Montreal*, before | 38.5, 38.5 | 38.5, 38.5 | 38.5, 38.8 |
+| *Montreal*, since | **7.2, 16.4** | 15.0, 22.6 | 35.7, 36.4 |
+| *Ottawa*, before | 27.7, 27.7 | 27.8, 27.8 | 27.8, 28.2 |
+| *Ottawa*, since | 16.0, 16.4 | 23.6, 23.7 | 26.0, 26.2 |
+| Mean of all towns, before | 19.4, 19.5 | 19.9, 19.9 | 19.9, 20.1 |
+| Mean of all towns, since | **9.2, 10.4** | 14.7, 15.9 | **19.2, 19.8** |
+
+Before, a small station at the marker had 97 % of what a large one had, so size meant nothing. Since, it has 48 %, and at the best place 53 %. **A person's stations are all small in the engine**, and so are the scripted player's; the other companies build medium and large ones (`rivals` 7), and the original sells the person all three. So what wants mending first is the choice of size, and then the place. That this alone gives back the medals was not tried. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
 
 ## Declared, and wrong
 
