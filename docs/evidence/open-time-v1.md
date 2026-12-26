@@ -12,11 +12,11 @@ With all that came since: rivals 8, events 3, weekly bills, towns that change, f
 
 | Game | Years | Orders | Trains at its end, own and others' | To open |
 | --- | ---: | ---: | --- | ---: |
-| *Germantown*, played to gold | 35 | 978 | 62, none | **10.2–10.4 s** |
+| *Germantown*, played to gold | 15 | 978 | 62, none | **10.2–10.4 s** |
 | *British Isles*, played to gold | 16 | 1,023 | 60, none | 6.3–6.4 s |
-| *Germany*, to gold | 26 | 1,078 | 60, none | 9.8 s |
+| *Germany*, to gold | 12 | 1,078 | 60, none | 9.8 s |
 | *East Coast, USA*, to gold | 9 | 652 | 60 | 2.6 s |
-| *War Effort*, lost | 5 | 309 | 65 | 2.6 s |
+| *War Effort*, lost | 8 | 309 | 65 | 2.6 s |
 | *Alternate USA*, to the end of its hundred years | 100 | 2,010 | 80, none | **97 s** |
 | *Germantown*, nothing done | 10 | 2 | 0, 39 | 3.2–3.3 s |
 | *Germantown*, nothing done | 30 | 3 | 0, 273 | **13.3–13.5 s** |
@@ -24,15 +24,15 @@ With all that came since: rivals 8, events 3, weekly bills, towns that change, f
 
 Beside four endless loops *Germantown* played took 22.4 s, and thirty years of nothing 30.7 s: twice as long.
 
-**What was feared did not come:** a played *Germantown* opens as quickly as on 2026-12-24 (10.6 to 12.1 s). **What it hangs on is the years, not the orders:**
+**What was feared did not come:** a played *Germantown* opens as quickly as on 2026-12-24 (10.6 to 12.1 s). **It hangs on the orders and on the years.** An order costs some 4 to 7 ms (carried out, and the state copied for its digest), a year 0.1 to 0.9 s by the trains there are. So a game of 15 years that is played hard has half of its time in each, and a long one nearly all in its years:
 
-| Seconds on one core | *Germantown*, 30 years of nothing | *Germany* | *Alternate USA* |
-| --- | ---: | ---: | ---: |
-| Ticks | 11.2 | 4.5 | 73.3 |
-| Orders | 0 | 1.8 | 3.0 |
-| Copying the state for its digest | 0 | 2.9 | 11.9 |
-| Digests, which run beside the rest | 0 | 5.6 | 27.0 |
-| The start | 0.4 | 0.3 | 0.6 |
+| Seconds on one core | *Germantown*, played, 15 years | the same, 30 years of nothing | *Germany*, 12 | *Alternate USA*, 100 |
+| --- | ---: | ---: | ---: | ---: |
+| Ticks | 3.9 | 11.2 | 4.5 | 73.3 |
+| Orders | 2.1 | 0 | 1.8 | 3.0 |
+| Copying the state for its digest | 2.6 | 0 | 2.9 | 11.9 |
+| Digests, which run beside the rest | 6.8 | 0 | 5.6 | 27.0 |
+| The start | 0.5 | 0.4 | 0.3 | 0.6 |
 
 A year of *Germantown* without a train takes 0.13 s, with 273 trains of others 0.71 s; one of *Alternate USA* with 80 trains 0.6 to 0.9 s. A sampling profile of the thirty years has some half of the time in the goods of the map's cells and the passengers' ways, and no single place that is waste. **Tried and left out:** a quicker look for who waits at
 a station, which had 13 % of the samples, made it 1 to 3 % quicker, no more than the runs differ.
@@ -51,7 +51,7 @@ state is read, and **its own digest is worked out and has to be the checkpoint's
 - *What can go wrong:* a thing that is in no digest and was forgotten changes the game later on. A test would open every kept game both ways and play them on for years, comparing the digest of each month. The program could also play the orders through beside the game and say so if it comes to something else.
 - *What the digest does not prove:* that the state follows from the orders. Only the play from the first order does. `rt3ctl sim session resume` would go on doing that always.
 
-**Not proposed:** quicker digests, which run beside the rest, or quicker goods, where the work already goes by eight and sixteen cargoes at once.
+**Not proposed:** quicker digests, which run beside the rest, or quicker goods, where the work already goes by eight cargoes at once.
 
 ## In short, 2026-12-24
 
