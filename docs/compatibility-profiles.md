@@ -355,7 +355,7 @@ there.
 | Original saves of 9801 and 9901 | listed only | listed only | listed only | #454 |
 | Orders, month ends, resume, replay | baseline | real root, including `community` 5 in new map games with freight | the same | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
-| Every pair of different profiles, checkpoint against run | synthetic | synthetic | synthetic | #456 |
+| Every pair of different profiles, checkpoint against run | synthetic and installed freight game | the same, with `community` 5 | the same, with `community` 5 | #456 |
 | CLI and observer | baseline, real root | real root | real root | #457 |
 | Native play | real root; **by hand to do** | the same | the same, with a locomotive of its own | #458 |
 

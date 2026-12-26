@@ -5,9 +5,9 @@ to, and what is refused. The contract is
 [compatibility-profiles.md](../compatibility-profiles.md); the rest of the
 format is in [session-checkpoint-v1.md](session-checkpoint-v1.md).
 
-**Claim level: this program's own behaviour.** Nothing is compared with the
-original. The community profiles are played here **by today's rules**, which are
-1.05's, on their own data; 1.06's rules are
+**This evidence concerns the engine's own behaviour.** The first checks played
+the community profiles by 1.05's rules on their own data. The installed freight
+checks below also exercise the current rules from
 [#455](https://github.com/diegoami/rt3engine/issues/455).
 
 ```sh
@@ -144,6 +144,9 @@ must open. The unnamed selector and the named 1.05 selector can both open the
 selectors and installations. A refusal must leave both files byte-for-byte
 unchanged and explain the mismatch. The same rules apply to commands that
 write orders, advance the game or recover a log.
+
+A Germantown game pauses for an opening choice. The test selects the Firefly,
+the first answer, and checks the saved tick and month before opening the pair.
 
 A live freight game that replays a timed order and resumes past a month end
 must have the same digest and orders as a game played without a stop. A
