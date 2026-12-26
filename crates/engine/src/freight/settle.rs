@@ -6,6 +6,7 @@
 //! original's numbers and draws. Where a building fits is simpler here
 //! (`docs/evidence/freight-model-v1.md`, *Declared*).
 
+use super::draws::{OpeningDraws, Original};
 use super::{BuildingKind, Ground, Land, Placed, CELL_SIDE};
 use crate::rng::SplitMix64;
 
@@ -147,7 +148,7 @@ pub(super) struct Builder<'a> {
 }
 
 /// Draws the buildings of a new game and returns `standing` with them added.
-/// The same seed gives the same towns.
+/// The same seed gives the same towns. With `drawn` their sizes are the original's.
 pub fn settle(
     land: &Land,
     ground: &Ground,
@@ -155,6 +156,7 @@ pub fn settle(
     rules: &Settlement,
     standing: Vec<Placed>,
     seed: u64,
+    drawn: Option<OpeningDraws>,
 ) -> Vec<Placed> {
     debug_assert_eq!(kinds.len(), rules.traits.len());
     let mut builder = Builder {
@@ -168,7 +170,10 @@ pub fn settle(
         shore_tries: 700,
         clear: None,
     };
-    let sizes = builder.sizes();
+    let sizes = match drawn {
+        Some(drawn) => original_sizes(rules, drawn),
+        None => builder.sizes(),
+    };
     for (town, size) in rules.towns.iter().zip(sizes) {
         builder.build_up(town, size);
     }
@@ -176,7 +181,16 @@ pub fn settle(
 }
 
 /// The sizes the towns of a new game have, by their places: those [`settle`] builds by.
-pub fn sizes(land: &Land, ground: &Ground, rules: &Settlement, seed: u64) -> Vec<f64> {
+pub fn sizes(
+    land: &Land,
+    ground: &Ground,
+    rules: &Settlement,
+    seed: u64,
+    drawn: Option<OpeningDraws>,
+) -> Vec<f64> {
+    if let Some(drawn) = drawn {
+        return original_sizes(rules, drawn);
+    }
     let mut builder = Builder {
         land,
         ground,
@@ -189,6 +203,38 @@ pub fn sizes(land: &Land, ground: &Ground, rules: &Settlement, seed: u64) -> Vec
         clear: None,
     };
     builder.sizes()
+}
+
+/// The sizes the original draws for the towns of a new game, one draw for each town that
+/// is no region, in the order of their list (`0x00438127`).
+fn original_sizes(rules: &Settlement, drawn: OpeningDraws) -> Vec<f64> {
+    let mut original = Original {
+        state: drawn.number,
+    };
+    let size = |town: &Town| {
+        if town.region {
+            return town.size;
+        }
+        let spread = spread(town.size);
+        let percent = f64::from(100 + original.between(-spread, spread));
+        // It is kept in single precision.
+        f64::from((percent / 100.0 * town.size) as f32)
+    };
+    rules.towns.iter().map(size).collect()
+}
+
+/// Percent a town of a size may start above or below it: large towns vary less and small
+/// ones more.
+fn spread(size: f64) -> i32 {
+    let part = match size {
+        s if s > 450.0 => 0.15,
+        s if s > 400.0 => 0.35,
+        s if s > 300.0 => 0.65,
+        s if s > 200.0 => 0.8,
+        s if s < 50.0 => 1.3,
+        _ => 1.0,
+    };
+    (SIZE_SPREAD * part) as i32
 }
 
 impl Builder<'_> {
@@ -204,16 +250,7 @@ impl Builder<'_> {
     }
 
     fn varied(&mut self, size: f64) -> f64 {
-        // Large towns vary less and small ones more.
-        let part = match size {
-            s if s > 450.0 => 0.15,
-            s if s > 400.0 => 0.35,
-            s if s > 300.0 => 0.65,
-            s if s > 200.0 => 0.8,
-            s if s < 50.0 => 1.3,
-            _ => 1.0,
-        };
-        let spread = (SIZE_SPREAD * part) as i32;
+        let spread = spread(size);
         size * f64::from(100 + self.rng.between(-spread, spread)) / 100.0
     }
 

@@ -736,6 +736,8 @@ pub(crate) struct MapGame {
     pub computer_players: u8,
     /// By the rules of a version.
     pub towns: Option<u32>,
+    /// From what its towns are drawn, else by the engine's own generator.
+    pub opening: Option<engine::freight::OpeningDraws>,
     /// By this version of 1.06's own rules, else by those of 1.05.
     pub community: Option<u32>,
     /// On a level of difficulty, else as before there were any.
@@ -771,6 +773,7 @@ pub(crate) fn start_map_session(
         rivals,
         computer_players,
         towns,
+        opening,
         community,
         level,
     }: MapGame,
@@ -817,6 +820,7 @@ pub(crate) fn start_map_session(
                 source,
                 &source.root().join("maps").join(&file),
                 seed,
+                opening,
                 express,
                 rivals.is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
             )
@@ -978,16 +982,19 @@ fn opened_freight(
     source: &Source,
     map: &FsPath,
     seed: u64,
+    drawn: Option<engine::freight::OpeningDraws>,
     express: bool,
     town_loads: bool,
 ) -> Result<Opening, world::WorldError> {
-    type Key = (PathBuf, u64, bool, bool, Option<Identity>);
+    type Drawn = Option<engine::freight::OpeningDraws>;
+    type Key = (PathBuf, u64, Drawn, bool, bool, Option<Identity>);
     type Kept = Option<(Key, Opening)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|broken| broken.into_inner());
     let key = (
         map.to_path_buf(),
         seed,
+        drawn,
         express,
         town_loads,
         source.identity(),
@@ -996,12 +1003,15 @@ fn opened_freight(
         return Ok(opening.clone());
     }
     let opening = match source.catalogue() {
-        None => Opening::read_with_town_loads(map, source.root(), seed, express, town_loads)?,
+        None => {
+            Opening::read_with_town_loads(map, source.root(), seed, drawn, express, town_loads)?
+        }
         Some(catalogue) => Opening::read_catalogue_with_town_loads(
             source.rules(),
             map,
             catalogue,
             seed,
+            drawn,
             express,
             town_loads,
         )?,

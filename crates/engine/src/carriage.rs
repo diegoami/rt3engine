@@ -25,8 +25,8 @@ use rt3_kit::typed::Locomotive;
 
 use crate::effects::{Concerns, Standing};
 use crate::freight::{
-    self, Freight, Loaded, Output, Outside, Party, Placed, Taken, Unhashed, CELL_UNITS, KINDS,
-    LEAST_LOADS, QUARTERS_A_MONTH,
+    self, Freight, Loaded, OpeningDraws, Output, Outside, Party, Placed, Taken, Unhashed,
+    CELL_UNITS, KINDS, LEAST_LOADS, QUARTERS_A_MONTH,
 };
 use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
@@ -168,21 +168,23 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_with_town_loads(map, home, seed, express, false)
+        Self::read_with_town_loads(map, home, seed, None, express, false)
     }
 
-    /// Also records the opening's previous-year town loads when rivals use them.
+    /// Also records the opening's previous-year town loads when rivals use them, and draws
+    /// the towns as the original with `drawn`.
     pub fn read_with_town_loads(
         map: &Path,
         home: &Path,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
         let loaded = freight::load(map, home)?;
         let engines = catalogue::locomotives(home)
             .map_err(|failure| WorldError::new(&home.join("Data/EngineTypes"), failure.detail()))?;
-        Opening::of(map, loaded, &engines, seed, express, town_loads)
+        Opening::of(map, loaded, &engines, seed, drawn, express, town_loads)
     }
 
     /// [`Opening::read_as`] with the typed data of a catalogue that was read.
@@ -193,7 +195,7 @@ impl Opening {
         seed: u64,
         express: bool,
     ) -> Result<Opening, WorldError> {
-        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, express, false)
+        Self::read_catalogue_with_town_loads(rules, map, catalogue, seed, None, express, false)
     }
 
     /// [`Opening::read_with_town_loads`] with a catalogue that was read.
@@ -202,6 +204,7 @@ impl Opening {
         map: &Path,
         catalogue: &Catalogue,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
@@ -211,6 +214,7 @@ impl Opening {
             loaded,
             &catalogue.locomotives,
             seed,
+            drawn,
             express,
             town_loads,
         )
@@ -223,11 +227,12 @@ impl Opening {
         loaded: Loaded,
         engines: &Family<Locomotive>,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
         let freight = loaded
-            .open_for_builders(seed, express, town_loads)
+            .open_for_builders(seed, drawn, express, town_loads)
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight))
     }

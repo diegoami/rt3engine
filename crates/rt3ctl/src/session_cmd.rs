@@ -83,7 +83,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 32] = [
+const BOOT_FIELDS: [&str; 34] = [
     LEVEL,
     COUNTS,
     "save",
@@ -108,6 +108,8 @@ const BOOT_FIELDS: [&str; 32] = [
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
+    OPENING,
+    OPENING_NUMBER,
     "community",
     "months",
     "seed",
@@ -137,6 +139,9 @@ const SEATING_LOG_VERSION: u64 = 3;
 const COMPUTER_PLAYERS: &str = "computer_players";
 /// The level of difficulty in a boot, by the original's number: 0 *Easy* to 3 *Expert*.
 const LEVEL: &str = "level";
+/// What the towns of a new game are drawn by, and the number where one was named.
+const OPENING: &str = "opening";
+const OPENING_NUMBER: &str = "opening_number";
 /// The boot field of what an imported game goes on counting from.
 const COUNTS: &str = "counts";
 
@@ -194,6 +199,17 @@ pub enum Action {
         map: String,
         months: u32,
         seed: u64,
+        computer_players: u8,
+    },
+    /// Either of the two with its towns drawn from a named number, as an original game's
+    /// were: for comparisons (`docs/evidence/new-game-openings-v1.md`).
+    InitMapOpened {
+        number: u32,
+        level: Option<Level>,
+        map: String,
+        months: u32,
+        seed: u64,
+        costs: bool,
         computer_players: u8,
     },
     Step {
@@ -488,6 +504,7 @@ where
     let mut import_state = false;
     let mut computer_players = None;
     let mut level = None;
+    let mut opening = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -574,6 +591,17 @@ where
                     format!("{command}: --level needs easy, normal, hard or expert, got {text}")
                 })?);
             }
+            "--opening" if name == "init" => {
+                let text = value(&mut args, "--opening")?;
+                let (least, most) = engine::freight::OPENING_NUMBERS;
+                let number = text.parse::<u32>().ok();
+                let number = number.filter(|number| (least..=most).contains(number));
+                opening = Some(number.ok_or_else(|| {
+                    format!(
+                        "{command}: --opening needs a whole number from {least} to {most}, got {text}"
+                    )
+                })?);
+            }
             "--saved-consist" | "--saved-route" | "--saved-position" if name == "init" => {
                 boot_args.push(arg)
             }
@@ -634,6 +662,18 @@ where
             let months = months.ok_or_else(|| format!("{command} needs --months <n>"))?;
             let computer_players = computer_players.unwrap_or(0);
             match level {
+                Some(_) if !costs => {
+                    return Err(format!("{command}: --level goes with --costs"));
+                }
+                _ if opening.is_some() => Action::InitMapOpened {
+                    number: opening.expect("checked"),
+                    level,
+                    map,
+                    months,
+                    seed,
+                    costs,
+                    computer_players,
+                },
                 None => Action::InitMap {
                     map,
                     months,
@@ -641,9 +681,6 @@ where
                     costs,
                     computer_players,
                 },
-                Some(_) if !costs => {
-                    return Err(format!("{command}: --level goes with --costs"));
-                }
                 Some(level) => Action::InitMapOn {
                     level,
                     map,
@@ -655,6 +692,9 @@ where
         }
         "init" if level.is_some() => {
             return Err(format!("{command}: --level goes with --map alone"));
+        }
+        "init" if opening.is_some() => {
+            return Err(format!("{command}: --opening goes with --map alone"));
         }
         "init" if computer_players.is_some() => {
             return Err(format!(
@@ -762,7 +802,10 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             *costs,
-            (*computer_players, None),
+            Setup {
+                computer_players: *computer_players,
+                ..Setup::default()
+            },
             report,
         ),
         Action::InitMapOn {
@@ -777,7 +820,32 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             true,
-            (*computer_players, Some(*level)),
+            Setup {
+                computer_players: *computer_players,
+                level: Some(*level),
+                opening: None,
+            },
+            report,
+        ),
+        Action::InitMapOpened {
+            number,
+            level,
+            map,
+            months,
+            seed,
+            costs,
+            computer_players,
+        } => init_map(
+            &command,
+            map,
+            *months,
+            *seed,
+            *costs,
+            Setup {
+                computer_players: *computer_players,
+                level: *level,
+                opening: Some(*number),
+            },
             report,
         ),
         Action::Step { ticks } => step(&command, *ticks),
@@ -969,9 +1037,22 @@ enum BootSource {
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
+        /// By what rules its towns are drawn as it opens, and the number they are drawn
+        /// from where one was named; else the seed gives it.
+        opening: Option<u32>,
+        opening_number: Option<u32>,
         community: Option<u32>,
         level: Option<Level>,
     },
+}
+
+/// What is chosen of a new game beside its map, seed and length.
+#[derive(Debug, Clone, Copy, Default)]
+struct Setup {
+    computer_players: u8,
+    level: Option<Level>,
+    /// The number its towns are drawn from, else the seed's.
+    opening: Option<u32>,
 }
 
 /// The versions of the rules that a game begun from a save's state is played by.
@@ -1192,6 +1273,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             rivals,
             computer_players,
             towns,
+            opening,
+            opening_number,
             community,
             level,
         } => {
@@ -1262,6 +1345,14 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the towns keep the buildings they open with.
             if let Some(version) = towns {
                 value["boot"]["towns"] = json!(version);
+            }
+            // Absent where the engine's own generator drew the towns.
+            if let Some(version) = opening {
+                value["boot"][OPENING] = json!(version);
+            }
+            // Absent where the seed gives it.
+            if let Some(number) = opening_number {
+                value["boot"][OPENING_NUMBER] = json!(number);
             }
             // Absent in every game played by the rules of 1.05.
             if let Some(version) = community {
@@ -1481,6 +1572,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "territories",
                 "track_limit",
                 COMPUTER_PLAYERS,
+                OPENING,
+                OPENING_NUMBER,
             ];
             // A game begun from a save's state names the rest too.
             let of_a_state = [
@@ -1582,6 +1675,23 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
             let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
+            let opening_number = match boot.get(OPENING_NUMBER) {
+                None => None,
+                Some(number) => {
+                    let named = number
+                        .as_u64()
+                        .and_then(|number| u32::try_from(number).ok());
+                    let drawn = opening.zip(named).and_then(|(version, number)| {
+                        engine::freight::OpeningDraws::of(version, Some(number), 0)
+                    });
+                    Some(
+                        drawn
+                            .map(|drawn| drawn.number)
+                            .ok_or_else(|| corrupt(format!("{what} has no opening {number}")))?,
+                    )
+                }
+            };
             let computer_players = match boot.get(COMPUTER_PLAYERS) {
                 None => 0,
                 Some(count)
@@ -1635,6 +1745,8 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 rivals,
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
+                opening,
+                opening_number,
                 community,
                 level,
             }
@@ -2756,6 +2868,8 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             rivals,
             computer_players,
             towns,
+            opening,
+            opening_number,
             community,
             level,
         } => start_map_session(
@@ -2782,6 +2896,10 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
+                opening: opening.and_then(|version| {
+                    let seed = recorded.inputs.seed;
+                    engine::freight::OpeningDraws::of(version, *opening_number, seed)
+                }),
                 community: *community,
                 level: *level,
             },
@@ -3179,7 +3297,7 @@ fn init_map(
     months: u32,
     seed: u64,
     costs: bool,
-    setup: (u8, Option<Level>),
+    setup: Setup,
     report: bool,
 ) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
@@ -3225,7 +3343,11 @@ fn new_map_game(
     months: u32,
     seed: u64,
     costs: bool,
-    (computer_players, level): (u8, Option<Level>),
+    Setup {
+        computer_players,
+        level,
+        opening,
+    }: Setup,
     (session_id, log): (String, String),
 ) -> Result<Recorded, Refusal> {
     let bytes = read_map(root, map)?;
@@ -3242,6 +3364,9 @@ fn new_map_game(
         return Err("init: computer players require a game with costs"
             .to_string()
             .into());
+    }
+    if opening.is_some() && !whole {
+        return Err(format!("init: {map} draws no towns from a number").into());
     }
     let limit = if whole {
         rt3_kit::rivals::computer_player_limit(&bytes).unwrap_or(0)
@@ -3299,6 +3424,8 @@ fn new_map_game(
             rivals,
             computer_players,
             towns: whole.then_some(engine::freight::TOWNS_VERSION),
+            opening: whole.then_some(engine::freight::OPENING_VERSION),
+            opening_number: opening,
             community: None,
             // A sandbox has no costs, and *Go West!* fares of its own.
             level: (whole && costs).then(|| level.unwrap_or_default()),
@@ -3334,8 +3461,36 @@ pub fn new_map_session(
     seed: u64,
     costs: bool,
 ) -> Result<Session, String> {
+    map_session(root, map, months, seed, costs, Setup::default())
+}
+
+/// [`new_map_session`] with the towns drawn from a named number, as those of an original
+/// game were.
+pub fn new_map_session_opened(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    number: u32,
+) -> Result<Session, String> {
+    let setup = Setup {
+        opening: Some(number),
+        ..Setup::default()
+    };
+    map_session(root, map, months, seed, costs, setup)
+}
+
+fn map_session(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    setup: Setup,
+) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    new_map_game(root, map, months, seed, costs, (0, None), no_files)
+    new_map_game(root, map, months, seed, costs, setup, no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
         .map_err(|refusal| refusal.to_string())
 }
@@ -3378,7 +3533,10 @@ pub(crate) fn experiment_session(
         months,
         seed,
         true,
-        (computers, None),
+        Setup {
+            computer_players: computers,
+            ..Setup::default()
+        },
         Default::default(),
     )
     .map_err(|e| e.to_string())?;

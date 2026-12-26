@@ -22,6 +22,7 @@
 mod books;
 mod cells;
 mod change;
+mod draws;
 mod express;
 mod ground;
 mod grow;
@@ -35,6 +36,7 @@ mod works;
 
 pub use books::{Books, YEARS_KEPT};
 pub use change::{Changed, Plan, Wider, TOWNS_VERSION};
+pub use draws::{OpeningDraws, OPENING_NUMBERS, OPENING_VERSION};
 pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};

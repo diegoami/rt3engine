@@ -15,6 +15,7 @@ use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
 use rt3_kit::typed::{BuildingType, CargoType, TypedError};
 use rt3_kit::{buildings, cellstate, cities, terrain, tiles, trade};
 
+use super::draws::OpeningDraws;
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
     settle, sizes, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land,
@@ -63,26 +64,27 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, false, false)
+        self.open_for_builders(seed, None, false, false)
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, true, false)
+        self.open_for_builders(seed, None, true, false)
     }
 
     pub(crate) fn open_for_builders(
         &self,
         seed: u64,
+        drawn: Option<OpeningDraws>,
         express: bool,
         record_town_loads: bool,
     ) -> Result<Freight, FreightError> {
-        let mut freight = Freight::new(self.settled(seed), seed, WARM_UP_YEARS)?;
+        let mut freight = Freight::new(self.settled(seed, drawn), seed, WARM_UP_YEARS)?;
         if express {
             freight.let_travel(self.draws.clone(), seed);
         }
         freight.town_loads = record_town_loads.then(BTreeMap::new);
-        freight.plan_towns(self.plan(seed));
+        freight.plan_towns(self.plan(seed, drawn));
         freight.warm_up();
         Ok(freight)
     }
@@ -114,9 +116,9 @@ impl Loaded {
     }
 
     /// What the towns of a new game build by from its opening on.
-    pub fn plan(&self, seed: u64) -> Plan {
+    pub fn plan(&self, seed: u64, drawn: Option<OpeningDraws>) -> Plan {
         Plan {
-            sizes: sizes(&self.land, &self.map.ground, &self.settlement, seed),
+            sizes: sizes(&self.land, &self.map.ground, &self.settlement, seed, drawn),
             fixed: self.map.buildings.len(),
             seed,
             ..self.plan_as_it_is()
@@ -140,7 +142,7 @@ impl Loaded {
     }
 
     /// The map with the buildings a new game draws.
-    pub fn settled(&self, seed: u64) -> FreightMap {
+    pub fn settled(&self, seed: u64, drawn: Option<OpeningDraws>) -> FreightMap {
         let mut map = self.map.clone();
         map.buildings = settle(
             &self.land,
@@ -149,6 +151,7 @@ impl Loaded {
             &self.settlement,
             map.buildings,
             seed,
+            drawn,
         );
         map
     }
