@@ -184,6 +184,18 @@ measures the table and writes pictures. They show the original's art: keep them 
 
 *Central Pacific* with seed 8, *East Coast, USA*, *Britain* and *War Effort* end as they did in what the tests ask of them. The plays of all scenarios on record, and what the first screen says of them, are of `trains` 3 until they are played again.
 
+## What `trains` 5 mends
+
+2026-12-26, a fault of the engine and no rule of the original. A train that is given other stops loses its goods, but it was not weighed again until it next left a stop. So a train under way dragged on what it had lost, and **a new one that had not left a stop yet had no weight at all**: the mean of the bridges under its vehicles was taken over none and came to the least there is, a tenth, and it crept to its first stop at 4.5 miles an hour for 45. Seen in *Texas Tea*, where two trains took 14 months for their first way.
+
+Now it is weighed as it is sent, by what it has aboard: nothing, so the locomotive and its tender alone, as any train here that runs empty. A game that began before goes on as it did (`tools/fixtures/session-trains-4`).
+
+**Who met it:** a person who corrects the stops of a new train. The scripted player did not once in 385,000 days of trains (*Britain* and *Louisiana*, seed 7), for it gives a train its stops once.
+
+```sh
+cargo test --release -p rt3ctl --test trains_sent_elsewhere
+```
+
 ## Declared
 
 - Every train has the same priority; the window offers no choice.
