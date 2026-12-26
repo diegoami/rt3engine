@@ -2,6 +2,7 @@
 //! `docs/evidence/save-state-import-v1.md`). They are only ever read: a game begun from one
 //! keeps a copy of it beside its own files, and is played from that.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -107,26 +108,48 @@ fn heading(path: &Path, profile: Profile) -> Result<String, String> {
     Ok(format!("{}, {date}", stem(&read.source_map)))
 }
 
-/// The saves of an installation, the newest first; those of a run of the original are where
-/// it writes them.
-pub fn find(root: &Path, profile: Profile) -> Vec<Original> {
-    let is = |path: &Path, wanted: &str| {
-        let name = path.file_name();
-        name.is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(wanted))
-    };
+/// Where Windows keeps what the original writes to an installation it may not write to, as one
+/// under `Program Files`: `VirtualStore` and the installation's path without its drive, in the
+/// user's `%LOCALAPPDATA%`. The original sees those files as if they lay in the installation.
+/// `None` for a path without a drive.
+pub fn redirected(root: &Path, local: &Path) -> Option<PathBuf> {
+    let root = root.to_str()?;
+    let root = root.strip_prefix(r"\\?\").unwrap_or(root);
+    let (drive, path) = root.split_once(':')?;
+    let separated = path.starts_with(['\\', '/']);
+    if drive.len() != 1 || !drive.starts_with(|one: char| one.is_ascii_alphabetic()) || !separated {
+        return None;
+    }
+    let mut folder = local.join("VirtualStore");
+    folder.extend(path.split(['\\', '/']).filter(|part| !part.is_empty()));
+    Some(folder)
+}
+
+/// The saves of an installation, the newest first, and with them those of the folder that is
+/// laid over it ([`redirected`]). Of two with one name the original sees that one alone.
+pub fn find(root: &Path, over: Option<&Path>, profile: Profile) -> Vec<Original> {
     let within = |folder: &Path| -> Vec<PathBuf> {
         let entries = fs::read_dir(folder).into_iter().flatten().flatten();
         entries.map(|entry| entry.path()).collect()
     };
-    let folders = within(root).into_iter().filter(|path| is(path, FOLDER));
-    let mut found: Vec<(SystemTime, PathBuf)> = folders
-        .flat_map(|folder| within(&folder))
-        .filter(|path| is_a_save(path) && path.is_file())
-        .map(|path| {
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().to_lowercase()
+    };
+    let mut names = BTreeSet::new();
+    let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
+    for root in over.into_iter().chain([root]) {
+        let folders = within(root).into_iter();
+        let folders = folders.filter(|path| name(path) == FOLDER.to_lowercase());
+        let files = folders.flat_map(|folder| within(&folder));
+        let files = files.filter(|path| is_a_save(path) && path.is_file());
+        let new: Vec<_> = files.filter(|path| !names.contains(&name(path))).collect();
+        names.extend(new.iter().map(|path| name(path)));
+        found.extend(new.into_iter().map(|path| {
             let saved = fs::metadata(&path).and_then(|data| data.modified());
             (saved.unwrap_or(SystemTime::UNIX_EPOCH), path)
-        })
-        .collect();
+        }));
+    }
     found.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.cmp(y)));
     found
         .iter()
@@ -249,6 +272,62 @@ mod tests {
         assert_eq!(stem("British Isles.gmp"), "British Isles");
         assert_eq!(stem("Go West!.GMP"), "Go West!");
         assert_eq!(stem("odd"), "odd");
+    }
+
+    #[test]
+    fn what_windows_keeps_elsewhere_is_looked_for_by_the_path_without_its_drive() {
+        let local = Path::new("local");
+        let to = |root: &str| redirected(Path::new(root), local);
+        let game = local
+            .join("VirtualStore")
+            .join("Program Files (x86)")
+            .join("Railroad Tycoon 3");
+        for root in [
+            r"C:\Program Files (x86)\Railroad Tycoon 3",
+            r"c:\Program Files (x86)\Railroad Tycoon 3\",
+            r"\\?\C:\Program Files (x86)\Railroad Tycoon 3",
+            "C:/Program Files (x86)/Railroad Tycoon 3",
+        ] {
+            assert_eq!(to(root), Some(game.clone()), "{root}");
+        }
+        for root in [
+            r"\\server\games\RT3",
+            "/games/RT3",
+            "C:games",
+            "",
+            "odd:/games",
+        ] {
+            assert_eq!(to(root), None, "{root}");
+        }
+    }
+
+    #[test]
+    fn of_two_saves_with_one_name_the_one_the_original_sees_is_listed() {
+        let ground = std::env::temp_dir().join(format!("rt3play-store-{}", std::process::id()));
+        let [game, over] = ["game", "over"].map(|name| ground.join(name));
+        let save = |folder: &Path, name: &str, hours: u64| {
+            fs::create_dir_all(folder).expect("a folder");
+            let path = folder.join(name);
+            let file = fs::File::create(&path).expect("a file");
+            let then = SystemTime::now() - std::time::Duration::from_secs(hours * 3_600);
+            file.set_modified(then).expect("a time");
+            path
+        };
+        let old = save(&game.join("Saved Games"), "old.gms", 9);
+        // It is the newer one, and still not what the original opens.
+        save(&game.join("Saved Games"), "Quicksave.gms", 1);
+        let quick = save(&over.join("saved games"), "quicksave.GMS", 5);
+        let new = save(&over.join("saved games"), "new.gms", 2);
+        let listed = |over: Option<&Path>| -> Vec<PathBuf> {
+            let all = find(&game, over, Profile::Vanilla105).into_iter();
+            all.map(|one| one.path).collect()
+        };
+        let both = listed(Some(&over));
+        let without = listed(None);
+        let none = listed(Some(&ground.join("not there")));
+        fs::remove_dir_all(&ground).expect("removed");
+        assert_eq!(both, [new, quick, old]);
+        assert_eq!((without.len(), none), (2, without.clone()));
     }
 
     #[test]

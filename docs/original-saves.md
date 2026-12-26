@@ -4,7 +4,7 @@ For players. Since 2026-12-26 ([#603](https://github.com/diegoami/rt3engine/issu
 
 ## How
 
-1. Start rt3engine and choose **Original saves** over the list. It is there if the installation's folder `Saved Games` has any. The newest are first.
+1. Start rt3engine and choose **Original saves** over the list. It is there if the installation's folder `Saved Games` has any, or the place where Windows keeps them for a game under `Program Files`. The newest are first.
 2. Choose one, then **Go on from this save**. The save is looked into, and a page says what the game has and what it has not.
 3. **Begin.** The game opens paused. From then on it is one of your saved games, and *Continue* opens it.
 
@@ -43,7 +43,7 @@ Campaign saves (`.gmc`) are not offered.
 
 No test stands for these:
 
-1. The list shows the saves of your own installation, with the right maps and dates. **If the game is under `Program Files`, look whether your newest saves are there:** Windows may have put them into `%LOCALAPPDATA%\VirtualStore` instead, and rt3engine does not look there yet.
+1. The list shows the saves of your own installation, with the right maps and dates, the newest first, as the original's own list has them. If the game is under `Program Files`, Windows may keep your saves in `%LOCALAPPDATA%\VirtualStore` instead. rt3engine looks there too, and of two saves with one name it shows that one, as the original does. This was tried with made-up folders only.
 2. Begin from one, play a while, quit, *Continue*.
 3. Save in the original over the same quick save, and *Continue* again: the game is still yours from before.
 4. Drop a `.gms` on `play.cmd`, from a folder with a space in its name.

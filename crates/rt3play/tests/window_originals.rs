@@ -173,6 +173,7 @@ impl Ground {
             profile: Some(profile),
             path: None,
             save,
+            redirected: None,
             homes: self.homes.clone(),
         };
         Launcher::start((WIDTH, HEIGHT), Some(shelf), search, false)

@@ -57,13 +57,14 @@ Usage:
   adds). The button beside Quit changes it too. 1.06 has games of its own,
   in a folder of that name beside those of 1.05, with its own
   installation.txt; its variables are RT3_HOME_106 and RT3_HOME_106_FULL.
-  New games of it, but for Go West!, are played by six of its own rules:
+  New games of it, but for Go West!, are played by seven of its own rules:
   a station's price is not held to where its cargo went, goods that lose
   cost the company money, what an event sets for a time goes back to what
   it was, an economy set below nothing is a depression, another
-  company's train waits for a car at its first stop, and a train told to
-  take one cargo alone takes it at a loss too. All else goes by the rules
-  of 1.05, and a kept game by those it was begun with.
+  company's train waits for a car at its first stop, a train told to take
+  one cargo alone takes it at a loss too, and other companies look for an
+  industry to buy every month. All else goes by the rules of 1.05, and a
+  kept game by those it was begun with.
 
   The window opens in the 3D view (an isometric camera) unless --2d is
   given. --demo shows the committed C4 synthetic scenario, which needs no
@@ -502,6 +503,9 @@ fn launch(mut options: Options) -> Result<(), String> {
         profile: options.profile,
         path: options.path.clone(),
         save: options.save.clone(),
+        redirected: cfg!(windows)
+            .then(|| std::env::var_os("LOCALAPPDATA"))
+            .flatten(),
         homes: Profile::ALL.map(|profile| std::env::var_os(profile.root_variable())),
     };
     let mut launcher = Launcher::start((width, height), shelf, search, options.boxes);

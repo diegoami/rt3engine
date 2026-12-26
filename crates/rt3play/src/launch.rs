@@ -689,6 +689,9 @@ pub struct Search {
     pub path: Option<PathBuf>,
     /// A save of the original it was given to begin from.
     pub save: Option<PathBuf>,
+    /// On Windows `%LOCALAPPDATA%`, under which it keeps what an old program writes to a
+    /// folder it may not write to ([`originals::redirected`]).
+    pub redirected: Option<OsString>,
     /// The profiles' variables, in the order of [`Profile::ALL`].
     pub homes: [Option<OsString>; 3],
 }
@@ -1079,7 +1082,11 @@ impl Launcher {
     fn list_originals(&mut self) {
         self.page = None;
         self.originals = match self.root.as_deref() {
-            Ok(root) => originals::find(root, self.profile),
+            Ok(root) => {
+                let local = self.search.redirected.as_deref().map(Path::new);
+                let other = local.and_then(|local| originals::redirected(root, local));
+                originals::find(root, other.as_deref(), self.profile)
+            }
             Err(_) => Vec::new(),
         };
         let named = [&self.search.save, &self.wanted].into_iter().flatten();

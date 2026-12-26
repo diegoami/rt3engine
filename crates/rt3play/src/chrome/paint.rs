@@ -1171,7 +1171,8 @@ impl Chrome {
                     (_, Some(1)) => ", with two of its rules",
                     (_, Some(2)) => ", with four of its rules",
                     (_, Some(3)) => ", with five of its rules",
-                    (_, Some(_)) => ", with six of its rules",
+                    (_, Some(4)) => ", with six of its rules",
+                    (_, Some(_)) => ", with seven of its rules",
                     (_, None) => ", by the rules of 1.05",
                 };
                 format!("{edition}{by}. This railway is kept in {}.", files.kept_in)
