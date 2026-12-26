@@ -37,6 +37,7 @@ the default.
 | `research/original-towns-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | eleven runs of the original 1.05 saved by the month (`RT3_TOWN_RUNS`, #494); 1.2 GB |
 | `research/original-rules-106-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | rules C, G, F, B and E of 1.06 played in both programs (#455); `rules-106-saves.tar.xz` unpacks to 5.2 GB, whose folder is `RT3_RULES_RUNS` and its `event-case` `RT3_EVENT_RUNS` |
 | `research/original-rivals-2026-12-25/` | Added 2026-12-25 | `.cache/research/...` | other companies in new games of the original, *Germantown* for ten years among them (#494, #523, #538); `rivals-saves.tar.xz` unpacks to 1.4 GB, whose folder is `RT3_RIVALS_RUNS` |
+| `research/original-rivals-money-2026-12-26/`, `research/original-levels-2026-12-26/` | Added 2026-12-26 | `.cache/research/...` | *Germantown* by the month and *Third Republic*'s start (#538, #551); *Expert* and *Easy* played (#577). Unpack `rivals-money-saves.tar.xz` and `levels-saves.tar.xz` into one folder, 1 GB together, which is `RT3_LEVEL_RUNS`; its checks need `RT3_RIVALS_RUNS` too |
 | `wine-rt3.tar.gz` | Present | `.cache/wine-rt3` (+ `~/tools/wine-rt3` link) | oracle Wine prefix without the game copy |
 | `ghidra_12.2_PUBLIC_20261016.zip` | Present | `.cache/ghidra_12.2_PUBLIC` | public Ghidra 12.2 distribution |
 | `evidence/<run-id>/` | Present (large) | `.cache/evidence/<run-id>` | private native UI run captures/plans/Windows programs |
