@@ -13,7 +13,9 @@ use crate::prices::Shortfall;
 
 /// The version of these rules a new game is started with. Before the second the player's own
 /// company went on however badly it did.
-pub const MONEY_VERSION: u32 = 2;
+pub const MONEY_VERSION: u32 = 3;
+/// Shares can be sold that somebody does not have.
+pub const SHORT_VERSION: u32 = 3;
 
 /// A player buys and sells shares by the thousand.
 pub const LOT: i64 = 1_000;
@@ -297,6 +299,14 @@ pub enum MoneyRefusal {
     NoneHeld,
     /// The player's cash does not do for it, nor what a broker lends.
     PlayerShort(Shortfall),
+    /// Nobody can sell what they do not have: the map bars it, as it bars buying on credit.
+    ShortBarred,
+    /// So few shares may be sold short of a company that a thousand more are too many.
+    ShortFull,
+    /// A share costs too little to be sold short.
+    ShortTooCheap {
+        least: i64,
+    },
     /// It takes borrowed money, which the scenario bars.
     MarginBarred(Shortfall),
     /// There is no company with this number any more, or nothing of it stands.
@@ -335,6 +345,9 @@ impl MoneyRefusal {
             MoneyRefusal::NoneHeld => "NoneHeld",
             MoneyRefusal::PlayerShort(_) => "PlayerShort",
             MoneyRefusal::MarginBarred(_) => "MarginBarred",
+            MoneyRefusal::ShortBarred => "ShortBarred",
+            MoneyRefusal::ShortFull => "ShortFull",
+            MoneyRefusal::ShortTooCheap { .. } => "ShortTooCheap",
             MoneyRefusal::NoSuchCompany => "NoSuchCompany",
             MoneyRefusal::CoolingOff { .. } => "CoolingOff",
             MoneyRefusal::OfferOutOfRange { .. } => "OfferOutOfRange",
@@ -374,6 +387,16 @@ pub enum MoneyNews {
     },
     /// The same of another company's.
     SoldOthersByBroker {
+        company: u32,
+        shares: i64,
+    },
+    /// The broker bought back so many shares the player had sold short, for what they owe.
+    BoughtBackByBroker {
+        company: u32,
+        shares: i64,
+    },
+    /// The same, because the public has too few of them left.
+    Squeezed {
         company: u32,
         shares: i64,
     },

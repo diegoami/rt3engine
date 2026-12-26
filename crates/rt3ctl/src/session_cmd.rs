@@ -3085,8 +3085,12 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             (rules.counts.is_none(), "territory access"),
             (rules.rules.is_none(), "track limits"),
             (
-                true,
+                rules.money < engine::money::SHORT_VERSION,
                 "personal stock history and short positions outside the player's company",
+            ),
+            (
+                rules.money >= engine::money::SHORT_VERSION,
+                "personal stock history",
             ),
             (
                 true,
@@ -3609,6 +3613,25 @@ fn map_session(
     let no_files = (String::new(), String::new());
     new_map_game(root, map, months, seed, costs, setup, no_files)
         .and_then(|recorded| boot(&recorded, Some(Source::plain(root.to_path_buf()))))
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// The same by the rules of money of a version, to hold two of them side by side.
+pub fn new_map_session_of_money(
+    root: &Path,
+    map: &str,
+    seed: u64,
+    version: u32,
+) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, (0, None), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { money, .. } = &mut recorded.source {
+                *money = Some(version);
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
         .map_err(|refusal| refusal.to_string())
 }
 

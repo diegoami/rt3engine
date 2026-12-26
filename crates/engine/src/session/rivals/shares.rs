@@ -36,9 +36,16 @@ impl Stakes {
         all.map(|((player, _), shares)| (*player, *shares))
     }
 
-    /// All shares of a company that they hold together, and each.
+    /// All shares of a company that they hold together.
     pub fn all_in(&self, company: u32) -> i64 {
-        self.holders(company).map(|(_, shares)| shares).sum()
+        self.holders(company).map(|(_, shares)| shares.max(0)).sum()
+    }
+
+    /// All shares of a company that were sold short (`0x00426150`).
+    fn short_of(&self, company: u32) -> i64 {
+        self.holders(company)
+            .map(|(_, shares)| (-shares).max(0))
+            .sum()
     }
 
     pub fn who_has(&self, company: u32) -> Vec<(i32, i64)> {
@@ -67,6 +74,19 @@ impl Stakes {
     }
 }
 
+/// Who is short of what among those whom no person plays, and what each has.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShareDeals {
+    /// By player and company, how many shares.
+    pub short: Vec<((i32, u32), i64)>,
+    /// By player, their cash and shares.
+    pub worth: Vec<(i32, i64)>,
+    /// Shares that brokers sold or bought back since the game began, for what was owed, and
+    /// those bought back because the public had too few.
+    pub by_brokers: i64,
+    pub squeezed: i64,
+}
+
 /// A company whose shares are dealt in, with its books balanced.
 struct Listed {
     id: u32,
@@ -74,6 +94,17 @@ struct Listed {
     market: Market,
     /// Shares that no player has.
     public: i64,
+    /// Shares that were sold short.
+    short: i64,
+}
+
+impl Listed {
+    /// Fewer than so many can be sold short yet (`0x00429910`): half of what the public has
+    /// for a person, a quarter for others, less what is short. Below nothing, somebody has
+    /// to buy back.
+    fn room(&self, person: bool) -> i64 {
+        self.public / if person { 2 } else { 4 } - self.short
+    }
 }
 
 /// A company as those see it who deal in its shares for a whole month.
@@ -103,10 +134,13 @@ impl Ticker {
         self.prices = [0, LOT, -LOT].map(|shares| books.price_after(market, shares));
     }
 
-    /// Lets so many shares be bought, or sold where it is less than nothing. The price paid.
-    fn trade(&mut self, shares: i64) -> i64 {
+    /// Lets so many shares be bought, or sold where it is less than nothing, by somebody who
+    /// holds so many. The price paid.
+    fn trade(&mut self, shares: i64, held: i64) -> i64 {
         self.listed.books.trade(&self.listed.market, shares);
-        self.listed.public -= shares;
+        let now = held + shares;
+        self.listed.public -= now.max(0) - held.max(0);
+        self.listed.short += (-now).max(0) - (-held).max(0);
         self.traded = true;
         self.look();
         self.listed.books.share_price as i64
@@ -118,6 +152,12 @@ impl Session {
     /// companies can be bought.
     pub fn deals_in_others(&self) -> bool {
         self.rivals.as_ref().is_some_and(|all| all.start.deal())
+    }
+
+    /// Whether the rules the game was begun with know of selling short.
+    pub(super) fn sells_short_by_its_rules(&self) -> bool {
+        let money = self.money.as_deref();
+        money.is_some_and(|money| money.version() >= crate::money::SHORT_VERSION)
     }
 
     /// The number of the player's company.
@@ -157,6 +197,7 @@ impl Session {
         Some(Listed {
             id: company,
             public: i64::from(books.shares) - own - held,
+            short: rivals.stakes.short_of(company),
             books,
             market,
         })
@@ -172,15 +213,27 @@ impl Session {
 
     /// What a player's shares of companies they do not run are worth now.
     pub(in crate::session) fn stakes_worth(&self, player: i32) -> i64 {
+        self.stakes_by_worth(player).iter().sum()
+    }
+
+    fn stakes_by_worth(&self, player: i32) -> Vec<i64> {
         let Some(rivals) = &self.rivals else {
-            return 0;
+            return Vec::new();
         };
         let held = rivals.stakes.held_by(player);
         let worth = held.filter_map(|(company, shares)| {
             let one = self.listed(company)?;
             Some(shares * one.books.price_after(&one.market, 0))
         });
-        worth.sum()
+        worth.collect()
+    }
+
+    /// What those shares let a player spend (`0x004763b0`): half of their worth, and one and
+    /// a half times what is sold short less.
+    pub(in crate::session) fn stakes_power(&self, player: i32) -> i64 {
+        let worth = self.stakes_by_worth(player);
+        let short: i64 = worth.iter().filter(|worth| **worth < 0).sum();
+        worth.iter().sum::<i64>() / 2 + short
     }
 
     /// The player's shares of other companies: each with how many, and what one costs now.
@@ -207,7 +260,7 @@ impl Session {
     /// worth, which a broker lends.
     pub fn purchasing_power(&self) -> Option<i64> {
         let price = self.share_price()?;
-        Some(self.purse()?.power(price) + self.stakes_worth(YOU) / 2)
+        Some(self.purse()?.power(price) + self.stakes_power(YOU))
     }
 
     // ---- the player's own deals -------------------------------------------
@@ -239,12 +292,22 @@ impl Session {
             left: 0,
         };
         if !buys {
-            if held <= 0 {
-                return Err(MoneyRefusal::NoneHeld);
-            }
-            let most = lot(held).min(held);
+            let most = match held > 0 {
+                true => lot(held).min(held),
+                false => self.most_to_short(&one, held)?,
+            };
             if shares < 1 || shares % LOT != 0 || shares > most {
                 return Err(MoneyRefusal::BadLot { most });
+            }
+            if held <= 0 {
+                let asked = one.books.price_after(&one.market, 0) * shares;
+                let power = self.purchasing_power().unwrap_or(purse.cash);
+                if asked > power {
+                    return Err(MoneyRefusal::PlayerShort(Shortfall {
+                        cost: asked,
+                        cash: power,
+                    }));
+                }
             }
             quote.price = one.books.price_after(&one.market, -shares);
             quote.sum = quote.price * shares;
@@ -262,7 +325,8 @@ impl Session {
         let asked = one.books.price_after(&one.market, 0) * shares;
         let power = self.purchasing_power().unwrap_or(purse.cash);
         let short = |cash| Shortfall { cost: asked, cash };
-        if asked > purse.cash.min(power) {
+        // What is short can always be bought back (`0x00476ff0`).
+        if held > -shares && asked > purse.cash.min(power) {
             if bars.margin {
                 return Err(MoneyRefusal::MarginBarred(short(purse.cash)));
             }
@@ -276,6 +340,26 @@ impl Session {
         quote.fee = dealing::paid(shares, quote.price) - quote.sum;
         quote.left = purse.cash - quote.sum - quote.fee;
         Ok(quote)
+    }
+
+    /// The most shares at once that somebody can sell short who has none, or is short already
+    /// (`0x00476c40`).
+    fn most_to_short(&self, one: &Listed, held: i64) -> Result<i64, MoneyRefusal> {
+        if !self.sells_short_by_its_rules() {
+            return Err(MoneyRefusal::NoneHeld);
+        }
+        if self.bars().unwrap_or_default().margin {
+            return Err(MoneyRefusal::ShortBarred);
+        }
+        if one.books.price_after(&one.market, 0) < dealing::LEAST_SHORT {
+            let least = dealing::LEAST_SHORT;
+            return Err(MoneyRefusal::ShortTooCheap { least });
+        }
+        let room = (one.room(true) - 1).div_euclid(LOT) * LOT;
+        match room >= LOT {
+            true => Ok(lot(held.abs()).min(room)),
+            false => Err(MoneyRefusal::ShortFull),
+        }
     }
 
     /// How many shares of a company the player's next purchase is of: as many at once as
@@ -293,7 +377,15 @@ impl Session {
     /// The same of a sale.
     pub fn lot_to_sell_of(&self, company: u32) -> i64 {
         let held = self.shares_of(company);
-        lot(held).min(held)
+        if held > 0 {
+            return lot(held).min(held);
+        }
+        let lots = (1..=lot(held.abs()) / LOT).rev().map(|count| count * LOT);
+        let able = |shares: &i64| {
+            let shares = *shares;
+            self.quote(Deal::SellSharesOf { company, shares }).is_ok()
+        };
+        lots.into_iter().find(able).unwrap_or(LOT)
     }
 
     /// Buys or sells shares of another company for the player, as a quote has it.
@@ -306,6 +398,66 @@ impl Session {
         }
         self.add_cash(YOU, quote.left - self.purse().map_or(0, |purse| purse.cash));
         self.check_margin();
+        self.brokers_look();
+    }
+
+    /// What the brokers of all do after each deal of anybody (`0x00433850`), from the rules on
+    /// that know of selling short: those whom no person plays pay back at once what nothing
+    /// secures, and whoever is short buys back where the public has too few shares left.
+    fn brokers_look(&mut self) {
+        if !self.sells_short_by_its_rules() {
+            return;
+        }
+        for player in self.players_who_deal() {
+            self.sell_what_is_borrowed(player);
+        }
+        self.squeeze();
+    }
+
+    /// Buys back by the thousand what is short of a company of whose shares the public has
+    /// not twice as many (`0x004771e0`), player by player.
+    fn squeeze(&mut self) {
+        let Some(rivals) = &self.rivals else {
+            return;
+        };
+        let all = rivals.stakes.0.iter();
+        let short: Vec<_> = all.filter(|(_, shares)| **shares < 0).collect();
+        let short: Vec<(i32, u32)> = short.into_iter().map(|(whose, _)| *whose).collect();
+        for (player, company) in short {
+            let mut shares = 0;
+            loop {
+                let held = self.stake_of(player, company);
+                let full = self.listed(company).is_some_and(|one| one.room(true) < 0);
+                if held >= 0 || !full {
+                    break;
+                }
+                shares += self.buy_back_a_lot(player, company, held);
+            }
+            if shares > 0 && player == YOU {
+                self.tell_money(MoneyNews::Squeezed { company, shares });
+            } else if let Some(rivals) = &mut self.rivals {
+                rivals.brokers[1] += shares;
+            }
+        }
+        if let Some(rivals) = &mut self.rivals {
+            rivals.count_holders();
+        }
+    }
+
+    fn stake_of(&self, player: i32, company: u32) -> i64 {
+        let rivals = self.rivals.as_ref();
+        rivals.map_or(0, |rivals| rivals.stakes.of(player, company))
+    }
+
+    /// Buys back a thousand shares for somebody who is short, whatever they have. How many.
+    fn buy_back_a_lot(&mut self, player: i32, company: u32, held: i64) -> i64 {
+        let shares = (-held).min(LOT);
+        let price = self.move_price(company, shares);
+        if let Some(rivals) = &mut self.rivals {
+            rivals.stakes.add(player, company, shares);
+        }
+        self.add_cash(player, -dealing::paid(shares, price));
+        shares
     }
 
     // ---- whose cash and shares ---------------------------------------------
@@ -447,11 +599,15 @@ impl Session {
                 let sold = self.sell_what_is_borrowed(YOU);
                 self.set_called(None);
                 for (of, shares) in sold {
-                    self.tell_money(match of == company {
-                        true => MoneyNews::SoldByBroker { shares },
-                        false => MoneyNews::SoldOthersByBroker {
+                    self.tell_money(match (of == company, shares < 0) {
+                        (true, _) => MoneyNews::SoldByBroker { shares },
+                        (_, false) => MoneyNews::SoldOthersByBroker {
                             company: of,
                             shares,
+                        },
+                        (_, true) => MoneyNews::BoughtBackByBroker {
+                            company: of,
+                            shares: -shares,
                         },
                     });
                 }
@@ -465,12 +621,15 @@ impl Session {
             let one = self.listed(company)?;
             Some(shares * one.books.price_after(&one.market, 0))
         });
-        let stock = own.unwrap_or(0) + self.stakes_worth(player);
-        self.cash_of(player) + stock / 2
+        let worth = self.stakes_by_worth(player);
+        let short: i64 = worth.iter().filter(|worth| **worth < 0).sum();
+        let stock = own.unwrap_or(0) + worth.iter().sum::<i64>();
+        self.cash_of(player) + stock / 2 + short
     }
 
-    /// Sells a player's shares by the thousand until nothing is borrowed that they do not
-    /// secure: those of other companies first. Of which how many.
+    /// Sells a player's shares by the thousand, and buys back what they are short of, until
+    /// nothing is owed that the rest does not secure: company by company, their own last. Of
+    /// which how many, less than nothing for what was bought back.
     fn sell_what_is_borrowed(&mut self, player: i32) -> Vec<(u32, i64)> {
         let mut sold: BTreeMap<u32, i64> = BTreeMap::new();
         while self.power_of(player) < 0 {
@@ -482,6 +641,10 @@ impl Session {
             let Some((company, held)) = stake.or_else(own) else {
                 break;
             };
+            if held < 0 {
+                *sold.entry(company).or_default() -= self.buy_back_a_lot(player, company, held);
+                continue;
+            }
             let shares = held.min(LOT);
             let price = self.move_price(company, -shares);
             match stake {
@@ -501,6 +664,9 @@ impl Session {
         }
         if let Some(rivals) = &mut self.rivals {
             rivals.count_holders();
+            if player != YOU {
+                rivals.brokers[0] += sold.values().map(|shares| shares.abs()).sum::<i64>();
+            }
         }
         sold.into_iter().collect()
     }
@@ -513,10 +679,7 @@ impl Session {
             return;
         };
         let start = Arc::clone(&rivals.start);
-        let run = rivals.all.iter().filter(|one| one.ended.is_none());
-        let run = run.filter_map(|one| one.chairman.as_ref().map(|(id, _)| *id));
-        let mut players: Vec<i32> = rivals.lone.iter().map(|one| one.id).chain(run).collect();
-        players.sort_unstable();
+        let mut players = self.players_who_deal();
         for player in &players {
             self.sell_what_is_borrowed(*player);
         }
@@ -547,11 +710,25 @@ impl Session {
         if let Some(rivals) = &mut self.rivals {
             rivals.count_holders();
         }
+        self.brokers_look();
+    }
+
+    /// The players no person plays, by their numbers.
+    fn players_who_deal(&self) -> Vec<i32> {
+        let Some(rivals) = &self.rivals else {
+            return Vec::new();
+        };
+        let run = rivals.all.iter().filter(|one| one.ended.is_none());
+        let run = run.filter_map(|one| one.chairman.as_ref().map(|(id, _)| *id));
+        let mut players: Vec<i32> = rivals.lone.iter().map(|one| one.id).chain(run).collect();
+        players.sort_unstable();
+        players
     }
 
     fn deal_for(&mut self, player: i32, taste: Taste, no_credit: bool, tickers: &mut [Ticker]) {
         let runs = self.own_shares(player);
         let mut cash = self.cash_of(player);
+        let shorts = self.sells_short_by_its_rules();
         let held = |id: u32| match runs {
             Some((own, shares)) if own == id => shares,
             _ => {
@@ -570,24 +747,26 @@ impl Session {
                     sold: one.prices[2],
                     public: one.listed.public,
                     held: *held,
+                    room: if shorts { one.listed.room(false) } else { 0 },
                     own: runs.is_some_and(|(own, _)| own == one.listed.id),
                 })
                 .collect();
             let means = Means {
                 cash,
                 stock: stocks.iter().map(|one| one.held * one.price).sum(),
+                short: (stocks.iter().map(|one| one.held.min(0) * one.price)).sum(),
                 runs: runs.is_some(),
                 no_credit,
             };
             match dealing::best_deal(taste, means, &stocks) {
                 None => break,
                 Some(Trade::Buy(index)) => {
-                    let price = tickers[index].trade(LOT);
+                    let price = tickers[index].trade(LOT, held[index]);
                     cash -= dealing::paid(LOT, price);
                     held[index] += LOT;
                 }
                 Some(Trade::Sell(index)) => {
-                    let price = tickers[index].trade(-LOT);
+                    let price = tickers[index].trade(-LOT, held[index]);
                     cash += dealing::brought(LOT, price);
                     held[index] -= LOT;
                 }
@@ -614,6 +793,38 @@ impl Session {
         }
     }
 
+    /// Whether somebody can sell shares they do not have in this game.
+    pub fn can_sell_short(&self) -> bool {
+        self.deals_in_others()
+            && self.sells_short_by_its_rules()
+            && !self.bars().unwrap_or_default().margin
+    }
+
+    /// The dealings of those whom no person plays, for the study of a game.
+    pub fn dealings(&self) -> ShareDeals {
+        let Some(rivals) = &self.rivals else {
+            return ShareDeals::default();
+        };
+        let short = rivals.stakes.0.iter().filter(|(_, shares)| **shares < 0);
+        let players = self.players_who_deal().into_iter();
+        ShareDeals {
+            short: short.map(|(of, shares)| (*of, -shares)).collect(),
+            worth: players
+                .filter_map(|one| {
+                    Some((one, self.of_player(rivals, one, Measure::PlayerNetWorth)?))
+                })
+                .collect(),
+            by_brokers: rivals.brokers[0],
+            squeezed: rivals.brokers[1],
+        }
+    }
+
+    /// How many shares of a company were sold short, by all together.
+    pub fn sold_short(&self, company: u32) -> i64 {
+        let rivals = self.rivals.as_ref();
+        rivals.map_or(0, |rivals| rivals.stakes.short_of(company))
+    }
+
     /// The largest holders of a company that are players, by their names, those with most
     /// first, and the shares nobody of them has.
     pub fn holders_of(&self, company: u32) -> (Vec<(String, i64)>, i64) {
@@ -621,6 +832,7 @@ impl Session {
             return (Vec::new(), 0);
         };
         let mut held: Vec<(i32, i64)> = rivals.stakes.holders(company).collect();
+        held.retain(|(_, shares)| *shares > 0);
         let runs = self.chairman_of(company as i32).map(|party| party.id);
         let own = runs.and_then(|player| Some((player, self.own_shares(player)?.1)));
         held.extend(own.filter(|(_, shares)| *shares > 0));

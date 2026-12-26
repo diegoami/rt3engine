@@ -370,7 +370,10 @@ impl SessionHost {
         let mut rows = vec![
             row("Price of a share", format!("${}", one.share_price)),
             row("Shares there are", count(shares)),
-            row("Yours", count(held)),
+            match held < 0 {
+                true => row("You sold short", count(-held)),
+                false => row("Yours", count(held)),
+            },
         ];
         let others: Vec<&(String, i64)> =
             holders.iter().filter(|(name, _)| name != "You").collect();
@@ -388,8 +391,12 @@ impl SessionHost {
             "You can spend on shares",
             money(session.purchasing_power()?.max(0) as f64),
         ));
+        let short = -held;
+        let owed = "You owe these shares. If the price falls you buy them back for less. If it \
+                    rises, or the company pays a dividend, you pay.";
         let words = match bars.trading {
             true => "This scenario lets nobody buy or sell shares.",
+            false if short > 0 => owed,
             false => {
                 "They pay you its dividend, and count for you when your company offers to buy it."
             }
@@ -399,10 +406,12 @@ impl SessionHost {
             let shares = session.lot_to_buy_of(company);
             let buy = Deal::BuySharesOf { company, shares };
             steps.push(deal(buy, format!("Buy {}", count(shares))));
+            let shares = session.lot_to_sell_of(company);
+            let sell = Deal::SellSharesOf { company, shares };
             if held > 0 {
-                let shares = session.lot_to_sell_of(company);
-                let sell = Deal::SellSharesOf { company, shares };
                 steps.push(deal(sell, format!("Sell {}", count(shares))));
+            } else if session.can_sell_short() {
+                steps.push(deal(sell, format!("Short {}", count(shares))));
             }
         }
         steps.push(page(BankPage::Other(company), "Back"));
@@ -665,6 +674,21 @@ impl SessionHost {
                 let one = self.rival(company)?;
                 let held = self.session.shares_of(company) + quote.shares;
                 let all = i64::from(one.books.shares);
+                if held - quote.shares < 0 {
+                    let rest = match held < 0 {
+                        true => format!("You still owe {} of them.", count(-held)),
+                        false => "You then owe none any more.".to_string(),
+                    };
+                    let cost = format!(
+                        "They cost {sum} and {fee} for the broker, of your own money. You then \
+                         have {left}."
+                    );
+                    return Some((
+                        format!("Buy back {shares} shares at ${price}?"),
+                        vec![cost, rest],
+                        "Buy",
+                    ));
+                }
                 let mut lines = vec![
                     format!(
                         "They cost {sum} and {fee} for the broker, of your own money. You then \
@@ -685,6 +709,20 @@ impl SessionHost {
                 let one = self.rival(company)?;
                 let held = self.session.shares_of(company) - quote.shares;
                 let all = i64::from(one.books.shares);
+                if held < 0 {
+                    let title = format!("Sell {shares} shares you do not have, at ${price}?");
+                    let lines = vec![
+                        format!(
+                            "The broker lends them to you. They bring {sum}, less {fee}. You then \
+                             have {left}, and owe {} shares.",
+                            count(-held)
+                        ),
+                        "If the price falls, you buy them back for less. If it rises far, or the \
+                         public runs short of them, you must buy them back at a loss."
+                            .to_string(),
+                    ];
+                    return Some((title, lines, "Sell"));
+                }
                 (
                     format!("Sell {shares} shares at ${price}?"),
                     vec![
