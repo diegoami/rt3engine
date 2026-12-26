@@ -421,6 +421,20 @@ pub(crate) fn deal(refusal: &MoneyRefusal) -> Words {
             )
         }
         MoneyRefusal::NoneHeld => ("You have no shares to sell", "Buy some first."),
+        MoneyRefusal::ShortBarred => (
+            "This scenario lets nobody sell shares they do not have",
+            "Buy some first.",
+        ),
+        MoneyRefusal::ShortFull => (
+            "Too many of these shares are sold short already",
+            "It is at most half of what the public has.",
+        ),
+        MoneyRefusal::ShortTooCheap { least } => {
+            return (
+                "These shares are too cheap to sell short".to_string(),
+                format!("Nobody lends you any under ${least}."),
+            )
+        }
         MoneyRefusal::PlayerShort(short) => {
             return (
                 format!(

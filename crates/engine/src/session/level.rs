@@ -65,7 +65,7 @@ impl Session {
         for one in rivals.all.iter_mut().filter(|one| one.ended.is_none()) {
             let held = rivals.stakes.of(super::rivals::PLAYER, one.id);
             let shares = one.books().map_or(0, |books| i64::from(books.shares));
-            one.lean_on(|leans| level::after_a_month(leans, held, shares));
+            one.lean_on(|leans| level::after_a_month(leans, held.max(0), shares));
         }
     }
 }

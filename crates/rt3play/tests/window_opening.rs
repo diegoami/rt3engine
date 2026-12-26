@@ -230,11 +230,10 @@ fn a_game_begun_early_that_is_not_the_same_any_more_is_opened_anew_or_refused() 
     let text = fs::read_to_string(&pair.checkpoint).expect("read");
     let mut launcher = ground.launcher();
     launcher.begin_early();
-    fs::write(
-        &pair.checkpoint,
-        text.replacen("\"tick\": 1", "\"tick\": 2", 1),
-    )
-    .expect("written");
+    // The clock stands anywhere: the map's question stops some of these games early.
+    let damaged = text.replacen("\"tick\": ", "\"tick\": 9", 1);
+    assert_ne!(damaged, text);
+    fs::write(&pair.checkpoint, damaged).expect("written");
     click(&mut launcher, Target::Continue);
     assert!(wait(&mut launcher).is_none());
     assert!(

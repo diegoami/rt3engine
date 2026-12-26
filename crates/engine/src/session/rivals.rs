@@ -47,6 +47,7 @@ mod shares;
 
 pub(super) use mergers::HandedLine;
 pub use mergers::{Outlook, Vote};
+pub use shares::ShareDeals;
 use shares::Stakes;
 
 /// The rivals' own stream of random numbers, beside those of the seed.
@@ -79,6 +80,9 @@ pub(super) struct Rivals {
     refused: Option<u32>,
     /// The votes there were. A view, not in the digest.
     held: Vec<Vote>,
+    /// Shares that brokers sold or bought back for players no person plays, and those they
+    /// bought back because the public had too few. A view, not in the digest.
+    brokers: [i64; 2],
 }
 
 /// How a company comes to its end.
@@ -151,7 +155,7 @@ impl Newcomer {
         let chairman = chairman.and_then(|id| map.players.iter().find(|one| one.id == id));
         let holds = |one: &rt3_kit::rivals::Rival| -> i64 {
             let held = one.held.iter().filter(|(id, _)| *id == company.id);
-            held.map(|(_, shares)| *shares).sum()
+            held.map(|(_, shares)| (*shares).max(0)).sum()
         };
         let (own, all) = (chairman.map_or(0, holds), map.players.iter().map(holds));
         Newcomer {
@@ -382,6 +386,7 @@ impl Session {
             railways: Vec::new(),
             changes: 0,
             stakes: Stakes::default(),
+            brokers: [0; 2],
             votes: SplitMix64::new(0),
             refused: None,
             held: Vec::new(),
@@ -688,12 +693,17 @@ impl Session {
         });
         let lone = lone.collect();
         let mut stakes = Stakes::default();
+        let shorts = self.sells_short_by_its_rules();
+        for (company, shares) in start.map.yours.iter().filter(|_| shorts && start.deal()) {
+            stakes.add(PLAYER, *company, *shares);
+        }
         for one in start.map.players.iter().filter(|_| start.deal()) {
             let mut companies = start.map.companies.iter();
             let runs = companies.find(|company| company.chairman == Some(one.id));
             for (company, shares) in &one.held {
                 let goes_on = start.map.gone.iter().all(|gone| gone.id != *company);
-                if goes_on && runs.is_none_or(|runs| runs.id != *company) {
+                let kept = shorts || *shares > 0;
+                if kept && goes_on && runs.is_none_or(|runs| runs.id != *company) {
                     stakes.add(one.id as i32, *company, *shares);
                 }
             }
@@ -707,6 +717,7 @@ impl Session {
             votes: SplitMix64::new(self.rules.seed ^ mergers::DRAWS),
             refused: None,
             held: Vec::new(),
+            brokers: [0; 2],
             start,
         };
         if rivals.start.deal() {

@@ -463,7 +463,7 @@ impl Session {
                 }
                 // What it costs is judged by the price before it moves.
                 let now = books.price_after(&market, 0);
-                let power = purse.power(now) + self.stakes_worth(super::PLAYER.id) / 2;
+                let power = purse.power(now) + self.stakes_power(super::PLAYER.id);
                 let asked = now * shares;
                 let short = Shortfall {
                     cost: asked,

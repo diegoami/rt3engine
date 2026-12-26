@@ -22,7 +22,7 @@ A month has 28 days here and a year 336. All **inferred** unless it says otherwi
 | **Every player can buy and sell shares of every company** by the thousand, with the fees, lots and moves of the price that hold for their own ([money-and-shares-v1.md](money-and-shares-v1.md)). **Corroborated** by the manual (*Stock Market Panel*) and by the maps, whose records of players have a place for each of 32 companies | `0x00477110`, `0x00476460`, `0x00476e50` |
 | **To spend:** cash and half of what all shares together are worth. The manual says the same (**corroborated**) | `0x004763b0`, `0x00476ff0` |
 | **A margin call** goes by all shares. A person has until the end of the next month; everybody else's are sold at once. **Those of other companies go first**, a player's own company last | `0x004771e0` |
-| **Selling short:** somebody without shares can sell up to half of what the public has, less what is sold short already (others a quarter), from $5 a share on, but not of the company they run. It takes 1.5 times the price in *to spend*. A *short squeeze* buys them back when the public has none left. **Corroborated** by the manual (*Short Selling*) | `0x00476c40`, `0x00429910`, 289, 290, 659 |
+| **Selling short:** somebody with fewer than 1,000 shares can sell fewer than half of what the public has, less what is sold short already (others a quarter), from $5 a share on, but not of the company they run; [more below](#selling-short). It takes 1.5 times the price in *to spend*. A *short squeeze* buys them back when more is short than half of what the public has. **Corroborated** by the manual (*Short Selling*) | `0x00476c40`, `0x00429910`, 289, 290, 659 |
 | **Dividends** are paid to all who hold shares | `0x004276d0` |
 
 ### How those deal whom no person plays (`0x00406d00`)
@@ -34,6 +34,22 @@ A month has 28 days here and a year 336. All **inferred** unless it says otherwi
 - **Character:** two of the seven numbers of each of the 41 characters: how much they like to deal in the shares of others, and to buy on credit (`0x005f2d37`, `0x005f2d2f`). A third is for selling short (`0x005f2d33`). So six of the seven are known now, with [the four of building](rivals-building-v1.md#what-weighs-in).
 - They keep a thousand shares of their own company.
 - **Bars of a map:** no trade in shares; none on credit (`+0x4a7f`, `+0x4a83`).
+
+### Selling short
+
+Read again on 2026-12-26 for `money` 3. All **inferred**; what the manual says of it agrees.
+
+| What | Where |
+| --- | --- |
+| **One bar for both:** a map that bars buying on margin bars this too (2565) | `+0x4a83`, `0x00476c40` |
+| **To sell** so many, *to spend* has to be at least the price before the sale times their number | `0x00476c40` |
+| **Lots:** a sale's goes by the shares held, short or not; a purchase's by the signed number, so what is short is bought back 1,000 at a time. That needs no money, only shares with the public | `0x00476e50`, `0x00476ff0` |
+| **Worth:** what is short counts once against one's worth, and 1.5 times against *to spend* | `0x00476320`, `0x004763b0` |
+| **The margin call** goes through the companies in their order, one's own last: what is held is sold, what is short bought back, until *to spend* is not below zero | `0x004771e0` |
+| **The squeeze** comes at once, for everybody, by thousands, while more is short than half of what the public has | `0x004771e0` |
+| **Both are looked at after every deal of anybody** | `0x00433850` |
+| **Who is short** pays each dividend, and the price a share in a merger; has no vote. If the company is wound up, nothing is owed any more | `0x004276d0`, `0x00427e20`, `0x004ebd10`, `0x00426d60` |
+| **Those whom no person plays** do it only while they run a company. The score of the sale counts by half, by their liking to deal in others' shares, and by half again by the seventh number of their character, 10 to 200 % | `0x00406d00`, `0x005f2d33` |
 
 ### A merger (`0x004ec640`, `0x004ebd10`, `0x00427e20`)
 
@@ -101,11 +117,14 @@ All by mouse, at 800 × 600.
 
 ## Declared
 
-- **No short selling**, for nobody. Those who like it buy less and sell what they have.
+- **Short selling** (since `boot.money` 3; a game begun before has none): the brokers look after a deal of the player and once after those of all others in a month, not after each of theirs. Who holds less than 1,000 shares but some sells them first.
+- **Nobody whom no person plays has sold short in any game measured here:** 32 games over ten years each of *Germantown*, *East Coast, USA*, *Mississippi Valley*, *Britain*, *Third Republic*, *Orient Express* and *Chicago to New York* (`rt3ctl/examples/shorts_spread.rs`). A usual character wants a price of 1.6 times what a share is worth, the keenest 1.15 to 1.3; the highest seen was 1.33 times, but for shares of a dollar or two. The 766 maps and saves of the original at hand have nobody short either.
+- **Trains, companies and their worth are as before** in those games, within the scatter: *Germantown* 23.4 trains after 120 months with both, *East Coast, USA* 9.2 with both. The brokers look sooner than before, which moves some chairmen's money a little.
+- **From a save** what a person has of other companies' shares comes over, and what anybody is short. No save at hand has either, so it is tested with made-up numbers alone.
 - **No vote for another chairman**, no resigning, and no second company for a player who lost theirs: a scenario is lost with the company.
 - A player who is dismissed leaves the company as it is: nobody buys or renews trains for it.
 - Of a company that a map has for the player, the years before the game are not held against them.
-- The player's shares of others at a map's start, if a map has any, are not taken over.
+- The player's shares of others at a map's start are not taken over. No map here has any.
 - The likely votes of the public before the offer: the original says only that a premium and good years help.
 - Others' deals are not told one by one; the pages show who holds what.
 - What is bought of a company that ended serves nobody until the player sends trains there. The sheds and towers work at once.

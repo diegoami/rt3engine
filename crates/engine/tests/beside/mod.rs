@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use engine::market::{Market, Model};
-use engine::money::Opening;
+use engine::money::{Opening, MONEY_VERSION};
 use engine::pull::{Car, Engine, Stock};
 use engine::rivals::Rivals;
 use engine::rules::Rules;
@@ -180,6 +180,18 @@ pub fn begun_with(
 /// The same from a start of one's own.
 pub fn begun_from(
     boot: Session,
+    purse: (i64, Bars),
+    rivals: Option<Rivals>,
+    railways: Railways,
+    events: Vec<ScenarioEvent>,
+) -> Session {
+    begun_by(MONEY_VERSION, boot, purse, rivals, railways, events)
+}
+
+/// The same by the rules of money of a version.
+pub fn begun_by(
+    version: u32,
+    boot: Session,
     (cash, bars): (i64, Bars),
     rivals: Option<Rivals>,
     railways: Railways,
@@ -204,7 +216,7 @@ pub fn begun_from(
         .and_then(|session| session.with_territories(lands()))
         .and_then(|session| session.with_market(market()))
         .and_then(Session::with_events)
-        .and_then(|session| session.with_money(money))
+        .and_then(|session| session.with_money_of(money, version))
         .and_then(|session| session.with_railways(railways))
         .and_then(|session| match rivals {
             Some(rivals) => session.with_rivals(rivals),
