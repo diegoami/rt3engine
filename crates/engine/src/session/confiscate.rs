@@ -47,6 +47,11 @@ impl Aside {
     }
 
     pub fn add_to(&self, assets: &mut Assets) {
+        // Not even a zero is added where there is nothing: books can stand at minus zero, and
+        // a kept game's digest has the bits.
+        if *self == Aside::default() {
+            return;
+        }
         assets.track += self.track;
         assets.stations += self.stations;
         assets.trains += self.trains;
@@ -307,5 +312,36 @@ impl Session {
             }
         }
         all
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_aside_leaves_every_bit_of_the_books() {
+        let mut assets = Assets {
+            track: -0.0,
+            stations: -0.0,
+            trains: -0.0,
+            ..Assets::default()
+        };
+        Aside::default().add_to(&mut assets);
+        for value in [assets.track, assets.stations, assets.trains] {
+            assert_eq!(value.to_bits(), (-0.0_f64).to_bits());
+        }
+        let half = Aside {
+            track: 2.0,
+            stations: 4.0,
+            trains: -6.0,
+        };
+        let mut aside = Aside::default();
+        aside.join(&half, 0.5);
+        aside.add_to(&mut assets);
+        assert_eq!(
+            (assets.track, assets.stations, assets.trains),
+            (1.0, 2.0, -3.0)
+        );
     }
 }
