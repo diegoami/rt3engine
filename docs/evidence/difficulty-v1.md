@@ -34,9 +34,10 @@ A place that copies the byte (`0x00517bf6`, to `+0x66f1` of the scenario) has no
 
 ## Whose factor
 
-`b` is 0 for a company whose chairman is a person, set at each month's turn and at the founding (`0x004276d0`, `0x00428420`). For another it
-begins at 1 and goes each month to `0.92 b + 0.08 × (1 − held / (2 × (shares + 1)))`, where `held` is what persons hold of its shares (`0x00426200`).
-So a computer's company of which persons own nothing stays at 1, and one they own all of goes to a half. In *Germantown* all four have 1.000 in every save looked at, to the tenth year.
+`b` is 0 for a company whose chairman is a person, set at each month's turn and at the founding (`0x004276d0`, `0x00428420`). For one that a computer
+founds it begins at 1 (`0x004284ed`); **a company that stands on the map as the game begins has 0.2** (`0x00427d47`; found by Track C and in the saves of *East Coast, USA*:
+`difficulty-levels-v1.md`, which this page had missed). Each month it goes to `0.92 b + 0.08 × (1 − held / (2 × (shares + 1)))`, where `held` is what persons hold of its shares (`0x00426200`).
+So one that begins at 1 and of which persons own nothing stays at 1, one of 0.2 nears it over years, and one they own all of goes to a half. In *Germantown* all four have 1.000 in every save looked at, to the tenth year.
 
 ## Where the level lies
 
