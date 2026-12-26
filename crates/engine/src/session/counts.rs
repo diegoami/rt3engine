@@ -7,8 +7,13 @@ use super::Session;
 use crate::carriage::Counts;
 use rt3_kit::companies::{Finance, Line};
 
-/// The version of what is taken over that a new game from a save is started with.
-pub const COUNTS_VERSION: u32 = 1;
+/// The version of what is taken over that a new game from a save is started with. From the
+/// second on the towns' activity comes too, by which rivals value them
+/// ([`TOWNS_COUNT_SINCE`]).
+pub const COUNTS_VERSION: u32 = 2;
+/// The first version with what the towns and their buildings made and used, which the
+/// freight of such a game is opened with.
+pub const TOWNS_COUNT_SINCE: u32 = 2;
 
 /// What one company brings along.
 pub(super) struct Before {
@@ -25,15 +30,19 @@ impl Session {
     /// Goes on from what the companies of a save have counted, a boot input: in a game from
     /// a save with money, territories and freight, before any order, or `None`. Without it all
     /// counts begin at nothing, as in the first games from saves.
-    pub fn with_counts_of_the_save(mut self) -> Option<Session> {
+    pub fn with_counts_of_the_save(mut self, version: u32) -> Option<Session> {
         let whole = self.saved_calendar.is_some()
             && self.money.is_some()
             && self.land.is_some()
             && self.carriage.is_some();
-        if !whole || !self.orders.is_empty() || self.tick != 0 {
+        if !whole
+            || !(1..=COUNTS_VERSION).contains(&version)
+            || !self.orders.is_empty()
+            || self.tick != 0
+        {
             return None;
         }
-        self.goes_on = true;
+        self.goes_on = Some(version);
         self.boot_digest.take();
         self.outcome = super::Outcome::Pending;
         self.start_rules();
@@ -43,7 +52,7 @@ impl Session {
     /// What a company of the save brings along, by its books; `None` in a game that begins
     /// at nothing, and for one that is founded later.
     pub(super) fn before(&self, books: &Finance) -> Option<Before> {
-        if !self.goes_on || self.tick != 0 {
+        if self.goes_on.is_none() || self.tick != 0 {
             return None;
         }
         let counts = self.carriage.as_ref()?.counts_of(books);

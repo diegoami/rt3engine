@@ -394,6 +394,183 @@ and could then not pay $180,000 for the locomotive on sale in 1893. The script n
 
 **Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
+### What is left in *Germantown* after `rivals` 8
+
+#### Declared before the engine's games were taken apart
+
+2026-12-26. With `rivals` 8 the others have 41.3 trains after 120 months, the original 13. Known of the original: four companies, one line each until the ninth year and five lines after it, 8 trains until the fifth year (g1); what each earned in 1851, 1852 and 1853 (g1, k1); twelve looks for a line, ten of them with too little money. **Not looked at in the engine:** lines, trains a line, and what a company earns, of 32 games with `rivals` 8, seeds 100 to 131, each January.
+
+- **How it is parted.** Trains are companies times lines a company times trains a line. A line is a station after the first. For January 1853, 1855, 1857 and 1860 the logarithm of engine over original is shared out among the three. The largest share is the largest difference.
+- **What feeds it.** For companies that still have their first line alone: the year's revenue, its costs, interest and what is left, in 1851, 1852 and 1853, beside the original's four. And their cash each January.
+- **Guessed:** (a) lines have more than half of the share in 1855 and in 1860. (b) The engine's first lines bring more than the original's $147,000 a company in 1852 and $88,000 in 1853, by over 25 % in the two years together. (c) In 1851 they do not, to 25 %, since on one railway the two agreed.
+- **The first cause to take up** is what separates the two in the earliest January in which cash differs by more than $100,000 a company, not the largest number after ten years, which is its interest.
+
+#### Declared before the rivers were looked at
+
+The same day, after the parting above had been counted. The engine's first lines are most often *Detroit* to *Toledo* (25 of 128) and *Rochester* to *Minneapolis* (14): the two pairs at which the original failed at a stub, both times it was watched. A part of a line may not begin or end in water (`0x00449980`), and for the original a river
+above sea level is water; for the engine it is none ([bridges-v1.md](bridges-v1.md)).
+
+- **In both pairs a stub begins or ends in a cell that the map's own table calls water and the engine does not.** If in neither, rivers are not why.
+- **None of the eight stubs that g1's lines have does.** One that does refutes the reading.
+
+#### What came of it
+
+The same day. 32 games of *Germantown* with `rivals` 8; the original is g1, one game. **It is the lines, and they come from what the first line earns.**
+
+| January | Lines, original | Engine | Trains a line, original | Engine | Share of the lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1853 | 4 | 5.0 | 2.0 | 1.9 | all |
+| 1855 | 4 | 6.9 | 2.0 | 1.9 | all |
+| 1857 | 4 | 9.0 | 2.25 | 2.3 | 98 % |
+| 1860 | 5 | 12.7 | 2.6 | 3.3 | 81 % |
+
+What a company brought in and had, in thousands of dollars; the engine's with one line alone, which are fewer and the poorer each year (all of them in brackets):
+
+| | Original, passengers and mail | Freight | Engine, passengers and mail | Freight | Cash the January after, original | Engine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1851 | **9** | 103 | **68** (73) | 138 (167) | 201 | 223 (216) |
+| 1852 | 30 | 141 | 69 (89) | 88 (171) | 206 | 218 (228) |
+| 1853 | 24 | 96 | 62 (104) | 115 (251) | 96 | 194 (252) |
+| 1854 | 20 | 55 | 62 (140) | 103 (325) | 25 | 159 (232) |
+
+- **(a) holds:** lines have 110 % of the share in 1855 and 81 % in 1860.
+- **(b) holds against the numbers it named, k1's, with 42 % more, and not against g1's own two years, with 15 %.** So it says little.
+- **(c) is refuted:** in 1851 the engine's companies earn $240,000 and the original's $112,000. On the original's own railway the engine earned the original's sum. So **its railways lie elsewhere**.
+- **The rule for the first cause failed as it was put.** The earliest January with $100,000 between them is 1851, and there the original has more: it had 1.25 bonds a company and the engine 0.87. From 1854 on the engine has more.
+
+**Where they lie.** 39 of the 128 first lines are *Detroit* to *Toledo* or *Rochester* to *Minneapolis*, which the original cannot lay. The original's own four and *Rochester* to *Mason City* of g2 are 11 of 128.
+
+**Both declared points about the rivers hold.** *Minneapolis* has its stub's end in water by the map's table, towards *Rochester*, and *Detroit* towards *Toledo*, with a reach up to 8.4; the engine sees none there. None of the eight stubs of g1 touches water, whatever the reach. By the same table *Cleveland* to *Akron*, *Memphis* to *Jackson* and *St. Louis* to *Springfield* fail, looked at afterwards. With them it is 64 of the 128.
+
+**How much it weighs,** by a copy in which the ends of the parts and the station's place go by the map's table. A measure of weight and no rule yet:
+
+| Months | Original | `rivals` 8 | With the rivers |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.0 (8 to 9) |
+| 36 | 8 | 9.3 | 8.8 (8 to 11) |
+| 60 | 8 | 13.1 | 10.6 (8 to 18) |
+| 84 | 9 | 20.6 | 14.3 (8 to 22) |
+| 120 | 13 | 41.3 | **23.4** (8 to 46) |
+
+**The original lies within the games at every month, for the first time.** The original's five first lines are 30 of the 128 now. The companies earn $190,000 in 1851, $53,000 of it from passengers and mail: still 1.7 times the original's, and that is the next thing to ask.
+
+**To take up first: rivers above sea level are water for a rival's line.** `rt3_kit::cellstate` reads the table already; the session has to be given it. Not measured: bridges over these rivers along the way, which the copy does not charge for, and *British Isles*.
+
+### Rivers above sea level (`rivals` 9)
+
+**The rule.** For a rival's line water is what the map's own table calls so (`0x00449980`): a shore class, or the flag of a river, at whatever height, beside what the heights show. By that
+
+- no stub and no bend begins or ends in such a cell;
+- a bridge carries the line over one on its way, and is paid for; one with the shore class of open water waits for 1895;
+- no station stands with a shore class in the cells about it (`0x004499c0`, where the flag alone does not count), or with its own track over a river, where a bridge would stand beside it (`0x00494240`).
+
+The player's track, and that of older games, goes by the heights as before.
+
+#### Declared before it was measured
+
+2026-12-26, with the rule built and no game run. Known: the copy above, which had no bridges and only the ends and the station's cells.
+
+1. ***Germantown:*** the mean at 120 months is within 25 % of the copy's 23.4, and the original's figure lies within the 32 games at each of the five times.
+2. ***British Isles:*** still nobody founds a company, in 32 of 32.
+3. **The four first lines of g1** are laid at the same places with the same number of pieces. Their price may grow by bridges: by less than 2 %, since they came within 0.9 % of what the original's pieces keep.
+4. **The two pairs of *Germantown* that failed for Track C** are refused.
+
+#### What came of the rivers
+
+The same day, *Normal*, 32 games each. **All four hold.**
+
+| Months | *Germantown*, original | `rivals` 8 | `rivals` 9 |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 8.1 | 8.0 (8 to 9) |
+| 36 | 8 | 9.3 | 8.7 (8 to 11) |
+| 60 | 8 | 13.1 | 10.6 (8 to 18) |
+| 84 | 9 | 20.6 | 15.2 (8 to 28) |
+| 120 | 13 | 41.3 | **23.4** (8 to 41) |
+
+1. ***Germantown* has 23.4 trains after 120 months,** as the copy had, and the original lies within the games at each time. One game of the original is little to hold 32 against: that it is not refuted does not show that the mean is right.
+2. ***British Isles:*** nobody, in 32 of 32.
+3. **The four lines of g1** have the pieces they had, 124, 176, 131 and 216, and no bridge. In the copy that asks for them alone, at a rival's price, their track costs $407,819, $432,068, $412,144 and $663,203: within 0.9 % of what the original's pieces keep.
+4. ***Rochester* to *Minneapolis* and *Detroit* to *Toledo* are refused,** and so are *Cleveland* to *Akron*, *Memphis* to *Jackson* and *St. Louis* to *Springfield*.
+
+**It is more than rivers.** The table's water above sea level has lakes too: 25,452 cells of the Great Lakes on *Germantown*, flat at heights 168 to 175, which the engine took for land. A rival's line keeps off them now. The player's does not yet: [#613](https://github.com/diegoami/rt3engine/issues/613).
+
+#### The next lead: passengers and mail
+
+Not taken up yet. In 1851 g1's four companies took $9,000 each from passengers and mail, and the engine's, with the rivers in the copy, $53,000. Freight was $103,000 and $138,000. On the original's own railway the engine's express was 1.6 times the original's ([above](#the-running-accounts-on-one-railway)), so the rest is in which towns are joined, how many houses those have as a new game opens, and how large the stations are.
+Four of the original's five first lines are 30 of the engine's 128, so where a line runs is not all of it.
+
+**The $9,000 is a mean that misleads.** By company and year, from the books in g1's January saves:
+
+| | *Saginaw Western* | *Madison & Dubuque* | *Indianapolis & Lafayette* | *Toledo & Lansing* | The engine's 128, `rivals` 8: mean | With none at all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1850 | 24,320 | 0 | 16,033 | 0 | 40,683 | 46 |
+| 1851 | 0 | 0 | 34,783 | 0 | 73,108 | 24 |
+| 1852 | 58,871 | 43,732 | 16,843 | 0 | 88,908 | 9 |
+| 1853 | 14,316 | 44,650 | 35,049 | 0 | 104,268 | 13 |
+| 1854 | 17,625 | 17,852 | 46,239 | 0 | 139,759 | 5 |
+
+So the first question is why a train of the original so often carries no passengers and no mail: eight of the twenty years above have none, five of them *Toledo & Lansing*'s. Track C reads the original's side; which trains and cars the engine's rivals run is still to be counted.
+
+#### Declared before the towns were counted
+
+2026-12-26. Track C set the engine on g1's own railway for four years: $361,000 of passengers and mail for the original's $330,000. So pay and crowds are right, and the cause lies in the new game: in which towns are joined, in how large they are as it opens, or in the stations. Known here: by `rivals` 8 the engine took $97,000 and $98,000 in 1851 on *Mount Pleasant* to *Saginaw* and *Dubuque* to *Madison*, three games each, where the original's took nothing in that year and up to $59,000 later.
+
+Counted in January 1852 of 32 games with `rivals` 9, and in g1's save of the same month: for the towns of g1's four lines the buildings that send out passengers, by number and by size, in the town and within the reach of its station; the size of the station; and for all first lines the way in cells and the express of 1851.
+
+- **If the choice of towns is the cause,** the pairs that the original has too bring under $35,000 a year here, 1851 to 1854, as there ($20,600 is its mean).
+- **If the towns are the cause,** g1's eight towns have over 25 % more houses, by size, in the engine's new games than in the save.
+- **If the stations are,** the same towns have a larger one here in more than half of the cases.
+- More than one can hold. My guess is the second.
+
+#### Declared before founders chose in the original's own opening
+
+The same day, after the count (which is below). *Chicago* to *Milwaukee* is the engine's first line 17 times of 128, more than any other, and in neither of the original's two games. The engine starts from g1's saves of its first months, before a chairman founds, with the original's buildings and loads; 32 seeds, a year.
+
+- **If *Chicago* to *Milwaukee* comes in 4 or fewer of the 128 companies there,** the engine's opening is why: what stands in the towns, or what they handled in the year before.
+- **If in 12 or more,** it is not the opening, and the search or the laying of that line differs from the original's.
+
+**The test above was not a fair one.** *Chicago* to *Milwaukee* came 0 times of 128, but nor did *Mount Pleasant* to *Saginaw* or *Dubuque* to *Madison*. A game begun from a save of the first year takes the loads of the year before from the buildings' counters, which are empty then. The original has the sums in its towns' records (`+0x306`, `+0x30a`, `+0x30e`), and by them *Minneapolis*, *Detroit*, *St. Louis*, *Memphis*, *Mount Pleasant*, *Madison*, *Saginaw* and *Indianapolis* lead, in this order.
+
+**Declared before it was run with those sums,** in a copy that takes them from g1's start: *Mount Pleasant* to *Saginaw*, *Dubuque* to *Madison*, *Indianapolis* to *Lafayette* and *Toledo* to *Lansing* are together at least 32 of the 128 first lines, a quarter; they are 18 in the engine's own openings. Under 32, and the search differs from the original's by more than the opening.
+
+#### What came of it: the opening is the cause
+
+The same day. **Neither the towns' size nor the stations are why; what the towns make as a new game opens is.**
+
+- **The towns are as large:** the houses of g1's eight towns come to 66 in its save and to 67.1 in the engine's games. *Refuted, and it was my guess.*
+- **The stations are the same** on the same pairs, but in one game of 18.
+- **On the same pairs the express is near:** *Indianapolis* to *Lafayette* $29,400 a year (28 years) for the original's $33,200, *Dubuque* to *Madison* $27,100 (23) for $26,600; *Mount Pleasant* to *Saginaw* $71,800 (11) for $22,700. All three together $36,100, just over the $35,000 that was declared, so by that line choice is not proven the only cause.
+- **All first lines** of `rivals` 9 bring $40,600 of express a year with one line, where the original's bring $20,600. *Chicago* to *Milwaukee*, 17 of the 128, brings $100,200.
+
+**Given the original's own sums, the founders choose as its founders do:** *Dubuque* to *Madison* 32, *Mount Pleasant* to *Saginaw* 30, *Indianapolis* to *Lafayette* 29 and *Lansing* to *Toledo* 15 of 128: **106, where 32 were declared.** With *Mason City* to *Rochester* of g2 it is 119. So the search, the worth of a town, the pairs and the way are right on this map.
+
+**The project's runs of the original share their openings.** Buildings of the saves of new games just begun, by model and place:
+
+| Map | Games | What is the same |
+| --- | --- | --- |
+| *British Isles* | n1, n3, n5; n2, n4 | 513 of 513 in the first three, 520 of 520 in the other two, none between the two kinds. The control save has 472 of its 530 with the second kind |
+| *Germantown* | g1 (1.05) and h1 (1.06) | 831 of 999 and 989 |
+
+**First read as "the original's openings hardly vary": that was wrong.** Track C read the generator the same evening ([#616](https://github.com/diegoami/rt3engine/issues/616)): an opening is one number from 100 to 5,000, and the project's script came to 314 (g1, g2, h1, n1, n3, n5) or 1620 (n2, n4) each time. A player gets any of 4,901. I had taken a habit of the runs for a rule of the game.
+
+What stands: **g1, g2 and h1 are one draw,** and 32 games of the engine are 32. To hold many of ours beside it is right, but the original's side of every comparison on *Germantown* has been that single opening, and it has towns unlike most of the engine's: over 32 seeds *Mount Pleasant* is worth 0.4 to 9.6 loads and in g1 11.1, *Minneapolis* 3.1 to 23.1 and 22.8, *Milwaukee* 1.3 to 13.4 and 1.6. The sum of all towns agrees, 196 to 287 for 226. So a part of the difference in trains may be the luck of that opening, and no fault of the rules.
+
+**Ten years from g1's opening,** in a copy that begins from g1's save of month 3 and takes the towns' sums of the first year from it; 32 games with `rivals` 9. Fewer than 23.4 at 120 months had been guessed:
+
+| Months | Original, g1 | The engine from its opening | The engine's own openings |
+| ---: | ---: | ---: | ---: |
+| 12 | 8 | 6.2 (2 to 8) | 8.0 |
+| 36 | 8 | 8.6 (8 to 11) | 8.7 |
+| 60 | 8 | 9.9 (8 to 13) | 10.6 |
+| 84 | 9 | 13.2 (8 to 21) | 15.2 |
+| 120 | 13 | **18.6** (11 to 29) | 23.4 |
+
+After 12 months there are fewer than the original's 8: some chairmen found later than theirs did. Why was not looked at. The original has one game, so its 13 being below the middle of 18 may be chance or not.
+
+**Next:** to begin the engine's games from the towns of number 314, which Track C builds as an option. That sets like beside like.
+
+**A fault found on the way:** a game begun from a save of the first year reads the towns' worth from counters that are empty then. The save has the sums (`+0x306` and the two after it).
+
 ### The next line (`0x004019e0`, `0x00406050`)
 
 | What | Where |

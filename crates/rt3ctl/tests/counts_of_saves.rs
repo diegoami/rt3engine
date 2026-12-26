@@ -2,6 +2,7 @@
 //! `docs/evidence/events-in-saves-v1.md`): the loads by cargo and territory, the speeds and
 //! what industry earned of each company, and where it may build, are those of the save.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -247,4 +248,45 @@ fn the_other_companies_go_on_from_theirs() {
         hauled += usize::from(books.loads.this_year > 0.0);
     }
     assert_eq!(hauled, 3);
+}
+
+/// The towns' sums of a save, by their ids.
+fn towns(save: &Path) -> BTreeMap<u16, f64> {
+    let bytes = fs::read(save).expect("the save");
+    let records = rt3_kit::cities::read(&bytes).expect("towns").records;
+    let all = records.iter();
+    all.map(|one| (one.slot as u16, one.loads_last_year().expect("a sum")))
+        .collect()
+}
+
+/// A rival values a town by what it made and used in the last full year. The save has that,
+/// and the year so far: played over New Year the towns come to the original's next sums.
+#[test]
+fn the_towns_go_on_from_their_sums() {
+    let Some((home, game)) = game() else {
+        return;
+    };
+    let mut session = session(&home, &game.join("month-11.gms"));
+    let ours = |session: &Session| {
+        let freight = session.freight().expect("freight");
+        freight.town_loads().expect("they are kept").clone()
+    };
+    let before = towns(&game.join("month-11.gms"));
+    assert_eq!(ours(&session), before);
+    assert!(before.values().filter(|loads| **loads > 0.0).count() > 70);
+    while session.date().is_some_and(|date| date.year == 1850) {
+        session.step_ticks(1);
+    }
+    let after = towns(&game.join("month-12.gms"));
+    let (ours, mut apart, mut all) = (ours(&session), 0.0, 0.0);
+    for (id, theirs) in &after {
+        let one = ours.get(id).copied().unwrap_or_default();
+        apart += (one - theirs).abs();
+        all += theirs;
+    }
+    println!(
+        "{apart:.1} of {all:.1}, before {:.1}",
+        before.values().sum::<f64>()
+    );
+    assert!(all > 900.0 && apart < all / 50.0, "{apart} of {all}");
 }

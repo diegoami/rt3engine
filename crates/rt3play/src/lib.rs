@@ -38,6 +38,7 @@ pub mod host;
 mod landmarks;
 pub mod launch;
 pub mod news;
+pub mod originals;
 mod overlay;
 pub use rt3ctl::player;
 pub mod railway;

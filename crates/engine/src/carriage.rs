@@ -238,6 +238,7 @@ impl Opening {
     }
 
     /// Imports a save's placed buildings and freight state with this installation's types.
+    /// With `town_loads` it goes on from what the towns and their buildings did, too.
     pub fn from_saved_cells(
         path: &Path,
         bytes: &[u8],
@@ -245,6 +246,7 @@ impl Opening {
         calendar: rt3_kit::calendar::Calendar,
         catalogue: &Catalogue,
         seed: u64,
+        town_loads: bool,
     ) -> Result<Opening, WorldError> {
         let loaded = freight::load_saved(path, bytes, catalogue)?;
         if loaded.map.buildings.len() != save.buildings.records.len() {
@@ -253,9 +255,22 @@ impl Opening {
                 "some saved buildings have no known type",
             ));
         }
-        let freight = loaded
+        let mut freight = loaded
             .open_saved(&save.tiles, calendar, seed)
             .map_err(|error| WorldError::new(path, error))?;
+        if town_loads {
+            let unread = || WorldError::new(path, "what the saved towns make does not read");
+            let towns = rt3_kit::cities::read(bytes).ok_or_else(unread)?.records;
+            let towns = towns.iter().map(|town| {
+                let id = u16::try_from(town.slot).ok()?;
+                Some((id, town.loads_last_year()?))
+            });
+            let towns = towns.collect::<Option<_>>().ok_or_else(unread)?;
+            let buildings = save.buildings.records.iter();
+            let year = buildings.map(|one| rt3_kit::buildings::loads_this_year(&one.data));
+            let year: Vec<f64> = year.collect::<Option<_>>().ok_or_else(unread)?;
+            freight.go_on_with_town_loads(towns, &year);
+        }
         Ok(Self::with_loaded(loaded, &catalogue.locomotives, freight))
     }
 

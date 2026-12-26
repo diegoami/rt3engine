@@ -35,6 +35,18 @@ All batches played the same eight Britain starts (seeds 7–14). Each worker cou
 
 All eight final state digests matched at every worker count. Use the fixed-start table for complete-game latency and the parallel table for capacity on this short workload. Campaign performance also depends on map size, deadline and fleet activity.
 
+## Whole-game Chicago measurements
+
+Each row is one complete, verified recording under the concurrent campaign and test workload. The starts used the seeds and rules shown in their walkthroughs. They describe the cost of recording long wins under load. CPU seconds combine user and system time.
+
+| Workload | Source | Wall seconds | CPU seconds | Peak RSS MiB | Years/s end to end | Simulation years/s | Strategy seconds | Save seconds | Verify seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chicago prewar, seed 14 | `820c0f4f` | 365.96 | 114.83 | 210.7 | 0.033 | 0.291 | 119.32 | 119.96 | 70.07 |
+| Chicago Normal, seed 8 | `9dfe9d79` | 1725.65 | 363.27 | 211.0 | 0.009 | 0.205 | 1293.24 | 191.49 | 140.46 |
+| Chicago Normal with rivals 7, seed 8 | `5cad4ef1` | 1435.17 | 360.86 | 212.0 | 0.011 | 0.214 | 1074.68 | 167.51 | 99.09 |
+
+Both Normal recordings advanced 16.08 game years and applied 989 orders. The prewar recording advanced 12.08 years and applied 912 orders. The smaller repeated benchmarks and four-worker scaling above provide the throughput estimates. [Chicago Normal walkthrough](walkthroughs/chicago-normal-gold.md) [Chicago prewar walkthrough](walkthroughs/chicago-prewar-gold.md)
+
 ## Reproduce
 
 ```sh

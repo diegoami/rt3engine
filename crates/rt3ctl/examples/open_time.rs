@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use engine::session::{Session, SessionOrder};
 use rt3ctl::session_cmd::{new_map_session, SessionStore};
 
+/// The ticks of a year.
+const A_YEAR: u64 = 12 * 30;
 /// How many orders are placed to time one.
 const PLACED: u32 = 10;
 
@@ -104,24 +106,44 @@ fn begun(checkpoint: &Path) -> Session {
 }
 
 fn parts(checkpoint: &Path, log: &Path) {
-    let orders = open(checkpoint, log).session.orders().to_vec();
+    let opened = open(checkpoint, log).session;
+    let (orders, end) = (opened.orders().to_vec(), opened.tick());
+    drop(opened);
     let [mut boot, mut step, mut apply, mut copy, mut hash] = [Duration::ZERO; 5];
     let mut session = timed(&mut boot, || begun(checkpoint));
     let count = orders.len() as u32;
+    let mut years: Vec<(f64, usize, usize)> = Vec::new();
+    // A tick at a time where a year ends, so that each has its own time.
+    let mut go_on = |session: &mut Session, to: u64, step: &mut Duration| {
+        while session.tick() < to {
+            let year = (session.tick() / A_YEAR + 1) * A_YEAR;
+            let before = *step;
+            timed(step, || session.step_ticks(year.min(to) - session.tick()));
+            let index = ((session.tick() - 1) / A_YEAR) as usize;
+            years.resize(years.len().max(index + 1), (0.0, 0, 0));
+            let others = session.rivals();
+            let others = others.iter().map(|one| one.trains.len()).sum();
+            let took = years[index].0 + (*step - before).as_secs_f64();
+            years[index] = (took, session.trains().len(), others);
+        }
+    };
     for one in orders {
-        timed(&mut step, || {
-            session.step_ticks(one.at_tick - session.tick())
-        });
+        go_on(&mut session, one.at_tick, &mut step);
         timed(&mut apply, || session.apply(one.order)).expect("applied");
         let state = timed(&mut copy, || session.unhashed_state());
         timed(&mut hash, || state.digest());
     }
+    go_on(&mut session, end, &mut step);
     seconds("boot", boot);
     seconds("ticks", step);
     seconds("orders", apply);
     seconds("the state copied for its digest", copy);
     seconds("the digests", hash);
     each("a digest", copy + hash, count);
+    println!("year: seconds of ticks, own trains, others' trains");
+    for (year, (took, own, others)) in years.iter().enumerate() {
+        println!("{:>4}: {took:>6.2} {own:>4} {others:>4}", year + 1);
+    }
 }
 
 fn main() {

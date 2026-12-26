@@ -175,7 +175,7 @@ The revisions are described in [#455](https://github.com/diegoami/rt3engine/issu
 
 - **Who has it:** a new game of either community profile, begun from a map whose freight
   runs. **Not** *Go West!*, whose game has neither freight nor events nor an economy here,
-  so that none of the rules could act. A session begun from the state of a 9901 save has it too (#454); another from a save does not.
+  so that none of the rules could act. A session begun from the state of a save has it too, of a 9901 one and, since 2026-12-26, of a 9701 one (#454); a trip of a save does not.
 - **Vanilla never has it.** A checkpoint that says so without a community profile is
   damaged. A number this program does not know is a later version's.
 - **A kept game keeps its number, or its lack of one**, and so its states.
@@ -253,7 +253,7 @@ yet.
 | 9701, map or save | a world | a world |
 | 9801, save | **a session begins from its state** | **listed only**: that 1.06 opens one was not seen |
 | 9801, map | refused, none known | refused, none known |
-| 9901, save | makes no world, as in the original; listed | **a session begins from its state, if it has nothing that is new in 1.06**; else refused, by name |
+| 9901, save | makes no world, as in the original; listed | **a session begins from its state, if it has nothing that is new in 1.06**; else refused, by name. An event about a locomotive is read since 2026-12-26 |
 | 9901, map | refused, as the original does | a world, **if it has nothing that is new in 1.06**; else refused, by name |
 | 9609 and 9610, map | listed only, as before | listed only, as before |
 
@@ -263,9 +263,9 @@ yet.
   not; an empty answer proves nothing.
 - **No profile chooses a reader.** `save inspect` and `save diff` name a
   file and list all three versions. `sim session init --save <file> --import-state` takes what the table says, and
-  a 9701 save under `vanilla-105` alone. What makes a trip of a save (`sim`, `boot`, `observe`, `session init --save` without `--import-state`) takes 9701 alone.
+  a 9701 save under every profile. What makes a trip of a save (`sim`, `boot`, `observe`, `session init --save` without `--import-state`) takes 9701 alone.
 - **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): a choice that is open, the random numbers, the upgrades of industry, what is aboard a train and a stop under way, passengers under way,
-  shares held before and short positions. **In `rt3ctl` alone:** the window opens no original save.
+  shares held before and short positions. **The window** offers the saves of the profile's installation since #603 and says all this before a game begins ([original-saves.md](original-saves.md)).
 - **Nothing is converted or written back.**
 
 ## The catalogue
@@ -354,8 +354,9 @@ there.
 | Catalogue counts; a chain made and carried; what is not there | baseline, real root | real root | real root | #453 |
 | Broken and reordered data | synthetic | synthetic | synthetic | #453 |
 | Map read | baseline | real root | real root, and a 9901 map beside its 9701 twin | #454 |
-| Original save | a 9701 railway runs | the same 9701 railway runs by 1.05 rules | the same 9701 railway runs by 1.05 rules | #454, #459 |
-| Original saves of 9801 and 9901 | real root: a session from a 9801 one, against its bytes | real root: from a 9901 start | real root: from a 9901 start and a 9901 railway | #454 |
+| Original save, a trip of it | a 9701 railway runs | the same 9701 railway runs by 1.05 rules | the same 9701 railway runs by 1.05 rules | #454, #459 |
+| Original saves, a session from their state | real root: from a 9701 and a 9801 one, against their bytes | real root: from a 9901 start and a 9701 railway, with `community` 5 | real root: from a 9901 start and railway, and a 9701 railway, with `community` 5 | #454 |
+| Original saves in the window | real root: list, page, start, refusals | none | real root: a 9901 one, by changing the version | #603 |
 | Orders, month ends, resume, replay | baseline | real root, including `community` 5 in new map games with freight | the same | #455, #456 |
 | A legacy checkpoint | baseline | must be refused | must be refused | #456 |
 | Every pair of different profiles, checkpoint against run | synthetic and installed freight game | the same, with `community` 5 | the same, with `community` 5 | #456 |
@@ -363,7 +364,8 @@ there.
 | Native play | real root; **by hand to do** | the same | the same, with a locomotive of its own | #458 |
 
 [profile-qualification-v1.md](evidence/profile-qualification-v1.md) names the test of each
-cell; `tools/profile-matrix.py` runs them (#459).
+cell; `tools/profile-matrix.py` runs them (#459). It does not have the rows of 2026-12-26 yet: sessions from a save are tested in
+`crates/rt3ctl/tests/state_of_saves.rs`, the window in `crates/rt3play/tests/window_originals.rs`.
 
 A case that did not run is reported as not run. Reading an installation's
 files never makes its profile playable.

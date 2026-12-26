@@ -56,6 +56,34 @@ fn source_map_offset(bytes: &[u8]) -> Option<usize> {
     (tag == SETTINGS.to_le_bytes()).then_some(end + 8 + NAME_IN_SETTINGS)
 }
 
+/// How many bytes of a save [`heading`] needs.
+pub const HEADING_BYTES: usize = 64 * 1024;
+
+/// What the first part of a save says of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heading {
+    pub version: u32,
+    /// The map's file.
+    pub source_map: String,
+    pub date: crate::calendar::Date,
+}
+
+/// Reads the version, the map and the date from the beginning of a save, to list it. That it
+/// has them does not say that the rest reads.
+pub fn heading(bytes: &[u8]) -> Option<Heading> {
+    let version = GmpMap::peek_version(bytes)?;
+    let name = match version {
+        V9701 | V9801 => SOURCE_MAP_OFFSET,
+        V9901 => source_map_offset(bytes)?,
+        _ => return None,
+    };
+    Some(Heading {
+        version,
+        source_map: source_map_name(bytes, name)?,
+        date: crate::calendar::read(bytes)?.current,
+    })
+}
+
 /// The level of difficulty a save's game is played on, 0 (*Easy*) to 3 (*Expert*): a byte of
 /// its settings (`+0x7d`, `0x0041be5f`), whose tag stands before them as the map's name
 /// stands in them. `None` where they do not read.
