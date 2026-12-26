@@ -248,6 +248,8 @@ pub struct RivalView<'a> {
     pub chairman: Option<&'a str>,
     /// When it was wound up. What it built still stands.
     pub ended: Option<ScenarioDate>,
+    /// The original save already held it as an inactive company.
+    pub inactive_at_import: bool,
     /// The last turn on which the company looked for an industry.
     pub industry_look: Option<ScenarioDate>,
     pub trains: Vec<TrainStatus<'a>>,
@@ -379,7 +381,7 @@ impl Session {
         });
         let told = |one: &&Rival| {
             let never = one.ended.is_some() && one.ended == begin;
-            !never || !one.seat.network.paths().is_empty()
+            self.saved_calendar.is_some() || !never || !one.seat.network.paths().is_empty()
         };
         let all = rivals.all.iter().filter(told);
         all.filter_map(|one| self.view(one)).collect()
@@ -395,6 +397,16 @@ impl Session {
             name: &one.name,
             chairman: one.chairman.as_ref().map(|(_, name)| name.as_str()),
             ended: one.ended,
+            inactive_at_import: self.saved_calendar.is_some_and(|_| {
+                self.rivals.as_ref().is_some_and(|rivals| {
+                    rivals
+                        .start
+                        .map
+                        .gone
+                        .iter()
+                        .any(|company| company.id == one.id)
+                })
+            }),
             industry_look: one.guest.as_deref().and_then(|guest| guest.industry_look),
             trains: trains.map_or_else(Vec::new, Fleet::statuses),
             stations: &one.seat.stations,
@@ -659,7 +671,11 @@ impl Session {
             bars: self.bars().unwrap_or_default(),
         };
         let version = self.money.as_deref().map_or(1, Money::version);
-        let money = Money::begin(version, opening, year as u16, seed);
+        let money = if self.saved_calendar.is_some() && self.tick == 0 {
+            Money::from_save(version, opening, year as u16, seed)
+        } else {
+            Money::begin(version, opening, year as u16, seed)
+        };
         // It may go wherever anybody may from the first day, and where the map lets it.
         let access = self.land.as_ref().map_or_else(Vec::new, |land| {
             let mut access = land.map.at_the_founding();

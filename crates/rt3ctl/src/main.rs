@@ -38,6 +38,7 @@ Usage:
   rt3ctl sim recover --checkpoint <file> --log <file>
   rt3ctl sim boot --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--path <install-root>] [--calendar] [--saved-consist] [--saved-route] [--saved-position] [--json]
   rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --months <n> [--seed <n>] [--station <slot>:<label>]... [--saved-consist] [--saved-route] [--saved-position] [--path <install-root>]
+  rt3ctl sim session init --checkpoint <file> --log <file> --save <file> --import-state --months <n> [--seed <n>] [--path <install-root>]
   rt3ctl sim session init --checkpoint <file> --log <file> --map <name> --months <n> [--seed <n>] [--costs [--computer-players <n>]] [--path <install-root>]
   rt3ctl sim session step --checkpoint <file> --log <file> --ticks <n> [--path <install-root>]
   rt3ctl sim session set-horizon --checkpoint <file> --log <file> --months <n|none> [--path <install-root>]
@@ -364,7 +365,9 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
 fn run_session(command: session_cmd::SessionCommand, choice: Choice) -> ExitCode {
     let begins = matches!(
         command.action,
-        session_cmd::Action::Init { .. } | session_cmd::Action::InitMap { .. }
+        session_cmd::Action::Init { .. }
+            | session_cmd::Action::InitMap { .. }
+            | session_cmd::Action::ImportSave { .. }
     );
     if choice.profile.is_none() {
         if let Err(other) = choice.refuse_another(command.path.as_deref()) {

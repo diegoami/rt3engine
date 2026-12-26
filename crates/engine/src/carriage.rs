@@ -227,7 +227,35 @@ impl Opening {
         express: bool,
         town_loads: bool,
     ) -> Result<Opening, WorldError> {
-        let freight = loaded.open_for_builders(seed, express, town_loads);
+        let freight = loaded
+            .open_for_builders(seed, express, town_loads)
+            .map_err(|error| WorldError::new(map, error))?;
+        Ok(Self::with_loaded(loaded, engines, freight))
+    }
+
+    /// Imports a 9701 save's placed buildings and freight state with this installation's types.
+    pub fn from_saved_cells(
+        path: &Path,
+        bytes: &[u8],
+        save: &rt3_kit::save::SaveGame,
+        calendar: rt3_kit::calendar::Calendar,
+        catalogue: &Catalogue,
+        seed: u64,
+    ) -> Result<Opening, WorldError> {
+        let loaded = freight::load_saved(path, bytes, catalogue)?;
+        if loaded.map.buildings.len() != save.buildings.records.len() {
+            return Err(WorldError::new(
+                path,
+                "some saved buildings have no known type",
+            ));
+        }
+        let freight = loaded
+            .open_saved(&save.tiles, calendar, seed)
+            .map_err(|error| WorldError::new(path, error))?;
+        Ok(Self::with_loaded(loaded, &catalogue.locomotives, freight))
+    }
+
+    fn with_loaded(loaded: Loaded, engines: &Family<Locomotive>, freight: Freight) -> Opening {
         let towns = &loaded.settlement.towns;
         let engines = || {
             let named = |(file, engine): &(String, Locomotive)| {
@@ -235,7 +263,7 @@ impl Opening {
             };
             engines.iter().map(named)
         };
-        Ok(Opening {
+        Opening {
             regions: (towns.iter().filter(|town| town.region))
                 .map(|town| town.id)
                 .collect(),
@@ -243,7 +271,7 @@ impl Opening {
                 .filter(|town| !town.region)
                 .map(|town| (town.id, town.name.clone()))
                 .collect(),
-            freight: freight.map_err(|error| WorldError::new(map, error))?,
+            freight,
             speeds: engines()
                 .map(|(name, engine)| (name, engine.top_speed()))
                 .collect(),
@@ -251,7 +279,7 @@ impl Opening {
                 .map(|(name, engine)| (name, engine.looks()))
                 .collect(),
             owners: loaded.settlement.owners,
-        })
+        }
     }
 }
 
