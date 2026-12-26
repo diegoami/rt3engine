@@ -76,7 +76,9 @@ before use in comparisons. No dynamic plugin loading is involved.
 ## Batch and resume
 
 The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the
-32 standard freight scenarios and ten paired seeds per controller.
+32 standard freight scenarios and ten paired seeds per controller. The [rival-growth
+follow-up](experiments-campaign-rivals7.md) uses its own pinned source,
+`rivals=7`, and the same scenario and seed grid.
 
 ```sh
 mkdir -p .cache/experiments
