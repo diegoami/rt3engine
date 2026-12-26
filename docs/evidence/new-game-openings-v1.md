@@ -144,6 +144,22 @@ There are about as many buildings as before. **But a station at the marker gets 
 
 Before, a small station at the marker had 97 % of what a large one had, so size meant nothing. Since, it has 48 %, and at the best place 53 %. **A person's stations are all small in the engine**, and so are the scripted player's; the other companies build medium and large ones (`rivals` 7), and the original sells the person all three. So what wants mending first is the choice of size, and then the place. That this alone gives back the medals was not tried. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
 
+**The other companies** have somewhat fewer trains on *Germantown*, and on the towns of the original's own game as many as before. The mean of 32 games (`rivals` 9, bridges 2) after so many months in which the player does nothing, least and most in brackets:
+
+| Months | Original, g1 | Before | Since, any number | Number 314 alone, g1's towns |
+|---:|---:|---:|---:|---:|
+| 12 | 8 | 8.0 | 8.0 (8 to 9) | 8.0 (8 to 8) |
+| 36 | 8 | 8.7 | 8.6 (8 to 12) | 8.3 (8 to 11) |
+| 60 | 8 | 10.6 | 9.9 (8 to 14) | 9.6 (8 to 14) |
+| 84 | 9 | 15.2 | 13.0 (8 to 24) | 13.6 (8 to 20) |
+| 120 | 13 | 23.4 | 20.4 (11 to 48) | **23.5** (11 to 40) |
+
+So the luck of g1's towns does not explain why the original's have 13. That is one game, though, and within what ours do. *Before* is Track A's count, made before bridges 2. On *British Isles* nobody founds a company in ten years, before and since.
+
+```sh
+cargo run --release -p rt3ctl --example rivals_spread -- --opening 314 "$RT3_HOME" Germantown 12 36 60 84 120
+```
+
 ## Declared, and wrong
 
 - **That a map without standing track would agree in full**: *Chicago to New York* does not.

@@ -34,7 +34,7 @@ fn main() {
     let towns = loaded.settlement.towns.iter().filter(|town| !town.region);
     let count = towns.clone().count() as f64;
     for town in towns {
-        let shown = asked.iter().any(|name| *name == town.name);
+        let shown = asked.contains(&town.name);
         for (way, opening) in [None, Some(OPENING_VERSION)].into_iter().enumerate() {
             let sums = of_town(&loaded, [town.x, town.z], opening);
             for (sum, own) in all[way].iter_mut().flatten().zip(sums.iter().flatten()) {
