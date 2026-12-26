@@ -1,0 +1,191 @@
+{
+ "schema": "level-trip/v1",
+ "normal": [
+  {
+   "track": 52571.0,
+   "stations": 200000.0,
+   "train": 10000.0,
+   "value": 12457.527344,
+   "track_upkeep": -219.045837,
+   "station_upkeep": -833.333313,
+   "overhead": -500.0,
+   "salaries": -833.333313,
+   "train_upkeep": -625.0,
+   "fuel": -213.899998,
+   "paid": 12211.140625
+  },
+  {
+   "track": 52571.0,
+   "stations": 200000.0,
+   "train": 10000.0,
+   "value": 12457.527344,
+   "track_upkeep": -219.045837,
+   "station_upkeep": -833.333313,
+   "overhead": -500.0,
+   "salaries": -833.333313,
+   "train_upkeep": -625.0,
+   "fuel": -213.899998,
+   "paid": 12211.140625
+  }
+ ],
+ "levels": {
+  "Expert": {
+   "track": {
+    "seen": 57815.0,
+    "foretold": 57828.1,
+    "by": 1.099751,
+    "factor": 1.1,
+    "result": "holds"
+   },
+   "stations": {
+    "seen": 200000.0,
+    "foretold": 200000.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "train": {
+    "seen": 10000.0,
+    "foretold": 10000.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "value": {
+    "seen": 10252.655273,
+    "foretold": 10252.655248,
+    "by": 0.823009,
+    "factor": 0.823009,
+    "result": "holds"
+   },
+   "track_upkeep": {
+    "seen": -264.985413,
+    "foretold": -265.045463,
+    "by": 1.209726,
+    "factor": 1.21,
+    "result": "holds"
+   },
+   "station_upkeep": {
+    "seen": -916.666687,
+    "foretold": -916.666644,
+    "by": 1.1,
+    "factor": 1.1,
+    "result": "holds"
+   },
+   "overhead": {
+    "seen": -500.0,
+    "foretold": -500.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "salaries": {
+    "seen": -833.333313,
+    "foretold": -833.333313,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "train_upkeep": {
+    "seen": -687.5,
+    "foretold": -687.5,
+    "by": 1.1,
+    "factor": 1.1,
+    "result": "holds"
+   },
+   "fuel": {
+    "seen": -235.290005,
+    "foretold": -235.289998,
+    "by": 1.1,
+    "factor": 1.1,
+    "result": "holds"
+   },
+   "paid": {
+    "seen": 10049.876953,
+    "foretold": 10049.876798,
+    "by": 0.823009,
+    "factor": 0.823009,
+    "result": "holds"
+   }
+  },
+  "Easy": {
+   "track": {
+    "seen": 47294.0,
+    "foretold": 47313.9,
+    "by": 0.899621,
+    "factor": 0.9,
+    "result": "holds"
+   },
+   "stations": {
+    "seen": 200000.0,
+    "foretold": 200000.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "train": {
+    "seen": 10000.0,
+    "foretold": 10000.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "value": {
+    "seen": 15103.374023,
+    "foretold": 15103.37386,
+    "by": 1.212389,
+    "factor": 1.212389,
+    "result": "holds"
+   },
+   "track_upkeep": {
+    "seen": -177.352493,
+    "foretold": -177.427128,
+    "by": 0.809659,
+    "factor": 0.81,
+    "result": "holds"
+   },
+   "station_upkeep": {
+    "seen": -750.0,
+    "foretold": -749.999982,
+    "by": 0.9,
+    "factor": 0.9,
+    "result": "holds"
+   },
+   "overhead": {
+    "seen": -500.0,
+    "foretold": -500.0,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "salaries": {
+    "seen": -833.333313,
+    "foretold": -833.333313,
+    "by": 1.0,
+    "factor": 1,
+    "result": "holds"
+   },
+   "train_upkeep": {
+    "seen": -562.5,
+    "foretold": -562.5,
+    "by": 0.9,
+    "factor": 0.9,
+    "result": "holds"
+   },
+   "fuel": {
+    "seen": -192.509991,
+    "foretold": -192.509998,
+    "by": 0.9,
+    "factor": 0.9,
+    "result": "holds"
+   },
+   "paid": {
+    "seen": 14804.657227,
+    "foretold": 14804.657218,
+    "by": 1.212389,
+    "factor": 1.212389,
+    "result": "holds"
+   }
+  }
+ }
+}
