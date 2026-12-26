@@ -5,7 +5,7 @@ Read in vanilla 1.05 (image base `0x00400000`), watched in the running program b
 
 ## In short
 
-**An opening is one number from 100 to 5,000**, and the number comes from how many draws a second generator has made since the program began, always from the same state. So there are at most 4,901 openings of a map by chance. Our scripted games reach the map after 7 or 8 such draws and have therefore only ever had two: **1620 and 314**. A person who stays longer in the menu gets others.
+**An opening is one number from 100 to 5,000**, and the number comes from how many draws a second generator has made since the program began, always from the same state. So there are at most 4,901 openings of a map by chance. Our scripted games reach the map after 7 or 8 such draws and have therefore only ever had two: **1620 and 314**. Older saves have five other numbers, most likely of games begun by hand.
 From the number alone the sizes of all towns follow exactly: 44 of 44 and 69 of 69.
 
 ## The number
@@ -45,7 +45,7 @@ An earlier quick run, whose watch failed, had the 520. So it is not the seconds 
 | *East Coast, USA* | 207 | 58 |
 | One more of *British Isles* | 3156 | more than 100 |
 
-The names of maps that share their towns are not told apart by this (*Alternate USA* reads as *Coast to Coast*). The last five are of games that were in the menu longer; how they were begun was not looked up.
+The names of maps that share their towns are not told apart by this (*Alternate USA* reads as *Coast to Coast*). That the last five were longer in the menu, begun by hand, is inferred; how they were begun was not looked up.
 
 `g2` has the same 999 buildings as `g1`: the answer to #616's open line. 1.06 begins from the same numbers, and its other rules make the 168 buildings that `h1` does not share.
 
