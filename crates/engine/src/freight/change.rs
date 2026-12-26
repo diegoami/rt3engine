@@ -139,6 +139,20 @@ impl Freight {
         all.filter(|(index, _)| !self.is_gone(*index))
     }
 
+    /// Buildings are gone from the map, whosever they were (`0x0042fc90`). What they made
+    /// lies where it is.
+    pub fn lose_buildings(&mut self, gone: &[usize]) {
+        if gone.is_empty() {
+            return;
+        }
+        for building in gone {
+            let works = &mut self.works[*building];
+            (works.gone, works.owner) = (true, IndustryOwner::Unowned);
+        }
+        self.survey();
+        self.survey_express();
+    }
+
     /// A new year has begun, so many after the first (`0x0040a160`, `0x0040a350`), in a game
     /// with money or without.
     pub fn towns_year(&mut self, years: i32, paid: bool) {

@@ -607,7 +607,7 @@ fn what_the_engine_has_nothing_for_is_named_and_changes_nothing() {
     let effects = vec![
         percent("fuel-cost", 30),
         of("Mail", effect(Action::CargoProduction(3), 50)),
-        effect(Action::Destroy(Belongings::Track), 1),
+        effect(Action::HumanControl, 1),
         effect(Action::PlayerCash, 100_000),
         percent("track-cost", 0),
     ];
@@ -616,14 +616,52 @@ fn what_the_engine_has_nothing_for_is_named_and_changes_nothing() {
     session.step_ticks(TPM);
     let named = [
         "cargo-production Mail",
-        "destroy-track",
         "fuel-cost",
+        "human-control",
         "player-cash",
     ];
     let left = session.left_out().expect("a game with events");
     assert_eq!(left.keys().collect::<Vec<_>>(), named);
     assert_eq!(session.news()[0].left_out.len(), 4);
     assert_eq!(session.player().cash, CASH);
+}
+
+/// An industry the company owns is a building like any other: what it stood at is a loss of
+/// the year's industry profits (`0x0040e21f`), and nobody can buy what is gone.
+#[test]
+fn an_industry_that_an_event_destroys_leaves_the_books() {
+    let quake = |what| {
+        let all = list(
+            Target::HumanCompanies,
+            vec![effect(Action::Destroy(what), 1)],
+        );
+        let mut boot = game(vec![event(1, Trigger::MonthEnd, all)]);
+        order(&mut boot, SessionOrder::BuyIndustry { works: 0 });
+        boot
+    };
+    let mut kept = quake(Belongings::Stations);
+    let mut session = quake(Belongings::Buildings);
+    let paid = session.industry(0).and_then(|one| one.owned).expect("ours");
+    kept.step_ticks(TPM);
+    session.step_ticks(TPM);
+    assert_eq!(
+        (kept.industries_owned(), session.industries_owned()),
+        (1, 0)
+    );
+    assert!(session.industry(0).is_none());
+    let standing = |session: &Session| session.freight().unwrap().standing().count();
+    assert_eq!(
+        standing(&session) + 1,
+        standing(&kept),
+        "and no other building"
+    );
+    let profit = |session: &Session| session.industry_profit(true).expect("industry");
+    assert_eq!(profit(&session), profit(&kept) - paid);
+    assert_eq!(session.player().cash, kept.player().cash);
+    let before = session.state_digest();
+    let again = session.apply(SessionOrder::BuyIndustry { works: 0 });
+    assert!(again.is_err() && session.state_digest() == before);
+    session.step_ticks(TPM);
 }
 
 /// An earthquake is only seen, and the price of electric track is asked for and thrown away
