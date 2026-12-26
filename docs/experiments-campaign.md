@@ -204,3 +204,48 @@ The campaign searches are unrecorded. The separate `objective` portfolio replays
 - **New Beginnings.** Seed 10, silver, December 2021, 934 orders.
 
 The Chicago entry uses the separately archived seed-14 recording before the wartime event. The earlier seed-8 recording stays in the diagnostic portfolio.
+
+## The same grid on Normal, with the rules of the afternoon of 2026-12-26
+
+Source `5cad4ef13edcb58f6088647b64dd8a664e08fac8`: `level` 1 (*Normal*), `rules` 10, `trains` 4, `rivals` 7 where a map has other companies, `events` 1. The same 32 scenarios and seeds 7 to 16, the frozen `scripted` policy alone, searches without recordings. All 320 starts are accounted for, none crashed, 3.7 hours on three workers.
+
+**Gold 167, silver 38, bronze 19, no medal 96.** The table above, before there were levels, has 201, 48, 22 and 49. **The difference is not the level's alone:** trains are billed weekly and brake as the original's do, and other companies grow by other rules. What each of these does was not taken apart.
+
+It is out of date already: since then rivals are 9, water above sea level is water (`bridges` 2), and events destroy and hand over railways (`events` 3). The next grid is played after new games open as the original's ([#616](https://github.com/diegoami/rt3engine/issues/616)) and trains need towers and sheds.
+
+| Scenario | Gold | Silver | Bronze | No medal | Before: gold / silver / bronze / none | Median personal net worth, $ | Medals flagged for review |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| Eastern Canada | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 15,031,300 | 0 |
+| Italy | 2 | 8 | 0 | 0 | 7 / 3 / 0 / 0 | 3,835,128 | 1 |
+| Rhodes Unfinished | 6 | 0 | 1 | 3 | 9 / 0 / 0 / 1 | 11,122,261 | 4 |
+| Louisiana | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 15,311,372 | 6 |
+| Crossing the Alps | 0 | 10 | 0 | 0 | 2 / 8 / 0 / 0 | 9,937,180 | 0 |
+| Eastern China | 0 | 1 | 2 | 7 | 5 / 1 / 4 / 0 | 1,341,344 | 3 |
+| Ireland | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 10,773,677 | 0 |
+| Argentina Opens Up | 9 | 1 | 0 | 0 | 10 / 0 / 0 / 0 | 44,239,159 | 0 |
+| Spanish Mainline | 2 | 2 | 1 | 5 | 10 / 0 / 0 / 0 | 898,982 | 0 |
+| Dutchlantis | 0 | 1 | 1 | 8 | 1 / 1 / 3 / 5 | 46,564 | 0 |
+| Coast to Coast | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 9,467,212 | 0 |
+| Chicago to New York | 6 | 4 | 0 | 0 | 9 / 1 / 0 / 0 | 8,868,635 | 10 |
+| East Coast, USA | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 4,341,600 | 0 |
+| Japan Trembles | 0 | 0 | 1 | 9 | 0 / 2 / 3 / 5 | 2,742,038 | 1 |
+| Pacific NW | 0 | 0 | 0 | 10 | 0 / 0 / 0 / 10 | 894,600 | 0 |
+| Central Pacific | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 5,676,226 | 0 |
+| South East USA | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 4,912,172 | 0 |
+| Russia | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 10,192,930 | 0 |
+| Germany | 5 | 5 | 0 | 0 | 2 / 8 / 0 / 0 | 45,197,956 | 0 |
+| East of Mississippi | 0 | 5 | 0 | 5 | 0 / 10 / 0 / 0 | 2,364,845 | 0 |
+| Orient Express | 0 | 0 | 0 | 10 | 0 / 9 / 0 / 1 | 5,385,532 | 0 |
+| Tex-Mex | 0 | 0 | 10 | 0 | 0 / 0 / 10 / 0 | 19,265,445 | 0 |
+| Germantown | 9 | 1 | 0 | 0 | 10 / 0 / 0 / 0 | 7,613,903 | 0 |
+| South East Australia | 0 | 0 | 2 | 8 | 0 / 3 / 1 / 6 | 361,334 | 0 |
+| Texas Tea | 8 | 0 | 0 | 2 | 10 / 0 / 0 / 0 | 18,155,121 | 7 |
+| Third Republic | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 5,575,658 | 0 |
+| Britain | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 1,403,970 | 0 |
+| British Isles | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 16,516,304 | 0 |
+| Mississippi Valley | 10 | 0 | 0 | 0 | 10 / 0 / 0 / 0 | 15,393,646 | 2 |
+| California Island | 0 | 0 | 0 | 10 | 0 / 0 / 1 / 9 | 1,605,432 | 0 |
+| New Beginnings | 0 | 0 | 1 | 9 | 6 / 2 / 0 / 2 | 4,440,572 | 0 |
+| Poland | 0 | 0 | 0 | 10 | 0 / 0 / 0 / 10 | 94,390 | 0 |
+
+A flag is as above: a check at the finish that disagrees with the medal, or an event effect that this build left out. The results, with every start's boot and accounts, are private under `rt3engine/experiments/2026-12-26-human-seat/rivals7-5cad4ef1/campaign`.

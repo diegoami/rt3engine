@@ -7,8 +7,8 @@ slot and the gates table in [`CLAUDE.md`](CLAUDE.md), and
 [`PRINCIPLES.md`](PRINCIPLES.md). The model named below is OpenCode's. The owner
 wants it to **work without being watched**:
 
-- **Read [`docs/work-split.md`](docs/work-split.md) first:** Codex has the headless AI
-  experiments (#554 to #562, #483); the game itself is in the hands of the Claude sessions.
+- **Before anything else ask the owner what is yours.** Since 2026-12-26 the Claude sessions do all
+  tasks ([`docs/tracks/STATUS.md`](docs/tracks/STATUS.md)); [`docs/work-split.md`](docs/work-split.md) is closed.
 - The earlier queue, [`docs/codex-goal.md`](docs/codex-goal.md), is closed. Take nothing from it.
 - Do not end a turn to report progress, to ask whether to go on, or to offer
   choices. *When something is in the way* in that file still says what to do instead.
