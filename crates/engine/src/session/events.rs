@@ -51,6 +51,8 @@ pub(super) enum Moment {
     Margin,
     /// The towns gain and lose buildings, in a game where they do.
     Towns,
+    /// The trains are billed for the week that has ended, in a game where they are.
+    Trains,
 }
 
 /// The state of a game that has the map's news, choices and effects.
@@ -361,6 +363,7 @@ impl Session {
                     self.towns_year();
                 }
                 Moment::Towns => self.change_towns(),
+                Moment::Trains => self.bill_all_trains(),
                 Moment::Economy { .. }
                 | Moment::Review { .. }
                 | Moment::Charges { .. }
@@ -384,6 +387,7 @@ impl Session {
                     self.towns_year();
                 }
                 Some(Moment::Towns) => self.change_towns(),
+                Some(Moment::Trains) => self.bill_all_trains(),
                 Some(Moment::Economy { date }) => self.draw_economy(date),
                 Some(Moment::Review { date }) => {
                     self.review_year(date);

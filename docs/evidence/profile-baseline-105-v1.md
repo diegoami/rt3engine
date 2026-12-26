@@ -26,7 +26,7 @@ says that this is no pass. The tool's own tests run in
 | | |
 | --- | --- |
 | Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
-| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433), [#494](https://github.com/diegoami/rt3engine/issues/494) and [#523](https://github.com/diegoami/rt3engine/issues/523); see *What moved* |
+| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433), [#494](https://github.com/diegoami/rt3engine/issues/494) [#523](https://github.com/diegoami/rt3engine/issues/523) and [#567](https://github.com/diegoami/rt3engine/issues/567); see *What moved* |
 | Installation | the vanilla root, `RT3.exe` `accb099b…` |
 | Formats | checkpoint 1, session 5, log 1, order state 1 |
 | Profile | none named: the unqualified run is what is frozen |
@@ -53,6 +53,12 @@ maps are held by the tests `playthrough_eastern_canada` and
 `playthrough_go_west`, which need `RT3_HOME`.
 
 ## What moved
+
+**2026-12-26, trains billed by the week ([#567](https://github.com/diegoami/rt3engine/issues/567), [several-trains-v1.md](several-trains-v1.md)).**
+Only `games[1]`, a new *British Isles* game: `boot.trains` goes from 2 to 3, and with it its six order digests and three month-end digests, for the state
+names the version. No amount of money and no date moved: four weekly bills are a month's, and its train has brought nothing yet.
+`tools/profile-baseline.py --begun-by <rt3ctl at fdc6e55> --check <the previous report>` gave the previous report with this program handling
+every command after `init`. The three save-backed cases were not run.
 
 **2026-12-25, rival seating and the chairman's wait ([#523](https://github.com/diegoami/rt3engine/issues/523)).**
 Only `games[1]`, a new *British Isles* game, changes. Its `boot.rivals` goes from 3 to 4, its six

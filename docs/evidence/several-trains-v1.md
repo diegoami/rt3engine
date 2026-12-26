@@ -19,7 +19,11 @@ chooses for itself is under [Declared](#declared).
 - The window draws every train between the session's ticks.
 
 A new game has this where `boot.trains` is there: on every map judged by its own rules.
-It is `2` since #387. In version 1 a build could take a train that stood at a stop for one
+It is `3` since #567, `2` from #387 on. **In 3 a train is billed as each week ends**, for its fuel and a 48th of
+its year's upkeep, after the date has turned and a new month's other charges are paid (`0x0040a910`, `0x004aead0`); before, upkeep came with the
+month's. The bill for a year's last week is therefore in the next year's books, at the train's next age. **And a train
+that is put at a stop, not come to it, has nothing to unload there** (`0x004ac6d0`; `0x004adf30` runs on arrival alone): it stands for its cars, 8,064 minutes for
+the first, where it stood 3,456 more. In version 1 a build could take a train that stood at a stop for one
 just past it, by the last bits of its way's length. The train was then set back to its first
 stop without its goods, or an undo was refused for it. Games started with `1` keep that and
 replay to their digests.
