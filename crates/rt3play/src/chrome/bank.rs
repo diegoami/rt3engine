@@ -58,7 +58,20 @@ impl Chrome {
     pub fn bank_rect(&self) -> Option<Rect> {
         self.wants_bank().0?;
         let asked = self.bank.asked.is_some();
-        Some(self.sheet(if asked { 190.0 } else { 310.0 }))
+        Some(self.sheet(if asked { 190.0 } else { self.bank_height() }))
+    }
+
+    /// The height of the open page: a line more where a second line of buttons would
+    /// push the last of a full page's rows off it, as when a company that lost money may
+    /// go bankrupt.
+    fn bank_height(&self) -> f64 {
+        let rows = self.railway.bank.as_ref().map_or(0, |view| view.rows.len());
+        let more = rows > 8 && self.step_rows().0 > 1;
+        if more {
+            344.0
+        } else {
+            310.0
+        }
     }
 
     /// How many of the page's buttons stand beside each other: two, or all three where
