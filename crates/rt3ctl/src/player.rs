@@ -258,6 +258,32 @@ struct Plan {
     price: f64,
 }
 
+impl Plan {
+    fn return_per_dollar(&self) -> f64 {
+        self.net / self.cost
+    }
+}
+
+/// Capture the best unchosen plan using the same ordering as the selection.
+fn best_investment(
+    plans: impl Iterator<Item = Plan>,
+    record_alternative: bool,
+) -> (Option<Plan>, Option<Plan>) {
+    let compare = |a: &Plan, b: &Plan| a.return_per_dollar().total_cmp(&b.return_per_dollar());
+    let mut alternative = None;
+    let best = plans.max_by(|a, b| {
+        let ordering = compare(a, b);
+        if record_alternative {
+            let other = if ordering.is_gt() { b } else { a };
+            if alternative.is_none_or(|prior| !compare(other, &prior).is_lt()) {
+                alternative = Some(*other);
+            }
+        }
+        ordering
+    });
+    (best, alternative)
+}
+
 /// A line between two towns that is not laid, with its slopes and its length.
 type Lie = Rc<(Slopes, f64)>;
 /// A train over such a line: the towns, the locomotive and its age, the cars and the bits
@@ -828,6 +854,16 @@ impl Player {
             self.decisions.push(json!({"tick":self.session.tick(),"date":date,"after_seq":self.session.orders().len(),"note":words,"cash":self.cash()}));
         }
         self.diary.push(format!("{date}: {words}"));
+    }
+
+    fn route_forecast(&self, plan: &Plan) -> Value {
+        json!({
+            "route": plan.ends.map(|n| &self.towns[n].name),
+            "estimated_cost": plan.cost,
+            "expected_net": plan.net,
+            "return_rate": plan.return_per_dollar(),
+            "uses_existing_track": plan.joined,
+        })
     }
 
     /// Looks at what is on sale: the list of the train window, or the one kind an
@@ -1712,7 +1748,7 @@ impl Player {
         }
         self.give_up_what_is_idle(&goal, left);
         let saving = saving + self.buy_companies(&goal, left);
-        self.borrow(left);
+        self.borrow(left, &goal.objective);
         let mut grew = false;
         for _ in 0..4 {
             if !self.grow(&goal, left, saving) {
@@ -2323,14 +2359,30 @@ impl Player {
         let plans = self.plans(most, None, None).into_iter().filter(in_time);
         let plans = plans.filter(|plan| !plan.joined || trains < room);
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
-        let best = plans.max_by(|a, b| (a.net / a.cost).total_cmp(&(b.net / b.cost)));
+        let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
         let Some(plan) = best else {
             return false;
         };
         let first = self.session.orders().len() + 1;
         let done = self.carry_out(plan, None, in_time);
         if done && self.trace {
-            self.decisions.push(json!({"date":self.session.date().map(|d| d.to_string()),"tick":self.session.tick(),"first_seq":first,"after_seq":self.session.orders().len(),"route":plan.ends.map(|n|&self.towns[n].name),"objective":goal.objective,"reason":"Highest expected annual return per dollar among eligible plans","estimated_cost":plan.cost,"expected_net":plan.net,"budget":most}));
+            let mut decision = json!({
+                "date": self.session.date().map(|date| date.to_string()),
+                "tick": self.session.tick(),
+                "first_seq": first,
+                "after_seq": self.session.orders().len(),
+                "route": plan.ends.map(|n| &self.towns[n].name),
+                "objective": goal.objective,
+                "reason": "Highest expected annual return per dollar among eligible plans",
+                "estimated_cost": plan.cost,
+                "expected_net": plan.net,
+                "budget": most,
+            });
+            if self.visible_objectives {
+                decision["forecast_alternative"] =
+                    json!(alternative.as_ref().map(|plan| self.route_forecast(plan)));
+            }
+            self.decisions.push(decision);
         }
         if let Some((train, _)) = least.filter(|_| done) {
             self.retire(train);
@@ -2422,7 +2474,10 @@ pub fn first_train(session: &Session) -> Consist {
 
 #[cfg(test)]
 mod tests {
-    use super::{goal, held_for, new_map_session, Player, Style};
+    use super::{
+        controlled_with_objectives, goal, held_for, new_map_session, Options, Planning, Player,
+        Style,
+    };
 
     #[test]
     fn objective_planning_uses_no_private_loss_deadline() {
@@ -2437,6 +2492,56 @@ mod tests {
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;
         assert_eq!(player.years_left(&goal), 31.0);
+    }
+
+    #[test]
+    fn objective_trace_preserves_route_and_financing_orders() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let boot = new_map_session(&root, "Ireland", 5, 13, true).unwrap();
+        let play = |trace| {
+            controlled_with_objectives(
+                boot.clone(),
+                "Ireland",
+                13,
+                &Style::default(),
+                Options {
+                    trace,
+                    ..Options::default()
+                },
+                Planning::Objective,
+            )
+            .unwrap()
+        };
+        let traced = play(true);
+        let plain = play(false);
+        assert_eq!(traced.orders(), plain.orders());
+        assert_eq!(traced.session.state_digest(), plain.session.state_digest());
+        let route = traced
+            .decisions
+            .iter()
+            .find(|row| row["route"].is_array() && row["forecast_alternative"].is_object())
+            .unwrap();
+        assert!(route["forecast_alternative"]["estimated_cost"].is_number());
+        assert!(route["objective"].is_string());
+        assert!(route["first_seq"].as_u64().unwrap() <= route["after_seq"].as_u64().unwrap());
+        let bond = traced
+            .decisions
+            .iter()
+            .find(|row| row["borrow_quote"].is_object())
+            .unwrap();
+        let seq = bond["first_seq"].as_u64().unwrap();
+        assert!(traced
+            .decisions
+            .iter()
+            .any(|row| row["seq"] == seq && row["action"].get("issue-bond").is_some()));
+        assert!(
+            bond["return_rate"].as_f64().unwrap()
+                > bond["borrow_quote"]["minimum_return_rate"]
+                    .as_f64()
+                    .unwrap()
+        );
     }
 
     #[test]

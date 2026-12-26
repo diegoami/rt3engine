@@ -63,7 +63,7 @@ price. It does no construction. Additional Rust controllers implement
 `rt3ctl::player::Controller` and pass a mutable policy to `controlled`. Every
 month they receive an immutable observation and return ordered proposals.
 Session validation can refuse each proposal. The runner owns choices and the
-horizon. Keep policy state local to a run. The two built-ins use no separate
+horizon. Keep policy state local to a run. The built-in controllers use no separate
 random stream. A stochastic controller must declare and record its own seed
 before use in comparisons. No dynamic plugin loading is involved.
 
@@ -107,6 +107,13 @@ DIR/session.json --log DIR/orders.jsonl --json`. Use the original run's profile.
 `decisions.json` records attempted actions, refusals, cash, dated observations,
 route estimates and reasons for selected investments. A successful action's
 `seq` is one-based. Notes refer to the order count at the time of the note.
+The `objective` and `freight` planners include the next eligible route when
+one exists. Its forecast records construction and train cost, annual net and
+the return used to rank it. A bond decision adds the contemplated route, the
+quoted fee and rate, the balance available with the bond and the minimum
+return the planner required. `first_seq` and `after_seq` identify the attempted
+plan's accepted order range. The individual order entries record refusals and
+cash before and after each attempt.
 A verified win with matching finishing checks produces `walkthrough.md`.
 Recordings with a conflicting check keep their replay and report the game
 verdict for diagnosis. The guide summarizes the main decisions
@@ -157,6 +164,7 @@ different workload that times verification alone.
 - [Britain gold](walkthroughs/britain.md)
 - [Eastern Canada gold](walkthroughs/eastern-canada.md)
 - [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)
+- [Ireland gold](walkthroughs/ireland.md)
 - [Germantown ordinary competition](walkthroughs/germantown.md)
 - [Headless performance and parallel scaling](experiments-performance.md)
 - [Paired strategy results](experiments-strategies.md)
