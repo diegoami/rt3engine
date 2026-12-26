@@ -64,7 +64,7 @@ mod ways;
 
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
-pub use fleet::{CargoRefusal, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
+pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, Vote};
@@ -2851,27 +2851,30 @@ impl Session {
     }
 
     /// Unloads and loads the player's train after a tick in which it may have
-    /// reached or left a stop. `before` are the stops it had reached and left.
-    fn work_stops(&mut self, train: &Train, before: (usize, usize), choices: &CargoChoices) {
+    /// reached or left a stop, and returns the fare paid there. `before` are the
+    /// stops it had reached and left.
+    fn work_stops(&mut self, train: &Train, before: (usize, usize), choices: &CargoChoices) -> f64 {
         if self.carriage.is_none() || calls(train) == before {
-            return;
+            return 0.0;
         }
-        let last = train.stops.last();
-        let Some((stop, slot)) = last.map(|record| (record.stop, record.slot)) else {
-            return;
+        let Some(last) = train.stops.last() else {
+            return 0.0;
         };
         if calls(train).0 == before.0 {
-            self.load_goods(train, stop, true, choices);
-            return;
+            self.load_goods(train, last.stop, true, choices);
+            return 0.0;
         }
+        let mut fare = 0.0;
         if let Some(carriage) = &mut self.carriage {
-            let (paid, express) = carriage.unload(self.tick, slot);
+            let (paid, express) = carriage.unload(self.tick, last.slot);
             self.player.cash += paid;
             self.player.revenue += paid;
             self.note_line(Line::ExpressRevenue, express);
             self.note_line(Line::FreightRevenue, paid - express);
+            fare = paid;
         }
-        self.load_goods(train, stop, false, choices);
+        self.load_goods(train, last.stop, false, choices);
+        fare
     }
 
     /// Makes the session a game with costs, a boot input: before any order,
@@ -3002,22 +3005,42 @@ impl Session {
         built * prices.upkeep_per_year + engines
     }
 
+    /// One locomotive's annual upkeep at today's age, oil level and events.
+    fn locomotive_upkeep(&self, prices: &Prices, train: &TrainStatus<'_>) -> Option<f64> {
+        let locomotive = &train.consist.locomotive;
+        let upkeep =
+            prices.locomotive(locomotive)?.upkeep * self.dearness_of("maintenance", locomotive);
+        if !self.has_pull() {
+            return Some(upkeep);
+        }
+        let haul = train.haul?;
+        let year = self.date().map_or(0, |date| date.year as i32);
+        Some(upkeep * crate::pull::older(year - haul.bought, haul.oil))
+    }
+
     /// The locomotives' upkeep for a year, with what events do to it.
     fn engines_upkeep(&self, prices: &Prices) -> f64 {
-        let of = |consist: &Consist| {
-            let engine = prices.locomotive(&consist.locomotive)?;
-            Some(engine.upkeep * self.dearness_of("maintenance", &consist.locomotive))
+        self.trains()
+            .iter()
+            .filter_map(|train| self.locomotive_upkeep(prices, train))
+            .sum()
+    }
+
+    /// Attributes the month's locomotive maintenance to the trains that incurred it.
+    fn record_train_upkeep(&mut self) {
+        let Some(prices) = self.prices.as_ref().filter(|_| self.fleet.is_some()) else {
+            return;
         };
-        if self.has_pull() {
-            // An old locomotive costs more to keep, and one without oil three times it.
-            let year = self.date().map_or(0, |date| date.year as i32);
-            let trains = self.trains().into_iter().filter_map(|train| {
-                let haul = train.haul?;
-                Some(of(train.consist)? * crate::pull::older(year - haul.bought, haul.oil))
-            });
-            return trains.sum();
+        let charges: Vec<_> = self
+            .trains()
+            .iter()
+            .map(|train| self.locomotive_upkeep(prices, train).unwrap_or_default() / 12.0)
+            .collect();
+        if let Some(fleet) = &mut self.fleet {
+            for (train, charge) in fleet.all_mut().iter_mut().zip(charges) {
+                train.operating.upkeep += charge;
+            }
         }
-        self.consists().into_iter().filter_map(of).sum()
     }
 
     /// The upkeep of a year by what it is of: track, stations and trains.
@@ -3919,6 +3942,7 @@ impl Session {
                 let upkeep = self.yearly_upkeep() / 12.0;
                 self.player.cash -= upkeep;
                 self.player.costs += upkeep;
+                self.record_train_upkeep();
             }
             self.check_deadline();
             let year_ends = ending.is_some_and(|date| date.month == 12);

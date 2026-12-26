@@ -614,6 +614,9 @@ impl Session {
             purse.cash += purse.interest(prime);
             dividend
         });
+        if dividend.is_some() {
+            self.record_train_upkeep();
+        }
         match dividend {
             Some(Dividend::Suspended) => self.tell_money(MoneyNews::DividendSuspended),
             Some(Dividend::Cut { rate, .. }) => {

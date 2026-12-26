@@ -440,6 +440,56 @@ fn status(session: &Session, id: usize) -> TrainStatus<'_> {
 }
 
 #[test]
+fn fare_fuel_and_monthly_upkeep_are_attributed_to_each_train() {
+    let boot = game(|_| 10.0);
+    let mut session = boot.clone();
+    let running = send(&mut session, "Strong", 4);
+    order(
+        &mut session,
+        SessionOrder::BuyTrain {
+            locomotive: "Quick".to_string(),
+            cars: vec!["Boxcar".to_string()],
+        },
+    );
+    let idle = session.player_train_id();
+    let company_before = session.player().clone();
+    let monthly = session.yearly_upkeep() / 12.0;
+    session.step_ticks(3 * TPM);
+    let account =
+        |session: &Session, train| status(session, train).operating.expect("train account");
+    let [earning, idle_account] = [running, idle].map(|id| account(&session, id));
+    assert!(earning.revenue > 0.0);
+    assert!(earning.fuel > 0.0);
+    assert_eq!(idle_account.revenue, 0.0);
+    assert_eq!(idle_account.fuel, 0.0);
+    near(earning.upkeep, 2_000.0 / 4.0, 1e-8);
+    near(idle_account.upkeep, 6_000.0 / 4.0, 1e-8);
+    near(
+        earning.revenue,
+        session.player().revenue - company_before.revenue,
+        1e-8,
+    );
+    near(
+        earning.fuel,
+        session.player().costs - company_before.costs - monthly * 3.0,
+        1e-8,
+    );
+    near(idle_account.profit(), -1_500.0, 1e-8);
+
+    let since_boot = &session.orders()[boot.orders().len()..];
+    let replayed = Session::replay(boot, since_boot, session.tick()).expect("replayed");
+    assert_eq!(replayed.state_digest(), session.state_digest());
+    for id in [running, idle] {
+        assert_eq!(account(&replayed, id), account(&session, id));
+    }
+
+    session.step_ticks(9 * TPM);
+    for id in [running, idle] {
+        assert_eq!(account(&session, id), Default::default());
+    }
+}
+
+#[test]
 fn a_climb_takes_longer_and_the_strong_one_loses_less_by_it() {
     let session = game(|col| 10.0 + (col as f32 - 13.0).clamp(0.0, 10.0) * 92.0 * 0.15);
     let minutes = |line: [[f64; 2]; 2], name: &str| {

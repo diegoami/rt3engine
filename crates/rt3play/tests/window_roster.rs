@@ -9,6 +9,7 @@ use std::rc::Rc;
 use client_core::roster::Field;
 use client_core::Tool;
 use common::*;
+use engine::prices::{LocomotivePrice, Prices};
 use engine::session::Session;
 use rt3play::chrome::{Control, List};
 
@@ -22,13 +23,17 @@ fn game() -> Session {
 /// Five trains: 1 and 3 begin at the pit with ore, 2 and 4 come from the market, and 5
 /// has no stops. The list of them is open and the clock stands.
 fn five_trains() -> (Window, Rc<RefCell<MemoryPair>>) {
+    five_trains_in(game())
+}
+
+fn five_trains_in(session: Session) -> (Window, Rc<RefCell<MemoryPair>>) {
     let pair = Rc::new(RefCell::new(MemoryPair::default()));
     pair.borrow_mut().held = true;
     let Window {
         chrome,
         host,
         clock,
-    } = over(game());
+    } = over(session);
     let mut window = Window {
         chrome,
         host: host.with_sink(Box::new(MemorySink(Rc::clone(&pair)))),
@@ -194,6 +199,70 @@ fn the_last_trips_pay_narrows_and_sorts() {
     let expected: Vec<usize> = expected.into_iter().map(|(id, _)| id).collect();
     assert!(expected.len() > 1);
     assert_eq!(listed(&mut window), expected);
+}
+
+#[test]
+fn train_profit_can_be_filtered_sorted_and_reset_without_writes() {
+    let game = session_with(1_000_000.0)
+        .with_prices(Prices {
+            station: 50_000.0,
+            track_per_unit: 10.0,
+            fare_per_car_unit: 20.0,
+            upkeep_per_year: 0.05,
+            locomotives: vec![LocomotivePrice {
+                name: "Planet Loco".to_string(),
+                price: 10_000.0,
+                upkeep: 1_200.0,
+            }],
+        })
+        .and_then(|session| session.with_freight(ore()))
+        .and_then(Session::with_trains)
+        .expect("a game with train costs");
+    let (mut window, pair) = five_trains_in(game);
+    window.host.advance(100);
+    settle(&mut window, 19_000);
+    assert_eq!(listed(&mut window), [1, 2, 3, 4, 5]);
+    let keep = |window: &Window| {
+        let session = window.host.session();
+        let pair = pair.borrow();
+        (
+            session.tick(),
+            session.state_digest(),
+            session.orders().to_vec(),
+            pair.saves,
+            pair.commits,
+        )
+    };
+    let before = keep(&window);
+    let mut losses: Vec<_> = window
+        .host
+        .railway()
+        .trains
+        .iter()
+        .filter_map(|row| {
+            row.facts
+                .profit
+                .filter(|profit| *profit < 0.0)
+                .map(|profit| (row.id, profit))
+        })
+        .collect();
+    assert!(losses.contains(&(5, -200.0)), "{losses:?}");
+    assert!((1..5).contains(&losses.len()), "{losses:?}");
+    choose(&mut window, Field::Profit, 2);
+    assert_eq!(
+        listed(&mut window),
+        losses.iter().map(|(id, _)| *id).collect::<Vec<_>>()
+    );
+    choose(&mut window, Field::Sort, 6);
+    losses.sort_by(|a, b| a.1.total_cmp(&b.1));
+    assert_eq!(
+        listed(&mut window),
+        losses.iter().map(|(id, _)| *id).collect::<Vec<_>>()
+    );
+    window.click_control(Control::EveryTrain, 22_000);
+    settle(&mut window, 22_050);
+    assert_eq!(listed(&mut window), [1, 2, 3, 4, 5]);
+    assert_eq!(keep(&window), before);
 }
 
 #[test]

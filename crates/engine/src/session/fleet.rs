@@ -321,6 +321,8 @@ pub(super) struct Owned {
     choices: CargoChoices,
     /// What its last trip brought.
     last: Option<TripReceipt>,
+    /// A reporting account rebuilt during replay, outside the state digest.
+    pub(super) operating: TrainOperating,
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -334,6 +336,20 @@ pub(super) struct Fleet {
     trains: Vec<Owned>,
     /// Where there is double track. It follows from the network.
     double: Double,
+}
+
+/// Money credited and direct operating costs charged to a train this game year.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TrainOperating {
+    pub revenue: f64,
+    pub fuel: f64,
+    pub upkeep: f64,
+}
+
+impl TrainOperating {
+    pub fn profit(&self) -> f64 {
+        self.revenue - self.fuel - self.upkeep
+    }
 }
 
 /// A train as a client shows it.
@@ -355,6 +371,8 @@ pub struct TrainStatus<'a> {
     pub choices: Option<&'a CargoChoices>,
     /// What its last trip brought.
     pub last: Option<&'a TripReceipt>,
+    /// The current year's operating account, where the fleet tracks it.
+    pub operating: Option<TrainOperating>,
     /// What it takes along of water, sand and oil and what has gone wrong with it, in a
     /// game where locomotives differ in pull.
     pub haul: Option<&'a Haul>,
@@ -480,6 +498,7 @@ impl Owned {
             waiting: self.state == State::Waiting,
             choices: Some(&self.choices),
             last: self.last.as_ref(),
+            operating: Some(self.operating),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -804,7 +823,13 @@ struct Wear {
 
 /// Lets the trains use up what they take along over the way they came in a tick, break
 /// down and be repaired.
-fn wear(fleet: &mut Fleet, rule: &Rule, draws: Option<SplitMix64>, week_ends: bool) -> Wear {
+fn wear(
+    fleet: &mut Fleet,
+    rule: &Rule,
+    draws: Option<SplitMix64>,
+    week_ends: bool,
+    has_costs: bool,
+) -> Wear {
     let mut wear = Wear {
         draws: draws.unwrap_or(SplitMix64::new(0)),
         fuel: 0.0,
@@ -849,7 +874,11 @@ fn wear(fleet: &mut Fleet, rule: &Rule, draws: Option<SplitMix64>, week_ends: bo
             haul.nears(stop - head, rule.mph(trip.movement.speed));
         }
         if week_ends {
-            wear.fuel += haul.bill(&puller);
+            let charge = haul.bill(&puller);
+            wear.fuel += charge;
+            if has_costs {
+                train.operating.fuel += charge;
+            }
         }
     }
     wear
@@ -1174,6 +1203,7 @@ impl Session {
                 waiting: false,
                 choices: None,
                 last: self.receipts.last(),
+                operating: None,
                 haul: None,
             });
             return one.into_iter().collect();
@@ -1387,6 +1417,7 @@ impl Session {
                 aboard: Aboard::default(),
                 choices: CargoChoices::default(),
                 last: None,
+                operating: TrainOperating::default(),
                 waits: false,
             });
         }
@@ -1482,6 +1513,7 @@ impl Session {
             self.player_train_id += 1;
             train.id = self.player_train_id;
             train.last = None;
+            train.operating = TrainOperating::default();
             if let Some(fleet) = &mut self.fleet {
                 fleet.trains.push(train);
             }
@@ -1648,7 +1680,13 @@ impl Session {
         // Another company's trains look for the best way on.
         let bound = self.guest.is_some().then(|| fleet.bound().0);
         if let Some(rule) = rule {
-            let after = wear(&mut fleet, &rule, self.draws(), week_ends);
+            let after = wear(
+                &mut fleet,
+                &rule,
+                self.draws(),
+                week_ends,
+                self.prices.is_some(),
+            );
             self.take_wear(&mut fleet, after);
         }
         for train in &mut fleet.trains {
@@ -1665,7 +1703,7 @@ impl Session {
             let brought = self.carriage.as_ref();
             let brought = brought.map_or(0.0, |carriage| carriage.loads_of(&aboard));
             self.with_aboard(&mut aboard, |session| {
-                session.work_stops(&trip, before, &train.choices);
+                train.operating.revenue += session.work_stops(&trip, before, &train.choices);
                 if trip.finished() {
                     let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
                     receipt = session.settle_trip(true, train.id, &trip, cargo);
@@ -1684,6 +1722,10 @@ impl Session {
                 continue;
             }
             if let Some(receipt) = receipt {
+                if self.carriage.is_none() {
+                    train.operating.revenue += receipt.fare;
+                }
+                train.operating.fuel += receipt.tick_cost + receipt.distance_cost;
                 train.last = Some(receipt.clone());
                 self.keep_receipt(receipt);
             }

@@ -79,6 +79,10 @@ impl SessionHost {
             loads: aboard.iter().map(|line| line.loads).sum(),
             cars: train.consist.cars.len(),
             paid: train.last.map(|trip| trip.fare),
+            profit: train
+                .operating
+                .filter(|_| self.session.prices().is_some() && self.session.date().is_some())
+                .map(|account| account.profit()),
             locomotive: self.engine_title(&train.consist.locomotive),
             power: self.power(&train.consist.locomotive),
             bought: train.haul.map(|haul| haul.bought),
