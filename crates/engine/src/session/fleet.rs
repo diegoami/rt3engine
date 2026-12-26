@@ -16,16 +16,19 @@ use std::cell::{OnceCell, RefCell};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
-use crate::pull::Haul;
+use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
 use crate::track::Roads;
 
 /// The version of these rules a new game is started with: 2 since a train that
 /// stands at a stop keeps its place when its way is found again (#387), 3 since a train is
-/// billed by the week and one that was put at a stop has nothing to unload (#567).
-pub const TRAINS_VERSION: u32 = 3;
-/// The first version with both.
+/// billed by the week and one that was put at a stop has nothing to unload, 4 since it brakes
+/// over three pieces of track and not five (#567).
+pub const TRAINS_VERSION: u32 = 4;
+/// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
+/// The first version with the shorter way to brake over.
+const BRAKES_LATE: u32 = 4;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -590,6 +593,15 @@ impl Fleet {
         (self.version < BY_THE_WEEK).then_some(0.0)
     }
 
+    /// The way its trains brake over for a stop, in units.
+    pub(super) fn brakes_over(&self) -> f64 {
+        if self.version >= BRAKES_LATE {
+            BRAKES_OVER
+        } else {
+            BRAKED_OVER
+        }
+    }
+
     /// How near a point a train may be to stand at it: in the first version it was
     /// taken for past it when the sums of the way's lengths differed at all.
     fn slack(&self) -> f64 {
@@ -669,6 +681,7 @@ impl Fleet {
         let Some(index) = self.position(id) else {
             return;
         };
+        let brakes_over = self.brakes_over();
         let train = &mut self.trains[index];
         train.consist.locomotive = locomotive.to_string();
         train.paid = paid;
@@ -676,7 +689,7 @@ impl Fleet {
             trip.consist.locomotive = locomotive.to_string();
         }
         if let Some(pulled) = &mut train.pulled {
-            pulled.haul = Haul::new(year);
+            pulled.haul = Haul::braking_over(brakes_over, year);
         }
     }
 

@@ -88,24 +88,39 @@ and the stock, price, cargo, revenue and cash time series for both runs and the 
 | Train maintenance, each of eight weeks | −$125.00 | none, −$500 a month | **−$125.00** |
 | Fuel, by week | 0, 37.20, 65.10, 111.60, 37.20, 0, 31.00, 62.00 | 0, 9.30, 55.80, 102.30, 65.10, 9.30, 7.75, 38.75 | 0, 27.90, 65.10, 120.90, 27.90, 0, 15.50, 54.25 |
 
-**What is left:**
+**What was left then** (the way is [explained and mended since](#a-third-time-with-the-shorter-braking)):
 
 - **The way takes a tenth longer**, 44,352 minutes for about 40,300. It is now the only cause of the late arrival, and with it of the smaller part kept ($23.97). Not explained. The train leaves at the
   same minute, so the two runs can be laid side by side from there: its speed each day against the original's saves.
 - **Fuel** follows the way: over two months $311.55 for $344.10.
 - **The level**, 1.37 for 1.13 ([difficulty-v1.md](difficulty-v1.md)).
 
-## Again, on *Normal*
+## A third time, with the shorter braking
 
-2026-12-26, for [#577](https://github.com/diegoami/rt3engine/issues/577): a game begun from a save has the save's level ([difficulty-v1.md](difficulty-v1.md#in-the-engine)). The report has these figures now, and
-no sum in it is reckoned over to another level any more.
+2026-12-26, for [#567](https://github.com/diegoami/rt3engine/issues/567): the same in a game with `trains` 4, whose trains brake over three pieces of track and not five, as the original's do ([one-way-timed-v1.md](one-way-timed-v1.md)).
 
-| Stage | Original run `b` | Before | Now |
+| Stage | Original run `b` | `trains` 3 | `trains` 4 |
+| --- | ---: | ---: | ---: |
+| On the way, minutes | 40,164 to 40,516 | 44,352 | **40,320** |
+| Arrival | 6 February, 12:00 to 18:01 | 9 February, 09:36 | **6 February, 14:24** |
+| Kept portion at arrival | 0.9802219 | 0.9782977 | **0.9802218** |
+| Paid, at the original's level | $12,211.141 | $12,187.169 | **$12,211.140** |
+| Fuel, by week | 0, 37.20, 65.10, 111.60, 37.20, 0, 31.00, 62.00 | 0, 27.90, 65.10, 120.90, 27.90, 0, 15.50, 54.25 | 0, 27.90, 65.10, 120.90, 27.90, 0, **31.00, 69.75** |
+| Fuel in all | $344.10 | $311.55 | $342.55 |
+
+**What is left:** the level, 1.37 for 1.13 ([#577](https://github.com/diegoami/rt3engine/issues/577)), [below](#on-normal); and fuel by the week, 9.30 or 7.75 either way in four of the eight, by which piece falls in which week.
+
+## On *Normal*
+
+2026-12-26, for [#577](https://github.com/diegoami/rt3engine/issues/577): a game begun from a save has the save's level ([difficulty-v1.md](difficulty-v1.md#in-the-engine)). With `trains` 4 the report has these
+figures now, and no sum in it is reckoned over to another level any more.
+
+| Stage | Original run `b` | At 1.37 | On *Normal* |
 | --- | ---: | ---: | ---: |
 | The load's value as it is taken on | $12,457.527 | $15,103.373 | **$12,457.526** |
-| Paid for the delivery | $12,211.141 | $14,775.595 | $12,187.169 |
+| Paid for the delivery | $12,211.141 | $14,804.656 | **$12,211.140** |
 
-What is missing of the pay, $23.97, is the longer way alone. [one-way-timed-v1.md](one-way-timed-v1.md) has found why it is longer.
+**What is left** is the fuel by the week, as above: eight of the report's nine rows pass, and `train-costs` does not.
 
 ## Repeat
 

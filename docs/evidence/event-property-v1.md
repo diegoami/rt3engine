@@ -1,0 +1,71 @@
+# Events that destroy, hand over and shake (v1)
+
+For [#585](https://github.com/diegoami/rt3engine/issues/585), [#588](https://github.com/diegoami/rt3engine/issues/588), [#575](https://github.com/diegoami/rt3engine/issues/575) and [#586](https://github.com/diegoami/rt3engine/issues/586): what the original does for four kinds of effects that this engine says it did not apply. **Claim level: static**, read in the 1.05 program (base `0x00400000`), but where a text of the game or of a map is quoted.
+What an event is and whom it finds: [scenario-events-v1.md](scenario-events-v1.md). The dispatcher is `0x00431b20`; it is given the effect with the territory, the company and the player that the event stands for, any of which may be nobody.
+
+## In short
+
+| Effect | Kinds | What it does | Here now |
+|---|---|---|---|
+| *Electric track cost* | 63 | **nothing** | nothing, and it is reported as left out |
+| *Earthquake*, light to severe | 25 to 28 | **harms nothing.** The picture shakes, and dust rises from towns | nothing, and it is reported as left out |
+| *Destroy* all, track, trains, stations, buildings | 17 to 21 | takes them away: of one company or of all, in one territory or everywhere | done where the event names a company that is another's; left out for the player's own and for *all companies* |
+| *Confiscate* all, track, stations, buildings, trains | 9 to 12, 23 | **the company that is named gets them**, whoever had them, in one territory or everywhere | left out |
+
+## Electric track cost (#586)
+
+The price of a piece (`0x0048abf0`) asks for the five effects on track, 61 to 65. The answer to 63 is taken off the stack at once (`0x0048ad6d`, `0x0048ad72`: `fstp st(0)`). No other place asks for it. So electric track costs the same with it and without. Three maps have it: *Dutchlantis* (-30), *Poland* and *Tex-Mex* (-25 each).
+**The engine's price is right;** the effect is to be counted as done.
+
+## Earthquake (#585, #588)
+
+`0x0043bc00`, on the camera (`0x0062be68`), with a strength of 0.25, 0.55, 1 or 1.6. It sets how the picture shakes; one that comes while another runs goes on with the stronger of the two. Then, for each town with more than 15 buildings, each of the buildings gets a cloud of dust by its size and the strength (`0x0040cf00`, `0x00475ed0`). Nothing is taken away, damaged or paid.
+**The game says so itself** (`RT3.lng` 3190): *The earthquake does no physical damage (you can use the 'destroy' effects to create that.)* The maps do that: *Destroy* stands beside each earthquake in the same event.
+
+## Destroy (`0x0042fc90`)
+
+Whose: the event's company, or everybody's where it names none. Where: the event's territory, or everywhere. In this order:
+
+1. **Buildings** that belong to a railway: stations, towers and sheds for *stations*, all others for *buildings*, both for *all*. By the territory they stand in.
+2. **Trains**, for *trains* and *all*: those of which either end, the first vehicle or the last (`+0x41`, `+0x45`), is in the territory.
+3. **Track**, for *track* and *all*: each piece whose middle is in the territory. With a piece of a bridge or a tunnel goes the whole of it (`0x004937f0`).
+4. Then, for each piece that went: **a station within 6 cells that no longer stands on track goes too**, whosever it is, and so does **a train with a vehicle on that piece**.
+
+Nobody is paid and nothing is drawn by chance.
+
+## Confiscate (`0x00430040`)
+
+It needs a company, else it does nothing. **That company becomes the owner** of every railway building (`+0x276`), train (`+0x51`) and piece of track (`+0x22e`) of the kind asked for, in the territory or everywhere, whoever owned them, also those nobody owned.
+
+- Territories as for *Destroy*; for trains again either end.
+- Track goes over piece by piece, and the two companies' counts of pieces with it (`0x0048e340`, `0x00426c20`).
+- **Trains run on:** their orders, cars and loads are not touched, so what they bring is paid to the new owner.
+- **No line of any ledger is written,** no share moves and no right of access is given. The maps give access by an effect of its own.
+
+**The maps mean it so.** *Chicago to New York* asks in 1917 whether to lend the railway to the government. After *I trust them, let them have my railroad for a while* the event that confiscates (17) names **the computer's company**, and gives it $5,000,000 and access. In March 1920 one with the name *Take Back Now* (32) confiscates for **the person's**. *War Effort* hands the player new trains that way.
+
+## 1.06
+
+`0x0042fc90`, `0x00430040`, `0x0043bc00`, `0x0040cf00`, `0x0048abf0`, `0x0048e340` and `0x004937f0` are the same bytes. The dispatcher differs, by what [rules-106-v1.md](rules-106-v1.md) has.
+
+## Declared: one short run
+
+2026-12-26, before it is authored or played. An authored save, as in [event-case-v1.md](event-case-v1.md): *Germantown*, 1.05, from `g1`'s save of January 1851, where the person's company has no track and four others have eight trains. Its events are made into these, one a month, each saved before and after:
+
+| Month's turn | Effect | Company | Declared |
+|---|---|---|---|
+| February | *Earthquake*, severe | none | every building, station, piece and train is there after it. **One gone that the towns' own turn does not take refutes *harms nothing*** |
+| March | *Confiscate* trains, track and stations | the person's | all pieces, stations and trains of the four are the person's. Each train keeps its orders and loads. Cash, and the lines *Stations*, *Track* and *Trains* of all five ledgers, are as the month's charges leave them. **An amount moved between ledgers refutes that nothing is written** |
+| April | *Destroy* trains | the person's | none is left, and nothing is paid for them |
+| May | *Destroy* track | the person's | no piece is left, **and no station**, by step 4 |
+
+What it cannot tell: a territory, since *Germantown* has none; bridges, if no line has one.
+
+## Proposed for the engine
+
+One new version of the events, `events` 2, for new games; those of 1 stay as they are.
+
+1. *Electric track cost* and *Earthquake* are **done with nothing to do**, and no longer counted as left out. This changes no state, so it needs no version.
+2. *Destroy* for the player's own company and for all companies, by the routine that rivals have (`destroy_of`). To be held against the four steps: that a train counts by either end, and that a station goes with its track.
+3. *Confiscate*: owners change between the player and the rivals. The engine has a way for that already in a merger (`mergers.rs`), without its payments. The ledgers keep their amounts: that is what the run is for.
+4. News of what was lost or won. The original gives none of its own; the map's text is all there is.

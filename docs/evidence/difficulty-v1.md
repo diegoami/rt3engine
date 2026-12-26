@@ -89,7 +89,7 @@ Players* on the first screen or by `rt3ctl sim session init --costs --level easy
 - **Declared:** where the original's single precision would cut a sum otherwise than the engine's double, the last digit can differ.
 
 Tests: `crates/engine/tests/level.rs` holds each row for the player's company and for another through a running game's books; `level.rs` itself has the months of *East Coast, USA* from the saves. The paired
-cargo trip has the load at $12,457.526 for the original's $12,457.527 ([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md#again-on-normal)).
+cargo trip has the load at $12,457.526 for the original's $12,457.527, and is paid $12,211.140 for $12,211.141 ([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md#on-normal)).
 
 **The scripted player reckons on.** `crates/rt3ctl/src/player.rs` has 1.37 for what a load brings, as a number of its own, so on *Normal* it takes a line for a fifth better than it is. `Session::freight_pays`
 gives the true factor to whoever wants it.

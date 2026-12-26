@@ -794,8 +794,17 @@ fn others_deal_in_the_shares_of_all_companies() {
         ..Bars::default()
     };
     let mut session = rich_with(rivals.clone(), trading, Vec::new());
-    session.step_ticks(2 * YEAR);
+    session.step_ticks(2 * YEAR - TPM);
     assert_eq!(all(&session), 3_000);
+    // As the year turns the company's stock may split, its price being over $100: then what they
+    // hold grows as all shares do, and by nothing else.
+    let shares = |session: &Session| -> i64 {
+        let one = (session.rivals().into_iter()).find(|one| one.id == OTHERS);
+        i64::from(one.expect("it stands").books.shares)
+    };
+    let before = shares(&session);
+    session.step_ticks(TPM);
+    assert_eq!(all(&session) * before, 3_000 * shares(&session));
     // One without a company who means to found one keeps the money for it.
     rivals.companies[0].chairman = None;
     let mut session = rich(rivals);

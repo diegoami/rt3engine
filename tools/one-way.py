@@ -23,7 +23,7 @@ SCHEMA = "one-way/v1"
 OPENED = save_state.minutes_of(1829, 1, 1)
 TRAIN, SPEED, REACH, PIECES = 473, 0xcc, 0x55, 0x39
 UNITS = 92 / 24000                                      # a minute for each mile an hour (0x004b0310)
-PIECE, DAY, STEP = 33.3, 1440, 1
+DAY = 1440
 SETTLED = (10 * DAY, 20 * DAY)                          # after leaving: on level track in both
 
 
@@ -69,25 +69,6 @@ def quickest(trip, top, settled, at):
     return trip[top][1] + gained(settled) * (at - trip[top][0])
 
 
-def braking(peak, way):
-    """The minutes from the start of the braking to the stop: speed falls with the way that is left, to 1 mph."""
-    left, minutes = way, 0
-    while left > 0:
-        left -= max(peak * left / way, 1.0) * UNITS * STEP
-        minutes += STEP
-    return minutes
-
-
-def later(peak, gain, way):
-    """The minutes a train that gains so much a day needs for a stretch more at full pace."""
-    minutes, speed = 0, peak
-    while way > 0:
-        way -= speed * UNITS * STEP
-        speed += gain / DAY * STEP
-        minutes += STEP
-    return minutes, speed
-
-
 def original(folder):
     paths = sorted(folder.glob("*.gms"))
 
@@ -122,17 +103,16 @@ def engine(trace):
 
 
 def told(runs, trace):
-    ours, out = engine(trace), {"schema": SCHEMA, "original": runs}
-    out["engine"] = ours
-    theirs = next(iter(runs.values()))
-    # The rule alone, from the engine's own state as it brakes: over five pieces, and over three.
-    five = braking(ours["peak"], 5 * PIECE)
-    more, peak = later(ours["peak"], ours["gained_a_day"], 2 * PIECE)
-    three = more + braking(peak, 3 * PIECE)
-    out["rule"] = {"five_pieces": five, "three_pieces": three, "sooner_by": five - three, "peak_with_three": round(peak, 3), "original_peak": theirs["peak"]}
-    way = lambda one: [one["stood"][0] - one["left"], one["stood"][1] - one["left"]]
-    out["on_the_way"] = {"original": way(theirs), "engine": way(ours), "engine_with_three": [at - (five - three) for at in way(ours)]}
-    return out
+    """Both beside one another. The engine's time on the way holds if it lies within a tick of what the runs allow together."""
+    ours = engine(trace)
+    ways = [[at - one["left"] for at in one["stood"]] for one in runs.values()]
+    window = [max(way[0] for way in ways), min(way[1] for way in ways)]
+    if window[0] > window[1]:
+        raise Unfit("the runs do not agree on the way's time")
+    # It stands at the end of a tick, and is timed so by the game.
+    took = ours["stood"][1] - ours["left"]
+    return {"schema": SCHEMA, "original": runs, "engine": ours, "on_the_way": {"original": window, "engine": took},
+            "result": "holds" if window[0] - ours["tick"] <= took <= window[1] + ours["tick"] else "refuted"}
 
 
 def main(argv=None):

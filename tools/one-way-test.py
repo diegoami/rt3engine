@@ -51,34 +51,41 @@ class Course(unittest.TestCase):
                 ow.course(part)
 
 
-class Rule(unittest.TestCase):
+class Told(unittest.TestCase):
+    def told(self, way, braking, *runs):
+        """The engine's drive over a way beside the original's runs."""
+        tick, points = 1344, []
+        rows = drive(way, braking, each=1344, left=2688)[0]
+        for minute, speed in [(0, 0.0), (1344, 0.0), (2688, 0.0), *rows[1:-1]]:
+            points.append({"minute": minute, "train": {"moved": speed * ow.UNITS * tick, "dwelling": minute < 2688}})
+        points.append({"minute": points[-1]["minute"] + tick, "train": {"moved": 1.0, "dwelling": True}})
+        runs = runs or (drive(900, 99.9)[0],)
+        return ow.told({str(at): ow.course(run) for at, run in enumerate(runs)}, {"points": points})
+
     def test_the_measures(self):
-        """A mile an hour is 1/400 of a cell of 92 units in an hour; three pieces of 33.3 units, at 12 mph, fall by a constant part of the speed and are crept at the end."""
+        """A mile an hour is 1/400 of a cell of 92 units in an hour."""
         self.assertAlmostEqual(ow.UNITS * 60 * 400, 92)
-        self.assertAlmostEqual(3 * ow.PIECE, 99.9)
-        self.assertAlmostEqual(ow.braking(12.0, 99.9), 99.9 / (12 * ow.UNITS) * (ow.math.log(12) + 1), delta=5)
 
-    def test_the_braking_takes_as_long_as_the_drive_did(self):
-        rows, stood = drive(900, 99.9)
-        found = ow.course(rows)
-        self.assertAlmostEqual(ow.braking(found["peak"], 99.9), stood - found["braked"], delta=60)
+    def test_the_time_on_the_way(self):
+        self.assertEqual(self.told(900, 99.9)["result"], "holds")
+        late = self.told(900, 166.5)
+        self.assertEqual(late["result"], "refuted")
+        self.assertAlmostEqual(late["engine"]["braking_way"], 166.5, delta=6)
+        self.assertEqual(self.told(700, 99.9)["result"], "refuted", "too soon")
 
-    def test_a_stretch_at_full_pace(self):
-        minutes, speed = ow.later(12.0, 0.0, 12 * ow.UNITS * 99.5)
-        self.assertEqual((minutes, speed), (100, 12.0))
-        self.assertAlmostEqual(ow.later(12.0, 1.44, 46)[1], 12.0 + 0.001 * ow.later(12.0, 1.44, 46)[0], places=6)
+    def test_the_runs_narrow_one_another(self):
+        one, other = drive(900, 99.9, each=360)[0], drive(900, 99.9, each=1440)[0]
+        alone = ow.told({"a": ow.course(one)}, {"points": self.points()})["on_the_way"]["original"]
+        both = ow.told({"a": ow.course(one), "b": ow.course(other)}, {"points": self.points()})["on_the_way"]["original"]
+        self.assertTrue(alone[0] <= both[0] <= both[1] <= alone[1])
+        with self.assertRaises(ow.Unfit):
+            self.told(900, 99.9, one, drive(1100, 99.9)[0])
 
-    def test_three_pieces_are_sooner_than_five(self):
-        rows, _ = drive(900, 166.5)
-        tick = 1344
-        points = [{"minute": 0, "train": {"moved": 0.0, "dwelling": True}}, {"minute": tick, "train": {"moved": 0.0, "dwelling": True}}]
-        for minute, speed in drive(900, 166.5, each=tick, left=2 * tick)[0][1:-1]:
-            points.append({"minute": minute, "train": {"moved": speed * ow.UNITS * tick, "dwelling": False}})
-        points += [{"minute": points[-1]["minute"] + tick, "train": {"moved": 1.0, "dwelling": True}}]
-        out = ow.told({"r": {**ow.course(rows), "pieces": 27}}, {"points": points})
-        self.assertAlmostEqual(out["engine"]["braking_way"], 166.5, delta=6)
-        self.assertTrue(3500 < out["rule"]["sooner_by"] < 4300, out["rule"])
-        self.assertEqual(out["on_the_way"]["engine"][0] - out["on_the_way"]["engine_with_three"][0], out["rule"]["sooner_by"])
+    def points(self):
+        rows = drive(900, 99.9, each=1344, left=1344)[0]
+        points = [{"minute": at, "train": {"moved": 0.0, "dwelling": True}} for at in (0, 1344)]
+        points += [{"minute": at, "train": {"moved": speed * ow.UNITS * 1344, "dwelling": False}} for at, speed in rows[1:-1]]
+        return [*points, {"minute": points[-1]["minute"] + 1344, "train": {"moved": 1.0, "dwelling": True}}]
 
 
 class Command(unittest.TestCase):
