@@ -31,7 +31,9 @@ pub const PARTS_VERSION: u32 = 7;
 /// A line is laid straight out of its towns with one bend between them, as the original's
 /// falls, and given up where that cannot be.
 pub const STRAIGHT_VERSION: u32 = 8;
-pub const RIVALS_VERSION: u32 = STRAIGHT_VERSION;
+/// Rivers above sea level are water to a rival's line, by the map's own table.
+pub const RIVERS_VERSION: u32 = 9;
+pub const RIVALS_VERSION: u32 = RIVERS_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;

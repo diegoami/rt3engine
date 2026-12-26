@@ -43,8 +43,8 @@ use crate::territory::{
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, station_points,
     station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Laid, Network, OpenWater,
-    Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, Stretch,
-    TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget, StationRefusal,
+    Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -376,6 +376,8 @@ pub struct Session {
     /// The map's open water, in a game with bridges: a boot input; `None` in
     /// one where track lies on the water.
     open_water: Option<OpenWater>,
+    /// Where the map's own table has water, for the track of rivals that go by it.
+    rivers: Option<Rivers>,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1614,6 +1616,7 @@ impl Session {
             cleared: Vec::new(),
             prices: None,
             open_water: None,
+            rivers: None,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1700,6 +1703,7 @@ impl Session {
             cleared: Vec::new(),
             prices: None,
             open_water: None,
+            rivers: None,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -2394,6 +2398,7 @@ impl Session {
                 .as_ref()
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
+            rivers: self.rivers.as_ref(),
             rights: self.rights(),
             others: self.others(),
             laying: Laying::default(),
@@ -2563,6 +2568,18 @@ impl Session {
             return None;
         }
         self.open_water = Some(open);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Gives rivals the map's own table of water, a boot input: on a map start, before any
+    /// order, or `None`.
+    pub fn with_rivers(mut self, rivers: Rivers) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.rivers = Some(rivers);
         self.boot_digest.take();
         Some(self)
     }
@@ -4418,6 +4435,9 @@ impl Session {
             if let Some(open) = &self.open_water {
                 let version = crate::bridge::BRIDGES_VERSION;
                 writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
+            }
+            if let Some(rivers) = &self.rivers {
+                writeln!(out, "rivers {}", rivers.canonical()).unwrap();
             }
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();
