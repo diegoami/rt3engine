@@ -5,9 +5,9 @@ to, and what is refused. The contract is
 [compatibility-profiles.md](../compatibility-profiles.md); the rest of the
 format is in [session-checkpoint-v1.md](session-checkpoint-v1.md).
 
-**Claim level: this program's own behaviour.** Nothing is compared with the
-original. The community profiles are played here **by today's rules**, which are
-1.05's, on their own data; 1.06's rules are
+**This evidence concerns the engine's own behaviour.** The first checks played
+the community profiles by 1.05's rules on their own data. The installed freight
+checks below also exercise the current rules from
 [#455](https://github.com/diegoami/rt3engine/issues/455).
 
 ```sh
@@ -129,3 +129,35 @@ a note cannot pass for another game's; showing the profile there is
 
 **The time:** looking at an installation takes 26 to 48 ms here once its files
 are in memory. It is done once a command, for version 2 alone.
+
+## Checks with the current 1.06 rules
+
+The installed pairing check starts Germantown with freight, costs and seed 7
+on all three profiles, then keeps each game after its first month. A named
+1.05 game must carry no `boot.community` rule. Both named 1.06 games must
+carry the current rule revision. The checkpoint and log must agree on their
+version and identity and contain no installation path.
+
+Of the 36 combinations of kept game, selector and installation, exactly four
+must open. The unnamed selector and the named 1.05 selector can both open the
+1.05 pair on its own installation. The two 1.06 pairs require their own
+selectors and installations. A refusal must leave both files byte-for-byte
+unchanged and explain the mismatch. The same rules apply to commands that
+write orders, advance the game or recover a log.
+
+A Germantown game pauses for an opening choice. The test selects the Firefly,
+the first answer, and checks the saved tick and month before opening the pair.
+
+A live freight game that replays a timed order and resumes past a month end
+must have the same digest and orders as a game played without a stop. A
+relocated root must open that same game. An edited cargo record must cause a
+refusal and putting it back must restore access. The existing v0.11.0 fixture
+must replay to the frozen file digests and both 1.06 selectors must refuse it.
+
+All three installed games reached the first month. Four pairings opened and
+32 were refused with both files intact. All three interrupted games reached tick
+45 with the same orders and state digest as the uninterrupted plays. Each
+relocated copy reopened its game. Changing the coal record caused the expected
+refusal, and restoring it allowed the game to reopen. The v0.11.0 fixture
+matched the previously recorded digests. Both `community` 4 fixtures also kept
+their annual industry marks beside the new monthly runs.

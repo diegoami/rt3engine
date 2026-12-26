@@ -210,6 +210,22 @@ const START: [&str; 7] = [
     "init", "--map", "Go West!", "--months", "120", "--seed", "7",
 ];
 
+const FREIGHT_START: [&str; 8] = [
+    "init",
+    "--map",
+    "Germantown",
+    "--months",
+    "3",
+    "--seed",
+    "7",
+    "--costs",
+];
+const FREIGHT_ANSWER: [&str; 3] = [
+    "order",
+    "--order",
+    r#"{"answer-choice":{"answer":1,"event":10}}"#,
+];
+
 /// The three installations that are there.
 fn owned() -> Vec<(Profile, PathBuf)> {
     let all = Profile::ALL.into_iter();
@@ -338,22 +354,34 @@ fn a_game_with_freight_resumes_on_each_installation() {
         let choice = Choice::of(profile);
         let temp = Temp::new();
         let pair = Pair::at(&temp.0);
-        let start = ["init", "--map", "Germantown", "--months", "3", "--costs"];
-        done(&pair, &home, &choice, &start);
+        done(&pair, &home, &choice, &FREIGHT_START);
         let open = || {
             let (checkpoint, log) = (pair.checkpoint.clone(), pair.log.clone());
             SessionStore::open_as(checkpoint, log, Some(home.clone()), choice.clone())
                 .unwrap_or_else(|refusal| panic!("{refusal}"))
         };
         let mut whole = open().session;
-        whole.step_ticks(45);
+        assert!(whole.has_freight(), "{profile}");
+        whole
+            .apply(SessionOrder::AnswerChoice {
+                event: 10,
+                answer: 1,
+            })
+            .expect("answer the opening choice");
+        done(&pair, &home, &choice, &FREIGHT_ANSWER);
+        whole.step_ticks(20);
         done(&pair, &home, &choice, &["step", "--ticks", "20"]);
+        whole
+            .apply(SessionOrder::SetHorizon { months: Some(4) })
+            .expect("raise the horizon");
+        done(&pair, &home, &choice, &["set-horizon", "--months", "4"]);
+        whole.step_ticks(25);
         done(&pair, &home, &choice, &["step", "--ticks", "25"]);
-        assert_eq!(
-            open().session.state_digest(),
-            whole.state_digest(),
-            "{profile}"
-        );
+        let resumed = open().session;
+        assert_eq!(resumed.tick(), 45, "{profile}");
+        assert_eq!(resumed.month(), 1, "{profile}");
+        assert_eq!(resumed.orders(), whole.orders(), "{profile}");
+        assert_eq!(resumed.state_digest(), whole.state_digest(), "{profile}");
         // Only a game of 1.06 has any of its rules, from its beginning on.
         let rules = (profile != VANILLA).then_some(COMMUNITY_VERSION);
         assert_eq!(whole.community(), rules, "{profile}");
@@ -464,7 +492,8 @@ fn the_funded_community_rivals_look_each_month() {
     }
 }
 
-/// Every kept game against every run and every installation.
+/// Every game with freight, kept after its first month, against every run and
+/// every installation.
 #[test]
 fn a_game_opens_only_under_its_profile_and_on_its_installation() {
     let owned = owned();
@@ -477,11 +506,34 @@ fn a_game_opens_only_under_its_profile_and_on_its_installation() {
         let dir = temp.0.join(kept.id());
         fs::create_dir(&dir).expect("a folder");
         let pair = Pair::at(&dir);
-        done(&pair, home, &Choice::of(*kept), &START);
+        let choice = Choice::of(*kept);
+        done(&pair, home, &choice, &FREIGHT_START);
+        done(&pair, home, &choice, &FREIGHT_ANSWER);
+        done(&pair, home, &choice, &["step", "--ticks", "30"]);
+        let kept_checkpoint = checkpoint(&pair);
+        let kept_header = header(&pair);
+        assert_eq!(kept_checkpoint["tick"], 30, "{kept}");
+        assert_eq!(kept_checkpoint["month"], 1, "{kept}");
+        let rules = (*kept != VANILLA).then_some(COMMUNITY_VERSION);
+        assert_eq!(kept_checkpoint["boot"]["community"], json!(rules), "{kept}");
+        for stored in [&kept_checkpoint, &kept_header] {
+            assert_eq!(stored["version"], 2, "{kept}");
+            assert_eq!(stored["profile"]["id"], kept.id());
+            assert_eq!(stored["profile"]["rules"], kept.rules().id());
+            assert_eq!(stored["profile"], kept_checkpoint["profile"]);
+        }
+        let bytes = pair.files();
+        for file in &bytes {
+            assert!(
+                !String::from_utf8_lossy(file).contains(&text(home)),
+                "{kept}"
+            );
+        }
         for (run, choice) in &choices {
             for (held, root) in &owned {
                 if run == kept && held == kept {
                     done(&pair, root, choice, &["resume"]);
+                    assert_eq!(pair.files(), bytes);
                     continue;
                 }
                 let message = refused(&pair, root, choice, &["resume"]);
@@ -622,7 +674,7 @@ fn moved(home: &Path, to: &Path) {
             fs::copy(&from, to.join(folder).join(from.file_name().unwrap())).expect("copied");
         }
     }
-    for map in ["Go West!.gmp", "British Isles.gmp"] {
+    for map in ["Go West!.gmp", "British Isles.gmp", "Germantown.gmp"] {
         fs::create_dir_all(to.join("maps")).expect("a folder");
         let map = Path::new("maps").join(map);
         fs::copy(home.join(&map), to.join(&map)).expect("copied");
@@ -652,8 +704,10 @@ fn a_moved_installation_is_the_same_and_an_edited_one_is_not() {
         fs::create_dir(&dir).expect("a folder");
         moved(&home, &elsewhere);
         let pair = Pair::at(&dir);
-        done(&pair, &home, &choice, &START);
-        done(&pair, &elsewhere, &choice, &["step", "--ticks", "3"]);
+        done(&pair, &home, &choice, &FREIGHT_START);
+        done(&pair, &elsewhere, &choice, &FREIGHT_ANSWER);
+        done(&pair, &elsewhere, &choice, &["step", "--ticks", "30"]);
+        assert_eq!(checkpoint(&pair)["tick"], 30, "{profile}");
         done(&pair, &home, &choice, &["resume"]);
 
         let cargo = elsewhere.join("Data/CargoTypes/Coal.cty");
