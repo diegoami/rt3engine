@@ -55,7 +55,7 @@ pub struct Offer {
     pub unjudged: &'static str,
     /// The same of a sandbox, which has no money and so no worth of the player's own.
     pub in_a_sandbox: &'static str,
-    /// The scripted player's seed-7 result (`docs/evidence/scenario-plays-rivals-5-v1.csv`).
+    /// The scripted player's seed-7 result (`docs/evidence/scenario-plays-trains-3-v1.csv`).
     /// `None` where it lost or did not play.
     pub reached: Option<Medal>,
     /// The best medal in a more recent sample, how often it was won, and the sample size.
@@ -110,26 +110,26 @@ const EVERY: &str = "No medal can be won in this version";
 pub const OFFERS: [Offer; 33] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
-    offer("Italy", "", WON_GOLD),
+    offer("Italy", "", WON_SILVER),
     offer("Rhodes Unfinished", "", WON_GOLD),
     offer("Louisiana", "", WON_GOLD),
-    offer("Crossing the Alps", "", WON_SILVER),
-    offer("Eastern China", "", WON_GOLD).sampled(Medal::Gold, 2, 6),
+    offer("Crossing the Alps", "", WON_GOLD),
+    offer("Eastern China", "", WON_GOLD).sampled(Medal::Gold, 5, 6),
     offer("Ireland", "", WON_GOLD),
     offer("Argentina Opens Up", "", WON_GOLD),
     offer("Spanish Mainline", "", WON_GOLD),
-    offer("Dutchlantis", "", WON_BRONZE).sampled(Medal::Silver, 1, 6),
+    offer("Dutchlantis", "", WON_BRONZE).sampled(Medal::Bronze, 2, 6),
     offer("Coast to Coast", "", WON_GOLD),
-    offer("Chicago to New York", "", WON_SILVER).sampled(Medal::Gold, 5, 6),
+    offer("Chicago to New York", "", WON_GOLD).sampled(Medal::Gold, 4, 6),
     offer("East Coast, USA", "", WON_GOLD),
     offer("Japan Trembles", "", WON_SILVER),
     offer("Pacific NW", "", None),
-    offer("Central Pacific", "", WON_GOLD),
+    offer("Central Pacific", "", WON_SILVER),
     offer("South East USA", "", WON_GOLD),
     offer("Russia", "", WON_GOLD),
     offer("Germany", "", WON_SILVER),
     offer("East of Mississippi", "", WON_SILVER),
-    asks_for_own_money("Orient Express", GOLD, None),
+    asks_for_own_money("Orient Express", GOLD, WON_SILVER),
     asks_for_own_money("Tex-Mex", GOLD, WON_BRONZE),
     asks_for_others("Germantown", GOLD, WON_GOLD),
     asks_for_own_money("South East Australia", GOLD, None),

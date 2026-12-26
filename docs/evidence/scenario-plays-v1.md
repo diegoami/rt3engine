@@ -4,7 +4,7 @@
 to 10b-4 of the [capability matrix](../scenario-capability-matrix.md). Implemented as
 `rt3play::player`; the command is the example `play_scenarios`.
 
-**Current launcher notes: [*Rivals 5*](#rivals-5).** [*Shares and mergers*](#the-present-version-shares-and-mergers) (#433) changed 22 scenarios; the other 10 come out as in [*Rivals build*](#rivals-build) (#431) or, where that did not change them, as in [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427), and *Japan Trembles* as in [*Other companies do business*](#other-companies-do-business) (#429). Everything else is history, kept as it was written: *Rivals build* is the version before it, *Other companies do business* the one before that, *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
+**Current launcher notes: [*Trains 3*](#trains-3-weekly-bills).** [*Rivals 5*](#rivals-5) is the version before it. [*Shares and mergers*](#the-present-version-shares-and-mergers) (#433) changed 22 scenarios; the other 10 come out as in [*Rivals build*](#rivals-build) (#431) or, where that did not change them, as in [*Second tracks, and a map's limit to track*](#second-tracks-and-a-maps-limit-to-track) (#427), and *Japan Trembles* as in [*Other companies do business*](#other-companies-do-business) (#429). Everything else is history, kept as it was written: *Rivals build* is the version before it, *Other companies do business* the one before that, *Idle track is given up* is the version before it (#425), *The railway a map starts with* the one before that (#420), *Pull, slopes, breakdowns and fuel* the one before that (#413), *Speeds, miles of track and joined territories* the one before that (#411), *Bonds, shares and the player's own money* the one before that (#403), *Passengers, mail and
 troops* the one before that (#399), *News, choices and what events do* the one before that
 (#397), *Industry and the original's prices* the one before that (#393 and #394 together), *With the original's prices* and *With
 industry* have each change alone, and the rest is of the version before both (#387).
@@ -14,11 +14,39 @@ game was run. They show that a medal *can* be reached in this version, not that 
 hard as in the original. All money is that of a game with costs, on the engine's one level
 ([costs-v1.md](costs-v1.md)).
 
+## Trains 3: weekly bills
+
+2026-12-26 · [#567](https://github.com/diegoami/rt3engine/issues/567), `boot.trains` 3: trains are billed by the week and leave their first loading at once
+([cargo-trip-engine-v1.md](cargo-trip-engine-v1.md)). The same 47 plays as [*Rivals 5*](#rivals-5), by the unchanged script, on vanilla 1.05. The launcher uses
+[these results](scenario-plays-trains-3-v1.csv). With seed 7 five of 32 end in another medal:
+
+| Scenario | *Rivals 5* | Now |
+| --- | --- | --- |
+| *Italy* | gold in June 1968 | silver in December 1970 |
+| *Crossing the Alps* | silver in December 1910 | gold in December 1907 |
+| *Chicago to New York* | silver in December 1930 | gold in January 1928 |
+| *Central Pacific* | gold in September 1873 | silver in December 1875 |
+| *Orient Express* | lost in January 1914 | silver in December 1913 |
+
+With seeds 7 to 12:
+
+| Scenario | *Rivals 5* | Now |
+| --- | --- | --- |
+| *Eastern China* | 2 golds, 1 silver, 3 bronzes | 5 golds, 1 bronze |
+| *Dutchlantis* | 1 silver, 2 bronzes, 3 losses | 2 bronzes, 4 losses |
+| *Chicago to New York* | 5 golds, 1 silver | 4 golds, 2 silvers |
+
+So they go both ways. **Why each went as it did was not looked into**, and one seed says little of a scenario: any change of the rules sends the script another way.
+*Eastern Canada* is won in its second year instead of its fourth, with 5 works in place of 14.
+
+*New Beginnings* alone takes more than twenty minutes, in the search for ways of the script's lines. It does with the program from before this change too (both were
+stopped after 100 seconds, where every other scenario ends within 90).
+
 ## Rivals 5
 
 The engine played all 32 offered scenarios with freight at seed 7 on the vanilla 1.05 installation, with towns 2,
 the map's default seats, and [annual town loads](rivals-building-v1.md#germantown-with-annual-town-loads-538).
-The three sampled scenarios also ran at seeds 8 through 12. The launcher uses the [47 final results](scenario-plays-rivals-5-v1.csv).
+The three sampled scenarios also ran at seeds 8 through 12. The launcher used the [47 results](scenario-plays-rivals-5-v1.csv) until [*Trains 3*](#trains-3-weekly-bills).
 
 | Scenario | Earlier launcher note | Current seed-7 result |
 | --- | --- | --- |

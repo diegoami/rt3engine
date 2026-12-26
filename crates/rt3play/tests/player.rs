@@ -101,7 +101,7 @@ fn scenarios_end_as_the_record_says() {
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
     assert_eq!(second.count(), 6);
-    // It wins as its fourth year ends, and has bought works by then.
+    // It has bought works by the time it wins.
     assert_eq!(canada.session.industries_owned(), 5);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
