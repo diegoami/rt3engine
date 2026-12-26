@@ -60,6 +60,18 @@ fn source_map_offset(bytes: &[u8]) -> Option<usize> {
 /// its settings (`+0x7d`, `0x0041be5f`), whose tag stands before them as the map's name
 /// stands in them. `None` where they do not read.
 pub fn level(bytes: &[u8]) -> Option<u8> {
+    let level = *settings(bytes)?.get(0x7d)?;
+    (level <= 3).then_some(level)
+}
+
+/// Whether a save's game is a sandbox, in which no event of the map is ever looked at
+/// (settings `+0x82`, `0x00432f40`). `None` where the settings do not read.
+pub fn sandbox(bytes: &[u8]) -> Option<bool> {
+    Some(*settings(bytes)?.get(0x82)? != 0)
+}
+
+/// The settings of a save's game, from behind their tag on.
+fn settings(bytes: &[u8]) -> Option<&[u8]> {
     let name = match GmpMap::peek_version(bytes)? {
         V9701 | V9801 => SOURCE_MAP_OFFSET,
         _ => source_map_offset(bytes)?,
@@ -67,8 +79,7 @@ pub fn level(bytes: &[u8]) -> Option<u8> {
     source_map_name(bytes, name)?;
     let settings = name - NAME_IN_SETTINGS;
     let tag = bytes.get(settings - 4..settings)?;
-    let level = *bytes.get(settings + 0x7d)?;
-    (tag == SETTINGS.to_le_bytes() && level <= 3).then_some(level)
+    (tag == SETTINGS.to_le_bytes()).then(|| &bytes[settings..])
 }
 
 /// Reads the save-populated source-map basename at an offset. The 51-byte

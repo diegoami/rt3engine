@@ -161,6 +161,7 @@ const TERRITORY_ACCOUNT_BYTES: usize = 0x38d;
 /// The entry of the effect tables that scales a share price.
 const SHARE_PRICE_EFFECT: usize = 0x37;
 const COMPANY_EFFECTS: usize = 0x35b;
+const TRACK_LEFT: usize = 0x7680;
 
 /// One issued bond.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -260,6 +261,8 @@ pub struct Finance {
     /// The four company variables of the event editor.
     pub variables: [i32; 4],
     share_price_effect: i32,
+    /// How many pieces of track the scenario still lets it lay; `None` for no limit.
+    pub track_left: Option<usize>,
 }
 
 /// What a share price depends on outside the company record.
@@ -441,7 +444,14 @@ impl Finance {
                 .collect::<Option<_>>()?,
             variables,
             share_price_effect: i32_at(data, COMPANY_EFFECTS + SHARE_PRICE_EFFECT * 4)?,
+            track_left: usize::try_from(i32_at(data, TRACK_LEFT)?).ok(),
         })
+    }
+
+    /// Takes the record's own part of what events do to a share's price out, where someone
+    /// else keeps it with the rest that stands.
+    pub fn leave_the_effects(&mut self) {
+        self.share_price_effect = 0;
     }
 
     /// A ledger line `years_ago` years back, 0 being the running year; `None`

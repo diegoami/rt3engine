@@ -317,6 +317,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("events".to_string(), json!(1));
     boot.remove("level");
     assert_eq!(boot.remove("counts"), Some(json!(1)));
+    assert_eq!(boot.remove("rules"), Some(json!(10)));
     let write = |kept: &Value| {
         let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
         fs::write(&pair.files()[0], text).expect("written");

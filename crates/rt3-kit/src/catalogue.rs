@@ -25,6 +25,19 @@ use crate::vehicle::LOCOMOTIVE_KIND;
 /// and the original counts cargoes from 1 (`0x0042ae50`).
 pub const MOST_CARGOES: usize = ARRAY_LEN - 1;
 
+/// The locomotives that 1.05 counts after all others: it goes over the folder twice and
+/// leaves these for the second time (`0x00461f10`).
+const COUNTED_LAST: [&str; 8] = [
+    "242_a1_l.lco",
+    "class_460.lco",
+    "class_a1l.lco",
+    "class_p8l.lco",
+    "class_qjl.lco",
+    "gp35l.lco",
+    "u1l.lco",
+    "zephyrl.lco",
+];
+
 /// Records with the names of their files.
 pub type Family<T> = Vec<(String, T)>;
 
@@ -75,6 +88,29 @@ pub struct Catalogue {
     pub vehicles: Family<CarType>,
     /// What each kind of car is for (`.cgo`).
     pub holds: Family<CarCargo>,
+}
+
+impl Catalogue {
+    /// The cargo that 1.05 counts with a number, from 1.
+    pub fn cargo_numbered(&self, number: usize) -> Option<&CargoType> {
+        let (_, cargo) = self.cargoes.get(number.checked_sub(1)?)?;
+        Some(cargo)
+    }
+
+    /// The locomotive that 1.05 counts with a number, from 1.
+    pub fn locomotive_numbered(&self, number: usize) -> Option<&Locomotive> {
+        let last = |file: &str| {
+            COUNTED_LAST
+                .iter()
+                .any(|one| one.eq_ignore_ascii_case(file))
+        };
+        let of = |late: bool| {
+            let all = self.locomotives.iter();
+            all.filter(move |(file, _)| last(file) == late)
+        };
+        let mut all = of(false).chain(of(true));
+        all.nth(number.checked_sub(1)?).map(|(_, one)| one)
+    }
 }
 
 /// Something in a catalogue that does not fit the rest of it.

@@ -162,7 +162,7 @@ What is taken back before that is not looked at. A bought company is looked at a
 
 - **Declared:** a tick stands for leaving the pane, since the engine has orders and no pane. So a medal comes when the game goes on, not while it is paused; and a station, which can be undone here, waits as track does.
 - **Declared:** *Undo* still reaches what was looked at. A medal won by a line stands if the line goes later, as in the original where it is bulldozed.
-- **Not built:** a line that another company lays raises no trigger in the engine, and does in the original. A map whose condition counts anybody's track could be won there by a rival's line on the day it is laid.
+- **A line that another company lays and keeps** is looked at in the moment it is laid, in a game with `rivals` 8 (#538). A map whose condition counts anybody's track can be won by it. Before, it raised no trigger.
 
 By the script, on *Normal*, with version 9 and 10; *joined* is what the window says at the end of *Montreal* and *Boston*:
 
