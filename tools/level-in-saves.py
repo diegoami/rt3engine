@@ -4,7 +4,7 @@
     python3 tools/level-in-saves.py NAME=FOLDER... [--check FILE | --out FILE]
 
 Every `.gms` under a FOLDER is read. What they should say was declared before
-(docs/evidence/difficulty-levels-v1.md).
+(docs/evidence/difficulty-second-reading-v1.md).
 """
 import argparse
 import json
