@@ -2908,9 +2908,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             (true, "original random number state"),
             (rules.counts.is_none(), "industry profit history"),
             (true, "industry upgrade progress"),
+            (true, "the rivals' industry look dates"),
             (
-                true,
-                "the rivals' industry look dates and previous-year town loads",
+                rules.counts < Some(engine::session::TOWNS_COUNT_SINCE),
+                "previous-year town loads",
             ),
             (
                 true,

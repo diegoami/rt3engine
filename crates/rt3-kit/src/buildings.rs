@@ -37,6 +37,19 @@ pub const POSITION_OFFSET: usize = 482;
 
 /// Byte offset of the slot of the city record a building belongs to.
 const TOWN_OFFSET: usize = 0x26e;
+/// Ten years of what a building used and of what it made, the running one first.
+const USED_OFFSET: usize = 0x2c0;
+const MADE_OFFSET: usize = 0x2e8;
+
+/// The loads a building has used and made this year (`0x0040ca70`, `0x0040ca80`).
+pub fn loads_this_year(record: &[u8]) -> Option<f64> {
+    let loads = |at: usize| {
+        let bytes = record.get(at..at + 4)?.try_into().ok()?;
+        Some(f64::from(f32::from_le_bytes(bytes)))
+    };
+    let both = loads(USED_OFFSET)? + loads(MADE_OFFSET)?;
+    Some(both).filter(|loads| loads.is_finite())
+}
 
 /// The slot of the town or region a placed building belongs to, 0 for none.
 pub fn town_slot(record: &BuildingRecord) -> Option<usize> {

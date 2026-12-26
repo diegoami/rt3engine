@@ -511,6 +511,18 @@ pub fn effect_has_name(kind: i32) -> bool {
 }
 
 impl Action {
+    /// What a kind is in 1.06 where it is of a locomotive: 240 and 351 and its number
+    /// (`0x00442a85`, `0x00442aac`), where 1.05 has 251 and 352. `None` for all others, which
+    /// are as in 1.05, and for those of locomotives past the hundredth: no installation has
+    /// them.
+    pub fn of_a_locomotive_in_1_06(kind: i32) -> Option<Self> {
+        match kind {
+            0xf1..=0x15f => Some(Self::LocomotiveAvailable((kind - 0xf0) as u8)),
+            0x160..=0x1c4 => Some(Self::LocomotiveCost((kind - 0x15f) as u8)),
+            _ => None,
+        }
+    }
+
     pub fn from_kind(kind: i32) -> Self {
         let nth = |first: i32| (kind - first + 1) as u8;
         let index = |first: i32| (kind - first) as u8;

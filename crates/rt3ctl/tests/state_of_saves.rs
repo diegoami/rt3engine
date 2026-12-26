@@ -123,10 +123,14 @@ fn installed(profile: Profile) -> bool {
 }
 
 #[test]
-fn a_session_begins_with_what_a_save_of_9801_or_9901_says() {
+fn a_session_begins_with_what_a_save_says() {
     // Its version, the pieces of its railway, and its companies that are no more.
     for (name, profile, version, pieces, gone) in [
         ("rt3c-ec-line-105.gms", VANILLA, 9801, 99, 0),
+        ("rt3c-bi-line-105.gms", VANILLA, 9701, 33, 2),
+        // One of 1.05 goes on by the rules of 1.06, with either content.
+        ("rt3c-bi-line-105.gms", CORE, 9701, 33, 2),
+        ("rt3c-bi-line-105.gms", FULL, 9701, 33, 2),
         ("rt3c-bi-1829-106.gms", CORE, 9901, 0, 2),
         ("rt3c-bi-1829-106-full.gms", FULL, 9901, 0, 2),
         ("rt3c-bi-line-106-full.gms", FULL, 9901, 33, 2),
@@ -316,7 +320,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("trains".to_string(), json!(2));
     boot.insert("events".to_string(), json!(1));
     boot.remove("level");
-    assert_eq!(boot.remove("counts"), Some(json!(1)));
+    assert_eq!(boot.remove("counts"), Some(json!(2)));
     assert_eq!(boot.remove("rules"), Some(json!(10)));
     let write = |kept: &Value| {
         let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
@@ -334,7 +338,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     write(&kept);
     assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], FIRST);
     // A version of the counts that is not known is refused.
-    kept["boot"]["counts"] = json!(2);
+    kept["boot"]["counts"] = json!(3);
     write(&kept);
     assert!(!pair.output(&["resume"]).status.success());
     kept["boot"]
@@ -354,11 +358,9 @@ fn a_save_that_is_not_proven_is_refused_with_the_reason() {
         let said = Pair::new("under-105", VANILLA).refusal(path);
         assert!(said.contains("name a profile of 1.06"), "{said}");
     }
-    for name in ["rt3c-bi-line-105.gms", "rt3c-ec-line-105.gms"] {
-        if let Some(path) = original(name).filter(|_| installed(FULL)) {
-            let said = Pair::new("old-under-106", FULL).refusal(&path);
-            assert!(said.contains("a save of 1.05"), "{said}");
-        }
+    if let Some(path) = original("rt3c-ec-line-105.gms").filter(|_| installed(FULL)) {
+        let said = Pair::new("old-under-106", FULL).refusal(&path);
+        assert!(said.contains("a save of 1.05"), "{said}");
     }
     // The full patch has types that the minimal one has not.
     if let Some(path) = original("rt3c-bi-1829-106-full.gms").filter(|_| installed(CORE)) {
@@ -385,4 +387,123 @@ fn a_save_that_is_not_proven_is_refused_with_the_reason() {
         bytes[..4].copy_from_slice(&9902_u32.to_le_bytes());
     });
     assert!(strange.contains("not a supported"), "{strange}");
+}
+
+/// A save of 1.05 under 1.06 is played by 1.06's rules, for a year, and comes back.
+#[test]
+fn a_save_of_1_05_goes_on_under_1_06() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(FULL)) else {
+        return;
+    };
+    let pair = Pair::new("year-under-106", FULL);
+    assert!(pair.begin(&path).status.success());
+    assert_eq!(pair.checkpoint()["boot"]["community"], 5);
+    let later = pair.run(&["step", "--ticks", "360"]);
+    assert_eq!(
+        pair.run(&["resume", "--json"])["state_sha256"],
+        later["state_sha256"]
+    );
+    assert_eq!(pair.open().tick(), 360);
+}
+
+/// The Firefly that an event of *Germantown* put on sale has a number in the save, which 1.06
+/// leaves as it is and takes for another locomotive: the F3.
+#[test]
+fn a_locomotive_on_sale_is_another_one_under_1_06() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let save = runs.join("germantown/g1/month-120.gms");
+    if !save.is_file() {
+        eprintln!("the saves of germantown/g1 are not there; skipping");
+        return;
+    }
+    let save = save.canonicalize().expect("the save");
+    for (profile, sold) in [(VANILLA, "available fireflyl"), (FULL, "available f3l")] {
+        if !installed(profile) {
+            continue;
+        }
+        let pair = Pair::new(sold.split(' ').next_back().unwrap(), profile);
+        let begun = pair.begin(&save);
+        assert!(begun.status.success(), "{begun:?}");
+        let sums = pair.open().standing_sums();
+        let of_one = sums.iter().filter(|(key, ..)| key.starts_with("available"));
+        let of_one: Vec<_> = of_one
+            .map(|(key, at, sum)| (key.as_str(), *at, *sum))
+            .collect();
+        assert_eq!(of_one, [(sold, (1, 1), 1)]);
+    }
+}
+
+/// Games begun with the first version of the counts go on as their programs played them: the
+/// first had no rules of the map, the second had.
+#[test]
+fn a_game_with_the_first_counts_goes_on_as_it_was() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    for (rules, first, later) in [
+        (
+            None,
+            "89f4c9e420e51e80e5aec24e10b06975cc222c3080d45c7321ebd2e71f23b97a",
+            "47e36f6576fae6118633b8898d3237f149c5d41fac8f8b0b082b45d7aa3964d4",
+        ),
+        (
+            Some(10),
+            "54a523f2ce16adae4ffc586c5799c73b948baa72e3d66af2753e001db1cdaa68",
+            "a2b563f70a4d26b5b53684d38ebe4271e9858098f86fe6a7fe3da9ae7e5815f0",
+        ),
+    ] {
+        let pair = Pair::new(&format!("counts-1-{}", rules.is_some()), VANILLA);
+        assert!(pair.begin(&path).status.success());
+        let mut kept = pair.checkpoint();
+        assert_ne!(
+            kept["state_sha256"], first,
+            "a new one has the newest counts"
+        );
+        let boot = kept["boot"].as_object_mut().expect("a boot");
+        for (name, version) in [("counts", 1), ("events", 3), ("rivals", 7), ("trains", 4)] {
+            boot.insert(name.to_string(), json!(version));
+        }
+        match rules {
+            Some(version) => boot.insert("rules".to_string(), json!(version)),
+            None => boot.remove("rules"),
+        };
+        kept["state_sha256"] = json!(first);
+        let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
+        fs::write(&pair.files()[0], text).expect("written");
+        let resumed = pair.run(&["resume", "--json"]);
+        assert_eq!(resumed["state_sha256"], first);
+        let left_out = resumed["save_import"]["not_imported"].to_string();
+        assert!(left_out.contains("previous-year town loads"), "{left_out}");
+        let stepped = pair.run(&["step", "--ticks", "60"]);
+        assert_eq!(stepped["state_sha256"], later, "{rules:?}");
+    }
+}
+
+/// A save of 1.06 whose events put a locomotive on sale: the *Firefly* is on sale, by the
+/// number that 1.06 has for it, and ten months on the events stand as in the original.
+#[test]
+fn a_locomotive_on_sale_in_a_save_of_1_06_is_that_one() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let runs = runs.join("germantown/h1");
+    let there = runs.is_dir() && installed(FULL);
+    if !there {
+        eprintln!("the saves of germantown/h1 are not there; skipping");
+        return;
+    }
+    let pair = Pair::new("firefly-of-106", FULL);
+    let begun = pair.begin(&runs.join("start.gms"));
+    assert!(begun.status.success(), "{begun:?}");
+    let mut session = pair.open();
+    let sold = |session: &engine::session::Session| session.standing_sums();
+    let firefly = [("available fireflyl".to_string(), (1, 1), 1)];
+    assert_eq!(sold(&session), firefly);
+    session.step_ticks(10 * 30);
+    assert_eq!(sold(&session), firefly);
+    let later = fs::read(runs.join("month-10.gms")).expect("the save");
+    let theirs = rt3_kit::events::progress::read(&later).expect("it reads");
+    assert_eq!(theirs.sums.len(), 1);
+    let done = format!("done {} {}", theirs.done[0], theirs.done[1]);
+    assert!(session.rules_state().canonical().contains(&done), "{done}");
 }
