@@ -21,7 +21,7 @@
     "ghidra/rt3-105": "the private Ghidra analysis project of the vanilla 1.05 image (RT3-105.exe), research inputs for #446-#448",
     "ghidra/rt3-106c": "the private Ghidra analysis project of the community 1.06 image (RT3-106c.exe), research inputs for #446-#448",
     "ghidra_12.2_PUBLIC_20261016.zip": "the public Ghidra 12.2 distribution (directory ghidra_12.2_PUBLIC/), public download mirrored for cloud restore",
-    "research": "private research outputs: analysis-2026-12-24 (function lists, patch ranges, anchor/caller/callee/survey inputs), research-runs-2026-12-24 (profile menu captures and run records), start-saves-2026-12-24 (captures, logs and run records of the controlled start saved through each profile's own program), original-baseline-2026-12-24 (three runs of the original from one save over two month boundaries, RT3_BASELINE_RUNS), original-order-2026-12-24 (four watched runs, RT3_ORDER_RUNS), original-railway-files-2026-12-24 (saves and a map with a railway from 1.05 and 1.06, #454), original-cargo-trip-2026-12-25 (four runs of one cargo, one archive that unpacks to 5 GB, #440), original-towns-2026-12-25 (eleven runs saved by the month, RT3_TOWN_RUNS, #494), original-rules-106-2026-12-25 and original-rivals-2026-12-25 (runs for #455, #494 and #538, one archive each that unpacks to 5.2 GB and 1.4 GB), rea-267-2026-12-16",
+    "research": "private research outputs: analysis-2026-12-24 (function lists, patch ranges, anchor/caller/callee/survey inputs), research-runs-2026-12-24 (profile menu captures and run records), start-saves-2026-12-24 (captures, logs and run records of the controlled start saved through each profile's own program), original-baseline-2026-12-24 (three runs of the original from one save over two month boundaries, RT3_BASELINE_RUNS), original-order-2026-12-24 (four watched runs, RT3_ORDER_RUNS), original-railway-files-2026-12-24 (saves and a map with a railway from 1.05 and 1.06, #454), original-cargo-trip-2026-12-25 (four runs of one cargo, one archive that unpacks to 5 GB, #440), original-towns-2026-12-25 (eleven runs saved by the month, RT3_TOWN_RUNS, #494), original-rules-106-2026-12-25 and original-rivals-2026-12-25 (runs for #455, #494 and #538, one archive each that unpacks to 5.2 GB and 1.4 GB), original-rivals-money-2026-12-26 and original-levels-2026-12-26 (rivals by the month and Expert and Easy played, #538 and #577, RT3_LEVEL_RUNS), rea-267-2026-12-16",
     "wine-rt3.tar.gz": "the oracle's Wine prefix as one archive (directory wine-rt3/), without its copy of the game at drive_c/RT3",
     "evidence": "private native UI evidence runs (captures, plans, logs and Windows programs) under evidence/<run-id>/"
   },
@@ -125,7 +125,9 @@
       "research/original-cargo-trip-2026-12-25/SHA256SUMS",
       "research/original-towns-2026-12-25/SHA256SUMS",
       "research/original-rules-106-2026-12-25/SHA256SUMS",
-      "research/original-rivals-2026-12-25/SHA256SUMS"
+      "research/original-rivals-2026-12-25/SHA256SUMS",
+      "research/original-rivals-money-2026-12-26/SHA256SUMS",
+      "research/original-levels-2026-12-26/SHA256SUMS"
     ],
     "wine-rt3.tar.gz": [
       "wine-rt3/system.reg"
