@@ -33,6 +33,7 @@ class Windows(unittest.TestCase):
         self.assertEqual(po.window(screen([po.PAPER])), "paper")
         self.assertEqual(po.window(screen([po.LEDGER])), "ledger")
         self.assertEqual(po.window(screen(ok=302)), ("question", 302))
+        self.assertEqual(po.window(screen([po.LEDGER], ok=302)), ("question", 302), "one that opened over the ledger, as at the end of 1852 in Germantown")
         self.assertIsNone(po.window(screen(ok=220)), "too little of it: no OK of a question")
 
     def test_the_answers(self):

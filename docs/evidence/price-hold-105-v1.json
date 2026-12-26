@@ -1,0 +1,33 @@
+{
+ "schema": "price-hold/v1",
+ "program": "105",
+ "games": {
+  "g1": {
+   "saves": 12,
+   "within_24_months": 111,
+   "as_high_as_there": 9,
+   "above": [],
+   "after_24_months": 0,
+   "after_and_above": 0,
+   "result": "holds"
+  },
+  "g2": {
+   "saves": 12,
+   "within_24_months": 78,
+   "as_high_as_there": 4,
+   "above": [],
+   "after_24_months": 0,
+   "after_and_above": 0,
+   "result": "holds"
+  },
+  "k1": {
+   "saves": 25,
+   "within_24_months": 715,
+   "as_high_as_there": 197,
+   "above": [],
+   "after_24_months": 80,
+   "after_and_above": 57,
+   "result": "holds"
+  }
+ }
+}
