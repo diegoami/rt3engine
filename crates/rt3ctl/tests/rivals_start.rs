@@ -115,15 +115,15 @@ fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
         .expect("a kept pair can still use the old warm-up after a new boot");
 }
 
-/// Games begun when a rival paid for a line once, and when the engine looked for its way, go
-/// on so: four first lines each, over a year's end.
+/// Games begun when a rival paid for a line once, when the engine looked for its way, and
+/// when it saw no river above sea level, go on so: four first lines each, over a year's end.
 #[test]
 fn games_kept_with_older_rules_of_lines_replay() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the kept Germantown games");
         return;
     };
-    let kept: [(u64, &[u8], &[u8]); 2] = [
+    let kept: [(u64, &[u8], &[u8]); 3] = [
         (
             6,
             include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json"),
@@ -133,6 +133,11 @@ fn games_kept_with_older_rules_of_lines_replay() {
             7,
             include_bytes!("../../../tools/fixtures/session-rivals-7/checkpoint.json"),
             include_bytes!("../../../tools/fixtures/session-rivals-7/orders.jsonl"),
+        ),
+        (
+            8,
+            include_bytes!("../../../tools/fixtures/session-rivals-8/checkpoint.json"),
+            include_bytes!("../../../tools/fixtures/session-rivals-8/orders.jsonl"),
         ),
     ];
     for (version, checkpoint, log) in kept {

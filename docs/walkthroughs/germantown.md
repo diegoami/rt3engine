@@ -34,3 +34,11 @@ target/release/rt3ctl experiment run --profile vanilla-105 \
 ```
 
 Independent reopen matched 783 orders through tick 3600, the human's reported net worth and final state SHA-256 `b00f95ebbb65284be334219c32200d09636d819544ed0957d33e2339a83f40b6`. See the [experiment guide](../experiments.md) for the competition rules and replay instructions. Compatibility with the commercial executable remains unverified.
+
+## Ordinary win with active rival growth
+
+A separate seed-7, ten-year game on source `5cad4ef13edcb58f6088647b64dd8a664e08fac8` used Normal difficulty, `rivals=7`, `rules=10`, and `trains=4`. The objective controller finished first in January 1860 with $4.660 million personal net worth, $2,983,202 ahead of the nearest rival. The company recorded $2.339 million cash and $2.50 million in bonds. The same-build investor control finished fifth with $125,323. Four rivals scored at the end of each run.
+
+A fresh CLI process reopened the recorded session and matched all 740 orders at tick 3600 and state `f4c33af2a395fe3dc20a523ec794dcde9a39ec99e4c438cd3cd9375f38e2fd2f`. It reported no omitted event effects. The route and finance details above describe the earlier ruleset.
+
+This replay booted with `bridges=1`, `costs=1`, `events=1`, `express=1`, `freight=1`, `industry=1`, `level=1`, `market=1`, `money=2`, `pull=1`, `rivals=7`, `rules=10`, `standing=1`, `territories=1`, `towns=2`, `trains=4`. The reproduction command above selects Normal by default on this source revision.
