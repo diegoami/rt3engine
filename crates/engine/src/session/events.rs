@@ -796,7 +796,7 @@ impl Session {
     }
 
     /// Hands what stands now to whatever it changes.
-    fn let_it_stand(&mut self) {
+    pub(super) fn let_it_stand(&mut self) {
         let Some(events) = &self.events else {
             return;
         };

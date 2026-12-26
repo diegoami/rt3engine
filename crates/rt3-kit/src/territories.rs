@@ -42,6 +42,11 @@ impl Territory {
         }
     }
 
+    /// The whole record.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.data
+    }
+
     pub fn id(&self) -> i32 {
         self.int(0)
     }
