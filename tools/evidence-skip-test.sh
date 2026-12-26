@@ -53,6 +53,7 @@ for line in \
     'RT3_HOME_106 or RT3_HOME_106_FULL unset; skipping profile-catalogues-check' \
     'RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-check' \
     'RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping fidelity-first-difference-check' \
+    'RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping save-state-import-check' \
     'RT3_CONTROL_SAVE_105, RT3_TRACK_SAVE or RT3_ORDER_RUNS unset; skipping clock-and-order-check' \
     'RT3_TOWN_RUNS unset; skipping town-change-observed-check' \
     'RT3_TRIP_RUNS unset; skipping cargo-trip-check' \

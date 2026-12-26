@@ -375,9 +375,12 @@ if [ -n "$RT3_CONTROL_SAVE_105" ] && [ -n "${RT3_BASELINE_RUNS:-}" ]; then
     # The engine beside those runs, from the same save (#438); half a minute.
     produce docs/evidence/fidelity-first-difference-105-v1.json python3 tools/fidelity-compare.py \
         "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS" || status=$?
+    produce docs/evidence/save-state-import-105-v1.json python3 tools/fidelity-compare.py \
+        "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_RUNS" --import-state || status=$?
 else
     echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping original-baseline-$mode"
     echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping fidelity-first-difference-$mode"
+    echo "RT3_CONTROL_SAVE_105 or RT3_BASELINE_RUNS unset; skipping save-state-import-$mode"
 fi
 # When the original does what, watched in four runs, and the engine beside it
 # (#439); about a minute.

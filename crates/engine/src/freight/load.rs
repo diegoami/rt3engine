@@ -194,6 +194,7 @@ pub(crate) fn load_saved(
     bytes: &[u8],
     catalogue: &Catalogue,
 ) -> Result<Loaded, WorldError> {
+    check_cargo_count(catalogue.cargoes.len())?;
     read_bytes(
         Rules::V105,
         path,
@@ -211,8 +212,19 @@ fn read(
     industries: &Family<Industry>,
     types: &Family<BuildingType>,
 ) -> Result<Loaded, WorldError> {
+    check_cargo_count(cargo_types.len())?;
     let bytes = fs::read(map).map_err(|e| WorldError::new(map, e))?;
     read_bytes(rules, map, &bytes, cargo_types, industries, types)
+}
+
+fn check_cargo_count(count: usize) -> Result<(), WorldError> {
+    if count > MOST_CARGOES {
+        return Err(WorldError::new(
+            Path::new("Data/CargoTypes"),
+            format!("{count} cargoes, and a map has room for {MOST_CARGOES}"),
+        ));
+    }
+    Ok(())
 }
 
 fn read_bytes(
@@ -223,16 +235,6 @@ fn read_bytes(
     industries: &Family<Industry>,
     types: &Family<BuildingType>,
 ) -> Result<Loaded, WorldError> {
-    // A cell of a map has that many places, and the model reads one for each.
-    if cargo_types.len() > MOST_CARGOES {
-        return Err(WorldError::new(
-            Path::new("Data/CargoTypes"),
-            format!(
-                "{} cargoes, and a map has room for {MOST_CARGOES}",
-                cargo_types.len()
-            ),
-        ));
-    }
     let industries: Vec<&Industry> = industries.iter().map(|(_, record)| record).collect();
     let types: Vec<&BuildingType> = types.iter().map(|(_, record)| record).collect();
     let fail = |what: &str| WorldError::new(map, what);

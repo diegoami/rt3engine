@@ -5,6 +5,9 @@
 boundaries.** The engine and the original 1.05 each ran from the same save, British Isles in January 1829, with no order given.
 The original's side is [original-baseline-v1.md](original-baseline-v1.md). Nothing in the engine was changed.
 
+This report keeps the historical save-as-map comparison. The explicit import now has its own
+[time-zero comparison](save-state-import-v1.md).
+
 ## In short
 
 - **They differ at the start, before any time passes.** The first declared difference is the **player's cash: −$10,000 in the save,

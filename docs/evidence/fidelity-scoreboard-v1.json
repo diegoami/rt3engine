@@ -263,16 +263,17 @@
    "id": "cargo-import",
    "area": "cargo",
    "mechanic": "The prices, demands and stocks a save holds, taken over by a run from it",
-   "implementation": "partial",
+   "implementation": "implemented",
    "entry_points": [
-    "crates/rt3-kit/src/tiles.rs::read"
+    "crates/rt3-kit/src/tiles.rs::read",
+    "crates/engine/src/freight/mod.rs::import_cells"
    ],
-   "gap": "read, but a run works out its own three years of trade and does not take the saved cells over",
+   "gap": null,
    "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
     "docs/evidence/freight-movement-v1.md#the-grid",
-    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
+    "docs/evidence/save-state-import-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -289,21 +290,21 @@
     "units": "dollars a load; loads",
     "tolerance": "16; 1/1024; 0.001",
     "reason": "the steps in which the original stores them",
-    "artifact": "docs/evidence/fidelity-first-difference-105-v1.json",
+    "artifact": "docs/evidence/save-state-import-105-v1.json",
     "states": [
      "rows",
      "cargo-import",
      "result"
     ]
    },
-   "result": "mismatch",
-   "first_mismatch": "prices, demands and stocks at the start",
+   "result": "pass",
+   "first_mismatch": null,
    "shows": "import",
    "issues": [
     438,
     141
    ],
-   "next_test": "a run that begins with the save's own cells, then this comparison again"
+   "next_test": "follow the first changed prices after the saved start"
   },
   {
    "id": "station-loading",
@@ -482,13 +483,14 @@
    "implementation": "partial",
    "entry_points": [
     "crates/rt3-kit/src/buildings.rs::read_markers",
-    "crates/engine/src/site.rs::site_from_save"
+    "crates/engine/src/site.rs::site_from_save",
+    "crates/engine/src/freight/load.rs::open_saved"
    ],
-   "gap": "the saved buildings are read, and a run then puts up more, as the opening of a new game does",
+   "gap": "the comparison covers all saved places. Industry profit history and upgrade progress are unavailable to the import",
    "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/gmp-building-markers-v1.md#validation",
-    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
+    "docs/evidence/save-state-import-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -503,20 +505,20 @@
     "units": "terrain cells",
     "tolerance": 0.001,
     "reason": "places are stored in single precision",
-    "artifact": "docs/evidence/fidelity-first-difference-105-v1.json",
+    "artifact": "docs/evidence/save-state-import-105-v1.json",
     "states": [
      "rows",
      "building-import",
      "result"
     ]
    },
-   "result": "mismatch",
-   "first_mismatch": "25 to 33 buildings too many at the start, by the seed; the saved 530 are all there",
+   "result": "pass",
+   "first_mismatch": null,
    "shows": "import",
    "issues": [
     438
    ],
-   "next_test": "a run that begins with the save's own buildings, then this comparison again"
+   "next_test": "compare each imported building's type and heading"
   },
   {
    "id": "station-placement",
@@ -1121,14 +1123,15 @@
    "mechanic": "The money, shares and debts a save holds, taken over by a run from it",
    "implementation": "partial",
    "entry_points": [
-    "crates/rt3-kit/src/companies.rs::Finance"
+    "crates/rt3-kit/src/companies.rs::Finance",
+    "crates/rt3-kit/src/money.rs::read_saved"
    ],
-   "gap": "read. `sim boot` starts from declared cash; read as a map, a save gives the company its own money, and the player the map's opening cash",
+   "gap": "the explicit import restores company books and signed player cash. Personal stock history, short positions outside the player's company, and historic liquidation dates are unavailable",
    "evidence": "observed",
    "refs": [
     "docs/evidence/company-finance-v1.md#checks-against-the-saves",
     "docs/evidence/save-entry-v1.md#capability-and-gaps-report",
-    "docs/evidence/fidelity-first-difference-v1.md#the-save-itself"
+    "docs/evidence/save-state-import-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
@@ -1143,7 +1146,7 @@
     438,
     444
    ],
-   "next_test": "a run that begins with the saved player's cash and every saved company"
+   "next_test": "compare an imported portfolio and company books after orders"
   },
   {
    "id": "monthly-charges",

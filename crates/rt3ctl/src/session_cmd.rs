@@ -2662,6 +2662,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
     ) {
         value["save_import"] = json!({
             "calendar_minute": session.calendar_minute(),
+            "buildings": session.freight().map(|freight| freight.standing().count()),
             "player_cash": session.purse().map(|purse| purse.cash),
             "not_imported": [
                 "scenario event history and pending choices",
@@ -2669,7 +2670,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 "original random number state",
                 "industry profit history and upgrade progress",
                 "the rivals' industry look dates and previous-year town loads",
-                "onboard cargo and in-progress train stops or service",
+                "individual car models, onboard cargo and in-progress stops or service",
                 "express destinations and journeys in progress",
                 "territory access and track limits",
                 "personal stock history and short positions outside the player's company",
