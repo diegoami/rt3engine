@@ -264,8 +264,7 @@ yet.
 - **No profile chooses a reader.** `save inspect` and `save diff` name a
   file and list all three versions. `sim session init --save <file> --import-state` takes what the table says, and
   a 9701 save under `vanilla-105` alone. What makes a trip of a save (`sim`, `boot`, `observe`, `session init --save` without `--import-state`) takes 9701 alone.
-- **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): the events that went before and a choice that is open, effects for a time
-  and progress to a medal, the random numbers, the upgrades of industry, what is aboard a train and a stop under way, passengers under way, limits to track,
+- **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): a choice that is open, the random numbers, the upgrades of industry, what is aboard a train and a stop under way, passengers under way,
   shares held before and short positions. **In `rt3ctl` alone:** the window opens no original save.
 - **Nothing is converted or written back.**
 
