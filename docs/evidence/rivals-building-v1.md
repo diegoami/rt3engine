@@ -903,3 +903,26 @@ Private: `rt3drive:rt3engine/evidence/ui-rivals-building-2026-12-24-01/`.
 ```sh
 cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 ```
+
+## Towers and sheds of the rivals (`rivals` 10)
+
+2026-12-26, after [service-buildings-v1.md](service-buildings-v1.md). Since `rivals` 7 they pay for sheds and towers with each line, and until now those did not stand: every station served their trains, which ran 36 to 59 % farther a year for it than the original's do.
+
+**Where the original puts them** (`0x00402cb0`, its end; read, and it fits): with n pieces between the ends of the line and k of a kind, one goes to each (i + 1) / (k + 1) of the way. Where there are as many sheds as towers and more than 35 pieces, a shed goes to 0.85 of that and a tower to 1.05. From there the first place is taken where one can stand, two pieces at a time to either side; nothing else goes within four pieces of one. Sheds come first. In g1 and h1, by the piece:
+
+| Line | Pieces | Shed | Towers |
+| --- | ---: | --- | --- |
+| *Mount Pleasant* to *Saginaw* | 120 | 0.425 | 0.525 |
+| *Dubuque* to *Madison* | 172 | 0.424 | 0.523 |
+| *Indianapolis* to *Lafayette* | 126 | 0.421 | 0.524 |
+| *Lansing* to *Toledo* | 212 | 0.500 | 0.330, 0.660 |
+| h1's own | 113 | 0.416 | 0.513 |
+
+**What the computer's trains have easier** (`0x004b0310`, `0x004afa10`): they gather speed 1.3 times as fast, and what they have less than half of they use 0.4 times as fast. A person's do neither.
+
+**Declared before it was built:**
+
+1. The four lines that g1's companies lay come out with their shed and towers within two pieces of the original's places, by the share of the way.
+2. From g1's save of month 12, stops at towers within 10 % of the original's, and at sheds within 25 %.
+3. *Germantown* on *Normal*, 32 games, has 13 to 19 trains of others after 120 months in place of 23.4. The original's one game has 13.
+4. On *British Isles* nobody founds, as before, and the first lines are the same as with `rivals` 9: neither the choice nor the price of a line changes.
