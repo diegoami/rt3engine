@@ -46,7 +46,7 @@ a simulation rule while one is unmerged.
 | --- | --- | --- | --- |
 | 1 | Finish and merge [#548](https://github.com/diegoami/rt3engine/pull/548), the seats (#523) | done | Optional seats preserve kept games and leave the launcher logo clear. The original *Third Republic* capture is tracked in [#551](https://github.com/diegoami/rt3engine/issues/551). |
 | 2 | [#538](https://github.com/diegoami/rt3engine/issues/538): other companies grow as slowly as the original's | open | |
-| 3 | Rivals buy industry by 1.05's rule | open | |
+| 3 | Rivals buy industry by 1.05's rule | in work | [#553](https://github.com/diegoami/rt3engine/pull/553) records industry ownership and preserves the existing save codes. The buying rule follows. |
 | 4 | Rule E of 1.06 ([#455](https://github.com/diegoami/rt3engine/issues/455)) | open | |
 | 5 | [#488](https://github.com/diegoami/rt3engine/issues/488): a run begins as its save | open | |
 | 6 | The engine's side of [#440](https://github.com/diegoami/rt3engine/issues/440) | open | |

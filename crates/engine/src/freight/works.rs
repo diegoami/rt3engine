@@ -1,6 +1,7 @@
 //! A building's monthly run: what it makes and uses up, what it asks for, and
 //! whether it upgrades itself (`0x004101e0`).
 
+use super::IndustryOwner;
 use super::{Freight, DEMAND_UNIT};
 
 /// Runs of a building in a year.
@@ -377,9 +378,13 @@ impl Freight {
         works.books.material[0] += books.material as f32;
         works.books.overhead[0] += overhead as f32;
         let costs = books.material + overhead;
-        if works.owned {
-            self.profits += books.revenue - costs;
-            return;
+        match works.owner {
+            IndustryOwner::Player => {
+                self.profits += books.revenue - costs;
+                return;
+            }
+            IndustryOwner::Rival(_) => return,
+            IndustryOwner::Unowned => {}
         }
         if works.upgraded || !kind.upgradeable {
             return;

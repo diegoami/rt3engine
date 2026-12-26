@@ -6,6 +6,7 @@
 //! reads it to buy, to sell or to run a factory (`0x0042c960`), not when goods look
 //! for a better cell (`0x0042c1b0`).
 
+use super::IndustryOwner;
 use std::collections::BTreeMap;
 
 use super::{Freight, FreightError};
@@ -81,7 +82,7 @@ impl Freight {
         let Some(outside) = &self.outside else {
             return [1.0; 2];
         };
-        let owned = self.works[building].owned;
+        let owned = self.works[building].owner == IndustryOwner::Player;
         let land = outside.lands.get(&building).copied().unwrap_or(0);
         let made = outside.made.get(&(owned, land));
         let Some(made) = made.or_else(|| outside.made.get(&(owned, 0))) else {
