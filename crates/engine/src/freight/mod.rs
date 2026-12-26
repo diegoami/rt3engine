@@ -44,6 +44,7 @@ pub use outside::{Output, Outside};
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
+pub use sweep::keep_to_one_core;
 pub use works::{BuildingKind, Recipe, Special};
 
 use std::collections::BTreeMap;

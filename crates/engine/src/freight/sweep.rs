@@ -7,6 +7,7 @@
 //! sweep draws all of its numbers first, and the planes ([`Plane`]) then run
 //! through it one by one or side by side. The result is the same to the bit.
 
+use std::cell::Cell;
 use std::sync::OnceLock;
 
 use super::cells::{self, Around, Far, Plane};
@@ -34,7 +35,20 @@ pub(super) struct Fade {
 /// Visits below which another thread takes longer to start than to help.
 const WORTH_A_THREAD: usize = 1_500;
 
+thread_local! {
+    static ALONE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether what this thread runs from now on keeps to it, for work beside something that
+/// must not be held up. It comes to the same.
+pub fn keep_to_one_core(alone: bool) {
+    ALONE.set(alone);
+}
+
 fn threads() -> usize {
+    if ALONE.get() {
+        return 1;
+    }
     static THREADS: OnceLock<usize> = OnceLock::new();
     *THREADS.get_or_init(|| std::thread::available_parallelism().map_or(1, usize::from))
 }
