@@ -190,8 +190,8 @@ saves passing.
 - **Whether *Go West!* gets the freight** of the other scenarios. Its milestone 10 result
   rests on the declared fare. With goods a line earns a fifth to an eighth of that for a
   trip and about half for a year.
-- **The level of difficulty.** Goods pay as on *Easy* (1.37, where normal is 1.13),
-  because the start cash is Easy's.
+- Decided 2026-12-26: a new game starts on *Normal*, as in the original, with a choice of the four levels
+  (#577); see [difficulty-v1.md](evidence/difficulty-v1.md).
 
 - Decided 2026-12-23: *Go West!*'s years and its connection are the original's (#388); see
   [m10-objective-v1.md](evidence/m10-objective-v1.md).
