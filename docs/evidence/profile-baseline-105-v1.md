@@ -26,7 +26,7 @@ says that this is no pass. The tool's own tests run in
 | | |
 | --- | --- |
 | Engine | `main` at `ec48b70`, no Rust file changed since; release build, rustc 1.98.1 |
-| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433), [#494](https://github.com/diegoami/rt3engine/issues/494) [#523](https://github.com/diegoami/rt3engine/issues/523), [#567](https://github.com/diegoami/rt3engine/issues/567) and [#577](https://github.com/diegoami/rt3engine/issues/577); see *What moved* |
+| Changed since | the *British Isles* game, by [#433](https://github.com/diegoami/rt3engine/issues/433), [#494](https://github.com/diegoami/rt3engine/issues/494) [#523](https://github.com/diegoami/rt3engine/issues/523), [#567](https://github.com/diegoami/rt3engine/issues/567) [#577](https://github.com/diegoami/rt3engine/issues/577) and [#576](https://github.com/diegoami/rt3engine/issues/576); see *What moved* |
 | Installation | the vanilla root, `RT3.exe` `accb099b…` |
 | Formats | checkpoint 1, session 5, log 1, order state 1 |
 | Profile | none named: the unqualified run is what is frozen |
@@ -53,6 +53,11 @@ maps are held by the tests `playthrough_eastern_canada` and
 `playthrough_go_west`, which need `RT3_HOME`.
 
 ## What moved
+
+**2026-12-26, when a build is judged ([#576](https://github.com/diegoami/rt3engine/issues/576), [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged)).**
+Only `games[1]`, a new *British Isles* game: `boot.rules` goes from 9 to 10, and with it its six order digests and three month-end digests, for the state names the version. No sum, no date and
+no outcome moved. `tools/profile-baseline.py --begun-by <rt3ctl at ba47be9> --check <the previous report>` gave the previous report with this program handling every command after `init`. The
+three save-backed cases were not run.
 
 **2026-12-26, the level of difficulty ([#577](https://github.com/diegoami/rt3engine/issues/577), [difficulty-v1.md](difficulty-v1.md#in-the-engine)).**
 Only `games[1]`, a new *British Isles* game: it has `boot.level` 1, *Normal*, and so its six order digests and three month-end digests move. The sums the report has are the chairman's purse and
