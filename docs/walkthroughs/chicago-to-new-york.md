@@ -1,6 +1,6 @@
 # Chicago to New York in rt3engine
 
-**Gold in January 1919.** Start in January 1905 with $2.72 million in company cash. Build short lines that can earn immediately, connect them into a network reaching New York, then use that network to ship automobiles. The gold objectives are to link New York with Chicago, St. Louis and Chattanooga, earn $5 million in industry profit and haul 50 loads of automobiles.
+**Native gold in January 1919, diagnostic replay.** Start in January 1905 with $2.72 million in company cash. Build short lines that can earn immediately, connect them into a network reaching New York, then use that network to ship automobiles. The gold objectives are to link New York with Chicago, St. Louis and Chattanooga, earn $5 million in industry profit and haul 50 loads of automobiles.
 
 This play uses seed 8, vanilla 1.05 data, the default scenario setup, the objective controller and paid construction in rt3engine. One rival company was active at the start. Cargo availability and the most profitable opening can differ by seed.
 
@@ -28,7 +28,7 @@ This play uses seed 8, vanilla 1.05 data, the default scenario setup, the object
 | Earn $5 million in industry profit | $29.758 million recorded in the objective pane before the award |
 | Haul 50 loads of automobiles | 52 shown before the award |
 
-At the verified stop the company had $13.815 million cash, zero company debt and 60 trains. The player's personal net worth was $9.847 million. The engine awarded gold for January 1919 and saved at the following month boundary, February 1919. At the 1917 year-end choice, order 899 took the first offered answer through the normal controls. The engine applied other effects and reported three omitted confiscations affecting the USRA. An independent replay checked the choice itself. The USRA had zero track miles, stations and trains on both sides of the order, while the human company's cash fell from $9.161 million to $8.616 million. The recorded result is specific to these rt3engine rules. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575)
+At the verified stop the company had $13.815 million cash, zero company debt and 60 trains. The player's personal net worth was $9.847 million. The engine awarded gold for January 1919 and saved at the following month boundary, February 1919. At the 1917 year-end choice, order 899 took the first offered answer through the normal controls. The original-game evidence shows that this effect gives eligible railway assets to the named company, the USRA in this choice. The native run reported three omitted transfers and kept the human railway operating. The native medal documents the route plan under those rules. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575) [Event evidence](../evidence/event-property-v1.md)
 
 ## Reproduce the play
 

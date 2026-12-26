@@ -324,6 +324,7 @@ struct Player {
     /// The opt-in objective player plans from the public objective pane.
     visible_objectives: bool,
     feed_existing_factories: bool,
+    preferred_answer: Option<String>,
     decisions: Vec<Value>,
     simulation: Duration,
     trips_seen: u64,
@@ -396,7 +397,7 @@ pub fn controlled(
     style: &Style,
     options: Options<'_>,
 ) -> Result<Play, String> {
-    controlled_with_objectives(session, map, seed, style, options, Planning::Scripted)
+    controlled_with_objectives(session, map, seed, style, options, Planning::Scripted, None)
 }
 
 pub(crate) enum Planning {
@@ -412,6 +413,7 @@ pub(crate) fn controlled_with_objectives(
     style: &Style,
     options: Options<'_>,
     planning: Planning,
+    preferred_answer: Option<&str>,
 ) -> Result<Play, String> {
     if options.controller.is_none()
         && (!session.has_freight() || session.prices().is_none() || !session.has_several_trains())
@@ -435,6 +437,7 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     player.feed_existing_factories = matches!(planning, Planning::Freight);
+    player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = player.run(options);
     Ok(Play {
         map: map.to_string(),
@@ -625,6 +628,7 @@ impl Player {
             visible_only: false,
             visible_objectives: false,
             feed_existing_factories: false,
+            preferred_answer: None,
             decisions: Vec::new(),
             simulation: Duration::ZERO,
             trips_seen: 0,
@@ -759,27 +763,36 @@ impl Player {
         }
     }
 
-    /// Answers every question that is open by one declared rule: the first answer
-    /// that takes no cash from the company, or the first where all of them do. What
-    /// else an answer brings the player does not weigh.
+    /// Competitive play uses displayed answers. The research example has its legacy rule.
     fn answer(&mut self) {
         while let Some(asked) = self.session.asked() {
             let event = asked.event;
-            let costs = |list: &EffectList| {
-                let mut effects = list.effects.iter();
-                effects.any(|one| one.action == Action::CompanyCash && one.value < 0)
-            };
-            let mut lists = event.effects.iter().take(asked.answers);
-            // Only the research example may inspect hidden effect lists.
+            let shown = event.answers.iter().take(asked.answers).map(Vec::as_slice);
+            let preferred = self
+                .preferred_answer
+                .as_deref()
+                .and_then(|words| find_answer(shown, words));
             let answer = if self.visible_only {
-                1
+                preferred.unwrap_or(1)
             } else {
+                let costs = |list: &EffectList| {
+                    let mut effects = list.effects.iter();
+                    effects.any(|one| one.action == Action::CompanyCash && one.value < 0)
+                };
+                let mut lists = event.effects.iter().take(asked.answers);
                 lists.position(|list| !costs(list)).unwrap_or(0) + 1
             };
             let (event, answers) = (event.id, asked.answers);
             let order = SessionOrder::AnswerChoice { event, answer };
             self.submit(order).expect("an answer of the open question");
-            self.note(format!("answered question {event}: {answer} of {answers}"));
+            let why = if self.visible_only && preferred.is_some() {
+                " matching the displayed answer preference"
+            } else {
+                ""
+            };
+            self.note(format!(
+                "answered question {event}: {answer} of {answers}{why}"
+            ));
         }
     }
 
@@ -2483,11 +2496,23 @@ pub fn first_train(session: &Session) -> Consist {
     }
 }
 
+fn find_answer<'a>(answers: impl Iterator<Item = &'a [u8]>, preference: &str) -> Option<usize> {
+    let mut matching = answers.enumerate().filter_map(|(index, bytes)| {
+        let label: String = bytes.iter().copied().map(char::from).collect();
+        label
+            .to_lowercase()
+            .contains(preference)
+            .then_some(index + 1)
+    });
+    let index = matching.next()?;
+    matching.next().is_none().then_some(index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        controlled_with_objectives, goal, held_for, new_map_session, Options, Planning, Player,
-        Style,
+        controlled_with_objectives, find_answer, goal, held_for, new_map_session, Options,
+        Planning, Player, Style,
     };
 
     #[test]
@@ -2537,6 +2562,7 @@ mod tests {
                     ..Options::default()
                 },
                 Planning::Objective,
+                None,
             )
             .unwrap()
         };
@@ -2579,5 +2605,13 @@ mod tests {
         assert_eq!(held_for(900, 100.0, 0.5), 1_035);
         assert_eq!(held_for(0, 100.0, 1.0), 0);
         assert_eq!(held_for(100, 0.0, 30.0), 115);
+    }
+
+    #[test]
+    fn answer_preference_matches_only_a_unique_displayed_label() {
+        let answers: [&[u8]; 3] = [b"Keep the old plan", b"Carry letters", b"Carry grain"];
+        assert_eq!(find_answer(answers.into_iter(), "letters"), Some(2));
+        assert_eq!(find_answer(answers.into_iter(), "carry"), None);
+        assert_eq!(find_answer(answers.into_iter(), "charter"), None);
     }
 }

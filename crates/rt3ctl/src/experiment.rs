@@ -59,6 +59,7 @@ struct Config {
     ordinary: bool,
     computers: u8,
     strategy: Strategy,
+    preferred_answer: Option<String>,
     style: Style,
     workers: usize,
     repeats: usize,
@@ -110,6 +111,13 @@ impl Config {
                     }
                 }
                 "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
+                "--prefer-answer" => {
+                    let answer = value()?.trim().to_lowercase();
+                    if answer.is_empty() {
+                        return Err("give part of a displayed answer to prefer".into());
+                    }
+                    cfg.preferred_answer = Some(answer);
+                }
                 "--ordinary-years" => {
                     cfg.months = positive::<u32>(value()?)?
                         .checked_mul(12)
@@ -138,6 +146,11 @@ impl Config {
         }
         if cfg.strategy == Strategy::Investor && cfg.style != Style::default() {
             return Err("train settings require a railway controller".into());
+        }
+        if cfg.preferred_answer.is_some()
+            && !matches!(cfg.strategy, Strategy::Objective | Strategy::Freight)
+        {
+            return Err("answer preferences require the objective or freight controller".into());
         }
         if cfg.seeds.is_empty() {
             cfg.seeds.push(7)
@@ -176,7 +189,7 @@ impl Job<'_> {
             json!({"schema":1,"binary_sha256":self.build,"git_commit":git_commit(),"profile":identity.profile().id(),
             "content":crate::profile::content_text(identity),"map":map,"map_sha256":digest_hex(&bytes),
             "seed":seed,"months":cfg.months,"ordinary":cfg.ordinary,"computer_players":cfg.computers,
-            "controller":cfg.strategy.name(),
+            "controller":cfg.strategy.name(),"preferred_answer":cfg.preferred_answer,
             "cars":cfg.style.cars,"trains":cfg.style.trains,"locomotive":cfg.style.locomotive}),
         )
     }
@@ -225,6 +238,7 @@ impl Job<'_> {
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
+            cfg.preferred_answer.as_deref(),
         )?;
         let elapsed = clock.elapsed();
         let mut result = json!({"schema":1,"boot":boot,"opening":opening,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
@@ -351,7 +365,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|freight|investor","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args
@@ -426,6 +440,22 @@ mod tests {
         let config = Config::parse("run", &freight).unwrap();
         assert!(config.strategy == Strategy::Freight);
         assert_eq!(config.style.trains, Some(40));
+    }
+
+    #[test]
+    fn answer_preferences_require_an_opt_in_controller() {
+        let mut args = [
+            "--scenario",
+            "Chicago to New York",
+            "--prefer-answer",
+            " Troops ",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        assert!(Config::parse("run", &args).is_err());
+        args.extend(["--controller".into(), "objective".into()]);
+        let config = Config::parse("run", &args).unwrap();
+        assert_eq!(config.preferred_answer.as_deref(), Some("troops"));
     }
 
     #[test]

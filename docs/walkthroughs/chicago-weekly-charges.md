@@ -1,6 +1,6 @@
 # Chicago to New York with weekly train charges
 
-**Gold in January 1919.** Start in January 1905 with $2.72 million, one active rival and no railway of your own. Connect New York to Chicago, St. Louis and Chattanooga, earn $5 million in cumulative industry profit and haul 50 automobile loads. This run uses the vanilla 1.05 profile, seed 8, the `objective` controller and six-car consists under train rules version 3.
+**Native gold in January 1919, diagnostic replay.** Start in January 1905 with $2.72 million, one active rival and no railway of your own. Connect New York to Chicago, St. Louis and Chattanooga, earn $5 million in cumulative industry profit and haul 50 automobile loads. This run uses the vanilla 1.05 profile, seed 8, the `objective` controller and six-car consists under train rules version 3.
 
 ## Open short lines that can earn immediately
 
@@ -25,7 +25,7 @@
 | Earn $5 million in cumulative industry profit | $27.441 million |
 | Haul 50 automobile loads | 53 |
 
-The company finished with $7.771 million cash, $86.771 million book value and zero bond debt. Personal net worth was $9.756 million. The award date was January 1919 and the recorded session stopped in February. At the 1917 year-end choice the engine reported three omitted USRA confiscation effects. Independent replay checked order 896 and found zero USRA track miles, stations and trains on both sides of the choice. The human company's cash fell from $10.616 million to $10.126 million across that order. The run finished before the March 1920 event that targets the human company. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575)
+The company finished with $7.771 million cash, $86.771 million book value and zero bond debt. Personal net worth was $9.756 million. The award date was January 1919 and the recorded session stopped in February. The original-game evidence shows that the 1917 choice taken at order 896 gives eligible railway assets to the USRA. The native run reported three omitted transfers and kept the human railway operating. The run finished before the March 1920 handover to the human company. [Engine issue #575](https://github.com/diegoami/rt3engine/issues/575) [Event evidence](../evidence/event-property-v1.md)
 
 In the matched seed-8 January 1920 cutoff tests on this version, the default plan reached 41 automobile loads and still had all other gold checks satisfied. The six-car plan reached the automobile target and the native medal before the cutoff.
 

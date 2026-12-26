@@ -30,8 +30,11 @@ the engine. The default `scripted` policy uses the same planner as
 `rt3play --example play_scenarios`. Both clients share the implementation in
 `crates/rt3ctl/src/player.rs`. Compare a fixed start with
 `cargo run --release -p rt3play --example play_scenarios -- "Chicago to New York" --seed 7 --json`.
-Experiments take the first offered answer. The research example can inspect
-hidden cash effects and uses the scripted planner's loss-trigger fallback.
+Experiments take the first offered answer by default. `--prefer-answer TEXT`
+lets `objective` and `freight` take a unique case-insensitive match among the
+displayed answers. A missing or ambiguous match uses the first answer. The
+research example can inspect hidden cash effects and uses the scripted planner's
+loss-trigger fallback.
 Use `--controller objective` for competitive play. It uses the medal dates in
 the objective pane and plans through the 30th year after the starting year when
 the pane supplies no date. The session determines when the scenario ends. The default
@@ -162,8 +165,8 @@ different workload that times verification alone.
 
 ## Vanilla 1.05 results
 
-- [Chicago to New York gold](walkthroughs/chicago-to-new-york.md)
-- [Chicago to New York gold with weekly train charges](walkthroughs/chicago-weekly-charges.md)
+- [Chicago to New York diagnostic gold](walkthroughs/chicago-to-new-york.md)
+- [Chicago to New York diagnostic gold with weekly train charges](walkthroughs/chicago-weekly-charges.md)
 - [Britain gold](walkthroughs/britain.md)
 - [Eastern Canada gold](walkthroughs/eastern-canada.md)
 - [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)

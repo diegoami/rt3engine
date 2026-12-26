@@ -9,7 +9,7 @@ All four results use release build `820c0f4f3648bf525cbfb6475eec941d703206f3`, t
 | Germantown (ten years) | 7 | objective | Win | January 1860 | $2,905,046 | $6,465,948 |
 | Germantown (ten years) | 7 | investor | Defeat | January 1860 | $1,824,210 | $129,323 |
 
-Chicago reached the same finish state and accepted order count with the objective controller and the scripted baseline. The objective controller used the displayed objectives and its declared planning horizon. The gold replay confirms all three required connections, 52 automobile loads against the target of 50 and $29.82 million in industry profit against the target of $5 million. The engine reported three omitted rival confiscations after the 1917 year-end choice. [#575](https://github.com/diegoami/rt3engine/issues/575)
+Chicago reached the same finish state and accepted order count with the objective controller and the scripted baseline. The objective controller used the displayed objectives and its declared planning horizon. The native gold replay confirms all three required connections, 52 automobile loads against the target of 50 and $29.82 million in industry profit against the target of $5 million. The first 1917 answer called for transfers to the USRA, including eligible human railway property. The native runs omitted those transfers and serve as diagnostics. [#575](https://github.com/diegoami/rt3engine/issues/575) [Event evidence](evidence/event-property-v1.md)
 
 In Germantown the railway-owning objective policy finished first and the investor control finished fifth. The investor made two accepted orders and earned $129,323 in personal net worth. The winning run’s reopened ledger returned $6,465,948 for the human player at tick 3600. The game used the same four opponents and the same ten-year score date in both runs.
 
@@ -56,7 +56,7 @@ The seed-8 freight win came in October 1909 and independently replayed 1,034 ord
 
 The paired seed-8 full games on `b96a71da495540a7787a89d15d0b59140503449c` used boot train rules `3`. `objective` earned native gold in January 1922 with 53 automobile loads. The frozen `scripted` policy earned native gold in January 1926 with 67 loads. Both reached the March 1920 human-company event and reported omitted confiscations. These results are diagnostic. [#575](https://github.com/diegoami/rt3engine/issues/575)
 
-The following pairs used revision `1869fed858d64903b20370d63e761b385e76c1e2`, the same weekly train rules and a January 1920 stop. All four started with the same scenario conditions for their seed. Each completed the three connections and the $5 million industry objective. Each reported the three earlier omissions associated with the rival at the 1917 choice.
+The following pairs used revision `1869fed858d64903b20370d63e761b385e76c1e2`, the same weekly train rules and a January 1920 stop. All four started with the same scenario conditions for their seed. Each completed the three connections and the $5 million industry objective. Each reported three omitted property transfers to the USRA at the 1917 choice.
 
 | Seed | `objective` automobile loads | `freight` automobile loads | `objective` industry profit | `freight` industry profit |
 | --- | ---: | ---: | ---: | ---: |
