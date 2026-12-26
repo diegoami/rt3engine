@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use crate::track::{WorldPoint, TERRAIN_CELL_UNITS};
+use rt3_kit::companies::{Counter, TerritoryAccount};
 
 /// The version of these rules a new game is started with.
 pub const TERRITORIES_VERSION: u32 = 1;
@@ -377,6 +378,44 @@ pub(crate) struct Hauls {
 }
 
 impl Hauls {
+    /// What a company's record has of each territory, its cargoes by their slots, which
+    /// begin at 1.
+    pub fn of_the_record(accounts: &[TerritoryAccount]) -> Hauls {
+        let mut hauls = Hauls::default();
+        let amount = |counter: Counter| Amount {
+            year: counter.this_year,
+            before: counter.prior_years,
+        };
+        for (territory, account) in (0..).zip(accounts) {
+            for (way, all, paid, cargoes) in [
+                (
+                    Way::To,
+                    account.loads_to,
+                    account.revenue_to,
+                    &account.cargo_to,
+                ),
+                (
+                    Way::From,
+                    account.loads_from,
+                    account.revenue_from,
+                    &account.cargo_from,
+                ),
+            ] {
+                let by_cargo = cargoes.iter().enumerate().skip(1);
+                let by_cargo = by_cargo.map(|(slot, one)| (Some(slot - 1), *one));
+                for (cargo, one) in std::iter::once((None, all)).chain(by_cargo) {
+                    if one != Counter::default() {
+                        hauls.loads.insert((territory, way, cargo), amount(one));
+                    }
+                }
+                if paid != Counter::default() {
+                    hauls.revenue.insert((territory, way), amount(paid));
+                }
+            }
+        }
+        hauls
+    }
+
     /// Counts what a car brought, as it arrives (`0x004abf00`).
     pub fn count(
         &mut self,

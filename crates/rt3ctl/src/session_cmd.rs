@@ -83,8 +83,9 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 31] = [
+const BOOT_FIELDS: [&str; 32] = [
     LEVEL,
+    COUNTS,
     "save",
     "save_sha256",
     "save_state",
@@ -136,6 +137,8 @@ const SEATING_LOG_VERSION: u64 = 3;
 const COMPUTER_PLAYERS: &str = "computer_players";
 /// The level of difficulty in a boot, by the original's number: 0 *Easy* to 3 *Expert*.
 const LEVEL: &str = "level";
+/// The boot field of what an imported game goes on counting from.
+const COUNTS: &str = "counts";
 
 /// The fields of the log's header line.
 const HEADER_FIELDS: [&str; 5] = ["format", "session_id", "version", PROFILE, COMPUTER_PLAYERS];
@@ -983,6 +986,9 @@ pub(crate) struct ImportedRules {
     pub community: Option<u32>,
     /// The save's own level of difficulty.
     pub level: Option<Level>,
+    /// What the companies have counted, and the territories it is counted by. Without it all
+    /// counts begin at nothing and there are no territories.
+    pub counts: Option<u32>,
 }
 
 /// The rules of an imported game that have had one version so far, by their names in a
@@ -1019,6 +1025,7 @@ impl ImportedRules {
             rivals: engine::rivals::RIVALS_VERSION,
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
+            counts: Some(engine::session::COUNTS_VERSION),
         })
     }
 
@@ -1031,6 +1038,7 @@ impl ImportedRules {
         rivals: engine::rivals::INDUSTRY_VERSION,
         community: None,
         level: None,
+        counts: None,
     };
 }
 
@@ -1158,6 +1166,9 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 }
                 if let Some(level) = rules.level {
                     value["boot"][LEVEL] = json!(level.number());
+                }
+                if let Some(version) = rules.counts {
+                    value["boot"][COUNTS] = json!(version);
                 }
             }
         }
@@ -1480,6 +1491,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "rivals",
                 "community",
                 LEVEL,
+                COUNTS,
             ];
             let trip = !boot.contains_key("save_state");
             let has = |field: &&str| boot.contains_key(*field);
@@ -1528,6 +1540,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
+                counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
             };
             if rules.community.is_some() && !patched {
                 return Err(corrupt(format!(
@@ -1550,6 +1563,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             }
             if boot.contains_key("save_sha256")
                 || boot.contains_key("save_state")
+                || boot.contains_key(COUNTS)
                 || !stations.is_empty()
                 || bool_field(boot, "saved_consist", what)?
                 || bool_field(boot, "saved_route", what)?
@@ -2832,13 +2846,18 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
         "orders": session.orders().len(),
         "state_sha256": hex(&session.state_digest()),
     });
-    if matches!(
-        recorded.source,
-        BootSource::Save {
-            imported: Some(_),
-            ..
-        }
-    ) {
+    if let BootSource::Save {
+        imported: Some(rules),
+        ..
+    } = &recorded.source
+    {
+        let [industry, limits] = match rules.counts {
+            Some(_) => ["industry upgrade progress", "track limits"],
+            None => [
+                "industry profit history and upgrade progress",
+                "territory access and track limits",
+            ],
+        };
         value["save_import"] = json!({
             "calendar_minute": session.calendar_minute(),
             "buildings": session.freight().map(|freight| freight.standing().count()),
@@ -2847,11 +2866,11 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 "scenario event history and pending choices",
                 "temporary effects and victory progress",
                 "original random number state",
-                "industry profit history and upgrade progress",
+                industry,
                 "the rivals' industry look dates and previous-year town loads",
                 "individual car models, onboard cargo and in-progress stops or service",
                 "express destinations and journeys in progress",
-                "territory access and track limits",
+                limits,
                 "personal stock history and short positions outside the player's company",
                 "the historical date of a company already inactive at import"
             ],
