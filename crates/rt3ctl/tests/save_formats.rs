@@ -251,9 +251,9 @@ fn a_map_of_1_06_is_played_as_its_twin_by_1_06_alone() {
     let full = "community-106-full";
     let old = states(&session(&shipped, "shipped", full));
     let new = states(&session(&twin, "twin", full));
-    assert!(old[13]["rivals"]
-        .as_array()
-        .is_some_and(|all| !all.is_empty()));
+    // No computer founds a company on this map, as in the original: too few of its towns can
+    // be joined (`rivals` 8, #538). So no rival is played here on either map.
+    assert_eq!(old[13]["rivals"], serde_json::json!([]));
     assert_eq!(old, new, "one game");
 
     let refused = error(&session(&locked, "locked", full)[0]);

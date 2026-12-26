@@ -27,7 +27,7 @@ pub enum NoWay {
 /// Puts the points of a path between its ends on a fine grid. What a rival lays is worked out
 /// on every machine anew, and the bends take sines and angles, which differ in the last place
 /// from one system's library to another's: on the grid they are the same.
-fn on_the_grid(points: &mut [WorldPoint]) {
+pub(super) fn on_the_grid(points: &mut [WorldPoint]) {
     const FINE: f64 = 32.0;
     let last = points.len().saturating_sub(1);
     for point in points.iter_mut().take(last).skip(1) {

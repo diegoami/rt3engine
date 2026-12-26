@@ -63,6 +63,7 @@ mod pull;
 mod quick;
 mod rivals;
 mod standing;
+mod straight;
 mod takedown;
 mod towns;
 mod ways;
