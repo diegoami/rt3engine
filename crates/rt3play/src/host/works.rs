@@ -195,6 +195,7 @@ impl SessionHost {
             self.select_tool(Tool::Station);
         }
         self.session_refusal = None;
+        self.placing = None;
         self.dealing.siting = Some(kind.to_string());
         self.dealing.site = None;
     }

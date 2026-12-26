@@ -300,7 +300,7 @@ pub fn cost(points: &[WorldPoint], funds: &Funds, world: &dyn TrackWorld) -> f64
 }
 
 /// The point `along` a path, and on which of its segments.
-pub(crate) fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
+pub fn point_at(points: &[WorldPoint], ends: &[f64], along: f64) -> WorldPoint {
     let last = points.len() - 2;
     let segment = ends[1..].partition_point(|end| *end < along).min(last);
     let (a, b) = (points[segment], points[segment + 1]);

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use engine::level::Level;
 use engine::money::Deal;
 use engine::rules::Verdict;
+use engine::services::Serves;
 use engine::session::{Refusal, Session, SessionOrder, Voice};
 use engine::territory::Way;
 use engine::track::StationRefusal;
@@ -95,8 +96,18 @@ impl Game {
         kept.map_err(|r| r.to_string()).expect("kept");
     }
 
-    /// Steps so many ticks, with the first answer to what the map asks on the way.
+    /// Steps so many ticks, with the first answer to what the map asks on the way, and
+    /// builds what the trains lack each quarter.
     fn step(&mut self, ticks: u64) {
+        let end = self.session().tick() + ticks;
+        while self.session().tick() < end {
+            let left = end - self.session().tick();
+            self.step_once(left.min(3 * MONTH));
+            self.serve();
+        }
+    }
+
+    fn step_once(&mut self, ticks: u64) {
         let end = self.session().tick() + ticks;
         loop {
             let session = &mut self.opened.as_mut().expect("open").session;
@@ -176,6 +187,32 @@ impl Game {
             stops: ids.iter().chain(back).copied().collect(),
             dwell_ticks: 5,
         });
+    }
+
+    /// What the trains need of towers and sheds, where the window's guide asks for them.
+    fn serve(&mut self) {
+        for serves in Serves::ALL {
+            for train in self.trains() {
+                while let Some((spot, flipped)) = self.session().next_service(train, serves) {
+                    let price = self.session().service_price(serves).unwrap_or(0.0);
+                    // A quarter later there may be money for it. A shed is dear and can wait
+                    // for what stays in hand.
+                    let least = match serves {
+                        Serves::Tower => price,
+                        Serves::Shed => 4.0 * price,
+                    };
+                    if least > self.session().player().cash {
+                        return;
+                    }
+                    self.order(SessionOrder::BuildService {
+                        serves,
+                        path: spot.path,
+                        at: spot.at,
+                        flipped,
+                    });
+                }
+            }
+        }
     }
 
     fn trains(&self) -> Vec<usize> {
@@ -366,7 +403,15 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     game.train(2, "American 4-4-0 Loco");
     game.step(40);
     game.save_and_open();
-    game.step(4 * YEAR);
+    // More shares in the next years: towers and a shed are to be paid for too, and the raid
+    // to come.
+    for _ in 0..2 {
+        game.step(YEAR);
+        for _ in 0..2 {
+            game.order(SessionOrder::Deal(Deal::IssueShares));
+        }
+    }
+    game.step(2 * YEAR);
     let [_, brought] = coffee(&game, Way::From);
     assert!(brought > 3.0, "{brought}");
     // It may carry what Laredo has too, but no coffee goes to Mexico.
@@ -385,15 +430,19 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Laredo Station"]);
     // A train that stood on that track goes with it; on the towns of #616 neither did. What is
-    // there pays for the line again, once a new year has brought some of it.
-    let left = game.trains();
-    assert_eq!(left, [1, 2], "neither was in Mexico");
+    // there pays for the line again, once a new year has brought some of it, and for a train
+    // in the place of a lost one.
     while game.session().player().cash < 450_000.0 {
         game.step(MONTH);
         assert!(game.session().month() < 15 * 12, "no money for the line");
     }
     game.station("Monterrey");
     game.track(1, 2);
+    let mut new = 3;
+    while game.trains().len() < 2 {
+        game.train(new, "American 4-4-0 Loco");
+        new += 1;
+    }
     let ids: Vec<usize> = game
         .session()
         .built_stations()
@@ -403,7 +452,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let [laredo, monterrey] = ids[..] else {
         panic!("{ids:?}");
     };
-    for train in left {
+    for train in game.trains() {
         game.order(SessionOrder::AssignSchedule {
             train,
             stops: vec![monterrey, laredo],
@@ -426,7 +475,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     });
     let on = game.session().built_stations()[2].id;
     game.order(SessionOrder::AssignSchedule {
-        train: 3,
+        train: new,
         stops: vec![laredo, on],
         dwell_ticks: 5,
     });
@@ -441,7 +490,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         let one = one.expect("coffee is asked for");
         (one.value.expect("known"), one.holds)
     };
-    let mut next = 4;
+    let mut next = new;
     while thirty(&game).1 != Some(true) || coffee(&game, Way::From)[0] <= 1.0 {
         game.step(MONTH);
         // Trains crash sooner or later: another goes to Monterrey for the last of them.

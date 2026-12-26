@@ -306,6 +306,9 @@ pub struct Railway {
     /// pane is placing one.
     pub industry: bool,
     pub siting: bool,
+    /// Whether towers and sheds are built in this game, and which the pane is placing.
+    pub services: bool,
+    pub placing: Option<engine::services::Serves>,
     /// Whether it can buy industry, and what is for sale, while that is listed.
     pub market: bool,
     pub for_sale: Vec<WorksRow>,

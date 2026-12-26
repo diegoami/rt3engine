@@ -16,6 +16,7 @@ use crate::pull::{
     MINUTES_A_MONTH, UNITS_PER_MPH_MINUTE,
 };
 use crate::rng::SplitMix64;
+use crate::services::{Serves, Supply};
 
 /// The trains' pull in a running game: a boot input and what follows from it.
 #[derive(Debug, Clone)]
@@ -53,8 +54,8 @@ struct Rails {
     heights: HashMap<Key, (usize, f64)>,
     /// Each stretch between two points: its path, and from where to where on it.
     legs: HashMap<[Key; 2], (usize, f64, f64)>,
-    /// Where the company's stations stand on them.
-    stations: HashSet<Key>,
+    /// Where trains are served on them, and with what.
+    served: HashMap<Key, Supply>,
     /// How often one that stays was laid anew.
     relaid: u32,
 }
@@ -102,16 +103,16 @@ impl Rails {
     fn under(&self, way: &Path) -> Arc<Under> {
         Arc::new(Under {
             slopes: self.slopes(way),
-            stations: self.stations_on(way),
+            served: self.served_on(way),
             points: way.points.clone(),
             laid: self.relaid,
         })
     }
 
-    fn stations_on(&self, way: &Path) -> Vec<f64> {
+    fn served_on(&self, way: &Path) -> Vec<(f64, Supply)> {
         let points = way.points.iter().zip(&way.cumulative);
-        let there = points.filter(|(point, _)| self.stations.contains(&key(point)));
-        there.map(|(_, along)| *along).collect()
+        let there = points.map(|(point, along)| Some((*along, *self.served.get(&key(point))?)));
+        there.flatten().collect()
     }
 
     /// What is under a way after track or ways have changed: as it was where neither did.
@@ -120,11 +121,11 @@ impl Rails {
             *known = self.under(way);
             return;
         }
-        let stations = self.stations_on(way);
-        if known.stations != stations {
+        let served = self.served_on(way);
+        if known.served != served {
             *known = Arc::new(Under {
                 slopes: known.slopes.clone(),
-                stations,
+                served,
                 points: known.points.clone(),
                 laid: known.laid,
             });
@@ -174,8 +175,8 @@ pub(super) struct Pulled {
 #[derive(Debug)]
 pub(super) struct Under {
     pub slopes: Slopes,
-    /// How far along it the stations are.
-    pub stations: Vec<f64>,
+    /// How far along it trains are served, and with what.
+    pub served: Vec<(f64, Supply)>,
     /// The way itself, and the rails it was measured on ([`Rails::relaid`]).
     points: Vec<[f64; 3]>,
     laid: u32,
@@ -324,12 +325,15 @@ impl Session {
             return;
         };
         pulling.rails.follow(&self.network, &self.track_world());
-        pulling.rails.stations = stations;
-        let served = self.service_places().into_iter();
-        pulling
-            .rails
-            .stations
-            .extend(served.map(|[x, z]| key(&[x, z, 0.0])));
+        let mut served = HashMap::default();
+        if self.stations_serve() {
+            served.extend(stations.into_iter().map(|at| (at, Supply::ALL)));
+        }
+        for (supply, [x, z]) in self.service_places() {
+            let there: &mut Supply = served.entry(key(&[x, z, 0.0])).or_default();
+            *there = there.and(supply);
+        }
+        pulling.rails.served = served;
         self.pulling = Some(pulling);
     }
 
@@ -360,6 +364,21 @@ impl Session {
         Some(pulling.rails.under(way))
     }
 
+    /// Where trains are served along a way, and with what.
+    pub(super) fn served_along(&self, way: &Path) -> Option<Vec<(f64, Supply)>> {
+        Some(self.pulling.as_ref()?.rails.served_on(way))
+    }
+
+    /// How far a train should run at the most from one tower or shed to the next, in units.
+    pub(super) fn reach_of_train(&self, train: usize, serves: Serves) -> Option<f64> {
+        let rule = self.rule()?;
+        let train = self.fleet.as_ref()?.get(train)?;
+        let pulled = train.pulled.as_ref()?;
+        let puller = rule.puller(&train.consist.locomotive, pulled.haul.bought)?;
+        let steepness = pulled.way.slopes.steepness();
+        Some(pull::reach_of(&puller, serves, steepness) * crate::bridge::PIECE)
+    }
+
     /// How a train that is bought now is pulled.
     pub(super) fn new_pulled(&self) -> Option<Pulled> {
         self.pulling.as_ref()?;
@@ -368,7 +387,7 @@ impl Session {
             load: Load::default(),
             way: Arc::new(Under {
                 slopes: Slopes::of(0.0, |_| ([0.0; 2], 0.0, 1.0)),
-                stations: Vec::new(),
+                served: Vec::new(),
                 points: Vec::new(),
                 laid: 0,
             }),
@@ -398,9 +417,15 @@ impl Session {
         let minutes = self.minutes_a_tick();
         let quicker = quicker(self.year());
         let work = at_the_station(unloaded, cars, quicker) * self.dearness("load-unload-time");
-        let work = work.max(haul.wants_service(quicker));
+        let serves = self.stations_serve();
+        let work = match serves {
+            true => work.max(haul.wants_service(quicker)),
+            false => work,
+        };
         let ticks = ((work / minutes).round() as u64).max(told).max(1);
-        haul.serve(ticks as f64 * minutes, quicker);
+        if serves {
+            haul.serve(ticks as f64 * minutes, quicker);
+        }
         ticks
     }
 

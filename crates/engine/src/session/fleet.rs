@@ -18,6 +18,7 @@ use super::quick::{HashMap, HashSet};
 use super::*;
 use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
+use crate::services::Supply;
 use crate::track::Roads;
 
 /// The version of these rules a new game is started with: 2 since a train that
@@ -520,17 +521,21 @@ impl Owned {
         pulled.is_some_and(|pulled| pulled.haul.trouble.is_some())
     }
 
-    /// Where it stops next: at its next stop, or at a station before it if it is low on
-    /// water, sand or oil. `None` where it stands at a stop.
+    /// Where it stops next: at its next stop, or before it where it is served with what it
+    /// is low on. `None` where it stands at a stop.
     fn runs_to(&self) -> Option<f64> {
         let (trip, pulled) = (self.trip.as_ref()?, self.pulled.as_ref());
         let stop = trip.next_stop_at()?;
         let low = pulled.filter(|pulled| pulled.haul.is_low());
         let place = low.and_then(|pulled| {
-            let mut stations = pulled.way.stations.iter();
-            stations.find(|at| **at > trip.movement.distance + 1.0)
+            let mut served = pulled.way.served.iter();
+            served.find(|(at, supply)| {
+                // By the first rules, of stations, one so near was taken for passed.
+                let near = if *supply == Supply::ALL { 1.0 } else { 0.0 };
+                *at > trip.movement.distance + near && pulled.haul.lacks(*supply)
+            })
         });
-        Some(place.map_or(stop, |place| place.min(stop)))
+        Some(place.map_or(stop, |(place, _)| place.min(stop)))
     }
 
     fn served(&self) -> bool {
@@ -890,11 +895,12 @@ fn wear(
     let quicker = crate::pull::quicker(rule.outside[0].year);
     for train in &mut fleet.trains {
         let (head, stop) = (train.head(), train.runs_to());
-        // Come to a station it does not stop at but for what it lacks.
-        let halts = train.trip.as_ref().is_some_and(|trip| {
+        // Come to a place it does not stop at but for what it lacks.
+        let stands = train.trip.as_ref().is_some_and(|trip| {
             let on_the_way = !trip.dwelling() && !trip.finished();
-            on_the_way && trip.movement.speed == 0.0 && train.moved > 0.0
-        }) && train.state == State::Running;
+            on_the_way && trip.movement.speed == 0.0
+        });
+        let halts = stands && train.moved > 0.0 && train.state == State::Running;
         let Some(pulled) = &mut train.pulled else {
             continue;
         };
@@ -917,8 +923,17 @@ fn wear(
             wear.mishaps.push((train.id, trouble.crash, name));
         }
         haul.stands_for_service(rule.minutes);
-        if halts && haul.is_low() && pulled.way.stations.contains(&head) {
-            haul.stops_for_service(quicker);
+        // At a tower or a shed it is served too where it came to stand behind another train.
+        // By the first rules, of stations, it went on without.
+        let mut served = pulled.way.served.iter();
+        let here = served.find(|(at, supply)| match *supply == Supply::ALL {
+            true => halts && *at == head,
+            false => stands && (*at - head).abs() <= 1.0,
+        });
+        if let Some((_, supply)) = here.filter(|_| !haul.is_served()) {
+            if haul.lacks(*supply) {
+                haul.stops_for_service(quicker, *supply);
+            }
         }
         if let (Some(trip), Some(stop)) = (&train.trip, stop) {
             haul.nears(stop - head, rule.mph(trip.movement.speed));

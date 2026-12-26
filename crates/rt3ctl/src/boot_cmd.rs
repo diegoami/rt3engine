@@ -491,6 +491,7 @@ pub(crate) fn import_session(
         rivals: of_rivals,
         bridges,
         freight: of_freight,
+        services,
         community,
         counts,
         rules: judged,
@@ -592,6 +593,10 @@ pub(crate) fn import_session(
         })
         .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_pull(stock))
+        .and_then(|session| match services {
+            Some(_) => session.with_services(),
+            None => Some(session),
+        })
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))
         .and_then(|session| match level {
@@ -758,7 +763,7 @@ pub(crate) fn start_session(
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
 /// troops, with bonds, shares and the player's own money, with locomotives that differ in
-/// pull, with the railways that stand on the map, with a limit to the track that is laid,
+/// pull, with towers and sheds to serve them, with the railways that stand on the map, with a limit to the track that is laid,
 /// with other companies that do business, and with towns that change.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
@@ -776,6 +781,7 @@ pub(crate) struct MapGame {
     /// By the rules of a version.
     pub money: Option<u32>,
     pub pull: bool,
+    pub services: Option<u32>,
     pub standing: bool,
     pub track_limit: bool,
     /// By the rules of a version.
@@ -815,6 +821,7 @@ pub(crate) fn start_map_session(
         express,
         money,
         pull,
+        services,
         standing,
         track_limit,
         rivals,
@@ -995,6 +1002,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match stock {
             Some(stock) => session.with_pull(stock),
+            None => Some(session),
+        })
+        .and_then(|session| match services {
+            Some(_) => session.with_services(),
             None => Some(session),
         })
         .and_then(|session| match territories {
