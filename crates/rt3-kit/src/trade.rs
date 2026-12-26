@@ -264,13 +264,16 @@ mod tests {
         assert!(!trade.has_industry("Brewery") && !trade.has_industry("Oil Well"));
 
         assert_eq!(read(&bytes[..bytes.len() - 1]), None, "no closing tag");
-        // Of a version whose numbers are not known only the list is read.
-        for version in [9801u32, 9901] {
+        // One of 9801 is laid out alike; of a 9901 one without readable events only the
+        // list is read.
+        let of = |version: u32| {
             let mut other = bytes.clone();
             put(&mut other, 0, &version.to_le_bytes());
-            assert_eq!((read(&other), limits_track(&other)), (None, None));
             assert_eq!(listed(&other).map(|list| list.len()), Some(2));
-        }
+            (read(&other), limits_track(&other))
+        };
+        assert_eq!(of(9801), (read(&bytes), limits_track(&bytes)));
+        assert_eq!(of(9901), (None, None));
         let mut wrong = bytes;
         put(
             &mut wrong,

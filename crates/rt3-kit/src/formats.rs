@@ -38,6 +38,8 @@ pub enum File {
 pub enum Reading {
     /// A world can be made of it.
     World,
+    /// A session can begin from the state it has, and no trip is made of it.
+    State,
     /// Its sections and names can be listed, and no world is made of it.
     Inventory,
     Refused(Why),
@@ -70,7 +72,12 @@ pub fn reading(rules: Rules, file: File, version: u32) -> Reading {
         (V9901, _, Rules::V105) => Reading::Refused(Why::OriginalRefuses),
         // Of a map without anything that is new in 1.06 ([`new_in_1_06`]).
         (V9901, File::Map, Rules::Community106) => Reading::World,
-        (V9901 | V9801, File::Save, _) => Reading::Inventory,
+        // Each by the program that writes it. That 1.06 opens a 9801 one is read in its
+        // code, and was not seen.
+        (V9801, File::Save, Rules::V105) | (V9901, File::Save, Rules::Community106) => {
+            Reading::State
+        }
+        (V9801, File::Save, _) => Reading::Inventory,
         // The three oldest maps the game came with.
         (9609 | 9610, File::Map, _) => Reading::Inventory,
         (V9801 | 9609 | 9610, _, _) => Reading::Refused(Why::Unchecked),
@@ -86,7 +93,8 @@ pub fn reading(rules: Rules, file: File, version: u32) -> Reading {
 /// Older versions pass, as they always have; their callers look at them.
 pub(crate) fn meaning(bytes: &[u8]) -> Option<()> {
     match crate::map::GmpMap::peek_version(bytes)? {
-        V9801 => None,
+        // Laid out as 9701 by the one function that writes both.
+        V9801 => Some(()),
         V9901 => new_in_1_06(bytes).is_none().then_some(()),
         _ => Some(()),
     }
@@ -273,13 +281,13 @@ mod tests {
 
     #[test]
     fn each_direction_is_told_apart() {
-        use Reading::{Inventory, Refused, World};
+        use Reading::{Inventory, Refused, State, World};
         const OLD: Rules = Rules::V105;
         const NEW: Rules = Rules::Community106;
         for (rules, version, map, save) in [
             (OLD, 9701, World, World),
             (NEW, 9701, World, World),
-            (OLD, 9801, Refused(Why::Unchecked), Inventory),
+            (OLD, 9801, Refused(Why::Unchecked), State),
             (NEW, 9801, Refused(Why::Unchecked), Inventory),
             (
                 OLD,
@@ -287,7 +295,7 @@ mod tests {
                 Refused(Why::OriginalRefuses),
                 Refused(Why::OriginalRefuses),
             ),
-            (NEW, 9901, World, Inventory),
+            (NEW, 9901, World, State),
             (OLD, 9610, Inventory, Refused(Why::Unchecked)),
             (NEW, 9902, Refused(Why::Unknown), Refused(Why::Unknown)),
             (OLD, 0, Refused(Why::Unknown), Refused(Why::Unknown)),

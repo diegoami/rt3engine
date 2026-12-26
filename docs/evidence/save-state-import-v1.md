@@ -51,7 +51,5 @@ python3 tools/fidelity-compare.py "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_
 
 ## Which rules such a game is played by
 
-Since [#567](https://github.com/diegoami/rt3engine/issues/567) its checkpoint names the version of the trains' rules beside `save_state` (`boot.trains`). One without it was begun
-before that, and is played by version 2, as it was: it gives the digests of the program of that time (`a_save_state_kept_without_trains_goes_on_as_it_was`). Since
-[#538](https://github.com/diegoami/rt3engine/issues/538) it names the rules of the other companies too (`boot.rivals`), with 6 where there is none (`a_save_state_kept_without_rivals_goes_on_as_it_was`). The other versioned rules
-it is given (towns, money and the rest) are the newest and are **not named yet**. Whoever raises one of them has to name it here too, with today's number where there is none.
+Its checkpoint names them all since [#454](https://github.com/diegoami/rt3engine/issues/454), and one that names none is of the versions of the first imports:
+[save-formats-v1.md](save-formats-v1.md#a-session-from-the-state), which also has the saves of 9801 and 9901.
