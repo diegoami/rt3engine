@@ -79,6 +79,19 @@ A company with two joined stations and one industry in reach, unless it says oth
 | Two worth buying and money for both | the better one only |
 | The map forbids buying; or only building | no; no, though it has then looked |
 
+### Engine acceptance for rivals 6
+
+Start *East Coast, USA* with the vanilla 1.05 installation, seed 7 and default seats. Set only the two existing
+companies' opening cash to $3,000,000 each, as in the paired original runs. Record the last-look mark at each turn
+of the first year. A mark outside November, a missing November mark for either company with joined stations, or
+a second mark in December refutes the implementation. A purchase must debit cash and put the same amount into
+the acquiring company's industry assets. A plant the rival owns must accrue to its accounts and pass to a buyer
+in a merger, or become available again when its owner winds up. Check those transitions independently of which
+plants the seeded engine opening makes worthwhile. An old `rivals` 5 start must keep its replay baseline.
+
+The engine uses the presence of the scenario's industry rules for its industry switch. The game-wide original
+switch has no independent engine setting. The existing price calculation supplies the quote and event effects.
+
 ## The run that could refute it
 
 **East Coast, USA**, which Track C plays for E. For each company that no person runs, by month:
