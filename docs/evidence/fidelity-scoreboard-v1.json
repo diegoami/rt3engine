@@ -316,25 +316,34 @@
     "crates/engine/src/carriage.rs::Carriage"
    ],
    "gap": "the least and most cars at a stop, and a share of other companies' track, are missing",
-   "evidence": "observed",
+   "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/train-cargo-v1.md#loading",
     "docs/evidence/train-cargo-v1.md#missing",
-    "docs/evidence/cargo-trip-v1.md#result"
+    "docs/evidence/cargo-trip-engine-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
     "control-start-105"
    ],
-   "comparison": null,
-   "result": "unmeasured",
+   "comparison": {
+    "rule": "the same starting stocks, cargo choice and debit of the origin cell group",
+    "observation": "paused Bath purchase",
+    "fields": ["station price", "station stock", "loaded cargo", "origin debit"],
+    "units": "dollars a load and loads",
+    "tolerance": "$16 and 0.0001 load",
+    "reason": "the price storage step and precision of the loaded stock",
+    "artifact": "docs/evidence/cargo-trip-engine-105-v1.json",
+    "states": ["rows", "station-loading"]
+   },
+   "result": "pass",
    "first_mismatch": null,
    "shows": "first-train",
    "issues": [
     141,
     440
    ],
-   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: one trip from the station's stock on"
+   "next_test": "compare two eligible cargoes and the first loading delay"
   },
   {
    "id": "delivery-pay",
@@ -345,25 +354,34 @@
     "crates/engine/src/carriage.rs::unload"
    ],
    "gap": null,
-   "evidence": "observed",
+   "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/train-cargo-v1.md#what-a-delivery-pays",
     "docs/evidence/train-cargo-v1.md#checks-against-saves",
-    "docs/evidence/cargo-trip-v1.md#result"
+    "docs/evidence/cargo-trip-engine-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
     "control-start-105",
     "private-train-saves"
    ],
-   "comparison": null,
-   "result": "unmeasured",
-   "first_mismatch": null,
+   "comparison": {
+    "rule": "freight revenue for the same load at the first Gloucester delivery",
+    "observation": "the change on arrival in the engine and original",
+    "fields": ["freight revenue"],
+    "units": "dollars",
+    "tolerance": 0.02,
+    "reason": "rounding in a single posted freight credit",
+    "artifact": "docs/evidence/cargo-trip-engine-105-v1.json",
+    "states": ["rows", "delivery-pay"]
+   },
+   "result": "mismatch",
+   "first_mismatch": "$14,761.089 in the engine versus $12,211.141 in the original; the difference starts with the difficulty factor at loading",
    "shows": "first-delivery",
    "issues": [
     440
    ],
-   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: quantity and money of one delivery"
+   "next_test": "use the same difficulty and isolate delay and aging before the next receipt comparison"
   },
   {
    "id": "express",
@@ -849,25 +867,34 @@
     "crates/engine/src/pull.rs::bill"
    ],
    "gap": null,
-   "evidence": "observed",
+   "evidence": "differentially-tested",
    "refs": [
     "docs/evidence/train-movement-v1.md#what-it-costs",
-    "docs/evidence/cargo-trip-v1.md#result"
+    "docs/evidence/cargo-trip-engine-v1.md#result"
    ],
    "build": "vanilla-105",
    "fixture": [
     "control-start-105",
     "private-train-saves"
    ],
-   "comparison": null,
-   "result": "unmeasured",
-   "first_mismatch": null,
+   "comparison": {
+    "rule": "the maintenance and fuel charges posted at the two month boundaries agree",
+    "observation": "1 February and 1 March after buying the Planet at Bath",
+    "fields": ["train maintenance", "fuel"],
+    "units": "dollars",
+    "tolerance": 0.02,
+    "reason": "a cent for each train ledger line in a boundary check",
+    "artifact": "docs/evidence/cargo-trip-engine-105-v1.json",
+    "states": ["rows", "train-costs"]
+   },
+   "result": "mismatch",
+   "first_mismatch": "the original posts $125 weekly; the engine posts $500 at month-end. Fuel also differs",
    "shows": "first-train",
    "issues": [
     440,
     444
    ],
-   "next_test": "#488, then the engine beside docs/evidence/cargo-trip-v1.md: the week's charges in two months with one train"
+   "next_test": "compare weekly maintenance and same-distance fuel independently"
   },
   {
    "id": "train-traffic",

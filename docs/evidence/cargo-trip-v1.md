@@ -55,6 +55,9 @@ and Gloucester's own cell had 0.04. After the delivery that cell held about 1.04
 
 ## What an engine's run has to show beside this
 
+The [paired engine report](cargo-trip-engine-v1.md) now records those observations from the
+original pre-purchase saves.
+
 No comparison with the engine is made or claimed. It needs a run that begins with the save's own cells, minute and level ([#488](https://github.com/diegoami/rt3engine/issues/488)), and then at the same moments:
 
 - **at the purchase**: price of clothing in both stations' cells, the stock of the nine cells round each, and of every other cargo with half a load; the car's cargo, loads, cost and value;
