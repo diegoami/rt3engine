@@ -49,6 +49,8 @@ use crate::track::{
 use crate::world::World;
 
 mod builders;
+mod confiscate;
+mod counts;
 mod destroy;
 mod double;
 mod ending;
@@ -66,6 +68,8 @@ mod takedown;
 mod towns;
 mod ways;
 
+use confiscate::Aside;
+pub use counts::COUNTS_VERSION;
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
@@ -354,6 +358,8 @@ pub struct Session {
     /// Boot inputs are immutable during play. Hash the terrain and site once
     /// per boot configuration, rather than at every snapshot.
     boot_digest: OnceLock<[u8; 32]>,
+    /// Whether it goes on from what the companies of a save have counted ([`counts`]).
+    goes_on: bool,
     /// The player's train's path and schedule: the boot ones, none after a
     /// build, a chain's after an `AssignSchedule`.
     player_route: Option<(Path, Schedule)>,
@@ -432,6 +438,8 @@ pub struct Session {
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
+    /// What its books have more, or less, than what it has: track, stations and trains.
+    aside: Aside,
     /// The other companies, in a game where they do business: a boot input and the state
     /// that follows. `None` where there is none, and in every game made before.
     rivals: Option<Box<rivals::Rivals>>,
@@ -1597,6 +1605,7 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
+            goes_on: false,
             player_route,
             player_stops: None,
             cleared: Vec::new(),
@@ -1621,6 +1630,7 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            aside: Aside::default(),
             rivals: None,
             level: None,
             guest: None,
@@ -1681,6 +1691,7 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
+            goes_on: false,
             player_route: None,
             player_stops: None,
             cleared: Vec::new(),
@@ -1705,6 +1716,7 @@ impl Session {
             without_way: 0,
             without_works: 0,
             kept: None,
+            aside: Aside::default(),
             rivals: None,
             level: None,
             guest: None,
@@ -1878,6 +1890,7 @@ impl Session {
         }
         self.restart_events();
         self.restart_money();
+        self.take_up_counts();
         self.restart_track_limit();
         self.stand_railway();
         self.restart_rivals();
@@ -3135,6 +3148,7 @@ impl Session {
                 .map(|engine| engine.price)
                 .sum(),
         };
+        self.aside.add_to(&mut assets);
         assets
     }
 
@@ -3313,6 +3327,7 @@ impl Session {
         self.placed = 0;
         self.network = Network::default();
         self.kept = None;
+        self.aside = Aside::default();
         self.live_site = self.site.clone();
         self.stations.clear();
         self.outcome = Outcome::Pending;
@@ -4327,6 +4342,9 @@ impl Session {
             if let Some(calendar) = self.saved_calendar {
                 writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
+            if self.goes_on {
+                writeln!(out, "counts {}", counts::COUNTS_VERSION).unwrap();
+            }
             writeln!(out, "\nchain {}", self.chain.len()).unwrap();
             for &(piece, [x, z]) in &self.chain {
                 writeln!(out, "{piece} {:016x} {:016x}", x.to_bits(), z.to_bits()).unwrap();
@@ -4573,6 +4591,7 @@ impl Session {
         }
         self.write_events(&mut out);
         self.write_money(&mut out);
+        self.aside.write(&mut out, "player");
         self.write_rivals(&mut out);
         if let Some(left) = self.track_left {
             writeln!(out, "track-left {left}").unwrap();
