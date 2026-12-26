@@ -22,6 +22,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
@@ -2579,13 +2580,14 @@ fn replay_lines(
     session: &mut Session,
     lines: &[(&[u8], Line)],
     refusal: fn(String) -> Refusal,
+    progress: &Progress,
 ) -> Result<(), Refusal> {
     let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
     let most = cores.clamp(1, 8);
     std::thread::scope(|scope| {
         let mut open = VecDeque::new();
         for (_, line) in lines {
-            if let Err(refused) = replay_order(session, line, refusal) {
+            if let Err(refused) = replay_order(session, line, refusal, progress) {
                 // An earlier line's digest may be wrong already.
                 for (line, digest) in open {
                     check_digest(line, joined(digest), refusal)?;
@@ -2595,6 +2597,13 @@ fn replay_lines(
             if open.len() == most {
                 let (line, digest) = open.pop_front().expect("it is full");
                 check_digest(line, joined(digest), refusal)?;
+            }
+            if progress.keeps_to_one_core() {
+                for (line, digest) in open.drain(..) {
+                    check_digest(line, joined(digest), refusal)?;
+                }
+                check_digest(line, session.state_digest(), refusal)?;
+                continue;
             }
             let state = session.unhashed_state();
             open.push_back((line, scope.spawn(move || state.digest())));
@@ -2620,7 +2629,7 @@ fn replay_line(
     line: &Line,
     refusal: fn(String) -> Refusal,
 ) -> Result<(), Refusal> {
-    replay_order(session, line, refusal)?;
+    replay_order(session, line, refusal, &Progress::default())?;
     check_digest(line, session.state_digest(), refusal)
 }
 
@@ -2644,6 +2653,7 @@ fn replay_order(
     session: &mut Session,
     line: &Line,
     refusal: fn(String) -> Refusal,
+    progress: &Progress,
 ) -> Result<(), Refusal> {
     let bad = |detail: String| refusal(format!("log line {}: {detail}", line.seq));
     if line.at_tick < session.tick() {
@@ -2653,7 +2663,7 @@ fn replay_order(
             session.tick()
         )));
     }
-    session.step_ticks(line.at_tick - session.tick());
+    progress.go_to(session, line.at_tick)?;
     if let Some(asked) = session.asked().filter(|_| session.tick() != line.at_tick) {
         return Err(bad(format!(
             "the choice of event {} stopped the session at tick {} before at_tick {}",
@@ -2689,7 +2699,12 @@ struct Resumed {
 /// Boots the session the checkpoint records, replays the log's lines it
 /// covers, steps to its tick and checks its digest and summary fields; then
 /// replays any lines the log holds after it.
-fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed, Refusal> {
+fn replay(
+    command: &Job,
+    checkpoint: &Checkpoint,
+    log: &[u8],
+    progress: &Progress,
+) -> Result<Resumed, Refusal> {
     let kept = checkpoint.boot.profile.as_ref();
     let (header, lines) = parse_log(
         log,
@@ -2721,12 +2736,15 @@ fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed,
     // The files are sound, so the installation is looked at: once, and what is
     // booted is read from the folder that was.
     let source = command.source_of(&checkpoint.boot)?;
+    progress.begin(checkpoint.tick);
+    engine::freight::keep_to_one_core(progress.keeps_to_one_core());
     let mut session = boot(&checkpoint.boot, source.clone())?;
-    replay_lines(&mut session, &lines[..covered], |detail| {
+    let broken = |detail| {
         corrupt(format!(
             "its boot inputs do not reproduce the log it covers: {detail}"
         ))
-    })?;
+    };
+    replay_lines(&mut session, &lines[..covered], broken, progress)?;
     if checkpoint.tick < session.tick() {
         return Err(corrupt(format!(
             "tick {} is before its last order's tick {}",
@@ -2734,7 +2752,7 @@ fn replay(command: &Job, checkpoint: &Checkpoint, log: &[u8]) -> Result<Resumed,
             session.tick()
         )));
     }
-    session.step_ticks(checkpoint.tick - session.tick());
+    progress.go_to(&mut session, checkpoint.tick)?;
     if session.tick() != checkpoint.tick {
         return Err(corrupt(format!(
             "tick {} is past the horizon, which stops the session at tick {}",
@@ -3159,12 +3177,15 @@ fn recover_command(command: &Job) -> String {
 
 /// Loads the pair and resumes it; refuses when the log holds committed lines
 /// past the checkpoint, which only `recover` rolls forward.
-fn resume_current(command: &Job) -> Result<(Resumed, Vec<u8>, Checkpoint), Refusal> {
+fn resume_current(
+    command: &Job,
+    progress: &Progress,
+) -> Result<(Resumed, Vec<u8>, Checkpoint), Refusal> {
     let checkpoint = load_checkpoint(&command.checkpoint)?;
     command.check_profile(checkpoint.boot.profile.as_ref())?;
     check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
-    let resumed = replay(command, &checkpoint, &log)?;
+    let resumed = replay(command, &checkpoint, &log, progress)?;
     if resumed.ahead_lines > 0 {
         return Err(Refusal::LogMismatch(format!(
             "the log holds {} committed order(s) after the checkpoint (log seq {} to {}), from \
@@ -3621,7 +3642,7 @@ fn publish_init(
 
 fn step(command: &Job, ticks: u64) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (resumed, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command, &Progress::default())?;
     let mut session = resumed.session;
     let wanted = session.tick().saturating_add(ticks);
     session.step_ticks(ticks);
@@ -3711,7 +3732,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
 /// and commits it, the log line first and then the checkpoint (#112).
 fn commit_order(command: &Job, order: SessionOrder) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (resumed, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command, &Progress::default())?;
     let mut session = resumed.session;
     session.apply(order.clone()).map_err(order_refusal)?;
     write_order(
@@ -3732,7 +3753,7 @@ fn commit_order(command: &Job, order: SessionOrder) -> Result<(), Refusal> {
 /// Nothing is written when there is no route or the session refuses it.
 fn route(command: &Job, from: usize, to: usize) -> Result<(), Refusal> {
     let _locks = lock_session(command)?;
-    let (resumed, log, checkpoint) = resume_current(command)?;
+    let (resumed, log, checkpoint) = resume_current(command, &Progress::default())?;
     let mut session = resumed.session;
     let order = route_order(&session, from, to).map_err(Refusal::Failed)?;
     session.apply(order.clone()).map_err(order_refusal)?;
@@ -3879,7 +3900,7 @@ fn write_order(
 }
 
 fn resume(command: &Job) -> Result<(), Refusal> {
-    let (resumed, _, checkpoint) = resume_current(command)?;
+    let (resumed, _, checkpoint) = resume_current(command, &Progress::default())?;
     let session = resumed.session;
     if command.json {
         println!("{}", summary(&checkpoint.boot, &session));
@@ -3913,7 +3934,7 @@ fn recover(command: &Job) -> Result<(), Refusal> {
     command.check_profile(checkpoint.boot.profile.as_ref())?;
     check_log_binding(command, &checkpoint)?;
     let log = read_log(&command.log)?;
-    let resumed = replay(command, &checkpoint, &log)?;
+    let resumed = replay(command, &checkpoint, &log, &Progress::default())?;
     // The log always exists here (it was just read), so failing to make it
     // durable, for whatever reason, leaves the checkpoint as it is.
     sync_existing(&command.log).map_err(|error| {
@@ -3995,7 +4016,129 @@ pub struct Opened {
     pub root: Option<PathBuf>,
 }
 
+/// How far a game has been worked out, for whoever waits for it on another thread, and the
+/// way to stop that.
+#[derive(Debug, Default)]
+pub struct Progress {
+    tick: AtomicU64,
+    end: AtomicU64,
+    /// The scenario's year it has come to, 0 where there is none yet.
+    year: AtomicU32,
+    stopped: AtomicBool,
+    one_core: AtomicBool,
+}
+
+/// The ticks after which it looks whether it was stopped: a month.
+const LOOKS_EVERY: u64 = 30;
+
+impl Progress {
+    /// Lets the work end soon. What it comes to then is a refusal nobody has to read.
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the work keeps to one core of the machine, or uses all. It can be changed
+    /// while it goes on, and comes to the same.
+    pub fn keep_to_one_core(&self, one: bool) {
+        self.one_core.store(one, Ordering::Relaxed);
+    }
+
+    fn keeps_to_one_core(&self) -> bool {
+        self.one_core.load(Ordering::Relaxed)
+    }
+
+    /// The part that is done, from 0 to 1, and the year it has come to.
+    pub fn so_far(&self) -> (f64, Option<u32>) {
+        let [tick, end] = [&self.tick, &self.end].map(|one| one.load(Ordering::Relaxed));
+        let year = Some(self.year.load(Ordering::Relaxed)).filter(|year| *year > 0);
+        (tick as f64 / end.max(1) as f64, year)
+    }
+
+    fn begin(&self, end: u64) {
+        self.end.store(end, Ordering::Relaxed);
+    }
+
+    /// Steps a session to a tick as [`Session::step_ticks`] does, and stops where that does.
+    fn go_to(&self, session: &mut Session, tick: u64) -> Result<(), Refusal> {
+        loop {
+            if self.stopped.load(Ordering::Relaxed) {
+                return Err(Refusal::Failed(
+                    "nobody waits for this game any more".into(),
+                ));
+            }
+            engine::freight::keep_to_one_core(self.keeps_to_one_core());
+            let before = session.tick();
+            session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+            self.tick.store(session.tick(), Ordering::Relaxed);
+            let year = session.date().map_or(0, |date| date.year);
+            self.year.store(year, Ordering::Relaxed);
+            if session.tick() == before || session.tick() >= tick {
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// A pair that was read and worked out, and is not kept yet: nothing was locked and nothing
+/// written.
+pub struct WorkedOut {
+    command: Job,
+    resumed: Resumed,
+    log: Vec<u8>,
+    checkpoint: Checkpoint,
+}
+
+impl WorkedOut {
+    /// Reads a pair and works its game out, as [`SessionStore::open_as`] does and with the
+    /// same refusals, but for another program that has the pair.
+    pub fn of(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+        progress: &Progress,
+    ) -> Result<WorkedOut, Refusal> {
+        let command = SessionCommand {
+            checkpoint,
+            log,
+            path,
+            json: false,
+            action: Action::Resume,
+        };
+        let command = Job { command, choice };
+        guard(&command)?;
+        let (resumed, log, checkpoint) = resume_current(&command, progress)?;
+        Ok(WorkedOut {
+            command,
+            resumed,
+            log,
+            checkpoint,
+        })
+    }
+
+    /// Takes the pair's locks and keeps the game. If a file of the pair is not what the game
+    /// was worked out from, it is opened anew.
+    pub fn keep(self) -> Result<Opened, Refusal> {
+        let locks = lock_session(&self.command)?;
+        let same = fs::read(&self.command.checkpoint)
+            .is_ok_and(|now| digest_hex(&now) == self.checkpoint.file_sha256)
+            && fs::read(&self.command.log).is_ok_and(|now| now == self.log);
+        if !same {
+            drop(locks);
+            let Job { command, choice } = self.command;
+            return SessionStore::open_as(command.checkpoint, command.log, command.path, choice);
+        }
+        SessionStore::keep(self.command, locks, self.resumed, self.log, self.checkpoint)
+    }
+}
+
 impl SessionStore {
+    /// Whether nobody has the pair now, or the refusal to open it. It is not held.
+    pub fn is_free(checkpoint: &Path, log: &Path) -> Result<(), Refusal> {
+        lock_pair_no_follow(checkpoint, log)?;
+        Ok(())
+    }
+
     /// Opens a pair the way `rt3ctl sim session resume` does, and keeps it
     /// locked: the same refusals (a pair inside the installation, a link, a
     /// log in another directory, a corrupt checkpoint, a log that does not
@@ -4029,7 +4172,18 @@ impl SessionStore {
         let command = Job { command, choice };
         guard(&command)?;
         let locks = lock_session(&command)?;
-        let (resumed, log, checkpoint) = resume_current(&command)?;
+        let (resumed, log, checkpoint) = resume_current(&command, &Progress::default())?;
+        SessionStore::keep(command, locks, resumed, log, checkpoint)
+    }
+
+    /// The store of a pair that was worked out and is locked.
+    fn keep(
+        command: Job,
+        locks: Vec<Lock>,
+        resumed: Resumed,
+        log: Vec<u8>,
+        checkpoint: Checkpoint,
+    ) -> Result<Opened, Refusal> {
         let session = resumed.session;
         let source = resumed.source.as_ref();
         let root = source.map_or_else(

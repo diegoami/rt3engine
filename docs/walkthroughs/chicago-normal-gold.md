@@ -34,7 +34,7 @@ The game awarded gold in **January 1921**. The recording stopped in February wit
 
 ## Reproduce the play
 
-Set `RT3_HOME` to an authorized vanilla 1.05 installation and build source `5cad4ef13edcb58f6088647b64dd8a664e08fac8`. Boot versions are `bridges=1`, `costs=1`, `events=1`, `express=1`, `freight=1`, `industry=1`, `level=1` (Normal), `market=1`, `money=2`, `pull=1`, `rivals=7`, `rules=10`, `standing=1`, `territories=1`, `towns=2`, `trains=4`. The answer preference matches the displayed answer containing “troops.”
+Set `RT3_HOME` to an authorized vanilla 1.05 installation and build source `c157efbc8b0f44efaa4c12b329c687796cc1fd63`. Boot versions are `bridges=1`, `costs=1`, `events=3`, `express=1`, `freight=1`, `industry=1`, `level=1` (Normal), `market=1`, `money=2`, `pull=1`, `rivals=7`, `rules=10`, `standing=1`, `territories=1`, `towns=2`, `trains=4`. The answer preference matches the displayed answer containing “troops.”
 
 ```sh
 RT3_EXPERIMENT_COMMIT="$(git rev-parse HEAD)" cargo build --locked --release -p rt3ctl
@@ -43,4 +43,6 @@ target/release/rt3ctl experiment run --profile vanilla-105 \
   --cars 6 --prefer-answer troops --record --output .cache/experiments/chicago-normal-seed-8
 ```
 
-Replay applied all **989 orders** through tick **5790** and matched state SHA-256 `2b59d2b2464d54714e38c88079d0e207cecff99943c039a83d4bb9b81d0a4e3b`. The private recording preserves the original boot and order log. The earlier Normal build `9dfe9d79d9fbc2fd4dcf733c8019549631049f1c` with `rivals=6` and `rules=9` produced the same accepted actions, dates and decision trace. Its private recording independently matched state `09279990cb5fadc6d5beaf1a2634714ec8748c8feeb87bb9237fe7e07758c5e1`. This walkthrough describes that rt3engine build. The commercial executable still needs independent verification.
+A fresh CLI process reopened the recording and applied all **989 orders** through tick **5790**. Final state SHA-256 `8debb2945cab7b07fa6c3d0aff8e1eb6c6a7160a13ba8d9161565400d9b32b67`. The private recording preserves the original boot and order log.
+
+The earlier Normal build `5cad4ef13edcb58f6088647b64dd8a664e08fac8` used `events=1` and produced the same accepted actions and ticks with state `2b59d2b2464d54714e38c88079d0e207cecff99943c039a83d4bb9b81d0a4e3b`. The newer CLI also reopened that original recording and matched its state. The earlier train-rules-4 build `9dfe9d79d9fbc2fd4dcf733c8019549631049f1c` independently replayed to state `09279990cb5fadc6d5beaf1a2634714ec8748c8feeb87bb9237fe7e07758c5e1`. These are verifications in rt3engine using the original vanilla data.

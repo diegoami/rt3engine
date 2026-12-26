@@ -140,6 +140,8 @@ Most frequent reported engine omissions
 
 The replay of New Beginnings seed 8 identified a rival as the qualifying player for the native gold verdict. Human personal wealth was $10.79 million at the award. The historical table retains the native verdict with a review flag, using clean recorded silver for the walkthrough. [Award attribution issue](https://github.com/diegoami/rt3engine/issues/604)
 
+See the [separate rival-growth follow-up](experiments-campaign-rivals7.md) for the frozen strategy on the later rules.
+
 ## Same-start comparison
 
 320 identical scenario-and-seed starts have results for both controllers. Scripted ahead 271. Investor ahead 0. Same award 49. Incomplete or unsupported 0.
