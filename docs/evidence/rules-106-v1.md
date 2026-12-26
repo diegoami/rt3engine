@@ -117,6 +117,23 @@ switches.
   and again at its next turn.
 - **Run:** one save in June with such a rival, for two months in each.
 
+#### Engine acceptance for community 5
+
+Use the two funded companies of *East Coast, USA* and the same seed as the
+[annual engine check](rival-industry-v1.md#engine-acceptance-for-rivals-6). Start a new game under
+each named 1.06 profile. A new game's clock starts in January. Record the last-look mark at every
+monthly turn from February through December, the interval covered by the
+[original runs](rival-industry-played-v1.md). A missing or stale mark for either company at one of
+these turns refutes the timing rule. A company with no joined station or a ban on buying still
+cannot look. A second check in the same month is ineligible. A company may look without buying.
+
+Check both profiles' kept `community` 4 pairs alongside the new games. They were made from the same
+funded maps at seed 7 with `rivals` 6 before the monthly rule. If the kept pairs' December digests
+or November last-look marks move, compatibility is refuted. Keep the 1.05 baseline and the annual
+funded check as further controls. The price, profit hurdle, purchase permission, company cash and
+station thresholds still belong to the common buying rule. These runs compare timing and do not
+require the engine to select the original's industries.
+
 ### F. One cargo by name, at any price
 
 - **Both** (`0x0047f910`): of what waits, the cargo with the largest gain above $1,500.
