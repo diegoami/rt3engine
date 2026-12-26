@@ -1,0 +1,331 @@
+//! Reproducible, opt-in experiments on the local player seat (#554).
+mod batch;
+mod guide;
+mod replay;
+use crate::{
+    player::{self, Play, Style},
+    profile::{Choice, Source},
+    session_cmd,
+};
+use engine::session::{Outcome, Session};
+use serde_json::{json, Value};
+use session_cmd::{digest_hex, hex};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+#[derive(Default)]
+struct Config {
+    maps: Vec<String>,
+    seeds: Vec<u64>,
+    path: Option<PathBuf>,
+    output: Option<PathBuf>,
+    months: u32,
+    ordinary: bool,
+    computers: u8,
+    investor: bool,
+    style: Style,
+    workers: usize,
+    repeats: usize,
+    record: bool,
+    keep: Option<usize>,
+}
+fn positive<T: std::str::FromStr + Default + PartialEq>(s: &str) -> Result<T, String> {
+    s.parse()
+        .ok()
+        .filter(|n| *n != T::default())
+        .ok_or_else(|| format!("expected positive integer, got {s}"))
+}
+impl Config {
+    fn parse(mode: &str, args: &[String]) -> Result<Self, String> {
+        let mut cfg = Self {
+            months: 1200,
+            workers: 1,
+            repeats: 3,
+            ..Default::default()
+        };
+        let mut seen = BTreeSet::new();
+        let mut iter = args.iter();
+        while let Some(k) = iter.next() {
+            if !seen.insert(k.as_str()) && k != "--scenario" {
+                return Err(format!("duplicate option {k}"));
+            }
+            let mut value = || iter.next().ok_or_else(|| format!("{k} requires a value"));
+            match k.as_str() {
+                "--all" if mode == "batch" => cfg.maps.extend(
+                    include_str!("experiment/scenarios.txt")
+                        .lines()
+                        .map(String::from),
+                ),
+                "--scenario" => cfg.maps.push(session_cmd::map_name(value()?)?),
+                "--seed" => {
+                    for seed in value()?.split(',') {
+                        cfg.seeds.push(seed.parse().map_err(err)?)
+                    }
+                }
+                "--path" => cfg.path = Some(value()?.into()),
+                "--output" => cfg.output = Some(value()?.into()),
+                "--controller" => {
+                    cfg.investor = match value()?.as_str() {
+                        "investor" => true,
+                        "scripted" => false,
+                        _ => return Err("choose scripted or investor".into()),
+                    }
+                }
+                "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
+                "--ordinary-years" => {
+                    cfg.months = positive::<u32>(value()?)?
+                        .checked_mul(12)
+                        .ok_or("year overflow")?;
+                    cfg.ordinary = true;
+                }
+                "--months" => cfg.months = positive(value()?)?,
+                "--cars" => cfg.style.cars = Some(positive::<u8>(value()?)? as usize),
+                "--trains" => cfg.style.trains = Some(positive::<u16>(value()?)? as usize),
+                "--locomotive" => cfg.style.locomotive = Some(value()?.clone()),
+                "--workers" if mode == "batch" => cfg.workers = positive(value()?)?,
+                "--keep" if mode == "batch" => cfg.keep = Some(positive(value()?)?),
+                "--repeat" if mode == "bench" => cfg.repeats = positive(value()?)?,
+                "--record" => cfg.record = true,
+                _ => return Err(format!("unknown experiment option {k}")),
+            }
+        }
+        if cfg.months > 1200 || cfg.ordinary && seen.contains("--months") {
+            return Err("use one horizon of at most 100 years".into());
+        }
+        if cfg.workers > 64 || cfg.repeats > 1000 {
+            return Err("maximum 64 workers or 1000 repeats".into());
+        }
+        if cfg.style.cars.is_some_and(|n| n > 8) {
+            return Err("a train takes at most eight cars".into());
+        }
+        if cfg.investor && cfg.style != Style::default() {
+            return Err("train settings require scripted".into());
+        }
+        if cfg.seeds.is_empty() {
+            cfg.seeds.push(7)
+        }
+        if cfg.maps.is_empty() || (mode != "batch" && (cfg.maps.len() != 1 || cfg.seeds.len() != 1))
+        {
+            return Err("give --scenario NAME and one seed per run (batch allows multiple)".into());
+        }
+        if cfg.maps.iter().collect::<BTreeSet<_>>().len() != cfg.maps.len()
+            || cfg.seeds.iter().collect::<BTreeSet<_>>().len() != cfg.seeds.len()
+        {
+            return Err("duplicate scenario or seed".into());
+        }
+        if cfg.keep.is_some() && cfg.record {
+            return Err("choose --keep N or --record".into());
+        }
+        if (mode == "batch" || cfg.record) && cfg.output.is_none() {
+            return Err("choose a private --output directory".into());
+        }
+        Ok(cfg)
+    }
+}
+
+struct Job<'a> {
+    cfg: &'a Config,
+    choice: &'a Choice,
+    source: &'a Source,
+    build: String,
+}
+impl Job<'_> {
+    fn identity(&self, map: &str, seed: u64) -> Result<Value, String> {
+        let cfg = self.cfg;
+        let bytes = session_cmd::read_map(self.source.root(), map).map_err(err)?;
+        let identity = self.source.identity().ok_or("missing profile")?;
+        Ok(
+            json!({"schema":1,"binary_sha256":self.build,"profile":identity.profile().id(),
+            "content":crate::profile::content_text(identity),"map":map,"map_sha256":digest_hex(&bytes),
+            "seed":seed,"months":cfg.months,"ordinary":cfg.ordinary,"computer_players":cfg.computers,
+            "controller":if cfg.investor{"investor"}else{"scripted"},
+            "cars":cfg.style.cars,"trains":cfg.style.trains,"locomotive":cfg.style.locomotive}),
+        )
+    }
+    fn play(&self, map: &str, seed: u64, trace: bool) -> Result<(Play, Value), String> {
+        let cfg = self.cfg;
+        let start = Instant::now();
+        let session =
+            session_cmd::experiment_session(self.source, map, cfg.months, seed, cfg.computers)?;
+        let loading = start.elapsed();
+        if !cfg.investor && (!session.has_freight() || !session.has_several_trains()) {
+            return Err("unsupported: scripted requires freight and several trains".into());
+        }
+        let mut investor = player::Investor;
+        let opts = player::Options {
+            ordinary: cfg.ordinary,
+            research_choices: false,
+            trace,
+            controller: if cfg.investor {
+                Some(&mut investor)
+            } else {
+                None
+            },
+        };
+        let clock = Instant::now();
+        let play = player::controlled(session, map, seed, &cfg.style, opts)?;
+        let elapsed = clock.elapsed();
+        let mut result = json!({"schema":1,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
+          "timing_s":{"loading":loading.as_secs_f64(),"simulation":play.simulation.as_secs_f64(),
+          "strategy":elapsed.saturating_sub(play.simulation).as_secs_f64(),"persistence":0.0,"verification":0.0}});
+        result["years"]=Value::Array(play.years.iter().map(|y|json!({"year":y.year,"cash":y.cash,"revenue":y.revenue,"costs":y.costs,"debt":y.debt,"net_worth":y.net_worth,"trains":y.trains,"industry":y.industry})).collect());
+        Ok((play, result))
+    }
+}
+fn rank(
+    mut rows: Vec<(i32, bool, Option<i64>)>,
+    lost: bool,
+) -> Result<(&'static str, Value), String> {
+    rows.sort_by_key(|r| (std::cmp::Reverse(r.2), r.0));
+    if rows.iter().any(|r| r.2.is_none()) && !lost {
+        return Err("incomplete personal valuations".into());
+    }
+    let score = if lost {
+        "eliminated"
+    } else if rows.len() < 2 {
+        "uncontested"
+    } else if !rows.iter().any(|r| r.1 && r.2 == rows[0].2) {
+        "defeat"
+    } else if rows[0].2 == rows[1].2 {
+        "tie"
+    } else {
+        "win"
+    };
+    Ok((
+        score,
+        Value::Array(
+            rows.into_iter()
+                .map(|(id, human, worth)| json!({"id":id,"human":human,"net_worth":worth}))
+                .collect(),
+        ),
+    ))
+}
+fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
+    let (result, standings) = if ordinary {
+        rank(s.personal_standings(), s.company_lost().is_some())?
+    } else {
+        (
+            match s.outcome() {
+                Outcome::Medal { medal, .. } => medal.name(),
+                Outcome::Lost { .. } => "loss",
+                Outcome::Pending => "pending",
+            },
+            Value::Null,
+        )
+    };
+    Ok(
+        json!({"result":result,"scenario":s.outcome().describe(),"standings":standings,"date":s.date().map(|d|d.to_string()),"tick":s.tick(),"orders":s.orders().len(),"state_sha256":hex(&s.state_digest()),"cash":s.player().cash}),
+    )
+}
+fn won(v: &Value) -> bool {
+    matches!(
+        v["finish"]["result"].as_str(),
+        Some("gold" | "silver" | "bronze" | "win")
+    )
+}
+
+pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
+    if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
+        return Ok(
+            json!({"commands":["run","bench","batch"],"common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|investor","--record --output DIR"],"scripted":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+        );
+    }
+    let (mode, args) = args
+        .split_first()
+        .ok_or("expected experiment run, batch or bench")?;
+    if !matches!(mode.as_str(), "run" | "batch" | "bench") {
+        return Err("expected experiment run, batch or bench".into());
+    }
+    let cfg = Config::parse(mode, args)?;
+    choice.profile.get_or_insert_default();
+    let source = choice.open(cfg.path.clone()).map_err(|why| why.message)?;
+    if let Some(base) = &cfg.output {
+        // Validate the closest existing parent before creating even a staging directory.
+        if base
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err("use an output directory without ..".into());
+        }
+        let parent = base
+            .ancestors()
+            .find(|p| p.exists())
+            .unwrap_or(Path::new("."));
+        crate::durable::refuse_inside_installation(
+            Some(source.root().to_owned()),
+            &[&parent.join("result.json")],
+        )?;
+    }
+    let build = digest_hex(&fs::read(std::env::current_exe().map_err(err)?).map_err(err)?);
+    let job = Job {
+        cfg: &cfg,
+        source: &source,
+        choice: &choice,
+        build,
+    };
+    batch::execute(&job, mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn baseline_plan_counts_every_start() {
+        let args = [
+            "--all",
+            "--seed",
+            "7,8,9,10,11,12,13,14,15,16",
+            "--output",
+            "runs",
+            "--keep",
+            "3",
+        ]
+        .map(String::from);
+        let c = Config::parse("batch", &args).unwrap();
+        assert_eq!(c.maps.len() * c.seeds.len(), 320);
+        assert_eq!(c.keep, Some(3));
+    }
+
+    #[test]
+    fn standings_distinguish_ties_dismissals_and_missing_values() {
+        let score = |r, lost| rank(vec![(0, true, Some(12)), (1, false, r)], lost).map(|p| p.0);
+        assert_eq!(score(Some(11), false).unwrap(), "win");
+        assert_eq!(score(Some(12), false).unwrap(), "tie");
+        assert_eq!(score(Some(13), false).unwrap(), "defeat");
+        assert_eq!(score(Some(11), true).unwrap(), "eliminated");
+        assert!(score(None, false).is_err());
+    }
+    #[test]
+    fn only_a_verified_winner_produces_a_public_guide() {
+        let mut run = json!({"configuration":{"map":"A < B","profile":"vanilla-105","seed":7,"controller":"scripted","path":"/private/game"},"finish":{"result":"gold","scenario":"gold in May 1855","orders":4,"tick":123},"verified":false});
+        let events = vec![
+            json!({"date":"January 1855","tick":0,"reason":"Highest return","route":["Pit","Market"],"estimated_cost":200,"budget":500,"after_seq":3}),
+            json!({"seq":4,"date":"May 1855","tick":122,"action":{"buy-train":{"locomotive":"Quick","cars":["Boxcar"]}},"cash_before":100,"cash_after":50}),
+            json!({"refused":"cash","action":{"issue-bond":{}}}),
+        ];
+        let render = |v: &Value| guide::markdown(v, &events, &[]);
+        assert!(render(&run).is_err());
+        run["verified"] = json!(true);
+        let s = render(&run).unwrap();
+        for word in [
+            "Pit to Market",
+            "$200",
+            "order 3",
+            "Quick",
+            "gold in May 1855",
+        ] {
+            assert!(s.contains(word), "{s}")
+        }
+        assert!(!s.contains("/private") && !s.contains("Issue a bond"));
+        run["finish"]["result"] = json!("loss");
+        assert!(render(&run).is_err());
+    }
+}

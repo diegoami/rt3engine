@@ -395,26 +395,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
 }
 
 /// A sum of money as the radar shows it: `$2,720K` from ten thousand on.
-pub(crate) fn money(sum: f64) -> String {
-    if sum < 0.0 {
-        return format!("-{}", money(-sum));
-    }
-    let (whole, unit) = if sum.abs() >= 10_000.0 {
-        ((sum / 1_000.0).round() as i64, "K")
-    } else {
-        (sum.round() as i64, "")
-    };
-    let digits = whole.unsigned_abs().to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    let sign = if whole < 0 { "-" } else { "" };
-    format!("{sign}${grouped}{unit}")
-}
+pub(crate) use rt3ctl::goal::money;
 
 /// A refusal's reason and remedy as the panel takes them.
 fn spoken(words: Option<words::Words>) -> (Option<String>, Option<String>) {
@@ -444,13 +425,7 @@ fn lower(words: &str) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    letters
-        .next()
-        .map(|first| first.to_uppercase().chain(letters).collect())
-        .unwrap_or_default()
-}
+pub(crate) use rt3ctl::goal::capital;
 
 /// A station's label as the Train tool's panel shows it: without the
 /// word "Station".
@@ -505,21 +480,7 @@ const CLIMBS: [u32; 4] = [0, 2, 5, 15];
 /// goods it has four cars, the most the original's new trains take. In a game that
 /// sells the locomotives of the date it is a sensible one of those
 /// ([`Session::sensible`]).
-pub fn first_train(session: &Session) -> Consist {
-    let cars = if session.has_freight() { 4 } else { 2 };
-    let offers = session.on_sale().unwrap_or_default();
-    let cash = match session.prices() {
-        Some(_) => session.player().cash,
-        None => f64::INFINITY,
-    };
-    let engine = session
-        .sensible(&offers, cash)
-        .map(|offer| offer.name.clone());
-    Consist {
-        locomotive: engine.unwrap_or_else(|| "Planet Loco".to_string()),
-        cars: vec!["Boxcar".to_string(); cars],
-    }
-}
+pub use rt3ctl::player::first_train;
 
 impl SessionHost {
     /// A host over `session`, drawing `saved` (the save's pieces) into a

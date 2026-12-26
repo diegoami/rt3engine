@@ -18,7 +18,9 @@
 pub mod boot_cmd;
 pub mod company_cmd;
 pub mod durable;
+pub mod experiment;
 pub mod freight_cmd;
+pub mod goal;
 pub mod heading_cmd;
 pub mod inventory;
 pub mod map_cmd;
@@ -26,6 +28,7 @@ pub mod models_cmd;
 pub mod observe_cmd;
 pub mod orders_cmd;
 pub mod pk4_cmd;
+pub mod player;
 pub mod profile;
 pub mod render_cmd;
 pub mod save_cmd;

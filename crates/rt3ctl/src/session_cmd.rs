@@ -432,11 +432,11 @@ impl From<String> for Refusal {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn digest_hex(bytes: &[u8]) -> String {
+pub(crate) fn digest_hex(bytes: &[u8]) -> String {
     hex(&sha256(bytes))
 }
 
@@ -679,6 +679,13 @@ pub fn run(command: SessionCommand) -> ExitCode {
 
 /// Runs a command under a profile.
 pub fn run_as(command: SessionCommand, choice: Choice) -> Result<(), Refusal> {
+    dispatch(command, choice, true)
+}
+pub(crate) fn dispatch(
+    command: SessionCommand,
+    choice: Choice,
+    report: bool,
+) -> Result<(), Refusal> {
     let command = Job { command, choice };
     guard(&command)?;
     match &command.action {
@@ -689,7 +696,15 @@ pub fn run_as(command: SessionCommand, choice: Choice) -> Result<(), Refusal> {
             seed,
             costs,
             computer_players,
-        } => init_map(&command, map, *months, *seed, *costs, *computer_players),
+        } => init_map(
+            &command,
+            map,
+            *months,
+            *seed,
+            *costs,
+            *computer_players,
+            report,
+        ),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
@@ -907,7 +922,7 @@ impl Recorded {
 
 /// A map name as `--map` takes it: a file stem of the installation's `maps`
 /// directory, with or without the `.gmp` extension, never a path.
-fn map_name(text: &str) -> Result<String, String> {
+pub(crate) fn map_name(text: &str) -> Result<String, String> {
     let name = text.strip_suffix(".gmp").unwrap_or(text);
     if name.is_empty()
         || name.starts_with('.')
@@ -1494,7 +1509,7 @@ struct Line {
 /// The log form of an order (#181): an object with one member named for the
 /// order, as its canonical text names it, holding the order's fields. Every
 /// order has exactly one form, which [`order_from_json`] reads back.
-fn order_json(order: &SessionOrder) -> Value {
+pub(crate) fn order_json(order: &SessionOrder) -> Value {
     match order {
         SessionOrder::SetHorizon { months } => json!({"set-horizon": {"months": months}}),
         SessionOrder::BuildTrackPath(path) => {
@@ -2552,7 +2567,7 @@ fn recorded_bytes(recorded: &Recorded, root: &Path) -> Result<Vec<u8>, Refusal> 
 }
 
 /// The bytes of the installation's `maps/<name>.gmp`.
-fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
+pub(crate) fn read_map(root: &Path, name: &str) -> Result<Vec<u8>, Refusal> {
     let file = root.join("maps").join(format!("{name}.gmp"));
     fs::read(&file).map_err(|error| {
         Refusal::InstallMissing(format!(
@@ -2817,7 +2832,7 @@ fn init(command: &Job, save_path: &Path, inputs: &BootInputs) -> Result<(), Refu
         source.announce(None);
     }
     let source = begun.or_else(|| command.path.clone().map(Source::plain));
-    publish_init(command, recorded, source)
+    publish_init(command, recorded, source, true)
 }
 
 /// What a new game under a named profile begins with: the installation, checked
@@ -2837,6 +2852,7 @@ fn init_map(
     seed: u64,
     costs: bool,
     computer_players: u8,
+    report: bool,
 ) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
         return Err("init: the checkpoint and the log must be different files"
@@ -2879,7 +2895,7 @@ fn init_map(
         recorded.play_as(kept);
         source.announce(recorded.community());
     }
-    publish_init(command, recorded, Some(source))
+    publish_init(command, recorded, Some(source), report)
 }
 
 /// What a new game of a map records of its boot, with its id and its log's name.
@@ -2996,8 +3012,37 @@ pub fn new_map_session(
         .map_err(|refusal| refusal.to_string())
 }
 
+/// Use the same profile-specific boot as a durable session.
+pub(crate) fn experiment_session(
+    source: &Source,
+    map: &str,
+    months: u32,
+    seed: u64,
+    computers: u8,
+) -> Result<Session, String> {
+    let mut recorded = new_map_game(
+        source.root(),
+        map,
+        months,
+        seed,
+        true,
+        computers,
+        Default::default(),
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(identity) = source.identity() {
+        recorded.play_as(KeptProfile::of(identity));
+    }
+    boot(&recorded, Some(source.clone())).map_err(|e| e.to_string())
+}
+
 /// Boots `recorded` and publishes its log and then its checkpoint.
-fn publish_init(command: &Job, recorded: Recorded, source: Option<Source>) -> Result<(), Refusal> {
+fn publish_init(
+    command: &Job,
+    recorded: Recorded,
+    source: Option<Source>,
+    report: bool,
+) -> Result<(), Refusal> {
     let session = boot(&recorded, source)?;
     // The log first: it opens with the session's header, and a checkpoint is
     // never published without the log it belongs to. A log left without a
@@ -3043,7 +3088,9 @@ fn publish_init(command: &Job, recorded: Recorded, source: Option<Source>) -> Re
             command.checkpoint.display()
         ),
     })?;
-    println!("{}", summary(&recorded, &session));
+    if report {
+        println!("{}", summary(&recorded, &session));
+    }
     Ok(())
 }
 

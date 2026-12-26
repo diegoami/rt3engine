@@ -15,6 +15,7 @@ use std::process::ExitCode;
 const USAGE: &str = "rt3ctl — RT3Engine command line
 
 Usage:
+  rt3ctl experiment run|batch|bench --scenario <map> [--seed <n>] [--controller scripted|investor] [--record] [--output <dir>]
   rt3ctl inventory [--path <install-root>] [--json | --excluded]
   rt3ctl pk4 list [--path <install-root>] [--archive <file>]... [--json]
   rt3ctl models corpus [--path <install-root>] [--json]
@@ -430,7 +431,20 @@ impl Command {
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let parsed = Choice::take(&mut args).and_then(|choice| Ok((choice, parse_args(&args)?)));
+    let profile = Choice::take(&mut args);
+    if args.first().is_some_and(|s| s == "experiment") {
+        return match profile.and_then(|choice| rt3ctl::experiment::run(&args[1..], choice)) {
+            Ok(report) => {
+                println!("{report}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{}", serde_json::json!({"schema":1,"error":error}));
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let parsed = profile.and_then(|choice| Ok((choice, parse_args(&args)?)));
     let (choice, mut command) = match parsed {
         Ok(parsed) => parsed,
         Err(message) => {
