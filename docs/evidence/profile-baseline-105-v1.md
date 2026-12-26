@@ -54,6 +54,11 @@ maps are held by the tests `playthrough_eastern_canada` and
 
 ## What moved
 
+**2026-12-26, towns drawn as the original draws them ([#616](https://github.com/diegoami/rt3engine/issues/616), [new-game-openings-v1.md](new-game-openings-v1.md#in-the-engine)).**
+Only `games[1]`, a new *British Isles* game: it has `boot.opening` 1, and had no such field, and its six order digests and three month-end digests move, for it has other towns. No sum and no date
+the report has moved. `tools/profile-baseline.py --begun-by <rt3ctl at b56882c> --check <the previous report>` gave the previous report with this program handling every command after `init`. The three
+save-backed cases were not run.
+
 **2026-12-26, when a build is judged ([#576](https://github.com/diegoami/rt3engine/issues/576), [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged)).**
 Only `games[1]`, a new *British Isles* game: `boot.rules` goes from 9 to 10, and with it its six order digests and three month-end digests, for the state names the version. No sum, no date and
 no outcome moved. `tools/profile-baseline.py --begun-by <rt3ctl at ba47be9> --check <the previous report>` gave the previous report with this program handling every command after `init`. The

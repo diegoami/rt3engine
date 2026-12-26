@@ -152,6 +152,7 @@
     "market": 1,
     "money": 2,
     "months": 120,
+    "opening": 1,
     "pull": 1,
     "rivals": 9,
     "rules": 10,
@@ -186,7 +187,7 @@
      "orders": 5,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "a59b149779f4070378659bb0a2dd0d2de35c4163d0ce71725625fd9403ee3593",
+     "state_sha256": "be086891cbe136ecfdceca4e9e8e513854072a44987f81d2158e19428ae36ec6",
      "tick": 30
     },
     {
@@ -203,7 +204,7 @@
      "orders": 5,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "b716f17e2aece271fd6c8a321944dfec1acb997b1f18945a21a39fde343bd812",
+     "state_sha256": "303a7ca3a627caa9a9b23763694333a68cb280842c18df24aefa120da10faaad",
      "tick": 60
     },
     {
@@ -220,7 +221,7 @@
      "orders": 5,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "62ae890d055a76303d62b6b8315080a34412861ead8302dc6b79456872ef1897",
+     "state_sha256": "9002809daea4bd170cb54304c2c767c992a6ad1083a1fdc07c3f5102869408d9",
      "tick": 90
     }
    ],
@@ -240,7 +241,7 @@
      "orders": 0,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "8255924a89a2f11ce08f531d52518f6e68af15af33d48e455f940d86c926168f",
+     "state_sha256": "daab3120f86fa5cfde4f3ca49d7a858c27a2f5de3ef2a6176414781c78335c89",
      "tick": 0
     },
     {
@@ -257,7 +258,7 @@
      "orders": 1,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "6332a5432b45eaabc466dd9636897e01bd187c22f80361ff86d9d5c0bcef25ce",
+     "state_sha256": "4db8a25abab201c1c1585c30713e5bc00da103f6c3947204cfc40d6e63d4b8cc",
      "tick": 0
     },
     {
@@ -274,7 +275,7 @@
      "orders": 2,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "c4126a0187086c5f295ff12f483daf817bc6241f7d48fcaad7c18aa377e7bc97",
+     "state_sha256": "ab52c31291ea19c61027c172b82fcff709c60ddd4975311fd9e2cff2192b3412",
      "tick": 0
     },
     {
@@ -291,7 +292,7 @@
      "orders": 3,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "4225720eccab3ff10d6d6201cab1d9e00c793a95741b0f2659cfb79bc1862153",
+     "state_sha256": "bd0ea04b14756ed1d8d55f5e2596c30514020dbd07832c3b5ef547c08c2dc6fc",
      "tick": 0
     },
     {
@@ -308,7 +309,7 @@
      "orders": 4,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "ec111b2a9a482a017145caa3efe058388975f8d3b98b927b27bba25da686f1ea",
+     "state_sha256": "6eca17e92bd20ab2d5c7a7fb54cd49a44ecd057e4df0dff731f020dfb1241be5",
      "tick": 0
     },
     {
@@ -325,7 +326,7 @@
      "orders": 5,
      "outcome": "pending",
      "rivals": [],
-     "state_sha256": "467fa0636fdc07e03f158b07c057f52cc8d729fb4429cb0932cf12b01e7dbee1",
+     "state_sha256": "df90d6f2bc24a3ab76c42fd803015fc253f638dbd5081af36427223cac36ad42",
      "tick": 0
     }
    ],
