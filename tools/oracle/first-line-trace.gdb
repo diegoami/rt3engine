@@ -97,4 +97,78 @@ silent
 printf "search says %d\n", $eax
 continue
 end
+# Closer: each way, where it is asked to start and to end, and each piece as it is laid.
+break *0x4a01a0
+commands
+silent
+printf "    from %g %g to %g %g (-1: from the end of track)\n", *(float*)($esp+0xc), *(float*)($esp+0x10), *(float*)($esp+0x14), *(float*)($esp+0x18)
+continue
+end
+break *0x4a023a if $eax != 0
+commands
+silent
+printf "    its start is water or taken\n"
+continue
+end
+break *0x4a0261 if $eax != 0
+commands
+silent
+printf "    its end is water or taken\n"
+continue
+end
+break *0x4a02bf if $edi == -1
+commands
+silent
+printf "    no first piece\n"
+continue
+end
+break *0x49eed8 if $esi == -1
+commands
+silent
+printf "    a piece refused\n"
+continue
+end
+break *0x49f295
+commands
+silent
+printf "    at %g %g, %g left\n", *(float*)($esp+0xf8), *(float*)($esp+0xf0), *(float*)($esp+0x44)
+continue
+end
+# Which test refuses the place of a station (0x004197e0), by the number of its message in RT3.lng. Other callers are heard too.
+break *0x419fab
+commands
+silent
+printf "    place refused, 190 or 2901: something in the way\n"
+continue
+end
+break *0x41a055
+commands
+silent
+printf "    place refused, 191: the ground cannot be made flat\n"
+continue
+end
+break *0x41a19a
+commands
+silent
+printf "    place refused, 2903: track of another\n"
+continue
+end
+break *0x41a591
+commands
+silent
+printf "    place refused, 2905: no way to join the track\n"
+continue
+end
+break *0x41a5cc
+commands
+silent
+printf "    place refused, 190, second: something in the way of its track\n"
+continue
+end
+break *0x41a7ac
+commands
+silent
+printf "    place refused, 2906: too steep\n"
+continue
+end
 continue

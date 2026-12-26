@@ -87,3 +87,10 @@ The same day, in vanilla 1.05. **The watch is good:** in `w2` the search says ye
 - **On *Germantown* pairs fail too**, all at a stub: *Rochester* to *Minneapolis* and *Detroit* to *Toledo*, both times. There enough others are left.
 - **How it was run.** `w1` was run three times. The first watch broke off at the first pair's price by a fault in the script; until then it had tried *Dublin* to *Wexford* alone, which failed at the same part. The second had no watch attached. The third is the table. Each loads the save again and draws anew. The watch gives a price for
   each try that is not to be used: its place on the stack was wrong when `w2` ran.
+
+### Declared: a closer watch, `w3`
+
+2026-12-26, before it was run. The same save and turn as `w1`. Each refusal of a station's place has a message of its own in the program, so the watch names the test: something in the way (190), the ground cannot be made flat (191), no way to join the track (2905), its track in the way (190 again), too steep (2906). For the track it writes every piece as it is laid and where the last one lay.
+
+- For a station that is refused after all track was laid, **the test named last before "station stands: 0" is the reason.** If none is named, one was missed, and that is said.
+- For a way that fails, the page gives where it began, where it was to end, and where it stopped. **At water, or off the map: the ground is the reason.** On dry land with room: something else, to be read next.
