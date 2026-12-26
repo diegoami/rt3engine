@@ -4052,6 +4052,52 @@ impl Progress {
     }
 }
 
+/// A kept game as it began, with all it was given, to be watched from there. The pair is
+/// only read.
+pub struct Recording {
+    /// The session before its first order.
+    pub start: Session,
+    pub orders: Vec<engine::session::TimedOrder>,
+    /// Where the kept game stands, and its digest there.
+    pub end: u64,
+    pub digest: [u8; 32],
+    /// What a window draws with, as in [`Opened`].
+    pub track: SparseBlobCollection,
+    pub stations: Vec<StationMark>,
+    pub root: Option<PathBuf>,
+}
+
+impl Recording {
+    /// Reads a pair and plays it through, with every check and refusal of
+    /// [`SessionStore::open_as`], and begins it anew.
+    pub fn read(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+    ) -> Result<Recording, Refusal> {
+        let progress = Progress::default();
+        let worked = WorkedOut::of(checkpoint, log, path, choice, &progress)?;
+        let (played, source) = (worked.resumed.session, worked.resumed.source);
+        let recorded = worked.checkpoint.boot;
+        let start = boot(&recorded, source.clone())?;
+        let root = source.as_ref().map_or_else(
+            || crate::install_root(None),
+            |source| Some(source.root().to_path_buf()),
+        );
+        let (track, stations) = saved_track(&recorded, source)?;
+        Ok(Recording {
+            start,
+            orders: played.orders().to_vec(),
+            end: played.tick(),
+            digest: played.state_digest(),
+            track,
+            stations,
+            root,
+        })
+    }
+}
+
 /// A pair that was read and worked out, and is not kept yet: nothing was locked and nothing
 /// written.
 pub struct WorkedOut {

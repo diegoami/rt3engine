@@ -1684,6 +1684,17 @@ impl SessionHost {
         Ok(())
     }
 
+    /// Carries out an order that comes from a recording and not from the player's hand, and
+    /// keeps it nowhere.
+    pub(crate) fn show_order(&mut self, order: SessionOrder) -> Result<(), String> {
+        let refused = |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
+        self.session.apply(order).map_err(refused)?;
+        self.core.adopt_session(&self.session);
+        self.news_read();
+        self.read_industries();
+        Ok(())
+    }
+
     fn fail_to_keep(&mut self, error: String) -> ActionError {
         self.storage_error = Some(error.clone());
         ActionError::NotSaved(error)
@@ -2431,7 +2442,7 @@ impl SessionHost {
     }
 
     /// Moves the view over a point at a zoom.
-    fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
+    pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
         for _ in 0..8 {
             let now = self.core.view().zoom_level();
             if now == zoom {
@@ -2448,7 +2459,7 @@ impl SessionHost {
     /// Moves the view so that the ground at `at` is in its middle: in the
     /// 3D view a point on high ground is drawn above the plane the view's
     /// centre lies in.
-    fn look_at_ground(&mut self, at: WorldPoint) {
+    pub(crate) fn look_at_ground(&mut self, at: WorldPoint) {
         let over = match self.projection {
             Projection::Planar => at,
             Projection::ThreeD => self
@@ -2920,7 +2931,11 @@ impl SessionHost {
     /// (#313): the head of the train the scene draws. `None` while no
     /// train is drawn: with no route, and for the tick between two trips.
     pub fn train_at(&self) -> Option<WorldPoint> {
-        let id = self.player_train()?;
+        self.place_of_train(self.player_train()?)
+    }
+
+    /// The same of any train of the player's.
+    pub(crate) fn place_of_train(&self, id: usize) -> Option<WorldPoint> {
         let mut ends = self.train_ends().into_iter();
         ends.find(|(own, _)| *own == id).map(|(_, [head, _])| head)
     }
