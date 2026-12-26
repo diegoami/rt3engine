@@ -2,6 +2,8 @@
 rem Opens rt3engine's launcher: New Go West!, Continue and Quit.
 rem Double-click it. The first time, drop the folder of your Railroad
 rem Tycoon 3 (the one with RT3.exe) on it instead: it is remembered.
+rem A saved game of the original (.gms) that is dropped on it is looked
+rem into, and a game can go on from it. The save itself is only read.
 rem This console holds the program's messages; it closes with the game.
 setlocal
 title rt3engine
@@ -15,6 +17,8 @@ if not exist "%GAME%" (
 )
 if "%~1"=="" (
   "%GAME%"
+) else if /i "%~x1"==".gms" (
+  "%GAME%" --save "%~1"
 ) else (
   "%GAME%" --path "%~1"
 )

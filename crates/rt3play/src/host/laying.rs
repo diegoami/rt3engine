@@ -28,6 +28,7 @@ pub(super) fn first() -> Laying {
         bridge: BridgeChoice::Wood,
         tunnels: Tunnels::Average,
         overpasses: true,
+        rivers: false,
     }
 }
 

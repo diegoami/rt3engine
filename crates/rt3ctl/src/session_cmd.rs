@@ -864,6 +864,12 @@ fn log_relative_to_checkpoint(command: &Job) -> Result<String, Refusal> {
     })
 }
 
+/// Whether a file lies in the folder that the checkpoint is or will be in.
+fn lies_beside(file: &Path, checkpoint: &Path) -> bool {
+    let folder = |path: &Path| fs::canonicalize(parent_directory(path)).ok();
+    folder(file).is_some_and(|one| Some(one) == folder(checkpoint))
+}
+
 /// Refuses a log whose directory is not there (#162). Such a log is not the
 /// checkpoint's: a mismatch to name, not the plain error that resolving or
 /// locking it would give. `init` has no checkpoint yet and is not asked.
@@ -931,6 +937,9 @@ enum BootSource {
         sha256: String,
         /// Begun from the state the save has, by these rules; otherwise a trip on its map.
         imported: Option<ImportedRules>,
+        /// It lies in the checkpoint's own folder, and is recorded by its name alone, so that
+        /// the folder can be moved with both. For a game begun from its state only.
+        beside: bool,
     },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
@@ -1180,9 +1189,12 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             path,
             sha256,
             imported,
+            beside,
         } => {
-            value["boot"]["save"] =
-                json!(path.to_str().expect("init records only UTF-8 save paths"));
+            let whole = Some(path.as_os_str());
+            let kept = path.file_name().filter(|_| *beside).or(whole);
+            let kept = kept.and_then(|path| path.to_str());
+            value["boot"]["save"] = json!(kept.expect("init records only UTF-8 save paths"));
             value["boot"]["save_sha256"] = json!(sha256);
             if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
@@ -1503,7 +1515,18 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     };
     let source = match (boot.get("save"), boot.get("map")) {
         (Some(_), None) => {
-            let save = PathBuf::from(str_field(boot, "save", what)?);
+            let kept = PathBuf::from(str_field(boot, "save", what)?);
+            // One beside the checkpoint is a name and nothing more.
+            let beside = boot.contains_key("save_state")
+                && kept
+                    .file_name()
+                    .is_some_and(|name| name == kept.as_os_str());
+            let save = match beside {
+                true => std::path::absolute(parent_directory(path))
+                    .map(|folder| folder.join(&kept))
+                    .map_err(|error| Refusal::Failed(format!("{}: {error}", path.display())))?,
+                false => kept,
+            };
             if !save.is_absolute() {
                 return Err(corrupt(format!(
                     "{what}'s save {} is not an absolute path, which init always records",
@@ -1599,6 +1622,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 path: save,
                 sha256: digest_field(boot, "save_sha256", what)?,
                 imported,
+                beside,
             }
         }
         (None, Some(_)) => {
@@ -2150,6 +2174,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
                 overpasses: flag(overpasses, "overpasses")?,
+                rivers: false,
             };
             if laying == Laying::default() {
                 return Err("lay-track asks for nothing: write it as build-track-path".into());
@@ -2908,9 +2933,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             (true, "original random number state"),
             (rules.counts.is_none(), "industry profit history"),
             (true, "industry upgrade progress"),
+            (true, "the rivals' industry look dates"),
             (
-                true,
-                "the rivals' industry look dates and previous-year town loads",
+                rules.counts < Some(engine::session::TOWNS_COUNT_SINCE),
+                "previous-year town loads",
             ),
             (
                 true,
@@ -3210,6 +3236,7 @@ fn init(
         session_id: new_session_id(&command.checkpoint),
         log: log_relative_to_checkpoint(command)?,
         source: BootSource::Save {
+            beside: imported.is_some() && lies_beside(&save, &command.checkpoint),
             path: save,
             sha256: digest_hex(&bytes),
             imported,
@@ -3410,19 +3437,44 @@ pub fn new_imported_save_session(
 ) -> Result<Session, String> {
     let label = file_label(path);
     let bytes = fs::read(path).map_err(|why| format!("cannot read {label}: {why}"))?;
-    let save = state_of(Rules::V105, &bytes).map_err(|why| format!("{label}: {why}"))?;
-    let rules = ImportedRules::newest(Rules::V105, &save, &bytes)
-        .map_err(|why| format!("{label}: {why}"))?;
-    import_session(
-        &Source::plain(root.to_path_buf()),
-        path,
-        &save,
-        &bytes,
-        rules,
-        months,
-        seed,
-    )
-    .map_err(|why| why.message().to_string())
+    let source = Source::plain(root.to_path_buf());
+    imported_session(&source, path, &bytes, (months, seed))
+}
+
+/// The same from the bytes of a save, under a profile or none: what a game begun from them
+/// would be, or why there can be none. Nothing is written.
+pub fn try_import(
+    choice: &Choice,
+    root: &Path,
+    path: &Path,
+    bytes: &[u8],
+    (months, seed): (u32, u64),
+) -> Result<Session, String> {
+    let source = match choice.profile {
+        None => Source::plain(root.to_path_buf()),
+        Some(_) => {
+            let installation = choice
+                .installation(Some(root))
+                .map_err(|none| none.message)?;
+            checked(installation).map_err(|refusal| refusal.to_string())?
+        }
+    };
+    imported_session(&source, path, bytes, (months, seed))
+}
+
+fn imported_session(
+    source: &Source,
+    path: &Path,
+    bytes: &[u8],
+    (months, seed): (u32, u64),
+) -> Result<Session, String> {
+    let label = file_label(path);
+    let named = |why: &str| format!("{label}: {why}");
+    let save = state_of(source.rules(), bytes).map_err(|why| named(&why))?;
+    source.refuse_strange(&save, bytes, &label)?;
+    let rules = ImportedRules::newest(source.rules(), &save, bytes).map_err(named)?;
+    import_session(source, path, &save, bytes, rules, months, seed)
+        .map_err(|why| why.message().to_string())
 }
 
 /// Use the same profile-specific boot as a durable session and report its inputs.
@@ -4675,6 +4727,7 @@ mod tests {
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
                         overpasses: true,
+                        rivers: false,
                     },
                 },
                 r#"{"lay-track":{"bridge":"steel","double":true,"joins":[null,{"branch":{"path":2}}],"overpasses":true,"points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"average"}}"#,

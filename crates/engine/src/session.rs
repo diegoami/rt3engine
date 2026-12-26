@@ -43,8 +43,8 @@ use crate::territory::{
 use crate::track::{
     check_station, check_station_on_track, check_trackside_station, station_points,
     station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Laid, Network, OpenWater,
-    Provenance, Refusal as TrackRefusal, SessionTrackWorld, SnapTarget, StationRefusal, Stretch,
-    TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget, StationRefusal,
+    Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::world::World;
 
@@ -70,7 +70,7 @@ mod towns;
 mod ways;
 
 use confiscate::Aside;
-pub use counts::COUNTS_VERSION;
+pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
@@ -360,8 +360,8 @@ pub struct Session {
     /// Boot inputs are immutable during play. Hash the terrain and site once
     /// per boot configuration, rather than at every snapshot.
     boot_digest: OnceLock<[u8; 32]>,
-    /// Whether it goes on from what the companies of a save have counted ([`counts`]).
-    goes_on: bool,
+    /// The version by which it goes on from what a save has counted ([`counts`]).
+    goes_on: Option<u32>,
     /// How far the scenario had come in the save it goes on from.
     before: Option<Arc<Before>>,
     /// The player's train's path and schedule: the boot ones, none after a
@@ -376,6 +376,8 @@ pub struct Session {
     /// The map's open water, in a game with bridges: a boot input; `None` in
     /// one where track lies on the water.
     open_water: Option<OpenWater>,
+    /// Where the map's own table has water, for the track of rivals that go by it.
+    rivers: Option<Rivers>,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1607,13 +1609,14 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            goes_on: false,
+            goes_on: None,
             before: None,
             player_route,
             player_stops: None,
             cleared: Vec::new(),
             prices: None,
             open_water: None,
+            rivers: None,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1693,13 +1696,14 @@ impl Session {
             network: Network::default(),
             attachments: Vec::new(),
             boot_digest: OnceLock::new(),
-            goes_on: false,
+            goes_on: None,
             before: None,
             player_route: None,
             player_stops: None,
             cleared: Vec::new(),
             prices: None,
             open_water: None,
+            rivers: None,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -2394,6 +2398,7 @@ impl Session {
                 .as_ref()
                 .zip(self.date())
                 .map(|(open, date)| (open, date.year)),
+            rivers: self.rivers.as_ref(),
             rights: self.rights(),
             others: self.others(),
             laying: Laying::default(),
@@ -2563,6 +2568,18 @@ impl Session {
             return None;
         }
         self.open_water = Some(open);
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Gives rivals the map's own table of water, a boot input: on a map start, before any
+    /// order, or `None`.
+    pub fn with_rivers(mut self, rivers: Rivers) -> Option<Session> {
+        self.start?;
+        if !self.orders.is_empty() {
+            return None;
+        }
+        self.rivers = Some(rivers);
         self.boot_digest.take();
         Some(self)
     }
@@ -4338,8 +4355,8 @@ impl Session {
             if let Some(calendar) = self.saved_calendar {
                 writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
-            if self.goes_on {
-                writeln!(out, "counts {}", counts::COUNTS_VERSION).unwrap();
+            if let Some(version) = self.goes_on {
+                writeln!(out, "counts {version}").unwrap();
             }
             if self.before.is_some() {
                 out.push_str("scenario goes on\n");
@@ -4418,6 +4435,9 @@ impl Session {
             if let Some(open) = &self.open_water {
                 let version = crate::bridge::BRIDGES_VERSION;
                 writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
+            }
+            if let Some(rivers) = &self.rivers {
+                writeln!(out, "rivers {}", rivers.canonical()).unwrap();
             }
             if let Some(carriage) = &self.carriage {
                 writeln!(out, "{}", carriage.boot_line()).unwrap();

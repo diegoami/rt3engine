@@ -31,7 +31,7 @@ use rt3play::{
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
 
 Usage:
-  rt3play [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
+  rt3play [--profile <id>] [--path <install-root>] [--save <file.gms>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
@@ -46,18 +46,25 @@ Usage:
   rt3engine/saves under %APPDATA% (Windows), $XDG_DATA_HOME or
   ~/.local/share. A new game never replaces another.
 
+  Original saves, in the launcher's panel, lists the saved games of the
+  original in the installation's folder Saved Games. One that is chosen is
+  looked into first, and a page says what a game begun from it has and has
+  not. --save opens that page for a file that lies elsewhere. The save is
+  only read: the new game keeps a copy of it beside its own files.
+
   Every start is of RT3 1.05, unless --profile names another: vanilla-105,
   community-106 (the community patch) or community-106-full (with all it
   adds). The button beside Quit changes it too. 1.06 has games of its own,
   in a folder of that name beside those of 1.05, with its own
   installation.txt; its variables are RT3_HOME_106 and RT3_HOME_106_FULL.
-  New games of it, but for Go West!, are played by six of its own rules:
+  New games of it, but for Go West!, are played by seven of its own rules:
   a station's price is not held to where its cargo went, goods that lose
   cost the company money, what an event sets for a time goes back to what
   it was, an economy set below nothing is a depression, another
-  company's train waits for a car at its first stop, and a train told to
-  take one cargo alone takes it at a loss too. All else goes by the rules
-  of 1.05, and a kept game by those it was begun with.
+  company's train waits for a car at its first stop, a train told to take
+  one cargo alone takes it at a loss too, and other companies look for an
+  industry to buy every month. All else goes by the rules of 1.05, and a
+  kept game by those it was begun with.
 
   The window opens in the 3D view (an isometric camera) unless --2d is
   given. --demo shows the committed C4 synthetic scenario, which needs no
@@ -122,6 +129,8 @@ struct Options {
     checkpoint: Option<PathBuf>,
     log: Option<PathBuf>,
     path: Option<PathBuf>,
+    /// A saved game of the original to begin from, for the launcher.
+    save: Option<PathBuf>,
     tick_ms: u64,
     width: u32,
     height: u32,
@@ -145,6 +154,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         checkpoint: None,
         log: None,
         path: None,
+        save: None,
         tick_ms: 500,
         width: 800,
         height: 600,
@@ -181,6 +191,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
             "--checkpoint" => options.checkpoint = Some(PathBuf::from(value)),
             "--log" => options.log = Some(PathBuf::from(value)),
             "--path" => options.path = Some(PathBuf::from(value)),
+            "--save" => {
+                let save = std::path::absolute(value).map_err(|error| error.to_string())?;
+                options.save = Some(save);
+            }
             "--tick-ms" => {
                 options.tick_ms = value
                     .parse()
@@ -213,6 +227,11 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     }
     if options.checkpoint.is_some() != options.log.is_some() {
         return Err("--checkpoint and --log go together".to_string());
+    }
+    if options.save.is_some()
+        && (options.demo || options.scenario.is_some() || options.checkpoint.is_some())
+    {
+        return Err("--save is for the launcher, which begins a game from it".to_string());
     }
     if options.demo && (options.scenario.is_some() || options.checkpoint.is_some()) {
         return Err("--demo is a scenario of its own".to_string());
@@ -483,6 +502,10 @@ fn launch(mut options: Options) -> Result<(), String> {
     let search = Search {
         profile: options.profile,
         path: options.path.clone(),
+        save: options.save.clone(),
+        redirected: cfg!(windows)
+            .then(|| std::env::var_os("LOCALAPPDATA"))
+            .flatten(),
         homes: Profile::ALL.map(|profile| std::env::var_os(profile.root_variable())),
     };
     let mut launcher = Launcher::start((width, height), shelf, search, options.boxes);

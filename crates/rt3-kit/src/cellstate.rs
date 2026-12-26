@@ -42,6 +42,11 @@ impl CellState {
         Some(word[0] & 7 != 0 || word[1] & 2 != 0)
     }
 
+    /// The bit-9 flag of a cell alone: a river, wherever it lies (`0x00534e90`).
+    pub fn is_flagged(&self, index: usize) -> Option<bool> {
+        Some(self.words.get(index)?[1] & 2 != 0)
+    }
+
     /// The shore class of a cell.
     pub fn shore_class(&self, index: usize) -> Option<u8> {
         Some(self.words.get(index)?[0] & 7)
