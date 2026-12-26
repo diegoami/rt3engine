@@ -685,6 +685,9 @@ impl Session {
         let seed = self.rules.seed ^ (u64::from(one.id) << 32);
         let buys_industry = one.books.active && start.buys_industry();
         let territories = one.books.territories.clone();
+        let before = self.before(&one.books);
+        let earned = before.as_ref().map_or([0.0; 2], |before| before.earned);
+        let (counted, held) = before.map(|one| (one.counts, one.access)).unzip();
         let opening = Opening {
             cash: one.cash,
             company: Some((one.books, one.own_shares)),
@@ -699,6 +702,9 @@ impl Session {
         };
         // It may go wherever anybody may from the first day, and where the map lets it.
         let access = self.land.as_ref().map_or_else(Vec::new, |land| {
+            if let Some(held) = held {
+                return held;
+            }
             let mut access = land.map.at_the_founding();
             for (held, account) in access.iter_mut().zip(&territories) {
                 *held |= account.access;
@@ -739,8 +745,10 @@ impl Session {
                     .industry
                     .as_deref()
                     .filter(|_| buys_industry)
-                    .map(Industry::for_rival),
-                counts: counts.map_or_else(Counts::default, |one| one.no_counts()),
+                    .map(|one| one.for_rival(earned)),
+                counts: counted
+                    .or_else(|| counts.map(|one| one.no_counts()))
+                    .unwrap_or_default(),
                 track_left: limited.then_some(super::double::AT_THE_FOUNDING),
                 without: [0; 2],
             },

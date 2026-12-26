@@ -305,7 +305,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     assert!(pair.begin(&path).status.success());
     let mut kept = pair.checkpoint();
     let boot = kept["boot"].as_object_mut().expect("a boot");
-    // Those that changed since are 2 for trains and no level.
+    // Those that changed since are 2 for trains, no level and no counts.
     let named = [
         "towns", "money", "rivals", "bridges", "freight", "express", "industry", "market",
         "events", "pull", "standing",
@@ -315,6 +315,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("rivals".to_string(), json!(6));
     boot.insert("trains".to_string(), json!(2));
     boot.remove("level");
+    assert_eq!(boot.remove("counts"), Some(json!(1)));
     let write = |kept: &Value| {
         let text = serde_json::to_string_pretty(kept).expect("JSON") + "\n";
         fs::write(&pair.files()[0], text).expect("written");
@@ -330,6 +331,14 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.remove("trains");
     write(&kept);
     assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], FIRST);
+    // A version of the counts that is not known is refused.
+    kept["boot"]["counts"] = json!(2);
+    write(&kept);
+    assert!(!pair.output(&["resume"]).status.success());
+    kept["boot"]
+        .as_object_mut()
+        .expect("a boot")
+        .remove("counts");
     // What only a map's game has is still refused.
     kept["boot"]["rules"] = json!(9);
     write(&kept);

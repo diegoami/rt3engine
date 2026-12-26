@@ -53,3 +53,22 @@ python3 tools/fidelity-compare.py "$RT3_CONTROL_SAVE_105" --runs "$RT3_BASELINE_
 
 Its checkpoint names them all since [#454](https://github.com/diegoami/rt3engine/issues/454), and one that names none is of the versions of the first imports:
 [save-formats-v1.md](save-formats-v1.md#a-session-from-the-state), which also has the saves of 9801 and 9901.
+
+## What it goes on counting from
+
+2026-12-26, [#605](https://github.com/diegoami/rt3engine/issues/605). Until now such a game had no territories, and what medals ask for began at nothing: loads, what industry earned, average speeds. Now each company goes on from its own record in the save. A checkpoint
+names it as `boot.counts` 1; **one that does not is played as before**, to its old states.
+
+| What | In the company's record | Level |
+| --- | --- | --- |
+| Loads of each cargo, this year and before | `+0x24f`, `+0x17b`, by the cargo's slot | the reader's, since [company-finance-v1.md](company-finance-v1.md) |
+| By territory, to and from: loads, of each cargo, and their pay | `+0x1d9f + 0x38d × n` | the same |
+| Speeds of this year: miles and miles × speed, of all, express and freight | `+0x327`, `+0x32b`; `+0x333`, `+0x337`; `+0x33f`, `+0x343` | static, `0x0042a2e0` |
+| Speeds since the founding | lines 38 to 40 of the sums | static, and in line with the ten years of `g1`: a mean of the finished years |
+| What industry earned | line 3, this year's column, and its sum | **corroborated:** in `g1` the sum of a line of money **has the running year in it**, that of a line of loads has not |
+| The right to each territory | the first byte of the account | static |
+
+**Checked** (`crates/rt3ctl/tests/counts_of_saves.rs`) on saves of `g1` from December 1850 and January 1860. The four other companies begin with their own loads, equal to a thousandth. **No save at hand has a company of the player's that hauled**, so a copy of the save gets a rival's
+counters written into the player's record: every number above is then what the engine answers, the year ends as it should, and the start can be come back to.
+
+**Not yet:** the game's own counts of a territory, for all companies together, are the sum of the companies that are in the save. One that is gone is not in it, as its record is not looked at for this. The limit to track, the variables and the goals themselves are the other half of #605.
