@@ -61,6 +61,7 @@ for line in \
     'RT3_EVENT_RUNS unset; skipping event-case-check' \
     'RT3_RULES_RUNS unset; skipping named-car and rival-industry-played-check' \
     'RT3_RIVALS_RUNS unset; skipping rivals-observed-check' \
+    'RT3_LEVEL_RUNS or RT3_RIVALS_RUNS unset; skipping rivals-by-month-and-levels-check' \
     'OPENRT3_REFERENCE unset; skipping address-survey-check'; do
     if ! printf '%s\n' "$output" | grep -Fxq "$line"; then
         printf 'expected the research check to skip, missing: %s\n%s\n' "$line" "$output" >&2

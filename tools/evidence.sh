@@ -453,6 +453,43 @@ if [ -n "${RT3_RIVALS_RUNS:-}" ]; then
 else
     echo "RT3_RIVALS_RUNS unset; skipping rivals-observed-$mode"
 fi
+# The rivals of Germantown by the month, and Expert and Easy played (#538, #577).
+if [ -n "${RT3_LEVEL_RUNS:-}" ] && [ -n "${RT3_RIVALS_RUNS:-}" ]; then
+    money="$RT3_LEVEL_RUNS/rivals-money-saves"
+    levels="$RT3_LEVEL_RUNS/levels-saves"
+    # Links alone: g1's first year, and k1 with what was played on from it.
+    joined=$(mktemp -d) || exit 2
+    mkdir "$joined/g1" "$joined/k1"
+    for month in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        ln -s "$(realpath "$RT3_RIVALS_RUNS/germantown/g1/month-$month.gms")" "$joined/g1/"
+    done
+    for save in "$money"/k1/month-*.gms "$money"/k1b/month-*.gms; do
+        ln -s "$(realpath "$save")" "$joined/k1/"
+    done
+    for game in "$money/g2" "$joined/k1" "$levels/y3"; do
+        produce "docs/evidence/rival-money-$(basename "$game")-105-v1.json" python3 tools/rival-money.py "$game" || status=$?
+    done
+    for game in "$money/g2" "$joined/k1"; do
+        produce "docs/evidence/rival-trains-$(basename "$game")-105-v1.json" python3 tools/rival-trains.py 105 "$game" || status=$?
+    done
+    produce docs/evidence/rivals-germantown-g2-105-v1.json python3 tools/rivals-count.py "$money/g2" || status=$?
+    produce docs/evidence/price-hold-105-v1.json python3 tools/price-hold.py 105 "$joined/g1" "$money/g2" "$joined/k1" || status=$?
+    produce docs/evidence/line-refused-105-v1.json python3 tools/line-refused.py "$joined/g1" "$money/g2" "$joined/k1" || status=$?
+    produce docs/evidence/level-pay-105-v1.json python3 tools/level-pay.py "$joined/g1" "$money/g2" "$levels/y3" || status=$?
+    if [ -n "${RT3_RULES_RUNS:-}" ]; then
+        produce docs/evidence/level-in-saves-v1.json python3 tools/level-in-saves.py \
+            germantown="$RT3_RIVALS_RUNS/germantown" new-games="$RT3_RIVALS_RUNS/new-games" \
+            rival-industry="$RT3_RULES_RUNS/rival-industry" seats="$RT3_RIVALS_RUNS/seats" \
+            k1="$money/k1" k1b="$money/k1b" g2="$money/g2" third="$money/third" || status=$?
+    fi
+    if [ -n "${RT3_TRIP_RUNS:-}" ]; then
+        produce docs/evidence/level-trip-105-v1.json python3 tools/level-trip.py read "$RT3_TRIP_RUNS/a" "$RT3_TRIP_RUNS/b" \
+            --at Expert="$levels/x3" --at Easy="$levels/x0" || status=$?
+    fi
+    rm -r "$joined"
+else
+    echo "RT3_LEVEL_RUNS or RT3_RIVALS_RUNS unset; skipping rivals-by-month-and-levels-$mode"
+fi
 if [ -n "${OPENRT3_REFERENCE:-}" ]; then
     produce docs/evidence/address-survey-v1.json python3 tools/address-survey.py \
         --revision 076f56a5 --reference "$OPENRT3_REFERENCE" \
