@@ -1503,6 +1503,21 @@ impl Player {
     /// Joins two towns by track, with stations where there are none. What it
     /// cost, or `None`, and then nothing is changed. `most` is all it may cost.
     fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
+        if self.visible_objectives {
+            // Scenario events can transfer a station between planning and construction.
+            let owned = self.session.built_stations();
+            let mut lost_station = false;
+            for town in ends {
+                let station = &mut self.towns[town].station;
+                if station.is_some_and(|id| !owned.iter().any(|one| one.id == id)) {
+                    *station = None;
+                    lost_station = true;
+                }
+            }
+            if lost_station {
+                return None;
+            }
+        }
         // By the books: the map can pay a reward for a line as it is laid.
         let before = self.stands_for();
         let away = self.away(ends);
@@ -2517,6 +2532,32 @@ mod tests {
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;
         assert_eq!(player.years_left(&goal), 31.0);
+    }
+
+    #[test]
+    fn objective_discards_a_missing_station_before_trying_to_lay_track() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "Ireland", 18, 13, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1846);
+        player.visible_objectives = true;
+        let town = (0..player.towns.len())
+            .find(|&town| player.build_station(town))
+            .expect("a town for a station");
+        let other = (0..player.towns.len()).find(|&one| one != town).unwrap();
+        player
+            .session
+            .apply(engine::session::SessionOrder::RemoveLastBuild)
+            .unwrap();
+        let state = player.session.state_digest();
+        let orders = player.session.orders().len();
+
+        assert!(player.towns[town].station.is_some());
+        assert_eq!(player.lay([town, other], f64::INFINITY), None);
+        assert!(player.towns[town].station.is_none());
+        assert_eq!(player.session.orders().len(), orders);
+        assert_eq!(player.session.state_digest(), state);
     }
 
     #[test]

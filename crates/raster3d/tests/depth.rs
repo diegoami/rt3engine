@@ -144,6 +144,7 @@ fn a_nearer_volume_hides_the_one_behind_it() {
             rows: 20,
             cols: 20,
             heights: vec![10.0; 400],
+            water: None,
         }),
         ..SceneInput::default()
     };

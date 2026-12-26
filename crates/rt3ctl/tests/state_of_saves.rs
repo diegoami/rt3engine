@@ -309,7 +309,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     assert!(pair.begin(&path).status.success());
     let mut kept = pair.checkpoint();
     let boot = kept["boot"].as_object_mut().expect("a boot");
-    // Those that changed since are 2 for trains, no level and no counts.
+    // Those that changed since are 2 for trains, 1 for bridges, no level and no counts.
     let named = [
         "towns", "money", "rivals", "bridges", "freight", "express", "industry", "market",
         "events", "pull", "standing",
@@ -319,6 +319,7 @@ fn an_import_that_names_no_rules_has_those_of_the_first() {
     boot.insert("rivals".to_string(), json!(6));
     boot.insert("trains".to_string(), json!(2));
     boot.insert("events".to_string(), json!(1));
+    boot.insert("bridges".to_string(), json!(1));
     boot.remove("level");
     assert_eq!(boot.remove("counts"), Some(json!(2)));
     assert_eq!(boot.remove("rules"), Some(json!(10)));
@@ -462,6 +463,7 @@ fn a_game_with_the_first_counts_goes_on_as_it_was() {
         );
         let boot = kept["boot"].as_object_mut().expect("a boot");
         for (name, version) in [
+            ("bridges", 1),
             ("counts", 1),
             ("events", 3),
             ("money", 2),

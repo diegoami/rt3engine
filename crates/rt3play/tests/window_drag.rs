@@ -220,20 +220,34 @@ fn a_drag_that_is_given_up_builds_nothing() {
     }
 }
 
+/// The original lays the part that is on land (`docs/evidence/water-track-played-v1.md`).
 #[test]
-fn a_drag_into_water_is_refused_and_says_why() {
+fn a_drag_into_water_ends_at_the_shore_and_says_so() {
     let (mut window, ahead, _) = ready();
-    let digest = window.host.session().state_digest();
     let start = pixel_in(&window, ahead);
     let water = pixel_in(&window, WATER);
+    let orders = window.host.orders().len();
+    // Before a drag the pointer over water says that none begins there.
+    let_go(&mut window, water, 900);
+    let notice = window.host.tool_panel().notice.expect("a refusal");
+    assert!(notice.contains("water"), "{notice}");
     hold(&mut window, start, 1_000);
     hold(&mut window, water, 1_050);
-    let note = window.host.tool_panel().notice.expect("a refusal");
-    assert!(note.to_lowercase().contains("water"), "{note}");
+    let panel = window.host.tool_panel();
+    assert_eq!(panel.notice, None);
+    let hint = panel.hint.expect("beside the pointer");
+    assert!(hint.ends_with("up to the shore"), "{hint}");
+    let said = panel.lines.join("; ");
+    assert!(said.contains("cannot end in water"), "{said}");
     let_go(&mut window, water, 1_100);
-    assert_eq!(window.host.session().state_digest(), digest);
-    let said = window.host.notice().expect("why");
-    assert!(said.contains("water"), "{said}");
+    assert_eq!(window.host.orders().len(), orders + 1);
+    let session = window.host.session();
+    let laid = session.network().paths().last().expect("laid");
+    let end = *laid.last().unwrap();
+    let world = session.track_world();
+    use engine::track::TrackWorld;
+    assert!(!world.is_water(end), "{end:?}");
+    assert!(engine::track::distance(end, WATER) < 1.5 * 92.0, "{end:?}");
 }
 
 /// Held at the edge of the view, the drag moves the map on under it.

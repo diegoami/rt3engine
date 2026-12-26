@@ -23,6 +23,9 @@ use crate::WorldPoint;
 /// Declared: a click this close to a snap target, in logical pixels, snaps.
 pub const SNAP_RADIUS_PX: f64 = 16.0;
 
+/// Declared: how finely a drag's line is followed back from the water to the shore.
+const SHORE_STEP: f64 = 4.0;
+
 /// What a gesture produced.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
@@ -52,6 +55,8 @@ pub struct TrackTool {
     draft: Option<Draft>,
     /// Absorb the `Click{2}` that completes a snap click's pair.
     absorb_double: bool,
+    /// The draft is a drag's: let go over water, it ends at the shore.
+    dragged: bool,
     /// The topology the tool's committed paths built.
     network: Network,
 }
@@ -99,21 +104,27 @@ impl TrackTool {
     pub fn cancel(&mut self) {
         self.draft = None;
         self.absorb_double = false;
+        self.dragged = false;
     }
 
     /// The refusal the draft would get if it ended at `pointer` now: the
     /// rubber band's live preview. `None` when it would be accepted. Before a
-    /// draft it is why none may begin there: for want of the rights, as the
-    /// original says at the pointer.
+    /// draft it is why none may begin there: water, or for want of the rights, as
+    /// the original says at the pointer.
     pub fn preview(
         &self,
         pointer: WorldPoint,
         world: &dyn TrackWorld,
         world_per_px: f64,
     ) -> Option<Refusal> {
-        let (at, end) = self.snap_at(pointer, world, world_per_px);
+        let (at, end) = self.reach(pointer, world, world_per_px);
         let Some(draft) = self.draft.as_ref() else {
-            return Self::lacking(at, end, world);
+            // The original says at the pointer that no track begins in water.
+            let wet = end == End::Free && world.is_water(at);
+            return match wet {
+                true => Some(Refusal::InWater { point: 0 }),
+                false => Self::lacking(at, end, world),
+            };
         };
         let points = self.course(at, end);
         self.validate(&points, [draft.start, end], world).err()
@@ -214,7 +225,61 @@ impl TrackTool {
             points: vec![at],
             start: end,
         });
+        self.dragged = true;
         true
+    }
+
+    /// Where the draft would end with the pointer at `at`. A drag lays the part of its
+    /// line that is on land, as the original does: over water it ends at the shore, and
+    /// so it does before open water that no bridge crosses yet
+    /// (`docs/evidence/water-track-played-v1.md`). Anything else ends where
+    /// [`TrackTool::snap_at`] says.
+    pub fn reach(
+        &self,
+        at: WorldPoint,
+        world: &dyn TrackWorld,
+        world_per_px: f64,
+    ) -> (WorldPoint, End) {
+        let (at, end) = self.snap_at(at, world, world_per_px);
+        match self.shore(at, end, world) {
+            Some(shore) => (shore, End::Free),
+            None => (at, end),
+        }
+    }
+
+    /// The last point on land of a drag to `at` that water keeps from getting there;
+    /// `None` where none does, or where no land is left of it.
+    fn shore(&self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Option<WorldPoint> {
+        let start = self.draft.as_ref().filter(|_| self.dragged)?.start;
+        let kept = |points: &[WorldPoint], end| {
+            let refusal = self.validate(points, [start, end], world).err();
+            matches!(
+                refusal,
+                Some(Refusal::InWater { .. } | Refusal::OpenWater { .. })
+            )
+        };
+        let line = self.course(at, end);
+        if !kept(&line, end) {
+            return None;
+        }
+        // Backwards along the line: the first dry point after each water.
+        let mut wet = world.is_water(at);
+        for pair in line.windows(2).rev() {
+            let steps = (distance(pair[0], pair[1]) / SHORE_STEP).ceil().max(1.0) as usize;
+            for step in 1..=steps {
+                let t = step as f64 / steps as f64;
+                let point = [0, 1].map(|i| pair[1][i] + (pair[0][i] - pair[1][i]) * t);
+                let now = world.is_water(point);
+                if wet && !now && point != line[0] {
+                    let line = self.course(point, End::Free);
+                    if !kept(&line, End::Free) {
+                        return Some(point);
+                    }
+                }
+                wet = now;
+            }
+        }
+        None
     }
 
     /// Lets go of the drag at `at`: lays the stretch as the preview showed
@@ -227,7 +292,7 @@ impl TrackTool {
         world_per_px: f64,
     ) -> Option<Outcome> {
         self.draft.as_ref()?;
-        let (at, end) = self.snap_at(at, world, world_per_px);
+        let (at, end) = self.reach(at, world, world_per_px);
         let outcome = self.commit(self.course(at, end), end, world);
         self.cancel();
         outcome
