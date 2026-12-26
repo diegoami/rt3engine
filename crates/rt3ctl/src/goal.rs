@@ -148,7 +148,7 @@ pub fn places(session: &Session, what: &What) -> Vec<(WorldPoint, String)> {
                 let goods = session.goods_at(at, cargo)?;
                 let away = |town: &&Place| distance(town.at, at);
                 let town = towns.iter().min_by(|a, b| away(a).total_cmp(&away(b)))?;
-                let price = crate::host::money(f64::from(goods.price));
+                let price = money(f64::from(goods.price));
                 let words = format!(
                     "{:.1} loads of {named} near {}, {price} each",
                     goods.loads, town.name
@@ -583,12 +583,7 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
     let money = |what: &str, wanted: What| Sum {
         asked: format!("{what} {}", dollars(target)),
         order: format!("Reach a {what} of {}", dollars(target)),
-        step: format!(
-            "{} {} of {}",
-            crate::host::capital(what),
-            dollars(now),
-            dollars(target)
-        ),
+        step: format!("{} {} of {}", capital(what), dollars(now), dollars(target)),
         done,
         territory: None,
         haul: None,
@@ -646,7 +641,7 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
             what: What::Territories(target),
         },
         Measure::CompanyTrackMiles => {
-            let [target_words, now] = [target, now].map(crate::news::grouped);
+            let [target_words, now] = [target, now].map(grouped);
             Sum {
                 asked: format!("{target_words} miles of track"),
                 order: format!("Lay {target_words} miles of track"),
@@ -671,7 +666,7 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
             Sum {
                 asked: format!("{what} {target} mph"),
                 order: format!("Reach an {what} of {target} mph"),
-                step: format!("{} {now} of {target} mph{past}", crate::host::capital(what)),
+                step: format!("{} {now} of {target} mph{past}", capital(what)),
                 done,
                 territory: None,
                 haul: None,
@@ -696,7 +691,7 @@ fn dollars(sum: i64) -> String {
     if sum >= 1_000_000 && sum % 1_000_000 == 0 {
         format!("${}M", sum / 1_000_000)
     } else {
-        crate::host::money(sum as f64)
+        money(sum as f64)
     }
 }
 
@@ -759,4 +754,48 @@ fn deadline(one: &Standing, start: i32) -> Option<(String, [i32; 2])> {
         Comparison::Greater => (format!("after {year}"), [year + 1, i32::MAX]),
         _ => return None,
     })
+}
+
+pub fn money(sum: f64) -> String {
+    if sum < 0.0 {
+        return format!("-{}", money(-sum));
+    }
+    let (whole, unit) = if sum.abs() >= 10_000.0 {
+        ((sum / 1_000.0).round() as i64, "K")
+    } else {
+        (sum.round() as i64, "")
+    };
+    let digits = whole.unsigned_abs().to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    let sign = if whole < 0 { "-" } else { "" };
+    format!("{sign}${grouped}{unit}")
+}
+
+pub fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+pub fn grouped(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    if value < 0 {
+        out.push('-');
+    }
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }

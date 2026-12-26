@@ -1305,6 +1305,24 @@ impl Session {
         all
     }
 
+    /// Personal standings use the same valuation as the scenario ledger.
+    /// A chairman who no longer runs a company can still own shares.
+    pub fn personal_standings(&self) -> Vec<(i32, bool, Option<i64>)> {
+        self.player_parties()
+            .into_iter()
+            .map(|p| {
+                let worth = if p.human {
+                    self.net_worth()
+                } else {
+                    self.rivals
+                        .as_ref()
+                        .and_then(|r| self.of_player(r, p.id, Measure::PlayerNetWorth))
+                };
+                (p.id, p.human, worth)
+            })
+            .collect()
+    }
+
     /// The players, by their numbers.
     pub(super) fn player_parties(&self) -> Vec<Party> {
         let mut all = vec![super::PLAYER];

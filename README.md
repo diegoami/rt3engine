@@ -48,6 +48,8 @@ from visible controls through construction, train operation, and save/load.
 | Native 3D window | Start and play *Go West!* from the map to its medal (`rt3play`) | released in `v0.11.0` ([milestone 10](docs/milestones.md)). Verified by automated play on Linux and under Wine; not yet run on native Windows. The interface is still being developed: see the [UI target](docs/ui/README.md). |
 | Wider campaigns, MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
+[Headless AI experiments and verified walkthroughs](docs/experiments.md) · `rt3ctl experiment --help`
+
 ## Quick start
 
 You need a stable Rust toolchain and your own installation of Railroad Tycoon

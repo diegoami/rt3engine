@@ -49,6 +49,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+use crate::session_cmd::{new_map_session, route_order};
 use engine::bridge::{PIECE, SUSPENSION_YEAR};
 use engine::carriage::{CargoChoice, Goods};
 use engine::market::Offer;
@@ -63,12 +64,47 @@ use engine::track::{
 };
 use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
-use rt3ctl::session_cmd::{new_map_session, route_order};
 
 use crate::goal::{goal, Goal, Want, What};
-use crate::host::first_train;
+use engine::schedule::Consist;
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
-const TICKS_A_MONTH: u64 = 30;
+/// Read-only inputs for additional monthly policies. No RNG state or hidden events.
+pub struct Observation {
+    pub month: u32,
+    pub cash: f64,
+    pub personal_cash: Option<i64>,
+    pub share_price: Option<i64>,
+    pub objective: String,
+    pub towns: Vec<String>,
+}
+/// Return ordinary player orders. The engine validates them in their given order.
+pub trait Controller {
+    fn orders(&mut self, view: &Observation) -> Vec<SessionOrder>;
+}
+
+/// Example controller that makes a small purchase using personal savings.
+pub struct Investor;
+impl Controller for Investor {
+    fn orders(&mut self, view: &Observation) -> Vec<SessionOrder> {
+        match (view.personal_cash, view.share_price) {
+            (Some(cash), Some(price)) if price > 0 && cash / 2000 >= price => {
+                vec![SessionOrder::Deal(engine::money::Deal::BuyShares(1000))]
+            }
+            _ => vec![],
+        }
+    }
+}
+#[derive(Default)]
+pub struct Options<'a> {
+    pub controller: Option<&'a mut dyn Controller>,
+    pub ordinary: bool,
+    pub trace: bool,
+    /// Legacy research only. Inspect hidden choice costs as in play_scenarios.
+    pub research_choices: bool,
+}
+
 const TICKS_A_YEAR: f64 = 360.0;
 /// The ticks a train stands at a stop, as the window's trains do.
 const DWELL: u64 = 5;
@@ -148,6 +184,8 @@ pub struct Play {
     pub waiting: f64,
     /// What it did, for a reader.
     pub diary: Vec<String>,
+    pub decisions: Vec<Value>,
+    pub simulation: Duration,
     pub session: Session,
 }
 
@@ -255,6 +293,10 @@ struct Player {
     /// The date of the goal is near, and it no longer looks for cheaper ways.
     hurries: bool,
     diary: Vec<String>,
+    trace: bool,
+    visible_only: bool,
+    decisions: Vec<Value>,
+    simulation: Duration,
     trips_seen: u64,
     start: i32,
     goods: BTreeMap<String, (f64, f64)>,
@@ -307,14 +349,45 @@ pub fn play(root: &Path, map: &str, seed: u64, style: &Style) -> Result<Play, St
 /// Plays a game from where it is, which its maker names. It needs costs, goods and
 /// several trains.
 pub fn play_on(session: Session, map: &str, seed: u64, style: &Style) -> Result<Play, String> {
-    if !session.has_freight() || session.prices().is_none() || !session.has_several_trains() {
+    controlled(
+        session,
+        map,
+        seed,
+        style,
+        Options {
+            research_choices: true,
+            ..Options::default()
+        },
+    )
+}
+pub fn controlled(
+    session: Session,
+    map: &str,
+    seed: u64,
+    style: &Style,
+    options: Options<'_>,
+) -> Result<Play, String> {
+    if options.controller.is_none()
+        && (!session.has_freight() || session.prices().is_none() || !session.has_several_trains())
+    {
         return Err(format!(
             "{map} has no goods, prices or second train; the player needs them"
         ));
     }
+    if options.ordinary
+        && (session.prices().is_none()
+            || session.personal_standings().len() < 2
+            || session.net_worth().is_none())
+    {
+        return Err(
+            "unsupported: ordinary games require costs, personal finances and rival players".into(),
+        );
+    }
     let start = session.date().map_or(0, |date| date.year as i32);
     let mut player = Player::new(session, style.clone(), start);
-    let (years, steps) = player.run();
+    player.trace = options.trace;
+    player.visible_only = !options.research_choices;
+    let (years, steps) = player.run(options);
     Ok(Play {
         map: map.to_string(),
         seed,
@@ -325,6 +398,8 @@ pub fn play_on(session: Session, map: &str, seed: u64, style: &Style) -> Result<
         goods: player.goods,
         waiting: player.seen[0] as f64 / player.seen[1].max(1) as f64,
         diary: player.diary,
+        decisions: player.decisions,
+        simulation: player.simulation,
         session: player.session,
     })
 }
@@ -498,6 +573,10 @@ impl Player {
             held: Vec::new(),
             hurries: false,
             diary: Vec::new(),
+            trace: false,
+            visible_only: false,
+            decisions: Vec::new(),
+            simulation: Duration::ZERO,
             trips_seen: 0,
             start,
             goods: BTreeMap::new(),
@@ -516,27 +595,65 @@ impl Player {
 
     /// The company by year, and how the goal stood in the last month before it
     /// was decided.
-    fn run(&mut self) -> (Vec<Year>, Vec<(String, bool)>) {
+    fn run(&mut self, mut options: Options<'_>) -> (Vec<Year>, Vec<(String, bool)>) {
         self.answer();
-        self.look_round();
-        self.look_at_the_sea();
+        let scripted = options.controller.is_none();
+        if scripted {
+            self.look_round();
+            self.look_at_the_sea();
+        }
         let mut years: Vec<Year> = Vec::new();
         let mut at = self.sums();
         let mut steps = Vec::new();
-        while self.session.outcome() == Outcome::Pending && !self.session.finished() {
-            self.manage();
+        while !self.session.finished()
+            && (if options.ordinary {
+                self.session.company_lost().is_none()
+            } else {
+                self.session.outcome() == Outcome::Pending
+            })
+        {
+            if let Some(policy) = options.controller.as_deref_mut() {
+                let view = Observation {
+                    month: self.session.month(),
+                    cash: self.cash(),
+                    personal_cash: self.session.purse().map(|p| p.cash),
+                    share_price: self.session.share_price(),
+                    objective: goal(&self.session).unwrap_or_default().objective,
+                    towns: self
+                        .session
+                        .places()
+                        .iter()
+                        .map(|p| p.name.clone())
+                        .collect(),
+                };
+                for order in policy.orders(&view) {
+                    if !matches!(
+                        order,
+                        SessionOrder::SetHorizon { .. } | SessionOrder::AnswerChoice { .. }
+                    ) {
+                        let _ = self.order(order);
+                    }
+                }
+            } else {
+                self.manage(options.ordinary);
+            }
             let year = self.year();
-            self.wait(TICKS_A_MONTH - 1);
+            self.wait(u64::from(self.session.rules().ticks_per_month) - 1);
             if let Some(goal) = goal(&self.session) {
                 steps = goal.steps;
             }
             self.wait(1);
-            self.read_receipts();
-            if self.year() == SUSPENSION_YEAR as i32 && year < self.year() {
-                self.look_at_the_sea();
+            if scripted {
+                self.read_receipts();
+                if self.year() == SUSPENSION_YEAR as i32 && year < self.year() {
+                    self.look_at_the_sea();
+                }
+                self.look_again(year);
             }
-            self.look_again(year);
-            if self.year() != year || self.session.outcome() != Outcome::Pending {
+            if self.year() != year
+                || self.session.finished()
+                || (!options.ordinary && self.session.outcome() != Outcome::Pending)
+            {
                 let now = self.sums();
                 years.push(self.close(year, at, now));
                 at = now;
@@ -565,8 +682,19 @@ impl Player {
 
     /// Gives an order, and answers what the map asks because of it.
     fn order(&mut self, order: SessionOrder) -> Result<(), Refusal> {
-        let done = self.session.apply(order);
+        let done = self.submit(order);
         self.answer();
+        done
+    }
+
+    fn submit(&mut self, order: SessionOrder) -> Result<(), Refusal> {
+        if !self.trace {
+            return self.session.apply(order);
+        }
+        let action = crate::session_cmd::order_json(&order);
+        let before = self.cash();
+        let done = self.session.apply(order);
+        self.decisions.push(json!({"tick":self.session.tick(),"date":self.session.date().map(|d| d.to_string()),"action":action,"seq":done.is_ok().then(||self.session.orders().len()),"refused":done.as_ref().err().map(|e|e.name()),"cash_before":before,"cash_after":self.cash()}));
         done
     }
 
@@ -574,7 +702,9 @@ impl Player {
     fn wait(&mut self, ticks: u64) {
         let end = self.session.tick() + ticks;
         while self.session.tick() < end && !self.session.finished() {
+            let start = Instant::now();
             self.session.step_ticks(end - self.session.tick());
+            self.simulation += start.elapsed();
             self.answer();
         }
     }
@@ -590,12 +720,15 @@ impl Player {
                 effects.any(|one| one.action == Action::CompanyCash && one.value < 0)
             };
             let mut lists = event.effects.iter().take(asked.answers);
-            let answer = lists.position(|list| !costs(list)).unwrap_or(0) + 1;
+            // Only the research example may inspect hidden effect lists.
+            let answer = if self.visible_only {
+                1
+            } else {
+                lists.position(|list| !costs(list)).unwrap_or(0) + 1
+            };
             let (event, answers) = (event.id, asked.answers);
             let order = SessionOrder::AnswerChoice { event, answer };
-            self.session
-                .apply(order)
-                .expect("an answer of the open question");
+            self.submit(order).expect("an answer of the open question");
             self.note(format!("answered question {event}: {answer} of {answers}"));
         }
     }
@@ -667,6 +800,9 @@ impl Player {
             .session
             .date()
             .map_or(String::new(), |date| date.to_string());
+        if self.trace {
+            self.decisions.push(json!({"tick":self.session.tick(),"date":date,"after_seq":self.session.orders().len(),"note":words,"cash":self.cash()}));
+        }
         self.diary.push(format!("{date}: {words}"));
     }
 
@@ -1447,6 +1583,13 @@ impl Player {
         service.ends = ends;
         service.since = self.session.tick();
         service.earned.clear();
+        let number = service.train;
+        if self.trace {
+            self.note(format!(
+                "Dispatch train {} from {} to {}",
+                number, self.towns[ends[0]].name, self.towns[ends[1]].name
+            ));
+        }
         true
     }
 
@@ -1499,7 +1642,7 @@ impl Player {
     }
 
     /// One month's decisions.
-    fn manage(&mut self) {
+    fn manage(&mut self, ordinary: bool) {
         self.look_at_engines();
         self.note_who_waits();
         self.look_at_stations();
@@ -1509,8 +1652,29 @@ impl Player {
             self.look_round();
         }
         // Without a goal it plays to earn.
-        let goal = goal(&self.session).unwrap_or_default();
-        let left = self.years_left(&goal);
+        let (goal, left) = if ordinary {
+            let goal = Goal {
+                objective: "Highest personal net worth".into(),
+                wants: vec![Want {
+                    what: What::NetWorth(i64::MAX),
+                    done: false,
+                }],
+                ..Goal::default()
+            };
+            (
+                goal,
+                f64::from(
+                    self.session
+                        .rules()
+                        .months
+                        .saturating_sub(self.session.month()),
+                ) / 12.0,
+            )
+        } else {
+            let goal = goal(&self.session).unwrap_or_default();
+            let left = self.years_left(&goal);
+            (goal, left)
+        };
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
@@ -2135,7 +2299,11 @@ impl Player {
         let Some(plan) = best else {
             return false;
         };
+        let first = self.session.orders().len() + 1;
         let done = self.carry_out(plan, None, in_time);
+        if done && self.trace {
+            self.decisions.push(json!({"date":self.session.date().map(|d| d.to_string()),"tick":self.session.tick(),"first_seq":first,"after_seq":self.session.orders().len(),"route":plan.ends.map(|n|&self.towns[n].name),"objective":goal.objective,"reason":"Highest expected annual return per dollar among eligible plans","estimated_cost":plan.cost,"expected_net":plan.net,"budget":most}));
+        }
         if let Some((train, _)) = least.filter(|_| done) {
             self.retire(train);
             return false;
@@ -2205,6 +2373,22 @@ impl Player {
                 None => {}
             }
         }
+    }
+}
+
+pub fn first_train(session: &Session) -> Consist {
+    let cars = if session.has_freight() { 4 } else { 2 };
+    let offers = session.on_sale().unwrap_or_default();
+    let cash = match session.prices() {
+        Some(_) => session.player().cash,
+        None => f64::INFINITY,
+    };
+    let engine = session
+        .sensible(&offers, cash)
+        .map(|offer| offer.name.clone());
+    Consist {
+        locomotive: engine.unwrap_or_else(|| "Planet Loco".to_string()),
+        cars: vec!["Boxcar".to_string(); cars],
     }
 }
 
