@@ -868,7 +868,8 @@ enum BootSource {
     Save {
         path: PathBuf,
         sha256: String,
-        import_state: bool,
+        /// Begun from the state the save has, by these rules; otherwise a trip on its map.
+        imported: Option<ImportedRules>,
     },
     /// A map of the installation (`maps/<name>.gmp`), by name and SHA-256.
     /// `costs` makes it a game with costs instead of a sandbox, and `rules`
@@ -911,6 +912,20 @@ enum BootSource {
         towns: Option<u32>,
         community: Option<u32>,
     },
+}
+
+/// The versions of the rules that a game begun from a save's state is played by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ImportedRules {
+    trains: u32,
+}
+
+impl ImportedRules {
+    const NEWEST: ImportedRules = ImportedRules {
+        trains: engine::session::TRAINS_VERSION,
+    };
+    /// Of a game whose checkpoint names none, as the first ones did not (#566).
+    const UNNAMED: ImportedRules = ImportedRules { trains: 2 };
 }
 
 impl Recorded {
@@ -1013,13 +1028,14 @@ fn checkpoint_bytes(boot: &Recorded, session: &Session, log: &[u8], state_sha256
         BootSource::Save {
             path,
             sha256,
-            import_state,
+            imported,
         } => {
             value["boot"]["save"] =
                 json!(path.to_str().expect("init records only UTF-8 save paths"));
             value["boot"]["save_sha256"] = json!(sha256);
-            if *import_state {
+            if let Some(rules) = imported {
                 value["boot"]["save_state"] = json!(1);
+                value["boot"]["trains"] = json!(rules.trains);
             }
         }
         BootSource::Map {
@@ -1291,6 +1307,16 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
     if months == 0 {
         return Err(corrupt(format!("{what}'s months is 0")));
     }
+    let versioned = |field: &str, newest: u64| match boot.get(field) {
+        None => Ok(None),
+        Some(version) => match version.as_u64() {
+            Some(number) if (1..=newest).contains(&number) => Ok(Some(number as u32)),
+            _ => Err(Refusal::CheckpointVersion(format!(
+                "{what} has {field} of version {version}; this rt3ctl reads version \
+                     {newest}"
+            ))),
+        },
+    };
     let source = match (boot.get("save"), boot.get("map")) {
         (Some(_), None) => {
             let save = PathBuf::from(str_field(boot, "save", what)?);
@@ -1306,7 +1332,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "rules",
                 "bridges",
                 "freight",
-                "trains",
                 "territories",
                 "industry",
                 "market",
@@ -1321,7 +1346,11 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                 "towns",
                 "community",
             ];
-            if map_only.iter().any(|field| boot.contains_key(*field)) {
+            // A game begun from a save's state names some rules too.
+            let trip = !boot.contains_key("save_state");
+            if map_only.iter().any(|field| boot.contains_key(*field))
+                || trip && boot.contains_key("trains")
+            {
                 return Err(corrupt(format!(
                     "{what} has a map digest, costs, rules, bridges, freight, trains, \
                      territories, industry, a market, events, express, money, pull, \
@@ -1348,10 +1377,14 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines save-state import with trip options"
                 )));
             }
+            let trains = versioned("trains", u64::from(engine::session::TRAINS_VERSION))?;
+            let imported = import_state.then(|| ImportedRules {
+                trains: trains.unwrap_or(ImportedRules::UNNAMED.trains),
+            });
             BootSource::Save {
                 path: save,
                 sha256: digest_field(boot, "save_sha256", what)?,
-                import_state,
+                imported,
             }
         }
         (None, Some(_)) => {
@@ -1372,16 +1405,6 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} combines a map start with an input only a save start takes"
                 )));
             }
-            let versioned = |field: &str, newest: u64| match boot.get(field) {
-                None => Ok(None),
-                Some(version) => match version.as_u64() {
-                    Some(number) if (1..=newest).contains(&number) => Ok(Some(number as u32)),
-                    _ => Err(Refusal::CheckpointVersion(format!(
-                        "{what} has {field} of version {version}; this rt3ctl reads version \
-                         {newest}"
-                    ))),
-                },
-            };
             let costs = versioned("costs", COSTS_VERSION)?.is_some();
             let community = versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?;
             let patched = (profile.as_ref())
@@ -2513,19 +2536,18 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
     }
     let bytes = recorded_bytes(recorded, root)?;
     match &recorded.source {
-        BootSource::Save {
-            path, import_state, ..
-        } => {
+        BootSource::Save { path, imported, .. } => {
             let label = file_label(path);
             let save = save::from_bytes_or_why(&bytes).map_err(|why| {
                 Refusal::BootFailed(format!("{label}: {}", crate::save_cmd::refusal(why)))
             })?;
-            if *import_state {
+            if let Some(rules) = imported {
                 return import_session(
                     &source,
                     path,
                     &save,
                     &bytes,
+                    rules.trains,
                     recorded.inputs.months,
                     recorded.inputs.seed,
                 )
@@ -2656,7 +2678,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
     if matches!(
         recorded.source,
         BootSource::Save {
-            import_state: true,
+            imported: Some(_),
             ..
         }
     ) {
@@ -2944,7 +2966,7 @@ fn init(
         source: BootSource::Save {
             path: save,
             sha256: digest_hex(&bytes),
-            import_state,
+            imported: import_state.then_some(ImportedRules::NEWEST),
         },
         inputs: inputs.clone(),
         saved_position_basis: SavedPositionBasis::LeadCar,
@@ -3149,6 +3171,7 @@ pub fn new_imported_save_session(
         path,
         &save,
         &bytes,
+        ImportedRules::NEWEST.trains,
         months,
         seed,
     )
