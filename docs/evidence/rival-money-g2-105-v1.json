@@ -1,0 +1,1495 @@
+{
+ "schema": "rival-money/v1",
+ "months": {
+  "1": {
+   "date": "1850-02-02 21:02",
+   "track": 0,
+   "companies": []
+  },
+  "2": {
+   "date": "1850-03-01 03:08",
+   "track": 0,
+   "companies": []
+  },
+  "3": {
+   "date": "1850-04-02 20:51",
+   "track": 0,
+   "companies": []
+  },
+  "4": {
+   "date": "1850-05-02 22:03",
+   "track": 0,
+   "companies": []
+  },
+  "5": {
+   "date": "1850-06-02 21:44",
+   "track": 0,
+   "companies": []
+  },
+  "6": {
+   "date": "1850-07-02 21:00",
+   "track": 120,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 347857.67,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 50.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "train_maintenance": -208.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-07-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    }
+   ]
+  },
+  "7": {
+   "date": "1850-08-02 21:12",
+   "track": 120,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 341523.24,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 49.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3216.39,
+      "station_maintenance": -1166.67,
+      "train_maintenance": -1041.67,
+      "fuel": -639.65,
+      "interest": 854.95,
+      "overhead": -500.0,
+      "salaries": -833.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-08-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -230.45
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -409.2
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    }
+   ]
+  },
+  "8": {
+   "date": "1850-09-02 21:47",
+   "track": 292,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 471939.05,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 53.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 4.0,
+     "books": {
+      "express_revenue": 30461.87,
+      "freight_revenue": 127652.44,
+      "track_maintenance": -6432.78,
+      "station_maintenance": -2333.33,
+      "train_maintenance": -1875.0,
+      "fuel": -1771.09,
+      "interest": -16662.38,
+      "overhead": -1000.0,
+      "salaries": -1666.67,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-09-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 158114.31,
+       "upkeep": -937.5,
+       "fuel": -1272.98
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -937.5,
+       "fuel": -498.11
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 3,
+     "name": "Madison Western",
+     "cash": 175156.67,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 51.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "train_maintenance": -208.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 914635,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-09-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "41": {
+       "size": 27.0,
+       "year": [536235.88, 185127.88, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.31, 3.79, 6.0]
+      },
+      "42": {
+       "size": 60.0,
+       "year": [709818.69, 266016.19, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.0, 4.8, 13.0]
+      },
+      "3": {
+       "size": 100.0,
+       "year": [8102879.0, 2478898.25, 0.0, 0.0, 0.0, 0.0],
+       "worth": [128.74, 8.16, 29.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 2,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    }
+   ]
+  },
+  "9": {
+   "date": "1850-10-02 21:10",
+   "track": 418,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 465618.76,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 53.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 4.0,
+     "books": {
+      "express_revenue": 30461.87,
+      "freight_revenue": 127652.44,
+      "track_maintenance": -9649.17,
+      "station_maintenance": -3500.0,
+      "train_maintenance": -2708.33,
+      "fuel": -2706.3,
+      "interest": -15497.74,
+      "overhead": -1500.0,
+      "salaries": -2500.0,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-10-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 158114.31,
+       "upkeep": -1354.17,
+       "fuel": -1395.74
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -1354.17,
+       "fuel": -1310.56
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 3,
+     "name": "Madison Western",
+     "cash": 167597.62,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 50.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3810.98,
+      "station_maintenance": -1375.0,
+      "train_maintenance": -1041.67,
+      "fuel": -627.94,
+      "interest": 421.53,
+      "overhead": -500.0,
+      "salaries": -833.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 914635,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-10-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -299.83
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -328.1
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "41": {
+       "size": 27.0,
+       "year": [536235.88, 185127.88, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.31, 3.79, 6.0]
+      },
+      "42": {
+       "size": 60.0,
+       "year": [709818.69, 266016.19, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.0, 4.8, 13.0]
+      },
+      "3": {
+       "size": 100.0,
+       "year": [8102879.0, 2478898.25, 0.0, 0.0, 0.0, 0.0],
+       "worth": [128.74, 8.16, 29.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 2,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 4,
+     "name": "Indianapolis Northern",
+     "cash": 263598.67,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 51.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "train_maintenance": -208.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 876193,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-10-01 00:00",
+     "industry": null,
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "48": {
+       "size": 53.0,
+       "year": [604087.94, 194615.8, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.9, 3.55, 12.0]
+      },
+      "49": {
+       "size": 22.4,
+       "year": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [0.0, 0.34, 5.0]
+      },
+      "6": {
+       "size": 100.0,
+       "year": [4346807.5, 1162719.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [111.95, 5.32, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    }
+   ]
+  },
+  "10": {
+   "date": "1850-11-02 21:04",
+   "track": 573,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 503333.72,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 54.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 5.59,
+     "books": {
+      "express_revenue": 30461.87,
+      "freight_revenue": 171260.47,
+      "track_maintenance": -12865.57,
+      "station_maintenance": -4666.67,
+      "train_maintenance": -3541.67,
+      "fuel": -3307.82,
+      "interest": -14239.56,
+      "overhead": -2000.0,
+      "salaries": -3333.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-11-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 158114.31,
+       "upkeep": -1770.83,
+       "fuel": -1755.84
+      },
+      {
+       "bought": 1850,
+       "revenue": 43608.02,
+       "upkeep": -1770.83,
+       "fuel": -1551.98
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 3,
+     "name": "Madison Western",
+     "cash": 158326.32,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 50.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -7621.96,
+      "station_maintenance": -2750.0,
+      "train_maintenance": -1875.0,
+      "fuel": -2945.5,
+      "interest": 820.44,
+      "overhead": -1000.0,
+      "salaries": -1666.67,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 914635,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-11-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -937.5,
+       "fuel": -1914.31
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -937.5,
+       "fuel": -1031.18
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "41": {
+       "size": 27.0,
+       "year": [536235.88, 185127.88, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.31, 3.79, 6.0]
+      },
+      "42": {
+       "size": 60.0,
+       "year": [709818.69, 266016.19, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.0, 4.8, 13.0]
+      },
+      "3": {
+       "size": 100.0,
+       "year": [8102879.0, 2478898.25, 0.0, 0.0, 0.0, 0.0],
+       "worth": [128.74, 8.16, 29.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 2,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 4,
+     "name": "Indianapolis Northern",
+     "cash": 256692.53,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 50.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3650.8,
+      "station_maintenance": -1166.67,
+      "train_maintenance": -1041.67,
+      "fuel": -565.63,
+      "interest": 643.62,
+      "overhead": -500.0,
+      "salaries": -833.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 876193,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-11-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -253.7
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -311.92
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "48": {
+       "size": 53.0,
+       "year": [604087.94, 194615.8, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.9, 3.55, 12.0]
+      },
+      "49": {
+       "size": 22.4,
+       "year": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [0.0, 0.34, 5.0]
+      },
+      "6": {
+       "size": 100.0,
+       "year": [4346807.5, 1162719.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [111.95, 5.32, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 5,
+     "name": "Rochester & Mason City",
+     "cash": 303959.67,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 51.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "train_maintenance": -208.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 785832,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-10-16 00:00",
+     "trains_turn": "1850-11-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -104.17,
+       "fuel": 0.0
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "54": {
+       "size": 32.1,
+       "year": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [0.0, 1.83, 7.0]
+      },
+      "74": {
+       "size": 33.25,
+       "year": [373452.62, 119288.49, 0.0, 0.0, 0.0, 0.0],
+       "worth": [2.51, 3.01, 7.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "Maintenance": 1,
+      "ServiceTower": 1,
+      "VictorianStationMed": 2
+     }
+    }
+   ]
+  },
+  "11": {
+   "date": "1850-12-02 21:45",
+   "track": 573,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 476201.1,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 53.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.25,
+     "loads": 5.59,
+     "books": {
+      "express_revenue": 30461.87,
+      "freight_revenue": 171260.47,
+      "track_maintenance": -16081.96,
+      "station_maintenance": -5833.33,
+      "train_maintenance": -4375.0,
+      "fuel": -3884.42,
+      "interest": -31745.85,
+      "overhead": -2500.0,
+      "salaries": -4166.67,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1850-12-09 12:00",
+     "trains_turn": "1850-12-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 158114.31,
+       "upkeep": -2187.5,
+       "fuel": -2193.31
+      },
+      {
+       "bought": 1850,
+       "revenue": 43608.02,
+       "upkeep": -2187.5,
+       "fuel": -1691.11
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.4,
+       "year": [742266.62, 244534.78, 0.0, 0.0, 0.0, 0.0],
+       "worth": [5.0, 5.54, 5.0]
+      },
+      "94": {
+       "size": 50.05,
+       "year": [875304.0, 324232.69, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.0, 5.55, 11.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 3,
+     "name": "Madison Western",
+     "cash": 282931.59,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 54.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 5.05,
+     "books": {
+      "freight_revenue": 152851.66,
+      "track_maintenance": -11432.94,
+      "station_maintenance": -4125.0,
+      "train_maintenance": -2708.33,
+      "fuel": -3350.6,
+      "interest": -17168.19,
+      "overhead": -1500.0,
+      "salaries": -2500.0,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 914635,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-12-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 93945.74,
+       "upkeep": -1354.17,
+       "fuel": -1960.44
+      },
+      {
+       "bought": 1850,
+       "revenue": 58905.91,
+       "upkeep": -1354.17,
+       "fuel": -1390.16
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "41": {
+       "size": 27.0,
+       "year": [536235.88, 185127.88, 0.0, 0.0, 0.0, 0.0],
+       "worth": [3.31, 3.79, 6.0]
+      },
+      "42": {
+       "size": 60.0,
+       "year": [709818.69, 266016.19, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.0, 4.8, 13.0]
+      },
+      "3": {
+       "size": 100.0,
+       "year": [8102879.0, 2478898.25, 0.0, 0.0, 0.0, 0.0],
+       "worth": [128.74, 8.16, 29.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 2,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 4,
+     "name": "Indianapolis Northern",
+     "cash": 328444.97,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 52.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 4.76,
+     "books": {
+      "express_revenue": 15863.57,
+      "freight_revenue": 85033.04,
+      "track_maintenance": -7301.61,
+      "station_maintenance": -2333.33,
+      "train_maintenance": -1875.0,
+      "fuel": -2284.64,
+      "interest": -17297.39,
+      "overhead": -1000.0,
+      "salaries": -1666.67,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 876193,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1850-12-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 74324.48,
+       "upkeep": -937.5,
+       "fuel": -1406.9
+      },
+      {
+       "bought": 1850,
+       "revenue": 26572.12,
+       "upkeep": -937.5,
+       "fuel": -877.73
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "48": {
+       "size": 53.0,
+       "year": [604087.94, 194615.8, 0.0, 0.0, 0.0, 0.0],
+       "worth": [4.9, 3.55, 12.0]
+      },
+      "49": {
+       "size": 22.4,
+       "year": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [0.0, 0.34, 5.0]
+      },
+      "6": {
+       "size": 100.0,
+       "year": [4346807.5, 1162719.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [111.95, 5.32, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 5,
+     "name": "Rochester & Mason City",
+     "cash": 276049.38,
+     "bonds": [
+      [500000, 1880, 0.15]
+     ],
+     "shares": 20000,
+     "price": 49.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.125,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3274.3,
+      "station_maintenance": -1375.0,
+      "train_maintenance": -1041.67,
+      "fuel": -589.25,
+      "interest": -18005.07,
+      "overhead": -500.0,
+      "salaries": -833.33,
+      "misc_costs": -10000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 785832,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-10-16 00:00",
+     "trains_turn": "1850-12-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -276.77
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -520.83,
+       "fuel": -312.48
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "54": {
+       "size": 32.1,
+       "year": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [0.0, 1.83, 7.0]
+      },
+      "74": {
+       "size": 33.25,
+       "year": [373452.62, 119288.49, 0.0, 0.0, 0.0, 0.0],
+       "worth": [2.51, 3.01, 7.0]
+      },
+      "2": {
+       "size": 100.0,
+       "year": [9713121.0, 2711572.5, 0.0, 0.0, 0.0, 0.0],
+       "worth": [171.04, 4.51, 37.0]
+      }
+     },
+     "buildings": {
+      "Maintenance": 1,
+      "ServiceTower": 1,
+      "VictorianStationMed": 2
+     }
+    }
+   ]
+  },
+  "12": {
+   "date": "1851-01-02 03:25",
+   "track": 573,
+   "companies": [
+    {
+     "id": 2,
+     "name": "Saginaw & Mount Pleasant",
+     "cash": 450334.81,
+     "bonds": [
+      [500000, 1881, 0.11]
+     ],
+     "shares": 20000,
+     "price": 50.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3216.39,
+      "station_maintenance": -1166.67,
+      "train_maintenance": -225.33,
+      "fuel": -147.62,
+      "interest": 1175.91,
+      "overhead": -573.42,
+      "salaries": -833.33,
+      "misc_costs": -20000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 771934,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-07-21 00:00",
+     "trains_turn": "1851-01-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -143.44
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -4.17
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "87": {
+       "size": 24.84,
+       "year": [713240.0, 221708.34, 5.59, 0.0, 201722.33, 0.0],
+       "worth": [5.0, 5.69, 5.0]
+      },
+      "94": {
+       "size": 51.45,
+       "year": [852456.0, 308246.0, 0.0, 5.59, 0.0, 201722.33],
+       "worth": [3.0, 5.89, 11.0]
+      },
+      "2": {
+       "size": 100.04,
+       "year": [8907171.0, 2303902.75, 0.0, 0.0, 0.0, 0.0],
+       "worth": [167.92, 4.9, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 3,
+     "name": "Madison Western",
+     "cash": 255092.43,
+     "bonds": [
+      [500000, 1881, 0.12]
+     ],
+     "shares": 20000,
+     "price": 47.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3810.98,
+      "station_maintenance": -1375.0,
+      "train_maintenance": -225.33,
+      "fuel": -262.98,
+      "interest": 689.31,
+      "overhead": -448.0,
+      "salaries": -833.33,
+      "misc_costs": -20000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 914635,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1851-01-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -258.8
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -4.17
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "41": {
+       "size": 27.46,
+       "year": [769799.94, 266520.31, 2.0, 3.05, 58905.91, 93945.74],
+       "worth": [5.0, 5.64, 7.0]
+      },
+      "42": {
+       "size": 61.7,
+       "year": [701104.06, 259053.55, 3.05, 2.0, 93945.74, 58905.91],
+       "worth": [4.0, 4.86, 13.0]
+      },
+      "3": {
+       "size": 100.42,
+       "year": [7701114.0, 2225202.0, 0.0, 0.0, 0.0, 0.0],
+       "worth": [128.75, 8.95, 30.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 2,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 4,
+     "name": "Indianapolis Northern",
+     "cash": 302365.3,
+     "bonds": [
+      [500000, 1881, 0.13]
+     ],
+     "shares": 20000,
+     "price": 42.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3650.8,
+      "station_maintenance": -1166.67,
+      "train_maintenance": -225.33,
+      "fuel": -195.05,
+      "interest": 806.82,
+      "overhead": -159.25,
+      "salaries": -750.0,
+      "misc_costs": -20000.0
+     },
+     "stands_at": {
+      "stations": 280000,
+      "track": 876193,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-09-20 00:00",
+     "trains_turn": "1851-01-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -91.83
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -103.22
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "48": {
+       "size": 54.0,
+       "year": [552154.06, 163817.06, 1.26, 3.5, 26572.12, 74324.48],
+       "worth": [4.79, 3.52, 12.0]
+      },
+      "49": {
+       "size": 23.97,
+       "year": [0.0, 0.0, 3.5, 1.26, 74324.48, 26572.12],
+       "worth": [0.0, 0.4, 5.0]
+      },
+      "6": {
+       "size": 99.83,
+       "year": [4193542.0, 1014766.25, 0.0, 0.0, 0.0, 0.0],
+       "worth": [116.74, 6.86, 37.0]
+      }
+     },
+     "buildings": {
+      "ClpbrdStationMed": 1,
+      "ClpbrdStationSml": 1,
+      "Maintenance": 1,
+      "ServiceTower": 1
+     }
+    },
+    {
+     "id": 5,
+     "name": "Rochester & Mason City",
+     "cash": 330279.85,
+     "bonds": [
+      [500000, 1881, 0.13]
+     ],
+     "shares": 20000,
+     "price": 40.0,
+     "dividend": 0.5,
+     "dividend_paid": 0.0,
+     "loads": 0.0,
+     "books": {
+      "track_maintenance": -3274.3,
+      "station_maintenance": -1375.0,
+      "train_maintenance": -225.33,
+      "fuel": -500.91,
+      "interest": 877.2,
+      "overhead": -126.83,
+      "salaries": -750.0,
+      "misc_costs": -20000.0
+     },
+     "stands_at": {
+      "stations": 330000,
+      "track": 785832,
+      "trains": 90000,
+      "industry_buildings": 0
+     },
+     "next_line": "1851-10-16 00:00",
+     "trains_turn": "1851-01-01 00:00",
+     "industry": "1850-11-01 00:00",
+     "trains": [
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -317.62
+      },
+      {
+       "bought": 1850,
+       "revenue": 0.0,
+       "upkeep": -112.67,
+       "fuel": -183.29
+      }
+     ],
+     "stations": 4,
+     "towns": {
+      "54": {
+       "size": 33.67,
+       "year": [0.0, 0.0, 3.31, 0.0, 81829.13, 0.0],
+       "worth": [0.0, 2.06, 7.0]
+      },
+      "74": {
+       "size": 33.9,
+       "year": [280319.16, 62844.03, 0.0, 3.31, 0.0, 81829.13],
+       "worth": [2.0, 2.72, 7.0]
+      },
+      "2": {
+       "size": 100.04,
+       "year": [8907171.0, 2303902.75, 0.0, 0.0, 0.0, 0.0],
+       "worth": [167.92, 4.9, 37.0]
+      }
+     },
+     "buildings": {
+      "Maintenance": 1,
+      "ServiceTower": 1,
+      "VictorianStationMed": 2
+     }
+    }
+   ]
+  }
+ },
+ "changes": [
+  {
+   "month": 6,
+   "company": 2,
+   "what": "founded",
+   "cash": [null, 347857.67],
+   "debt": [null, 500000]
+  },
+  {
+   "month": 8,
+   "company": 3,
+   "what": "founded",
+   "cash": [null, 175156.67],
+   "debt": [null, 500000]
+  },
+  {
+   "month": 9,
+   "company": 4,
+   "what": "founded",
+   "cash": [null, 263598.67],
+   "debt": [null, 500000]
+  },
+  {
+   "month": 10,
+   "company": 2,
+   "what": "looked for an industry",
+   "paid": 0,
+   "cash": [465618.76, 503333.72],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 10,
+   "company": 3,
+   "what": "looked for an industry",
+   "paid": 0,
+   "cash": [167597.62, 158326.32],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 10,
+   "company": 4,
+   "what": "looked for an industry",
+   "paid": 0,
+   "cash": [263598.67, 256692.53],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 10,
+   "company": 5,
+   "what": "founded",
+   "cash": [null, 303959.67],
+   "debt": [null, 500000]
+  },
+  {
+   "month": 12,
+   "company": 2,
+   "what": "bond exchanged",
+   "gone": [
+    [500000, 1880, 0.15]
+   ],
+   "come": [
+    [500000, 1881, 0.11]
+   ],
+   "cash": [476201.1, 450334.81],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 12,
+   "company": 2,
+   "what": "looked for a line: none",
+   "mark": ["1850-12-09 12:00", "1851-07-21 00:00"],
+   "cash": [476201.1, 450334.81],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 12,
+   "company": 3,
+   "what": "bond exchanged",
+   "gone": [
+    [500000, 1880, 0.15]
+   ],
+   "come": [
+    [500000, 1881, 0.12]
+   ],
+   "cash": [282931.59, 255092.43],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 12,
+   "company": 4,
+   "what": "bond exchanged",
+   "gone": [
+    [500000, 1880, 0.15]
+   ],
+   "come": [
+    [500000, 1881, 0.13]
+   ],
+   "cash": [328444.97, 302365.3],
+   "debt": [500000, 500000]
+  },
+  {
+   "month": 12,
+   "company": 5,
+   "what": "bond exchanged",
+   "gone": [
+    [500000, 1880, 0.15]
+   ],
+   "come": [
+    [500000, 1881, 0.13]
+   ],
+   "cash": [276049.38, 330279.85],
+   "debt": [500000, 500000]
+  }
+ ]
+}

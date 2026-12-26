@@ -51,6 +51,9 @@ This can be tedious by hand. A successful replay establishes engine legality,
 without establishing the accuracy of the original game's economics.
 
 Use `--cars 1..8`, `--trains N` or `--locomotive NAME` to vary scripted planning.
+The opt-in `freight` controller uses the objective policy and also sends supplies
+to reachable existing factories that make the cargo required by a medal. It
+uses the displayed industry recipes, station cargo lists and validated orders.
 The train setting limits routine expansion. The controller can add dedicated
 services while working on an objective.
 There is no track price override. Go West! uses a separate single-train model
@@ -104,7 +107,9 @@ DIR/session.json --log DIR/orders.jsonl --json`. Use the original run's profile.
 `decisions.json` records attempted actions, refusals, cash, dated observations,
 route estimates and reasons for selected investments. A successful action's
 `seq` is one-based. Notes refer to the order count at the time of the note.
-Only a verified win produces `walkthrough.md`. It summarizes the main decisions
+A verified win with matching finishing checks produces `walkthrough.md`.
+Recordings with a conflicting check keep their replay and report the game
+verdict for diagnosis. The guide summarizes the main decisions
 and annual accounts. Keep the underlying game data, logs and saves private.
 Original-executable validation is a separate step, related to
 [OpenRT3 Lab](https://github.com/diegoami/OpenRT3_Lab/issues/1).
@@ -145,3 +150,14 @@ construction, excluding CLI startup, shared profile resolution and final summary
 publication. Benchmark runs bypass the cache. Use the batch wall clock for
 throughput. See [the long-game opening study](evidence/open-time-v1.md) for a
 different workload that times verification alone.
+
+## Vanilla 1.05 results
+
+- [Chicago to New York gold](walkthroughs/chicago-to-new-york.md)
+- [Britain gold](walkthroughs/britain.md)
+- [Eastern Canada gold](walkthroughs/eastern-canada.md)
+- [Crossing the Alps gold](walkthroughs/crossing-the-alps.md)
+- [Germantown ordinary competition](walkthroughs/germantown.md)
+- [Headless performance and parallel scaling](experiments-performance.md)
+- [Paired strategy results](experiments-strategies.md)
+- [Follow-up work](experiments-backlog.md)

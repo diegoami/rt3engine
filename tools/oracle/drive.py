@@ -54,7 +54,7 @@ selected, validated and staged first (tools/oracle/profiles.py): that only
 reads and copies, so it takes no lock; the boot below takes it as before.
 --plan-only stops after the staging and prints the plan.
 """
-import collections, hashlib, json, os, shutil, signal, struct, subprocess, sys, time
+import collections, hashlib, json, os, shutil, signal, socket, struct, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_lock
@@ -132,12 +132,29 @@ ENV = dict(
     DISPLAY=":99",
 )
 
-def ensure_display():
-    if not os.path.exists("/tmp/.X11-unix/X99"):
-        subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1280x1024x24", "+extension", "GLX",
-                          "+render", "-dpi", "96"],
-                         stdout=open(f"{OUT}/xvfb.log", "wb"), stderr=subprocess.STDOUT)
-        time.sleep(2)
+def display_answers(path="/tmp/.X11-unix/X99"):
+    """Whether a server listens there. Its file alone says nothing: it stays when the
+    machine is started again without the server."""
+    with socket.socket(socket.AF_UNIX) as end:
+        try:
+            end.connect(path)
+        except OSError:
+            return False
+    return True
+
+
+def ensure_display(limit=20):
+    """The virtual display, started where none answers. It clears away what a dead one left."""
+    if display_answers():
+        return
+    with open(f"{OUT}/xvfb.log", "wb") as log:
+        server = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1280x1024x24", "+extension", "GLX",
+                                   "+render", "-dpi", "96"], stdout=log, stderr=subprocess.STDOUT)
+    end = time.monotonic() + limit
+    while not display_answers():
+        if server.poll() is not None or time.monotonic() > end:
+            raise SystemExit(f"no display :99: see {OUT}/xvfb.log")
+        time.sleep(0.2)
 
 def game_pids():
     """The game's processes: those whose process name is RT3.exe and that

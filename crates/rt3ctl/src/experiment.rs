@@ -329,11 +329,17 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "unsupported_event_effects": s.left_out(),
     }))
 }
-fn won(v: &Value) -> bool {
-    matches!(
-        v["finish"]["result"].as_str(),
-        Some("gold" | "silver" | "bronze" | "win")
-    )
+fn guide_candidate(v: &Value) -> bool {
+    let finish = &v["finish"];
+    let Some(result @ ("gold" | "silver" | "bronze" | "win")) = finish["result"].as_str() else {
+        return false;
+    };
+    let checks = &finish["objectives"][result]["checks_at_finish"];
+    checks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .all(|check| check["met"] != false)
 }
 
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
@@ -399,6 +405,24 @@ mod tests {
     }
 
     #[test]
+    fn factory_feeding_is_opt_in() {
+        let plain = ["--scenario", "Crossing the Alps"].map(str::to_string);
+        assert!(Config::parse("run", &plain).unwrap().strategy == Strategy::Scripted);
+        let freight = [
+            "--scenario",
+            "Crossing the Alps",
+            "--controller",
+            "freight",
+            "--trains",
+            "40",
+        ]
+        .map(str::to_string);
+        let config = Config::parse("run", &freight).unwrap();
+        assert!(config.strategy == Strategy::Freight);
+        assert_eq!(config.style.trains, Some(40));
+    }
+
+    #[test]
     fn standings_distinguish_ties_dismissals_and_missing_values() {
         let score = |r, lost| rank(vec![(0, true, Some(12)), (1, false, r)], lost).map(|p| p.0);
         assert_eq!(score(Some(11), false).unwrap(), "win");
@@ -429,6 +453,11 @@ mod tests {
             assert!(s.contains(word), "{s}")
         }
         assert!(!s.contains("/private") && !s.contains("Issue a bond"));
+        run["finish"]["objectives"] =
+            json!({"gold":{"checks_at_finish":[{"text":"Pit to Market","met":false}]}});
+        assert!(render(&run).is_err());
+        run["finish"]["objectives"]["gold"]["checks_at_finish"][0]["met"] = json!(true);
+        assert!(render(&run).is_ok());
         run["finish"]["result"] = json!("loss");
         assert!(render(&run).is_err());
     }
