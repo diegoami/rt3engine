@@ -623,7 +623,7 @@ impl Session {
     }
 
     /// The sizes of a town's houses added up, and how many buildings it has.
-    fn houses_of(&self, town: usize) -> (u32, usize) {
+    pub(super) fn houses_of(&self, town: usize) -> (u32, usize) {
         let at = self.places[town].at.map(|part| part / CELL_UNITS);
         let freight = self.freight();
         let known = freight.and_then(|freight| freight.town_houses(at));

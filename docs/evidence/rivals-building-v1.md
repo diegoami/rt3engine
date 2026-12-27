@@ -9,7 +9,7 @@ executable, base `0x00400000`. **No original game was run**, so how many lines r
 
 ## Do they grow too fast? (#538, 2026-12-27)
 
-**It looks so, and why is not found yet** (2026-12-27; this place said for some hours that there was no rule to change). Begun from g1's railways the engine's companies come out as the original's, 13.0 trains for 13 after nine years more. But those are too poor to come to the gate where it goes wrong. A second ten years of the original, on opening 1620, has 14 trains where the engine has 12 to 44, the middle 25: and **none of its four companies lays a second line**, where 61 of the engine's 128 do, with one at least in each of 32 games. Two rules of a later line that the engine did not have were read in the machine code and built ([below](#how-the-original-looks-for-a-later-line-rivals-11)); they are not the cause.
+**They did, and it was the way to a later line** (`rivals` 11). The original has 13, 13 and 14 trains of others after ten years, in three games on two openings. The engine had 23 and 25 at the middle of 32 games, and has 15 and 12 now. A company of the original cannot lay a line to a town that another one serves, nor from the end of its own at a station, and its search for a town ends early: [below](#watched-why-a-later-line-fails). What its companies do with their money the engine had right: begun from g1's own railways it came to 13.0 trains before that rule and 12.6 with it.
 
 ## What the original does
 
@@ -1065,3 +1065,20 @@ So lines leave from the open country: the two that were laid leave 13 and 18 cel
 2. The middle after 120 months is 16 trains or fewer on both, and the original's 13, 13 and 14 lie within the middle 80 %.
 3. From g1's save of January 1851 there are 9 to 13 trains after nine years.
 4. In the state of `r1`'s saves no company builds; in g1's *Madison & Dubuque* still does in 1859, and in `r2`'s *Saginaw & Mount Pleasant* to *Lansing* in 1851 or 1852.
+
+**What came of it.** Trains of all others, 32 games on each opening, player idle:
+
+| After months | 36 | 60 | 84 | 120 | Least, middle, most | Original |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| 314, `rivals` 10 | 8.6 | 9.7 | 13.0 | 23.1 | 13, 23, 39 | 13, 13 |
+| 314, `rivals` 11 | 8.4 | 9.2 | 11.2 | **16.9** | 12, 15, 29 | |
+| 1620, `rivals` 10 | 8.2 | 10.2 | 13.8 | 25.6 | 12, 25, 44 | 14 |
+| 1620, `rivals` 11 | 8.1 | 8.8 | 10.6 | **13.3** | 8, 12, 27 | |
+| Any opening, `rivals` 11 | 8.3 | 9.2 | 11.4 | 16.8 | 7, 16, 35 | |
+
+1. **Holds on 1620, refuted on 314:** 27 and 43 of 128 lay a later line (61 and 58 before). *Mount Pleasant & Saginaw* does in 25 of 29 games; of the original's two it does in one.
+2. **Holds.** The middle is 12 and 15. The 14 has 20 of 32 below it, and the 13 six.
+3. **Holds:** 12.6.
+4. **Holds as far as it can be asked:** in the state of `r1`'s saves nobody builds in any of ten years, 8 draws each. In `r2`'s of January 1851 and 1852 *Saginaw* to *Lansing* is laid in 8 of 8, and that is the line of 1852. In g1's *Madison & Dubuque* has not the money in January 1859, so its year cannot be asked.
+
+On *British Isles* nobody founds in 32 games of ten years, as before. The numbers of `rivals` 10 for 1620 are those of 9, measured on the same towns; the two differ by nothing on 314.
