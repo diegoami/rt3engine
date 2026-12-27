@@ -41,6 +41,7 @@ MONTHS = 12
 PAPER, LEDGER, TOLERANCE = ((230, 95), "dddcd3"), ((182, 395), "bc361f"), 16
 LEVELS = {"easy": 340, "normal": 405, "hard": 468, "expert": 533}       # the buttons of the setup, at y 172
 CLOSE_PAPER, CLOSE_LEDGER = "click 638 104", "click 182 414"
+VIEW_LEFT, EXIT, EXIT_RIGHT = 285, 445, 486
 OK_LEFT, OK_RIGHT, OK_MIDDLE, OK_ROWS, OK_HEIGHT = 360, 411, 386, range(230, 470), 12
 
 
@@ -87,7 +88,10 @@ def window(colour):
         return red > 165 and green > 135 and blue < 130 and red - blue > 70
     rows = [y for y in OK_ROWS if gold(OK_LEFT, y) and gold(OK_RIGHT, y)]
     if len(rows) >= OK_HEIGHT:                          # before the ledger: a question opens over it
-        return ("question", (rows[0] + rows[-1]) // 2)
+        middle = (rows[0] + rows[-1]) // 2
+        # An industry seen for the first time: *View It* and *Exit*, side by side where one OK is.
+        beside = all(sum(gold(x, y) for y in rows) >= OK_HEIGHT for x in (VIEW_LEFT, EXIT_RIGHT))
+        return ("notice" if beside else "question", middle)
     return "ledger" if near(*LEDGER) else None
 
 
@@ -97,7 +101,9 @@ def answer(seen):
         return CLOSE_PAPER
     if seen == "ledger":
         return CLOSE_LEDGER
-    return f"click {OK_MIDDLE} {seen[1]}" if seen else None
+    if not seen:
+        return None
+    return f"click {EXIT if seen[0] == 'notice' else OK_MIDDLE} {seen[1]}"
 
 
 def day(year, month, number):
