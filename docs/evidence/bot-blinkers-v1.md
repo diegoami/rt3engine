@@ -26,3 +26,31 @@ whatever the year; it runs from $11.40 in the 1820s to $4.90 in the 1980s, so th
 - **Fuel** is a sum a year for each train, whatever its locomotive: *Running trains* in the ledger of last year over the trains there at its end. Before there is a year with trains it is as much as the locomotive's upkeep.
 
 The third thing, numbers of the program, stays with the bot in all four. So does looking by building.
+
+## The strict set, declared before any play
+
+By the orchestrator's decision, after Track C looked at the original's own windows (`what-the-original-shows-v1.md`): the original tells **nothing of travellers until two places are joined**. A preview of a
+station has its reach, buildings and price; a station without a line shows no passengers and no mail, though some waited. With a line it gives a sum of each, and the company's other stations with what a load
+brings there and how many would go. Of a locomotive it gives price, upkeep and speed by cars and slope in numbers, and no time or fuel for a route.
+
+**Blinkers 3, with blinkers 2 beside them:** `objective`, the 32 maps, seeds 7 to 10, 128 games against the same base. Begun when the 384 above are through.
+
+- **Those whom a line of its own takes where they want to go** the bot reads as before: by station, loads and fare.
+- **Of all others it is told nothing**, no sum and no names. It reckons them from the map: the houses that a station of the size it would build reaches at each of the two towns, which the preview counts, multiplied, times
+
+| Straight way between the towns, in units | Loads for a thousand pairs of houses |
+| --- | ---: |
+| under 3,000 | 8.6 |
+| to 6,000 | 4.8 |
+| to 9,000 | 1.6 |
+| to 12,000 | 0.85 |
+| to 15,000 | 0.48 |
+| farther | 0.1 |
+
+  These are means over the first day of the 32 maps with seeds 1 and 2, 3,008 towns, which no trial uses: a player's experience of other games. (Loads and houses of a town go together with a correlation of 0.85 there.)
+- **It corrects them by its own stations:** at each year's end the whole table is multiplied by what the sheets of its own stations tell for the pairs it has joined, over what the table would say for them.
+- **The fare** is reckoned as with blinkers 1. All reckoned travellers count as passengers.
+- **Minutes and fuel** as with blinkers 2.
+
+What stays with the bot, though the original does not give it or nobody has looked: the numbers of the program (patience, spoiling, ageing), and the loads and prices of **goods** at a station that was built to look, to the full figure.
+What the original shows of goods at a station without a line is not in Track C's account as it reached me; if it is less, this set is not strict enough.
