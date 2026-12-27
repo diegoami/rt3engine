@@ -45,7 +45,17 @@ That fewer companies are lost was seen after the fact. So the bar was set before
 | Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
 | Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
 
-**So it is left out.** The half of the companies that it saved on the first seeds was in good part luck. Fortune and points held on both sets, and are asked about once more on seeds 43 to 50, with a bar set beforehand; the rule is commit 6410d4b.
+So it was left out at first: the half of the companies that it saved on the first seeds was in good part luck. Fortune and points had held on both sets, and were asked about once more, with the bar set beforehand and medals as the first question.
+
+| Seeds 43 to 50, 256 pairs, on `rivals` 11 | Without | With | |
+|---|---:|---:|---|
+| Medal | | | better in 45, worse in 26: 0.016. Holds |
+| Fortune | $3.4M | $4.3M | higher in 160, lower in 80: under 0.0001. Holds |
+| Gold; maps with one | 74; 15 | 76; 15 | holds |
+| Companies lost | 39 | 27 | 19 saved, 7 newly lost. Holds |
+| Points; silver; bronze; no medal | 319; 30; 37; 115 | 348; 42; 36; 102 | |
+
+**So it is taken**, and stands on this page for its history. By map, over the eight seeds, it gains most on *New Beginnings* (1 to 12 points), *Dutchlantis* (5 to 12) and *Ireland* (14 to 21), and loses most on *South East USA* (24 to 11), whose medals ask for track, links and loads, which no mine gives.
 
 ## The goods a goal asks for
 

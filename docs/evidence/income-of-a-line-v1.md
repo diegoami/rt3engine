@@ -192,7 +192,7 @@ The original keeps ten years of books for every industry, whoever owns it ([indu
 
 So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the lines laid here lost 2 to 7 %.
 
-The scripted player was tried with it, and it is not taken so far: [experiments-tried.md](../experiments-tried.md#a-mine-before-a-line).
+The scripted player does so since it passed the bar set for it: [experiments-tried.md](../experiments-tried.md#a-mine-before-a-line).
 
 ## What it cannot say
 
