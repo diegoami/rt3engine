@@ -3000,6 +3000,23 @@ impl Session {
         })
     }
 
+    /// What a station of a size at a place would have of each cargo, and what a load is
+    /// worth there, as [`Self::goods`] gives it for one that is built. Empty off the map and
+    /// in a game without goods.
+    pub fn goods_round(&self, at: WorldPoint, size: StationSize) -> Vec<Goods> {
+        let Some(freight) = self.freight() else {
+            return Vec::new();
+        };
+        let [x, z] = at.map(|at| at / crate::track::TERRAIN_CELL_UNITS);
+        let offers = freight.would_offers(x, z, size.index()).into_iter();
+        let goods = offers.map(|offer| Goods {
+            cargo: freight.map().cargo[offer.cargo].name.clone(),
+            loads: f64::from(offer.loads),
+            price: offer.price,
+        });
+        goods.collect()
+    }
+
     /// Up to `count` places that have most of a cargo now, among those `wanted`
     /// holds for. Empty for a cargo the map does not trade.
     pub fn richest(
