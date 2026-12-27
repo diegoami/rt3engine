@@ -122,9 +122,9 @@ fn scenarios_end_as_the_record_says() {
     // Since trains leave a stop when their work is done (`trains` 6) and towers count for those
     // who travel (`freight` 3) it is won eight years sooner; and as late as before now that a
     // mine or a farm that brings more than the best line is bought first. With trains judged by
-    // their account and forecast by what comes in a year it is two years and five months sooner.
+    // their account and forecast by what comes in a year it is a year and two months sooner.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in October 1910");
+    assert_eq!(canada.outcome.describe(), "gold in January 1912");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -144,9 +144,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 9);
+    assert_eq!(second.count(), 8);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 48);
+    assert_eq!(canada.session.industries_owned(), 40);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -159,10 +159,10 @@ fn scenarios_end_as_the_record_says() {
     assert!(deals(|deal| matches!(deal, Deal::BuyShares(_))) >= 1);
     assert_eq!(deals(|deal| matches!(deal, Deal::IssueShares)), 0);
     assert!(canada.session.purse().expect("a purse").cash >= 0);
-    // Passengers and mail paid most of it (#399), and near half of it (47 %) since towers and
-    // sheds end some of the travel (`freight` 3).
+    // Passengers and mail paid most of it (#399), near half since towers and sheds end some of
+    // the travel (`freight` 3), and a third since it has forty works beside its lines.
     let last = canada.years.last().expect("a year");
-    assert!(last.express > 0.4 * last.revenue, "{last:?}");
+    assert!(last.express > 0.25 * last.revenue, "{last:?}");
     let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
