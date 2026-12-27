@@ -507,7 +507,8 @@ pub(crate) fn controlled_with_objectives(
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
-    if matches!(planning, Planning::Objective) {
+    // Where no station can be built to look, every one of them reckons as a person does.
+    if matches!(planning, Planning::Objective) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
