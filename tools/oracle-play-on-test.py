@@ -51,6 +51,13 @@ class Windows(unittest.TestCase):
         self.assertEqual(seen, ("notice", 304))
         self.assertEqual(po.answer(seen), "click 445 304", "Exit, and not the gap between the two")
 
+    def test_of_two_windows_the_upper_one_is_answered(self):
+        # New Year 1853 in Germantown: a question over the notice of a bonus, whose buttons show below it.
+        question, notice = screen(ok=302), screen(ok=457, at=(po.VIEW_LEFT, po.OK_LEFT, po.OK_RIGHT, po.EXIT_RIGHT))
+        both = lambda x, y: question(x, y) if y < 380 else notice(x, y)
+        self.assertEqual(po.window(both), ("question", 302))
+        self.assertEqual(po.window(notice), ("notice", 455), "left alone, it is the one that is answered: the rows end at 469")
+
     def test_the_answers(self):
         self.assertEqual([po.answer(seen) for seen in ("paper", "ledger", ("question", 302), None)], ["click 638 104", "click 182 414", "click 386 302", None])
 
