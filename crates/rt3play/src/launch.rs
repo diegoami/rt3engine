@@ -36,8 +36,9 @@ use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
 use rt3ctl::boot_cmd::BootInputs;
+use rt3ctl::diary::path_beside;
 use rt3ctl::session_cmd::{
-    map_computer_player_limit, run_as, Action, Choice as Run, Opened, Progress, Refusal,
+    map_computer_player_limit, run_as, seed_of, Action, Choice as Run, Opened, Progress, Refusal,
     SessionCommand, SessionStore, WorkedOut,
 };
 
@@ -371,6 +372,8 @@ impl Pair {
 pub struct Game {
     pub pair: Pair,
     pub about: Result<About, String>,
+    /// The number of the bot's game, for one that it began.
+    pub bot: Option<u64>,
 }
 
 impl Shelf {
@@ -464,6 +467,10 @@ impl Shelf {
             .into_iter()
             .map(|pair| Game {
                 about: pair.about(root, self.profile),
+                bot: path_beside(&pair.checkpoint)
+                    .is_file()
+                    .then(|| seed_of(&pair.checkpoint))
+                    .flatten(),
                 pair,
             })
             .collect()
@@ -918,6 +925,8 @@ pub enum Target {
     Sandbox,
     /// A new game that the bot plays, to be watched.
     Bot,
+    /// The number of that game, which is typed: a click empties it.
+    Number,
     /// Continue the chosen game.
     Continue,
     /// Watch it from its first order.
@@ -1106,6 +1115,8 @@ pub struct Launcher {
     level: Level,
     /// The game Continue opens.
     chosen: Option<usize>,
+    /// The number typed for the bot's next game; empty for a new one.
+    number: String,
     /// The first game of the list's page.
     first: usize,
     /// The saves of the original, and whether the panel lists them.
@@ -1142,8 +1153,11 @@ const COMPUTER_PLAYERS: [i64; 4] = [388, 128, 140, 28];
 const MORE_COMPUTER_PLAYERS: [i64; 4] = [532, 128, 46, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
-const SANDBOX: [i64; 4] = [222, 182, 174, 50];
-const BOT: [i64; 4] = [404, 182, 174, 50];
+const SANDBOX: [i64; 4] = [222, 182, 134, 50];
+const BOT: [i64; 4] = [360, 182, 150, 50];
+const NUMBER: [i64; 4] = [514, 182, 64, 50];
+/// The figures that the number of a game has at most.
+const FIGURES: usize = 6;
 const CONTINUE: [i64; 4] = [222, 236, 288, 50];
 const WATCH: [i64; 4] = [514, 236, 64, 50];
 const LOOK: [i64; 4] = [222, 236, 356, 50];
@@ -1258,6 +1272,7 @@ impl Launcher {
             opening: None,
             working: None,
             shown: None,
+            number: String::new(),
             quitting: false,
             hover: None,
             pressed: None,
@@ -1451,6 +1466,16 @@ impl Launcher {
                 },
                 ready && offer.map != SCENARIO,
             ),
+            placed(
+                Target::Number,
+                setup(NUMBER),
+                match self.number.as_str() {
+                    "" => "any",
+                    number => number,
+                },
+                "game no.".to_string(),
+                ready && offer.map != SCENARIO,
+            ),
             match self.of_the_original {
                 false => placed(
                     Target::Continue,
@@ -1550,7 +1575,12 @@ impl Launcher {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
                 Ok(about) => (
-                    format!("{}, {}", about.scenario, about.date),
+                    match game.bot {
+                        Some(number) => {
+                            format!("{}, bot {number}, {}", about.scenario, about.date)
+                        }
+                        None => format!("{}, {}", about.scenario, about.date),
+                    },
                     about.outcome.clone(),
                 ),
                 Err(_) => (game.pair.name.clone(), "cannot be opened".to_string()),
@@ -1661,7 +1691,11 @@ impl Launcher {
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
-            Target::Bot => self.opening = Some(Choice::Bot { seed: any_seed() }),
+            Target::Bot => {
+                let seed = self.number.parse().unwrap_or_else(|_| any_seed());
+                self.opening = Some(Choice::Bot { seed });
+            }
+            Target::Number => self.number.clear(),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Watch => self.opening = self.chosen.map(Choice::Watch),
             Target::Game(index) => self.chosen = Some(index),
@@ -1805,6 +1839,23 @@ impl Launcher {
                 self.failure = Some(failure);
                 None
             }
+        }
+    }
+
+    /// Figures that are typed on the screen make the number of the bot's next game, and
+    /// `None` takes the last one back.
+    pub fn type_number(&mut self, figure: Option<u8>) {
+        if self.opening.is_some() || self.page.is_some() {
+            return;
+        }
+        match figure {
+            None => {
+                self.number.pop();
+            }
+            Some(figure) if figure <= 9 && self.number.len() < FIGURES => {
+                self.number.push(char::from(b'0' + figure));
+            }
+            Some(_) => {}
         }
     }
 
@@ -1954,10 +2005,14 @@ impl Launcher {
             Some(Game {
                 pair,
                 about: Ok(about),
+                bot,
             }) => (
                 format!(
-                    "This game has {} order{} and is kept as {}. Continue opens it paused, as it \
+                    "{}This game has {} order{} and is kept as {}. Continue opens it paused, as it \
                      was saved. A new game never replaces it.",
+                    bot.map_or(String::new(), |number| {
+                        format!("The bot began it, as its game {number}. ")
+                    }),
                     about.orders,
                     if about.orders == 1 { "" } else { "s" },
                     pair.name
@@ -2253,6 +2308,7 @@ impl Launcher {
             | Target::Games
             | Target::Originals
             | Target::Level
+            | Target::Number
             | Target::FewerComputerPlayers
             | Target::MoreComputerPlayers => Face::Body,
             _ => Face::Large,

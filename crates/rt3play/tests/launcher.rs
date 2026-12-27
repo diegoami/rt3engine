@@ -174,6 +174,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Another, "Other", true),
             (Target::Sandbox, "New sandbox", true),
             (Target::Bot, "Watch the bot", false),
+            (Target::Number, "any", false),
             (Target::Continue, "Continue", false),
             (Target::Watch, "Watch", false),
             (Target::Edition, "RT3 1.05", true),
@@ -819,6 +820,49 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
 }
 
 /// The program as an icon starts it: no arguments that say what to show.
+/// The number is typed, and the game of that number is listed with it.
+#[test]
+fn a_game_of_the_bots_is_chosen_by_its_number_and_listed_with_it() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("number");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    click(&mut screen, Target::Another);
+    assert_eq!(placed(&screen, Target::Number).label, "any");
+    for figure in [4, 8, 2, 1, 7] {
+        screen.type_number(Some(figure));
+    }
+    screen.type_number(None);
+    screen.type_number(Some(3));
+    assert_eq!(placed(&screen, Target::Number).label, "48213");
+    click(&mut screen, Target::Number);
+    assert_eq!(placed(&screen, Target::Number).label, "any");
+    for _ in 0..9 {
+        screen.type_number(Some(1));
+    }
+    assert_eq!(placed(&screen, Target::Number).label, "111111");
+    click(&mut screen, Target::Bot);
+    assert_eq!(screen.opening(), Some(Choice::Bot { seed: 111_111 }));
+    assert!(screen.open(PLAY).is_none());
+    let mut shown = screen.take_shown().expect("the bot's game");
+    shown.watch.keep(&mut shown.host).expect("kept");
+    drop(shown);
+
+    let screen = launcher(temp.shelf(), Ok(home));
+    assert_eq!(screen.games()[0].bot, Some(111_111));
+    let row = placed(&screen, Target::Game(0)).label;
+    assert!(row.contains(", bot 111111, "), "{row}");
+    assert!(screen.words().0.contains("as its game 111111"));
+    if let Some(folder) = std::env::var_os("RT3_WATCH_PICTURES") {
+        let mut screen = screen;
+        click(&mut screen, Target::Another);
+        for figure in [4, 8, 2, 1, 3] {
+            screen.type_number(Some(figure));
+        }
+        let path = Path::new(&folder).join("0-number.png");
+        fs::write(path, raster2d::png(&screen.draw())).expect("written");
+    }
+}
+
 #[test]
 fn watch_shows_a_kept_game_from_its_beginning_and_only_reads_it() {
     let Some(home) = home() else { return };
