@@ -931,16 +931,17 @@ cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 
 1. **Holds.** The rule puts the shed and towers of the five lines within two pieces of the original's, and a line of 155 pieces that the engine laid has them at 0.423 and 0.520.
 2. **Holds.** Stops a year from g1's save, 16 seeds: towers 4.72, 5.03 and 6.32 for the original's 4.56, 4.89 and 6.00 (3 to 5 % more), sheds 1.96, 2.02 and 2.07 for 2.00, 2.44 and 2.00 (17 % fewer at the most).
-3. **Refuted.** *Germantown* on *Normal*, 32 games, trains of all others:
+3. **Refuted.** *Germantown* on *Normal*, 32 games, trains of all others, on the engine with the towns of #616 (2026-12-27):
 
 | After months | 12 | 36 | 60 | 84 | 120 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `rivals` 9 | 8.0 | 8.6 | 10.4 | 14.4 | 21.6 |
-| `rivals` 10 | 8.0 | 8.7 | 10.6 | 15.8 | 25.6 |
+| `rivals` 9 | 8.0 | 8.6 | 10.0 | 13.4 | 19.8 |
+| `rivals` 10 | 8.0 | 8.6 | 9.9 | 12.6 | 21.0 |
+| The same two on g1's own towns | 8.0; 8.0 | 8.3; 8.6 | 9.6; 9.7 | 13.4; 13.0 | 24.0; 23.1 |
 | Original, one game | 8 | 8 | 8 | 9 | 13 |
 
-   So the free service of the rivals' trains was not why they grow too much. That is open still (#538). The original's one game lies in the engine's range, 8 to 50.
-4. **Holds** as far as it was looked at: on *British Isles* one game of 96 has a company of others, before and after the change alike; the original had none in 12.
+   No difference that chance would not make, and before those towns it was 21.6 and 25.6. So the free service of the rivals' trains was not why they grow. The original's game lies in the engine's range, 8 to 38, and at the lower end of it on its own towns, 13 to 39.
+4. **Holds** as far as it was looked at: on *British Isles* none of 32 games has a company of others after ten years, before and after the change; the original had none in 12.
 
 **Found on the way:** a later line often overdraws the company's account, and the first draft then built it no tower at all. As the original's, and as `rivals` 7 charged, they are built and paid for all the same.
 
@@ -983,6 +984,15 @@ By company the revenue is within a quarter too, and the one that extends its rai
 - Whether 24 is too many. The original's 13 is among the lowest 2 of 32, and it is one game. A second ten years of the original from another opening would say more than any further reading.
 - Why a game from the first save has fewer than a new one on the same towns. It lays no line in 1851. A save's industries come without the books of the years before, and none is enlarged in the first year for it; whether that is all was not tried.
 - Twice g1 and g2 had over $400,000 at a look for a line and laid none.
+
+**Again on the engine as it is with `rivals` 10, `save_state` 2 and all of main** (2026-12-27, 32 games each), begun from g1's save of January 1851. Trains of others, January of 1852 to 1860:
+
+| | 1852 | 1853 | 1854 | 1855 | 1856 | 1857 | 1858 | 1859 | 1860 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 8 | 8 | 8 | 8 | 9 | 9 | 9 | 11 | 13 |
+| Engine | 8.0 | 8.0 | 8.1 | 8.3 | 8.7 | 9.2 | 10.4 | 11.4 | **13.0** |
+
+In $1,000 over the nine years, original and engine: running costs 4,003 and 4,068, industry 1,060 and 1,059, trains 205 and 192, stations 230 and 252, track 587 and 908, shares less dividends 709 and 738, interest 1,759 and 2,479. The engine's companies owe more: $22.4M for $17.5M, summed over the nine New Years. From g1's first save it is 18.2 trains.
 
 ### A fault of continued saves, found with it
 
