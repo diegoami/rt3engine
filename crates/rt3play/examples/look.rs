@@ -8,7 +8,9 @@
 //!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
 //! step>`, the offset in world units. Each is
-//! written to `<folder>/<name>.png` and its time is printed. The pictures show
+//! written to `<folder>/<name>.png` and its time is printed. For a name that
+//! begins with `fly` the view moves on for forty pictures, of which the times and
+//! a digest are printed and none is written. The pictures show
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
@@ -17,7 +19,7 @@ use std::time::Instant;
 use client_core::view::ViewState;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
-use rt3play::{store, Projection};
+use rt3play::{store, Projection, SessionHost};
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -104,6 +106,10 @@ fn main() -> Result<(), String> {
         )
         .map_err(|e| format!("{e:?}"))?
         .with_projection(Projection::ThreeD);
+        if name.starts_with("fly") {
+            fly(host, name, centre, number(zoom)?)?;
+            continue;
+        }
         let start = Instant::now();
         let frame = host.frame().map_err(|e| format!("{e:?}"))?;
         let took = start.elapsed().as_secs_f64() * 1000.0;
@@ -111,5 +117,26 @@ fn main() -> Result<(), String> {
         std::fs::write(&file, raster2d::png(&frame)).map_err(|e| e.to_string())?;
         println!("{name}: {took:.1} ms, at {:.0}:{:.0}", centre[0], centre[1]);
     }
+    Ok(())
+}
+
+/// Moves the view on by a tenth of a second's flight, forty times, and prints
+/// how long the pictures took and one digest of them all.
+fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(), String> {
+    let step = 60.0 * 92.0 / f64::from(zoom);
+    let (mut times, mut pictures) = (Vec::new(), Vec::new());
+    for nth in 1..=40 {
+        host.look_at([from[0] - step * f64::from(nth), from[1] + step / 2.0]);
+        let start = Instant::now();
+        let frame = host.frame().map_err(|e| format!("{e:?}"))?;
+        times.push(start.elapsed().as_secs_f64() * 1000.0);
+        pictures.extend(rt3_kit::save::sha256(&frame.rgba));
+    }
+    times.sort_by(f64::total_cmp);
+    let digest = rt3_kit::save::sha256(&pictures);
+    println!(
+        "{name}: middle {:.1} ms, slowest tenth {:.1} ms, pictures {:02x}{:02x}{:02x}{:02x}",
+        times[20], times[36], digest[0], digest[1], digest[2], digest[3]
+    );
     Ok(())
 }

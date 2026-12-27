@@ -12,15 +12,15 @@ use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::WorldPoint;
 use raster2d::Rgb;
 
-/// What the original shows of a pixel of the picture on level ground: so many
-/// 256ths of it, and as much more on every channel.
-const STRENGTH: i64 = 150;
-const LIFT: i64 = 15;
+/// What the original shows of a pixel of the picture on level ground at its
+/// noon, its brightest: so many 256ths of it, and as much more on every channel.
+const STRENGTH: i64 = 243;
+const LIFT: i64 = 10;
 /// The original's open sea, which its lakes have too, and its rivers.
-pub const SEA: Rgb = [33, 50, 72];
-pub const RIVER: Rgb = [54, 74, 57];
+pub const SEA: Rgb = [49, 69, 96];
+pub const RIVER: Rgb = [71, 95, 72];
 /// What lies beyond the map, and its cut edge.
-pub const SKY: Rgb = [211, 202, 210];
+pub const SKY: Rgb = [205, 208, 222];
 pub const EDGE: Rgb = [74, 66, 58];
 
 /// The light on a slope: 256 on level ground, no less and no more than these.
@@ -294,16 +294,26 @@ impl Sheet<'_> {
         let most = (side as i64 - 1) * PARTS - 1;
         let (u, v) = (u.clamp(0, most) as usize, v.clamp(0, most) as usize);
         let at = (v >> 8) * side + (u >> 8);
-        let (right, down) = ((u & 255) as u32, (v & 255) as u32);
+        let (right, down) = ((u & 255) as u64, (v & 255) as u64);
         let pixels = &self.level.pixels;
         let (low, high) = (&pixels[at..at + 2], &pixels[at + side..at + side + 2]);
-        let mut mixed = [255; 4];
-        for (channel, value) in mixed.iter_mut().take(3).enumerate() {
-            let across = |two: &[[u8; 4]]| {
-                u32::from(two[0][channel]) * (256 - right) + u32::from(two[1][channel]) * right
-            };
-            *value = ((across(low) * (256 - down) + across(high) * down) >> 16) as u8;
+        let four = [
+            (low[0], (256 - right) * (256 - down)),
+            (low[1], right * (256 - down)),
+            (high[0], (256 - right) * down),
+            (high[1], right * down),
+        ];
+        // Red and blue in the two halves of one word, green in another.
+        let (mut ends, mut middle) = (0, 0);
+        for ([red, green, blue, _], share) in four {
+            ends += (u64::from(red) | u64::from(blue) << 32) * share;
+            middle += u64::from(green) * share;
         }
-        mixed
+        [
+            (ends >> 16) as u8,
+            (middle >> 16) as u8,
+            (ends >> 48) as u8,
+            255,
+        ]
     }
 }

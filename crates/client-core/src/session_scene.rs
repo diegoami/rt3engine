@@ -731,32 +731,45 @@ pub fn scene_input(session: &Session, saved: &SavedTrack) -> SceneInput {
 
 /// The scene input of all that stands still in a session: no trains.
 pub fn ground_input(session: &Session, saved: &SavedTrack) -> SceneInput {
+    SceneInput {
+        terrain: Some(terrain_input(session)),
+        ..standing_input(session, saved)
+    }
+}
+
+/// The terrain of a session. It is the same all through it.
+fn terrain_input(session: &Session) -> TerrainInput {
     let grid = &session.world().terrain;
+    TerrainInput {
+        rows: grid.rows,
+        cols: grid.cols,
+        heights: grid
+            .heights
+            .iter()
+            .map(|height| f64::from(*height))
+            .collect(),
+        water: session.water_table().map(|table| {
+            let cells = (0..grid.rows).flat_map(|row| (0..grid.cols).map(move |col| (row, col)));
+            cells
+                .map(|(row, col)| {
+                    let middle = [col, row]
+                        .map(|cell| (cell as f64 + 0.5) * engine::track::TERRAIN_CELL_UNITS);
+                    table.is_water(middle)
+                })
+                .collect()
+        }),
+    }
+}
+
+/// [`ground_input`] without the terrain, for a host that keeps it as the scene
+/// has it.
+pub fn standing_input(session: &Session, saved: &SavedTrack) -> SceneInput {
     let footprints = &session.track_site().footprints;
     let (others_pieces, others_paths) = others(session);
     let mut player_track = built_lines(session);
     player_track.extend(others_paths);
     SceneInput {
-        terrain: Some(TerrainInput {
-            rows: grid.rows,
-            cols: grid.cols,
-            heights: grid
-                .heights
-                .iter()
-                .map(|height| f64::from(*height))
-                .collect(),
-            water: session.water_table().map(|table| {
-                let cells =
-                    (0..grid.rows).flat_map(|row| (0..grid.cols).map(move |col| (row, col)));
-                cells
-                    .map(|(row, col)| {
-                        let middle = [col, row]
-                            .map(|cell| (cell as f64 + 0.5) * engine::track::TERRAIN_CELL_UNITS);
-                        table.is_water(middle)
-                    })
-                    .collect()
-            }),
-        }),
+        terrain: None,
         saved_track: saved
             .pieces
             .iter()
