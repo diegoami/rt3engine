@@ -15,6 +15,8 @@ pub enum Viewing {
     Pause,
     Slower,
     Faster,
+    /// Goes on with the game oneself.
+    TakeOver,
     /// Gives the view back, so that it goes along with what is built.
     Along,
 }
@@ -91,6 +93,7 @@ impl Chrome {
             place(Viewing::Pause, pause),
             place(Viewing::Slower, "Slower"),
             place(Viewing::Faster, "Faster"),
+            place(Viewing::TakeOver, "Take over"),
         ];
         if watching.by_hand {
             placed.push(place(Viewing::Along, "Go along again"));

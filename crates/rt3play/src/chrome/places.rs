@@ -451,6 +451,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::Pause) => "Pause",
         Control::Watch(Viewing::Slower) => "Slower",
         Control::Watch(Viewing::Faster) => "Faster",
+        Control::Watch(Viewing::TakeOver) => "Take over",
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
         Control::KeepTrain => "Keep it",
@@ -825,6 +826,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Watch(Viewing::Slower) => ("Slower", "The game goes by more slowly."),
         Control::Watch(Viewing::Faster) => ("Faster", "The game goes by faster."),
+        Control::Watch(Viewing::TakeOver) => (
+            "Take over",
+            "Go on with this game yourself, from here. A game that is only shown stays as it is.",
+        ),
         Control::Watch(Viewing::Along) => (
             "Go along again",
             "The view goes to what is built, as before you moved it.",

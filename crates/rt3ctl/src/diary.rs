@@ -2,7 +2,7 @@
 //! watches: what it did, and why where it says so. An experiment keeps its diary as
 //! `decisions.json` beside the recording.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -18,11 +18,70 @@ pub struct Entry {
     pub words: String,
     /// A line, a purchase or a loan, and not one of the many small things.
     pub weighty: bool,
+    /// The two towns of the line it is about.
+    pub ends: Option<[String; 2]>,
+}
+
+/// A diary as it was written.
+#[derive(Debug, Clone, Default)]
+pub struct Diary {
+    written: Vec<Value>,
+}
+
+impl Diary {
+    pub fn len(&self) -> usize {
+        self.written.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.written.is_empty()
+    }
+
+    /// Takes what is new in `written`, which begins with what is there.
+    pub(crate) fn go_on(&mut self, written: &[Value]) {
+        self.written
+            .extend_from_slice(&written[self.written.len()..]);
+    }
+
+    /// What was written after the first so many lines.
+    pub fn after(&self, lines: usize) -> Diary {
+        Diary {
+            written: self.written[lines..].to_vec(),
+        }
+    }
+
+    pub fn append(&mut self, mut more: Diary) {
+        self.written.append(&mut more.written);
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        entries(&self.written)
+    }
+
+    /// Writes down beside a kept game what belongs to its first so many orders.
+    pub fn save(&self, checkpoint: &Path, orders: usize) -> std::io::Result<()> {
+        let of = |one: &&Value| {
+            let at = one.get("after_seq").or_else(|| one.get("seq"));
+            let at = at.and_then(Value::as_u64);
+            at.is_none_or(|at| at <= orders as u64)
+        };
+        let kept: Vec<&Value> = self.written.iter().filter(of).collect();
+        std::fs::write(path_beside(checkpoint), serde_json::to_vec(&kept)?)
+    }
+}
+
+/// Where the diary of a kept game is: beside a recording's `session.json` under [`FILE`], and
+/// beside a game the window keeps under that game's name.
+pub fn path_beside(checkpoint: &Path) -> PathBuf {
+    match checkpoint.file_name() {
+        Some(name) if name == "session.json" => checkpoint.with_file_name(FILE),
+        _ => checkpoint.with_extension("diary"),
+    }
 }
 
 /// The diary beside a recording; empty where there is none that can be read.
 pub fn beside(checkpoint: &Path) -> Vec<Entry> {
-    let bytes = std::fs::read(checkpoint.with_file_name(FILE));
+    let bytes = std::fs::read(path_beside(checkpoint));
     let written = bytes
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Vec<Value>>(&bytes).ok());
@@ -57,10 +116,26 @@ pub fn entries(written: &[Value]) -> Vec<Entry> {
                 after: after as usize,
                 words,
                 weighty,
+                ends: ends(note),
             });
         }
     }
     entries
+}
+
+/// The towns of a note of a line or of a train on it.
+fn ends(note: &str) -> Option<[String; 2]> {
+    let line = match note.strip_prefix("laid ") {
+        Some(rest) => {
+            let rest = rest.rsplit_once('$')?.0.trim_end_matches([' ', ',']);
+            let after = [" for the goal", " to join a town", " for its miles", " for"];
+            let mut after = after.into_iter();
+            after.find_map(|end| rest.strip_suffix(end)).unwrap_or(rest)
+        }
+        None => note.strip_prefix("another train from ")?,
+    };
+    let (from, to) = line.split_once(" to ")?;
+    Some([from.to_string(), to.to_string()])
 }
 
 /// A note in plain words, and whether it is a weighty one. `earns` is what the line it is of
@@ -208,6 +283,26 @@ mod tests {
             assert_eq!(said(note).as_deref(), Some(words));
         }
         assert_eq!(said("Dispatch train 7 from Oslo to Bergen"), None);
+    }
+
+    #[test]
+    fn a_line_has_its_two_towns() {
+        let both = Some(["Oslo".to_string(), "Bergen".to_string()]);
+        for note in [
+            "laid Oslo to Bergen for $686K",
+            "laid Oslo to Bergen for the goal, $1355K",
+            "laid Oslo to Bergen to join a town, $300K",
+            "another train from Oslo to Bergen",
+        ] {
+            assert_eq!(ends(note), both, "{note}");
+        }
+        for note in [
+            "laid track into the country, $90K",
+            "laid a second track beside 36 pieces, $35K",
+            "borrowed $500K at 7 %",
+        ] {
+            assert_eq!(ends(note), None, "{note}");
+        }
     }
 
     #[test]
