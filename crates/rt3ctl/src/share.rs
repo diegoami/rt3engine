@@ -322,6 +322,45 @@ mod tests {
     }
 
     #[test]
+    fn packing_writes_one_new_file_and_says_why_it_does_not() {
+        let files = game().unpack(&std::env::temp_dir()).expect("a folder");
+        let words = |path: &Path| path.to_str().expect("a path").to_string();
+        let (from, to) = (words(&files.folder), files.folder.join("win.rt3game"));
+        let made = pack(&[from.clone(), words(&to)]).expect("it packs");
+        assert_eq!(made["bytes"], json!(game().to_bytes().len()));
+        assert_eq!(Shared::open(&to).expect("it reads"), game());
+
+        std::fs::write(&to, "mine").unwrap();
+        assert!(pack(&[from.clone(), words(&to)]).is_err());
+        assert_eq!(
+            std::fs::read(&to).unwrap(),
+            b"mine",
+            "it is not written over"
+        );
+        let other = files.folder.join("win.zip");
+        let refused = pack(&[from.clone(), words(&other)]).unwrap_err();
+        assert!(refused.contains(".rt3game"), "{refused}");
+        assert!(pack(std::slice::from_ref(&from)).is_err(), "no file named");
+
+        let new = words(&files.folder.join("new.rt3game"));
+        std::fs::write(&files.log, "nothing").unwrap();
+        assert!(pack(&[from.clone(), new.clone()]).is_err(), "a changed log");
+        std::fs::remove_file(&files.log).unwrap();
+        assert!(pack(&[from, new.clone()]).is_err(), "no log");
+        assert!(!Path::new(&new).exists(), "nothing half made is left");
+        assert!(!other.exists());
+    }
+
+    #[test]
+    fn a_file_that_is_too_large_is_not_read() {
+        let files = game().unpack(&std::env::temp_dir()).expect("a folder");
+        let path = files.folder.join("large.rt3game");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MOST_BYTES + 1).unwrap();
+        assert!(Shared::open(&path).unwrap_err().contains("too large"));
+    }
+
+    #[test]
     fn a_game_that_was_changed_is_refused() {
         let orders = ORDERS.replacen("\"at_tick\":0", "\"at_tick\":1", 1);
         assert_ne!(orders, ORDERS);
