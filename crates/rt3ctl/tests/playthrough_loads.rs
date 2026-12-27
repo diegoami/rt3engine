@@ -25,6 +25,8 @@ struct Game {
     opened: Option<Opened>,
     /// Its stations stand where most of a town is in reach, and not at the town's marker.
     well_placed: bool,
+    /// Whether each station has the size of its town, as far as the money goes.
+    by_town: bool,
 }
 
 impl Drop for Game {
@@ -50,6 +52,7 @@ impl Game {
             dir,
             opened: None,
             well_placed: false,
+            by_town: false,
         };
         let [checkpoint, log] = game.files();
         // It says on the console why it fails, and then there is nothing to open.
@@ -168,10 +171,11 @@ impl Game {
             .into_iter()
             .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
             .unwrap_or_else(|| panic!("a site near {town}"));
+        let size = session.size_for_town(centre).filter(|_| self.by_town);
         self.order(SessionOrder::BuildTracksideStation {
             at,
             heading: 0.0,
-            size: Default::default(),
+            size: size.unwrap_or_default(),
         });
     }
 
@@ -263,6 +267,9 @@ fn home() -> Option<PathBuf> {
 fn ireland_is_won_by_hauling_clothing() {
     let Some(home) = home() else { return };
     let mut game = Game::new(&home, "Ireland", "won");
+    // With small stations the player lost the company before the medal, once a train
+    // stood no longer than its work takes and burnt as the original's does (`trains` 6).
+    game.by_town = true;
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
     // A mill's clothing to a town that pays more for it. Londonderry had one until the towns

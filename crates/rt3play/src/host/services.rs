@@ -10,7 +10,7 @@ use engine::session::SessionOrder;
 use engine::track::{distance, StationRefusal, TrackSpot};
 use raster2d::Frame;
 
-use super::{money, spoken, ActionError, SessionHost};
+use super::{money, short_label, spoken, ActionError, SessionHost};
 use crate::chrome::Activity;
 use crate::{overlay, words};
 
@@ -131,7 +131,17 @@ impl SessionHost {
                 lines.push("It is built".to_string());
                 None
             }
-            Some(Some((.., checked))) => checked.err(),
+            Some(Some((_, spot, flipped, checked))) => {
+                // The original does it and does not say so: these words are ours.
+                let centre = serves.beside(&spot, flipped).0;
+                let parted = self.session.parted_by(centre).filter(|_| checked.is_ok());
+                if let Some([a, b]) = parted {
+                    let name = |station| short_label(&self.station_label(station));
+                    // There is room for three lines.
+                    lines[1] = format!("Ends travel from {} to {}", name(a), name(b));
+                }
+                checked.err()
+            }
             Some(None) => Some(StationRefusal::NotOnTrack),
             None => {
                 lines.push("Point at your track".to_string());

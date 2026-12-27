@@ -11,6 +11,7 @@ use super::{Freight, FreightError, MAX_PRICE, PRICE_UNIT, QUARTERS_A_MONTH};
 const REACH: [f64; 3] = [1.25, 2.0, 3.0];
 /// The size of a station that names none.
 const SMALL: usize = 0;
+pub(super) const LARGE: usize = 2;
 /// Loads a station must have of a cargo before a train looks at it.
 pub const LEAST_LOADS: f32 = 0.5;
 /// Months a cargo's last destination holds the station's price down.
@@ -93,7 +94,7 @@ fn middle(at: [f64; 2], size: usize) -> [f64; 2] {
 }
 
 /// The cells a station of a size sells from.
-fn reach(ground: &Ground, x: f64, z: f64, size: usize) -> Vec<(usize, f32)> {
+pub(super) fn reach(ground: &Ground, x: f64, z: f64, size: usize) -> Vec<(usize, f32)> {
     let side = CELL_SIDE as f64;
     let reach = REACH[size];
     let [x, z] = middle([x, z], size);

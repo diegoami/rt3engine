@@ -8,6 +8,7 @@ use client_core::Tool;
 use common::*;
 use engine::money::Deal;
 use engine::prices::Prices;
+use engine::session::StationSize;
 use engine::session::{Session, SessionOrder};
 use engine::territory::{Territories, Territory};
 use engine::track::distance;
@@ -345,6 +346,8 @@ fn texas_tea_sells_the_rights_in_mexico() {
     assert_eq!(session.player().cash, before - 1_000_000.0);
     assert_eq!(session.has_access(2), Some(true));
     let legal = |session: &Session, at| session.check_trackside_station(at, 0.0).is_ok();
+    // Small stations, or too little is left for the line.
+    window.click_control(Control::Size(StationSize::Small), 950);
     let site = nearest(&mut window, monterrey, legal);
     window.click(site, 1_000);
     let built = &window.host.session().built_stations()[0];

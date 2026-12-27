@@ -144,6 +144,28 @@ fn nobody_goes_to_a_place_in_walking_distance_or_one_station_serves() {
     assert!(near(16.0) > 100);
 }
 
+/// A tower or a shed is a large station more to those who choose where to go: nobody sets out
+/// for a place that is in reach of the same one, though no train calls at it.
+#[test]
+fn a_tower_between_two_near_towns_keeps_their_people_at_home() {
+    // Two towns 16 cells apart, and a post so far from the first.
+    let set_out = |post: Option<f64>| {
+        let mut map = far_travel().map().clone();
+        map.buildings[2].x = PLACES[0] + 16.0;
+        let mut freight = Freight::new(map, 1, 1).expect("freight");
+        let draws = [house([0.0; 3], [40.0; 3]), QUIET, house([1.0; 3], [0.0; 3])];
+        freight.let_travel(draws.to_vec(), 1);
+        let posts: Vec<[f64; 2]> = post.iter().map(|by| [PLACES[0] + by, 10.0]).collect();
+        freight.let_serve(&posts);
+        freight.warm_up();
+        freight.parties().len()
+    };
+    assert!(set_out(None) > 100);
+    // In the middle it reaches both; beyond the second it reaches that one alone.
+    assert_eq!(set_out(Some(8.0)), 0);
+    assert!(set_out(Some(24.0)) > 100);
+}
+
 #[test]
 fn a_train_takes_who_comes_nearer_the_dearest_first_and_each_pays_its_part() {
     let mut freight = far_travel();
