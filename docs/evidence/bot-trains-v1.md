@@ -349,8 +349,10 @@ first and a line first come out even. By map, points: *Texas Tea* 0 to 5 (lost 3
 *California Island* 3 and 3; *South East USA* 11 and 12; *Pacific NW* none and none, lost 2 to 0. Four games a map
 are few, and none of these is proved.
 
-**Found beside it: a rich company sees its lines too dear.** The script plans the largest station a town should have
-that its cash pays for. Its price is in the line's cost, and nothing of what it brings is in the forecast. On *Texas Tea*, seed
-102, *Dallas* to *Fort Worth* costs $595K and returns 0.21 a year in January 1888, with $1.1M in hand, and $295K and
-0.47 in July, with $68K: the same receipts, $172K. So the mines are weighed against it at its dearest, and bought.
-Not tried yet.
+**Found beside it: price and receipts of a line can belong to stations of two sizes.** *Corrected the same day; the
+first writing here had it the wrong way round.* To see what a town has, the script builds the largest station that it should
+have and the cash pays for, reads the lists there, and takes it back. The lists are kept; the price goes by the
+cash of the day. On *Texas Tea*, seed 102, *Dallas* to *Fort Worth* costs $595K and returns 0.21 a year in January 1888,
+with $1.1M in hand: that is the price and the receipts of the larger stations, and right as far as it goes. In July, with $68K, it
+says $295K and 0.47, for the same $172K: the price of small stations with the receipts of larger ones. **So a
+poor company sees its lines too good.** What small stations would bring is never asked.
