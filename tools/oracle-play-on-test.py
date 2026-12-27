@@ -126,7 +126,7 @@ class Playing(unittest.TestCase):
         self.seen = ["ledger", None]
         po.play(self.held, 1850, 11, 24, True)
         self.assertEqual(self.saves(), ["month-12", "month-24"])
-        self.assertEqual(self.asked.count(["click 182 414", "wait 2"]), 1)
+        self.assertEqual(self.asked.count(["click 182 414", "wait 4"]), 1)
 
     def test_a_window_that_stops_the_clock_is_answered_and_the_day_waited_for_again(self):
         self.fails, self.seen = ["waitdate 1853-01-01 60"], [("question", 302)]

@@ -159,6 +159,14 @@ class Held:
             self.ask([line, "wait 2"], 60)
         raise Stopped(f"{date} was not reached")
 
+    def clear(self, tag):
+        """Sends away what stands over the map: under a window the game does not save."""
+        for _ in range(6):
+            line = answer(self.look(f"{self.name}-{tag}-over"))
+            if line is None:
+                return
+            self.ask([line, "wait 4"], 60)
+
     def save(self, tag):
         done, said = self.ask(["speed 0", "key shift+F7", f"waitfile 60 {QUICKSAVE}", f"keep {QUICKSAVE} {self.name}-{tag}", f"observe {tag}"], 150)
         if not done:
@@ -169,18 +177,13 @@ class Held:
 def play(held, year, first, last, yearly):
     """From one month's beginning to another's."""
     if first == 0:
-        for _ in range(6):                              # the question and the papers of the first minute
-            line = answer(held.look(f"{held.name}-first"))
-            if line is None:
-                break
-            held.ask([line, "wait 4"], 60)
+        held.clear("first")                             # the question and the papers of the first minute
         held.save("start")
     for month in range(first + 1, last + 1):
         held.until(day(year, month - 1, 28), 90, 3)
         held.until(day(year, month, 1), 60, 1, ["speed 0"])
-        if month % MONTHS == 0 and held.look(f"{held.name}-year") == "ledger":
-            held.ask([CLOSE_LEDGER, "wait 2"], 60)
         if not yearly or month % MONTHS == 0:
+            held.clear(f"month-{month}")
             held.save(f"month-{month}")
 
 
