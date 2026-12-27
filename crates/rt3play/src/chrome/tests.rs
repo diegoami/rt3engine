@@ -1503,6 +1503,7 @@ fn long_lists() -> Railway {
     Railway {
         several: true,
         year: Some(1850),
+        market: true,
         trains: (1..=40).map(train).collect(),
         stations: (0..40)
             .map(|id| crate::railway::StationView {

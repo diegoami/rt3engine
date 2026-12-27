@@ -338,6 +338,7 @@ fn host_key(key: Key) -> HostKey {
         Key::T => HostKey::TurnStation(1),
         Key::G => HostKey::TurnStation(-1),
         Key::V => HostKey::ToggleView,
+        Key::I => HostKey::Industry,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,
         Key::R => HostKey::TiltUp,
@@ -1184,6 +1185,7 @@ mod tests {
         assert_eq!(host_key(Key::R), HostKey::TiltUp);
         assert_eq!(host_key(Key::F), HostKey::TiltDown);
         assert_eq!(host_key(Key::V), HostKey::ToggleView);
+        assert_eq!(host_key(Key::I), HostKey::Industry);
     }
 
     #[test]

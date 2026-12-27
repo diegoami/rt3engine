@@ -903,7 +903,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::List(List::Industry) => (
             "Industry",
-            "List what your company owns, and what it can buy: farms, mines and factories, and what they earn.",
+            "List what your company owns, and what it can buy: farms, mines and factories. (I)",
         ),
         Control::List(List::Companies) => (
             "View companies",

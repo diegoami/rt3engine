@@ -14,6 +14,7 @@ use engine::session::StationSize;
 use engine::session::{Session, SessionOrder};
 use engine::track::distance;
 use rt3play::chrome::{Control, List, Rect};
+use rt3play::{HostKey, Poll};
 
 /// The pit by Westville, the first building of the map.
 const PIT: usize = 0;
@@ -493,7 +494,27 @@ fn ones_own_industries_are_listed_with_what_they_come_to() {
     settle(&mut window, 650);
     assert_eq!(card(&window).title, "Pit near Westville");
     assert_eq!(card(&window).deal.as_deref(), Some("Sell"));
+    let price = window.host.session().check_sell_industry(PIT).unwrap();
+    let sale = format!("A sale brings ${}K.", grouped(price / 1_000));
+    let lines = card(&window).lines;
+    assert!(lines.iter().any(|line| line.ends_with(&sale)), "{lines:?}");
     window.click_control(Control::LeaveDeal, 700);
+    // Every other list leads there with one click, and the key does from everywhere.
+    for (step, other) in [List::Stations, List::Trains].into_iter().enumerate() {
+        let at = 701 + 10 * step as u64;
+        window.click_control(Control::List(other), at);
+        within(&window, rect_of(&window.chrome, list));
+        window.click_control(list, at + 3);
+        assert!(has(&window, Control::Works(PIT)), "{other:?}");
+        window.click_control(Control::List(other), at + 6);
+        let keys = Poll {
+            keys: vec![HostKey::Industry],
+            t_ms: at + 9,
+            ..Poll::default()
+        };
+        window.poll(&keys);
+        assert!(has(&window, Control::Works(PIT)), "{other:?}, by the key");
+    }
     window.click_control(Control::OwnWorks(false), 750);
     settle(&mut window, 800);
     assert!(!has(&window, Control::Works(PIT)), "it is not for sale");

@@ -1368,6 +1368,7 @@ impl Chrome {
         placed.extend(self.bar());
         placed.extend(self.strip());
         placed.extend(self.activity_controls());
+        placed.extend(self.industry_button());
         placed.extend(self.table_buttons());
         placed.extend(self.watch_buttons());
         placed
@@ -1532,6 +1533,27 @@ impl Chrome {
             y: button.y - self.art(5.0),
             w: button.w + 2 * edge,
             h: self.art(42.0),
+        })
+    }
+
+    /// The button of the list of industry beside that tab, while another list or a train is
+    /// in the pane: the objective's pane has it at its foot.
+    fn industry_button(&self) -> Option<Placed> {
+        let other = matches!(
+            self.showing(),
+            Pane::Stations | Pane::Trains | Pane::Companies | Pane::Service
+        );
+        let tab = self.close_tab().filter(|_| other && self.railway.market)?;
+        let control = Control::List(List::Industry);
+        Some(Placed {
+            control,
+            rect: Rect {
+                x: tab.right() + self.art(8.0),
+                y: tab.y + self.art(2.0),
+                w: self.art(130.0),
+                h: self.art(38.0),
+            },
+            label: places::label(control).to_string(),
         })
     }
 
@@ -2682,6 +2704,13 @@ impl Chrome {
                     clicks.push(pressed);
                 }
             }
+        }
+        // The key of the list of industry, where the strip's lists can be opened.
+        let lists = || self.rect_of(Control::List(List::Stations)).is_some();
+        let covered = self.file || self.briefing || self.drafting();
+        let key = poll.keys.contains(&crate::HostKey::Industry) && self.railway.market;
+        if key && !covered && lists() {
+            clicks.push(Control::List(List::Industry));
         }
         // The wheel turns the pages of an open sheet of news.
         let turned = position.is_some_and(|(x, y)| {

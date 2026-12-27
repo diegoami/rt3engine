@@ -656,13 +656,17 @@ impl SessionHost {
         if let Some(paid) = one.owned {
             let worth = self.session.industry_worth(one.works);
             let worth = worth.map_or(String::new(), |worth| {
-                format!(", and it is worth {} now", money(worth as f64))
-            });
-            lines.push(match self.session.prices() {
-                Some(_) => format!("It is yours. You paid {}{worth}.", money(paid)),
-                None => "It is yours.".to_string(),
+                format!(". It is worth {} now", money(worth as f64))
             });
             let price = self.session.check_sell_industry(one.works).unwrap_or(0) as f64;
+            lines.push(match self.session.prices() {
+                Some(_) => format!(
+                    "It is yours. You paid {}{worth}. A sale brings {}.",
+                    money(paid),
+                    money(price)
+                ),
+                None => "It is yours.".to_string(),
+            });
             card.deal = Some("Sell".to_string());
             card.question = vec![
                 format!("Sell the {name}?"),

@@ -157,6 +157,7 @@ impl Chrome {
             .into_iter()
             .chain(self.strip())
             .chain(self.activity_controls())
+            .chain(self.industry_button())
         {
             self.draw_control(frame, &placed, state);
             self.draw_caption(frame, &placed);
