@@ -118,9 +118,9 @@ fn scenarios_end_as_the_record_says() {
     // Its lakes and rivers were land to the track until #613: with them bridged, or gone
     // round, it was December 1904. On towns drawn as the original's (#616) and with towers and
     // sheds to build, none of 16 seeds won gold with small stations alone; with stations by
-    // the size of a town 15 do.
+    // the size of a town 15 do. Trying again a line that was only too dear saves three months.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in April 1913");
+    assert_eq!(canada.outcome.describe(), "gold in January 1913");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -203,11 +203,12 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     // their sixth rules, in October 1842 by the seventh, with dearer lines and larger
     // stations, and in 1843 by the eighth, whose lines run as the original's (#538). With
     // the map's own water (#613) it was November 1842, with towers and sheds October 1843, and
-    // on towns drawn as the original's (#616) it takes until 1850.
+    // on towns drawn as the original's (#616) 1850. Since the rivals' own towers stand
+    // (`rivals` 10) it is January 1848.
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1850
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1848
         ),
         "{}",
         britain.outcome.describe()
@@ -267,6 +268,24 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     assert!(moved.fold(0.0, f64::max) < 1e-9, "no train moved");
     assert_eq!(session.built_stations().len(), stations + theirs);
     assert!(session.apply(SessionOrder::RemoveLastBuild).is_err());
+    // Its towers and sheds came with it (`rivals` 10), and can be taken down.
+    let own = session.own_standing().expect("a railway");
+    let service = |one: &engine::standing::Building| {
+        !matches!(one.service, engine::standing::Service::Station(_))
+    };
+    let came = |one: &engine::standing::Building| {
+        service(one) && one.slot / 1_000 == 700 + company as usize
+    };
+    let building = own.buildings.iter().rposition(came).expect("a tower");
+    let slot = own.buildings[building].slot;
+    let prints = |session: &Session| {
+        let all = session.track_site().footprints.iter();
+        all.filter(|one| one.slot == slot).count()
+    };
+    assert_eq!(prints(&session), 1);
+    let take = SessionOrder::TakeDownService { building };
+    session.apply(take).expect("theirs is the player's");
+    assert_eq!(prints(&session), 0);
     // A station of theirs goes, and its trains with nowhere to go wait for stops.
     let last = session.built_stations().last().unwrap().id;
     let take = SessionOrder::TakeDownStation { station: last };

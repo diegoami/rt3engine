@@ -6,7 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use engine::services::{along_a_line, places_along, Serves};
 use engine::session::{Refusal, Session, SessionOrder};
+use engine::standing::Service;
 use engine::track::Refusal as TrackRefusal;
 use rt3ctl::session_cmd::{new_map_session, route_order, SessionStore};
 use serde_json::Value;
@@ -117,14 +119,15 @@ fn a_game_kept_before_town_loads_replays_with_its_original_builders() {
 }
 
 /// Games begun when a rival paid for a line once, when the engine looked for its way, and
-/// when it saw no river above sea level, go on so: four first lines each, over a year's end.
+/// when it saw no river above sea level, and when its trains were served at its stations,
+/// go on so: four first lines each, over a year's end.
 #[test]
 fn games_kept_with_older_rules_of_lines_replay() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the kept Germantown games");
         return;
     };
-    let kept: [(u64, &[u8], &[u8]); 3] = [
+    let kept: [(u64, &[u8], &[u8]); 4] = [
         (
             6,
             include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json"),
@@ -139,6 +142,11 @@ fn games_kept_with_older_rules_of_lines_replay() {
             8,
             include_bytes!("../../../tools/fixtures/session-rivals-8/checkpoint.json"),
             include_bytes!("../../../tools/fixtures/session-rivals-8/orders.jsonl"),
+        ),
+        (
+            9,
+            include_bytes!("../../../tools/fixtures/session-rivals-9/checkpoint.json"),
+            include_bytes!("../../../tools/fixtures/session-rivals-9/orders.jsonl"),
         ),
     ];
     for (version, checkpoint, log) in kept {
@@ -155,6 +163,78 @@ fn games_kept_with_older_rules_of_lines_replay() {
         .expect("the kept pair opens at its saved digest");
         assert_eq!(opened.session.tick(), 600);
         assert_eq!(opened.session.rivals().len(), 4);
+    }
+}
+
+/// Along the first lines of *Germantown* stand a shed and a tower, or two on a long one, by
+/// the share of the way where the original's stand, and the trains are served there.
+#[test]
+fn rivals_build_their_towers_where_the_originals_do_and_stop_at_them() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the rivals' towers");
+        return;
+    };
+    let mut game = new_map_session(&home, "Germantown", 1_200, 100, true).expect("a new game");
+    let mut least = 1.0_f64;
+    let mut stops = 0;
+    while game.month() < 30 {
+        if let Some(asked) = game.asked() {
+            let event = asked.event.id;
+            let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+            game.apply(answer).expect("answered");
+        }
+        game.step();
+        for train in game.rivals().iter().flat_map(|one| &one.trains) {
+            let haul = train.haul.expect("a haul");
+            least = least.min(haul.water).min(haul.oil);
+            stops += usize::from(haul.is_served());
+        }
+    }
+    assert!(least > 0.35 && stops > 100, "{least} {stops}");
+    assert_eq!(game.others().len(), 4);
+    for one in game.others() {
+        let count = |service| {
+            one.buildings
+                .iter()
+                .filter(|b| b.service == service)
+                .count()
+        };
+        // Each line has its own: the first came with two stations, a later one with one.
+        let lines = count(Service::Station(0)) + count(Service::Station(1));
+        let lines = lines + count(Service::Station(2)) - 1;
+        let (towers, sheds) = (count(Service::Tower), count(Service::Shed));
+        assert!(
+            towers >= lines && sheds >= lines,
+            "{}: {lines} {towers} {sheds}",
+            one.name
+        );
+        let pieces = one.count().pieces;
+        if lines == 1 {
+            assert_eq!(
+                towers,
+                along_a_line(Serves::Tower, pieces, 1850),
+                "{pieces}"
+            );
+            assert_eq!(sheds, along_a_line(Serves::Shed, pieces, 1850), "{pieces}");
+        }
+    }
+    // The pieces of the four lines of g1 and one of h1, and where theirs stand.
+    for (pieces, shed, towers) in [
+        (120, 51, vec![63]),
+        (172, 73, vec![90]),
+        (126, 53, vec![66]),
+        (113, 47, vec![58]),
+        (212, 106, vec![70, 140]),
+    ] {
+        let near = |ours: Vec<usize>, theirs: &[usize]| {
+            assert_eq!(ours.len(), theirs.len());
+            let apart = ours.iter().zip(theirs).map(|(a, b)| a.abs_diff(*b));
+            assert!(apart.max() <= Some(2), "{pieces}: {ours:?} {theirs:?}");
+        };
+        let count = |serves| along_a_line(serves, pieces, 1850);
+        let (sheds, all) = (count(Serves::Shed), count(Serves::Tower));
+        near(places_along(Serves::Shed, sheds, all, pieces), &[shed]);
+        near(places_along(Serves::Tower, all, sheds, pieces), &towers);
     }
 }
 

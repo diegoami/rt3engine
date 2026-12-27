@@ -339,14 +339,21 @@ fn louisiana_is_won_with_what_a_train_earns() {
     game.line(&["Beaumont", "Houston", "Austin"], "American 4-4-0 Loco");
     game.train(2, "American 4-4-0 Loco");
     // Halfway new locomotives take the place of the old ones, whose keep has more than
-    // doubled by then (#413), if they have not crashed before.
-    game.step(15 * YEAR);
+    // doubled by then (#413). One that crashes before is replaced within the year.
+    let mut bought = 2;
+    for _ in 0..15 {
+        game.step(YEAR);
+        while game.trains().len() < 2 {
+            bought += 1;
+            game.train(bought, "American 4-4-0 Loco");
+        }
+    }
     for train in game.trains() {
         game.order(SessionOrder::RetireTrain { train });
     }
     // Three now, for two leave some of what the towns have since #616.
-    for train in [3, 4, 5] {
-        game.train(train, "American 4-4-0 Loco");
+    for train in 1..=3 {
+        game.train(bought + train, "American 4-4-0 Loco");
     }
     game.step(15 * YEAR + 10 * MONTH);
     let cash = game.session().player().cash;

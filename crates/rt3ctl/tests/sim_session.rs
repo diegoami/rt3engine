@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 1);
+    assert_eq!(checkpoint["boot"]["save_state"], 2);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -76,8 +76,48 @@ fn save_state_starts_and_resumes_a_company_without_track() {
     let imported = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 2, 0).unwrap();
     assert_eq!(imported.books().unwrap().cash(), 1_100_000.0);
     assert_eq!(imported.freight().unwrap().standing().count(), 530);
+    // The map's 0.9, and 1.4 % more for each of the three years before it opens.
+    let dense = f64::from(imported.freight().unwrap().density().expect("towns change"));
+    assert!((dense - 0.9 * 1.014_f64.powi(3)).abs() < 1e-6, "{dense}");
     assert_eq!(imported.track_pieces(None), 0);
     assert_eq!(start["state_sha256"], hex(&imported.state_digest()));
+}
+
+/// Towns go on as dense as the save has them. A game kept before that began again from the
+/// map's density, and goes on so.
+#[test]
+fn a_save_states_towns_go_on_as_dense_as_they_were() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping how dense a save's towns are");
+        return;
+    };
+    let temp = Temp::new("density-of-a-save");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    pair.ok("init", &["--save", save, "--import-state", "--months", "2"]);
+    let kept = |state: u32, digest: &str| {
+        let bytes = fs::read(&pair.checkpoint).unwrap();
+        let mut kept: Value = serde_json::from_slice(&bytes).unwrap();
+        let rules = json!({"save_state": state, "bridges": 2, "counts": 2, "events": 3,
+            "freight": 2, "money": 3, "rivals": 9, "rules": 11, "services": 1, "towns": 2,
+            "trains": 4});
+        for (name, version) in rules.as_object().unwrap() {
+            kept["boot"][name] = version.clone();
+        }
+        kept["state_sha256"] = json!(digest);
+        fs::write(
+            &pair.checkpoint,
+            serde_json::to_string_pretty(&kept).unwrap() + "\n",
+        )
+        .unwrap();
+    };
+    // The digest is of the program before the second version.
+    let first = "56c4464a13b470c5a988209d51bc54cce2913bba90708e3ab9c731e054cd1f3c";
+    kept(1, first);
+    assert_eq!(pair.resume()["state_sha256"], first);
+    kept(3, first);
+    let refused = pair.run("resume", &[]);
+    assert!(!refused.status.success());
 }
 
 /// A game begun from a save's state is on the level that the save has.
@@ -128,6 +168,7 @@ fn a_save_state_kept_without_trains_goes_on_as_it_was() {
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());
     assert!(boot.remove("services").is_some());
+    boot.insert("save_state".to_string(), json!(1));
     boot.insert("freight".to_string(), json!(1));
     let first = "a9a7d9258bed781368e15c30adb645d772cfaed0f71ad37b673d524c11328df9";
     kept["state_sha256"] = json!(first);
@@ -174,6 +215,7 @@ fn a_save_state_kept_without_rivals_goes_on_as_it_was() {
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());
     assert!(boot.remove("services").is_some());
+    boot.insert("save_state".to_string(), json!(1));
     boot.insert("freight".to_string(), json!(1));
     boot.insert("trains".to_string(), json!(3));
     let first = "3cd4f923c8fe5c1cde4516ec1cacc3bc772e62c07651af092df9b7191a300d9c";
@@ -225,6 +267,7 @@ fn a_save_state_kept_with_the_third_rules_of_trains_goes_on_as_it_was() {
     // Nor did it name the rules of bridges (#613).
     assert!(boot.remove("bridges").is_some());
     assert!(boot.remove("services").is_some());
+    boot.insert("save_state".to_string(), json!(1));
     boot.insert("freight".to_string(), json!(1));
     kept["state_sha256"] = json!(first);
     let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";

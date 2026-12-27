@@ -1074,6 +1074,9 @@ struct Setup {
 /// The versions of the rules that a game begun from a save's state is played by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportedRules {
+    /// How a save's state is taken over: since the second version its towns go on as dense
+    /// as they are, and not from the map's density.
+    pub state: u32,
     pub trains: u32,
     pub events: u32,
     pub towns: u32,
@@ -1094,6 +1097,10 @@ pub(crate) struct ImportedRules {
     /// there is no goal, no news and no question.
     pub rules: Option<u32>,
 }
+
+/// The versions of how a save's state is taken over (`save_state`).
+const STATE_VERSION: u32 = DENSITY_SINCE;
+pub(crate) const DENSITY_SINCE: u32 = 2;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -1146,6 +1153,7 @@ impl ImportedRules {
             );
         }
         Ok(ImportedRules {
+            state: STATE_VERSION,
             trains: engine::session::TRAINS_VERSION,
             events: engine::effects::EVENTS_VERSION,
             towns: engine::freight::TOWNS_VERSION,
@@ -1163,6 +1171,7 @@ impl ImportedRules {
 
     /// Of a game whose checkpoint names none, as the first ones did not (#566).
     const UNNAMED: ImportedRules = ImportedRules {
+        state: 1,
         trains: 2,
         events: 1,
         towns: 2,
@@ -1292,7 +1301,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             value["boot"]["save"] = json!(kept.expect("init records only UTF-8 save paths"));
             value["boot"]["save_sha256"] = json!(sha256);
             if let Some(rules) = imported {
-                value["boot"]["save_state"] = json!(1);
+                value["boot"]["save_state"] = json!(rules.state);
                 value["boot"]["trains"] = json!(rules.trains);
                 value["boot"]["events"] = json!(rules.events);
                 value["boot"]["towns"] = json!(rules.towns);
@@ -1683,16 +1692,20 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                      and no map"
                 )));
             }
-            let import_state = match boot.get("save_state") {
-                None => false,
-                Some(revision) if revision.as_u64() == Some(1) => true,
+            let state = match boot.get("save_state") {
+                None => None,
+                Some(revision)
+                    if (1..=u64::from(STATE_VERSION)).contains(&revision.as_u64().unwrap_or(0)) =>
+                {
+                    revision.as_u64().map(|revision| revision as u32)
+                }
                 Some(_) => {
                     return Err(corrupt(format!(
                         "{what} has an unknown save-state revision"
                     )))
                 }
             };
-            if import_state
+            if state.is_some()
                 && (!stations.is_empty()
                     || bool_field(boot, "saved_consist", what)?
                     || bool_field(boot, "saved_route", what)?
@@ -1710,6 +1723,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             };
             let first = ImportedRules::UNNAMED;
             let rules = ImportedRules {
+                state: state.unwrap_or(first.state),
                 trains: named("trains", engine::session::TRAINS_VERSION, first.trains)?,
                 events: named("events", engine::effects::EVENTS_VERSION, first.events)?,
                 towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
@@ -1738,7 +1752,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} has rules of the map that no game from a save has"
                 )));
             }
-            let imported = import_state.then_some(rules);
+            let imported = state.map(|_| rules);
             BootSource::Save {
                 path: save,
                 sha256: digest_field(boot, "save_sha256", what)?,
