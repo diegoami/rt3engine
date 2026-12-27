@@ -457,3 +457,14 @@ alone on the same seeds. V is without effect on the 27 maps whose medals ask for
 
 Another track tries a rule of its own in the same script (`claude/track-b-date`). Whichever passes first is merged first; the
 other merges `main` and repeats its choosing round before its pull request.
+
+## Result for a speed within reach: left out, and speed is closed
+
+Seeds 7 to 10, the five maps, 20 pairs, `trains` 8: 12 points and 12, no company lost with or without, **no medal better and
+none worse**. More points were asked, so it goes no further, seeds 141 to 160 are not played, and by what was declared
+speed is closed until the owner opens it. The round for two rules together falls away with it.
+
+It stops short: *Britain* comes to 10 and 11 mph from 8 and 9, of 12 asked; *Germany* to 12 to 14 from 9 to 11, of 15. *Tex-Mex* falls
+in two games, 24 to 17 and 21 to 18 mph, with a fortune of $2.7M for $21.9M and $3.9M for $12.6M. Why it falls short is not
+measured. One thing that would do it: only trains bought where the speed is in reach are fast ones, the others are chosen as
+before, and the medal asks for the average of all.
