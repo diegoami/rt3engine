@@ -144,7 +144,7 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 
 - **The price wears down at every state**: from January 1895 the second year brings 32 to 50 % of the first and the third 7 to 27 %.
 - **The state is worth about as much**: from the worst to the best the first year nearly doubles.
-- *Not explained:* why the best state carries the second year from 1899 (429 after 396) and not from 1895 (270 after 542).
+- **From 1899 the best state carries the second year too** (429 after 396), and not from 1895 (270 after 542). It is not the works: the same five farms and one processor, of the same size. As many loads come in each quarter, some three. But from 1895 up to 7.6 lie at Columbus, and from 1899 never more than 3.3. *Inferred:* in 1895 milk is dearer there than in the land around, $211K and $195K, so it stays and presses the price; in 1899 it is not, $197K and $195K, so it goes on, while the boom lifts the price everywhere.
 - **A company cannot rest with nothing else to live on.** In ours all eight were dismissed after two years without income, and none after eighteen months.
 
 **A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 and $221,000 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). The second game of the original lies below all eight of ours; the difference is in clothing on the way back, 5.9 and 7.5 loads there and 9.6 here, and wool is the same, 4.0 and 4.4 for 4.6. After upkeep and fuel it is 7 % of its cost a year.
