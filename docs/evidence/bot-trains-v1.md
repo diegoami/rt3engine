@@ -518,3 +518,39 @@ the years left, what the goal asks, and their ratios) by the rank correlation wi
 **So there is no sign good enough for a rule.** If one is wanted all the same it is the mine's yield, with its number declared as read off here,
 and it has to be chosen and proved on seeds none of these games had.
 """
+
+## The maps without a gold, and what stops them
+
+Read, nothing played for it but single games for their diaries. `main` at a2c775a9 (`trains` 8), `objective`, seeds 7 to 10, and
+111 to 126 (at 064e4a50) for the five maps with a speed: 4 or 20 games a map. *California Island*, never gold in the campaigns, has one here. Shares are the median
+of what is reached of what the **gold** asks; what is met in nearly every game is left out. Nearest first.
+
+| Map | Now | What the gold lacks | By | What stops it |
+| --- | --- | --- | --- | --- |
+| *Russia* | 3 silver, 1 none | troops 75 % of 175; weapons in 2 of 4 | 1878 | **late**: the goal's lines begin in 1870 |
+| *Britain* | 19 bronze, 1 none | speed 71 % of 12 mph | 1865 | speed, closed |
+| *South East Australia* | 4 silver | book value 88 %, wool 92 %, own fortune 32 % of $5M | 1975 | money: 4 trains in 1958, the ninth year |
+| *Germany* | 20 bronze | speed 50 % of 20 mph, nothing else | none named, silver 1902 | speed, closed |
+| *Tex-Mex* | 20 bronze | speed 50 % of 50 mph; own fortune in 12 of 20 | 2018 | speed, closed |
+| *Dutchlantis* | 4 silver | uranium 10 % of 10 loads, nothing else | 2050 | **late**: the line is begun in 2042, with $14.8M a year coming in |
+| *Japan Trembles* | 1 silver, 3 none | meat 16 % of 100 loads, clothing 80 % of 50 | 1985 | **late**: the last line in February 1978 |
+| *Orient Express* | 5 bronze, 15 none | the line in 5 of 20; speed 37 % of 30 mph; own fortune 66 % of $15M | 1913 | **late, and the price of a right is forgotten** (below) |
+| *Coast to Coast* | none | both lines in no game; book value and profit 47 %, met in 1 of 4 | none named, bronze 1915 | **a wrong last date**: it sees 13 years left in 1913, and is lost in January 1916 |
+| *East of Mississippi* | 1 bronze, 19 none | loads 8 % of 20,000; speed 74 % of 40 mph; book value 77 % | none named, bronze 2015 | no train for some 18 years of 26, in the game read |
+| *Pacific NW* | none, 3 of 4 lost | furniture, meat and livestock, all 0 % | none named, bronze 1956 | no train at all in the game read |
+| *Poland* | none, all lost | everything | 2018 | a railway that loses from the start |
+
+**Speed stops three, no railway or a poor one for years three, a goal begun late four, the wrong last date one, Poland is by itself.**
+
+**Late.** Lines for the goal wait until they can be paid three times over or until nine years are left (`left < 9.0`, four places in
+`player.rs`), whatever is to be done by them. The diaries show it on all four maps, one game each: 1870 for 1878, 2042 for 2050, 1978 for 1985, 1906 for
+1913. A line that has only to be there by the date loses nothing by that; **one that has to carry loads by the date loses the years they need**.
+
+**The right that is forgotten.** `rights_cost` counts the rights of the town a hop goes to, and none for the town the line begins at. *Orient Express*, seed 7:
+in January 1910 it has $7.1M for a line reckoned at $6.3M, buys the right in the Ottoman Empire for $6.5M that was in no reckoning,
+has $0.6M left, saves again for three years and is not done by the date. The line really costs $12.8M. *Crossing the Alps*, *New Beginnings* and *Coast to
+Coast* begin a line in a closed territory too. In the last the right cannot be had at first, and the line is reckoned as if it could.
+
+**What was tried of this before** ([experiments-tried.md](../experiments-tried.md)): laying the goal's line hop by hop sooner, for all goals alike, came out
+even in its last word (7 better, 7 worse; 21 and 12 over all its 256 pairs, p 0.16). To reckon the beginning back from the date for the goods a goal asks was named there and never measured.
+"""
