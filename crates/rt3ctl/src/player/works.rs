@@ -27,7 +27,71 @@ const MOST_WORKS: usize = 14;
 /// And of those that only draw it: nobody makes a mine or a farm.
 const MOST_DRAWS: usize = 3;
 
+/// What a line brings from its second year on, of what its plan has for the first: then what
+/// had piled up at its ends is gone.
+const LATER: f64 = 0.6;
+
 impl Player {
+    /// Buys a mine, a well or a farm that brings a larger part of its price a year than the
+    /// best line does of its own. In the original's books those that stand bring 10 to 13 % and
+    /// close for nobody who owns them, where a line between two towns can lose money
+    /// (`docs/evidence/income-of-a-line-v1.md`); works that need others' goods mostly lose, and
+    /// are left alone here. `line` is the best line's return, `most` what may be spent.
+    pub(super) fn buy_what_beats(&mut self, line: f64, goal: &Goal, left: f64, most: f64) -> bool {
+        let bars = self
+            .session
+            .industry_rules()
+            .is_none_or(|rules| rules.bars_buying);
+        if bars || left < 3.0 || !self.session.trains_leave_at_once() {
+            return false;
+        }
+        let least = f64::max(LEAST_YIELD, line * LATER);
+        self.buy_best(goal, left, (least, most), |one| one.trade.unaided)
+    }
+
+    /// Buys the industry that earns the largest part of its price a year, of those that
+    /// `fits` takes, if that is no less than the least and it costs no more than the most.
+    fn buy_best(
+        &mut self,
+        goal: &Goal,
+        left: f64,
+        (least, most): (f64, f64),
+        fits: impl Fn(&IndustryView) -> bool,
+    ) -> bool {
+        let cash = goal
+            .wants
+            .iter()
+            .any(|want| matches!(want.what, What::Cash(_)));
+        let open = |one: &IndustryView| {
+            let rights = self.session.rights();
+            rights.is_none_or(|rights| rights.lacking(one.at).is_none())
+        };
+        let yields = |one: &IndustryView| self.expected(one) / one.price.unwrap_or(1) as f64;
+        let all = self.session.industries().into_iter();
+        let best = all
+            .filter(|one| one.price.is_some_and(|price| price as f64 <= most) && fits(one))
+            .filter(|one| {
+                let (earns, price) = (self.expected(one), one.price.unwrap_or(1) as f64);
+                // Cash that is asked for has to be there again: what it earns, and half of
+                // its price.
+                earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
+            })
+            .filter(open)
+            .max_by(|a, b| yields(a).total_cmp(&yields(b)));
+        let Some(one) = best else {
+            return false;
+        };
+        let price = one.price.unwrap_or(0) / 1_000;
+        let words = format!("bought a {} for ${price}K", one.label.to_lowercase());
+        let done = self
+            .order(SessionOrder::BuyIndustry { works: one.works })
+            .is_ok();
+        if done {
+            self.note(words);
+        }
+        done
+    }
+
     /// Puts money into industry that stands: the best yield first, while it can be
     /// paid and pays back in time. `keep` dollars are kept for the goal. `idle` says
     /// that no line wants the money.
@@ -42,7 +106,6 @@ impl Player {
         let wants = |test: fn(&What) -> bool| goal.wants.iter().find(|want| test(&want.what));
         let counted = wants(|what| matches!(what, What::IndustryProfit(_)));
         let counted = counted.is_some_and(|want| !want.done);
-        let cash = wants(|what| matches!(what, What::Cash(_))).is_some();
         let least = if counted || idle {
             ANY_YIELD
         } else {
@@ -55,37 +118,9 @@ impl Player {
         let share = if idle || counted { 1.0 } else { 0.4 };
         for _ in 0..A_MONTH {
             let most = (self.spare() - keep) * share;
-            let open = |one: &IndustryView| {
-                let rights = self.session.rights();
-                rights.is_none_or(|rights| rights.lacking(one.at).is_none())
-            };
-            let yields = |one: &IndustryView| self.expected(one) / one.price.unwrap_or(1) as f64;
-            let best = self
-                .session
-                .industries()
-                .into_iter()
-                .filter(|one| one.price.is_some_and(|price| price as f64 <= most))
-                .filter(|one| {
-                    let (earns, price) = (self.expected(one), one.price.unwrap_or(1) as f64);
-                    // Cash that is asked for has to be there again: what it earns,
-                    // and half of its price.
-                    earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
-                })
-                .filter(open)
-                .max_by(|a, b| yields(a).total_cmp(&yields(b)));
-            let Some(one) = best else {
-                return;
-            };
-            let words = format!(
-                "bought a {} for ${}K",
-                one.label.to_lowercase(),
-                one.price.unwrap_or(0) / 1_000
-            );
-            let order = SessionOrder::BuyIndustry { works: one.works };
-            if self.order(order).is_err() {
+            if !self.buy_best(goal, left, (least, most), |_| true) {
                 return;
             }
-            self.note(words);
         }
     }
 
