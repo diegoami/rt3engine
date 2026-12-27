@@ -393,3 +393,28 @@ condition was as strict as it was because it was written so before play.
 By map, points: *Britain* 15 to 28, *Germany* 16 to 26 (15 mph and silver, never the 20 of its gold), *Orient Express* 5 to
 2, *Tex-Mex* 16 to 15, *East of Mississippi* 1 and 1. It pays where the speed asked is within reach and costs where
 it is not: 30 mph on *Orient Express*, 18 at best; 50 on *Tex-Mex*, 31 at best.
+
+## A speed within reach, declared before any play
+
+A different rule, by the orchestrator's decision. Its reason stands without the games above: a speed that nothing on
+sale reaches is not worth paying for. Those games suggested it, so they prove nothing for it.
+
+**The rule V.** For each line, of the average speeds that the medals still open ask for, each medal by itself, the highest
+is taken that some train on sale reaches: its forecast speed over the line times the part of the forecast that the
+company's trains reached last year, 1 before a year is over. Only trains that reach it are then bought, new or for an old one.
+Where none on sale reaches the speed of any open medal, the train is chosen as without the rule. A railway without a train takes one that
+pays, fast or not, as before. Express and freight are not told apart, and no number is chosen by hand.
+
+**Choosing:** `objective`, the five maps, seeds 7 to 10, 20 pairs, on `main` as it is then. It goes on if it has more points and
+at most one company more lost.
+
+**The last word:** seeds 141 to 160, 100 pairs, once, nothing pooled; the third look at speed, so the bar is harder. All
+have to hold:
+
+1. Medals better in more games than worse, one-sided p below 0.01.
+2. Companies lost: at most one more than without. (*Not more*, on a base of one in eighty, was a coin's toss, and a badly
+   made condition of the last test; its verdict stands.)
+3. Games won in gold: not fewer.
+4. *Britain* has more golds than without.
+
+If it misses, speed is closed until the owner opens it.
