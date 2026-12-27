@@ -105,9 +105,30 @@ Cost is track, stations, tower, shed and trains; net is revenue less the upkeep 
 | Long, one train (2 games) | $1,258K | $31K | $81K | -$50K | -4 % |
 | Long, four trains (1 game) | $1,558K | $26K | $136K | -$110K | -7 % |
 
+## What an industry gives beside it
+
+The original keeps ten years of books for every industry, whoever owns it ([industry-ownership-v1.md](industry-ownership-v1.md#an-industrys-books)), and shows them to anybody who clicks on one. So its saves of the runs above tell what each earned, without a purchase.
+
+**Ours earn the same.** *Coast to Coast*, 648 industries, profit of 1896 in the original and here from the same start (mean of 4 games): correlation 0.99; the mean $28,700 there and $31,800 here. Mines, wells and farms earn 3 to 5 % more here.
+
+**What one brings that is bought.** Priced by the original's rule at the start, chosen by the mean of its last two years, then what it did earn in each of the next two; no line went to any. Mines, wells, farms, orchards and ranches up to $1.5M:
+
+| The best | *Coast to Coast*, 1895 | *Spanish Mainline*, 1876 (two games) |
+|---:|---:|---:|
+| 3 | 13.4 % a year | 11.9 %, 12.0 % |
+| 5 | 12.3 % | 10.7 %, 10.8 % |
+| 10 | 12.5 % | 10.7 %, 10.8 % |
+| 20 | 12.3 % | 10.4 %, 10.5 % |
+
+- **None of these closed.**
+- **Factories, mills and breweries mostly lose**, and a good year of one says little: a *Tool and Die* with $214K in 1875 lost $46K a year after.
+- **The price is seen, not only read:** the original's window asks $1,600,000 and $750,000 for the two textile mills at Albacete in January 1876, and the rule gives both.
+
+So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the lines laid here lost 2 to 7 %.
+
 ## What it cannot say
 
-- Two lines and *Normal* alone; no line was chosen for its freight, and no industry was bought.
+- Two lines and *Normal* alone; no line was chosen for its freight. No industry was bought: what it would have earned is what it earned for nobody.
 - One to three games of the original a row, and passengers come by chance.
 - Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
 
