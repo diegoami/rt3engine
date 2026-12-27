@@ -198,6 +198,7 @@ impl Chrome {
             }
             self.draw_control(frame, &placed, state);
         }
+        self.draw_watching(frame, state);
         self.draw_sheets(frame, state);
     }
 
@@ -1364,7 +1365,7 @@ impl Chrome {
         };
         let v = self.viewport;
         let row = Rect {
-            y: v.y + v.h / 5,
+            y: v.y + (v.h / 5).max(self.watch_rect().map_or(0, |bar| bar.h)),
             h: self.skin.line(&self.board, Face::Large),
             ..v
         };

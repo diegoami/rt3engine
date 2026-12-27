@@ -23,10 +23,12 @@ use rt3play::{
     chrome::Chrome,
     clock::SessionClock,
     draw_in, edition, film, ground,
-    launch::{prepare, run_of, Launcher, Pair, Play, Search, Shelf, Started, Target},
+    launch::{prepare, run_of, Launcher, Pair, Play, Search, Shelf, Shown, Started, Target},
     pixels,
     skin::Skin,
-    view_for, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
+    view_for,
+    watch::{self, Watch},
+    window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -39,6 +41,9 @@ Usage:
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
+  rt3play --watch <recording's folder | kept game's .json> [--profile <id>] [--path <install-root>]
+           [--tick-ms <n>] [--2d] [--boxes] [--size <width>x<height>] [--scale <n>]
+           [--screenshot <output.png>] [--frames <n>]
 
   With none of --demo, --scenario and --checkpoint, the launcher opens:
   New Go West! starts a new game, Continue opens the saved game chosen in
@@ -122,7 +127,17 @@ Usage:
   its place. Save makes the current tick durable; Reopen opens the pair
   again as it was last kept. When the scenario is decided, a sheet over
   the map shows the medal or the loss; Continue dismisses it.
-  --tick-ms is the real time of one session tick (default 500).
+  --tick-ms is the real time of one session tick (default 500; 64 for a
+  game that is watched).
+  --watch shows a game from its first order, as the bot or you played it:
+  a folder with session.json and orders.jsonl, as an experiment records it,
+  or a kept game by its .json file. In the launcher, Watch does the same
+  with the game chosen in the list. A bar over the world says what is done
+  and why, and has Pause, Slower and Faster; P pauses too. The view goes to
+  what is built, and beside a train now and then, until you move it; Go
+  along again gives it back. You can open every list and sheet, but give no
+  order. The game is only read, and needs no ffmpeg. On Windows:
+    rt3play.exe --watch C:\\games\\win --path C:\\games\\RT3
   --film <output.mp4> with --checkpoint and --log opens no window: it plays
   the kept game again from its first order, with the view on what is built,
   and gives the pictures to the program ffmpeg, which has to be installed.
@@ -139,7 +154,8 @@ struct Options {
     path: Option<PathBuf>,
     /// A saved game of the original to begin from, for the launcher.
     save: Option<PathBuf>,
-    tick_ms: u64,
+    /// How long a tick lasts, where it is said.
+    tick_ms: Option<u64>,
     width: u32,
     height: u32,
     screenshot: Option<PathBuf>,
@@ -154,6 +170,8 @@ struct Options {
     /// Where a film of the pair is written, and the ticks between two pictures of it.
     film: Option<PathBuf>,
     film_ticks: u64,
+    /// The recording to watch: its folder, or a kept game's checkpoint.
+    watch: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -166,7 +184,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         log: None,
         path: None,
         save: None,
-        tick_ms: 500,
+        tick_ms: None,
         width: 800,
         height: 600,
         screenshot: None,
@@ -177,6 +195,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         scale: Scale::X1,
         film: None,
         film_ticks: 3,
+        watch: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -209,13 +228,11 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.save = Some(save);
             }
             "--tick-ms" => {
-                options.tick_ms = value
-                    .parse()
-                    .ok()
-                    .filter(|ms| *ms > 0)
-                    .ok_or("--tick-ms needs a positive number")?
+                let ms = value.parse().ok().filter(|ms| *ms > 0);
+                options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--watch" => options.watch = Some(PathBuf::from(value)),
             "--film" => options.film = Some(PathBuf::from(value)),
             "--film-ticks" => {
                 options.film_ticks = value
@@ -251,6 +268,14 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     }
     if options.film.is_some() && options.checkpoint.is_none() {
         return Err("--film is of a kept game: name its --checkpoint and --log".to_string());
+    }
+    if options.watch.is_some()
+        && (options.demo
+            || options.scenario.is_some()
+            || options.checkpoint.is_some()
+            || options.save.is_some())
+    {
+        return Err("--watch is of one game, and names it itself".to_string());
     }
     if options.save.is_some()
         && (options.demo || options.scenario.is_some() || options.checkpoint.is_some())
@@ -300,6 +325,8 @@ fn host_key(key: Key) -> HostKey {
 fn run(options: Options) -> Result<(), String> {
     if let Some(output) = options.film.clone() {
         film(options, &output)
+    } else if let Some(game) = options.watch.clone() {
+        watch(options, &game)
     } else if options.checkpoint.is_some() {
         play(options)
     } else if options.demo || options.scenario.is_some() {
@@ -624,7 +651,17 @@ fn launch(mut options: Options) -> Result<(), String> {
         if launcher.opening().is_some() {
             // Once more, so that the words are on the screen for the wait.
             present(&mut window, &buffer, width, height)?;
-            if let Some(started) = launcher.go_on_opening(how) {
+            let started = launcher.go_on_opening(how);
+            if let Some(shown) = launcher.take_shown() {
+                options.frames = options.frames.map(|limit| limit - frames);
+                let Shown {
+                    chrome,
+                    host,
+                    watch,
+                } = shown;
+                return watch_in(&mut window, chrome, host, watch, &options);
+            }
+            if let Some(started) = started {
                 options.frames = options.frames.map(|limit| limit - frames);
                 let Started { chrome, host, pair } = started;
                 return play_in(&mut window, chrome, host, Some(&pair), &options);
@@ -635,16 +672,10 @@ fn launch(mut options: Options) -> Result<(), String> {
     Ok(())
 }
 
-/// Plays a session kept in a checkpoint and log pair.
-fn play(options: Options) -> Result<(), String> {
-    let (checkpoint, log) = options
-        .checkpoint
-        .clone()
-        .zip(options.log.clone())
-        .ok_or("--checkpoint and --log go together")?;
-    let how = how(&options)?;
-    let run = run_of(how.profile);
-    let root = if run.profile.is_some() {
+/// The installation a session of the arguments' profile is opened with.
+fn root_of(options: &Options, profile: Profile) -> Result<Option<PathBuf>, String> {
+    let run = run_of(profile);
+    Ok(if run.profile.is_some() {
         let installation = run.installation(options.path.as_deref());
         let installation = installation.map_err(|none| none.message)?;
         Some(installation.root().to_path_buf())
@@ -653,7 +684,102 @@ fn play(options: Options) -> Result<(), String> {
             eprintln!("rt3play: note: no profile is named. {}", other.message);
         }
         rt3ctl::install_root(options.path.clone())
+    })
+}
+
+/// The two files of a game to watch: in a recording's folder, or beside each other as the
+/// window keeps its games.
+fn pair_of(game: &Path) -> (PathBuf, PathBuf) {
+    if game.is_dir() {
+        return (game.join("session.json"), game.join("orders.jsonl"));
+    }
+    let log = match game.file_name() {
+        Some(name) if name == "session.json" => game.with_file_name("orders.jsonl"),
+        _ => game.with_extension("orders.jsonl"),
     };
+    (game.to_path_buf(), log)
+}
+
+/// Shows a game from its first order.
+fn watch(options: Options, game: &Path) -> Result<(), String> {
+    let how = how(&options)?;
+    let root = root_of(&options, how.profile)?;
+    let mut window = open_window(&options, how.width, how.height)?;
+    // The map and the art take a moment.
+    let blank = raster2d::Frame::new(how.width, how.height, [64, 38, 26]);
+    present(&mut window, &pixels(&blank), how.width, how.height)?;
+    let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
+    let (checkpoint, log) = pair_of(game);
+    let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, how)?;
+    watch_in(&mut window, chrome, host, watch, &options)
+}
+
+/// Shows a watched game in the window until it is closed. Nothing is kept.
+fn watch_in(
+    window: &mut Window,
+    mut chrome: Chrome,
+    mut host: SessionHost,
+    mut watch: Watch,
+    options: &Options,
+) -> Result<(), String> {
+    let (width, height) = chrome.size();
+    let edition = edition::name(options.profile.unwrap_or_default());
+    let clock = Instant::now();
+    let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
+    let mut screenshot = options.screenshot.clone();
+    let (mut shown, mut drawn, mut buffer) = (0u64, None, Vec::new());
+    let (mut title, mut told) = (String::new(), false);
+    while window.is_open()
+        && !chrome.quitting()
+        && options.frames.is_none_or(|frames| shown < frames)
+    {
+        let poll = poll_window(window, &clock);
+        let pause = window.is_key_pressed(Key::P, KeyRepeat::No);
+        let state = watch::poll(&mut chrome, &mut host, &mut pace, &mut watch, &poll, pause);
+        let now = (
+            *host.view(),
+            host.projection(),
+            (host.session().tick(), host.motion()),
+            host.orders().len(),
+            state.clone(),
+            chrome.shown(),
+        );
+        if drawn.as_ref() != Some(&now) {
+            let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
+            buffer = pixels(&frame);
+            if let Some(path) = screenshot.take() {
+                write_screenshot(&path, &frame)?;
+            }
+            drawn = Some(now);
+        }
+        let words = format!("rt3play — watching | {} | {edition}", host.status());
+        if words != title {
+            window.set_title(&words);
+            title = words;
+        }
+        if watch.over() && !told {
+            println!("watched to its end: {}", held(&host));
+            told = true;
+        }
+        present(window, &buffer, width, height)?;
+        shown += 1;
+    }
+    println!("frames {shown} {}", held(&host));
+    match watch.failure() {
+        Some(why) => Err(why.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// Plays a session kept in a checkpoint and log pair.
+fn play(options: Options) -> Result<(), String> {
+    let (checkpoint, log) = options
+        .checkpoint
+        .clone()
+        .zip(options.log.clone())
+        .ok_or("--checkpoint and --log go together")?;
+    let how = how(&options)?;
+    let root = root_of(&options, how.profile)?;
     let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
     let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
     let mut window = open_window(&options, how.width, how.height)?;
@@ -693,7 +819,8 @@ fn play_in(
     let mut open = None;
 
     let clock = Instant::now();
-    let mut session_clock = SessionClock::new(options.tick_ms, host.goal().is_some());
+    let mut session_clock =
+        SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();
@@ -839,8 +966,31 @@ mod tests {
         .expect("options");
         assert_eq!(options.checkpoint, Some(PathBuf::from("c")));
         assert_eq!(options.log, Some(PathBuf::from("l")));
-        assert_eq!(options.tick_ms, 250);
+        assert_eq!(options.tick_ms, Some(250));
         assert!(parse(&args(&["--tick-ms", "0"])).is_err());
+    }
+
+    #[test]
+    fn a_game_to_watch_is_a_folder_or_a_kept_game() {
+        let watch = |list: &[&str]| parse(&args(list)).map(|options| options?.watch);
+        assert_eq!(watch(&["--watch", "win"]), Ok(Some(PathBuf::from("win"))));
+        assert!(watch(&["--watch"]).is_err());
+        assert!(watch(&["--watch", "win", "--demo"]).is_err());
+        assert!(watch(&["--watch", "win", "--checkpoint", "c", "--log", "l"]).is_err());
+        let pair = |game: &str| pair_of(Path::new(game));
+        assert_eq!(
+            pair("games/go-west-003.json").1,
+            PathBuf::from("games/go-west-003.orders.jsonl")
+        );
+        assert_eq!(
+            pair("win/session.json").1,
+            PathBuf::from("win/orders.jsonl")
+        );
+        let folder = std::env::temp_dir();
+        assert_eq!(
+            pair_of(&folder),
+            (folder.join("session.json"), folder.join("orders.jsonl"))
+        );
     }
 
     #[test]

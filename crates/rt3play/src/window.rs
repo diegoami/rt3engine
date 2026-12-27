@@ -106,6 +106,16 @@ pub fn poll(
     if !waits && !clock.paused() || due > 0 {
         host.follow();
     }
+    let state = tell(chrome, host, clock);
+    (routed, state)
+}
+
+/// Tells the chrome what the host shows now.
+pub(crate) fn tell(
+    chrome: &mut Chrome,
+    host: &mut SessionHost,
+    clock: &SessionClock,
+) -> ChromeState {
     chrome.set_towns(host.objective_towns());
     chrome.set_findable(host.findable());
     chrome.set_tool(host.core().tool());
@@ -125,5 +135,5 @@ pub fn poll(
     } else {
         chrome.set_offers(&[]);
     }
-    (routed, state)
+    state
 }

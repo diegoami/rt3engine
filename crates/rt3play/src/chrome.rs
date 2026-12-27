@@ -37,6 +37,7 @@ mod paint;
 mod places;
 mod roster;
 mod routes;
+mod watch;
 
 use std::rc::Rc;
 
@@ -57,6 +58,7 @@ use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
+pub use watch::{Viewing, Watching};
 
 /// The guide bar's height as a share of the board's width: 28 pixels at
 /// the baseline size.
@@ -384,6 +386,8 @@ pub enum Control {
     Closed(Closed),
     /// The one choice of a group: it is chosen already.
     Only(Only),
+    /// A watcher's own: how the game is shown (#653).
+    Watch(Viewing),
 }
 
 impl Control {
@@ -716,7 +720,8 @@ impl Control {
             Control::FocusTrain => {
                 let _ = host.focus_train();
             }
-            Control::Closed(_) | Control::Only(_) => {}
+            // What a watcher does is the watching's.
+            Control::Closed(_) | Control::Only(_) | Control::Watch(_) => {}
         }
     }
 
@@ -952,6 +957,7 @@ pub struct Shown {
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
     used: usize,
+    watching: Option<Watching>,
 }
 
 /// The window's controls, laid out for one window size.
@@ -1045,6 +1051,8 @@ pub struct Chrome {
     /// The buttons with a picture alone that were clicked since the window opened: the
     /// others have their name on them (#416).
     used: Vec<Control>,
+    /// The bar of a window that watches.
+    watching: Option<Watching>,
 }
 
 impl Chrome {
@@ -1113,6 +1121,7 @@ impl Chrome {
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
             used: Vec::new(),
+            watching: None,
         }
     }
 
@@ -1331,6 +1340,7 @@ impl Chrome {
         placed.extend(self.strip());
         placed.extend(self.activity_controls());
         placed.extend(self.table_buttons());
+        placed.extend(self.watch_buttons());
         placed
     }
 
@@ -1466,7 +1476,8 @@ impl Chrome {
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
             || (self.tall() && self.of_place(&places::TALL).contains(x, y))
             || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y))
-            || self.wanted_rect().is_some_and(|note| note.contains(x, y));
+            || self.wanted_rect().is_some_and(|note| note.contains(x, y))
+            || self.watch_rect().is_some_and(|bar| bar.contains(x, y));
         solid.then_some(Region::Solid)
     }
 
@@ -1678,6 +1689,7 @@ impl Chrome {
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
             used: self.used.len(),
+            watching: self.watching.clone(),
         }
     }
 
