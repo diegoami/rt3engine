@@ -170,6 +170,7 @@ impl Ground {
     fn launcher(&self, profile: Profile, save: Option<PathBuf>) -> Launcher {
         let shelf = Shelf::new(self.temp.0.join("saves"), "the saves folder".to_string());
         let search = Search {
+            renderer: None,
             profile: Some(profile),
             path: None,
             save,

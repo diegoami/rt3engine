@@ -120,55 +120,6 @@ struct Given {
     track: Vec<PlayerPathInput>,
 }
 
-/// Who draws the 3D view, as the player asks for it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Renderer {
-    /// The processor, as ever.
-    #[default]
-    Cpu,
-    /// The graphics card, and the processor where there is none.
-    Gpu,
-    /// The graphics card's way, by a program that acts as a card if need be:
-    /// slow, for tests and trials.
-    Software,
-}
-
-impl std::str::FromStr for Renderer {
-    type Err = String;
-
-    fn from_str(name: &str) -> Result<Renderer, String> {
-        match name {
-            "cpu" => Ok(Renderer::Cpu),
-            "gpu" => Ok(Renderer::Gpu),
-            "software" => Ok(Renderer::Software),
-            _ => Err("--renderer is cpu or gpu".to_string()),
-        }
-    }
-}
-
-impl Renderer {
-    /// Gives `host` a card to draw on where one is asked for and it has none, and
-    /// says what came of it in a line; nothing for the processor.
-    pub fn draw(self, host: &mut SessionHost) -> Option<String> {
-        let which = match self {
-            Renderer::Cpu => return None,
-            Renderer::Gpu => gpu3d::Which::Real,
-            Renderer::Software => gpu3d::Which::Any,
-        };
-        if let Some(name) = host.card_name() {
-            return Some(format!("the 3D view is drawn on {name}"));
-        }
-        Some(match Card::find(which) {
-            Ok(card) => {
-                let line = format!("the 3D view is drawn on {}", card.name());
-                host.draw_on(card);
-                line
-            }
-            Err(why) => format!("the 3D view is drawn by the processor: {why}"),
-        })
-    }
-}
-
 /// How long the last pictures took: a line for the corner of the world.
 #[derive(Debug, Default)]
 pub struct Times {

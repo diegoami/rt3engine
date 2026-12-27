@@ -20,6 +20,9 @@ use engine::world::World;
 use raster2d::palette;
 use rt3_kit::rail::{TrackGraph, TrackPiece};
 use rt3_kit::terrain::HeightGrid;
+use std::time::Duration;
+
+use rt3play::drawing::{Drawing, Remembered, Renderer, REMEMBERED, TRIED};
 use rt3play::{draw, Ground, HostKey, PointerState, Poll, Projection, SessionHost};
 
 /// The frame of every host in this file.
@@ -995,4 +998,129 @@ fn a_card_changes_nothing_in_the_2d_view() {
     assert_eq!(host.view_outline(), flat.view_outline());
     host.toggle_view();
     assert!(host.frame().unwrap() == seen);
+}
+
+/// A folder for what is remembered, gone with the test.
+struct Saves(std::path::PathBuf);
+
+impl Saves {
+    fn new(tag: &str) -> Saves {
+        let name = format!("rt3play-drawing-{tag}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        Saves(dir)
+    }
+
+    fn remembered(&self) -> Remembered {
+        let shelf = rt3play::launch::Shelf::new(self.0.clone(), String::new());
+        Remembered::beside(Some(&shelf))
+    }
+
+    fn file(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.0.join(name)).ok()
+    }
+}
+
+impl Drop for Saves {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const PICTURE: Duration = Duration::from_millis(20);
+
+/// The key takes the card and gives it back, and the last choice is remembered.
+#[test]
+fn who_draws_is_changed_in_the_game_and_remembered() {
+    let saves = Saves::new("change");
+    let mut host = host_3d(game_view());
+    if host_on_card(game_view()).is_none() {
+        return;
+    }
+    let mut drawing = Drawing::new(Some(Renderer::Software), saves.remembered(), false);
+    drawing.begin(&mut host);
+    assert!(host.card_name().is_some());
+    assert!(
+        saves.file(TRIED).is_some(),
+        "it is written down until a picture"
+    );
+    host.frame().expect("a picture");
+    assert_eq!(drawing.after(&mut host, PICTURE), None);
+    assert!(saves.file(TRIED).is_none());
+    assert_eq!(saves.file(REMEMBERED), None, "nothing was chosen");
+    let shown = drawing.shown(&host);
+    drawing.change(&mut host);
+    assert_eq!(host.card_name(), None);
+    assert_ne!(drawing.shown(&host), shown, "the window draws anew");
+    assert_eq!(saves.remembered().renderer(), Some(Renderer::Cpu));
+    let plain = host_3d(game_view()).frame().expect("a picture");
+    assert!(host.frame().expect("a picture") == plain);
+    let words = drawing.change(&mut host);
+    assert_eq!(
+        host.card_name(),
+        None,
+        "from the processor only a real card is taken: {words}"
+    );
+    assert_eq!(saves.remembered().renderer(), Some(Renderer::Auto));
+}
+
+/// A program that acts as a card is not taken by itself.
+#[test]
+fn by_itself_only_a_real_card_is_taken() {
+    let real = gpu3d::Card::find(gpu3d::Which::Real).is_ok();
+    let mut host = host_3d(game_view());
+    let saves = Saves::new("itself");
+    let mut drawing = Drawing::new(None, saves.remembered(), false);
+    let line = drawing.begin(&mut host);
+    assert_eq!(host.card_name().is_some(), real, "{line}");
+    assert_eq!(line.contains("by the processor"), !real, "{line}");
+    assert_eq!(saves.file(TRIED).is_some(), real);
+}
+
+/// A start that ended while the card was tried is not repeated by itself, but when asked.
+#[test]
+fn a_try_that_never_came_to_a_picture_is_not_made_again() {
+    let saves = Saves::new("tried");
+    std::fs::create_dir_all(&saves.0).expect("a folder");
+    std::fs::write(saves.0.join(TRIED), "").expect("a file");
+    let mut host = host_3d(game_view());
+    let line = Drawing::new(None, saves.remembered(), false).begin(&mut host);
+    assert!(line.contains("F8") && host.card_name().is_none(), "{line}");
+    assert!(saves.file(TRIED).is_some(), "nor the time after");
+    Drawing::new(None, saves.remembered(), false).change(&mut host);
+    assert_eq!(saves.file(TRIED).is_some(), host.card_name().is_some());
+}
+
+/// Slowness is told once, after some seconds of it, and nothing is changed for it.
+#[test]
+fn a_slow_card_is_told_of_once_and_kept() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let ms = Duration::from_millis;
+    let told = |host: &mut SessionHost, times: &[u64]| -> Vec<String> {
+        let saves = Remembered::default();
+        let mut drawing = Drawing::new(Some(Renderer::Software), saves, false);
+        let words = times
+            .iter()
+            .filter_map(|time| drawing.after(host, ms(*time)));
+        words.collect()
+    };
+    assert!(told(&mut host, &[99; 200]).is_empty());
+    // Now and then a long one, as when a month begins.
+    let some: Vec<u64> = (0..200)
+        .map(|nth| if nth % 3 == 0 { 400 } else { 12 })
+        .collect();
+    assert!(told(&mut host, &some).is_empty());
+    assert!(told(&mut host, &[150; 29]).is_empty(), "not yet");
+    let words = told(&mut host, &[150; 200]);
+    assert_eq!(words.len(), 1);
+    assert!(
+        words[0].contains("150 ms") && words[0].contains("F8"),
+        "{words:?}"
+    );
+    assert!(host.card_name().is_some());
+    // The processor's own pictures are not the card's.
+    host.draw_by_processor();
+    assert!(told(&mut host, &[150; 200]).is_empty());
 }

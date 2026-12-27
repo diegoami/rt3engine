@@ -66,9 +66,20 @@ fn slope(normal: vec3f) -> f32 {
   return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y);
 }
 
+// The ground's grain, laid by the map's plane, and on a steep slope by the
+// upright plane it is nearest to, where the map's would draw it out in streaks.
+fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
+  let to = pow(abs(normalize(normal)), vec3f(4.0));
+  let share = to / (to.x + to.y + to.z);
+  let p = world / 184.0;
+  return textureSample(grain, smooth_, p.zy).rgb * share.x
+    + textureSample(grain, smooth_, p.xz).rgb * share.y
+    + textureSample(grain, smooth_, p.xy).rgb * share.z;
+}
+
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
-  let fine = textureSample(grain, smooth_, in.world.xz / 184.0).rgb * 2.0 - 1.0;
+  let fine = grain_at(in.world, in.normal) * 2.0 - 1.0;
   let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg;
   let far = distance(in.world, view.eye.xyz);
   // Less at the feet, where a spot of it is many pixels wide.
