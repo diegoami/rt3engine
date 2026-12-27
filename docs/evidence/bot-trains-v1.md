@@ -68,3 +68,33 @@ and no more fortunes higher. So **A and B** is played on the fresh seeds.
 Declared before that: `objective` decides, as above. `scripted` is played on the same seeds for
 the same tables; the rules go into it too unless there it loses more companies or has fewer
 points.
+
+## Seeds 25 to 28: the last test
+
+A harder bar was set for these seeds than the one declared above, also before any of their games
+was looked at: medals better in more games than worse, and companies lost fewer, each one-sided
+below 0.05; fortunes and maps with a gold not lower.
+
+128 games each, main with `rivals` 11 against A and B. The p here is one-sided; in the table of
+seeds 7 to 10 it is two-sided.
+
+| | `objective`, main | A and B | `scripted`, main | A and B |
+| --- | ---: | ---: | ---: | ---: |
+| Gold, silver, bronze | 41, 12, 13 | 45, 20, 18 | 38, 17, 14 | 42, 26, 18 |
+| Points | 160 | 193 | 162 | 196 |
+| Maps with a gold | 14 | 16 | 14 | 16 |
+| Companies lost | 24 | 15 | 25 | 15 |
+| Companies saved, lost anew | | 16, 7 (0.047) | | 17, 7 (0.032) |
+| Medals better, worse | | **33, 21 (0.067)** | | 37, 23 (0.046) |
+| Fortunes higher, lower | | 82, 45 (0.001) | | 86, 41 (< 0.001) |
+
+**The harder bar is not met.** `objective` decides, and its medals miss 0.05. The bar first
+declared on this page, fewer companies lost, no fewer points or maps with a gold, and the sign
+test of fortunes, is met. `scripted` meets both, but it plays the same maps and seeds by much the
+same rules, so it is no second, independent test and does not make up for the miss. Every figure
+points the same way as on seeds 7 to 10, and most are smaller than there, as is to be expected
+where the form was chosen by those seeds.
+
+Two limits of the account: it is the year's "profit" of the window's train list, revenue less
+fuel and upkeep, not the revenue alone; and what comes in on the tick that crosses into a new
+year is not seen by it (once $105K).
