@@ -2,6 +2,25 @@
 
 A player of the original sets for every stop how many cars a train must have before it leaves, 0 to 8 and 0 at first. The engine has it since `trains` 9.
 
+## The rule
+
+Read in the program of 1.05, `0x004ac6d0` and `0x004aee44`.
+
+- **Where it is kept:** byte `+0x22` of a train's order for a stop, beside the most cars at `+0x23`. Where the player chooses a cargo for each car, bit 6 of `+0x28`, byte `+0x21` holds it.
+- **What counts:** every car that has something in it, passengers and mail like goods, however full.
+- **As long as it lacks cars** the train stands, and with every step looks again: it fills the cars it has and adds others by the usual rule. Cars it adds take their time to load, 3,456 minutes each and 8,064 for the first, times the year's factor. Once it has enough and has loaded, it leaves.
+- **No limit of time was found.** A train that waits for what never comes stands there until it is told otherwise.
+- **The window** keeps the least at or below the most: whoever raises the least above the most raises both, whoever lowers the most below the least lowers both.
+- **Other companies' trains** have 0 in 1.05, and in 1.06 a 1 at their first stop ([rival-orders-v1.md](rival-orders-v1.md)). The engine had that already.
+
+## In this engine
+
+- **`wait-for-cars`** is an order: `{"wait-for-cars": {"cars": 2, "station": null, "train": 3}}`, for one of the train's stations, or with `null` for all, which takes back what single ones were told. It holds at once, also for a train that stands.
+- Refused with `NoWaiting` (a game begun on `trains` 8 or older), `UnknownTrain`, `NoStop` or `TooFewCars` (more than the train takes).
+- A train that is taken over from a save keeps its numbers, none above its cars.
+- **Older games** know no such order and go on to the same digest.
+- *Declared:* the most cars are one number for the whole train here, its cars, and not one for each stop.
+
 ## Declared before the original ran
 
 Written on 2026-12-27, before either game. Two saves of the original, each with one line and one train of four cars that has just been bought: *Coast to Coast*, Philadelphia to New York, and the line `wl` of [income-of-a-line-v1.md](income-of-a-line-v1.md). In each the least number was set to **2** at both stops, two bytes of the save and nothing else. Both are played for 24 months, with a save as each month begins.

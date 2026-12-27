@@ -215,6 +215,31 @@ fn a_loaded_train_at_a_stop_takes_its_goods_to_the_next() {
 /// What a station remembers of a cargo is taken over too, or its price does not rise to where
 /// goods come to it.
 #[test]
+fn a_train_goes_on_waiting_for_the_cars_it_was_told_to_have() {
+    let told = |version: u32| {
+        let mut train = train_to_town(None);
+        train.least = vec![2, 9];
+        loaded(train, version)
+    };
+    let session = told(9);
+    let least = session.trains()[0].least.expect("it can be told").clone();
+    let stops: Vec<usize> = session
+        .built_stations()
+        .iter()
+        .map(|one| one.id)
+        .collect();
+    // No more than its cars.
+    let whole = BTreeMap::from([(stops[0], 2), (stops[1], 4)]);
+    assert_eq!((least.all, least.at), (0, whole));
+    assert!(session.state_line().contains(" least 0 at "));
+    // A game that was begun before leaves it out, and is what it was.
+    let before = told(8);
+    assert!(before.trains()[0].least.is_none());
+    let same = loaded(train_to_town(None), 8);
+    assert_eq!(before.state_line(), same.state_line());
+}
+
+#[test]
 fn a_station_remembers_what_its_trains_asked_for() {
     let drawn = |version| {
         let mut own = old_line();

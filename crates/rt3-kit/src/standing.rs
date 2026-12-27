@@ -492,7 +492,8 @@ mod tests {
         assert_eq!(trains[0].vehicles, ["EF66L"]);
         let stops: Vec<Option<u32>> = trains[0].stops.iter().map(|stop| stop.station).collect();
         assert_eq!(stops, [Some(8), Some(11)]);
-        assert_eq!(trains[0].stops[0].most_cars, 4);
+        let stop = &trains[0].stops[0];
+        assert_eq!((stop.least_cars, stop.most_cars), (0, 4));
         assert_eq!(trains[0].stops[0].cargo, Choice::Any);
         let tokyo = standing.stations.iter().find(|one| one.slot == 8).unwrap();
         assert_eq!((tokyo.name.as_str(), tokyo.paid), ("Tokyo", 200_000.0));
