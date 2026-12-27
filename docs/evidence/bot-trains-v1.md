@@ -151,8 +151,8 @@ went from 24 to 19. On *Britain* it is not chance, and the cause is not known ye
 In games whose locomotives differ in pull and whose trains leave a stop at once (`trains` 6), as
 the rule for mines does. A game kept from before is played as it was: the first form acted there
 too and moved the digest of the play of `session-vanilla-105-no-level`, which holds again. Every
-game counted on this page has `trains` 6; eight of the 256, played again with the program as it
-goes in, end the same to the dollar.
+game counted on this page has `trains` 6; twelve of the 256, played again with the program as it
+goes in, on `trains` 7, end the same to the dollar.
 
 ### Plays on record that moved
 

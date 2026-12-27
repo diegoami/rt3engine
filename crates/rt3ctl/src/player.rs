@@ -2957,7 +2957,7 @@ mod tests {
             controlled_with_objectives(
                 boot.clone(),
                 "Ireland",
-                16,
+                9,
                 &Style::default(),
                 Options {
                     trace,
