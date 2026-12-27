@@ -643,8 +643,10 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.control("ask-for-a-loan", Control::AskDeal(Deal::IssueBond));
     assert_eq!(game.open(), ["bonds", "question of money"]);
     let lines = game.window.host.railway().deal.expect("asked").lines;
-    // The map founded the company in 1830: it is no young one, and has earned nothing.
-    assert!(lines[2].contains("credit goes from 10 to 1"), "{lines:?}");
+    // The company is as young as the game, whatever the map says (`money` 4). The original
+    // says the same of this very loan: 11 %, due in 1923, $1,395K in cash and credit CC, the
+    // third of ten.
+    assert!(lines[2].contains("credit goes from 6 to 3"), "{lines:?}");
     game.control("borrow", Control::MakeDeal);
     game.control("close-the-bank", Control::CloseBank);
     game.control("station-tool", Control::Tool(Tool::Station));

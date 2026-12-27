@@ -49,7 +49,7 @@ impl Money {
             year: u32::from(year),
             month: 1,
         };
-        let (books, purse) = opening.begin(year, minutes(first, 1));
+        let (books, purse) = opening.begin(version, year, minutes(first, 1));
         Money {
             version,
             opening,
