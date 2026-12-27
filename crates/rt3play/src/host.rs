@@ -39,8 +39,8 @@ use std::cell::RefCell;
 use client_core::input::{ClickRecogniser, InputEvent, Key, Mods};
 use client_core::scene::{self, ModelInput, PlayerPathInput, Scene, SceneInput};
 use client_core::session_scene::{
-    draft_input, drawn_trains, ground_input, scene_input, segment_grades, train_input, DrawnTrain,
-    SavedTrack,
+    draft_input, drawn_trains, scene_input, segment_grades, standing_input, train_input,
+    DrawnTrain, SavedTrack,
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
@@ -3547,12 +3547,21 @@ impl SessionHost {
         let trains = self.trains_input(&input.player_track);
         (input.trains, input.aside) = (trains.trains, trains.aside);
         input.models.extend(trains.models);
-        scene::build(&input)
+        self.built(&input)
+    }
+
+    /// The scene of an input over the session's terrain, which never changes and
+    /// is not made anew for each picture.
+    fn built(&self, input: &SceneInput) -> Scene {
+        Scene {
+            terrain: self.terrain.clone(),
+            ..scene::build(input)
+        }
     }
 
     /// All that stands still in the scene.
     fn still_input(&self) -> SceneInput {
-        let mut input = ground_input(&self.session, &self.saved);
+        let mut input = standing_input(&self.session, &self.saved);
         let industries = self.industry_footprints().into_iter();
         input
             .footprints
@@ -3612,7 +3621,7 @@ impl SessionHost {
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
-            let scene = scene::build(&input);
+            let scene = self.built(&input);
             let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
             let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
