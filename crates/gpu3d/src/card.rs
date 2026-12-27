@@ -1,0 +1,861 @@
+//! The card itself: its finding, what it keeps of a map, and the drawing.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use client_core::scene::{Scene, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT};
+use raster2d::palette;
+use raster3d::{Camera3, Frame, Solid, NEAR};
+use wgpu::{
+    BindGroup, BindGroupLayout, Buffer, BufferUsages, Device, Queue, RenderPipeline, Sampler,
+    TextureFormat, TextureUsages, TextureView,
+};
+
+use crate::place::{self, ByTexture, Corners};
+use crate::{Country, Still, Which};
+
+/// The samples of a pixel on a real card, for smooth edges; a program that
+/// acts as one takes a single sample.
+const SAMPLES: u32 = 4;
+const COLOUR: TextureFormat = TextureFormat::Rgba8Unorm;
+const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+/// The bytes of a row that is read back come in multiples of this.
+const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+/// Toward the light, as the rasteriser has it: from the south west.
+const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
+/// The haze begins so many units off, or so many times as far as the middle.
+const HAZE_FROM: f64 = 9000.0;
+const HAZE_TIMES: f64 = 2.0;
+
+/// Waits for what needs no waiting here: the card answers as it is polled.
+fn done<T>(future: impl std::future::Future<Output = T>) -> T {
+    let mut future = std::pin::pin!(future);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(value) = future.as_mut().poll(&mut context) {
+            return value;
+        }
+        std::thread::yield_now();
+    }
+}
+
+fn floats(values: impl IntoIterator<Item = f64>) -> Vec<u8> {
+    let bytes = values.into_iter().flat_map(|v| (v as f32).to_le_bytes());
+    bytes.collect()
+}
+
+/// Corners on the card, all of one texture.
+struct Batch {
+    texture: usize,
+    corners: Buffer,
+    count: u32,
+}
+
+/// The ground of a map on the card.
+struct Land {
+    corners: Buffer,
+    threes: Buffer,
+    count: u32,
+    walls: (Buffer, u32),
+    group: BindGroup,
+    sky: BindGroup,
+    sides: [f64; 2],
+    painted: bool,
+}
+
+/// What a picture is drawn into, of one size.
+struct Canvas {
+    size: (u32, u32),
+    colour: wgpu::Texture,
+    into: TextureView,
+    sampled: Option<TextureView>,
+    depth: TextureView,
+    back: Buffer,
+    row: u32,
+}
+
+struct Pipelines {
+    sky: RenderPipeline,
+    ground: RenderPipeline,
+    model: RenderPipeline,
+    tree: RenderPipeline,
+    line: RenderPipeline,
+}
+
+/// A graphics card with what it has been given of the world.
+pub struct Card {
+    name: String,
+    samples: u32,
+    device: Device,
+    queue: Queue,
+    /// What went wrong on the card, the first of it.
+    fault: Arc<Mutex<Option<String>>>,
+    pipelines: Pipelines,
+    by_texture: BindGroupLayout,
+    view: Buffer,
+    view_group: BindGroup,
+    /// A single foot at the origin.
+    origin: Buffer,
+    /// One white pixel.
+    white: TextureView,
+    /// Textures by where they are kept, held so that nothing else comes there.
+    textures: HashMap<*const Texture, usize>,
+    held: Vec<Rc<Texture>>,
+    groups: Vec<BindGroup>,
+    /// The kinds of trees, by where their model is kept.
+    kinds: HashMap<*const client_core::scene::Model, (Rc<client_core::scene::Model>, Batch)>,
+    land: Option<Land>,
+    still: Vec<Batch>,
+    trees: Vec<(*const client_core::scene::Model, Buffer, u32)>,
+    lines: Option<(Buffer, u32)>,
+    canvas: Option<Canvas>,
+}
+
+/// The better card first: one of its own, one in the processor, and then what
+/// cannot be told.
+fn rank(info: &wgpu::AdapterInfo) -> (u32, u32) {
+    let kind = match info.device_type {
+        wgpu::DeviceType::DiscreteGpu => 0,
+        wgpu::DeviceType::IntegratedGpu => 1,
+        wgpu::DeviceType::VirtualGpu => 2,
+        wgpu::DeviceType::Other => 3,
+        wgpu::DeviceType::Cpu => 4,
+    };
+    // Windows has its own way to every card, others have Vulkan.
+    let way = match (info.backend, cfg!(windows)) {
+        (wgpu::Backend::Dx12, true) | (wgpu::Backend::Vulkan, false) => 0,
+        (wgpu::Backend::Vulkan, true) => 1,
+        _ => 2,
+    };
+    (kind, way)
+}
+
+impl Card {
+    /// The best card of the computer, or why there is none to draw with.
+    pub fn find(which: Which) -> Result<Card, String> {
+        Card::find_with(which, None)
+    }
+
+    /// The same with so many samples a pixel, 1 or 4, in place of what suits the
+    /// card. For tests.
+    #[doc(hidden)]
+    pub fn find_with(which: Which, samples: Option<u32>) -> Result<Card, String> {
+        let instance = wgpu::Instance::default();
+        let mut cards = done(instance.enumerate_adapters(wgpu::Backends::all()));
+        cards.sort_by_key(|card| rank(&card.get_info()));
+        let mut reason = "no graphics card was found".to_string();
+        for card in cards {
+            let info = card.get_info();
+            let name = format!("{} ({:?})", info.name.trim(), info.backend);
+            if which == Which::Real && info.device_type == wgpu::DeviceType::Cpu {
+                reason = format!("there is no graphics card, only a program for one: {name}");
+                break;
+            }
+            match Card::open(&card, name.clone(), samples) {
+                Ok(card) => return Ok(card),
+                Err(error) => reason = format!("{name} cannot be used: {error}"),
+            }
+        }
+        Err(reason)
+    }
+
+    fn open(adapter: &wgpu::Adapter, name: String, samples: Option<u32>) -> Result<Card, String> {
+        let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+        let wanted = wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        };
+        let (device, queue) =
+            done(adapter.request_device(&wanted)).map_err(|error| error.to_string())?;
+        let fault = Arc::new(Mutex::new(None));
+        let note = |fault: &Arc<Mutex<Option<String>>>, text: String| {
+            if let Ok(mut fault) = fault.lock() {
+                fault.get_or_insert(text);
+            }
+        };
+        let kept = Arc::clone(&fault);
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+            note(&kept, error.to_string());
+        }));
+        let kept = Arc::clone(&fault);
+        device.set_device_lost_callback(move |_, text| {
+            note(&kept, format!("the card is lost: {text}"));
+        });
+        let samples = samples.unwrap_or(match adapter.get_info().device_type {
+            wgpu::DeviceType::Cpu => 1,
+            _ => SAMPLES,
+        });
+        let (per_view, by_texture) = layouts(&device);
+        let pipelines = pipelines(&device, [&per_view, &by_texture], samples);
+        let view = buffer(&device, 128, BufferUsages::UNIFORM);
+        let samplers = [wgpu::AddressMode::Repeat, wgpu::AddressMode::ClampToEdge]
+            .map(|mode| sampler(&device, mode));
+        let view_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &per_view,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: view.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&samplers[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&samplers[1]),
+                },
+            ],
+        });
+        let origin = filled(&device, &queue, &[0; 12], BufferUsages::VERTEX);
+        let white = picture(&device, &queue, COLOUR, (1, 1), &[&[255; 4]]);
+        let mut card = Card {
+            name,
+            samples,
+            device,
+            queue,
+            fault,
+            pipelines,
+            by_texture,
+            view,
+            view_group,
+            origin,
+            white,
+            textures: HashMap::new(),
+            held: Vec::new(),
+            groups: Vec::new(),
+            kinds: HashMap::new(),
+            land: None,
+            still: Vec::new(),
+            trees: Vec::new(),
+            lines: None,
+            canvas: None,
+        };
+        let plain = card.group(&card.white, &card.white, &card.white);
+        card.groups.push(plain);
+        card.sound()?;
+        Ok(card)
+    }
+
+    /// The card's name and the way to it.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Loses the card, as a driver that is changed under the game does. For
+    /// tests.
+    #[doc(hidden)]
+    pub fn lose(&self) {
+        self.device.destroy();
+    }
+
+    /// Whether nothing has gone wrong on the card so far.
+    fn sound(&self) -> Result<(), String> {
+        match self.fault.lock() {
+            Ok(fault) => fault.clone().map_or(Ok(()), Err),
+            Err(_) => Err("the card's answers are lost".to_string()),
+        }
+    }
+
+    fn group(&self, tex: &TextureView, grain: &TextureView, wet: &TextureView) -> BindGroup {
+        let views = [tex, grain, wet];
+        let entries: Vec<wgpu::BindGroupEntry> = (0..)
+            .zip(views)
+            .map(|(binding, view)| wgpu::BindGroupEntry {
+                binding,
+                resource: wgpu::BindingResource::TextureView(view),
+            })
+            .collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.by_texture,
+            entries: &entries,
+        })
+    }
+
+    /// A texture with all its smaller images, made where they are missing.
+    fn texture(&self, texture: &Texture) -> TextureView {
+        let side = texture.levels[0].side;
+        let images = texture.levels.iter().map(|level| level.rgba.clone());
+        self.whole(side, images.collect())
+    }
+
+    fn whole(&self, side: u32, mut images: Vec<Vec<u8>>) -> TextureView {
+        while side >> (images.len() - 1) > 1 {
+            let last = images.len() - 1;
+            let smaller = half(&images[last], (side >> last) as usize);
+            images.push(smaller);
+        }
+        let images: Vec<&[u8]> = images.iter().map(Vec::as_slice).collect();
+        picture(&self.device, &self.queue, COLOUR, (side, side), &images)
+    }
+
+    /// The ground of another map: all that was given before is gone.
+    pub fn country(&mut self, terrain: &TerrainLayer, of: &Country) -> Result<(), String> {
+        self.land = None;
+        self.still.clear();
+        self.trees.clear();
+        self.lines = None;
+        let (rows, cols) = (terrain.rows, terrain.cols);
+        if rows < 2
+            || cols < 2
+            || terrain.heights.len() != rows * cols
+            || terrain.water.len() != rows * cols
+        {
+            return Ok(());
+        }
+        let (corners, threes, walls) = place::ground(terrain);
+        let painted = (of.picture.as_ref())
+            .filter(|(side, rgba)| side.is_power_of_two() && rgba.len() == side * side * 4);
+        let land = match painted {
+            Some((side, rgba)) => self.whole(*side as u32, vec![rgba.clone()]),
+            None => {
+                let [red, green, blue] = palette::LAND;
+                self.whole(1, vec![vec![red, green, blue, 255]])
+            }
+        };
+        let grain = match &of.grain {
+            Some(grain) => self.texture(grain),
+            None => self.whole(1, vec![vec![128, 128, 128, 255]]),
+        };
+        let clouds = match &of.clouds {
+            Some(clouds) => self.texture(clouds),
+            None => self.whole(1, vec![vec![0; 4]]),
+        };
+        let cells = (cols as u32 - 1, rows as u32 - 1);
+        let wet = place::water(terrain, &of.rivers);
+        let format = TextureFormat::Rg8Unorm;
+        let wet = picture(&self.device, &self.queue, format, cells, &[&wet]);
+        let threes_bytes: Vec<u8> = threes.iter().flat_map(|at| at.to_le_bytes()).collect();
+        self.land = Some(Land {
+            corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
+            threes: self.filled(&threes_bytes, BufferUsages::INDEX),
+            count: threes.len() as u32,
+            walls: (
+                self.filled(&walls.bytes, BufferUsages::VERTEX),
+                walls.count(),
+            ),
+            group: self.group(&land, &grain, &wet),
+            sky: self.group(&clouds, &self.white, &self.white),
+            sides: [cols, rows].map(|count| (count - 1) as f64 * CELL_UNITS as f64),
+            painted: painted.is_some(),
+        });
+        self.sound()
+    }
+
+    fn filled(&self, bytes: &[u8], usage: BufferUsages) -> Buffer {
+        filled(&self.device, &self.queue, bytes, usage)
+    }
+
+    fn batches(&mut self, things: ByTexture) -> Vec<Batch> {
+        let batch = |(texture, corners): (Option<Rc<Texture>>, Corners)| {
+            let texture = texture.map_or(0, |texture| self.group_of(texture));
+            Batch {
+                texture,
+                corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
+                count: corners.count(),
+            }
+        };
+        things.into_iter().map(batch).collect()
+    }
+
+    /// The number of a texture's group, which it is given on first use.
+    fn group_of(&mut self, texture: Rc<Texture>) -> usize {
+        let key = Rc::as_ptr(&texture);
+        if let Some(found) = self.textures.get(&key) {
+            return *found;
+        }
+        let seen = self.texture(&texture);
+        let group = self.group(&seen, &self.white, &self.white);
+        self.groups.push(group);
+        self.held.push(texture);
+        self.textures.insert(key, self.groups.len() - 1);
+        self.groups.len() - 1
+    }
+
+    /// What stands still from now on.
+    pub fn stand(&mut self, still: &Still) -> Result<(), String> {
+        self.still = self.batches(place::things(still.scene, still.solids));
+        let mut feet: Vec<Vec<u8>> = vec![Vec::new(); still.kinds.len()];
+        for tree in still.trees {
+            if let Some(feet) = feet.get_mut(usize::from(tree.model)) {
+                let foot = tree.foot.map(|at| at as f64 / FIXED_PER_UNIT as f64);
+                feet.extend(floats(foot));
+            }
+        }
+        self.trees.clear();
+        for (kind, feet) in still.kinds.iter().zip(feet) {
+            let Some(kind) = kind.as_ref().filter(|_| !feet.is_empty()) else {
+                continue;
+            };
+            let key = Rc::as_ptr(kind);
+            if !self.kinds.contains_key(&key) {
+                let corners = place::kind(kind);
+                let batch = Batch {
+                    texture: self.group_of(Rc::clone(&kind.texture)),
+                    corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
+                    count: corners.count(),
+                };
+                self.kinds.insert(key, (Rc::clone(kind), batch));
+            }
+            let count = (feet.len() / 12) as u32;
+            self.trees
+                .push((key, self.filled(&feet, BufferUsages::VERTEX), count));
+        }
+        let lines = still.lines.iter().flat_map(|line| {
+            let [red, green, blue] = line.colour.map(|part| f64::from(part) / 255.0);
+            let share = f64::from(line.share) / 256.0;
+            line.ends
+                .into_iter()
+                .flat_map(move |([x, z], height)| [x, height, z, red, green, blue, share])
+        });
+        let lines = floats(lines);
+        let count = (lines.len() / 28) as u32;
+        self.lines = (count > 0).then(|| (self.filled(&lines, BufferUsages::VERTEX), count));
+        self.sound()
+    }
+
+    /// The world as `camera` sees it, with what moves in it. The camera has a
+    /// lens ([`Camera3::with_lens`]).
+    pub fn draw(
+        &mut self,
+        camera: &Camera3,
+        moving: &Scene,
+        solids: &[Solid],
+    ) -> Result<Frame, String> {
+        let seen = camera.sighted().ok_or("the camera has no lens")?;
+        let size = (camera.width(), camera.height());
+        let most = self.device.limits().max_texture_dimension_2d;
+        if size.0.max(size.1) > most {
+            return Err(format!("the card draws no more than {most} pixels a side"));
+        }
+        if self
+            .canvas
+            .as_ref()
+            .is_none_or(|canvas| canvas.size != size)
+        {
+            self.canvas = Some(self.canvas(size));
+        }
+        let moving = self.batches(place::things(moving, solids));
+        let sides = self.land.as_ref().map_or([1.0; 2], |land| land.sides);
+        let painted = self.land.as_ref().is_some_and(|land| land.painted);
+        let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
+        let axes = (0..3).flat_map(|axis| {
+            let [right, up, forward] = [seen.right, seen.up, seen.forward];
+            [right[axis], up[axis], forward[axis], 0.0]
+        });
+        let half = |side: u32| f64::from(side) / 2.0;
+        let away = seen.focal / camera.scale();
+        let view = axes
+            .chain([0.0, 0.0, 0.0, 1.0])
+            .chain([seen.eye[0], seen.eye[1], seen.eye[2], 0.0])
+            .chain([
+                seen.focal / half(size.0),
+                seen.focal / half(size.1),
+                NEAR,
+                HAZE_FROM.max(away * HAZE_TIMES),
+            ])
+            .chain(SUN.map(|part| part / long))
+            .chain([0.0])
+            .chain([sides[0], sides[1], f64::from(u8::from(painted)), 0.0]);
+        self.queue.write_buffer(&self.view, 0, &floats(view));
+        let canvas = self.canvas.as_ref().ok_or("no canvas")?;
+        let mut work = self.device.create_command_encoder(&Default::default());
+        self.pass(&mut work, canvas, &moving);
+        let extent = wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        };
+        work.copy_texture_to_buffer(
+            canvas.colour.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &canvas.back,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(canvas.row),
+                    rows_per_image: None,
+                },
+            },
+            extent,
+        );
+        self.queue.submit([work.finish()]);
+        let frame = self.read(canvas);
+        // What went wrong says more than that nothing came back.
+        self.sound()?;
+        frame
+    }
+
+    fn pass(&self, work: &mut wgpu::CommandEncoder, canvas: &Canvas, moving: &[Batch]) {
+        let many = canvas.sampled.as_ref();
+        let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: many.unwrap_or(&canvas.into),
+                depth_slice: None,
+                resolve_target: many.map(|_| &canvas.into),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &canvas.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        let all = &self.pipelines;
+        pass.set_bind_group(0, &self.view_group, &[]);
+        let sky = self.land.as_ref().map_or(&self.groups[0], |land| &land.sky);
+        pass.set_bind_group(1, sky, &[]);
+        pass.set_pipeline(&all.sky);
+        pass.draw(0..3, 0..1);
+        pass.set_vertex_buffer(1, self.origin.slice(..));
+        if let Some(land) = &self.land {
+            pass.set_pipeline(&all.ground);
+            pass.set_bind_group(1, &land.group, &[]);
+            pass.set_vertex_buffer(0, land.corners.slice(..));
+            pass.set_index_buffer(land.threes.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..land.count, 0, 0..1);
+            pass.set_pipeline(&all.model);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.set_vertex_buffer(0, land.walls.0.slice(..));
+            pass.draw(0..land.walls.1, 0..1);
+        }
+        pass.set_pipeline(&all.model);
+        for batch in self.still.iter().chain(moving).filter(|one| one.count > 0) {
+            pass.set_bind_group(1, &self.groups[batch.texture], &[]);
+            pass.set_vertex_buffer(0, batch.corners.slice(..));
+            pass.draw(0..batch.count, 0..1);
+        }
+        pass.set_pipeline(&all.tree);
+        for (kind, feet, count) in &self.trees {
+            let (_, kind) = &self.kinds[kind];
+            pass.set_bind_group(1, &self.groups[kind.texture], &[]);
+            pass.set_vertex_buffer(0, kind.corners.slice(..));
+            pass.set_vertex_buffer(1, feet.slice(..));
+            pass.draw(0..kind.count, 0..*count);
+        }
+        if let Some((lines, count)) = &self.lines {
+            pass.set_pipeline(&all.line);
+            pass.set_vertex_buffer(0, lines.slice(..));
+            pass.draw(0..*count, 0..1);
+        }
+    }
+
+    fn read(&self, canvas: &Canvas) -> Result<Frame, String> {
+        let (width, height) = canvas.size;
+        let answer = Arc::new(Mutex::new(None));
+        let kept = Arc::clone(&answer);
+        let whole = canvas.back.slice(..);
+        whole.map_async(wgpu::MapMode::Read, move |result| {
+            if let Ok(mut answer) = kept.lock() {
+                *answer = Some(result);
+            }
+        });
+        let waited = self.device.poll(wgpu::PollType::wait_indefinitely());
+        waited.map_err(|error| error.to_string())?;
+        let result = answer.lock().map_err(|_| "no answer")?.take();
+        (result.ok_or("no answer from the card")?).map_err(|error| error.to_string())?;
+        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        {
+            let seen = whole
+                .get_mapped_range()
+                .map_err(|error| error.to_string())?;
+            for row in seen.chunks(canvas.row as usize).take(height as usize) {
+                rgba.extend_from_slice(&row[..width as usize * 4]);
+            }
+        }
+        canvas.back.unmap();
+        Ok(Frame {
+            width,
+            height,
+            rgba,
+        })
+    }
+
+    fn canvas(&self, size: (u32, u32)) -> Canvas {
+        let sheet = |format, samples, usage| {
+            self.device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: samples,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+        };
+        let drawn = TextureUsages::RENDER_ATTACHMENT;
+        let colour = sheet(COLOUR, 1, drawn | TextureUsages::COPY_SRC);
+        let sampled = (self.samples > 1).then(|| sheet(COLOUR, self.samples, drawn));
+        let row = (size.0 * 4).div_ceil(ROW) * ROW;
+        Canvas {
+            size,
+            into: colour.create_view(&Default::default()),
+            colour,
+            sampled: sampled.map(|sheet| sheet.create_view(&Default::default())),
+            depth: sheet(DEPTH, self.samples, drawn).create_view(&Default::default()),
+            back: self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: u64::from(row) * u64::from(size.1),
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }),
+            row,
+        }
+    }
+}
+
+/// An image of half the side.
+fn half(image: &[u8], side: usize) -> Vec<u8> {
+    let at = |x: usize, y: usize, channel| u32::from(image[(y * side + x) * 4 + channel]);
+    let (small, mut out) = (side / 2, Vec::with_capacity(image.len() / 4));
+    for y in (0..small).map(|y| 2 * y) {
+        for x in (0..small).map(|x| 2 * x) {
+            out.extend((0..4).map(|c| {
+                let sum = at(x, y, c) + at(x + 1, y, c) + at(x, y + 1, c) + at(x + 1, y + 1, c);
+                (sum / 4) as u8
+            }));
+        }
+    }
+    out
+}
+
+fn buffer(device: &Device, size: u64, usage: BufferUsages) -> Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size,
+        usage: usage | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+fn filled(device: &Device, queue: &Queue, bytes: &[u8], usage: BufferUsages) -> Buffer {
+    // None may be empty.
+    let made = buffer(device, bytes.len().max(4) as u64, usage);
+    queue.write_buffer(&made, 0, bytes);
+    made
+}
+
+/// A picture of the card's, the largest image first, each of half the sides.
+fn picture(
+    device: &Device,
+    queue: &Queue,
+    format: TextureFormat,
+    (width, height): (u32, u32),
+    images: &[&[u8]],
+) -> TextureView {
+    let size = |by: u32| wgpu::Extent3d {
+        width: (width >> by).max(1),
+        height: (height >> by).max(1),
+        depth_or_array_layers: 1,
+    };
+    let made = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: size(0),
+        mip_level_count: images.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let bytes = if format == COLOUR { 4 } else { 2 };
+    for (level, image) in (0..).zip(images) {
+        let size = size(level);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &made,
+                mip_level: level,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            image,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size.width * bytes),
+                rows_per_image: None,
+            },
+            size,
+        );
+    }
+    made.create_view(&Default::default())
+}
+
+fn sampler(device: &Device, mode: wgpu::AddressMode) -> Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        address_mode_u: mode,
+        address_mode_v: mode,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..Default::default()
+    })
+}
+
+/// The layouts of what every picture has, and of what each texture has.
+fn layouts(device: &Device) -> (BindGroupLayout, BindGroupLayout) {
+    let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty,
+        count: None,
+    };
+    let part = wgpu::ShaderStages::FRAGMENT;
+    let view = wgpu::BindingType::Buffer {
+        ty: wgpu::BufferBindingType::Uniform,
+        has_dynamic_offset: false,
+        min_binding_size: None,
+    };
+    let sampler = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+    let texture = wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    let layout = |entries: &[wgpu::BindGroupLayoutEntry]| {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries,
+        })
+    };
+    let per_view = [
+        entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, view),
+        entry(1, part, sampler),
+        entry(2, part, sampler),
+    ];
+    let by_texture = [0, 1, 2].map(|binding| entry(binding, part, texture));
+    (layout(&per_view), layout(&by_texture))
+}
+
+fn pipelines(device: &Device, layouts: [&BindGroupLayout; 2], samples: u32) -> Pipelines {
+    use wgpu::{VertexFormat as Of, VertexStepMode as Step};
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &layouts.map(Some),
+        ..Default::default()
+    });
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
+    });
+    let corner = wgpu::vertex_attr_array![
+        0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32
+    ];
+    let foot = wgpu::vertex_attr_array![4 => Float32x3];
+    let end = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+    let rows = |stride: u64, step, attributes| {
+        Some(wgpu::VertexBufferLayout {
+            array_stride: stride,
+            step_mode: step,
+            attributes,
+        })
+    };
+    let things = [
+        rows(place::CORNER_BYTES, Step::Vertex, &corner[..]),
+        rows(Of::Float32x3.size(), Step::Instance, &foot[..]),
+    ];
+    let lines = [rows(28, Step::Vertex, &end[..])];
+    struct How<'a> {
+        names: [&'a str; 2],
+        rows: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+        depth: wgpu::CompareFunction,
+        writes: bool,
+        cut: bool,
+        line: bool,
+        /// Whether a face is seen from one side only.
+        one_sided: bool,
+    }
+    let make = |how: How| {
+        let topology = match how.line {
+            true => wgpu::PrimitiveTopology::LineList,
+            false => wgpu::PrimitiveTopology::TriangleList,
+        };
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some(how.names[0]),
+                compilation_options: Default::default(),
+                buffers: how.rows,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some(how.names[1]),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: COLOUR,
+                    blend: how.line.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::COLOR,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology,
+                cull_mode: how.one_sided.then_some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(how.writes),
+                depth_compare: Some(how.depth),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                alpha_to_coverage_enabled: how.cut && samples > 1,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let solid = |fragment, cut| How {
+        names: ["thing", fragment],
+        rows: &things,
+        depth: wgpu::CompareFunction::Greater,
+        writes: true,
+        cut,
+        line: false,
+        one_sided: true,
+    };
+    Pipelines {
+        sky: make(How {
+            names: ["all_over", "sky"],
+            rows: &[],
+            depth: wgpu::CompareFunction::Always,
+            writes: false,
+            cut: false,
+            line: false,
+            one_sided: false,
+        }),
+        ground: make(solid("ground", false)),
+        model: make(solid("model", true)),
+        tree: make(solid("tree", true)),
+        line: make(How {
+            names: ["line_at", "line"],
+            rows: &lines,
+            depth: wgpu::CompareFunction::GreaterEqual,
+            writes: false,
+            cut: false,
+            line: true,
+            one_sided: false,
+        }),
+    }
+}

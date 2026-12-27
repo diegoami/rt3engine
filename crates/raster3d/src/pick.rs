@@ -68,7 +68,7 @@ fn block(at: f64, step: usize, count: usize) -> (usize, usize) {
 /// map's outer edges included: a
 /// point on the last row or column is read in the cell before it. The grid has
 /// two rows and two columns at least.
-fn surface(terrain: &TerrainLayer, step: usize, row: f64, col: f64) -> f64 {
+pub(crate) fn surface(terrain: &TerrainLayer, step: usize, row: f64, col: f64) -> f64 {
     let (rows, cols) = (terrain.rows, terrain.cols);
     let (row, col) = (
         row.clamp(0.0, (rows - 1) as f64),
@@ -90,8 +90,11 @@ fn surface(terrain: &TerrainLayer, step: usize, row: f64, col: f64) -> f64 {
 }
 
 impl Camera3 {
-    /// Pixels per world unit.
+    /// Pixels per world unit; through a lens, in the middle of the picture.
     pub fn scale(&self) -> f64 {
+        if let Some(lens) = &self.lens {
+            return lens.scale();
+        }
         self.px_per_cell as f64 / CELL_UNITS as f64
     }
 
@@ -124,6 +127,9 @@ impl Camera3 {
     /// The ground point under frame pixel `(x, y)` of a point `height`
     /// above height zero: where the pixel's ray is at that height.
     pub fn ground(&self, x: f64, y: f64, height: f64) -> WorldPoint {
+        if let Some(lens) = &self.lens {
+            return lens.ground(self, x, y, height);
+        }
         let (sin_yaw, cos_yaw, sin_pitch, cos_pitch) = self.angles();
         let (origin_x, origin_z) = self.ground_origin(x, y);
         let back = height * (cos_pitch / sin_pitch);
@@ -147,6 +153,9 @@ impl Camera3 {
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2 || cols < 2 || terrain.heights.len() != rows * cols {
             return None;
+        }
+        if let Some(lens) = &self.lens {
+            return lens.pick(self, terrain, x, y);
         }
         let (sin_yaw, cos_yaw, sin_pitch, cos_pitch) = self.angles();
         if sin_pitch <= 0.0 {
@@ -274,6 +283,9 @@ impl Camera3 {
     /// follows it: the inverse of the projection restricted to the ground
     /// plane.
     pub fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
+        if let Some(lens) = &self.lens {
+            return lens.drag(self, dx, dy);
+        }
         let (sin_yaw, cos_yaw, sin_pitch, _) = self.angles();
         let right = dx / self.scale();
         let along = (-dy / self.scale()) / sin_pitch;
@@ -288,9 +300,20 @@ impl Camera3 {
     /// hit's pixel meets height zero one `hit.y / tan(pitch)` behind it,
     /// measured toward the camera.
     pub fn zoom_anchor(&self, hit: &Hit) -> WorldPoint {
+        if let Some(lens) = &self.lens {
+            return lens.anchor(hit);
+        }
         let (sin_yaw, cos_yaw, sin_pitch, cos_pitch) = self.angles();
         let back = hit.y * (cos_pitch / sin_pitch);
         [hit.x + back * sin_yaw, hit.z + back * cos_yaw]
+    }
+
+    /// The view's centre that has a point of the ground in the middle.
+    pub fn centred_on(&self, hit: &Hit) -> WorldPoint {
+        match self.lens {
+            Some(_) => [hit.x, hit.z],
+            None => self.zoom_anchor(hit),
+        }
     }
 
     /// A world point in the scene's fixed point as a frame pixel, `(x, y)`

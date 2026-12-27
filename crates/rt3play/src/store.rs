@@ -234,6 +234,7 @@ pub(crate) fn host_of(
         if let Some(bytes) = map_file(&root, world) {
             assets.ground = (host.terrain()).and_then(|terrain| ground(&bytes, terrain));
             assets.plant(&root, &bytes);
+            assets.map = bytes;
         }
         Some(assets)
     });

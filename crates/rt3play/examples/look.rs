@@ -3,8 +3,10 @@
 //! (`docs/evidence/picture-differences-v1.md`).
 //!
 //! ```sh
-//! cargo run --release -p rt3play --example look -- <map | save.gms> <width>x<height> <folder> <view>...
+//! cargo run --release -p rt3play --example look -- [--card] <map | save.gms> <width>x<height> <folder> <view>...
 //! ```
+//!
+//! With `--card` the graphics card draws, or a program that acts as one.
 //!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
 //! step>`, the offset in world units. Each is
@@ -22,7 +24,9 @@ use rt3ctl::session_cmd::{run, Action, SessionCommand};
 use rt3play::{store, Projection, SessionHost};
 
 fn main() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let on_card = args.first().is_some_and(|arg| arg == "--card");
+    args.drain(..usize::from(on_card));
     let [map, size, folder, views @ ..] = args.as_slice() else {
         return Err("look <map | save.gms> <width>x<height> <folder> <view>...".into());
     };
@@ -96,7 +100,7 @@ fn main() -> Result<(), String> {
             number(pitch)? as i32 - i32::from(at.pitch()),
         );
         drop(host);
-        let host = store::open(
+        let mut host = store::open(
             checkpoint.clone(),
             log.clone(),
             Some(home.clone()),
@@ -106,6 +110,9 @@ fn main() -> Result<(), String> {
         )
         .map_err(|e| format!("{e:?}"))?
         .with_projection(Projection::ThreeD);
+        if on_card {
+            host.draw_on(gpu3d::Card::find(gpu3d::Which::Any)?);
+        }
         if name.starts_with("fly") {
             fly(host, name, centre, number(zoom)?)?;
             continue;
@@ -115,6 +122,9 @@ fn main() -> Result<(), String> {
         let took = start.elapsed().as_secs_f64() * 1000.0;
         let file = folder.join(format!("{name}.png"));
         std::fs::write(&file, raster2d::png(&frame)).map_err(|e| e.to_string())?;
+        if let Some(why) = host.card_failure() {
+            return Err(why);
+        }
         println!("{name}: {took:.1} ms, at {:.0}:{:.0}", centre[0], centre[1]);
     }
     Ok(())

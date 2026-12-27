@@ -23,7 +23,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::painted::{Painted, Sheet, EDGE};
-use crate::raster::{level, shaded, sunlit, Placed, Target};
+use crate::raster::{level, shaded, sunlit, Placed, Solid, Target};
 use crate::{track, Camera3, Textured};
 
 /// The top of the track — the rails at the close zooms, the strip at the
@@ -107,6 +107,11 @@ fn turned(a: crate::Vertex, b: crate::Vertex, c: crate::Vertex) -> bool {
 
 /// Draws a lit face, if it is turned to the camera.
 fn face(target: &mut Target, camera: &Camera3, corners: [Point; 3], base: Rgb) {
+    if target.solids.is_some() {
+        let normal = outward(corners[0], corners[1], corners[2]);
+        flat(target, camera, corners, shaded(base, normal));
+        return;
+    }
     let projected = corners.map(|point| camera.project(point));
     if !turned(projected[0], projected[1], projected[2]) {
         return;
@@ -118,6 +123,15 @@ fn face(target: &mut Target, camera: &Camera3, corners: [Point; 3], base: Rgb) {
 /// Draws a face of one colour whatever its slope (water, and what is
 /// shaded by the ground it lies on).
 pub(crate) fn flat(target: &mut Target, camera: &Camera3, corners: [Point; 3], colour: Rgb) {
+    let sieve = target.sieve;
+    if let Some(solids) = &mut target.solids {
+        solids.push(Solid {
+            corners,
+            colour,
+            sieve,
+        });
+        return;
+    }
     let projected = corners.map(|point| camera.project(point));
     if turned(projected[0], projected[1], projected[2]) {
         target.triangle(projected, colour);
@@ -318,6 +332,10 @@ pub(crate) fn grade_colour(grade: GradeBand) -> Rgb {
 /// larger blocks at the far zooms, so a block is at least [`BLOCK_PIXELS`]
 /// pixels on a side wherever that is reached within [`MAX_BLOCK_CELLS`].
 pub(crate) fn block_step(camera: &Camera3) -> usize {
+    if camera.reach().is_some() {
+        // The card draws every cell.
+        return 1;
+    }
     let mut step = 1;
     while step < MAX_BLOCK_CELLS && (camera.px_per_cell() * step as i64) < BLOCK_PIXELS {
         step *= 2;
@@ -339,6 +357,10 @@ fn lines(count: usize, step: usize) -> Vec<usize> {
 /// `z` over its corners' rays at the lowest and the highest terrain
 /// heights. A block outside it cannot draw a pixel.
 pub(crate) fn visible(terrain: &TerrainLayer, camera: &Camera3) -> (f64, f64, f64, f64) {
+    if let Some(reach) = camera.reach() {
+        let [x, z] = camera.centre.map(|at| at as f64 / FIXED_PER_UNIT as f64);
+        return (x - reach, x + reach, z - reach, z + reach);
+    }
     let highest = (terrain.heights.iter().copied().max().unwrap_or(0).max(0)) as f64 / H as f64;
     let (width, height) = (f64::from(camera.width()), f64::from(camera.height()));
     let mut bounds = (
@@ -724,6 +746,23 @@ pub(crate) fn draw<'a>(
     draw_terrain(target, camera, terrain, ground);
     track::draw(target, camera, terrain, block_step(camera), scene);
     draw_items(target, camera, terrain, scene);
+}
+
+/// The track, the footprints and the trains of a scene as faces in the world:
+/// all that is no model and not the ground, as `camera`, which has a lens, has
+/// it laid out: by its zoom, and by where it looks, but not by its turn.
+pub(crate) fn solids(
+    scene: &Scene,
+    terrain: Option<&TerrainLayer>,
+    camera: &Camera3,
+) -> Vec<Solid> {
+    let none = no_terrain();
+    let terrain = terrain.unwrap_or(&none);
+    let mut target = Target::new(camera.width(), camera.height(), true);
+    target.solids = Some(Vec::new());
+    track::draw(&mut target, camera, terrain, block_step(camera), scene);
+    draw_items(&mut target, camera, terrain, scene);
+    target.solids.unwrap_or_default()
 }
 
 fn no_terrain() -> TerrainLayer {

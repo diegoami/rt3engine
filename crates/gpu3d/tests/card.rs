@@ -1,0 +1,371 @@
+//! What the card draws, on a program that acts as one (Mesa's, where it is
+//! installed). Where there is none these tests say so and check nothing.
+
+use std::rc::Rc;
+
+use client_core::scene::{
+    self, Beside, Model, ModelInput, Scene, SceneInput, TerrainLayer, Texture, CELL_UNITS,
+    FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
+};
+use client_core::view::ViewState;
+use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Still, Which};
+use raster3d::{Rgb, Solid};
+
+const SIDE: usize = 33;
+const MIDDLE: f64 = 16.0 * CELL_UNITS as f64;
+const WIDE: u32 = 320;
+const HIGH: u32 = 240;
+
+/// The card, or a line that says that there is none.
+fn card() -> Option<Card> {
+    match Card::find(Which::Any) {
+        Ok(card) => Some(card),
+        Err(reason) => {
+            println!("skipped: {reason}");
+            None
+        }
+    }
+}
+
+/// The same as a real card draws, with four samples a pixel, and with one.
+fn cards() -> Vec<Card> {
+    let Some(card) = card() else {
+        return Vec::new();
+    };
+    let smooth = Card::find_with(Which::Any, Some(4)).expect("the same with four samples");
+    vec![card, smooth]
+}
+
+fn level(height: i64) -> TerrainLayer {
+    TerrainLayer {
+        rows: SIDE,
+        cols: SIDE,
+        heights: vec![height * FIXED_PER_UNIT; SIDE * SIDE],
+        water: vec![false; SIDE * SIDE],
+        by_cell: true,
+    }
+}
+
+fn camera(terrain: &TerrainLayer, zoom: u32, yaw: u8, pitch: u8) -> Camera3 {
+    let view = ViewState::at([MIDDLE, MIDDLE], zoom).unwrap();
+    let camera = Camera3::new(&view, yaw, pitch, WIDE, HIGH).unwrap();
+    camera.with_lens(1.0, Some(terrain))
+}
+
+fn nothing() -> Scene {
+    scene::build(&SceneInput::default())
+}
+
+fn stand(card: &mut Card, scene: &Scene, solids: &[Solid], lines: &[Line]) {
+    let still = Still {
+        scene,
+        solids,
+        kinds: &[],
+        trees: &[],
+        lines,
+    };
+    card.stand(&still).unwrap();
+}
+
+fn at(frame: &Frame, x: f64, y: f64) -> Rgb {
+    let (x, y) = (x as usize, y as usize);
+    let from = (y * frame.width as usize + x) * 4;
+    [0, 1, 2].map(|channel| frame.rgba[from + channel])
+}
+
+fn near(a: Rgb, b: Rgb, by: u8) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= by)
+}
+
+/// A face of one colour lying level at a height, `half` units to each side.
+fn plate([x, z]: [f64; 2], height: f64, half: f64, colour: Rgb) -> [Solid; 2] {
+    let corner = |east: f64, north: f64| {
+        [x + east * half, height, z + north * half]
+            .map(|value| (value * FIXED_PER_UNIT as f64) as i64)
+    };
+    let (a, b) = (corner(-1.0, -1.0), corner(1.0, -1.0));
+    let (c, d) = (corner(1.0, 1.0), corner(-1.0, 1.0));
+    [[a, b, c], [a, c, d]].map(|corners| Solid {
+        corners,
+        colour,
+        sieve: false,
+    })
+}
+
+/// The one thing all else rests on: what the card draws is where
+/// [`Camera3::pixel`] says, from every side.
+#[test]
+fn a_thing_is_drawn_where_the_camera_says_it_is() {
+    for card in cards() {
+        a_thing_is_drawn_where_the_camera_says_on(card);
+    }
+}
+
+fn a_thing_is_drawn_where_the_camera_says_on(mut card: Card) {
+    let terrain = level(40);
+    card.country(&terrain, &Country::default()).unwrap();
+    let red = [255, 0, 0];
+    let place = [MIDDLE + 60.0, MIDDLE - 40.0];
+    stand(&mut card, &nothing(), &plate(place, 60.0, 20.0, red), &[]);
+    for (zoom, yaw, pitch) in [(32, 0, 2), (32, 9, 4), (64, 20, 1), (32, 28, 0)] {
+        let camera = camera(&terrain, zoom, yaw, pitch);
+        let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+        assert_eq!((frame.width, frame.height), (WIDE, HIGH));
+        let mut sum = [0.0; 3];
+        for y in 0..HIGH {
+            for x in 0..WIDE {
+                let [r, g, b] = at(&frame, f64::from(x), f64::from(y));
+                if r > 200 && g < 90 && b < 90 {
+                    sum = [
+                        sum[0] + 1.0,
+                        sum[1] + f64::from(x) + 0.5,
+                        sum[2] + f64::from(y) + 0.5,
+                    ];
+                }
+            }
+        }
+        let fixed = [place[0], 60.0, place[1]].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+        let (x, y) = camera.pixel(fixed);
+        assert!(sum[0] > 10.0, "{} pixels at zoom {zoom}", sum[0]);
+        let off = (sum[1] / sum[0] - x).hypot(sum[2] / sum[0] - y);
+        assert!(off < 1.5, "{off} pixels from ({x}, {y})");
+    }
+}
+
+#[test]
+fn the_nearer_thing_hides_the_farther_and_a_face_has_one_side() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    let [low, high] = [([0, 0, 255], 10.0), ([255, 255, 0], 30.0)]
+        .map(|(colour, height)| plate([MIDDLE; 2], height, 40.0, colour));
+    let camera = camera(&terrain, 64, 0, 4);
+    let middle = |card: &mut Card, solids: &[Solid]| {
+        stand(card, &nothing(), solids, &[]);
+        let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+        at(&frame, f64::from(WIDE) / 2.0, f64::from(HIGH) / 2.0)
+    };
+    // In either order.
+    for all in [[low, high].concat(), [high, low].concat()] {
+        assert!(near(middle(&mut card, &all), [255, 255, 0], 3));
+    }
+    // One that is turned away is not there.
+    let away = high.map(|mut face| {
+        face.corners.swap(0, 1);
+        face
+    });
+    let seen = middle(&mut card, &[low, away].concat());
+    assert!(near(seen, [0, 0, 255], 3), "{seen:?}");
+}
+
+/// A cube's side facing the south, textured and lit.
+fn board(texture: Texture) -> Model {
+    let side = 30 * FIXED_PER_UNIT;
+    let whole = TEXTURE_FIXED_PER_UNIT;
+    Model::new(
+        vec![
+            [-side, 0, 0],
+            [side, 0, 0],
+            [side, 0, side],
+            [-side, 0, side],
+        ],
+        vec![[0, 1, 2], [0, 2, 3]],
+        vec![
+            [[0, whole], [whole, whole], [whole, 0]],
+            [[0, whole], [whole, 0], [0, 0]],
+        ],
+        texture,
+    )
+    .unwrap()
+}
+
+/// Left half green, right half clear.
+fn half_clear() -> Texture {
+    let pixels = (0..64 * 64).flat_map(|at| match at % 64 < 32 {
+        true => [0, 255, 0, 255],
+        false => [255, 0, 255, 0],
+    });
+    Texture::new(vec![(64, pixels.collect())]).unwrap()
+}
+
+#[test]
+fn a_model_moves_and_is_seen_through_where_its_texture_is_clear() {
+    for card in cards() {
+        a_model_moves_and_is_seen_through_where_clear_on(card);
+    }
+}
+
+fn a_model_moves_and_is_seen_through_where_clear_on(mut card: Card) {
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    stand(&mut card, &nothing(), &[], &[]);
+    let model = Rc::new(board(half_clear()));
+    let moved = |by: f64| {
+        scene::build_trains(&SceneInput {
+            models: vec![ModelInput {
+                beside: Beside::Train { id: 1 },
+                model: Rc::clone(&model),
+                at: [MIDDLE + by, MIDDLE],
+                base: 0.0,
+                along: [0.0, 1.0],
+            }],
+            ..SceneInput::default()
+        })
+    };
+    let camera = camera(&terrain, 64, 0, 1);
+    let green = |frame: &Frame, x: f64| {
+        let fixed = [MIDDLE + x, 15.0, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+        let (x, y) = camera.pixel(fixed);
+        let [r, g, b] = at(frame, x, y);
+        g > 100 && r < 90 && b < 90
+    };
+    for by in [0.0, 80.0] {
+        let frame = card.draw(&camera, &moved(by), &[]).unwrap();
+        assert!(green(&frame, by - 15.0), "the left half at {by}");
+        assert!(!green(&frame, by + 15.0), "the clear half at {by}");
+    }
+    let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+    assert!(!green(&frame, -15.0), "it is gone when it is not given");
+}
+
+#[test]
+fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
+    let Some(mut card) = card() else { return };
+    let mut terrain = level(0);
+    // Wet: the four cells south west of the middle.
+    for (row, col) in [(12, 12), (12, 13), (13, 12), (13, 13)] {
+        terrain.water[row * SIDE + col] = true;
+    }
+    // The north half red, the south half white.
+    let picture = (0..64 * 64).flat_map(|at| match at < 32 * 64 {
+        true => [255, 0, 0, 255],
+        false => [255; 4],
+    });
+    let country = Country {
+        picture: Some((64, picture.collect())),
+        ..Country::default()
+    };
+    card.country(&terrain, &country).unwrap();
+    stand(&mut card, &nothing(), &[], &[]);
+    let camera = camera(&terrain, 32, 0, 4);
+    let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+    let seen = |x: f64, z: f64| {
+        let fixed = [x, 0.0, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+        let (x, y) = camera.pixel(fixed);
+        at(&frame, x, y)
+    };
+    let north = seen(MIDDLE, MIDDLE + 200.0);
+    let south = seen(MIDDLE + 200.0, MIDDLE - 200.0);
+    let cell = CELL_UNITS as f64;
+    let wet = seen(13.0 * cell, 13.0 * cell);
+    assert!(north[0] > 100 && north[1] < 60, "{north:?}");
+    assert!(near(south, [south[0]; 3], 2) && south[0] > 150, "{south:?}");
+    assert!(wet[2] > wet[0] + 15 && wet[0] < 100, "{wet:?}");
+}
+
+#[test]
+fn trees_stand_at_their_feet_and_a_line_is_mixed_into_the_ground() {
+    for card in cards() {
+        trees_stand_at_their_feet_and_a_line_is_mixed_on(card);
+    }
+}
+
+fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    let green = Texture::new(vec![(1, vec![0, 255, 0, 255])]).unwrap();
+    let kinds = [None, Some(Rc::new(board(green)))];
+    let places = [[MIDDLE - 100.0, MIDDLE], [MIDDLE + 100.0, MIDDLE + 20.0]];
+    let tree = |[x, z]: [f64; 2], model| Planted {
+        foot: [x, 0.0, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64),
+        model,
+    };
+    // One of a kind without a model, and one of no kind at all.
+    let trees = [
+        tree(places[0], 1),
+        tree(places[1], 1),
+        tree([MIDDLE; 2], 0),
+        tree([MIDDLE; 2], 9),
+    ];
+    let line = Line {
+        ends: [-60.0, 60.0].map(|x| ([MIDDLE + x, MIDDLE - 80.0], 0.0)),
+        colour: [255, 255, 255],
+        share: 256,
+    };
+    let still = Still {
+        scene: &nothing(),
+        solids: &[],
+        kinds: &kinds,
+        trees: &trees,
+        lines: &[line],
+    };
+    card.stand(&still).unwrap();
+    let camera = camera(&terrain, 64, 0, 1);
+    let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+    let pixel = |[x, z]: [f64; 2], y: f64| {
+        camera.pixel([x, y, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64))
+    };
+    let green = |[r, g, b]: Rgb| g > 150 && r < 60 && b < 60;
+    for place in places {
+        let (x, y) = pixel(place, 15.0);
+        assert!(green(at(&frame, x, y)), "{place:?}");
+    }
+    let (x, y) = pixel([MIDDLE; 2], 15.0);
+    assert!(!green(at(&frame, x, y)));
+    let (x, y) = pixel([MIDDLE, MIDDLE - 80.0], 0.0);
+    // With four samples a line may lie over two rows, half in each.
+    let white = (-2..=2).any(|by| at(&frame, x, y + f64::from(by))[2] > 130);
+    assert!(white, "no line at ({x}, {y})");
+}
+
+/// A program for a card is none where a real one is wanted, and a picture that
+/// is too large is refused in words.
+#[test]
+fn what_cannot_be_is_said() {
+    let Some(mut card) = card() else { return };
+    assert!(!card.name().is_empty());
+    let view = ViewState::at([0.0, 0.0], 32).unwrap();
+    let flat = Camera3::of(&view, 100, 100).unwrap();
+    assert!(card.draw(&flat, &nothing(), &[]).is_err(), "no lens");
+    let lens = flat.with_lens(1.0, None);
+    let frame = card.draw(&lens, &nothing(), &[]).unwrap();
+    assert_eq!(frame.rgba.len(), 40_000);
+    assert!(frame.rgba.chunks(4).all(|pixel| pixel[3] == 255));
+}
+
+/// A card that is lost says so, each time it is asked, and nothing panics.
+#[test]
+fn a_card_that_is_lost_gives_a_reason_and_no_picture() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    let camera = camera(&terrain, 32, 0, 2);
+    card.draw(&camera, &nothing(), &[]).unwrap();
+    card.lose();
+    for _ in 0..2 {
+        let reason = card.draw(&camera, &nothing(), &[]).unwrap_err();
+        assert!(!reason.is_empty());
+    }
+    assert!(card.country(&terrain, &Country::default()).is_err());
+}
+
+/// With four samples the edge of a thing is mixed, and the inside is not.
+#[test]
+fn four_samples_make_the_edges_smooth() {
+    let terrain = level(0);
+    let mixed: Vec<usize> = cards()
+        .iter_mut()
+        .map(|card| {
+            card.country(&terrain, &Country::default()).unwrap();
+            let plate = plate([MIDDLE; 2], 10.0, 60.0, [255, 0, 0]);
+            stand(card, &nothing(), &plate, &[]);
+            let camera = camera(&terrain, 32, 5, 4);
+            let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+            let red = |pixel: &&[u8]| (130..230).contains(&pixel[0]);
+            frame.rgba.chunks(4).filter(red).count()
+        })
+        .collect();
+    if let [one, four] = mixed[..] {
+        assert!(one == 0 && four > 20, "{one} and {four} pixels are mixed");
+    }
+}

@@ -1,6 +1,7 @@
 # Decision 0010 — drawing on the graphics card
 
-Date: 2026-12-27. Owner: diegoami. Status: **proposed**, not decided. No dependency is added before the owner says so.
+Date: 2026-12-27. Owner: diegoami. Status: **accepted**. The owner on 27 December 2026: "Add wgpu". Section
+*As it was built* says where the work differs from the proposal.
 
 ## The question
 
@@ -47,6 +48,17 @@ desktop blows the picture up, and it has no **full screen** (F11). Drawing strai
 - **A faster processor renderer**: no new library, but trees, blending and shadows at this size are far from 30 pictures a second.
 - **A game engine** (Bevy and the like): several hundred crates for what we do not need.
 
-## What the owner is asked
+The owner's yes is to `wgpu`, not yet to `winit`. That is proposed apart, with the times measured on a real card.
 
-May `wgpu` be added to `rt3play` in this way? Recommended: yes.
+## As it was built
+
+- `wgpu` is held at exactly 31.0.1 in `crates/gpu3d/Cargo.toml`, with the features `wgsl`, `vulkan`, `dx12`, `gles` and `std` and no
+  others. `Cargo.lock` holds every version. Only `rt3play` depends on the crate.
+- It is on trial: `--renderer gpu` turns it on, and without that the processor draws as before. (The proposal had the card by
+  default and `--software` to turn it off.) The choice by itself and a switch in the launcher come when the owner has seen it run.
+- Where there is no card, or it fails in the middle of a game, the processor draws and a line says why.
+- The 89 packages that came into `Cargo.lock` for all systems are under MIT, Apache-2.0, Zlib, BSD-2-Clause, ISC or the Unlicense, most of them at our
+  choice; one (`unicode-ident`) adds Unicode-3.0, which covers its tables. None is copyleft. (`cargo metadata`, the field `license`.)
+- `rt3play` for Linux grew from 10.7 to 18.6 MB, not stripped.
+
+What is drawn and how it is tested: [`gpu3d-v1.md`](../evidence/gpu3d-v1.md).

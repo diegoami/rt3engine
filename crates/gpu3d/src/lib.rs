@@ -1,0 +1,66 @@
+//! The 3D view on the graphics card (decision 0010,
+//! `docs/evidence/gpu3d-v1.md`): the same scene `raster3d` draws, seen through
+//! a [`Camera3`] with a lens, drawn off screen and read back into a [`Frame`],
+//! so that names, tags and previews go over it as over any other.
+//!
+//! What comes here is display alone. A picture is not the same to a bit on two
+//! cards, so nothing is hashed; the golden pictures are `raster3d`'s.
+//!
+//! No call here panics for want of a card, or for what a driver does: it gives
+//! the reason, and the caller draws with `raster3d` from then on.
+
+mod card;
+mod place;
+
+use std::rc::Rc;
+
+use client_core::scene::{Model, Texture};
+use client_core::WorldPoint;
+use raster3d::Rgb;
+
+pub use card::Card;
+pub use raster3d::{Camera3, Frame};
+
+/// Which cards will do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    /// A real one, in the processor or beside it.
+    Real,
+    /// A program that acts as one, too: slow, for tests and trials.
+    Any,
+}
+
+/// The ground of a map as the original has it, for [`Card::country`].
+#[derive(Debug, Clone, Default)]
+pub struct Country {
+    /// The map's own picture, RGBA with the north row first, and its side. Its
+    /// fourth value says how little of the grain it takes.
+    pub picture: Option<(usize, Vec<u8>)>,
+    /// Which cells are a river's, each at the vertex it begins at.
+    pub rivers: Vec<bool>,
+    /// What the ground is made finer with near the eye.
+    pub grain: Option<Rc<Texture>>,
+    pub clouds: Option<Rc<Texture>>,
+}
+
+/// A tree: where it stands in the scene's fixed point, and which model it is.
+pub use raster3d::Planted;
+
+/// What stands still in the world, for [`Card::stand`].
+pub struct Still<'a> {
+    pub scene: &'a client_core::scene::Scene,
+    pub solids: &'a [raster3d::Solid],
+    /// The kinds of trees, and those that stand near enough to be seen.
+    pub kinds: &'a [Option<Rc<Model>>],
+    pub trees: &'a [Planted],
+    pub lines: &'a [Line],
+}
+
+/// A line on the ground, mixed into it by `share` of 256.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Line {
+    /// Each at its height, in world units.
+    pub ends: [(WorldPoint, f64); 2],
+    pub colour: Rgb,
+    pub share: u32,
+}

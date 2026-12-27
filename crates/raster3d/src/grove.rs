@@ -72,6 +72,16 @@ impl Grove {
         self.rows.iter().map(Vec::len).sum()
     }
 
+    /// The kinds of trees by number, none for one that has no model.
+    pub fn kinds(&self) -> &[Option<Rc<Model>>] {
+        &self.models
+    }
+
+    /// Every tree, the south first.
+    pub fn trees(&self) -> impl Iterator<Item = &Planted> {
+        self.rows.iter().flatten()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

@@ -155,6 +155,20 @@ pub(crate) struct Target<'a> {
     pub sieve: bool,
     /// Whether models stand in the light of [`sunlit`].
     pub sun: bool,
+    /// The faces as they are in the world, for another renderer, in place of
+    /// all of the above.
+    pub solids: Option<Vec<Solid>>,
+}
+
+/// A face of one colour in the world, its light in it: seen from the side its
+/// winding turns to ([`Camera3::facing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Solid {
+    /// In the scene's fixed point, `[x, height, z]`.
+    pub corners: [[i64; 3]; 3],
+    pub colour: Rgb,
+    /// Whether it is seen through, as a train that is taken aside is.
+    pub sieve: bool,
 }
 
 /// How many bands a frame is cut in for each core: more than one, for one band
@@ -176,6 +190,7 @@ impl<'a> Target<'a> {
             parts: Vec::new(),
             sieve: false,
             sun,
+            solids: None,
         }
     }
 
@@ -202,6 +217,9 @@ impl<'a> Target<'a> {
 
     /// Lists all the faces of a model.
     pub fn model(&mut self, model: Placed<'a>) {
+        if self.solids.is_some() {
+            return;
+        }
         self.parts.push(Part::Model(model, self.sieve));
     }
 

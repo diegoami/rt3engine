@@ -23,7 +23,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::scene::{
@@ -54,6 +54,11 @@ const EXPANSION: &str = "rt3_Expansion.PK4";
 /// family of the texture its bridges are drawn from: the one whose parts their
 /// coordinates fall on (`docs/evidence/bridges-v1.md`).
 const WORLD_MODELS: &str = "Data/3D/rt3_3DPW.PK4";
+/// The archive of the pictures of the sky and the ground's grain, and their
+/// families.
+const WORLD_PICTURES: &str = "Data/3D/rt3_TGAW.PK4";
+const GRAIN: &str = "GroundDetail";
+const CLOUDS: &str = "Clouds";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
 
 /// The station drawn for a station whose saved building type has no record
@@ -182,30 +187,35 @@ impl Archives {
     /// while the archives hold them, the largest first, decoded. A letter that
     /// is no `.dds` may be a `.tga`, as many of the community patch's are.
     fn texture(&self, family: &str) -> Option<Texture> {
-        let mut levels = Vec::new();
-        for letter in 'A'..='H' {
-            let read = |ending: &str| {
-                let wanted = format!("{family}_{letter}.{ending}");
-                self.textures.iter().find_map(|archive| {
-                    let mut entries = archive.entries().iter();
-                    let entry = entries.find(|entry| entry.name.eq_ignore_ascii_case(&wanted))?;
-                    archive.read(entry).ok()
-                })
-            };
-            let decoded = read("dds")
-                .and_then(|bytes| {
-                    let (header, rgba) = dds::decode(&bytes)?;
-                    Some((header.width, header.height, rgba))
-                })
-                .or_else(|| tga::decode(&read("tga")?))
-                .and_then(|(width, height, rgba)| (width == height).then_some((width, rgba)));
-            match decoded {
-                Some(level) => levels.push(level),
-                None => break,
-            }
-        }
-        Texture::new(levels)
+        texture_in(&self.textures, family)
     }
+}
+
+/// The images of a texture family in these archives ([`Archives::texture`]).
+fn texture_in(archives: &[Pk4Archive], family: &str) -> Option<Texture> {
+    let mut levels = Vec::new();
+    for letter in 'A'..='H' {
+        let read = |ending: &str| {
+            let wanted = format!("{family}_{letter}.{ending}");
+            archives.iter().find_map(|archive| {
+                let mut entries = archive.entries().iter();
+                let entry = entries.find(|entry| entry.name.eq_ignore_ascii_case(&wanted))?;
+                archive.read(entry).ok()
+            })
+        };
+        let decoded = read("dds")
+            .and_then(|bytes| {
+                let (header, rgba) = dds::decode(&bytes)?;
+                Some((header.width, header.height, rgba))
+            })
+            .or_else(|| tga::decode(&read("tga")?))
+            .and_then(|(width, height, rgba)| (width == height).then_some((width, rgba)));
+        match decoded {
+            Some(level) => levels.push(level),
+            None => break,
+        }
+    }
+    Texture::new(levels)
 }
 
 /// An archive's entries by their names in lower case.
@@ -268,21 +278,28 @@ pub fn map_file(root: &Path, world: &World) -> Option<Vec<u8>> {
     std::fs::read(root.join("maps").join(format!("{}.gmp", world.map_name))).ok()
 }
 
-/// The painted ground of a map, for the terrain as it is drawn. `None` where
-/// the file holds no picture.
-pub fn ground(bytes: &[u8], terrain: &TerrainLayer) -> Option<Painted> {
-    let picture = rt3_kit::ground::picture(bytes)?;
+/// Which cells of a map are a river's, each at the vertex it begins at; empty
+/// where the map does not say.
+fn rivers(bytes: &[u8], terrain: &TerrainLayer) -> Vec<bool> {
     // Where things lie in the map's file: a session begun from a save has its
     // terrain from there, and so other places.
-    let grid = rt3_kit::terrain::read_framed(bytes)?;
+    let grid = rt3_kit::terrain::read_framed(bytes);
+    let state = grid.and_then(|grid| rt3_kit::cellstate::read(bytes, &grid));
     let (rows, cols) = (terrain.rows, terrain.cols);
     // The table has a row and a column more than the terrain.
-    let rivers = rt3_kit::cellstate::read(bytes, &grid).map(|state| {
+    let rivers = state.map(|state| {
         (0..rows * cols)
             .map(|at| state.is_flagged(at / cols * (cols + 1) + at % cols) == Some(true))
             .collect()
     });
-    let rivers: Vec<bool> = rivers.unwrap_or_default();
+    rivers.unwrap_or_default()
+}
+
+/// The painted ground of a map, for the terrain as it is drawn. `None` where
+/// the file holds no picture.
+pub fn ground(bytes: &[u8], terrain: &TerrainLayer) -> Option<Painted> {
+    let picture = rt3_kit::ground::picture(bytes)?;
+    let rivers = rivers(bytes, terrain);
     Painted::new(picture.side, &picture.rgba, terrain, &rivers)
 }
 
@@ -304,6 +321,10 @@ pub struct Assets {
     pub bridges: BridgeModels,
     /// The map's painted ground ([`ground`]), where one was read.
     pub ground: Option<Painted>,
+    /// The map's file, and the installation, which the graphics card's ground is
+    /// read from when there is one.
+    pub map: Vec<u8>,
+    root: PathBuf,
 }
 
 impl Assets {
@@ -367,7 +388,23 @@ impl Assets {
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station),
+            map: Vec::new(),
+            root: root.to_path_buf(),
         })
+    }
+
+    /// The ground of the map for the graphics card.
+    pub fn country(&self, terrain: &TerrainLayer) -> gpu3d::Country {
+        let archives: Vec<Pk4Archive> =
+            (Pk4Archive::open(&self.root.join(WORLD_PICTURES)).into_iter()).collect();
+        let texture = |family| texture_in(&archives, family).map(Rc::new);
+        let picture = rt3_kit::ground::picture(&self.map);
+        gpu3d::Country {
+            picture: picture.map(|picture| (picture.side, picture.rgba)),
+            rivers: rivers(&self.map, terrain),
+            grain: texture(GRAIN),
+            clouds: texture(CLOUDS),
+        }
     }
 
     /// Reads the trees of a map, each where the original has it

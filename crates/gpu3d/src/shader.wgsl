@@ -1,0 +1,145 @@
+// The world as the card draws it. Places are in world units: x east, y up,
+// z north. The depth is reversed: 1 at the near plane, 0 at no end.
+
+struct View {
+  axes: mat4x4f,
+  eye: vec4f,
+  // Of x and of y, the near plane, and where the haze begins.
+  lens: vec4f,
+  sun: vec4f,
+  // The map's sides, and whether it has a picture.
+  map: vec4f,
+};
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var smooth_: sampler;
+@group(0) @binding(2) var edged: sampler;
+@group(1) @binding(0) var tex: texture_2d<f32>;
+@group(1) @binding(1) var grain: texture_2d<f32>;
+@group(1) @binding(2) var wet: texture_2d<f32>;
+
+// Measured on the original at one hour of the day; the water's as in raster3d.
+const HORIZON = vec3f(0.827, 0.792, 0.823);
+const ZENITH = vec3f(0.27, 0.47, 0.60);
+const SEA = vec3f(0.192, 0.271, 0.376);
+const RIVER = vec3f(0.278, 0.373, 0.282);
+// The paint's flags, as in lib.rs.
+const BAKED = 1u;
+const SIEVE = 2u;
+
+struct Seen {
+  @builtin(position) clip: vec4f,
+  @location(0) world: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) @interpolate(flat) paint: u32,
+};
+
+fn on_lens(p: vec3f, nearer: f32) -> vec4f {
+  let q = view.axes * vec4f(p - view.eye.xyz, 0.0);
+  var depth = view.lens.z;
+  if (q.z > 2.0 * nearer + view.lens.z) { depth = depth * q.z / (q.z - nearer); }
+  return vec4f(q.x * view.lens.x, q.y * view.lens.y, depth, q.z);
+}
+
+@vertex fn thing(
+  @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
+  @location(3) paint: u32, @location(4) foot: vec3f,
+) -> Seen {
+  var out: Seen;
+  out.world = place + foot;
+  out.clip = on_lens(out.world, 0.0);
+  out.normal = normal;
+  out.uv = uv;
+  out.paint = paint;
+  return out;
+}
+
+fn hazy(colour: vec3f, world: vec3f) -> vec3f {
+  let far = distance(world, view.eye.xyz) - view.lens.w;
+  return mix(colour, HORIZON, clamp(far / 60000.0, 0.0, 0.55));
+}
+
+// The light on the ground as raster3d has it: 1 on level ground at the
+// original's noon, half of it without a direction.
+fn slope(normal: vec3f) -> f32 {
+  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0);
+  return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y);
+}
+
+@fragment fn ground(in: Seen) -> @location(0) vec4f {
+  let picture = textureSample(tex, edged, in.uv);
+  let fine = textureSample(grain, smooth_, in.world.xz / 184.0).rgb * 2.0 - 1.0;
+  let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg;
+  let near = 1.0 - smoothstep(1500.0, 6000.0, distance(in.world, view.eye.xyz));
+  let painted = picture.rgb + fine * (1.0 - picture.a) * near * 1.6 * view.map.z;
+  let land = (painted * 0.949 + 0.039) * slope(in.normal);
+  let depth = water.r + water.g;
+  let up = normalize(view.eye.xyz - in.world).y;
+  let mirrored = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * 0.6;
+  var wave = mix(SEA, HORIZON * 0.55, mirrored);
+  wave = mix(wave, RIVER, step(water.r, water.g));
+  // The bed shows through near the shore.
+  wave = mix(land, wave, smoothstep(0.34, 0.95, depth) * 0.75 + 0.25);
+  let colour = mix(land, wave, smoothstep(0.34, 0.46, depth));
+  return vec4f(hazy(colour, in.world), 1.0);
+}
+
+fn gone(in: Seen) -> bool {
+  let at = vec2u(in.clip.xy);
+  return ((in.paint >> 24u) & SIEVE) != 0u && ((at.x ^ at.y) & 1u) == 1u;
+}
+
+// A cut edge, as smooth as the samples of a pixel allow.
+fn cut(alpha: f32, wide: f32) -> f32 {
+  return clamp((alpha - 0.45) / max(wide, 0.0001) + 0.5, 0.0, 1.0);
+}
+
+@fragment fn model(in: Seen) -> @location(0) vec4f {
+  let texel = textureSample(tex, smooth_, in.uv);
+  let alpha = cut(texel.a, fwidth(texel.a));
+  if (alpha < 0.1 || gone(in)) { discard; }
+  var light = 1.0;
+  if (((in.paint >> 24u) & BAKED) == 0u) {
+    light = min(0.5625 + 0.5 * max(dot(normalize(in.normal), view.sun.xyz), 0.0), 1.0);
+  }
+  let colour = texel.rgb * unpack4x8unorm(in.paint).rgb * light;
+  return vec4f(hazy(colour, in.world), alpha);
+}
+
+@fragment fn tree(in: Seen) -> @location(0) vec4f {
+  let texel = textureSample(tex, smooth_, in.uv);
+  let alpha = cut(texel.a, fwidth(texel.a));
+  if (alpha < 0.1) { discard; }
+  return vec4f(hazy(texel.rgb, in.world), alpha);
+}
+
+struct Line { @builtin(position) clip: vec4f, @location(0) colour: vec4f };
+
+// A line on the ground may lie a little under what is drawn there.
+@vertex fn line_at(@location(0) place: vec3f, @location(1) colour: vec4f) -> Line {
+  var out: Line;
+  out.clip = on_lens(place, 30.0);
+  out.colour = colour;
+  return out;
+}
+@fragment fn line(in: Line) -> @location(0) vec4f { return in.colour; }
+
+struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };
+
+@vertex fn all_over(@builtin(vertex_index) index: u32) -> Sky {
+  let at = vec2f(f32(i32(index & 1u) * 4 - 1), f32(i32(index >> 1u) * 4 - 1));
+  var out: Sky;
+  out.clip = vec4f(at, 0.0, 1.0);
+  out.at = at;
+  return out;
+}
+
+@fragment fn sky(in: Sky) -> @location(0) vec4f {
+  let ray = vec4f(in.at.x / view.lens.x, in.at.y / view.lens.y, 1.0, 0.0);
+  let way = normalize((transpose(view.axes) * ray).xyz);
+  let high = max(way.y, 0.0);
+  let blue = mix(HORIZON, ZENITH, smoothstep(0.02, 0.55, high));
+  let cloud = textureSampleLevel(tex, smooth_, way.xz / (high + 0.12) * 0.22, 0.0);
+  let share = cloud.a * smoothstep(0.02, 0.2, high) * 0.7;
+  return vec4f(mix(blue, cloud.rgb * 0.92, share), 1.0);
+}
