@@ -180,7 +180,19 @@ unit of height, however it is spread.
 - A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
 - From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
 
-So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. **Open:** what stopped two drags of our lines there ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)). Not tried in the running game: any of the three numbers above.
+So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. Not tried in the running game: any of the three numbers above.
+
+**Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
+
+In this engine only the buildings that the map file holds are in the way. The houses, works and churches that a new game draws were left out, which was declared ([town-change-v1.md](town-change-v1.md)); what that is worth was not known. In *Britain* the track knows of 104 buildings of 942. Counted in three plays of the scripted player, lines of more than four cells with a building's middle within 0.3 cells of the rails:
+
+| | Lines | Through a building | Buildings |
+|---|---:|---:|---:|
+| *Britain* 1 | 35 | 19 | 29 |
+| *Third Republic* 7 | 32 | 17 | 26 |
+| *Italy* 7 | 18 | 11 | 23 |
+
+**Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): near Portsmouth our line runs through a house at (208.66, 54.86), and the end at Ayr has two houses, a church and a bakery within one and a half cells, where even the drag straight ahead was refused. That those stand in the original's game too is inferred from its opening, which is drawn here as there. **To be mended** by a rule of its own.
 
 ## Bridges
 
