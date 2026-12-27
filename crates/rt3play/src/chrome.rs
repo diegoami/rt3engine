@@ -45,6 +45,7 @@ use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::{Tool, WorldPoint};
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
+use engine::services::Serves;
 use raster2d::Rgb;
 use rt3_kit::profile::Profile;
 
@@ -293,6 +294,8 @@ pub enum Control {
     /// Places the nth of them, or stations again.
     PickIndustry(usize),
     PlaceStations,
+    /// Places service towers or maintenance sheds beside the track.
+    Serve(Serves),
     /// Asks whether to buy or sell the industry looked at, or does what is asked,
     /// or closes the question or the sheet.
     Deal,
@@ -469,7 +472,7 @@ impl Control {
                 }
             }
             Control::OtherBuildings => {
-                host.leave_siting();
+                host.place_stations();
                 chrome.types = true;
                 (chrome.expanded, chrome.scrolled) = (false, 0);
             }
@@ -478,7 +481,8 @@ impl Control {
                     host.site_industry(&one.kind);
                 }
             }
-            Control::PlaceStations => host.leave_siting(),
+            Control::PlaceStations => host.place_stations(),
+            Control::Serve(serves) => host.place(serves),
             Control::Deal => chrome.dealing = true,
             Control::DealNow => {
                 let card = chrome.railway.site.clone();
@@ -2245,8 +2249,16 @@ impl Chrome {
                     Control::Closed(Closed::OtherBuilding) if self.railway.industry => {
                         Control::OtherBuildings
                     }
-                    Control::Only(Only::SmallStation) if self.railway.siting => {
+                    Control::Only(Only::SmallStation)
+                        if self.railway.siting || self.railway.placing.is_some() =>
+                    {
                         Control::PlaceStations
+                    }
+                    Control::Closed(Closed::ServiceTower) if self.railway.services => {
+                        Control::Serve(Serves::Tower)
+                    }
+                    Control::Closed(Closed::Maintenance) if self.railway.services => {
+                        Control::Serve(Serves::Shed)
                     }
                     other => other,
                 }));

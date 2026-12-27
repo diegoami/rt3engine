@@ -8,6 +8,7 @@
 //! already, and by how far it is.
 
 use crate::rng::SplitMix64;
+use crate::services::{along_a_line, Serves, SHED, TOWER};
 
 /// A chairman without a company founds one with more than this in cash (`0x005c8830`).
 pub(crate) const FOUNDERS_CASH: i64 = 80_000;
@@ -77,8 +78,6 @@ impl Traits {
 /// What a station of each size costs more than a small one, and what a shed and a tower cost,
 /// by the original's `.bca` files.
 pub(crate) const LARGER: [f64; 3] = [0.0, 50_000.0, 150_000.0];
-const SHED: f64 = 100_000.0;
-const TOWER: f64 = 30_000.0;
 
 /// How large a station a town gets from a company (`0x00401000`), by its houses' sizes.
 pub(crate) fn station_size(houses: u32) -> usize {
@@ -103,10 +102,8 @@ pub(crate) fn stub_reach(buildings: usize) -> f64 {
 /// What the sheds and towers along a new line of so many pieces cost (`0x0040414e`): one of
 /// each at least.
 pub(crate) fn services(pieces: usize, year: i32) -> f64 {
-    let miles = pieces as f64 / 2.8;
-    let every = |miles_apart: f64| (miles / miles_apart).trunc().max(1.0);
-    let towers = every(if year < 1950 { 37.0 } else { 30.0 });
-    every(47.0) * SHED + towers * TOWER
+    let of = |serves| along_a_line(serves, pieces, year) as f64;
+    of(Serves::Shed) * SHED + of(Serves::Tower) * TOWER
 }
 
 /// What a company is charged for a line it lays in so many parts, each with its price

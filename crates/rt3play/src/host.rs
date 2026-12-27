@@ -27,6 +27,7 @@ mod laying;
 mod news;
 mod next;
 mod rivals;
+mod services;
 mod signs;
 mod standing;
 mod takedown;
@@ -47,6 +48,7 @@ use engine::carriage::{CargoChoice, Goods, MOST_CARS};
 use engine::industry::IndustryRefusal;
 use engine::market;
 use engine::money::Deal;
+use engine::services::Serves;
 use engine::session::{
     Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
 };
@@ -296,6 +298,10 @@ pub struct SessionHost {
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
+    /// The tower or the shed the station pane places beside the track.
+    placing: Option<Serves>,
+    /// What a train runs short of, by the orders and the month it was looked for at.
+    advice: RefCell<services::Advice>,
     works_clicks: ClickRecogniser,
     /// What the player takes down, while the Track tool does that.
     taking: takedown::Taking,
@@ -556,6 +562,8 @@ impl SessionHost {
             companies: false,
             borders,
             dealing: works::Dealing::default(),
+            placing: None,
+            advice: RefCell::default(),
             works_clicks: ClickRecogniser::default(),
             taking: takedown::Taking::default(),
             laid_as: laying::first(),
@@ -844,7 +852,8 @@ impl SessionHost {
         }
     }
 
-    /// Keeps where a station was just built by a click, when this poll built one.
+    /// Keeps where a station, a tower or a shed was just built by a click, when this poll
+    /// built one.
     fn note_built(&mut self, before: usize, pressed: bool) {
         let orders = self.session.orders();
         let built = orders.len() > before
@@ -854,6 +863,7 @@ impl SessionHost {
                     SessionOrder::BuildStation { .. }
                         | SessionOrder::BuildTracksideStation { .. }
                         | SessionOrder::BuildStationOnTrack { .. }
+                        | SessionOrder::BuildService { .. }
                 )
             );
         if built {
@@ -1214,7 +1224,7 @@ impl SessionHost {
         ) {
             self.route_notice = None;
         }
-        if self.deal(&event) || self.keeps_from_core(&event) {
+        if self.serve(&event) || self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
         let world = self.session.track_world_for(self.laid_as);
@@ -1226,6 +1236,7 @@ impl SessionHost {
         self.route_notice = None;
         self.wanted = None;
         self.leave_siting();
+        self.placing = None;
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
@@ -1684,6 +1695,17 @@ impl SessionHost {
         Ok(())
     }
 
+    /// Carries out an order that comes from a recording and not from the player's hand, and
+    /// keeps it nowhere.
+    pub(crate) fn show_order(&mut self, order: SessionOrder) -> Result<(), String> {
+        let refused = |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
+        self.session.apply(order).map_err(refused)?;
+        self.core.adopt_session(&self.session);
+        self.news_read();
+        self.read_industries();
+        Ok(())
+    }
+
     fn fail_to_keep(&mut self, error: String) -> ActionError {
         self.storage_error = Some(error.clone());
         ActionError::NotSaved(error)
@@ -1843,7 +1865,12 @@ impl SessionHost {
                 next: format!("Next: give train {idle} its stops (the train hammer)."),
             };
         }
-        self.guide_to(train, running)
+        let guide = self.guide_to(train, running);
+        let ended = lost || guide.next.starts_with("You have won");
+        match self.next_service().filter(|_| running && !ended) {
+            Some(next) => Guide { next, ..guide },
+            None => guide,
+        }
     }
 
     /// What there is to do once the scenario is lost.
@@ -2239,9 +2266,13 @@ impl SessionHost {
             ),
             engines: self.engine_views(),
             cars: (session.has_pull() && self.buying()).then_some(consist.cars.len()),
-            pace: self
-                .train()
-                .and_then(|train| words::pace(&session.pace(train.id)?, &train)),
+            pace: self.train().and_then(|train| {
+                let pace = words::pace(&session.pace(train.id)?, &train)?;
+                Some(match self.wants(train.id) {
+                    Some(wants) => format!("{pace} {wants}"),
+                    None => pace,
+                })
+            }),
             price: session.prices().and_then(|prices| {
                 let engine = prices.locomotive(&consist.locomotive)?;
                 Some(format!(
@@ -2272,6 +2303,8 @@ impl SessionHost {
             cash: money(session.player().cash),
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
+            services: session.has_services(),
+            placing: self.placing(),
             industries: self.industry_rows(),
             market: self.sells_industry(),
             for_sale: self.works_rows(),
@@ -2431,7 +2464,7 @@ impl SessionHost {
     }
 
     /// Moves the view over a point at a zoom.
-    fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
+    pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
         for _ in 0..8 {
             let now = self.core.view().zoom_level();
             if now == zoom {
@@ -2448,7 +2481,7 @@ impl SessionHost {
     /// Moves the view so that the ground at `at` is in its middle: in the
     /// 3D view a point on high ground is drawn above the plane the view's
     /// centre lies in.
-    fn look_at_ground(&mut self, at: WorldPoint) {
+    pub(crate) fn look_at_ground(&mut self, at: WorldPoint) {
         let over = match self.projection {
             Projection::Planar => at,
             Projection::ThreeD => self
@@ -2649,7 +2682,8 @@ impl SessionHost {
     /// another tool, with the pointer over no world, and where it has just built
     /// a station: that one would only be in the way of another.
     pub fn station_preview(&self) -> Option<StationPreview> {
-        if self.core.tool() != Tool::Station || self.siting().is_some() || self.on_built() {
+        let other = self.siting().is_some() || self.placing().is_some();
+        if self.core.tool() != Tool::Station || other || self.on_built() {
             return None;
         }
         let site = self.core.station_site(self.pointer?);
@@ -2738,6 +2772,7 @@ impl SessionHost {
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
         self.draw_industry(frame);
+        self.draw_service(frame);
         self.draw_taking(frame);
         let inspected = self
             .inspected
@@ -2920,7 +2955,11 @@ impl SessionHost {
     /// (#313): the head of the train the scene draws. `None` while no
     /// train is drawn: with no route, and for the tick between two trips.
     pub fn train_at(&self) -> Option<WorldPoint> {
-        let id = self.player_train()?;
+        self.place_of_train(self.player_train()?)
+    }
+
+    /// The same of any train of the player's.
+    pub(crate) fn place_of_train(&self, id: usize) -> Option<WorldPoint> {
         let mut ends = self.train_ends().into_iter();
         ends.find(|(own, _)| *own == id).map(|(_, [head, _])| head)
     }
@@ -2971,6 +3010,10 @@ impl SessionHost {
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
             SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
             SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
+            SessionOrder::BuildService { serves, .. } => match serves {
+                Serves::Tower => "built a service tower".to_string(),
+                Serves::Shed => "built a maintenance shed".to_string(),
+            },
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
@@ -3079,6 +3122,7 @@ impl SessionHost {
                 }
             }
             Tool::Station if self.siting().is_some() => self.siting_panel().unwrap_or_default(),
+            Tool::Station if self.placing().is_some() => self.service_panel().unwrap_or_default(),
             Tool::Station => {
                 let mut lines = vec![format!(
                     "Heading {} degrees",

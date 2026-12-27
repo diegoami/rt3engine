@@ -14,7 +14,9 @@ use std::rc::Rc;
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
 use engine::session::{Session, SessionOrder};
+use engine::site::StationMark;
 use rt3_kit::profile::Profile;
+use rt3_kit::sparse::SparseBlobCollection;
 use rt3ctl::session_cmd::{Choice, Opened, SessionStore};
 
 use crate::assets::Assets;
@@ -176,38 +178,54 @@ pub fn show(
     width: u32,
     height: u32,
 ) -> Result<SessionHost, String> {
-    let saved = SavedTrack::from_collection(&opened.track)
+    let drawn = Drawn {
+        track: opened.track,
+        stations: opened.stations,
+        root: opened.root.filter(|_| !boxes),
+    };
+    let (host, assets) = host_of(opened.session, drawn, view, width, height)?;
+    let store = opened.store;
+    Ok(host.with_sink(Box::new(StoreSink { store, assets })))
+}
+
+/// What a session is drawn with beside itself: the save's track and stations, and the
+/// installation whose models are read.
+pub(crate) struct Drawn {
+    pub track: SparseBlobCollection,
+    pub stations: Vec<StationMark>,
+    pub root: Option<PathBuf>,
+}
+
+/// A host for a session that is kept nowhere, and the models it draws with.
+pub(crate) fn host_of(
+    session: Session,
+    drawn: Drawn,
+    view: impl FnOnce(&Session) -> ViewState,
+    width: u32,
+    height: u32,
+) -> Result<(SessionHost, Option<Rc<Assets>>), String> {
+    let saved = SavedTrack::from_collection(&drawn.track)
         .ok_or("the save's track pieces have a footprint that cannot be decoded")?
-        .with_stations(opened.stations);
-    let view = view(&opened.session);
-    let stations: Vec<String> = opened
-        .session
-        .track_site()
-        .footprints
-        .iter()
+        .with_stations(drawn.stations);
+    let view = view(&session);
+    let types = session.track_site().footprints.iter();
+    let industries = session.industry_rules().into_iter();
+    let models: Vec<String> = types
         .map(|footprint| footprint.building_type.clone())
         .chain(
-            opened
-                .session
-                .industry_rules()
-                .into_iter()
+            industries
                 .flat_map(|rules| &rules.types)
                 .map(|one| one.model.clone()),
         )
+        // What the player builds beside the track.
+        .chain(engine::services::Serves::ALL.map(|one| one.building_type().to_string()))
         .collect();
     // No installation, or one without the models: the declared geometry.
-    let assets = (opened.root)
-        .filter(|_| !boxes)
-        .and_then(|root| crate::assets::Assets::load(&root, &stations))
-        .map(Rc::new);
-    let sink = StoreSink {
-        store: opened.store,
-        assets: assets.clone(),
-    };
-    let host =
-        SessionHost::new(opened.session, saved, view, width, height).with_sink(Box::new(sink));
-    Ok(match assets {
-        Some(assets) => host.with_assets(assets),
-        None => host,
+    let assets = drawn.root.and_then(|root| Assets::load(&root, &models));
+    let assets = assets.map(Rc::new);
+    let host = SessionHost::new(session, saved, view, width, height);
+    Ok(match &assets {
+        Some(all) => (host.with_assets(Rc::clone(all)), assets),
+        None => (host, None),
     })
 }

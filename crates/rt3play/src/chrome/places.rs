@@ -8,6 +8,7 @@
 
 use client_core::Tool;
 use engine::laying::BridgeChoice;
+use engine::services::Serves;
 
 use super::{Control, List, MapMove};
 use crate::clock::Speed;
@@ -325,8 +326,8 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Only(Only::SmallStation) | Control::PlaceStations => size(27004, 0, 0),
         Control::Closed(Closed::MediumStation) => size(27005, 0, 1),
         Control::Closed(Closed::LargeStation) => size(27006, 0, 2),
-        Control::Closed(Closed::ServiceTower) => size(27007, 1, 0),
-        Control::Closed(Closed::Maintenance) => size(27008, 1, 1),
+        Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => size(27007, 1, 0),
+        Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => size(27008, 1, 1),
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => size(27009, 1, 2),
         Control::Only(Only::LockedHeading) => {
             place("StationPlace", 27014, [0.8588, 0.8675, 0.1325, 0.03])
@@ -460,6 +461,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeWhole => "Whole line",
         Control::TakeNow => "Take down",
         Control::OtherBuildings => "Other",
+        Control::Serve(Serves::Tower) => "Tower",
+        Control::Serve(Serves::Shed) => "Shed",
         Control::PlaceStations => "Small",
         Control::AllTrains => "All trains",
         Control::SortTrains(_)
@@ -576,8 +579,8 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Only(Only::SmallStation) | Control::PlaceStations => "Small",
         Control::Closed(Closed::MediumStation) => "Medium",
         Control::Closed(Closed::LargeStation) => "Large",
-        Control::Closed(Closed::ServiceTower) => "Water",
-        Control::Closed(Closed::Maintenance) => "Repairs",
+        Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => "Water",
+        Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => "Repairs",
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
         Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
         Control::LayDouble => "Double",
@@ -640,6 +643,9 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 }
                 Closed::FlexibleHeading => {
                     "Not in this version: a station stands as the dial shows."
+                }
+                Closed::ServiceTower | Closed::Maintenance => {
+                    "Not in this railway: every station serves its trains, as when it was begun."
                 }
                 Closed::Cargo => "Not in this version: the train keeps the cars it is bought with.",
                 _ => NOT_YET,
@@ -842,6 +848,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::PickIndustry(_) => (
             "Place this factory",
             "Then point at the map. You are asked once more before you pay.",
+        ),
+        Control::Serve(Serves::Tower) => (
+            "Place a service tower",
+            "It gives water and sand to trains that run low. A steam train without it slows to half.",
+        ),
+        Control::Serve(Serves::Shed) => (
+            "Place a maintenance facility",
+            "It gives oil to trains that run low. Without it they break down far more often.",
         ),
         Control::PlaceStations => ("Place a small station", "Go back to building stations."),
         Control::Deal => ("Go on", "You are asked once more before anything is paid."),

@@ -187,6 +187,13 @@ pub enum StationRefusal {
     /// A station on track names no point of a path, or one at its very end.
     /// The client core never drafts one; a log can hold one.
     NotOnTrack,
+    /// A station, a service building or a junction is too near on the track for a tower
+    /// or a shed.
+    NearAnother,
+    /// The track or the ground is too steep for a tower.
+    TooSteep,
+    /// The game has no towers and sheds to build: every station serves its trains.
+    NoServices,
     /// The track there is on a bridge, or on the ramp to one.
     TrackRaised,
     /// The company has no rights in the territory there.
@@ -209,6 +216,9 @@ impl StationRefusal {
             StationRefusal::OverlapsTrack { .. } => "StationOverlapsTrack",
             StationRefusal::OverlapsOthersTrack { .. } => "StationOverlapsOthersTrack",
             StationRefusal::NotOnTrack => "StationNotOnTrack",
+            StationRefusal::NearAnother => "StationNearAnother",
+            StationRefusal::TooSteep => "StationTooSteep",
+            StationRefusal::NoServices => "StationNoServices",
             StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::NoRights(_) => "StationNoRights",
             StationRefusal::NoTrackLeft { .. } => "StationNoTrackLeft",
@@ -695,6 +705,13 @@ enum Build {
         path: usize,
         at: WorldPoint,
     },
+    /// A tower or a shed on track that was there, by its place among the company's
+    /// buildings.
+    Service {
+        building: usize,
+        path: usize,
+        at: WorldPoint,
+    },
 }
 
 /// A station on a path that was there before it.
@@ -909,6 +926,9 @@ impl Network {
                     heading,
                 } => network.record_station(*station, *at, *heading),
                 Build::Stand { station, path, at } => network.record_stand(*station, *path, *at),
+                Build::Service { building, path, at } => {
+                    network.record_service(*building, *path, *at);
+                }
             }
         }
         Some(network)
@@ -917,9 +937,53 @@ impl Network {
     /// The station that is the last thing built, on track or with its own.
     pub fn last_station(&self) -> Option<usize> {
         match self.builds.last()? {
-            Build::Path(..) | Build::Second(_) => None,
+            Build::Path(..) | Build::Second(_) | Build::Service { .. } => None,
             Build::Station { station, .. } | Build::Stand { station, .. } => Some(*station),
         }
+    }
+
+    /// The tower or the shed that is the last thing built, by its place among the
+    /// company's buildings.
+    pub fn last_service(&self) -> Option<usize> {
+        match self.builds.last()? {
+            Build::Service { building, .. } => Some(*building),
+            _ => None,
+        }
+    }
+
+    /// Where a line branches off another.
+    pub fn junctions(&self) -> Vec<WorldPoint> {
+        let ends = self.joins.iter().zip(&self.paths);
+        let ends = ends.flat_map(|(joins, points)| {
+            let at = [points.first(), points.last()];
+            joins.iter().zip(at).filter_map(|(join, at)| match join {
+                Some(Join::Branch { .. }) => at.copied(),
+                _ => None,
+            })
+        });
+        ends.collect()
+    }
+
+    /// The first path other than `path`, and than those that go on from its ends, that
+    /// something beside it lies across.
+    pub(crate) fn crossed_beside(
+        &self,
+        path: usize,
+        across: impl Fn(WorldPoint, WorldPoint) -> bool,
+    ) -> Option<usize> {
+        let ends = |path: usize| [self.paths[path].first(), self.paths[path].last()];
+        let goes_on = |other: usize| {
+            let own = ends(path);
+            ends(other).iter().any(|end| own.contains(end))
+        };
+        let mut others = (0..self.paths.len()).filter(|other| !goes_on(*other));
+        others.find(|other| match self.standing_line(*other) {
+            Some(line) => line.surface().any(|[a, b]| across(a, b)),
+            None => {
+                let mut legs = self.legs_on_the_surface(*other).into_iter();
+                legs.any(|[a, b]| across(a, b))
+            }
+        })
     }
 
     /// The path a station on track stands on, and the point there trains stop
@@ -937,6 +1001,12 @@ impl Network {
         self.give_point(path, at);
         self.stands.push(Stand { station, path, at });
         self.builds.push(Build::Stand { station, path, at });
+    }
+
+    /// Records a tower or a shed at `at`, a point of the line of `path`.
+    pub fn record_service(&mut self, building: usize, path: usize, at: WorldPoint) {
+        self.give_point(path, at);
+        self.builds.push(Build::Service { building, path, at });
     }
 
     /// Gives path `path` the point `at` of its line, if it has none there, so

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::fleet::Fleet;
 use super::{BuiltStation, Session, BUILT_STATION_BASE};
 use crate::freight::CELL_UNITS;
+use crate::services::Supply;
 use crate::standing::{Count, LeftOut, Line, Piece, Railway, Railways, Service};
 use crate::track::{distance, far_apart, WorldPoint, STATION_CATCHMENT};
 
@@ -163,13 +164,17 @@ impl Session {
         }
     }
 
-    /// Where the service towers and maintenance sheds stand on the company's track. A train
-    /// that is low stops at them as at a station.
-    pub(super) fn service_places(&self) -> Vec<WorldPoint> {
+    /// Where the service towers and maintenance sheds stand on the company's track, and
+    /// what a train that is low takes on there. Where stations serve, each serves as one.
+    pub(super) fn service_places(&self) -> Vec<(Supply, WorldPoint)> {
         let buildings = self.own_standing().map_or(&[][..], |own| &own.buildings);
-        let places = self.services().into_iter();
+        let supply = |service| match self.stations_serve() {
+            true => Supply::ALL,
+            false => Supply::of(service),
+        };
+        let places = self.services().into_iter().map(|index| &buildings[index]);
         places
-            .filter_map(|index| Some(buildings[index].on?.1))
+            .filter_map(|one| Some((supply(one.service), one.on?.1)))
             .collect()
     }
 

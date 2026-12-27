@@ -7,8 +7,9 @@
 //! a scenario; with `--checkpoint` and `--log` it plays a session kept in
 //! that pair.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -21,7 +22,7 @@ use rt3play::{
     apply_to_view,
     chrome::Chrome,
     clock::SessionClock,
-    draw_in, edition, ground,
+    draw_in, edition, film, ground,
     launch::{prepare, run_of, Launcher, Pair, Play, Search, Shelf, Started, Target},
     pixels,
     skin::Skin,
@@ -36,6 +37,8 @@ Usage:
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
+  rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
+           [--path <install-root>] [--size <width>x<height>]
 
   With none of --demo, --scenario and --checkpoint, the launcher opens:
   New Go West! starts a new game, Continue opens the saved game chosen in
@@ -120,6 +123,11 @@ Usage:
   again as it was last kept. When the scenario is decided, a sheet over
   the map shows the medal or the loss; Continue dismisses it.
   --tick-ms is the real time of one session tick (default 500).
+  --film <output.mp4> with --checkpoint and --log opens no window: it plays
+  the kept game again from its first order, with the view on what is built,
+  and gives the pictures to the program ffmpeg, which has to be installed.
+  The pair is only read. --film-ticks is how many ticks lie between two
+  pictures, of which there are 30 a second (default 3; a month has 30).
 ";
 
 struct Options {
@@ -143,6 +151,9 @@ struct Options {
     profile: Option<Profile>,
     /// The window's pixels per frame pixel: 1, 2, 4, 8, 16 or 32.
     scale: Scale,
+    /// Where a film of the pair is written, and the ticks between two pictures of it.
+    film: Option<PathBuf>,
+    film_ticks: u64,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -164,6 +175,8 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         boxes: false,
         profile,
         scale: Scale::X1,
+        film: None,
+        film_ticks: 3,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -203,6 +216,14 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                     .ok_or("--tick-ms needs a positive number")?
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--film" => options.film = Some(PathBuf::from(value)),
+            "--film-ticks" => {
+                options.film_ticks = value
+                    .parse()
+                    .ok()
+                    .filter(|ticks| *ticks > 0)
+                    .ok_or("--film-ticks needs a positive number")?
+            }
             "--size" => {
                 let (width, height) = value.split_once('x').ok_or("--size is <width>x<height>")?;
                 options.width = width.parse().map_err(|_| "--size is <width>x<height>")?;
@@ -227,6 +248,9 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     }
     if options.checkpoint.is_some() != options.log.is_some() {
         return Err("--checkpoint and --log go together".to_string());
+    }
+    if options.film.is_some() && options.checkpoint.is_none() {
+        return Err("--film is of a kept game: name its --checkpoint and --log".to_string());
     }
     if options.save.is_some()
         && (options.demo || options.scenario.is_some() || options.checkpoint.is_some())
@@ -274,13 +298,73 @@ fn host_key(key: Key) -> HostKey {
 
 /// Opens what the arguments ask for: a pair, a scenario, or the launcher.
 fn run(options: Options) -> Result<(), String> {
-    if options.checkpoint.is_some() {
+    if let Some(output) = options.film.clone() {
+        film(options, &output)
+    } else if options.checkpoint.is_some() {
         play(options)
     } else if options.demo || options.scenario.is_some() {
         show(options)
     } else {
         launch(options)
     }
+}
+
+/// Films a pair with ffmpeg. A file that is there is not written over.
+fn film(options: Options, output: &Path) -> Result<(), String> {
+    let (Some(checkpoint), Some(log)) = (options.checkpoint, options.log) else {
+        return Err("--film is of a kept game".to_string());
+    };
+    if output.exists() {
+        return Err(format!("{} is there already", output.display()));
+    }
+    // The film's format wants even sides.
+    let (width, height) = (options.width & !1, options.height & !1);
+    let mut ffmpeg = Command::new("ffmpeg")
+        .args([
+            "-n",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+        ])
+        .args(["-s", &format!("{width}x{height}")])
+        .args(["-r", &film::RATE.to_string(), "-i", "-"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23"])
+        .args(["-movflags", "+faststart"])
+        .arg(output)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("--film needs the program ffmpeg: {error}"))?;
+    let mut pictures = ffmpeg.stdin.take().ok_or("ffmpeg takes no pictures")?;
+    let what = film::Film {
+        checkpoint,
+        log,
+        path: options.path,
+        profile: options.profile,
+        width,
+        height,
+        ticks: options.film_ticks,
+    };
+    let filmed = film::film(what, &mut |frame| {
+        let written = pictures.write_all(&frame.rgba);
+        written.map_err(|error| format!("ffmpeg takes no more pictures: {error}"))
+    });
+    drop(pictures);
+    let ended = ffmpeg.wait().map_err(|error| error.to_string())?;
+    let filmed = filmed?;
+    if !ended.success() {
+        return Err("ffmpeg could not write the film".to_string());
+    }
+    println!(
+        "{}: {} seconds, {} orders, {}",
+        output.display(),
+        filmed.frames / film::RATE,
+        filmed.orders,
+        filmed.outcome
+    );
+    Ok(())
 }
 
 /// The program's window, `width` by `height` pixels of the frame.
