@@ -92,6 +92,8 @@ The full run took 3.66 hours elapsed and 4.50 CPU hours. Peak RSS was 789.4 MiB.
 
 Single-start elapsed time includes contention with other workers and tests. [Planner performance issue](https://github.com/diegoami/rt3engine/issues/596)
 
+**The simulation time of *Argentina Opens Up* is not the program's.** The campaign's source, built and run again alone on 2026-12-26, simulates seed 8 in 7.3 s. Seeds 8 and 10 are both late by some 1,525 s: most likely the machine stood still for as long. Times are taken by the wall clock.
+
 The separate seed-9 `objective` recording earned gold in May 1899. All five connections held, and the independent replay matched 474 orders. [Eastern Canada rules-10 replay](walkthroughs/eastern-canada.md#rules-10-replay)
 
 All ten frozen Chicago starts took the default wartime answer that reported omitted confiscation effects. Their 6 native gold and 4 silver verdicts carry review flags. The troop-pledge replay below followed the other displayed choice and verified its freight request.
