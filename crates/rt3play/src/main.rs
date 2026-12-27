@@ -964,7 +964,7 @@ fn watch_in(
         }
         let host = &game.host;
         let now = (
-            (*host.view(), size, host.lens(), drawing.shown(&host)),
+            (*host.view(), size, host.lens(), drawing.shown(host)),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
