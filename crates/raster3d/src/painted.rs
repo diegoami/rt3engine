@@ -294,16 +294,26 @@ impl Sheet<'_> {
         let most = (side as i64 - 1) * PARTS - 1;
         let (u, v) = (u.clamp(0, most) as usize, v.clamp(0, most) as usize);
         let at = (v >> 8) * side + (u >> 8);
-        let (right, down) = ((u & 255) as u32, (v & 255) as u32);
+        let (right, down) = ((u & 255) as u64, (v & 255) as u64);
         let pixels = &self.level.pixels;
         let (low, high) = (&pixels[at..at + 2], &pixels[at + side..at + side + 2]);
-        let mut mixed = [255; 4];
-        for (channel, value) in mixed.iter_mut().take(3).enumerate() {
-            let across = |two: &[[u8; 4]]| {
-                u32::from(two[0][channel]) * (256 - right) + u32::from(two[1][channel]) * right
-            };
-            *value = ((across(low) * (256 - down) + across(high) * down) >> 16) as u8;
+        let four = [
+            (low[0], (256 - right) * (256 - down)),
+            (low[1], right * (256 - down)),
+            (high[0], (256 - right) * down),
+            (high[1], right * down),
+        ];
+        // Red and blue in the two halves of one word, green in another.
+        let (mut ends, mut middle) = (0, 0);
+        for ([red, green, blue, _], share) in four {
+            ends += (u64::from(red) | u64::from(blue) << 32) * share;
+            middle += u64::from(green) * share;
         }
-        mixed
+        [
+            (ends >> 16) as u8,
+            (middle >> 16) as u8,
+            (ends >> 48) as u8,
+            255,
+        ]
     }
 }

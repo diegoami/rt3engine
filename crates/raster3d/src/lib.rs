@@ -118,6 +118,14 @@ impl Camera3 {
         })
     }
 
+    /// The same camera over the world's origin.
+    pub(crate) fn from_origin(&self) -> Camera3 {
+        Camera3 {
+            centre: [0, 0],
+            ..*self
+        }
+    }
+
     pub fn yaw(&self) -> u8 {
         self.yaw
     }
@@ -166,8 +174,10 @@ impl Camera3 {
         // angle; the height's share of them takes one angle too and is
         // brought to the two angles of the ground's share, so the vertical
         // and the depth are in 2^64ths of a world unit.
-        let unit = i128::from(CELL_UNITS * FIXED_PER_UNIT) * i128::from(1 << 30);
-        let squared = unit * i128::from(1 << 30);
+        //
+        // A floor of a floor is the floor by both divisors at once, so the
+        // powers of two are shifted out and what is left is divided in 64 bits.
+        let cell = CELL_UNITS * FIXED_PER_UNIT;
         let (dx, dy, dz) = (
             point[0] - self.centre[0],
             point[1],
@@ -181,15 +191,15 @@ impl Camera3 {
         let up = height * i128::from(self.cos_pitch) + along * i128::from(self.sin_pitch);
         let depth = along * i128::from(self.cos_pitch) - height * i128::from(self.sin_pitch);
         let scale = i128::from(self.px_per_cell) * i128::from(SUB);
-        let clamp = |value: i128| {
-            value.clamp(-i128::from(COORDINATE_LIMIT), i128::from(COORDINATE_LIMIT)) as i64
-        };
+        let clamp = |value: i64| value.clamp(-COORDINATE_LIMIT, COORDINATE_LIMIT);
+        // Far beyond any coordinate that is kept, and in 64 bits.
+        let short = |value: i128| value.clamp(-(1 << 60), 1 << 60) as i64;
         Vertex {
             sx: clamp(
-                i128::from(self.width) * i128::from(SUB) / 2 + (right * scale).div_euclid(unit),
+                i64::from(self.width) * SUB / 2 + short((right * scale) >> 30).div_euclid(cell),
             ),
             sy: clamp(
-                i128::from(self.height) * i128::from(SUB) / 2 - (up * scale).div_euclid(squared),
+                i64::from(self.height) * SUB / 2 - short((up * scale) >> 60).div_euclid(cell),
             ),
             depth: (depth >> DEPTH_SHIFT) as i64,
         }
@@ -211,6 +221,8 @@ pub struct Backdrop {
     depth: Vec<i64>,
     /// Whether it has a painted ground, and so its light on the models.
     sun: bool,
+    /// How many cores draw what comes over it.
+    cores: usize,
 }
 
 /// How far a line on the ground may lie under what is drawn there and still be
@@ -263,13 +275,14 @@ impl Backdrop {
         cleared: &dyn Fn(client_core::WorldPoint) -> bool,
     ) {
         let (_, _, south, north) = mesh::visible(terrain, camera);
-        let mut target = raster::Target {
-            frame: &mut self.frame,
-            depth: &mut self.depth,
-            sieve: false,
-            sun: self.sun,
-        };
-        grove::draw(&mut target, camera, grove, (south, north), cleared);
+        grove::draw(
+            (&mut self.frame, &mut self.depth),
+            camera,
+            grove,
+            (south, north),
+            cleared,
+            self.cores,
+        );
     }
 }
 
@@ -281,6 +294,16 @@ pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
 /// [`backdrop`] with the terrain drawn from the map's painted ground, and the
 /// sky's colour beyond the map. A ground of another terrain's size is not used.
 pub fn backdrop_on(scene: &Scene, camera: &Camera3, ground: Option<&Painted>) -> Backdrop {
+    backdrop_by(raster::cores(), scene, camera, ground)
+}
+
+/// [`backdrop_on`] with so many cores: the picture is the same with any number.
+pub fn backdrop_by(
+    cores: usize,
+    scene: &Scene,
+    camera: &Camera3,
+    ground: Option<&Painted>,
+) -> Backdrop {
     let terrain = scene.terrain.as_ref();
     let ground = ground.filter(|ground| terrain.is_some_and(|terrain| ground.fits(terrain)));
     let beyond = if ground.is_some() {
@@ -288,23 +311,15 @@ pub fn backdrop_on(scene: &Scene, camera: &Camera3, ground: Option<&Painted>) ->
     } else {
         palette::BACKGROUND
     };
-    let mut frame = Frame::new(camera.width, camera.height, beyond);
-    let mut depth = vec![i64::MAX; (camera.width * camera.height) as usize];
-    mesh::draw(
-        &mut raster::Target {
-            frame: &mut frame,
-            depth: &mut depth,
-            sieve: false,
-            sun: ground.is_some(),
-        },
-        scene,
-        camera,
-        ground,
-    );
+    let mut target = raster::Target::new(camera.width, camera.height, ground.is_some());
+    mesh::draw(&mut target, scene, camera, ground);
+    let sheet = ground.map(|ground| ground.sheet(camera.px_per_cell()));
+    let (frame, depth) = target.draw(camera, beyond, sheet.as_ref(), cores);
     Backdrop {
         frame,
         depth,
         sun: ground.is_some(),
+        cores,
     }
 }
 
@@ -317,22 +332,10 @@ pub fn render_over(
     scene: &Scene,
     camera: &Camera3,
 ) -> Frame {
-    let Backdrop {
-        mut frame,
-        mut depth,
-        sun,
-    } = behind.clone();
-    mesh::draw_over(
-        &mut raster::Target {
-            frame: &mut frame,
-            depth: &mut depth,
-            sieve: false,
-            sun,
-        },
-        terrain,
-        scene,
-        camera,
-    );
+    let mut frame = behind.frame.clone();
+    let mut target = raster::Target::new(frame.width, frame.height, behind.sun);
+    mesh::draw_over(&mut target, terrain, scene, camera);
+    target.draw_over(camera, &mut frame, &behind.depth);
     frame
 }
 
