@@ -331,3 +331,26 @@ $236K a year there and $257K here, so **the engine is right in the main**, again
 suspected here from the map's books of the years before ($85K to $105K). The railway has to be saved, and the
 script cannot: it spends $150K on five towers in the first month, keeps the trains that lose, and finds no line
 over its threshold among 997.
+
+## Result for the double count: left as it is
+
+Seeds 7 to 10, 128 pairs, 21 of them the same game.
+
+| | Main | With D | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Points | 207 | 205 | no fewer | **missed** |
+| Companies lost | 11 | 11 | not more | holds |
+| Maps with a gold | 18 | 17 | no fewer | **missed** |
+
+Medals better in 16 games and worse in 17, fortunes higher in 54 and lower in 53. **It goes no further**; seeds
+71 to 78 are not played. To mark a line down twice is wrong as a sum and does no harm on the whole: a mine
+first and a line first come out even. By map, points: *Texas Tea* 0 to 5 (lost 3 to 1), *Chicago to New York* 6 to
+11, *East of Mississippi* 0 to 4; *Argentina Opens Up* 8 to 2, *Japan Trembles* 4 to 0, *Mississippi Valley* 11 to 8.
+*California Island* 3 and 3; *South East USA* 11 and 12; *Pacific NW* none and none, lost 2 to 0. Four games a map
+are few, and none of these is proved.
+
+**Found beside it: a rich company sees its lines too dear.** The script plans the largest station a town should have
+that its cash pays for. Its price is in the line's cost, and nothing of what it brings is in the forecast. On *Texas Tea*, seed
+102, *Dallas* to *Fort Worth* costs $595K and returns 0.21 a year in January 1888, with $1.1M in hand, and $295K and
+0.47 in July, with $68K: the same receipts, $172K. So the mines are weighed against it at its dearest, and bought.
+Not tried yet.
