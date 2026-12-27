@@ -14,6 +14,8 @@ Claim levels, given for each rule below:
 
 No original game was run. Addresses are the image's (base `0x00400000`). Saves and pictures are private.
 
+**2026-12-27, `freight` 3:** service towers and maintenance sheds count as large stations where a group chooses its goal ([income-of-a-line-v1.md](income-of-a-line-v1.md#a-tower-is-a-large-station-to-those-who-travel)).
+
 ## In short
 
 A house sends out **groups**, a fifth of a load each, with a building somewhere else to go to. They set out

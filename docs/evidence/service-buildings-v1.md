@@ -3,6 +3,8 @@
 2026-12-26. Implemented in `engine::services`, `engine::session::services`, `rt3play::host::services` and `rt3ctl::player::services`.
 Claim levels: *text* is the manual or `RT3.lng`; *read* is the program, vanilla 1.05, not run for this; *measured* is counted in the saves of a game of the original, g1 of [rivals-observed-v1.md](rivals-observed-v1.md).
 
+**2026-12-27:** a tower or a shed also counts as a large station for those who choose where to travel, and ends the travel between two stations that it both reaches ([income-of-a-line-v1.md](income-of-a-line-v1.md#a-tower-is-a-large-station-to-those-who-travel)). The guide and the scripted player place it with that in mind.
+
 ## In the original
 
 | | Level | Where |
