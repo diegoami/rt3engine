@@ -797,6 +797,11 @@ impl SessionHost {
         self.card = OnCard::with(card);
     }
 
+    /// Draws it with the processor again.
+    pub fn draw_by_processor(&mut self) {
+        (self.card, self.lens) = (OnCard::default(), 1.0);
+    }
+
     /// The card the 3D view is drawn on.
     pub fn card_name(&self) -> Option<String> {
         self.card.name()

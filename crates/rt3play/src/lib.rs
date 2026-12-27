@@ -32,6 +32,7 @@ use raster2d::{Camera, CameraError, Frame};
 pub mod assets;
 pub mod chrome;
 pub mod clock;
+pub mod drawing;
 pub mod edition;
 pub mod film;
 pub use rt3ctl::goal;

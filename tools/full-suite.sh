@@ -41,8 +41,13 @@ run_one() {
   IFS=$'\t' read -r name kind program dir <<<"$1"
   id="$(basename "$dir")-$name-$kind"
   start=$(date +%s)
+  # The launcher's own window wants a display; without one its test skips itself.
+  local display=()
+  if [ "$name" = launcher ] && [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
+    display=(xvfb-run -a)
+  fi
   # As cargo runs it: in its package's folder.
-  (cd "$dir" && CARGO_MANIFEST_DIR="$dir" "$program" --test-threads=2 --show-output >"$OUT/logs/$id.log" 2>&1)
+  (cd "$dir" && CARGO_MANIFEST_DIR="$dir" "${display[@]}" "$program" --test-threads=2 --show-output >"$OUT/logs/$id.log" 2>&1)
   code=$?
   echo "$code $(($(date +%s) - start))s $id $(grep '^test result' "$OUT/logs/$id.log")" >>"$OUT/results"
 }
