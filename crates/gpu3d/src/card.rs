@@ -13,6 +13,7 @@ use wgpu::{
 };
 
 use crate::place::{self, ByTexture, Corners};
+use crate::shore;
 use crate::{Country, Still, Which};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
@@ -24,6 +25,9 @@ const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 /// Toward the light, as the rasteriser has it: from the south west.
 const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
+/// The sea's clock begins again after so many seconds: all that moves in it does so in
+/// whole parts of them.
+const CLOCK: f64 = 720.0;
 /// The haze begins so many units off, or so many times as far as the middle.
 const HAZE_FROM: f64 = 9000.0;
 const HAZE_TIMES: f64 = 2.0;
@@ -66,6 +70,8 @@ struct Land {
     threes: Buffer,
     count: u32,
     walls: (Buffer, u32),
+    waves: Option<(Buffer, u32, BindGroup)>,
+    ripple: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
     /// shown.
@@ -95,6 +101,7 @@ struct Pipelines {
     model: RenderPipeline,
     tree: RenderPipeline,
     line: RenderPipeline,
+    surf: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -268,7 +275,7 @@ impl Card {
             lines: None,
             canvas: None,
         };
-        let plain = card.group(&card.white, &card.white, &card.white);
+        let plain = card.group([&card.white; 4]);
         card.groups.push(plain);
         card.sound()?;
         Ok(card)
@@ -294,8 +301,7 @@ impl Card {
         }
     }
 
-    fn group(&self, tex: &TextureView, grain: &TextureView, wet: &TextureView) -> BindGroup {
-        let views = [tex, grain, wet];
+    fn group(&self, views: [&TextureView; 4]) -> BindGroup {
         let entries: Vec<wgpu::BindGroupEntry> = (0..)
             .zip(views)
             .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -360,6 +366,17 @@ impl Card {
             Some(clouds) => self.texture(clouds),
             None => self.whole(1, vec![vec![0; 4]]),
         };
+        let ripple = match &of.ripple {
+            Some(ripple) => self.texture(ripple),
+            None => self.whole(1, vec![vec![128, 128, 128, 255]]),
+        };
+        let waves = of.surf.as_ref().and_then(|surf| {
+            let bytes = floats(shore::waves(terrain, &of.rivers));
+            let count = (bytes.len() / 28) as u32;
+            let seen = self.texture(surf);
+            let group = self.group([&seen, &self.white, &self.white, &self.white]);
+            (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
+        });
         let cells = (cols as u32 - 1, rows as u32 - 1);
         let wet = place::water(terrain, &of.rivers);
         let format = TextureFormat::Rg8Unorm;
@@ -373,8 +390,10 @@ impl Card {
                 self.filled(&walls.bytes, BufferUsages::VERTEX),
                 walls.count(),
             ),
-            group: self.group(&land, &grain, &wet),
-            sky: self.group(&clouds, &self.white, &self.white),
+            group: self.group([&land, &grain, &wet, &ripple]),
+            sky: self.group([&clouds, &self.white, &self.white, &self.white]),
+            waves,
+            ripple,
             coloured: None,
             grain,
             wet,
@@ -399,7 +418,7 @@ impl Card {
             let cells = rows.flat_map(|row| &row[..wide as usize]);
             let rgba: Vec<u8> = cells.flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect();
             let seen = picture(&self.device, &self.queue, COLOUR, land.cells, &[&rgba]);
-            self.group(&seen, &land.grain, &land.wet)
+            self.group([&seen, &land.grain, &land.wet, &land.ripple])
         });
         if let Some(land) = &mut self.land {
             land.coloured = coloured;
@@ -430,7 +449,7 @@ impl Card {
             return *found;
         }
         let seen = self.texture(&texture);
-        let group = self.group(&seen, &self.white, &self.white);
+        let group = self.group([&seen, &self.white, &self.white, &self.white]);
         self.groups.push(group);
         self.held.push(texture);
         self.textures.insert(key, self.groups.len() - 1);
@@ -488,12 +507,13 @@ impl Card {
     }
 
     /// The world as `camera` sees it, with what moves in it. The camera has a
-    /// lens ([`Camera3::with_lens`]).
+    /// lens ([`Camera3::with_lens`]). The sea is as it is at `seconds` of any clock.
     pub fn draw(
         &mut self,
         camera: &Camera3,
         moving: &Scene,
         solids: &[Solid],
+        seconds: f64,
     ) -> Result<Frame, String> {
         let seen = camera.sighted().ok_or("the camera has no lens")?;
         let size = (camera.width(), camera.height());
@@ -530,7 +550,7 @@ impl Card {
                 HAZE_FROM.max(away * HAZE_TIMES),
             ])
             .chain(SUN.map(|part| part / long))
-            .chain([0.0])
+            .chain([seconds.rem_euclid(CLOCK)])
             .chain([sides[0], sides[1], f64::from(u8::from(painted)), 0.0])
             .chain(shade(&seen, away));
         self.queue.write_buffer(&self.view, 0, &floats(view));
@@ -639,6 +659,15 @@ impl Card {
             pass.set_bind_group(1, &self.groups[0], &[]);
             pass.set_vertex_buffer(0, land.walls.0.slice(..));
             pass.draw(0..land.walls.1, 0..1);
+        }
+        if let Some((waves, count, group)) = (self.land.as_ref())
+            .filter(|land| land.coloured.is_none())
+            .and_then(|land| land.waves.as_ref())
+        {
+            pass.set_pipeline(&all.surf);
+            pass.set_bind_group(1, group, &[]);
+            pass.set_vertex_buffer(0, waves.slice(..));
+            pass.draw(0..*count, 0..1);
         }
         pass.set_pipeline(&all.model);
         for batch in self
@@ -925,7 +954,7 @@ fn layouts(device: &Device) -> ([BindGroupLayout; 2], BindGroupLayout) {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
         ),
     ];
-    let by_texture = [0, 1, 2].map(|binding| entry(binding, part, texture));
+    let by_texture = [0, 1, 2, 3].map(|binding| entry(binding, part, texture));
     let views = [layout(&per_view), layout(&per_view[..3])];
     (views, layout(&by_texture))
 }
@@ -973,6 +1002,8 @@ fn pipelines(
         writes: bool,
         cut: bool,
         line: bool,
+        /// Mixed into what is there.
+        mixed: bool,
         /// Whether a face is seen from one side only.
         one_sided: bool,
     }
@@ -996,7 +1027,7 @@ fn pipelines(
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: COLOUR,
-                    blend: how.line.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: how.mixed.then_some(wgpu::BlendState::ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::COLOR,
                 })],
             }),
@@ -1028,6 +1059,7 @@ fn pipelines(
         writes: true,
         cut,
         line: false,
+        mixed: false,
         one_sided: true,
     };
     let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1066,11 +1098,22 @@ fn pipelines(
             writes: false,
             cut: false,
             line: false,
+            mixed: false,
             one_sided: false,
         }),
         ground: make(solid("ground", false)),
         model: make(solid("model", true)),
         tree: make(solid("tree", true)),
+        surf: make(How {
+            names: ["wave_at", "wave"],
+            rows: &lines,
+            depth: wgpu::CompareFunction::GreaterEqual,
+            writes: false,
+            cut: false,
+            line: false,
+            mixed: true,
+            one_sided: false,
+        }),
         line: make(How {
             names: ["line_at", "line"],
             rows: &lines,
@@ -1078,6 +1121,7 @@ fn pipelines(
             writes: false,
             cut: false,
             line: true,
+            mixed: true,
             one_sided: false,
         }),
     }

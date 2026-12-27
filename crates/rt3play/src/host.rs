@@ -350,6 +350,8 @@ pub struct SessionHost {
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
     corner: Option<String>,
+    /// The host's clock at the last poll, which the sea goes by.
+    now_ms: u64,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -635,6 +637,7 @@ impl SessionHost {
             ends: RefCell::default(),
             card: OnCard::default(),
             corner: None,
+            now_ms: 0,
         };
         host.news_read();
         host.read_industries();
@@ -815,6 +818,15 @@ impl SessionHost {
         Some(why)
     }
 
+    /// A step of the sea on the card, some twenty in a second: with another one there is
+    /// another picture, in a game that stands still too.
+    pub fn sea(&self) -> u64 {
+        match self.in_perspective() {
+            true => self.now_ms / 50,
+            false => 0,
+        }
+    }
+
     /// Writes a line into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
@@ -976,6 +988,7 @@ impl SessionHost {
     /// a stretch laid with one drag (P7): the gesture is the host's until it
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
         self.lay(&mut rest);
@@ -3972,6 +3985,7 @@ impl SessionHost {
             country: &country,
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
+            seconds: self.now_ms as f64 / 1000.0,
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,

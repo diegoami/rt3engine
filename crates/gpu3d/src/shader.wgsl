@@ -6,6 +6,7 @@ struct View {
   eye: vec4f,
   // Of x and of y, the near plane, and where the haze begins.
   lens: vec4f,
+  // Toward the sun, and the seconds of the sea's clock.
   sun: vec4f,
   // The map's sides, and whether it has a picture.
   map: vec4f,
@@ -23,6 +24,7 @@ struct View {
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var grain: texture_2d<f32>;
 @group(1) @binding(2) var wet: texture_2d<f32>;
+@group(1) @binding(3) var ripple: texture_2d<f32>;
 
 // Measured on the original at one hour of the day; the water's as in raster3d.
 const HORIZON = vec3f(0.827, 0.792, 0.823);
@@ -138,9 +140,17 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
   let mirrored = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * 0.6;
   var wave = mix(SEA, HORIZON * 0.55, mirrored);
   wave = mix(wave, RIVER, step(water.r, water.g));
-  // The bed shows through near the shore.
-  wave = mix(land, wave, smoothstep(0.34, 0.95, depth) * 0.75 + 0.25);
-  let colour = mix(land, wave, smoothstep(0.34, 0.46, depth));
+  // Two pictures of unrest that go over each other.
+  let clock = view.sun.w;
+  let here = in.world.xz / 130.0;
+  let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
+    + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
+  wave += unrest * 0.07 * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
+  // The sea begins slowly, far out in its first cell, and its bed shows through;
+  // a river, which may be a cell wide, has a firmer edge.
+  let river = water.g / max(depth, 0.001);
+  let cover = smoothstep(mix(0.5, 0.42, river), mix(1.0, 0.72, river), depth);
+  let colour = mix(land, wave, cover * mix(0.96, 0.9, river));
   return vec4f(hazy(colour, in.world), 1.0);
 }
 
@@ -184,6 +194,37 @@ struct Line { @builtin(position) clip: vec4f, @location(0) colour: vec4f };
   return out;
 }
 @fragment fn line(in: Line) -> @location(0) vec4f { return in.colour; }
+
+struct Wave {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  // How far on it is, how much of it shows, and how much of the haze is before it.
+  @location(1) state: vec3f,
+};
+
+@vertex fn wave_at(@location(0) place: vec3f, @location(1) how: vec4f) -> Wave {
+  var out: Wave;
+  out.clip = on_lens(place, 6.0);
+  out.uv = how.xy;
+  out.state = vec3f(how.zw, clamp((distance(place, view.eye.xyz) - view.lens.w) / 60000.0, 0.0, 0.55));
+  return out;
+}
+
+// One of the 64 pictures of a wave, and how much a pixel moves on it.
+fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+  let cell = vec2f(nth % 8.0, floor(nth / 8.0));
+  return textureSampleGrad(tex, smooth_, (cell + clamp(uv, vec2f(0.02), vec2f(0.98))) / 8.0, dx, dy);
+}
+
+@fragment fn wave(in: Wave) -> @location(0) vec4f {
+  let nth = fract(view.sun.w / 9.0 + in.state.x) * 64.0;
+  let dx = dpdx(in.uv) / 8.0;
+  let dy = dpdy(in.uv) / 8.0;
+  let now = wave_picture(floor(nth), in.uv, dx, dy);
+  let then = wave_picture((floor(nth) + 1.0) % 64.0, in.uv, dx, dy);
+  let foam = mix(now, then, fract(nth));
+  return vec4f(mix(foam.rgb, HORIZON, in.state.z), foam.a * in.state.y);
+}
 
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };
 
