@@ -138,7 +138,9 @@ impl Player {
         at: Option<(Way, i32)>,
         short: f64,
         left: f64,
+        for_works: bool,
     ) -> f64 {
+        let for_works = for_works && std::env::var_os("F").is_some();
         let Some(rules) = self.session.industry_rules() else {
             return 0.0;
         };
@@ -168,7 +170,7 @@ impl Player {
         for (name, label, cost) in types {
             let recipe = self.session.recipe_of(&name);
             let makes = recipe.makes.iter().any(|one| one == cargo);
-            let takes = recipe.ways.iter().flatten().any(|one| one == cargo);
+            let takes = !for_works && recipe.ways.iter().flatten().any(|one| one == cargo);
             if !makes && !takes {
                 continue;
             }
@@ -207,7 +209,7 @@ impl Player {
             let first = wanting.iter().find(|input| makers(input)).cloned();
             let first = first.filter(|input| input != cargo);
             return first.map_or(0.0, |input| {
-                self.build_for_the_goal(&input, None, short, left)
+                self.build_for_the_goal(&input, None, short, left, true)
             });
         };
         if cost > self.spare() {

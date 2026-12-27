@@ -29,7 +29,7 @@ pub(super) struct Pair {
 }
 
 /// The best pairs of the map, the best first, no two from the same makers to the same buyer.
-pub(super) fn pairs(session: &Session, most: usize) -> Vec<Pair> {
+pub(super) fn pairs(session: &Session, asked: &[String], most: usize) -> Vec<Pair> {
     // Where the company has no rights it can build no end.
     let open = |one: &IndustryView| {
         let rights = session.rights();
@@ -38,7 +38,8 @@ pub(super) fn pairs(session: &Session, most: usize) -> Vec<Pair> {
     let all: Vec<IndustryView> = session.industries().into_iter().filter(open).collect();
     let mut cargoes: BTreeSet<&str> = BTreeSet::new();
     for one in &all {
-        cargoes.extend(one.trade.makes.iter().map(String::as_str));
+        let made = one.trade.makes.iter().map(String::as_str);
+        cargoes.extend(made.filter(|made| asked.iter().any(|one| one.eq_ignore_ascii_case(made))));
     }
     let mut found: Vec<Pair> = Vec::new();
     for cargo in cargoes {
@@ -76,10 +77,11 @@ pub(super) fn pairs(session: &Session, most: usize) -> Vec<Pair> {
     found.sort_by(|a, b| b.worth.total_cmp(&a.worth));
     let mut kept: Vec<Pair> = Vec::new();
     for one in found {
+        let same = kept.iter().filter(|had| had.cargo == one.cargo).count();
         let like = |had: &Pair| {
             distance(had.from, one.from) < TOGETHER && distance(had.to, one.to) < TOGETHER
         };
-        if kept.len() < most && !kept.iter().any(like) {
+        if same < most && !kept.iter().any(like) {
             kept.push(one);
         }
     }
@@ -121,9 +123,14 @@ fn groups(makers: &[&IndustryView]) -> Vec<([f64; 2], usize, f64)> {
 }
 
 /// The ends of the best pairs that are no place the player knows, each with a name.
-pub(super) fn ends(session: &Session, known: &[[f64; 2]], most: usize) -> Vec<(String, [f64; 2])> {
+pub(super) fn ends(
+    session: &Session,
+    known: &[[f64; 2]],
+    asked: &[String],
+    most: usize,
+) -> Vec<(String, [f64; 2])> {
     let mut all: Vec<(String, [f64; 2])> = Vec::new();
-    for pair in pairs(session, most) {
+    for pair in pairs(session, asked, most) {
         for (at, what) in [(pair.from, "makers"), (pair.to, "buyer")] {
             let had = known.iter().chain(all.iter().map(|(_, at)| at));
             if had.into_iter().all(|had| distance(*had, at) >= SAME) {

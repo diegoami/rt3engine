@@ -1072,8 +1072,15 @@ impl Player {
         if most == 0 || !self.session.has_services() {
             return;
         }
+        let goal = goal(&self.session).unwrap_or_default();
+        let asked = goal.wants.iter().filter_map(|want| match &want.what {
+            What::Loads { cargo, .. } if !want.done => cargo.clone(),
+            _ => None,
+        });
+        let asked: Vec<String> = asked.collect();
         if std::env::var_os("REPORT").is_some() {
-            for one in ends::pairs(&self.session, most) {
+            eprintln!("ASKED {asked:?}");
+            for one in ends::pairs(&self.session, &asked, most) {
                 let cell = |at: [f64; 2]| at.map(|x| (x / TERRAIN_CELL_UNITS) as i32);
                 eprintln!(
                     "PAIR {} x{} {:?} to {:?} worth {:.0}",
@@ -1086,7 +1093,7 @@ impl Player {
             }
         }
         let known: Vec<[f64; 2]> = self.towns.iter().map(|town| town.at).collect();
-        for (name, at) in ends::ends(&self.session, &known, most) {
+        for (name, at) in ends::ends(&self.session, &known, &asked, most) {
             self.towns.push(Town {
                 name,
                 at,
@@ -2155,6 +2162,7 @@ impl Player {
         let mut keep: f64 = 0.0;
         // The railway earns first, unless there is no time for that.
         let early = self.session.month() < 36 && left > 12.0;
+        let early = early && std::env::var_os("G").is_none();
         for (index, want) in goal.wants.iter().enumerate() {
             if want.done {
                 self.release(goal, index);
@@ -2546,7 +2554,7 @@ impl Player {
         let mut keep = 0.0;
         if self.session.month() > 24 {
             let asked = (count - now) as f64 / (left - 1.0).max(1.0);
-            keep = self.build_for_the_goal(cargo, at, asked - rate, left);
+            keep = self.build_for_the_goal(cargo, at, asked - rate, left, false);
         }
         // Past what one person looks after, a train for the goal takes the place of
         // the one that brings least.
