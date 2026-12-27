@@ -162,7 +162,7 @@ unit of height, however it is spread.
   (`0x00498320`).
 - Track leaves or meets an existing end within **0.6 rad (34°)** or not at all.
 
-**This engine bends far more sharply, and that makes its lines cheaper and shorter** (measured 2026-12-27; not mended yet). Its bends have radii of 276 down to 60 units ([ui-track-drag-v1.md](ui-track-drag-v1.md)), which were declared, not read. How far one piece of 33.3 units turns from the last:
+**This engine's lines bend more sharply than those in the original's maps** (measured 2026-12-27). Its bends have radii of 276 down to 60 units ([ui-track-drag-v1.md](ui-track-drag-v1.md)), which were declared, not read. How far one piece of 33.3 units turns from the last:
 
 | | Joints | Nine in ten up to | 99 in 100 up to | Over 0.11 rad | Over 0.21 rad |
 |---|---:|---:|---:|---:|---:|
@@ -174,7 +174,13 @@ unit of height, however it is spread.
 | **ours**, *Britain*, a scripted play | 4,476 | 0.215 | 0.384 | 28.0 % | 10.8 % |
 | **ours**, *Italy*, a scripted play | 3,161 | 0.236 | 0.414 | 33.2 % | 13.8 % |
 
-The two bounds of the original show in its maps: 0.1 is the radius of 333 units, 0.2 that of 167 for a join. Laid again in the original, two of our lines were not laid as they were ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)). That these bends are what stopped the drags is inferred: one stopped at our sharpest bend, the other where the ground is gentle and nothing stands.
+**That is what people drew, not what the original allows.** Read again the same evening (`0x0049d380` to `0x0049eac0`):
+
+- A piece turns by what a circle needs that leaves the end in its direction and meets the target: twice the angle `a` between them, spread over the arc. **0.1 rad is the least, and there is no such most.** For a target `d` cells off that is about 0.724 · sin a / d a piece: at 40°, 0.47 for one cell, 0.23 for two, 0.16 for three.
+- A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
+- From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
+
+So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. **Open:** what stopped two drags of our lines there ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)). Not tried in the running game: any of the three numbers above.
 
 ## Bridges
 
