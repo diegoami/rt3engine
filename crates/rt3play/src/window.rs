@@ -125,6 +125,7 @@ pub(crate) fn tell(
     host.read_market(chrome.list() == Some(List::Industry));
     host.show_own_works(chrome.own_works());
     host.read_companies(chrome.list() == Some(List::Companies));
+    host.read_cargo_map(chrome.mapped());
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());

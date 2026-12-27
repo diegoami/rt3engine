@@ -31,6 +31,7 @@
 
 mod bank;
 mod cargo;
+mod cargomap;
 mod news;
 mod open;
 mod paint;
@@ -153,6 +154,8 @@ pub enum List {
     Industry,
     /// The companies on the map, in a game where they have money.
     Companies,
+    /// The cargoes, for the map of one.
+    Cargoes,
 }
 
 /// A move of the train window's route map.
@@ -182,6 +185,8 @@ enum Pane {
     Market,
     /// The companies on the map.
     Companies,
+    /// The cargoes, for the map of one.
+    CargoMap,
     Track,
     /// The train window is open over the world.
     Draft,
@@ -273,6 +278,8 @@ pub enum Control {
     /// list.
     Train(usize),
     AllTrains,
+    /// Shows the map of a cargo by its place among the names, or of all.
+    MapCargo(Option<usize>),
     /// Opens the page of what the trains' list can be narrowed and sorted by, or goes back to
     /// the trains; opens what there is to choose in a field of it; and chooses the nth.
     SortTrains(bool),
@@ -575,6 +582,7 @@ impl Control {
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
             }
+            Control::MapCargo(index) => chrome.map_cargo(index),
             Control::AllTrains => chrome.one_train = false,
             Control::SortTrains(open) => chrome.sort_trains(open),
             Control::ShowTrains => chrome.sort_trains(false),
@@ -845,6 +853,9 @@ pub struct ChromeState {
     pub message: Option<String>,
     /// The territory under the pointer, on a map with more than one.
     pub territory: Option<String>,
+    /// What the map of a cargo says of the place under the pointer: the cargo, and its
+    /// numbers there.
+    pub cargo_here: Option<(String, String)>,
     /// The outline of the ground the viewport shows, in world units.
     pub footprint: Vec<WorldPoint>,
     /// Every town of the map, every station and every train of the company's, for the
@@ -884,6 +895,7 @@ impl Default for ChromeState {
             files: None,
             message: None,
             territory: None,
+            cargo_here: None,
             footprint: Vec::new(),
             places: Vec::new(),
             stations: Vec::new(),
@@ -953,6 +965,8 @@ pub struct Shown {
     list: (Option<List>, bool, usize),
     train: [bool; 2],
     roster: roster::Roster,
+    /// The cargo the map of one is about, by its name; none for all.
+    cargo_map: Option<String>,
     rights: (bool, Option<i32>),
     industry: [bool; 2],
     offers: Vec<(usize, String)>,
@@ -1041,6 +1055,8 @@ pub struct Chrome {
     own_works: bool,
     /// Which trains the list shows, and in which order.
     roster: roster::Roster,
+    /// The cargo the map of one is about, by its name; none for all.
+    cargo_map: Option<String>,
     /// Whether the rights for sale are listed, and the territory whose rights
     /// the window asks about.
     rights: bool,
@@ -1174,6 +1190,7 @@ impl Chrome {
             own_works: false,
             retiring: false,
             roster: roster::Roster::default(),
+            cargo_map: None,
             rights: false,
             asking: None,
             types: false,
@@ -1423,6 +1440,9 @@ impl Chrome {
     fn strip(&self) -> Vec<Placed> {
         let strip = places::STRIP.map(|control| match control {
             Control::Closed(Closed::Ledger) if self.railway.express => Control::Ledger,
+            Control::Closed(Closed::Overview) if !self.railway.cargo_names.is_empty() => {
+                Control::List(List::Cargoes)
+            }
             Control::Closed(Closed::Companies) if self.railway.money => {
                 Control::List(List::Companies)
             }
@@ -1639,6 +1659,7 @@ impl Chrome {
             (Tool::Select, Some(List::Stations)) => Pane::Stations,
             (Tool::Select, Some(List::Industry)) => Pane::Market,
             (Tool::Select, Some(List::Companies)) => Pane::Companies,
+            (Tool::Select, Some(List::Cargoes)) => Pane::CargoMap,
             (Tool::Select, Some(List::Trains)) if self.railway.several && !self.one_train => {
                 Pane::Trains
             }
@@ -1825,6 +1846,7 @@ impl Chrome {
             list: (self.list, self.expanded, self.scrolled),
             train: [self.one_train, self.retiring],
             roster: self.roster.clone(),
+            cargo_map: self.cargo_map.clone(),
             rights: (self.rights, self.asking),
             industry: [self.types, self.dealing],
             offers: self.offers.clone(),
@@ -2380,6 +2402,7 @@ impl Chrome {
         };
         match self.showing() {
             Pane::Draft => Vec::new(),
+            Pane::CargoMap => self.map_buttons(),
             // The conditions with places to find, and the rights for sale at the
             // foot of the objective.
             Pane::Objective if self.folds() => {

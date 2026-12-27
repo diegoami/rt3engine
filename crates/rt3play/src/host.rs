@@ -23,6 +23,7 @@
 
 mod bank;
 mod cargo;
+mod cargomap;
 mod laying;
 mod news;
 mod next;
@@ -232,6 +233,8 @@ pub struct SessionHost {
     /// that alone has its name, if any.
     unlaid: Vec<Vec<WorldPoint>>,
     near: Option<Option<usize>>,
+    /// The game is watched: nobody has to be told what to do next.
+    watched: bool,
     /// The session's terrain as the scene draws it, for the 3D view's ray
     /// cast. A session's terrain does not change, so it is read once.
     terrain: Option<TerrainLayer>,
@@ -300,6 +303,9 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
     ledger: bool,
+    /// The map of a cargo, while it is open, and how many there were.
+    cargo_map: Option<cargomap::CargoMap>,
+    cargo_maps: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -354,6 +360,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
+    u64,
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -554,6 +561,7 @@ impl SessionHost {
             lens: 1.0,
             unlaid: Vec::new(),
             near: None,
+            watched: false,
             terrain,
             assets: None,
             skin: None,
@@ -583,6 +591,8 @@ impl SessionHost {
             goal: RefCell::new(None),
             wanted: None,
             ledger: false,
+            cargo_map: None,
+            cargo_maps: 0,
             bank: (None, None),
             companies: false,
             borders,
@@ -623,6 +633,10 @@ impl SessionHost {
         }
         self.following = false;
         self.between = 1.0;
+        // What a watcher was shown in a way of its own is seen as it is.
+        self.watched = false;
+        self.drop_lens();
+        self.leave_out(Vec::new(), None);
         self.news_read();
     }
 
@@ -2075,6 +2089,10 @@ impl SessionHost {
     /// joined: the whole line costs more than the company starts with, so a
     /// short one has to earn first.
     fn next_with_costs(&self, missing: Option<&str>, running: bool) -> String {
+        // To look for the next line takes long, and one who watches is not told.
+        if self.watched {
+            return String::new();
+        }
         let places = self.session.station_places();
         let tool = self.core.tool();
         if running {
@@ -2351,6 +2369,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),
             bank: self.bank_view(),
@@ -2572,9 +2591,19 @@ impl SessionHost {
         self.lens
     }
 
+    /// Says whether the game is watched, and not played by hand.
+    pub(crate) fn set_watched(&mut self, watched: bool) {
+        self.watched = watched;
+    }
+
     /// Leaves track out of the picture, and the names of all but one train and the towns.
     pub(crate) fn leave_out(&mut self, unlaid: Vec<Vec<WorldPoint>>, near: Option<Option<usize>>) {
         (self.unlaid, self.near) = (unlaid, near);
+    }
+
+    /// Whether the picture leaves out something that is there.
+    pub fn leaves_out(&self) -> bool {
+        !self.unlaid.is_empty() || self.near.is_some()
     }
 
     pub(crate) fn drop_lens(&mut self) {
@@ -3384,7 +3413,9 @@ impl SessionHost {
         if self.outline_key == Some((view, self.projection)) {
             return;
         }
-        if let Some((read, projection)) = self.outline_key.filter(|_| self.following) {
+        if let Some((read, projection)) =
+            self.outline_key.filter(|_| self.following || self.watched)
+        {
             let turned = |view: ViewState| (view.zoom_level(), view.yaw(), view.pitch());
             let by = [0, 1].map(|axis| view.centre()[axis] - read.centre()[axis]);
             let near = by[0].hypot(by[1]) < OUTLINE_KEPT_FOR;
@@ -3455,6 +3486,7 @@ impl SessionHost {
             }),
             message: self.notice(),
             territory: self.territory_under(),
+            cargo_here: self.cargo_here(),
             footprint: self.outline.clone(),
             places: session.places().iter().map(|place| place.at).collect(),
             stations: session
@@ -3553,8 +3585,16 @@ impl SessionHost {
     /// The scene of an input over the session's terrain, which never changes and
     /// is not made anew for each picture.
     fn built(&self, input: &SceneInput) -> Scene {
+        // The colours of the land belong to a terrain, which the input does not have.
+        let cells = self.terrain.as_ref().map_or(0, |one| one.heights.len());
+        let whole = cells > 0 && cells == input.tints.len();
         Scene {
             terrain: self.terrain.clone(),
+            tints: if whole {
+                input.tints.clone()
+            } else {
+                Vec::new()
+            },
             ..scene::build(input)
         }
     }
@@ -3562,6 +3602,7 @@ impl SessionHost {
     /// All that stands still in the scene.
     fn still_input(&self) -> SceneInput {
         let mut input = standing_input(&self.session, &self.saved);
+        input.tints = self.cargo_tints();
         let industries = self.industry_footprints().into_iter();
         input
             .footprints
@@ -3617,14 +3658,17 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
+            self.cargo_turn(),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = self.built(&input);
-            let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
+            // The map of a cargo has colours for its ground, and nothing in their way.
+            let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+            let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| all.grove.as_ref());
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -3751,6 +3795,7 @@ impl SessionHost {
                 frame
             }
         };
+        self.draw_cargo_map(&mut frame);
         let mut taken: Vec<[i64; 4]> = Vec::new();
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a

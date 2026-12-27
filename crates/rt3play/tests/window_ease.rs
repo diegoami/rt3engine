@@ -5,7 +5,7 @@ use client_core::view::ZoomLevel;
 use client_core::Tool;
 use common::*;
 use engine::money::Deal;
-use rt3play::chrome::{Camera, Closed, Control, List};
+use rt3play::chrome::{Camera, Control, List};
 use rt3play::railway::BankPage;
 
 /// Writes a private picture when `RT3_EASE_SHOTS` names a directory.
@@ -187,10 +187,12 @@ fn eastern_canada_is_clear_to_a_new_player() {
     let mut rests = 6_000;
     let hammers = [Tool::Track, Tool::Station, Tool::Train].map(Control::Tool);
     let books = [BankPage::Company, BankPage::Exchange].map(Control::Bank);
-    let closed = [Control::Closed(Closed::Overview)];
-    let lists = [List::Companies, List::Stations, List::Trains].map(Control::List);
-    let nine = hammers.into_iter().chain(books).chain(closed).chain(lists);
+    let lists = [List::Cargoes, List::Companies, List::Stations, List::Trains];
+    let lists = lists.map(Control::List);
+    let nine = hammers.into_iter().chain(books).chain(lists);
     for control in nine {
+        // Off the button before, whose tip hangs over the row above it.
+        window.poll(&pointer(None, false, 0.0, rests - 50));
         assert_eq!(lettered(&mut window, control), 0, "{control:?}");
         let (x, y) = rect_of(&window.chrome, control).centre();
         let at = Some((x as f32, y as f32));
