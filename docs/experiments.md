@@ -112,8 +112,10 @@ command line:
 target/release/rt3play --bot "Italy" --seed 48213 --size 1024x768
 ```
 
-The number is the game's, and the top line shows it: the same number, scenario, level and
-players give the same game. Without `--seed` it is a new one each time. The bot is usually far
+The number is the game's. The top line and the list of saved games show it, and the same number,
+scenario, level and players give the same game. In the launcher, type it: it stands beside
+*Watch the bot*, and a click on it empties it. With none, or without `--seed`, it is a new game
+each time. The bot is usually far
 ahead of the window. Where the window comes up to it, the top line says that it waits for the
 next move. The game is kept with your own as far as you watched it, with the bot's notes beside it
 in a `.diary` file, and can be watched again or continued.
