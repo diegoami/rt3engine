@@ -28,7 +28,7 @@ not taken: it is slower than the processor's own way. `--renderer software` take
 | --- | --- | --- |
 | Perspective, 80.3 degrees from top to bottom | focal length 1.1852 of half the height | the original's own projection matrix, read from its memory |
 | Near plane | 8 units | the same |
-| Distance | a cell in the middle of the picture is as wide as the zoom says | declared: zooms, turns and tilts stay as they are |
+| Distance and tilt | the original's path, from 36 to 33,700 units | [`camera-path-v1.md`](camera-path-v1.md) |
 | Height it turns about | the mean of the ground round the middle, a sixth of the distance to each side | declared |
 | Eye | at least 30 units over the ground | declared |
 
@@ -36,18 +36,16 @@ The camera is `raster3d::Camera3` with a lens. Picking, dragging, zooming, names
 answer in perspective. So the pointer, the tools and the picture cannot disagree. Names and coins
 of what is drawn at less than 0.3 of the middle's size are left out, for on the horizon they would stand one over the other.
 
-The original's range, from the whole map to beside a train, is **not** done: the zooms are ours.
-
 ## What is drawn
 
 | | how | basis |
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
-| Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | the original's shader text. Its size (184 units), strength (1.6) and fading (1,500 to 6,000 units) are chosen by eye |
+| Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | the original's shader text. Its size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units) are chosen by eye |
 | Sea and rivers | the map's water table, smooth between cells, the bed showing near the shore, brighter at a low angle | table: the map. The rest is declared |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
-| Track, drafts, boxes | the faces of the processor's view | as there; its rails show from the middle zoom on |
+| Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |

@@ -42,7 +42,8 @@ pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Near {
     middle: WorldPoint,
-    px_per_cell: u32,
+    /// Pixels a cell in the middle of the picture.
+    detail: f64,
     /// How far the eye is from the middle of the view, and how far the view
     /// goes before things are laid out again.
     away: f64,
@@ -54,11 +55,15 @@ pub(crate) struct Near {
 impl Near {
     pub fn of(view: &ViewState, camera: &Camera3) -> Near {
         let focal = raster3d::FOCAL_HEIGHTS * f64::from(camera.height());
-        let away = focal * CELL_UNITS as f64 / f64::from(view.px_per_cell());
+        // The scale in steps of the square root of two, each for all that is not
+        // so far from it: a flight does not have things laid out for each picture.
+        let halves = (camera.scale() * CELL_UNITS as f64).log2() * 2.0;
+        let detail = ((halves + 1e-6).floor() / 2.0).exp2();
+        let away = focal * CELL_UNITS as f64 / detail;
         let step = (away / 2.0).max(LEAST_MOVE);
         Near {
             middle: view.centre().map(|at| (at / step).round() * step),
-            px_per_cell: view.px_per_cell(),
+            detail,
             away,
             step,
             focal,
@@ -77,10 +82,10 @@ impl Near {
 
     /// The camera that track is laid out for.
     fn camera(&self) -> Option<Camera3> {
-        let view = ViewState::at(self.middle, self.px_per_cell)?;
+        let view = ViewState::at(self.middle, 1)?;
         let camera = Camera3::of(&view, self.size.0, self.size.1).ok()?;
         let reach = (8.0 * self.away).max(LEAST_REACH) + self.step;
-        Some(camera.with_lens(1.0, None).reaching(reach))
+        Some(camera.with_lens(self.detail, None).reaching(reach))
     }
 }
 
@@ -380,7 +385,10 @@ impl Given {
                 let standing = standing(grove, world.ground, &Cleared::of(&input));
                 self.trees = Some((built, standing));
             }
-            if i64::from(near.px_per_cell) >= raster3d::TREES_FROM {
+            // Where one in the middle is too small there are none: a few alone
+            // at the front would be specks.
+            let middle = near.detail / CELL_UNITS as f64 * TREE_HEIGHT;
+            if middle >= TREE_PIXELS {
                 let shows = |tree: &&Planted| round.scale(foot(tree)) * TREE_HEIGHT >= TREE_PIXELS;
                 let all = self.trees.iter().flat_map(|(_, trees)| trees);
                 trees = all.filter(shows).copied().collect();
