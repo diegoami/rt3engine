@@ -311,6 +311,7 @@ impl Chrome {
             }
             Control::OwnWorks(own) => self.own_works == own,
             Control::Train(id) => self.railway.owned == Some(id),
+            Control::MapCargo(index) => self.is_mapped(index),
             Control::OtherBuildings => self.railway.siting,
             Control::Size(size) => {
                 let other = self.railway.siting || self.railway.placing.is_some();
@@ -668,6 +669,8 @@ impl Chrome {
                 self.draw_list(frame)
             }
             Pane::Service => self.draw_service(frame),
+            // Its rows are its buttons.
+            Pane::CargoMap => {}
             Pane::Station => {
                 self.skin
                     .image(frame, &self.board, ("StationPlace.imb", 0), corner, None);
@@ -1385,6 +1388,10 @@ impl Chrome {
                 "Companies",
                 "Click a row to see what that company has, owes and earns.",
             ),
+            Pane::CargoMap => {
+                let (name, words) = state.cargo_here.clone().unwrap_or_default();
+                return line(&name, &words);
+            }
             Pane::Service => {
                 return line(
                     "Your train",

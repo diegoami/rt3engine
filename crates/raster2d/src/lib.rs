@@ -390,9 +390,9 @@ fn fallback_badge(frame: &mut Frame, at: [i64; 2], reason: client_core::scene::F
 /// The declared shading of a land triangle: brighter when it faces
 /// north-west. `gx` and `gz` are its height rise across one cell along
 /// world `x` and `z`, in fixed-point height steps.
-fn land_shade(gx: i64, gz: i64) -> Rgb {
+fn land_shade(gx: i64, gz: i64, land: Rgb) -> Rgb {
     let level = (176 + (i128::from(gx) - i128::from(gz)) / 2).clamp(80, 255);
-    palette::LAND.map(|channel| (i128::from(channel) * level / 176) as u8)
+    land.map(|channel| (i128::from(channel) * level / 176).min(255) as u8)
 }
 
 /// Draws the terrain pixel by pixel, each pixel taking the colour of the
@@ -414,7 +414,7 @@ fn land_shade(gx: i64, gz: i64) -> Rgb {
 /// This is the exact form of the engine's rule: the engine divides in
 /// `f64`, so at a point exactly on a cell edge or diagonal its rounding may
 /// decide otherwise; the frame follows the exact rule.
-fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
+fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer, tints: &[Rgb]) {
     let (rows, cols) = (terrain.rows, terrain.cols);
     if rows < 2
         || cols < 2
@@ -431,6 +431,7 @@ fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
         for c in 0..cols - 1 {
             let (a, b, d, e) = (at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1));
             let wet = terrain.wet(r, c);
+            let land = tints.get(a).copied().unwrap_or(palette::LAND);
             let colour = |side: usize, shade: Rgb| {
                 if wet[side] {
                     palette::WATER
@@ -441,11 +442,11 @@ fn draw_terrain(frame: &mut Frame, camera: &Camera, terrain: &TerrainLayer) {
             cells.push((
                 colour(
                     0,
-                    land_shade(h(b).saturating_sub(h(a)), h(e).saturating_sub(h(b))),
+                    land_shade(h(b).saturating_sub(h(a)), h(e).saturating_sub(h(b)), land),
                 ),
                 colour(
                     1,
-                    land_shade(h(e).saturating_sub(h(d)), h(d).saturating_sub(h(a))),
+                    land_shade(h(e).saturating_sub(h(d)), h(d).saturating_sub(h(a)), land),
                 ),
             ));
         }
@@ -797,7 +798,7 @@ fn draw_item(frame: &mut Frame, camera: &Camera, rules: DrawRules, item: &Item) 
 pub fn render(scene: &Scene, camera: &Camera) -> Frame {
     let mut frame = Frame::new(camera.width, camera.height, palette::BACKGROUND);
     if let Some(terrain) = &scene.terrain {
-        draw_terrain(&mut frame, camera, terrain);
+        draw_terrain(&mut frame, camera, terrain, &scene.tints);
     }
     let rules = draw_rules(camera.zoom());
     for item in &scene.items {
@@ -1138,7 +1139,7 @@ mod tests {
         let diagonal = layer(2, 2, &[160, 0, 160, 160]);
         let camera = Camera::new([45.9375, 46.0], 8, 8, 8).expect("camera");
         let mut frame = Frame::new(8, 8, palette::BACKGROUND);
-        draw_terrain(&mut frame, &camera, &diagonal);
+        draw_terrain(&mut frame, &camera, &diagonal, &[]);
         assert_ne!(frame.pixel(3, 4), palette::WATER);
         assert_ne!(frame.pixel(3, 4), palette::BACKGROUND);
         // Pixel (0, 4) is at world (91.9375, 40.25), in the left cell,
@@ -1146,7 +1147,7 @@ mod tests {
         let edge = layer(2, 3, &[0, 160, 160, 0, 160, 160]);
         let camera = Camera::new([132.1875, 46.0], 8, 8, 8).expect("camera");
         let mut frame = Frame::new(8, 8, palette::BACKGROUND);
-        draw_terrain(&mut frame, &camera, &edge);
+        draw_terrain(&mut frame, &camera, &edge, &[]);
         assert_eq!(frame.pixel(0, 4), palette::WATER);
         assert_ne!(frame.pixel(1, 4), palette::WATER);
     }
@@ -1610,7 +1611,7 @@ mod tests {
         let terrain = layer(2, 2, &[160, 0, 160, 160]);
         let camera = Camera::new([46.0, 46.0], 8, 8, 8).expect("camera");
         let mut frame = Frame::new(8, 8, palette::BACKGROUND);
-        draw_terrain(&mut frame, &camera, &terrain);
+        draw_terrain(&mut frame, &camera, &terrain, &[]);
         assert_eq!(frame.pixel(3, 4), palette::WATER);
         // Just left of the diagonal (u < v) is the lower, land triangle.
         assert_ne!(frame.pixel(2, 4), palette::WATER);

@@ -312,7 +312,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
             grid(2035, 0, 2)
         }
         Control::Closed(Closed::Stock) | Control::Bank(BankPage::Exchange) => grid(2014, 1, 2),
-        Control::Closed(Closed::Overview) => grid(2016, 2, 2),
+        Control::Closed(Closed::Overview) | Control::List(List::Cargoes) => grid(2016, 2, 2),
         Control::File => place("Game", 2015, [0.2294, 0.8975, 0.029, 0.045]),
         Control::Closed(Closed::Ledger) | Control::Ledger => {
             place("Game", 2021, [0.3602, 0.8975, 0.0338, 0.045])
@@ -481,6 +481,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Size(StationSize::Large) => "Large",
         Control::Enlarge(..) => "Enlarge",
         Control::AllTrains => "All trains",
+        // The cargo's name stands on it.
+        Control::MapCargo(_) => "",
         Control::SortTrains(_)
         | Control::ShowTrains
         | Control::SortBy(_)
@@ -491,6 +493,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::List(List::Trains) => "Trains",
         Control::List(List::Industry) => "Industry",
         Control::List(List::Companies) => "Firms",
+        Control::List(List::Cargoes) => "World",
         Control::FindCompany(_) => "",
         Control::Expand(up) => {
             if up {
@@ -598,7 +601,7 @@ pub(super) fn is_picture(control: Control) -> bool {
                     | Closed::Maintenance
                     | Closed::OtherBuilding
             )
-            | Control::List(List::Companies | List::Stations | List::Trains)
+            | Control::List(List::Companies | List::Stations | List::Trains | List::Cargoes)
             | Control::Bank(BankPage::Company | BankPage::Exchange)
             | Control::File
             | Control::Ledger
@@ -938,6 +941,15 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::List(List::Companies) => (
             "View companies",
             "List every company on the map: yours, and others with a railway or money.",
+        ),
+        Control::List(List::Cargoes) => (
+            "Overview mode",
+            "See where each cargo lies and what it is worth.",
+        ),
+        Control::MapCargo(None) => ("All cargo", "Boxes show where loads of anything lie."),
+        Control::MapCargo(Some(_)) => (
+            "The map of this cargo",
+            "Green ground is where a load is worth most, red least. Point at a place for its price.",
         ),
         Control::Firm(None) => (
             "Your company",

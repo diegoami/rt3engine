@@ -23,6 +23,7 @@
 
 mod bank;
 mod cargo;
+mod cargomap;
 mod laying;
 mod news;
 mod next;
@@ -302,6 +303,9 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
     ledger: bool,
+    /// The map of a cargo, while it is open, and how many there were.
+    cargo_map: Option<cargomap::CargoMap>,
+    cargo_maps: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -356,6 +360,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
+    u64,
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -586,6 +591,8 @@ impl SessionHost {
             goal: RefCell::new(None),
             wanted: None,
             ledger: false,
+            cargo_map: None,
+            cargo_maps: 0,
             bank: (None, None),
             companies: false,
             borders,
@@ -2362,6 +2369,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),
             bank: self.bank_view(),
@@ -3478,6 +3486,7 @@ impl SessionHost {
             }),
             message: self.notice(),
             territory: self.territory_under(),
+            cargo_here: self.cargo_here(),
             footprint: self.outline.clone(),
             places: session.places().iter().map(|place| place.at).collect(),
             stations: session
@@ -3576,8 +3585,16 @@ impl SessionHost {
     /// The scene of an input over the session's terrain, which never changes and
     /// is not made anew for each picture.
     fn built(&self, input: &SceneInput) -> Scene {
+        // The colours of the land belong to a terrain, which the input does not have.
+        let cells = self.terrain.as_ref().map_or(0, |one| one.heights.len());
+        let whole = cells > 0 && cells == input.tints.len();
         Scene {
             terrain: self.terrain.clone(),
+            tints: if whole {
+                input.tints.clone()
+            } else {
+                Vec::new()
+            },
             ..scene::build(input)
         }
     }
@@ -3585,6 +3602,7 @@ impl SessionHost {
     /// All that stands still in the scene.
     fn still_input(&self) -> SceneInput {
         let mut input = standing_input(&self.session, &self.saved);
+        input.tints = self.cargo_tints();
         let industries = self.industry_footprints().into_iter();
         input
             .footprints
@@ -3640,14 +3658,17 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
+            self.cargo_turn(),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = self.built(&input);
-            let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
+            // The map of a cargo has colours for its ground, and nothing in their way.
+            let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+            let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| all.grove.as_ref());
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -3774,6 +3795,7 @@ impl SessionHost {
                 frame
             }
         };
+        self.draw_cargo_map(&mut frame);
         let mut taken: Vec<[i64; 4]> = Vec::new();
         if let Some(goal) = self.goal() {
             // Every town has its name, the objective's in large letters: a

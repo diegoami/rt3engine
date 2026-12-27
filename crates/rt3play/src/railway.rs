@@ -312,6 +312,8 @@ pub struct Railway {
     pub choice: Option<ChoiceView>,
     pub takes: Option<String>,
     pub ledger: Vec<LedgerRow>,
+    /// The names of the cargoes the map trades, for the map of one.
+    pub cargo_names: Vec<String>,
     /// Whether the company has bonds and shares in this game, and the player money; the
     /// page of it that is open, and the question about a deal.
     pub money: bool,

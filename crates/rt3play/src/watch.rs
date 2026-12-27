@@ -446,6 +446,7 @@ fn only_looks(control: Control) -> bool {
             | Control::Follow
             | Control::Map(_)
             | Control::List(_)
+            | Control::MapCargo(_)
             | Control::Station(_)
             | Control::Train(_)
             | Control::AllTrains

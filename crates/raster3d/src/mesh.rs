@@ -376,6 +376,7 @@ fn draw_terrain(
     camera: &Camera3,
     terrain: &TerrainLayer,
     ground: Option<&Painted>,
+    tints: &[Rgb],
 ) {
     let (rows, cols) = (terrain.rows, terrain.cols);
     if rows < 2
@@ -441,15 +442,18 @@ fn draw_terrain(
             // The sampler's two triangles: (r, c)–(r, c+1)–(r+1, c+1) and
             // (r, c)–(r+1, c+1)–(r+1, c), water as the 2D view draws them.
             let wet = terrain.wet_over([r0, r1], [c0, c1]);
+            // Of a block the colour of the cell in its middle, as its water.
+            let cell = (r0 + r1 - 1) / 2 * cols + (c0 + c1 - 1) / 2;
+            let land = tints.get(cell).copied().unwrap_or(palette::LAND);
             if wet[0] {
                 flat(target, camera, [a, b, e], palette::WATER);
             } else {
-                face(target, camera, [a, b, e], palette::LAND);
+                face(target, camera, [a, b, e], land);
             }
             if wet[1] {
                 flat(target, camera, [a, e, d], palette::WATER);
             } else {
-                face(target, camera, [a, e, d], palette::LAND);
+                face(target, camera, [a, e, d], land);
             }
         }
     }
@@ -721,7 +725,7 @@ pub(crate) fn draw<'a>(
 ) {
     let none = no_terrain();
     let terrain = scene.terrain.as_ref().unwrap_or(&none);
-    draw_terrain(target, camera, terrain, ground);
+    draw_terrain(target, camera, terrain, ground, &scene.tints);
     track::draw(target, camera, terrain, block_step(camera), scene);
     draw_items(target, camera, terrain, scene);
 }
