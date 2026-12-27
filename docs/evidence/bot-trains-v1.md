@@ -496,3 +496,25 @@ fewer points, no more companies lost, no fewer maps with a gold, and more fortun
 is on seeds 71 to 78, 256 pairs, once, on `main` as it is then: medals better in more games than worse, one-sided p below 0.05;
 companies lost not more by over one in a hundred games; fortunes higher in more games than lower, below 0.05; games won
 in gold and maps with a gold not fewer.
+
+## A line or a mine first: looking for a sign
+
+Read, not played for: what the script sees in the first month of each of the 128 starts of seeds 7 to 10, beside how D, Z and K
+came out there. Nineteen signs were tried (the line's return, cost, length, share of passengers, the mine's yield and price, cash, debt,
+the years left, what the goal asks, and their ratios) by the rank correlation with the medals that K moved, 82 games.
+
+- **The best mine's yield is the only one that stands out:** −0.32 with K, −0.22 with D, −0.21 with Z. The poorer the mines, the
+  better a line first. It fits the five maps that were named: *Texas Tea* 12.5 % and *Pacific NW* 14.5 % gain by a line first,
+  *California Island* 15.5 %, *South East Australia* 15.8 % and *Argentina* 15.9 % lose. It does not fit *Russia* (12.7 %, worse),
+  nor *Mississippi Valley* and *Central Pacific* (15.7 and 15.3 %, better with K and worse with D).
+- **It is weak.** Of nineteen signs with no meaning the best reaches 0.32 once in twenty times. The three trials have their
+  seeds in common, so they are not three witnesses. And a rule from it needs a number between 14.5 and 15.5 %, read off these same games.
+- **The line's return against the mine's does not tell them apart:** 0.14 and 0.13 on *Texas Tea*, 0.18 and 0.16 on *Argentina*.
+- **How long the mines take to pay for the first line** looked like the reason and is not. In one game each, *Argentina*'s mines bring
+  $341K in the first year, and the railway begins in the fourth year with 15 trains; *Texas Tea*'s bring $132K against a line of $595K, and the first train comes in the
+  twelfth. But over all games the years to wait say nothing (0.13; by chance in one of four), and *South East Australia*
+  waits as long as *Texas Tea*.
+
+**So there is no sign good enough for a rule.** If one is wanted all the same it is the mine's yield, with its number declared as read off here,
+and it has to be chosen and proved on seeds none of these games had.
+"""
