@@ -124,9 +124,10 @@ fn scenarios_end_as_the_record_says() {
     // mine or a farm that brings more than the best line is bought first. With trains judged by
     // their account and forecast by what comes in a year it is a year and two months sooner,
     // and half a year more since trains go on where they have nothing to do (`trains` 8). Its
-    // loans are a young company's, and dearer, since `money` 4: ten months later.
+    // loans are a young company's, and dearer, since `money` 4: ten months later. And a year
+    // sooner again since a new building stands in the list as in the original (`freight` 5).
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in May 1912");
+    assert_eq!(canada.outcome.describe(), "gold in April 1911");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -146,9 +147,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 3);
+    assert_eq!(second.count(), 5);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 40);
+    assert_eq!(canada.session.industries_owned(), 38);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -206,10 +207,11 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
         return;
     };
-    // Of seeds 7 to 22 the start that shows it best since trains go on where they have nothing
-    // to do (`trains` 8): 34 are there at the end, and two without the rule. It does not win.
-    let rhodes = play(&home, "Rhodes Unfinished", 7, &Style::default()).expect("a play");
-    assert_eq!(rhodes.outcome.describe(), "lost in January 1933");
+    // Of seeds 7 to 18 the start that shows it best since a new building stands in the list as
+    // in the original (`freight` 5): 24 are there at the end, and it has its bronze in the
+    // last month; without the rule two trains are left. Seed 7, which stood here, stops early.
+    let rhodes = play(&home, "Rhodes Unfinished", 13, &Style::default()).expect("a play");
+    assert_eq!(rhodes.outcome.describe(), "bronze in December 1932");
     // From 1928 on, the last five years, it goes on buying and does not run down.
     let from = rhodes.session.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);
