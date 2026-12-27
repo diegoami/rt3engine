@@ -86,7 +86,14 @@ def window(colour):
     def gold(x, y):
         red, green, blue = colour(x, y)
         return red > 165 and green > 135 and blue < 130 and red - blue > 70
-    rows = [y for y in OK_ROWS if gold(OK_LEFT, y) and gold(OK_RIGHT, y)]
+    rows = []                                           # of two windows, one over the other, the upper one's buttons
+    for y in OK_ROWS:
+        if gold(OK_LEFT, y) and gold(OK_RIGHT, y):
+            rows.append(y)
+        elif len(rows) >= OK_HEIGHT:
+            break
+        else:
+            rows = []
     if len(rows) >= OK_HEIGHT:                          # before the ledger: a question opens over it
         middle = (rows[0] + rows[-1]) // 2
         # An industry seen for the first time: *View It* and *Exit*, side by side where one OK is.
