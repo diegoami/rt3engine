@@ -52,5 +52,7 @@ brings there and how many would go. Of a locomotive it gives price, upkeep and s
 - **The fare** is reckoned as with blinkers 1. All reckoned travellers count as passengers.
 - **Minutes and fuel** as with blinkers 2.
 
-What stays with the bot, though the original does not give it or nobody has looked: the numbers of the program (patience, spoiling, ageing), and the loads and prices of **goods** at a station that was built to look, to the full figure.
-What the original shows of goods at a station without a line is not in Track C's account as it reached me; if it is less, this set is not strict enough.
+What stays with the bot, though the original does not give it, are the numbers of the program: patience, spoiling and ageing, which the original has in words alone.
+
+**Goods are fair.** *Added before any game of this set was played:* Track C saw in the running original (*Crossing the Alps*, 1877) that its cargo map gives price and amount in numbers at every place from the first day,
+before anything is built, and that a station without a line shows every cargo in its reach with loads and price. For passengers the same map says 0.0. So the bot may read goods at a station that it builds to look.
