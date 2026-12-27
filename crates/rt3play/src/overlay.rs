@@ -110,6 +110,29 @@ pub(crate) fn mark(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
     }
 }
 
+/// A load that lies somewhere: a dark box, as wide as it is full.
+pub(crate) fn box_of(frame: &mut Frame, at: (f64, f64), full: f32) {
+    let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+    let half = (5.0 * full).round().max(1.0) as i64;
+    for row in y - 1..=y + 1 {
+        for col in x - half..=x + half {
+            plot(frame, col, row, EDGE);
+        }
+    }
+}
+
+/// A peak that stands on a point: where something is dearest.
+pub(crate) fn peak(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
+    let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+    for up in 0..=18 {
+        let half = (18 - up) / 3;
+        for col in x - half - 1..=x + half + 1 {
+            let edge = up == 0 || (col - x).abs() > half;
+            plot(frame, col, y - up, if edge { EDGE } else { colour });
+        }
+    }
+}
+
 /// A ring round a point: the mark of a town a station would serve.
 pub(crate) fn ring(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
     let (x, y) = (at.0.round() as i64, at.1.round() as i64);

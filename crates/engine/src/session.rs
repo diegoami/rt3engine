@@ -2981,6 +2981,19 @@ impl Session {
         carriage.is_some_and(|carriage| carriage.is_express(cargo))
     }
 
+    /// The map of a cargo, given by its name, or of all that lies anywhere: what a load is
+    /// worth and how much lies in every cell. `None` for a cargo the map does not trade and
+    /// in a game without goods.
+    pub fn cargo_map(&self, cargo: Option<&str>) -> Option<crate::freight::Overview> {
+        let freight = self.freight()?;
+        let all = &freight.map().cargo;
+        let index = match cargo {
+            Some(cargo) => Some(all.iter().position(|one| one.name == cargo)?),
+            None => None,
+        };
+        Some(freight.overview(index))
+    }
+
     /// What a station at a place would have of a cargo, given by its name, and
     /// what a load is worth there. `None` off the map, for a cargo the map does not
     /// trade and in a game without goods.
