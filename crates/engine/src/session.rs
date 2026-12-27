@@ -69,6 +69,7 @@ mod standing;
 mod straight;
 mod takedown;
 mod towns;
+pub use towns::Building;
 use towns::Obstacles;
 mod ways;
 
@@ -1162,6 +1163,8 @@ pub enum SessionOrder {
     /// Takes down a service tower or a maintenance shed, by its place among the company's
     /// buildings: those of the railway the game began with, and those built or bought since.
     TakeDownService { building: usize },
+    /// Takes down a building that nobody owns, by its number, for what it would cost to buy.
+    TakeDownBuilding { building: usize },
     /// Builds a service tower or a maintenance shed beside track that is there: at the
     /// point `at` of path `path`, where trains that lack what it has stop for it. The
     /// building stands on one side of the line or, `flipped`, on the other.
@@ -1236,6 +1239,9 @@ impl SessionOrder {
             SessionOrder::TakeDownStation { station } => format!("take-down-station {station}"),
             SessionOrder::TakeDownService { building } => {
                 format!("take-down-service {building}")
+            }
+            SessionOrder::TakeDownBuilding { building } => {
+                format!("take-down-building {building}")
             }
             SessionOrder::ChooseCargo {
                 train,
@@ -4084,6 +4090,10 @@ impl Session {
             }
             SessionOrder::TakeDownService { building } => {
                 self.take_down(&TakeDown::Service(building))
+                    .map_err(Refusal::TakeDown)?;
+            }
+            SessionOrder::TakeDownBuilding { building } => {
+                self.take_down(&TakeDown::Building(building))
                     .map_err(Refusal::TakeDown)?;
             }
             SessionOrder::RetireTrain { train } => {

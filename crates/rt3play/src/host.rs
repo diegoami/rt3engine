@@ -3417,7 +3417,9 @@ impl SessionHost {
             SessionOrder::EnlargeStation { size, .. } => {
                 format!("made a station {}", size.name())
             }
-            SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
+            SessionOrder::TakeDownService { .. } | SessionOrder::TakeDownBuilding { .. } => {
+                "took down a building".to_string()
+            }
             SessionOrder::BuildService { serves, .. } => match serves {
                 Serves::Tower => "built a service tower".to_string(),
                 Serves::Shed => "built a maintenance shed".to_string(),

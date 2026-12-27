@@ -30,6 +30,8 @@ pub enum TakeDown {
     /// A service tower or a maintenance shed, by its place among the buildings of the
     /// railway the game began with.
     Service(usize),
+    /// A building that nobody owns, by its number among those of the map.
+    Building(usize),
 }
 
 impl TakeDown {
@@ -38,6 +40,7 @@ impl TakeDown {
             TakeDown::Track(stretches) => SessionOrder::TakeDownTrack { stretches },
             TakeDown::Station(station) => SessionOrder::TakeDownStation { station },
             TakeDown::Service(building) => SessionOrder::TakeDownService { building },
+            TakeDown::Building(building) => SessionOrder::TakeDownBuilding { building },
         }
     }
 }
@@ -56,6 +59,15 @@ pub enum TakeDownRefusal {
     },
     UnknownService {
         building: usize,
+    },
+    /// No such building stands, or the game does not have buildings in the way.
+    UnknownBuilding {
+        building: usize,
+    },
+    /// A company owns it.
+    BuildingOwned {
+        building: usize,
+        name: String,
     },
     /// A station stands at the track, or within two pieces of it. It has to go first.
     StationThere {
@@ -83,6 +95,8 @@ impl TakeDownRefusal {
             TakeDownRefusal::UnknownTrack => "UnknownTrack",
             TakeDownRefusal::UnknownStation { .. } => "UnknownStation",
             TakeDownRefusal::UnknownService { .. } => "UnknownService",
+            TakeDownRefusal::UnknownBuilding { .. } => "UnknownBuilding",
+            TakeDownRefusal::BuildingOwned { .. } => "BuildingOwned",
             TakeDownRefusal::StationThere { .. } => "StationThere",
             TakeDownRefusal::ServiceThere { .. } => "ServiceThere",
             TakeDownRefusal::TrainOnTrack { .. } => "TrainOnTrack",
@@ -358,6 +372,10 @@ impl Session {
                 }
                 (BTreeSet::new(), price(A_BUILDING, 1))
             }
+            TakeDown::Building(building) => {
+                let asked = self.building_price(*building)?;
+                (BTreeSet::new(), price(asked, 1))
+            }
         };
         if cost > 0.0 {
             afford(cost, self.player.cash).map_err(TakeDownRefusal::TooExpensive)?;
@@ -380,7 +398,7 @@ impl Session {
                     label: label.map_or_else(String::new, |one| one.label.clone()),
                 }
             }
-            TakeDown::Track(_) => TakeDownRefusal::UnknownTrack,
+            TakeDown::Track(_) | TakeDown::Building(_) => TakeDownRefusal::UnknownTrack,
         }
     }
 
@@ -403,6 +421,7 @@ impl Session {
         let mut closed = None;
         match what {
             TakeDown::Track(_) => {}
+            TakeDown::Building(building) => self.clear_building(*building),
             TakeDown::Service(building) => {
                 kept.services.remove(building);
                 kept.gone.insert(*building);

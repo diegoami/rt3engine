@@ -108,6 +108,8 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     boot.remove("level");
     // It let the player begin anywhere, whatever the map bars.
     boot.remove("build_bars");
+    // Its track ran through the buildings it drew.
+    boot.remove("obstacles");
     // Its towns were drawn by the engine's own generator (#616).
     boot.remove("opening");
     // Its map's rules looked at once at what was placed (#576).

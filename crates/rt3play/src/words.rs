@@ -332,9 +332,15 @@ pub(crate) fn take_down(refusal: &TakeDownRefusal) -> Words {
         TakeDownRefusal::NothingNamed | TakeDownRefusal::UnknownTrack => {
             ("There is no track of yours", "Point at a line of yours.")
         }
-        TakeDownRefusal::UnknownStation { .. } | TakeDownRefusal::UnknownService { .. } => {
-            ("Nothing of yours stands there", "")
+        TakeDownRefusal::BuildingOwned { name, .. } => {
+            return (
+                format!("A company owns the {name}"),
+                "Build round it.".to_string(),
+            )
         }
+        TakeDownRefusal::UnknownStation { .. }
+        | TakeDownRefusal::UnknownBuilding { .. }
+        | TakeDownRefusal::UnknownService { .. } => ("Nothing of yours stands there", ""),
         TakeDownRefusal::StationThere { label, .. } => {
             return (
                 format!("The station {} stands at that track", name(label)),

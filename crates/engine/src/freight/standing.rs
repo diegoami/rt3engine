@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rt3_kit::quarters::{Quarters, QUARTERS};
 
 use super::opening::Body;
-use super::{Freight, Loaded, CELL_UNITS};
+use super::{Freight, Loaded, Placed, CELL_UNITS};
 
 /// By this version of the rule buildings that a game drew stand in the way of track.
 pub const OBSTACLES_VERSION: u32 = 1;
@@ -87,6 +87,25 @@ impl Covered {
 }
 
 impl Bodies {
+    /// The corners of the ground a building covers, around it, in world units.
+    pub fn outline(&self, placed: &Placed) -> Option<Vec<[f64; 2]>> {
+        let body = self.of.get(&(placed.kind, placed.size))?;
+        let all = body.unturned([placed.x, placed.z]);
+        let bounds = all.fold(None, |found: Option<[i32; 4]>, (x, z)| {
+            let [a, b, c, d] = found.unwrap_or([x, z, x, z]);
+            Some([a.min(x), b.min(z), c.max(x), d.max(z)])
+        });
+        let [west, south, east, north] = bounds?;
+        let line = |quarter: i32| f64::from(quarter) * CELL_UNITS / QUARTERS as f64;
+        let (west, south, east, north) = (line(west), line(south), line(east + 1), line(north + 1));
+        Some(vec![
+            [west, south],
+            [east, south],
+            [east, north],
+            [west, north],
+        ])
+    }
+
     /// What the buildings cover that a game drew and that stand now, but for those that are
     /// `known` to be in the way otherwise. Declared: each stands unturned, as it is drawn.
     pub fn covered(&self, freight: &Freight, known: impl Fn(usize) -> bool) -> Covered {

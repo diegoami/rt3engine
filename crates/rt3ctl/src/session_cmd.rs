@@ -2079,6 +2079,9 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::TakeDownService { building } => {
             json!({"take-down-service": {"building": building}})
         }
+        SessionOrder::TakeDownBuilding { building } => {
+            json!({"take-down-building": {"building": building}})
+        }
         SessionOrder::ChooseCargo {
             train,
             station,
@@ -2495,6 +2498,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 unreachable!("one member")
             };
             Ok(SessionOrder::TakeDownService {
+                building: whole(building, "building")?,
+            })
+        }
+        "take-down-building" => {
+            let [building] = members(fields, &["building"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::TakeDownBuilding {
                 building: whole(building, "building")?,
             })
         }
