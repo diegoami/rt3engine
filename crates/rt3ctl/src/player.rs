@@ -311,6 +311,11 @@ struct Rows {
     lines: HashMap<[usize; 2], Vec<Option<(f64, f64)>>>,
 }
 
+/// Whether a trial's rule is on.
+fn trial(name: &str) -> bool {
+    std::env::var_os("BOT_TRIAL").is_some_and(|on| on.to_string_lossy().contains(name))
+}
+
 struct Player {
     session: Session,
     style: Style,
@@ -2742,6 +2747,8 @@ impl Player {
             What::Cash(sum) => Some(*sum),
             _ => None,
         });
+        // What is put by for the goal's work may be used by what brings it back in time.
+        let lent = if trial("M") { keep } else { 0.0 };
         // Cash that has to be there on the day is not spent on the last days.
         let keep = match cash {
             Some((sum, true)) if left < 4.0 => keep + sum as f64,
@@ -2758,17 +2765,22 @@ impl Player {
         let least_brought = least.map_or(0.0, |(_, brought)| brought.max(0.0));
         let in_time = move |plan: &Plan| {
             let gain = plan.net / plan.cost;
+            let back = plan.net * (left - 0.5) * 0.5 > plan.cost;
+            if plan.cost > most && !back {
+                return false;
+            }
             if plan.joined && plan.net < WORTH_A_TRAIN {
                 return false;
             }
             match cash {
-                Some(_) => gain > 0.12 && plan.net * (left - 0.5) * 0.5 > plan.cost,
+                Some(_) => gain > 0.12 && back,
                 None => gain > 0.12 && left > 1.5,
             }
         };
         let trains = self.services.len() as f64;
         let room = self.track_length() / 1_500.0;
-        let plans = self.plans(most, None, None).into_iter().filter(in_time);
+        let plans = self.plans(most + lent, None, None).into_iter();
+        let plans = plans.filter(in_time);
         let plans = plans.filter(|plan| !plan.joined || trains < room);
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
