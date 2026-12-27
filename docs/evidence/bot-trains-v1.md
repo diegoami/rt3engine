@@ -517,7 +517,6 @@ the years left, what the goal asks, and their ratios) by the rank correlation wi
 
 **So there is no sign good enough for a rule.** If one is wanted all the same it is the mine's yield, with its number declared as read off here,
 and it has to be chosen and proved on seeds none of these games had.
-"""
 
 ## The maps without a gold, and what stops them
 
@@ -553,7 +552,6 @@ Coast* begin a line in a closed territory too. In the last the right cannot be h
 
 **What was tried of this before** ([experiments-tried.md](../experiments-tried.md)): laying the goal's line hop by hop sooner, for all goals alike, came out
 even in its last word (7 better, 7 worse; 21 and 12 over all its 256 pairs, p 0.16). To reckon the beginning back from the date for the goods a goal asks was named there and never measured.
-"""
 
 ## Result for ninety trains: sixty stays
 
@@ -600,4 +598,3 @@ in `main`, both sides have it.
 mended rights on both sides. It goes on if it has more points, no fewer maps with a gold and at most one company more lost. **The last word:** seeds
 141 to 156, 144 pairs, once: medals better in more games than worse, one-sided p below 0.05; companies lost at most one more (one in a
 hundred games); games won in gold and maps with a gold not fewer.
-"""
