@@ -239,10 +239,6 @@ impl Log {
         }
         self.news = session.news().len();
 
-        let month = session.month();
-        if self.month.replace(month) != Some(month) {
-            self.read_month(session, month);
-        }
         if !self.ended && session.outcome() != Outcome::Pending {
             self.ended = true;
             let first = self.events.len();
@@ -255,6 +251,10 @@ impl Log {
                     event.date = Some(date);
                 }
             }
+        }
+        let month = session.month();
+        if self.month.replace(month) != Some(month) {
+            self.read_month(session, month);
         }
     }
 
@@ -493,7 +493,9 @@ impl Log {
             return;
         };
         if let Some(next) = entry.next {
-            event.why.push_str(&shots::next_best(next, session));
+            let one = event.words.trim_start_matches("The ");
+            let one = one.split(" is bought").next().unwrap_or_default();
+            event.why.push_str(&shots::next_best(one, next, session));
         } else if entry.about != Some(About::Industry) {
             (event.words, event.why) = split(&entry.words);
         }
