@@ -54,6 +54,10 @@ maps are held by the tests `playthrough_eastern_canada` and
 
 ## What moved
 
+**2026-12-27, towers count for those who travel and trains leave when their work is done ([income-of-a-line-v1.md](income-of-a-line-v1.md)).**
+Only `games[1]`, a new *British Isles* game: `boot.freight` goes from 2 to 3 and `boot.trains` from 5 to 6, and with them its order digests and month-end digests, for the state names the versions.
+`tools/profile-baseline.py --begun-by <rt3ctl at 9b8efef> --check <the previous report>` gave the previous report with this program handling every command after `init`. The three save-backed cases were not run.
+
 **2026-12-27, a train weighed again as it is sent elsewhere ([several-trains-v1.md](several-trains-v1.md#what-trains-5-mends)).**
 Only `games[1]`, a new *British Isles* game: `boot.trains` goes from 4 to 5, and with it its six order digests and three month-end digests, for the state names the version. No sum and no date moved. The sizes of stations
 ([station-sizes-v1.md](station-sizes-v1.md)) move nothing: an order that names none is as it was. `tools/profile-baseline.py --begun-by <rt3ctl at bbc50bf> --check <the previous report>` gave the previous report with this
