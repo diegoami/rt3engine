@@ -28,6 +28,7 @@ use client_core::scene::{Texture, TextureLevel, TEXTURE_FIXED_PER_UNIT};
 use raster2d::{Frame, Rgb, SUB};
 
 use crate::painted::Sheet;
+use crate::Camera3;
 
 /// The largest subpixel coordinate the rasteriser works with (2⁴⁰, as in
 /// `raster2d`); a projection beyond it is clamped.
@@ -101,15 +102,289 @@ pub fn shaded(base: Rgb, normal: [i128; 3]) -> Rgb {
     shade(base, level(normal))
 }
 
-/// The frame and its depth buffer.
-pub(crate) struct Target<'a> {
-    pub frame: &'a mut Frame,
+/// Some whole rows of a frame, one below the other, with their depths. What is
+/// drawn into them is what drawing into the whole frame puts there: each value
+/// starts where it would for the frame, and is stepped to the band's first row.
+pub(crate) struct Band<'a> {
+    /// The whole frame's size.
+    pub width: u32,
+    pub height: u32,
+    /// Its first row in the frame, and the one after its last.
+    pub rows: [i64; 2],
+    pub rgba: &'a mut [u8],
     pub depth: &'a mut [i64],
     /// Leaves every other pixel as it is, so that what is drawn is seen
     /// through.
     pub sieve: bool,
+}
+
+/// A face as it is to be drawn.
+enum Face<'a> {
+    Flat([Vertex; 3], Rgb),
+    Textured([Textured; 3], &'a Texture, i128),
+    Painted([Textured; 3]),
+}
+
+/// A face with the rows it reaches from and to, and whether it is seen through.
+type Listed<'a> = (Face<'a>, [i64; 2], bool);
+
+/// A placed model whose faces are still to be found: its corners in the world,
+/// its faces and their places on the texture.
+pub(crate) struct Placed<'a> {
+    pub positions: &'a [[i64; 3]],
+    pub faces: &'a [[u32; 3]],
+    pub uv: &'a [[[i64; 2]; 3]],
+    pub texture: &'a Texture,
+    /// The light on a face, by its corners in the world.
+    pub light: fn([[i64; 3]; 3]) -> i128,
+}
+
+/// A part of what is to be drawn.
+enum Part<'a> {
+    Faces(Vec<Listed<'a>>),
+    Model(Placed<'a>, bool),
+}
+
+/// What is to be drawn into a frame, in its order: listed first, and then
+/// drawn in bands by all the processor's cores.
+pub(crate) struct Target<'a> {
+    width: u32,
+    height: u32,
+    parts: Vec<Part<'a>>,
+    /// Whether what is listed next is seen through ([`Band::sieve`]).
+    pub sieve: bool,
     /// Whether models stand in the light of [`sunlit`].
     pub sun: bool,
+}
+
+/// How many bands a frame is cut in for each core: more than one, for one band
+/// may hold a town and another the sea.
+const BANDS_A_CORE: usize = 4;
+
+/// How many cores there are to draw with.
+pub(crate) fn cores() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(16)
+}
+
+impl<'a> Target<'a> {
+    pub fn new(width: u32, height: u32, sun: bool) -> Target<'a> {
+        Target {
+            width,
+            height,
+            parts: Vec::new(),
+            sieve: false,
+            sun,
+        }
+    }
+
+    /// Lists a face, but for one that draws nothing.
+    fn list(&mut self, face: Face<'a>, corners: [Vertex; 3]) {
+        let Some(rows) = reached(corners, self.width, self.height) else {
+            return;
+        };
+        let listed = (face, rows, self.sieve);
+        match self.parts.last_mut() {
+            Some(Part::Faces(faces)) => faces.push(listed),
+            _ => self.parts.push(Part::Faces(vec![listed])),
+        }
+    }
+
+    pub fn triangle(&mut self, corners: [Vertex; 3], colour: Rgb) {
+        self.list(Face::Flat(corners, colour), corners);
+    }
+
+    pub fn painted(&mut self, corners: [Textured; 3]) {
+        let face = Face::Painted(corners);
+        self.list(face, corners.map(|corner| corner.vertex));
+    }
+
+    /// Lists all the faces of a model.
+    pub fn model(&mut self, model: Placed<'a>) {
+        self.parts.push(Part::Model(model, self.sieve));
+    }
+
+    /// The faces of the models, for each of the parts in turn.
+    fn found(&self, camera: &Camera3, cores: usize) -> Vec<Vec<Listed<'a>>> {
+        let faces = |part: &Part<'a>| match part {
+            Part::Faces(_) => Vec::new(),
+            Part::Model(model, sieve) => self.faces_of(model, *sieve, camera),
+        };
+        let models = self
+            .parts
+            .iter()
+            .filter(|part| matches!(part, Part::Model(..)));
+        if cores <= 1 || models.count() < 2 * cores {
+            return self.parts.iter().map(faces).collect();
+        }
+        let share = self.parts.len().div_ceil(cores);
+        std::thread::scope(|scope| {
+            let at_work: Vec<_> = (self.parts.chunks(share))
+                .map(|parts| scope.spawn(|| parts.iter().map(faces).collect::<Vec<_>>()))
+                .collect();
+            let done = at_work.into_iter().map(|one| one.join());
+            done.flat_map(|one| one.expect("a model's faces")).collect()
+        })
+    }
+
+    fn faces_of(&self, model: &Placed<'a>, sieve: bool, camera: &Camera3) -> Vec<Listed<'a>> {
+        let seen: Vec<Vertex> = (model.positions.iter())
+            .map(|point| camera.project(*point))
+            .collect();
+        let faces = model.faces.iter().zip(model.uv);
+        let listed = faces.filter_map(|(face, uv)| {
+            let vertices = face.map(|corner| seen[corner as usize]);
+            let rows = reached(vertices, self.width, self.height)?;
+            let corners = std::array::from_fn(|side| Textured {
+                vertex: vertices[side],
+                u: uv[side][0],
+                v: uv[side][1],
+            });
+            let light = (model.light)(face.map(|corner| model.positions[corner as usize]));
+            Some((Face::Textured(corners, model.texture, light), rows, sieve))
+        });
+        listed.collect()
+    }
+
+    /// Draws all that is listed as `camera` sees it, over `colour` and nothing
+    /// else, and the painted faces from the `sheet`.
+    pub fn draw(
+        &self,
+        camera: &Camera3,
+        colour: Rgb,
+        sheet: Option<&Sheet>,
+        cores: usize,
+    ) -> (Frame, Vec<i64>) {
+        let pixels = self.width as usize * self.height as usize;
+        let mut frame = Frame {
+            width: self.width,
+            height: self.height,
+            rgba: vec![0; pixels * 4],
+        };
+        let mut depth = vec![0; pixels];
+        let found = self.found(camera, cores);
+        let faces = self
+            .parts
+            .iter()
+            .zip(&found)
+            .flat_map(|(part, found)| match part {
+                Part::Faces(faces) => faces,
+                Part::Model(..) => found,
+            });
+        let rows = rows_of_a_band(self.height, cores) as i64;
+        let count = (self.height as usize).div_ceil(rows.max(1) as usize);
+        let mut by_band: Vec<Vec<&Listed>> = vec![Vec::new(); count];
+        for face in faces {
+            let [from, to] = face.1;
+            let [from, to] = [from - 1, to + 2].map(|row| row.max(0) / rows);
+            for band in by_band.iter_mut().take(to as usize + 1).skip(from as usize) {
+                band.push(face);
+            }
+        }
+        let beyond = [colour[0], colour[1], colour[2], 255];
+        in_bands(&mut frame, &mut depth, cores, &|band| {
+            band.rgba.as_chunks_mut::<4>().0.fill(beyond);
+            band.depth.fill(i64::MAX);
+            for face in &by_band[(band.rows[0] / rows) as usize] {
+                band.face(face, sheet);
+            }
+        });
+        (frame, depth)
+    }
+
+    /// Draws what is listed over a frame with these depths, which stay as they
+    /// are: only the rows that something is in, and only their depths copied.
+    pub fn draw_over(&self, camera: &Camera3, frame: &mut Frame, depth: &[i64]) {
+        let found = self.found(camera, 1);
+        let faces: Vec<&Listed> = (self.parts.iter().zip(&found))
+            .flat_map(|(part, found)| match part {
+                Part::Faces(faces) => faces,
+                Part::Model(..) => found,
+            })
+            .collect();
+        let high = i64::from(self.height);
+        let from = faces.iter().map(|(_, rows, _)| rows[0] - 1).min();
+        let to = faces.iter().map(|(_, rows, _)| rows[1] + 2).max();
+        let rows = [from, to].map(|row| row.unwrap_or(0).clamp(0, high));
+        let [first, last] = rows.map(|row| row as usize * self.width as usize);
+        if first >= last {
+            return;
+        }
+        let mut band = Band {
+            width: self.width,
+            height: self.height,
+            rows,
+            rgba: &mut frame.rgba[first * 4..last * 4],
+            depth: &mut depth[first..last].to_vec(),
+            sieve: false,
+        };
+        for face in faces {
+            band.face(face, None);
+        }
+    }
+}
+
+/// The rows of pixels a face reaches from and to; `None` for one that draws
+/// nothing: outside the frame, or turned away where it is not to be clipped.
+fn reached(corners: [Vertex; 3], width: u32, height: u32) -> Option<[i64; 2]> {
+    let range = |values: [i64; 3]| {
+        let [a, b, c] = values;
+        [a.min(b).min(c), a.max(b).max(c)].map(|value| value.div_euclid(SUB))
+    };
+    let across = range(corners.map(|corner| corner.sx));
+    let down = range(corners.map(|corner| corner.sy));
+    let within = |[low, high]: [i64; 2], side: u32| high >= -1 && low <= i64::from(side);
+    let [a, b, c] = corners;
+    let away = || unclipped(corners, width, height) && edge(a, b, c.sx, c.sy) >= 0;
+    (within(across, width) && within(down, height) && !away()).then_some(down)
+}
+
+/// How many rows each band has but the last.
+fn rows_of_a_band(height: u32, cores: usize) -> usize {
+    let bands = if cores > 1 { cores * BANDS_A_CORE } else { 1 };
+    (height as usize).div_ceil(bands)
+}
+
+/// Cuts a frame and its depths in bands and has `cores` threads go over them.
+pub(crate) fn in_bands(
+    frame: &mut Frame,
+    depth: &mut [i64],
+    cores: usize,
+    each: &(dyn Fn(&mut Band) + Sync),
+) {
+    let (width, height) = (frame.width, frame.height);
+    let (wide, high) = (width as usize, height as usize);
+    if wide == 0 || high == 0 {
+        return;
+    }
+    let rows = rows_of_a_band(height, cores);
+    let parts = frame.rgba.chunks_mut(rows * wide * 4);
+    let parts = parts.zip(depth.chunks_mut(rows * wide)).enumerate();
+    let bands = parts.map(|(nth, (rgba, depth))| Band {
+        width,
+        height,
+        rows: [nth * rows, ((nth + 1) * rows).min(high)].map(|row| row as i64),
+        rgba,
+        depth,
+        sieve: false,
+    });
+    if cores <= 1 {
+        bands.for_each(|mut band| each(&mut band));
+        return;
+    }
+    let waiting = std::sync::Mutex::new(bands);
+    std::thread::scope(|scope| {
+        for _ in 0..cores {
+            scope.spawn(|| loop {
+                let next = waiting.lock().map_or(None, |mut waiting| waiting.next());
+                let Some(mut band) = next else {
+                    return;
+                };
+                each(&mut band);
+            });
+        }
+    });
 }
 
 /// Whether a pixel falls through the sieve.
@@ -176,6 +451,31 @@ fn cross(a: Vertex, b: Vertex, axis: usize, limit: i64) -> Vertex {
             depth,
         }
     }
+}
+
+/// Of `count` samples in a row, the first that lies in a triangle and the one
+/// after the last, by its edge functions at the row's first sample and what each
+/// grows by from one to the next.
+fn span(first: [i64; 3], steps: [i64; 3], count: i64) -> [i64; 2] {
+    let (mut from, mut to) = (0, count);
+    for (value, step) in first.into_iter().zip(steps) {
+        match step {
+            0 if value > 0 => return [0, 0],
+            0 => {}
+            1.. => to = to.min((-value).div_euclid(step) + 1),
+            _ => from = from.max(ceil_div(value, -step)),
+        }
+    }
+    let from = from.min(count);
+    [from, to.max(from)]
+}
+
+/// Whether [`clip`] leaves these corners as they are.
+fn unclipped(corners: [Vertex; 3], width: u32, height: u32) -> bool {
+    let margin = CLIP_MARGIN_PX * SUB;
+    let within =
+        |value: i64, side: u32| (-margin..=i64::from(side) * SUB + margin).contains(&value);
+    (corners.iter()).all(|corner| within(corner.sx, width) && within(corner.sy, height))
 }
 
 /// Clips a triangle to the frame grown by [`CLIP_MARGIN_PX`]: its corners
@@ -317,11 +617,40 @@ pub(crate) fn mip_level(corners: [Textured; 3], texture: &Texture) -> usize {
         .unwrap_or(texture.levels.len().saturating_sub(1))
 }
 
-impl Target<'_> {
+impl Band<'_> {
+    fn face(&mut self, (face, _, sieve): &Listed, sheet: Option<&Sheet>) {
+        self.sieve = *sieve;
+        match face {
+            Face::Flat(corners, colour) => self.triangle(*corners, *colour),
+            Face::Textured(corners, texture, shade) => self.textured(*corners, texture, *shade),
+            Face::Painted(corners) => {
+                if let Some(sheet) = sheet {
+                    self.painted(*corners, sheet);
+                }
+            }
+        }
+    }
+
+    /// The rows of the band among those from `first` to `last`, with how many of them
+    /// lie above it; `None` where there is none.
+    fn mine(&self, first: i64, last: i64) -> Option<(i64, i64, i64)> {
+        let (from, to) = (first.max(self.rows[0]), last.min(self.rows[1] - 1));
+        (from <= to).then_some((from, to, from - first))
+    }
+
+    /// Where the pixel in column `x` of row `y` of the frame is in the band.
+    fn at(&self, x: i64, y: i64) -> usize {
+        ((y - self.rows[0]) * i64::from(self.width) + x) as usize
+    }
+
     /// Draws one triangle of `colour`, clipped and depth-tested. A sample
     /// exactly on an edge is drawn: adjacent faces then share their edge
     /// without a gap, and the depth test orders what overlaps.
     pub fn triangle(&mut self, corners: [Vertex; 3], colour: Rgb) {
+        if unclipped(corners, self.width, self.height) {
+            self.fill(corners, colour);
+            return;
+        }
         let poly = clip(
             corners,
             |v: &Vertex, axis| {
@@ -332,8 +661,8 @@ impl Target<'_> {
                 }
             },
             |a: &Vertex, b: &Vertex, axis, limit| cross(*a, *b, axis, limit),
-            self.frame.width,
-            self.frame.height,
+            self.width,
+            self.height,
         );
         for index in 1..poly.len().saturating_sub(1) {
             self.fill([poly[0], poly[index], poly[index + 1]], colour);
@@ -349,6 +678,10 @@ impl Target<'_> {
         let Some(image) = texture.levels.get(mip_level(corners, texture)) else {
             return;
         };
+        if unclipped(corners.map(|corner| corner.vertex), self.width, self.height) {
+            self.cover(corners, image, shade);
+            return;
+        }
         let meet = |a: &Textured, b: &Textured, axis: usize, limit: i64| {
             let crossing = Crossing::between(coordinate(a, axis), coordinate(b, axis), limit);
             Textured {
@@ -357,13 +690,7 @@ impl Target<'_> {
                 v: crossing.value(a.v, b.v),
             }
         };
-        let poly = clip(
-            corners,
-            coordinate,
-            meet,
-            self.frame.width,
-            self.frame.height,
-        );
+        let poly = clip(corners, coordinate, meet, self.width, self.height);
         for index in 1..poly.len().saturating_sub(1) {
             self.cover([poly[0], poly[index], poly[index + 1]], image, shade);
         }
@@ -373,6 +700,10 @@ impl Target<'_> {
     /// flat one, each sample in the colour of its place on the sheet
     /// ([`Sheet::colour`]), which the corners carry as their coordinates.
     pub fn painted(&mut self, corners: [Textured; 3], sheet: &Sheet) {
+        if unclipped(corners.map(|corner| corner.vertex), self.width, self.height) {
+            self.paint(corners, sheet);
+            return;
+        }
         let meet = |a: &Textured, b: &Textured, axis: usize, limit: i64| {
             let crossing = Crossing::between(coordinate(a, axis), coordinate(b, axis), limit);
             Textured {
@@ -381,7 +712,7 @@ impl Target<'_> {
                 v: crossing.value(a.v, b.v),
             }
         };
-        let (width, height) = (self.frame.width, self.frame.height);
+        let (width, height) = (self.width, self.height);
         let poly = clip(corners, coordinate, meet, width, height);
         for index in 1..poly.len().saturating_sub(1) {
             self.paint([poly[0], poly[index], poly[index + 1]], sheet);
@@ -405,8 +736,8 @@ impl Target<'_> {
             let last = (high - SUB / 2).div_euclid(SUB).min(i64::from(count) - 1);
             (first, last)
         };
-        let (x_first, x_last) = range([a.sx, b.sx, c.sx], self.frame.width);
-        let (y_first, y_last) = range([a.sy, b.sy, c.sy], self.frame.height);
+        let (x_first, x_last) = range([a.sx, b.sx, c.sx], self.width);
+        let (y_first, y_last) = range([a.sy, b.sy, c.sy], self.height);
         if x_first > x_last || y_first > y_last {
             return;
         }
@@ -432,24 +763,31 @@ impl Target<'_> {
             self.fill([a, b, c], [colour[0], colour[1], colour[2]]);
             return;
         };
-        let mut row = start;
-        let mut values = [depth[2], u[2], v[2]];
-        for y in y_first..=y_last {
-            let [mut e0, mut e1, mut e2] = row;
-            let [mut deep, mut across, mut up] = values;
-            let first = (y * i64::from(self.frame.width) + x_first) as usize;
-            for index in first..first + (x_last - x_first + 1) as usize {
-                if e0 <= 0 && e1 <= 0 && e2 <= 0 && deep < self.depth[index] {
-                    self.depth[index] = deep;
-                    let colour = sheet.colour(across >> GRAD_BITS, up >> GRAD_BITS);
-                    self.frame.rgba[index * 4..index * 4 + 4].copy_from_slice(&colour);
+        let Some((from, to, above)) = self.mine(y_first, y_last) else {
+            return;
+        };
+        let mut row: [i64; 3] = std::array::from_fn(|side| start[side] + steps[side].1 * above);
+        let mut values = [depth, u, v].map(|[_, down, start]| start + down * above);
+        for y in from..=to {
+            let [from, to] = span(row, steps.map(|(dx, _)| dx), x_last - x_first + 1);
+            let at = |value: i64, step: i64| value + step * from;
+            let (mut deep, mut across, mut up) = (
+                at(values[0], depth[0]),
+                at(values[1], u[0]),
+                at(values[2], v[0]),
+            );
+            let first = self.at(x_first, y);
+            let pixels = first + from as usize..first + to as usize;
+            let kept = self.depth[pixels.clone()].iter_mut();
+            let shown = self.rgba.as_chunks_mut::<4>().0[pixels].iter_mut();
+            for (kept, shown) in kept.zip(shown) {
+                if deep < *kept {
+                    *kept = deep;
+                    *shown = sheet.colour(across >> GRAD_BITS, up >> GRAD_BITS);
                 }
                 deep += depth[0];
                 across += u[0];
                 up += v[0];
-                e0 += steps[0].0;
-                e1 += steps[1].0;
-                e2 += steps[2].0;
             }
             for (value, (_, dy)) in row.iter_mut().zip(steps) {
                 *value += dy;
@@ -471,7 +809,7 @@ impl Target<'_> {
         if area >= 0 {
             return;
         }
-        let (width, height) = (i64::from(self.frame.width), i64::from(self.frame.height));
+        let (width, height) = (i64::from(self.width), i64::from(self.height));
         let range = |low: i64, high: i64, count: i64| {
             let first = ceil_div(low - SUB / 2, SUB).max(0);
             let last = (high - SUB / 2).div_euclid(SUB).min(count - 1);
@@ -523,29 +861,84 @@ impl Target<'_> {
         };
         let step = carried(increments.map(|(dx, _)| dx));
         let row_step = carried(increments.map(|(_, dy)| dy));
+        let Some((from, to, above)) = self.mine(y_first, y_last) else {
+            return;
+        };
         let mut row_carried = carried(start);
-        let mut row = start;
+        for (value, add) in row_carried.iter_mut().zip(row_step) {
+            *value += add * i128::from(above);
+        }
+        let mut row: [i64; 3] =
+            std::array::from_fn(|side| start[side] + increments[side].1 * above);
         // The texel a coordinate names: in texels of this image, down to a
         // whole one, and wrapped over the image.
         let side = i64::from(image.side);
         let texel = |value: i64| {
             (((value * side) >> TEXTURE_FIXED_PER_UNIT.trailing_zeros()) & (side - 1)) as usize
         };
-        for y in y_first..=y_last {
+        // Where every number fits, 64 bits give the same quotients sooner.
+        let most = |of: &mut dyn Iterator<Item = i64>| of.map(i64::unsigned_abs).max();
+        let corner = |x: i64, y: i64| at(x * SUB + SUB / 2, y * SUB + SUB / 2);
+        let ends = [x_first, x_last + 1].map(|x| [y_first, y_last + 1].map(|y| corner(x, y)));
+        let farthest = most(&mut ends.into_iter().flatten().flatten()).unwrap_or(0);
+        let greatest = most(&mut values.into_iter().flatten()).unwrap_or(0);
+        let fits = u128::from(farthest) * u128::from(greatest) * 3 < 1 << 62
+            && area.unsigned_abs() < 1 << (62 - GRAD_BITS);
+        if fits {
+            let small = |all: [i128; 3]| all.map(|value| value as i64);
+            let (mut line, across, down) = (small(row_carried), small(step), small(row_step));
+            for y in from..=to {
+                let dx = increments.map(|(dx, _)| dx);
+                let [begin, end] = span(row, dx, x_last - x_first + 1);
+                let mut here: [i64; 3] =
+                    std::array::from_fn(|part| line[part] + across[part] * begin);
+                let first = self.at(0, y);
+                for x in x_first + begin..x_first + end {
+                    if !(self.sieve && sieved(x, y)) {
+                        // The quotient, and that of what is left of it.
+                        let (whole, left) = (here[0] / area, here[0] % area);
+                        let depth = (whole << GRAD_BITS) + (left << GRAD_BITS) / area;
+                        let place = first + x as usize;
+                        if depth < self.depth[place] {
+                            let (u, v) = (texel(here[1] / area), texel(here[2] / area));
+                            let at = (v * side as usize + u) * 4;
+                            let from: [u8; 4] = std::array::from_fn(|part| image.rgba[at + part]);
+                            if from[3] >= ALPHA_CUT {
+                                self.depth[place] = depth;
+                                let shown = &mut self.rgba[place * 4..place * 4 + 3];
+                                for (to, from) in shown.iter_mut().zip(from) {
+                                    *to = ((i32::from(from) * shade as i32) / 32) as u8;
+                                }
+                            }
+                        }
+                    }
+                    for part in 0..3 {
+                        here[part] += across[part];
+                    }
+                }
+                for part in 0..3 {
+                    line[part] += down[part];
+                    row[part] += increments[part].1;
+                }
+            }
+            return;
+        }
+        for y in from..=to {
             let mut sample = row;
             let mut here = row_carried;
             for x in x_first..=x_last {
                 if sample.iter().all(|value| *value <= 0) && !(self.sieve && sieved(x, y)) {
                     let depth = (here[0] * i128::from(1 << GRAD_BITS) / i128::from(area)) as i64;
-                    if depth < self.depth_at(x, y, width) {
+                    let place = self.at(x, y);
+                    if depth < self.depth[place] {
                         let divided = |numerator: i128| (numerator / i128::from(area)) as i64;
                         let (u, v) = (texel(divided(here[1])), texel(divided(here[2])));
                         let at = (v * side as usize + u) * 4;
                         if image.rgba[at + 3] >= ALPHA_CUT {
-                            self.depth[(y * width + x) as usize] = depth;
-                            let index = (y * width + x) as usize * 4;
+                            self.depth[place] = depth;
+                            let index = place * 4;
                             for channel in 0..3 {
-                                self.frame.rgba[index + channel] =
+                                self.rgba[index + channel] =
                                     ((i128::from(image.rgba[at + channel]) * shade) / 32) as u8;
                             }
                         }
@@ -575,7 +968,7 @@ impl Target<'_> {
         if area >= 0 {
             return;
         }
-        let (width, height) = (i64::from(self.frame.width), i64::from(self.frame.height));
+        let (width, height) = (i64::from(self.width), i64::from(self.height));
         let range = |low: i64, high: i64, count: i64| {
             let first = ceil_div(low - SUB / 2, SUB).max(0);
             let last = (high - SUB / 2).div_euclid(SUB).min(count - 1);
@@ -602,7 +995,11 @@ impl Target<'_> {
         let increments: [(i64, i64); 3] =
             functions.map(|(p, q)| (-(q.sy - p.sy) * SUB, (q.sx - p.sx) * SUB));
         let start = at(x_first * SUB + SUB / 2, y_first * SUB + SUB / 2);
-        let mut row = start;
+        let Some((from, to, above)) = self.mine(y_first, y_last) else {
+            return;
+        };
+        let mut row: [i64; 3] =
+            std::array::from_fn(|side| start[side] + increments[side].1 * above);
         let depths = [a.depth, b.depth, c.depth];
         // The exact depth numerator of a sample, for the exact path.
         let weighted = |sample: [i64; 3]| -> i128 {
@@ -621,15 +1018,15 @@ impl Target<'_> {
                 let [e0, e1, e2] = row;
                 let (mut row_e0, mut row_e1, mut row_e2) = (e0, e1, e2);
                 let word = u32::from_le_bytes([colour[0], colour[1], colour[2], 255]);
-                let mut row_depth = depth_start;
-                for y in y_first..=y_last {
+                let mut row_depth = depth_start + step_y * above;
+                for y in from..=to {
                     let (mut e0, mut e1, mut e2) = (row_e0, row_e1, row_e2);
                     let mut depth = row_depth;
-                    let first_pixel = (y * width + x_first) as usize;
+                    let first_pixel = self.at(x_first, y);
                     for index in first_pixel..first_pixel + (x_last - x_first + 1) as usize {
                         if e0 <= 0 && e1 <= 0 && e2 <= 0 && depth < self.depth[index] {
                             self.depth[index] = depth;
-                            self.frame.rgba[index * 4..index * 4 + 4]
+                            self.rgba[index * 4..index * 4 + 4]
                                 .copy_from_slice(&word.to_le_bytes());
                         }
                         depth += step_x;
@@ -648,8 +1045,8 @@ impl Target<'_> {
             None => {
                 let step = weighted(increments.map(|(dx, _)| dx));
                 let row_step = weighted(increments.map(|(_, dy)| dy));
-                let mut row_sum = weighted(start);
-                for y in y_first..=y_last {
+                let mut row_sum = weighted(row);
+                for y in from..=to {
                     let mut sample = row;
                     let mut sum = row_sum;
                     for x in x_first..=x_last {
@@ -657,10 +1054,11 @@ impl Target<'_> {
                         if sample.iter().all(|value| *value <= 0) && !through {
                             let depth =
                                 (sum * i128::from(1 << GRAD_BITS) / i128::from(area)) as i64;
-                            if depth < self.depth_at(x, y, width) {
-                                self.depth[(y * width + x) as usize] = depth;
-                                let index = (y * width + x) as usize * 4;
-                                self.frame.rgba[index..index + 3].copy_from_slice(&colour);
+                            let place = self.at(x, y);
+                            if depth < self.depth[place] {
+                                self.depth[place] = depth;
+                                let index = place * 4;
+                                self.rgba[index..index + 3].copy_from_slice(&colour);
                             }
                         }
                         sum += step;
@@ -676,10 +1074,6 @@ impl Target<'_> {
             }
         }
     }
-
-    fn depth_at(&self, x: i64, y: i64, width: i64) -> i64 {
-        self.depth[(y * width + x) as usize]
-    }
 }
 
 #[cfg(test)]
@@ -688,14 +1082,16 @@ mod tests {
 
     /// A cleared frame and depth buffer for the body to draw into; the
     /// frame and the depths (unscaled) are returned for the assertions.
-    fn drawn(width: u32, height: u32, body: impl FnOnce(&mut Target)) -> (Frame, Vec<i64>) {
+    fn drawn(width: u32, height: u32, body: impl FnOnce(&mut Band)) -> (Frame, Vec<i64>) {
         let mut frame = Frame::new(width, height, [0, 0, 0]);
         let mut depth = vec![i64::MAX; (width * height) as usize];
-        body(&mut Target {
-            sieve: false,
-            sun: false,
-            frame: &mut frame,
+        body(&mut Band {
+            width,
+            height,
+            rows: [0, i64::from(height)],
+            rgba: &mut frame.rgba,
             depth: &mut depth,
+            sieve: false,
         });
         for kept in depth.iter_mut() {
             *kept >>= GRAD_BITS;
@@ -708,6 +1104,31 @@ mod tests {
             sx: sx * SUB,
             sy: sy * SUB,
             depth: 0,
+        }
+    }
+
+    /// The samples a span names are those that all three edges hold, for rows
+    /// that a triangle fills, touches and misses.
+    #[test]
+    fn a_span_holds_what_the_edges_hold() {
+        let values = [-40, -7, -6, -1, 0, 1, 6, 13, 40];
+        let steps = [-7, -3, 0, 2, 11];
+        let all = |of: &[i64]| -> Vec<[i64; 3]> {
+            let two = |a: i64| {
+                of.iter()
+                    .flat_map(move |&b| of.iter().map(move |&c| [a, b, c]))
+            };
+            of.iter().flat_map(|&a| two(a)).collect()
+        };
+        for first in all(&values) {
+            for by in all(&steps) {
+                let holds = |at: i64| (0..3).all(|edge| first[edge] + by[edge] * at <= 0);
+                let [from, to] = span(first, by, 9);
+                assert!(0 <= from && from <= to && to <= 9, "{first:?} {by:?}");
+                for at in 0..9 {
+                    assert_eq!((from..to).contains(&at), holds(at), "{first:?} {by:?} {at}");
+                }
+            }
         }
     }
 
@@ -929,7 +1350,7 @@ mod tests {
     /// A textured square of `pixels` on a side from the frame's corner,
     /// its coordinates running from (0, 0) at the top left to `span` at the
     /// bottom right, seen from the front.
-    fn square(target: &mut Target, pixels: i64, span: i64, texture: &Texture, shade: i128) {
+    fn square(target: &mut Band, pixels: i64, span: i64, texture: &Texture, shade: i128) {
         let (a, b, c, d) = (
             textured(0, 0, 0, 0),
             textured(pixels, 0, span, 0),
@@ -1034,7 +1455,7 @@ mod tests {
             }
             corners
         };
-        let paint = |target: &mut Target, depth: i64| {
+        let paint = |target: &mut Band, depth: i64| {
             let [a, b, c, d] = at(depth);
             target.textured([a, c, b], &texture, 32);
             target.textured([a, d, c], &texture, 32);
@@ -1090,7 +1511,7 @@ mod tests {
         let texture = image(4, |x, y| [40 * x as u8 + 10, 40 * y as u8 + 10, 100, 255]);
         // A face four pixels a side, its coordinates 0 to 1, its top left
         // corner at (x, y).
-        let face = |target: &mut Target, x: i64, y: i64| {
+        let face = |target: &mut Band, x: i64, y: i64| {
             let (a, b, c, d) = (
                 textured(x, y, 0, 0),
                 textured(x + 4, y, 1, 0),

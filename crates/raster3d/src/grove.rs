@@ -4,6 +4,7 @@
 //! wherever it is, so the picture is what drawing the model there would give,
 //! to a pixel.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -11,7 +12,7 @@ use client_core::scene::Model;
 use client_core::WorldPoint;
 use raster2d::{Frame, SUB};
 
-use crate::raster::{Target, GRAD_BITS};
+use crate::raster::{in_bands, Band, GRAD_BITS};
 use crate::{Camera3, Textured, Vertex};
 
 /// Trees are drawn from this many pixels a cell on: farther off the original
@@ -32,9 +33,18 @@ pub struct Planted {
     pub model: u16,
 }
 
+/// What a tree's picture is good for: a zoom, a turn and a tilt.
+type Seen = (i64, u8, u8);
+
+/// The pictures of the models drawn so far, none for one that has no model.
+type Stamps = HashMap<u16, Option<Stamp>>;
+
 /// All the trees of a map.
 #[derive(Debug, Clone, Default)]
 pub struct Grove {
+    /// The pictures drawn so far, and for what: they are kept while the view
+    /// only moves along.
+    stamps: RefCell<(Option<Seen>, Stamps)>,
     models: Vec<Option<Rc<Model>>>,
     /// By row of the terrain's cells, the south first.
     rows: Vec<Vec<Planted>>,
@@ -50,7 +60,11 @@ impl Grove {
             }
             rows[row].push(tree);
         }
-        Grove { models, rows }
+        Grove {
+            stamps: RefCell::default(),
+            models,
+            rows,
+        }
     }
 
     /// How many trees there are.
@@ -64,6 +78,7 @@ impl Grove {
 }
 
 /// A model as seen from the camera, its foot at a pixel's middle.
+#[derive(Debug, Clone)]
 struct Stamp {
     width: i64,
     height: i64,
@@ -77,7 +92,9 @@ struct Stamp {
 
 impl Stamp {
     fn of(model: &Model, camera: &Camera3) -> Option<Stamp> {
-        // Any point will do for the foot.
+        // The foot is where the camera looks, so that the picture is the same
+        // wherever that is.
+        let camera = &camera.over_origin();
         let foot = camera.project([0, 0, 0]);
         let seen: Vec<Vertex> = (model.positions.iter())
             .map(|&[across, along, up]| {
@@ -101,11 +118,13 @@ impl Stamp {
         }
         let mut frame = Frame::new(width as u32, height as u32, [0, 0, 0]);
         let mut depth = vec![i64::MAX; (width * height) as usize];
-        let mut target = Target {
-            frame: &mut frame,
+        let mut target = Band {
+            width: width as u32,
+            height: height as u32,
+            rows: [0, height],
+            rgba: &mut frame.rgba,
             depth: &mut depth,
             sieve: false,
-            sun: true,
         };
         for (face, uv) in model.faces.iter().zip(&model.uv) {
             let corner = |side: usize| {
@@ -134,23 +153,22 @@ impl Stamp {
         })
     }
 
-    fn press(&self, target: &mut Target, foot: Vertex) {
-        let (wide, high) = (
-            i64::from(target.frame.width),
-            i64::from(target.frame.height),
-        );
+    /// Puts the picture where its foot is on the band.
+    fn press(&self, band: &mut Band, foot: Vertex) {
+        let wide = i64::from(band.width);
         let x0 = foot.sx.div_euclid(SUB) + self.left;
         let y0 = foot.sy.div_euclid(SUB) + self.top;
         let (first, last) = ((-x0).max(0), (wide - x0).min(self.width));
         let deep = foot.depth << GRAD_BITS;
-        for y in (-y0).max(0)..(high - y0).min(self.height) {
+        let [from, to] = band.rows.map(|row| (row - y0).clamp(0, self.height));
+        for y in from..to {
             for x in first..last {
                 let from = (y * self.width + x) as usize;
                 let own = self.depth[from];
-                let to = ((y0 + y) * wide + x0 + x) as usize;
-                if own != i64::MAX && own + deep < target.depth[to] {
-                    target.depth[to] = own + deep;
-                    target.frame.rgba[to * 4..to * 4 + 4]
+                let to = ((y0 + y - band.rows[0]) * wide + x0 + x) as usize;
+                if own != i64::MAX && own + deep < band.depth[to] {
+                    band.depth[to] = own + deep;
+                    band.rgba[to * 4..to * 4 + 4]
                         .copy_from_slice(&self.rgba[from * 4..from * 4 + 4]);
                 }
             }
@@ -160,25 +178,29 @@ impl Stamp {
 
 /// Draws the trees in view, but for those on a `cleared` place.
 pub(crate) fn draw(
-    target: &mut Target,
+    (frame, depth): (&mut Frame, &mut [i64]),
     camera: &Camera3,
     grove: &Grove,
     rows: (f64, f64),
     cleared: &dyn Fn(WorldPoint) -> bool,
+    cores: usize,
 ) {
     if camera.px_per_cell() < TREES_FROM {
         return;
     }
-    let mut stamps: HashMap<u16, Option<Stamp>> = HashMap::new();
+    let mut kept = grove.stamps.borrow_mut();
+    let seen = Some((camera.px_per_cell(), camera.yaw(), camera.pitch()));
+    if kept.0 != seen {
+        *kept = (seen, HashMap::new());
+    }
+    let stamps = &mut kept.1;
     let cell = client_core::scene::CELL_UNITS as f64;
     let row = |at: f64| (at / cell).floor().clamp(0.0, grove.rows.len() as f64) as usize;
     // A tall tree stands in the frame from a row or two outside it.
     let (from, to) = (row(rows.0 - 3.0 * cell), row(rows.1 + 2.0 * cell));
-    let (wide, high) = (
-        i64::from(target.frame.width) * SUB,
-        i64::from(target.frame.height) * SUB,
-    );
+    let (wide, high) = (i64::from(frame.width) * SUB, i64::from(frame.height) * SUB);
     let margin = 2 * camera.px_per_cell() * SUB;
+    let mut feet: Vec<(u16, Vertex)> = Vec::new();
     for tree in grove.rows[from..to].iter().flatten() {
         let foot = camera.project(tree.foot);
         let near = |value: i64, side: i64| (-margin..side + margin).contains(&value);
@@ -189,12 +211,21 @@ pub(crate) fn draw(
         if cleared([tree.foot[0] as f64 / unit, tree.foot[2] as f64 / unit]) {
             continue;
         }
-        let stamp = stamps.entry(tree.model).or_insert_with(|| {
+        stamps.entry(tree.model).or_insert_with(|| {
             let model = grove.models.get(usize::from(tree.model))?.as_ref()?;
             Stamp::of(model, camera)
         });
-        if let Some(stamp) = stamp {
-            stamp.press(target, foot);
-        }
+        feet.push((tree.model, foot));
     }
+    let stamps = &*stamps;
+    in_bands(frame, depth, cores, &|band| {
+        for (model, foot) in &feet {
+            if let Some(Some(stamp)) = stamps.get(model) {
+                let top = foot.sy.div_euclid(SUB) + stamp.top;
+                if top < band.rows[1] && top + stamp.height > band.rows[0] {
+                    stamp.press(band, *foot);
+                }
+            }
+        }
+    });
 }

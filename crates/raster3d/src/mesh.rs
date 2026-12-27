@@ -23,8 +23,8 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::painted::{Painted, Sheet, EDGE};
-use crate::raster::{level, shaded, sunlit, Target};
-use crate::{track, Camera3, Textured, Vertex};
+use crate::raster::{level, shaded, sunlit, Placed, Target};
+use crate::{track, Camera3, Textured};
 
 /// The top of the track — the rails at the close zooms, the strip at the
 /// middle one — lies this far above the ground, in world units: a host
@@ -371,19 +371,6 @@ fn skirt_wall(target: &mut Target, camera: &Camera3, [p, q]: [Point; 2], base: i
     );
 }
 
-/// Draws a triangle of the painted ground, its corners each with their place on
-/// the sheet.
-fn painted(target: &mut Target, camera: &Camera3, corners: [(Point, [i64; 2]); 3], sheet: &Sheet) {
-    let corners = corners.map(|(point, [u, v])| Textured {
-        vertex: camera.project(point),
-        u,
-        v,
-    });
-    if turned(corners[0].vertex, corners[1].vertex, corners[2].vertex) {
-        target.painted(corners, sheet);
-    }
-}
-
 fn draw_terrain(
     target: &mut Target,
     camera: &Camera3,
@@ -410,9 +397,39 @@ fn draw_terrain(
         let index = row * cols + col;
         [col as i64 * CELL, terrain.heights[index], row as i64 * CELL]
     };
+    // The corners of a line of blocks as they are seen, each found once.
+    let on_line = |row: usize, sheet: &Sheet| -> Vec<Option<Textured>> {
+        let seen = |&col: &usize| {
+            let across = col as f64 * CELL_UNITS as f64;
+            let reach = step as f64 * CELL_UNITS as f64;
+            (x_low - reach..=x_high + reach).contains(&across).then(|| {
+                let [u, v] = sheet.place(row, col);
+                let vertex = camera.project(point(col, row));
+                Textured { vertex, u, v }
+            })
+        };
+        col_lines.iter().map(seen).collect()
+    };
+    let mut lower: Option<(usize, Vec<Option<Textured>>)> = None;
     for r in 0..row_lines.len() - 1 {
         let (r0, r1) = (row_lines[r], row_lines[r + 1]);
         if (r0 as f64 * CELL_UNITS as f64) > z_high || (r1 as f64 * CELL_UNITS as f64) < z_low {
+            continue;
+        }
+        if let Some(sheet) = &sheet {
+            let south = match lower.take() {
+                Some((row, line)) if row == r0 => line,
+                _ => on_line(r0, sheet),
+            };
+            let north = on_line(r1, sheet);
+            for (south, north) in south.windows(2).zip(north.windows(2)) {
+                let ([Some(a), Some(b)], [Some(d), Some(e)]) = (south, north) else {
+                    continue;
+                };
+                target.painted([*a, *b, *e]);
+                target.painted([*a, *e, *d]);
+            }
+            lower = Some((r1, north));
             continue;
         }
         for c in 0..col_lines.len() - 1 {
@@ -421,13 +438,6 @@ fn draw_terrain(
                 continue;
             }
             let (a, b, e, d) = (point(c0, r0), point(c1, r0), point(c1, r1), point(c0, r1));
-            if let Some(sheet) = &sheet {
-                let [a, b, e, d] = [(a, c0, r0), (b, c1, r0), (e, c1, r1), (d, c0, r1)]
-                    .map(|(point, col, row)| (point, sheet.place(row, col)));
-                painted(target, camera, [a, b, e], sheet);
-                painted(target, camera, [a, e, d], sheet);
-                continue;
-            }
             // The sampler's two triangles: (r, c)–(r, c+1)–(r+1, c+1) and
             // (r, c)–(r+1, c+1)–(r+1, c), water as the 2D view draws them.
             let wet = terrain.wet_over([r0, r1], [c0, c1]);
@@ -511,7 +521,12 @@ fn draw_terrain(
     }
 }
 
-fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, scene: &Scene) {
+fn draw_items<'a>(
+    target: &mut Target<'a>,
+    camera: &Camera3,
+    terrain: &TerrainLayer,
+    scene: &'a Scene,
+) {
     // What a placed model stands beside is not drawn as declared geometry.
     let beside: Vec<Beside> = scene
         .items
@@ -669,7 +684,7 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
             }
             Item::Model {
                 model, positions, ..
-            } => draw_model(target, camera, model, positions),
+            } => draw_model(target, model, positions),
             // Drawn with the track.
             Item::SavedPiece { .. } | Item::PlayerTrack { .. } => {}
         }
@@ -680,36 +695,30 @@ fn draw_items(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer, sce
 /// Draws a placed model: each of its faces as seen from the side its
 /// winding turns to, shaded by its own slope and textured from the model's
 /// texture.
-fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &[[i64; 3]]) {
-    let projected: Vec<Vertex> = positions
-        .iter()
-        .map(|point| camera.project(*point))
-        .collect();
-    for (face, uv) in model.faces.iter().zip(&model.uv) {
-        let corners = face.map(|corner| positions[corner as usize]);
-        let normal = outward(corners[0], corners[1], corners[2]);
-        let shade = if target.sun {
-            sunlit(normal)
+fn draw_model<'a>(target: &mut Target<'a>, model: &'a Model, positions: &'a [[i64; 3]]) {
+    target.model(Placed {
+        positions,
+        faces: &model.faces,
+        uv: &model.uv,
+        texture: &model.texture,
+        light: if target.sun {
+            |[a, b, c]| sunlit(outward(a, b, c))
         } else {
-            level(normal)
-        };
-        target.textured(
-            std::array::from_fn(|side| Textured {
-                vertex: projected[face[side] as usize],
-                u: uv[side][0],
-                v: uv[side][1],
-            }),
-            &model.texture,
-            shade,
-        );
-    }
+            |[a, b, c]| level(outward(a, b, c))
+        },
+    });
 }
 
 /// Draws the scene: the terrain and its edge walls, then the items in the
 /// scene's order, each a solid against the depth buffer. A scene without a
 /// terrain has its items on height zero. With a painted ground of the
 /// terrain's size the terrain is drawn from it.
-pub(crate) fn draw(target: &mut Target, scene: &Scene, camera: &Camera3, ground: Option<&Painted>) {
+pub(crate) fn draw<'a>(
+    target: &mut Target<'a>,
+    scene: &'a Scene,
+    camera: &Camera3,
+    ground: Option<&Painted>,
+) {
     let none = no_terrain();
     let terrain = scene.terrain.as_ref().unwrap_or(&none);
     draw_terrain(target, camera, terrain, ground);
@@ -728,10 +737,10 @@ fn no_terrain() -> TerrainLayer {
 }
 
 /// Draws a scene's items alone, over ground and track drawn before.
-pub(crate) fn draw_over(
-    target: &mut Target,
+pub(crate) fn draw_over<'a>(
+    target: &mut Target<'a>,
     terrain: Option<&TerrainLayer>,
-    scene: &Scene,
+    scene: &'a Scene,
     camera: &Camera3,
 ) {
     let none = no_terrain();
