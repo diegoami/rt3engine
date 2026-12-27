@@ -310,6 +310,8 @@ pub struct SessionHost {
     ledger: bool,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
+    /// What lies at each station, while they are listed.
+    station_loads: trains::StationLoads,
     cargo_maps: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
@@ -614,6 +616,7 @@ impl SessionHost {
             wanted: None,
             ledger: false,
             cargo_map: None,
+            station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             bank: (None, None),
             companies: false,
@@ -2445,6 +2448,8 @@ impl SessionHost {
                 at: station.at,
                 serves: station.serves.clone(),
                 joined: joined(station.id),
+                size: station.size,
+                loads: self.station_loads(station.id),
             })
             .collect();
         // A saved station stands where its track does.
@@ -2460,6 +2465,7 @@ impl SessionHost {
                     at,
                     serves: Vec::new(),
                     joined: true,
+                    ..StationView::default()
                 });
             }
         }

@@ -1401,6 +1401,15 @@ impl Session {
         }
     }
 
+    /// What each car of a train of the fleet holds, from the first behind the locomotive.
+    pub fn cars_aboard(&self, id: usize) -> Vec<CargoLine> {
+        let (Some(carriage), Some(fleet)) = (&self.carriage, &self.fleet) else {
+            return Vec::new();
+        };
+        let train = fleet.position(id).map(|index| &fleet.trains[index]);
+        train.map_or_else(Vec::new, |train| carriage.each_car(&train.aboard))
+    }
+
     /// What a fleet train's cargo is worth after allowing for the days in motion.
     /// A train at a stop reports its stored car values through [`Self::aboard_train`].
     pub fn aboard_value_in_motion(&self, id: usize) -> Option<f64> {
