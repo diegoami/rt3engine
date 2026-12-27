@@ -26,6 +26,65 @@ Over its 256 pairs it is better in 21 and worse in 12 (sign test 0.16; 0.05 was 
 - *Eastern China* had four bronzes in four with the first form and none in the last test with the one in bold, which seldom fires there.
 - A poor company that lays the goal's line early has nothing left to grow with: *Chicago to New York* stays at half its revenue.
 
+## A mine before a line
+
+In the original a mine, a well or a farm that stands brings 10 to 13 % of its price a year where a line between two towns can lose money ([income-of-a-line-v1.md](evidence/income-of-a-line-v1.md#what-an-industry-gives-beside-it)). Tried: a mine, a well or a farm bought when it brings 12 % and more than the best line does, whose return is cut to 0.6 for its later years.
+
+| Seeds 7 to 10, 128 games | Companies lost | Median fortune | Points | Maps with a gold |
+|---|---:|---:|---:|---:|
+| Without | 28 | $3.0M | 156 | 15 |
+| All of the money | 14 | $4.4M | 170 | 15 |
+| Half of it | 26 | $3.5M | 150 | 12 |
+| All where the open goals are money, else half | 26 | $3.5M | 149 | 12 |
+
+That fewer companies are lost was seen after the fact. So the bar was set before new seeds were played, once: fewer companies lost and a higher fortune in more games than lower, each under 0.05 by a one-sided sign test, and no fewer points or maps with a gold. **All of it had to hold.**
+
+| Seeds 21 to 24, 128 pairs | Without | With | |
+|---|---:|---:|---|
+| Companies lost | 23 | 19 | 12 saved, 8 newly lost: 0.25. **It fails** |
+| Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
+| Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
+
+So it was left out at first: the half of the companies that it saved on the first seeds was in good part luck. Fortune and points had held on both sets, and were asked about once more, with the bar set beforehand and medals as the first question.
+
+| Seeds 43 to 50, 256 pairs, on `rivals` 11 | Without | With | |
+|---|---:|---:|---|
+| Medal | | | better in 45, worse in 26: 0.016. Holds |
+| Fortune | $3.4M | $4.3M | higher in 160, lower in 80: under 0.0001. Holds |
+| Gold; maps with one | 74; 15 | 76; 15 | holds |
+| Companies lost | 39 | 27 | 19 saved, 7 newly lost. Holds |
+| Points; silver; bronze; no medal | 319; 30; 37; 115 | 348; 42; 36; 102 | |
+
+**So it is taken**, and stands on this page for its history. By map, over the eight seeds, it gains most on *New Beginnings* (1 to 12 points), *Dutchlantis* (5 to 12) and *Ireland* (14 to 21), and loses most on *South East USA* (24 to 11), whose medals ask for track, links and loads, which no mine gives.
+
+## The goods a goal asks for
+
+On 14 of the 32 maps a medal names a cargo: *Argentina Opens Up*, *Central Pacific*, *Chicago to New York*, *Crossing the Alps*, *Dutchlantis*, *Eastern China*, *Ireland*, *Japan Trembles*, *Louisiana*, *Pacific NW*, *Russia*, *South East Australia*, *South East USA*, *Texas Tea*. Seeds 11 to 14, 56 pairs, against 76 points, 18 golds, 8 companies lost and 58 % of the asked goods delivered (each cargo up to what the highest medal asks). None did well enough to be played on fresh seeds.
+
+| Tried | Points | Gold | Lost | Medals better, worse | Goods |
+| --- | --- | --- | --- | --- | --- |
+| stations at the works that make or take the cargo | 71 | 17 | 9 | 3, 5 | 56 % |
+| no wait of three years before the goal's goods | 66 | 16 | 10 | 2, 5 | 56 % |
+| both | 64 | 15 | 12 | 1, 6 | 51 % |
+| works that take a cargo are not built where it is only wanted for other works | 75 | 17 | 8 | 0, 1 | 57 % |
+| the first, for the goal's trains only and from the fourth year on | 75 | 17 | 8 | 5, 5 | 61 % |
+| the last two together | 75 | 17 | 8 | 5, 5 | 59 % |
+
+**All left out. Money is short before goods are.** In 25 of the 56 games without a rule less than half of the asked goods came. None of these has a gold, and all 8 lost companies are among them. In their fifth year they took $0.9M at the median; the other 31 took $1.9M.
+
+### Four rich games that did not deliver
+
+Read year by year, without a rule. What a person would have done is a judgement, not a play.
+
+- ***Japan Trembles*, seed 12, loss: 8 of 20 loads of meat to Niigata by the end of 1985.** At the end a packing plant that sells some $0.8M a year stands 4 cells from the company's own station at Aizuwakamatsu. The company took $2M to $4M a year from 1966 on, and joined Niigata in November 1979. The first train was told to take meat in 1980. A person joins Niigata by about 1968.
+- ***Dutchlantis*, seed 12, silver: 2 of 10 loads of uranium by the end of 2050.** It is made in warehouses by Camelot and Twilligar. Two rights were missing, at $0.5M each. From 2030 on the company ended every year but one with over $1M in cash; it bought them in July 2042 and September 2043. The first train was told to take uranium in 2049.
+- ***Chicago to New York*, seed 11, silver: 0 of 50 automobiles, the one thing missing for the gold.** The plants at Detroit and St. Louis stand 1 and 4 cells from the company's stations and sold nothing, for want of tires and steel. The script built three tire factories for $2.7M, one in 1916 and two in 1929, and told no train to take steel or tires. Its eastern and western lines were joined in November 1927, three years before the end.
+- ***Eastern China*, seed 11, loss: the goal's line, Beijing to Shanghai, was never begun.** The company took $8M a year in 1955 and 1956 and had sold bonds for $10M by its third year. In 1960 its revenue fell from $7.1M to $4.4M, and it never recovered. The map bars bankruptcy and the winding up by creditors, so the play ran on to a cash of −$302M. Whether the original lets a company run on like that is not known.
+
+In the first two the work for the goal begins nine years before the date, however long it takes. Two rules follow from these four games and **are not measured yet**: to reckon the beginning back from the date, and to bring the works that make the goal's cargo what they lack. In one play each of these same games they made a bronze of *Japan Trembles* and changed no other medal.
+
+A third was looked at and dropped: to make an input only where everything else the goal's works take lies at a station with track to another. In *Chicago to New York* it stopped none of the tire factories.
+
 ## Others, by the company's value after six years
 
 40 or 56 starts each, seeds 11 to 14. **None of these is a count of medals.** The first one gained most here, and in 40 full games it had 62 points against 61 and two golds fewer.
