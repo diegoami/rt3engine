@@ -1082,6 +1082,6 @@ So lines leave from the open country: the two that were laid leave 13 and 18 cel
 3. **Holds:** 12.6.
 4. **Holds as far as it can be asked:** in the state of `r1`'s saves nobody builds in any of ten years, 8 draws each. In `r2`'s of January 1851 and 1852 *Saginaw* to *Lansing* is laid in 8 of 8, and that is the line of 1852. In g1's *Madison & Dubuque* has not the money in January 1859, so its year cannot be asked.
 
-The scripted player on *Britain*, which buys two of them, wins gold with all of the seeds 7 to 14 again (6 of 8 with `rivals` 10). On *British Isles* nobody founds in 32 games of ten years, as before.
+The scripted player on *Britain*, which buys two of them, won gold with all of the seeds 7 to 14 again (6 of 8 with `rivals` 10); with `trains` 6 and `freight` 3 see the end of the page. On *British Isles* nobody founds in 32 games of ten years, as before.
 
-**Again with `trains` 6 and `freight` 3** (2026-12-27, 32 games each), trains of all others after 120 months, `rivals` 10 and 11: on 314 22.9 and **16.8** (9 to 35, the middle 16), on 1620 25.2 and **13.4** (8 to 24, the middle 12), on any opening 15.6 with `rivals` 11. 39 and 30 of 128 companies lay a later line. From g1's save of January 1851 11.5 trains.
+**Again with `trains` 6 and `freight` 3** (2026-12-27, 32 games each), trains of all others after 120 months, `rivals` 10 and 11: on 314 22.9 and **16.8** (9 to 35, the middle 16), on 1620 25.2 and **13.4** (8 to 24, the middle 12), on any opening 15.6 with `rivals` 11. 39 and 30 of 128 companies lay a later line. From g1's save of January 1851 11.5 trains. *Britain* by the script, seeds 7 to 14: 6 of 8 gold with either, 9 and 13 bronze; five of the six earlier with `rivals` 11 and one as before.

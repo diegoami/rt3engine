@@ -222,11 +222,12 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     // stations, and in 1843 by the eighth, whose lines run as the original's (#538). With
     // the map's own water (#613) it was November 1842, with towers and sheds October 1843, and
     // on towns drawn as the original's (#616) 1850. Since the rivals' own towers stand
-    // (`rivals` 10) it was January 1848, and with `trains` 6 and `freight` 3 it is April 1850.
+    // (`rivals` 10) it was January 1848, with `trains` 6 and `freight` 3 April 1850, and with
+    // their later lines where the original's can lie (`rivals` 11) it is January 1846.
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1850
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1846
         ),
         "{}",
         britain.outcome.describe()
