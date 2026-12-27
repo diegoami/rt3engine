@@ -17,6 +17,7 @@
 
 pub mod boot_cmd;
 pub mod company_cmd;
+pub mod diary;
 pub mod durable;
 pub mod experiment;
 pub mod freight_cmd;

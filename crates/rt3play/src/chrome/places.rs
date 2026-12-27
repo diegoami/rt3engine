@@ -11,7 +11,7 @@ use engine::laying::BridgeChoice;
 use engine::services::Serves;
 use engine::session::StationSize;
 
-use super::{Control, List, MapMove};
+use super::{Control, List, MapMove, Viewing};
 use crate::clock::Speed;
 use crate::railway::BankPage;
 use crate::Projection;
@@ -448,6 +448,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Dispatch => "Dispatch",
         Control::FocusTrain => "Find train",
         Control::Follow => "Follow",
+        Control::Watch(Viewing::Pause) => "Pause",
+        Control::Watch(Viewing::Slower) => "Slower",
+        Control::Watch(Viewing::Faster) => "Faster",
+        Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
         Control::KeepTrain => "Keep it",
         Control::Rights => "Rights",
@@ -814,6 +818,16 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Follow => (
             "Follow your train",
             "Keep it in the middle of the view. Drag the map to let it go.",
+        ),
+        Control::Watch(Viewing::Pause) => (
+            "Pause, or go on",
+            "The game stands still while you look around. (P)",
+        ),
+        Control::Watch(Viewing::Slower) => ("Slower", "The game goes by more slowly."),
+        Control::Watch(Viewing::Faster) => ("Faster", "The game goes by faster."),
+        Control::Watch(Viewing::Along) => (
+            "Go along again",
+            "The view goes to what is built, as before you moved it.",
         ),
         Control::Retire => (
             "Retire this train",

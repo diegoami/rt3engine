@@ -67,22 +67,15 @@ pub fn film(
     let kept = Recording::read(film.checkpoint, film.log, film.path, choice)
         .map_err(|refusal| refusal.to_string())?;
     let skin = Rc::new(Skin::of(kept.root.as_deref(), false));
-    let mut chrome = Chrome::new(film.width, film.height).with_skin(Rc::clone(&skin));
-    let viewport = chrome.viewport();
     let drawn = Drawn {
         track: kept.track,
         stations: kept.stations,
         root: kept.root,
     };
-    let size = (viewport.w as u32, viewport.h as u32);
-    let (host, _) = host_of(kept.start, drawn, window::opening_view, size.0, size.1)?;
-    let host = host.with_projection(Projection::ThreeD).with_skin(skin);
-    chrome.set_asked(host.goal().is_some());
-    chrome.show_map(host.terrain(), &host.objective_towns());
-    chrome.show_borders(host.borders());
+    let size = (film.width, film.height);
+    let (chrome, mut host) = stage(kept.start, drawn, skin, size, Projection::ThreeD)?;
 
     let taken_back = taken_back(&kept.orders);
-    let mut host = host;
     let start = host.view().centre();
     host.look_closely(start, ZoomLevel::Region);
     let mut reel = Reel {
@@ -122,6 +115,25 @@ pub fn film(
         orders,
         outcome: outcome.unwrap_or_default(),
     })
+}
+
+/// A window's picture of a session that is kept nowhere: its controls, and its host.
+pub(crate) fn stage(
+    session: Session,
+    drawn: Drawn,
+    skin: Rc<Skin>,
+    (width, height): (u32, u32),
+    projection: Projection,
+) -> Result<(Chrome, SessionHost), String> {
+    let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(&skin));
+    let viewport = chrome.viewport();
+    let size = (viewport.w as u32, viewport.h as u32);
+    let (host, _) = host_of(session, drawn, window::opening_view, size.0, size.1)?;
+    let host = host.with_projection(projection).with_skin(skin);
+    chrome.set_asked(host.goal().is_some());
+    chrome.show_map(host.terrain(), &host.objective_towns());
+    chrome.show_borders(host.borders());
+    Ok((chrome, host))
 }
 
 struct Reel<'a> {
@@ -240,7 +252,7 @@ impl Reel<'_> {
 }
 
 /// The builds that were taken back, and what took them back: tries that a film leaves out.
-fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
+pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
     let mut standing = Vec::new();
     let mut gone = BTreeSet::new();
     for (index, one) in orders.iter().enumerate() {
@@ -264,13 +276,13 @@ fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
 
 /// What is said of an order as it is carried out, where it is, and how many pictures the
 /// clock stands for it.
-struct Caption {
-    words: String,
-    at: Option<WorldPoint>,
-    held: u32,
+pub(crate) struct Caption {
+    pub words: String,
+    pub at: Option<WorldPoint>,
+    pub held: u32,
 }
 
-fn caption(order: &SessionOrder, session: &Session) -> Option<Caption> {
+pub(crate) fn caption(order: &SessionOrder, session: &Session) -> Option<Caption> {
     let town = |at: WorldPoint| {
         let far = |place: &WorldPoint| (place[0] - at[0]).hypot(place[1] - at[1]);
         let places = session.places().iter();

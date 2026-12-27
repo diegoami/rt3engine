@@ -285,6 +285,9 @@ fn ireland_is_won_by_hauling_clothing() {
     game.step(5 * YEAR);
     game.order(SessionOrder::RetireTrain { train: 1 });
     game.train(2, "Fairlie Loco");
+    // Trains do not stand where they have nothing to do (`trains` 8), so one carries less at a
+    // time: here a second one, and later on to Dublin, bring the 50 loads.
+    game.train(3, "Fairlie Loco");
     // Saved with goods aboard and opened again, twelve years on.
     game.step(7 * YEAR + 40);
     game.save_and_open();
@@ -296,9 +299,12 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
+    // Dublin pays the most for it.
+    game.station("Dublin");
+    game.track(2, 3);
     // Two trains keep the line working through the medal deadline (#433). One brought 45 of
     // the 50 loads on *Normal* with the others' new lines (#577, #538).
-    for pair in [[3, 4], [5, 6]] {
+    for pair in [[4, 5], [6, 7]] {
         for old in game.trains() {
             game.order(SessionOrder::RetireTrain { train: old });
         }

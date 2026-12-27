@@ -1,0 +1,479 @@
+//! Watching a game that is played by its orders and not by hand (#653): the window plays
+//! them forward from the first one, says what is done and why, and goes to what is built.
+//! One can pause, go slower and faster, take the view by hand and give it back, and look at
+//! everything; nothing gives an order. The pair is only read.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use client_core::view::ZoomLevel;
+use engine::session::TimedOrder;
+use engine::track::{distance, WorldPoint};
+use rt3ctl::diary::{self, Entry};
+use rt3ctl::session_cmd::Recording;
+
+use crate::chrome::{Chrome, ChromeState, Control, Viewing, Watching};
+use crate::clock::{SessionClock, Speed};
+use crate::film::{caption, stage, taken_back};
+use crate::launch::{run_of, Play};
+use crate::skin::Skin;
+use crate::store::Drawn;
+use crate::{window, HostKey, Poll, SessionHost};
+
+/// How long a tick lasts at normal speed, in milliseconds: a month takes two seconds.
+pub const TICK_MS: u64 = 64;
+/// How long the map is seen before the first order.
+const OPENING_MS: u64 = 2_000;
+/// How long the game stands still for a new line, and how long words stay before lesser
+/// ones take their place.
+const SEE_MS: u64 = 1_000;
+const READ_MS: u64 = 1_500;
+/// From one ride beside a train to the next, a ride, and a tick on it.
+const BETWEEN_RIDES_MS: u64 = 12_000;
+const RIDE_MS: u64 = 4_000;
+const RIDE_TICK_MS: u64 = 250;
+/// How much of its way to where it goes the view makes in a thirtieth of a second.
+const EASE: f64 = 0.15;
+/// The most ticks one picture makes up for: a slow machine shows the game slower.
+const MOST_TICKS: u64 = 32;
+
+const SPEEDS: [Speed; 5] = [
+    Speed::VerySlow,
+    Speed::Slow,
+    Speed::Normal,
+    Speed::Fast,
+    Speed::VeryFast,
+];
+
+const PACES: [&str; 5] = [
+    "very slowly",
+    "slowly",
+    "at normal speed",
+    "fast",
+    "very fast",
+];
+
+/// A ride beside a train: which, until when, and when its last tick was.
+#[derive(Debug, Clone, Copy)]
+struct Ride {
+    train: usize,
+    end: u64,
+    ticked: u64,
+}
+
+/// A game that is watched: its orders, and how far it is shown.
+#[derive(Debug)]
+pub struct Watch {
+    orders: Vec<TimedOrder>,
+    /// The orders that were tries, and what took them back: nothing is said of them.
+    tries: BTreeSet<usize>,
+    diary: Vec<Entry>,
+    /// Where the game ends, and its state there.
+    end: u64,
+    digest: [u8; 32],
+    /// The next order, and the next entry of the diary.
+    next: usize,
+    told: usize,
+    /// The time of the poll before, once there was one.
+    last: Option<u64>,
+    /// The game stands still until then, for something to be seen.
+    still: u64,
+    line: String,
+    said: Option<u64>,
+    /// Where the view goes, and whether the player has it in hand.
+    wanted: WorldPoint,
+    by_hand: bool,
+    ride: Option<Ride>,
+    rode: u64,
+    over: bool,
+    failure: Option<String>,
+}
+
+/// Opens a kept game to be watched from its first order.
+pub fn open(
+    checkpoint: PathBuf,
+    log: PathBuf,
+    path: Option<PathBuf>,
+    skin: Rc<Skin>,
+    play: Play,
+) -> Result<(Chrome, SessionHost, Watch), String> {
+    let diary = diary::beside(&checkpoint);
+    let kept = Recording::begin(checkpoint, log, path, run_of(play.profile))
+        .map_err(|refusal| refusal.to_string())?;
+    let drawn = Drawn {
+        track: kept.track,
+        stations: kept.stations,
+        root: kept.root.filter(|_| !play.boxes),
+    };
+    let size = (play.width, play.height);
+    let (chrome, mut host) = stage(kept.start, drawn, skin, size, play.projection)?;
+    let wanted = host.view().centre();
+    host.look_closely(wanted, ZoomLevel::Region);
+    let watch = Watch {
+        tries: taken_back(&kept.orders),
+        orders: kept.orders,
+        diary,
+        end: kept.end,
+        digest: kept.digest,
+        next: 0,
+        told: 0,
+        last: None,
+        still: 0,
+        line: "The game begins.".to_string(),
+        said: None,
+        wanted: host.view().centre(),
+        by_hand: false,
+        ride: None,
+        rode: 0,
+        over: false,
+        failure: None,
+    };
+    Ok((chrome, host, watch))
+}
+
+/// One poll of a window that watches, as [`window::poll`] is one of a window that plays.
+/// `pause` is whether the pause key was pressed.
+pub fn poll(
+    chrome: &mut Chrome,
+    host: &mut SessionHost,
+    clock: &mut SessionClock,
+    watch: &mut Watch,
+    poll: &Poll,
+    pause: bool,
+) -> ChromeState {
+    let routed = chrome.route(poll);
+    let view = *host.view();
+    let mut world = routed.world;
+    world.keys.retain(|key| {
+        !matches!(
+            key,
+            HostKey::Undo | HostKey::Tool(_) | HostKey::RouteObjective | HostKey::TurnStation(_)
+        )
+    });
+    host.poll(&world);
+    if pause {
+        clock.toggle(poll.t_ms);
+    }
+    let mut given_back = false;
+    for control in routed.clicks {
+        match control {
+            Control::Watch(Viewing::Pause) => clock.toggle(poll.t_ms),
+            Control::Watch(Viewing::Slower) => change(clock, -1, poll.t_ms),
+            Control::Watch(Viewing::Faster) => change(clock, 1, poll.t_ms),
+            Control::Watch(Viewing::Along) => given_back = true,
+            _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
+            _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
+        }
+    }
+    if let Some(point) = routed.overview {
+        chrome.navigate(point, host);
+    }
+    // Whoever moves the view has it, until it is given back.
+    if given_back {
+        host.stop_following();
+        watch.by_hand = false;
+        host.look_closely(watch.wanted, ZoomLevel::Region);
+    } else if *host.view() != view || host.following() {
+        watch.by_hand = true;
+        watch.ride = None;
+    }
+    chrome.tick(poll.t_ms);
+    let between = watch.go_on(host, clock, poll.t_ms);
+    host.set_between(between);
+    if watch.by_hand {
+        host.follow();
+    }
+    chrome.pass_news(host.news(chrome.wants_status()), poll.t_ms);
+    let pace = match (watch.over, clock.paused()) {
+        (true, _) => "it is over",
+        (_, true) => "paused",
+        _ => {
+            PACES[SPEEDS
+                .iter()
+                .position(|one| *one == clock.speed())
+                .unwrap_or(2)]
+        }
+    };
+    chrome.set_watching(Some(Watching {
+        line: watch.words(),
+        paused: clock.paused(),
+        by_hand: watch.by_hand,
+    }));
+    let mut state = window::tell(chrome, host, clock);
+    // What to do next is not for one who watches.
+    state.guide.next = format!("You are watching: {pace}");
+    state.message = None;
+    state
+}
+
+/// The next speed, slower or faster, and the clock runs.
+fn change(clock: &mut SessionClock, by: isize, now_ms: u64) {
+    let at = SPEEDS.iter().position(|speed| *speed == clock.speed());
+    let next = at.and_then(|at| SPEEDS.get(at.checked_add_signed(by)?));
+    clock.run(next.copied().unwrap_or(clock.speed()), now_ms);
+}
+
+/// Whether a control only shows something. What is not named here gives an order, or
+/// prepares one.
+fn only_looks(control: Control) -> bool {
+    matches!(
+        control,
+        Control::Tool(client_core::Tool::Select)
+            | Control::Clock { .. }
+            | Control::Speed(_)
+            | Control::View(_)
+            | Control::Camera(_)
+            | Control::File
+            | Control::CloseFile
+            | Control::Quit
+            | Control::Briefing
+            | Control::Start
+            | Control::Focus(_)
+            | Control::FindGoal(_)
+            | Control::Continue
+            | Control::FocusTrain
+            | Control::Follow
+            | Control::Map(_)
+            | Control::List(_)
+            | Control::Station(_)
+            | Control::Train(_)
+            | Control::AllTrains
+            | Control::SortTrains(_)
+            | Control::SortBy(_)
+            | Control::SortValue(_)
+            | Control::ShowTrains
+            | Control::EveryTrain
+            | Control::Works(_)
+            | Control::LeaveDeal
+            | Control::Ledger
+            | Control::LeaveCargo
+            | Control::CargoScroll(_)
+            | Control::TableScroll(_)
+            | Control::Firm(_)
+            | Control::FindCompany(_)
+            | Control::Bank(_)
+            | Control::TurnTo(_)
+            | Control::CloseBank
+            | Control::BankScroll(_)
+            | Control::News
+            | Control::NewsRow(_)
+            | Control::NewsStatus
+            | Control::NewsScroll(_)
+            | Control::CloseNews
+            | Control::Expand(_)
+            | Control::Scroll(_)
+            | Control::Closed(_)
+            | Control::Only(_)
+    )
+}
+
+impl Watch {
+    /// Whether the game has come to its end.
+    pub fn over(&self) -> bool {
+        self.over
+    }
+
+    /// Why it cannot be shown further, or does not end as it was kept.
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
+    /// Whether the player has the view in hand.
+    pub fn by_hand(&self) -> bool {
+        self.by_hand
+    }
+
+    fn words(&self) -> String {
+        self.failure.clone().unwrap_or_else(|| self.line.clone())
+    }
+
+    /// Lets the game go on to `now`, and the view after it. How far the trains are between
+    /// two ticks.
+    fn go_on(&mut self, host: &mut SessionHost, clock: &mut SessionClock, now: u64) -> f64 {
+        let past = now - self.last.unwrap_or(now).min(now);
+        if self.last.replace(now).is_none() {
+            (self.still, self.rode) = (now + OPENING_MS, now);
+        }
+        let due = clock.due(now).min(MOST_TICKS);
+        let runs = !clock.paused() && !self.over && self.failure.is_none();
+        let mut between = clock.between(now);
+        if !runs {
+            // A ride waits too, and does not make up for it.
+            if let Some(ride) = &mut self.ride {
+                (ride.ticked, ride.end) = (ride.ticked + past, ride.end + past);
+                between = ride.between(now);
+            }
+            if self.over || self.failure.is_some() {
+                between = 1.0;
+            }
+        } else if now >= self.still {
+            self.begin_ride(host, clock.speed(), now);
+            let due = match &mut self.ride {
+                None => due,
+                Some(ride) => {
+                    let due = (now - ride.ticked.min(now)) / RIDE_TICK_MS;
+                    ride.ticked += due * RIDE_TICK_MS;
+                    due.min(MOST_TICKS)
+                }
+            };
+            if let Err(why) = self.advance(host, due, clock.speed(), now) {
+                self.failure = Some(why);
+            }
+            if let Some(ride) = self.ride {
+                between = ride.between(now);
+                if now >= ride.end || self.over {
+                    self.end_ride(host, now);
+                    between = 1.0;
+                }
+            }
+        } else {
+            between = 1.0;
+        }
+        self.look(host, past);
+        between
+    }
+
+    /// Steps the game by so many ticks, with the orders that fall in them. It stops before,
+    /// where something is to be seen.
+    fn advance(
+        &mut self,
+        host: &mut SessionHost,
+        ticks: u64,
+        speed: Speed,
+        now: u64,
+    ) -> Result<(), String> {
+        let last = (host.session().tick() + ticks).min(self.end);
+        loop {
+            while let Some(one) = self.orders.get(self.next) {
+                let tick = host.session().tick();
+                if one.at_tick > tick || now < self.still {
+                    break;
+                }
+                let order = one.order.clone();
+                self.carry_out(host, order, speed, now)?;
+            }
+            let tick = host.session().tick();
+            if now < self.still || tick >= last {
+                break;
+            }
+            let order = self.orders.get(self.next).map_or(last, |one| one.at_tick);
+            // The map's news stops the clock at each; whoever played has read it.
+            host.advance(order.min(last) - tick);
+            if host.session().tick() == tick {
+                return Err("The game stops here: it cannot be shown further.".to_string());
+            }
+        }
+        if host.session().tick() >= self.end && self.next == self.orders.len() {
+            self.over = true;
+            self.line = format!("The game is over: {}.", host.session().outcome().describe());
+            if host.session().state_digest() != self.digest {
+                let words = "The game ends here, but not as it was kept: it was played by other \
+                             rules.";
+                return Err(words.to_string());
+            }
+        }
+        Ok(())
+    }
+
+    fn carry_out(
+        &mut self,
+        host: &mut SessionHost,
+        order: engine::session::SessionOrder,
+        speed: Speed,
+        now: u64,
+    ) -> Result<(), String> {
+        let shown = (!self.tries.contains(&self.next))
+            .then(|| caption(&order, host.session()))
+            .flatten();
+        host.show_order(order)?;
+        self.next += 1;
+        if let Some(caption) = shown {
+            self.wanted = caption.at.unwrap_or(self.wanted);
+            let built = caption.held > 0;
+            if self.diary.is_empty() {
+                self.say(format!("{}.", caption.words), built, now);
+            }
+            if built && self.ride.is_none() {
+                self.still = now
+                    + match speed {
+                        Speed::VeryFast => 0,
+                        Speed::Fast => SEE_MS / 2,
+                        _ => SEE_MS,
+                    };
+            }
+        }
+        while let Some(entry) = self.diary.get(self.told) {
+            if entry.after > self.next {
+                break;
+            }
+            let (words, weighty) = (entry.words.clone(), entry.weighty);
+            self.told += 1;
+            self.say(words, weighty, now);
+        }
+        Ok(())
+    }
+
+    /// Says what was done, unless it is a small thing and the last words are still read.
+    fn say(&mut self, words: String, weighty: bool, now: u64) {
+        let read = self.said.is_none_or(|said| now >= said + READ_MS);
+        if weighty || read {
+            self.line = words;
+            self.said = weighty.then_some(now).or(self.said);
+        }
+    }
+
+    /// Goes to the newest train that runs, if it is time for one. Who goes fast wants to
+    /// see the game and not a train.
+    fn begin_ride(&mut self, host: &mut SessionHost, speed: Speed, now: u64) {
+        let fast = matches!(speed, Speed::Fast | Speed::VeryFast);
+        if self.by_hand || self.ride.is_some() || fast || now < self.rode + BETWEEN_RIDES_MS {
+            return;
+        }
+        let trains = host.session().trains();
+        let mut runs = trains.iter().rev().filter(|train| train.route.is_some());
+        let found = runs.find_map(|train| Some((train.id, host.place_of_train(train.id)?)));
+        if let Some((train, at)) = found {
+            let (end, ticked) = (now + RIDE_MS, now);
+            self.ride = Some(Ride { train, end, ticked });
+            host.look_closely(at, ZoomLevel::Detail);
+        }
+    }
+
+    fn end_ride(&mut self, host: &mut SessionHost, now: u64) {
+        self.ride = None;
+        self.rode = now;
+        host.look_closely(self.wanted, ZoomLevel::Region);
+    }
+
+    /// Moves the view, unless the player has it.
+    fn look(&self, host: &mut SessionHost, past: u64) {
+        if self.by_hand {
+            return;
+        }
+        match self.ride {
+            Some(ride) => {
+                // Between two trips there is no train to see.
+                if let Some(at) = host.place_of_train(ride.train) {
+                    host.look_at_ground(at);
+                }
+            }
+            None => {
+                let centre = host.view().centre();
+                if distance(centre, self.wanted) < 1.0 {
+                    return;
+                }
+                let part = 1.0 - (1.0 - EASE).powf(past as f64 * 30.0 / 1_000.0);
+                let near = |axis: usize| centre[axis] + (self.wanted[axis] - centre[axis]) * part;
+                host.look_at([near(0), near(1)]);
+            }
+        }
+    }
+}
+
+impl Ride {
+    fn between(&self, now: u64) -> f64 {
+        let part = now.saturating_sub(self.ticked) as f64 / RIDE_TICK_MS as f64;
+        part.min(1.0)
+    }
+}

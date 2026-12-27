@@ -237,6 +237,41 @@ What is left is a day more or less on the way.
 cargo test --release -p rt3ctl --test trains_taken_over
 ```
 
+## What `trains` 8 mends
+
+2026-12-27. **A train that comes in empty has nothing to unload, and takes no time for it.** Read: the original works out (3 + 4 × loads) × 1,152 minutes, a quarter more or less, and then sets it to 0 where no load was put down (`0x004ae0cc`). Here such a train stood the first 3,456 minutes, 2.4 days, at every stop, and one day at the least where it had nothing to do.
+
+Seen by following one empty train in both games from the same save, Philadelphia to New York and back in summer 1895, a save every two days: under way the two are at the same places on the same days, and part at the stops.
+
+| | The original | `trains` 7 | `trains` 8 |
+|---|---:|---:|---:|
+| A round trip, days | 27 | 32 | 28 |
+| Milk asked for at New York after a year, by the station's own record | 22.4 to 22.8 in six games | 18.8 | 21.0 |
+
+Now it goes on with the next tick.
+
+**A train that is low stands at a tower as it comes onto its piece of track,** and does not creep on to the middle at a mile an hour, as it does at a station. The same train, day by day in both games from the save of 20 August 1895:
+
+| | The original | `trains` 7 | `trains` 8 |
+|---|---|---|---|
+| Speed as it comes, mph, day by day | 9.5, 4.7, 2.3 | 11, 3, 2, 1, 1 | 11, 3 |
+| Stands, days after 20 August | 3.1 | 5.6 | 2.8 |
+| Sets off again | 12.7 | 15.9 | 13 |
+| Days behind the original once it runs | | 2.8 | 0.4 |
+
+The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7 days) and 4,320 more give the hour at which the original's leaves. It then gathers speed from rest, in both alike: 5 mph after a day and a half, 12 after three and a half, 16 after five and a half, 29 after seven and a half. So most of what a train loses at a tower is the original's own.
+
+**What four lines earn with both** ([income-of-a-line-v1.md](income-of-a-line-v1.md)), ten games each and 32 of the last:
+
+| | The original, mean | `trains` 7 | `trains` 8 |
+|---|---:|---:|---:|
+| Milk to Columbus, two years | $592,400 | $587,700 | **$593,000** |
+| Wool to Badajoz, two years | $237,200 | $252,500 | **$248,800** |
+| Albacete and Valencia, two years | $61,900 | $57,100 | **$60,900** |
+| Philadelphia and New York, 23 months | $65,600 | $92,200 | $92,600, open |
+
+*Not looked at:* how long the original stands with nothing to do to the hour, a train that is told to wait for a full load, and a shed, which is taken to be as a tower. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
+
 ## Declared
 
 - Every train has the same priority; the window offers no choice.

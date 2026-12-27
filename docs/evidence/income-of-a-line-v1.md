@@ -46,8 +46,29 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 - **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
 - **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
 - **The long line is alike** by the band. **The short one is still 14 to 23 % over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
-- **Since `trains` 7** (what a save's train holds) the short line brings **$89,700** here, 16 games from the save with the train in it, and is **43 % over**: a fault again, and open. The first load's passengers were missing before and hid it. Passengers are alike now (1.8 loads; 1.4, 2.0, 1.4 there), and **mail is not: 0.65 loads here and none in any of the original's three games**. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
+- **Since `trains` 7** (what a save's train holds) the short line is **41 % over**: a fault again, and open ([below](#the-short-line-is-too-rich)). The first load's passengers were missing before and hid it. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
 - The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
+
+## The short line is too rich
+
+*Open, 2026-12-27.* Six games of the original and 48 here, 23 months, all from the save with the train in it:
+
+| | The original | Here |
+|---|---|---:|
+| Revenue | 58,700, 69,100, 60,700, 72,800, 44,600, 87,600; mean **65,600** | **92,200** |
+| Spread of single games (one deviation) | 14,600 | 17,200 |
+| Passengers and mail | 33,300 | 52,400 |
+| Goods | 29,400 to 34,800; mean 32,300 | 39,700 |
+
+The difference is four times its own uncertainty. The first three games alone did not show how far the original's own games lie apart: one popular house draws 9 to 22 groups of passengers and stands in one game and not in another.
+
+**Mail in part.** None in five of the original's games looked at, and none in only 10 of 48 here; a car needs three groups. In two years 2.4 groups of mail set out between the two towns there and 5.0 here (five games, sixteen). **All of the excess goes to one business house** at 931, 428: 1.2 groups a game from the other town there and 3.9 here. From all of the map it is chosen as often in both, there more from 60 to 120 cells away and less from near by.
+
+**Of the goods it is milk alone:** 1.2 to 2.0 loads there, mean 1.5, and 2.2 here; coal, goods, steel and ammunition agree.
+
+**Month by month ours is right.** Begun anew from each of the original's monthly saves and run to the next, ours has its milk at both ends to 0.02 of a load and its price to $500, and pays what it pays: $11,958 for passengers in both, $5,899 and $5,877 for milk, $2,376 and $2,373 for ammunition. So it is no fault of a trip, a price or a pay, but of what a longer run comes to.
+
+*Ruled out:* that a train here stood 2.4 days too long at every stop it came to empty, a fault and mended by `trains` 8, which changes nothing here ($92,600); the original's own way of drawing numbers, tried in its place (4.1 groups for 4.7); that its six games follow one another (any two share 11 % of their new groups, late as early); how many set out, in all and from either town, which agree; the towns' buildings, which stay alike for two years; that a building shuns its own type (19 times chosen, 21 by chance); and, read again in the program, the choice itself (`0x0040fef0`), its distances and their factor (`0x004101e0`), the weights in the buildings' records and the station that two places share (`0x0040fbe0`). **Not known:** the cause, and that of the goods.
 
 ## A tower is a large station to those who travel
 

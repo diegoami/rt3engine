@@ -75,6 +75,33 @@ before use in comparisons. No dynamic plugin loading is involved.
 
 ## Watch a win
 
+A recorded run can be watched in the window, from its first order to its medal:
+
+```sh
+run=.cache/experiments/RUN-recorded
+cargo build --locked --release -p rt3play
+target/release/rt3play --watch "$run" --size 1024x768
+```
+
+On Windows, with the recording's folder copied to `C:\games\win`:
+
+```bat
+rt3play.exe --watch C:\games\win --path C:\games\RT3 --size 1024x768
+```
+
+A bar over the map says what the bot does and why. That comes from `decisions.json`, which an
+experiment keeps beside the recording; without that file the bar names the orders alone. The bar
+has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. The view goes to each new line,
+and rides beside a train now and then, until you move it; *Go along again* gives it back. Every
+list, sheet and train can be looked at, and nothing can be ordered. At normal speed a month takes
+two seconds, at the fastest an eighth of one.
+
+In the launcher, *Watch* beside *Continue* does the same with a game you kept yourself. The game
+is only read, and no other program is needed. At its end the window compares the state it came to
+with the one that was kept, and says so where they differ.
+
+### As a film
+
 A recorded run can be made into a film. It is the window's own picture, played again from the
 first order: the view goes to each new line, rides beside a train now and then, and ends with
 the medal. The program `ffmpeg` has to be installed.
@@ -94,8 +121,8 @@ film shows the original's own pictures, so it stays out of Git like the recordin
 
 ## Batch and resume
 
-The newest grid is [the campaign of 2026-12-27](experiments-campaign-sizes.md), on *Normal* with the original's
-openings, towers and three sizes of station.
+The newest grid is [the second campaign of 2026-12-27](experiments-campaign-accounts.md): 125 golds in 320 starts, on
+22 of 32 maps. [The first](experiments-campaign-sizes.md) had 98, on 15.
 
 The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the
 32 standard freight scenarios and ten paired seeds per controller. The [rival-growth
