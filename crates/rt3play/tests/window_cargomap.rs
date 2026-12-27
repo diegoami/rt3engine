@@ -61,6 +61,20 @@ fn a_cargos_map_is_read_before_anything_is_built() {
         settle(&mut window, 210);
         dump(&mut window, &format!("cargo-map-{}-meat", size.0));
         assert_ne!(window.frame(), plain, "the ground has other colours");
+        // Its colours lie on the ground itself: another cargo's differ over much of it, and not
+        // only where the boxes and marks are.
+        let of_meat = window.frame();
+        let other = names.iter().position(|name| name == "Weapons");
+        window.click_control(Control::MapCargo(None), 215);
+        window.click_control(Control::MapCargo(Some(other.expect("weapons"))), 220);
+        settle(&mut window, 225);
+        let pairs = of_meat.rgba.as_chunks::<4>().0.iter();
+        let pairs = pairs.zip(window.frame().rgba.as_chunks::<4>().0.to_vec());
+        let changed = pairs.filter(|(one, two)| **one != *two).count();
+        assert!(changed * 5 > of_meat.rgba.len() / 4, "{changed} pixels");
+        window.click_control(Control::MapCargo(None), 235);
+        window.click_control(Control::MapCargo(Some(meat)), 240);
+        settle(&mut window, 245);
         assert_eq!(
             window.host.session().state_digest(),
             digest,

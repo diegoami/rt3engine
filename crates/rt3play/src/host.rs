@@ -3567,7 +3567,11 @@ impl SessionHost {
         let whole = cells > 0 && cells == input.tints.len();
         Scene {
             terrain: self.terrain.clone(),
-            tints: whole.then(|| input.tints.clone()).unwrap_or_default(),
+            tints: if whole {
+                input.tints.clone()
+            } else {
+                Vec::new()
+            },
             ..scene::build(input)
         }
     }
