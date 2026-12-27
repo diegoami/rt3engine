@@ -132,7 +132,7 @@ They were not charged. In *Tutorial 2*'s larger company of 1878, on revenue of $
 
 - The founder puts in all their money and takes all that strangers offer. The original asks for both.
 - A company the map has for the player is taken over with its cash, shares and bonds, and since #420 with its railway and its
-  finished years; the running year begins at nothing ([standing-railways-v1.md](standing-railways-v1.md#declared)).
+  books, turned over three times as the original does ([standing-railways-v1.md](standing-railways-v1.md#its-books-against-the-originals-2026-12-27)).
 - **A sandbox has no money.** The original's gives its company $90,000,000 and lifts every bar. Here nothing costs
   anything in one, so there is nothing to finance, and medals for the player's worth are not judged in one.
 - What a train costs for each trip is this engine's own and stands as *Running trains*, on the ledger's line for fuel. Since #413 that line is the original's fuel.

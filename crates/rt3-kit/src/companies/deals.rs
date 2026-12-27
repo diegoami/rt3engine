@@ -29,6 +29,8 @@ pub const YEAR_MINUTES: i32 = 12 * MONTH_MINUTES;
 const MOST_CASH: f64 = 5e8;
 /// Of an issue or a purchase, the part that has moved the price when it is quoted.
 const QUOTED: f64 = 0.7;
+/// How many years the original runs before a game (`0x00437b20`).
+const YEARS_BEFORE_A_GAME: usize = 3;
 
 pub(super) const LINE_SHARE_PRICE: usize = 28;
 /// How long a bankruptcy keeps another away, in years.
@@ -267,16 +269,10 @@ impl Finance {
         }
     }
 
-    /// The company of a map as a new game takes it over with its railway: its books as they
-    /// stand, with the finished years, what the board pays and the salary. What it took in
-    /// and spent since the founding starts at nothing, as the original has it
-    /// (`0x004241c0`), and it keeps its year of founding if that is no later than the
-    /// scenario's first (`0x004268e0`).
-    ///
-    /// Declared: what the running year has of income and costs starts at nothing too. The
-    /// makers of the maps gave a company its money and took it away through those lines,
-    /// $104,300,000 and $88,343,349 in *Japan Trembles*, and the original as it reads
-    /// keeps them, which makes the next year's overhead $24,000,000 there.
+    /// The company of a map as a game that began before [`Finance::taken_over_turned`] took it
+    /// over with its railway: its books as they stand on the map, with the finished years, what
+    /// the board pays and the salary, the running year at nothing, and the map's year of
+    /// founding if that is no later than the scenario's first.
     pub fn taken_over_running(&self, year: u16, minutes: i32) -> Finance {
         let mut finance = self.clone();
         for line in Line::ExpressRevenue as usize..=Line::MiscCosts as usize {
@@ -285,6 +281,23 @@ impl Finance {
         }
         finance.founded_year = self.founded_year.min(year);
         finance.founded_minutes = self.founded_minutes.min(minutes);
+        finance.dividends_paid = 0.0;
+        finance
+    }
+
+    /// The same as the original does it: it runs three years before the game and turns the
+    /// books at the end of each. So what the map has of the running year stands three years
+    /// back, with empty years since, and the company is founded as the game begins. Seen in
+    /// its first saves of *Poland*, *Japan Trembles* and *Eastern Canada*.
+    pub fn taken_over_turned(&self, year: u16, minutes: i32) -> Finance {
+        let mut finance = self.clone();
+        for _ in 0..YEARS_BEFORE_A_GAME {
+            finance.turn_the_page();
+        }
+        for line in Line::ExpressRevenue as usize..=Line::MiscCosts as usize {
+            finance.lifetime[line] = 0.0;
+        }
+        (finance.founded_year, finance.founded_minutes) = (year, minutes);
         finance.dividends_paid = 0.0;
         finance
     }
@@ -739,12 +752,7 @@ impl Finance {
     /// by the last years, bonds that are due are repaid, and dear stock is split. How
     /// many bonds were due, and how many shares there are now for one.
     pub fn turn_the_year(&mut self, market: &Market) -> (usize, i32) {
-        for years in &mut self.ledger {
-            years.copy_within(0..LEDGER_YEARS - 1, 1);
-        }
-        for line in &mut self.ledger[Line::ExpressRevenue as usize..=Line::MiscCosts as usize] {
-            line[0] = 0.0;
-        }
+        self.turn_the_page();
         self.dividends_paid = 0.0;
         self.yearly_overhead = self.next_overhead(market.year);
         let before = self.bonds.len();
@@ -756,6 +764,16 @@ impl Finance {
         self.refresh_price(market);
         let into = self.split(market);
         (before - self.bonds.len(), into)
+    }
+
+    /// Each year of the ledger goes one back, and the new one has its balances alone.
+    fn turn_the_page(&mut self) {
+        for years in &mut self.ledger {
+            years.copy_within(0..LEDGER_YEARS - 1, 1);
+        }
+        for line in &mut self.ledger[Line::ExpressRevenue as usize..=Line::MiscCosts as usize] {
+            line[0] = 0.0;
+        }
     }
 
     /// The overhead of a year by the revenue and the profit of the last three: a part

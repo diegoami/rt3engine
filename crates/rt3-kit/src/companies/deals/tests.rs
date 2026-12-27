@@ -159,6 +159,29 @@ fn a_bond_is_repaid_as_its_year_begins_and_dear_stock_is_split() {
 }
 
 #[test]
+fn a_maps_company_has_its_past_three_years_back() {
+    let mut map = company();
+    map.pay(Line::MiscRevenue, 6_000_000.0);
+    map.turn_the_year(&market(1851, 1, 1, 2));
+    map.pay(Line::MiscRevenue, 400_000.0);
+    let past = |company: &Finance| {
+        [0, 1, 2, 3, 4].map(|ago| company.line(Line::MiscRevenue, ago).unwrap_or(0.0))
+    };
+    let mut taken = map.taken_over_turned(1993, 0);
+    assert_eq!(past(&taken), [0.0, 0.0, 0.0, 400_000.0, 6_000_000.0]);
+    assert_eq!((taken.cash(), taken.founded_year), (map.cash(), 1993));
+    assert_eq!(taken.line(Line::Cash, 2), Some(map.cash()));
+    assert_eq!(taken.line_lifetime(Line::MiscRevenue), 0.0);
+    // What the maker of the map gave it does not raise its first own year's overhead.
+    taken.turn_the_year(&market(1994, 1, 1, 2));
+    assert_eq!(taken.overhead_and_salary().0, 1_000);
+    // By the rules before it did.
+    let mut before = map.taken_over_running(1993, 0);
+    before.turn_the_year(&market(1994, 1, 1, 2));
+    assert!(before.overhead_and_salary().0 > 100_000);
+}
+
+#[test]
 fn bankruptcy_takes_two_bad_years_and_halves_the_debt() {
     let mut company = company();
     let now = market(1852, 2, 1, 2);

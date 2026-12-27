@@ -96,12 +96,33 @@ The session counts it (`Session::not_taken_over`), the command line reports it a
 Choices for each car, stops without a station, unknown locomotives, joints with another's track and stations off the track are counted too. The five
 offered or played maps above with a railway for the player have none.
 
+## Its books, against the original's (2026-12-27)
+
+From the original's own saves of the first minute, 1.05, of *Poland*, *Japan Trembles* and *Eastern Canada*:
+
+- **The three years that run before a game turn the books three times.** What the map has of its running year stands three years back, its finished years behind that, and the three years between have the balances and neither income nor cost.
+- **The company is founded in the game's first year**, 1993, 1964 and 1893, whatever the map says (1870, 1830, 1830). So its credit is a young company's.
+- Salary, overhead, cash and what the board pays are the map's.
+
+So it is since `money` 4, line for line on those two maps with a past. It matters to one map: the overhead of a year is reckoned from the three before, and *Poland* was given $6,000,000 in its last years. It was charged $258,828 for that in 1994. The original charges $1,000, and so does the engine now.
+
+*Poland*'s first year with nobody at the controls, the original once and four seeds here:
+
+| 1993 | The original | Here |
+|---|---:|---:|
+| Track, stations, overhead | $225,004, $50,417, $190,726 | the same |
+| Trains | $290,182 | $252,518 to $256,702 |
+| Fuel | $215,587 | $172,863 to $212,156 |
+| Fares and freight | $168,668 | $93,229 to $245,137 |
+| Cash in January 1994 | $606,996 | $592,863 to $712,611 |
+
+The map is hard, and as hard as here. *Not known:* why its trains cost a seventh more there; in January and February both charge $19,710 a month, so it comes later in the year, as it would where one runs out of oil.
+
+A game that began before keeps its books as they were.
+
 ## Declared
 
-- **The running year begins with no income and no cost.** *Japan Trembles* was saved with $104.3M in and $88.3M out in the running
-  year, which are the editor's. By the formula they would charge some $24.7M of overhead in 1965.
-- **The year of founding is the map's**, as the original reads: 1830 for *Eastern Canada* and 1832 for *Rhodes Unfinished*. So the company is an old one that has earned nothing: its credit is 10 without debt and
-  falls to 1 with the first bond, where a company as young as the game had 6 and 2. The player pays less for the first bond, and gets no second until it earns.
+- Until `money` 4 the running year of a map's company began at nothing, its finished years stood as last year's and the years before, and its year of founding was the map's. **None of that is the original's**: see below.
 - Trains start from rest. One that stood between stops goes on to its next one.
 - A station reaches for towns by its size, small, medium or large: 1, 1.6 and 2.4 times as far as one that the player builds.
 - Wires are not drawn. Double track is drawn double since #427 ([building-structures-v1.md](building-structures-v1.md)). The start card counts miles of line; a goal counts double track twice, as the original does.
