@@ -1000,6 +1000,14 @@ By company the revenue is within a quarter too, and the one that extends its rai
 
 In $1,000 over the nine years, original and engine: running costs 4,003 and 4,068, industry 1,060 and 1,059, trains 205 and 192, stations 230 and 252, track 587 and 908, shares less dividends 709 and 738, interest 1,759 and 2,479. The engine's companies owe more: $22.4M for $17.5M, summed over the nine New Years. From g1's first save it is 18.2 trains.
 
+### Declared before two more ten years of the original
+
+2026-12-27, before either was begun. *Germantown*, *Normal*, 1.05, nothing done by the player, from two opening numbers other than 314, whichever the menu gives. As soon as a number is known from the start save, and before the game has run a year, the engine plays it 32 times (`rivals_spread --opening N`, main with `rivals` 10); its trains of others after 120 months are written here then.
+
+- **The engine's rivals grow too much** if both games end below the lowest tenth of the engine's games of their number (at most the third lowest of 32). By chance that is about one in a hundred. g1 is there too, but it raised the question and does not count.
+- **They do not** if either ends at or above the engine's middle.
+- Between the two it stays open, and is said so.
+
 ### A fault of continued saves, found with it
 
 **Towns grow too little in a game begun from a save of the original.** The scenario record has the density of the map twice: at `+0xbe2` as the map gave it, and at `+0xbde` as it is now. The importer reads the first. In g1 the second is 1.09273 at the start, which is 1.03³, 1.12551 a year later, and 1.42576 and 1.46141 at the last two New Years: 3 % a year, and 2.5 % from the eleventh on. That is the rule of [town-change-v1.md](town-change-v1.md), seen now over ten years. After ten years from g1's first save there are 1,269 buildings (1,232 to 1,315 in 16 games) where new games have 1,359 and the original 1,398. With the right field there are 1,357. Four maps differ in the two fields as they are shipped (*War Effort*, *California Island*, *Rhodes Unfinished*, *Poland*); which one a new game takes is not read, so new games stay as they are. **Mended with `save_state` 2** ([save-state-import-v1.md](save-state-import-v1.md)); games kept before go on as they were.

@@ -118,9 +118,9 @@ fn scenarios_end_as_the_record_says() {
     // Its lakes and rivers were land to the track until #613: with them bridged, or gone
     // round, it was December 1904. On towns drawn as the original's (#616) and with towers and
     // sheds to build, none of 16 seeds won gold with small stations alone; with stations by
-    // the size of a town 15 do.
+    // the size of a town 15 do. Trying again a line that was only too dear saves three months.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in April 1913");
+    assert_eq!(canada.outcome.describe(), "gold in January 1913");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
