@@ -3857,11 +3857,14 @@ impl SessionHost {
             input.models = self.bridges(&input, Some(&sight));
             (self.built(&input), input)
         };
+        // The map of a cargo has colours for its ground, and nothing in their way.
+        let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
             country: &country,
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
-            grove: self.assets.as_ref().and_then(|all| all.grove.as_ref()),
+            grove: natural.and_then(|all| all.grove.as_ref()),
+            colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
             track: &track,

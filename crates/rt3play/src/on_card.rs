@@ -15,7 +15,7 @@ use client_core::scene::{
 use client_core::view::ViewState;
 use client_core::WorldPoint;
 use gpu3d::{Card, Country, Line, Still};
-use raster2d::Frame;
+use raster2d::{Frame, Rgb};
 use raster3d::{Camera3, Grove, Laid, Painted, Planted};
 
 use crate::world::{Cleared, Round, Sight};
@@ -90,6 +90,8 @@ pub(crate) struct World<'a> {
     pub country: &'a dyn Fn() -> Country,
     pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
+    /// The colours of a cargo's map, and which map it is: 0 for none.
+    pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
     /// What stands still, as far as a sight has it, and what it was made of: all
     /// but the track, and the track with its bridges.
@@ -106,7 +108,9 @@ struct Given {
     map: Option<Vec<Line>>,
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
-    still: Option<(BuiltKey, Near)>,
+    still: Option<(BuiltKey, u64, Near)>,
+    /// Which map of a cargo the ground is coloured by.
+    coloured: u64,
     laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
 }
@@ -265,6 +269,7 @@ impl OnCard {
                 map: None,
                 trees: None,
                 still: None,
+                coloured: 0,
                 laid: None,
                 track: Vec::new(),
             })),
@@ -331,11 +336,19 @@ impl Given {
             }
             self.map = Some(lines(world));
             (self.still, self.laid) = (None, None);
+            self.coloured = 0;
+        }
+        let (colours, turn) = world.colours;
+        if self.coloured != turn {
+            self.card.colour(&colours())?;
+            self.coloured = turn;
         }
         let (built, laid) = key;
-        if self.still != Some((built, near)) {
+        // No tree stands in the way of a map's colours.
+        let now = (built, turn, near);
+        if self.still != Some(now) {
             self.stand(world, built, near)?;
-            self.still = Some((built, near));
+            self.still = Some(now);
         }
         let now = (built, laid, near);
         if self.laid.as_ref() != Some(&now) {

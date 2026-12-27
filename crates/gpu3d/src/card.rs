@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use client_core::scene::{Scene, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT};
 use raster2d::palette;
-use raster3d::{Camera3, Frame, Solid, NEAR};
+use raster3d::{Camera3, Frame, Rgb, Solid, NEAR};
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, BufferUsages, Device, Queue, RenderPipeline, Sampler,
     TextureFormat, TextureUsages, TextureView,
@@ -59,8 +59,14 @@ struct Land {
     count: u32,
     walls: (Buffer, u32),
     group: BindGroup,
+    /// The same with colours in place of the picture, while a map of them is
+    /// shown.
+    coloured: Option<BindGroup>,
+    grain: TextureView,
+    wet: TextureView,
     sky: BindGroup,
-    sides: [f64; 2],
+    /// How many cells there are to a row and to a column.
+    cells: (u32, u32),
     painted: bool,
 }
 
@@ -343,9 +349,35 @@ impl Card {
             ),
             group: self.group(&land, &grain, &wet),
             sky: self.group(&clouds, &self.white, &self.white),
-            sides: [cols, rows].map(|count| (count - 1) as f64 * CELL_UNITS as f64),
+            coloured: None,
+            grain,
+            wet,
+            cells,
             painted: painted.is_some(),
         });
+        self.sound()
+    }
+
+    /// Colours the ground in place of its picture, or gives it back: a colour for
+    /// each cell at the vertex it begins at, as the scene's `tints` are. None
+    /// are the picture again, and so are too few.
+    pub fn colour(&mut self, tints: &[Rgb]) -> Result<(), String> {
+        let Some(land) = &self.land else {
+            return Ok(());
+        };
+        let (wide, high) = land.cells;
+        let whole = tints.len() == (wide as usize + 1) * (high as usize + 1);
+        let coloured = whole.then(|| {
+            // The north row first, as the picture.
+            let rows = tints.chunks(wide as usize + 1).take(high as usize).rev();
+            let cells = rows.flat_map(|row| &row[..wide as usize]);
+            let rgba: Vec<u8> = cells.flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect();
+            let seen = picture(&self.device, &self.queue, COLOUR, land.cells, &[&rgba]);
+            self.group(&seen, &land.grain, &land.wet)
+        });
+        if let Some(land) = &mut self.land {
+            land.coloured = coloured;
+        }
         self.sound()
     }
 
@@ -451,8 +483,10 @@ impl Card {
             self.canvas = Some(self.canvas(size));
         }
         let moving = self.batches(place::things(moving, solids));
-        let sides = self.land.as_ref().map_or([1.0; 2], |land| land.sides);
-        let painted = self.land.as_ref().is_some_and(|land| land.painted);
+        let land = self.land.as_ref();
+        let (wide, high) = land.map_or((1, 1), |land| land.cells);
+        let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
+        let painted = land.is_some_and(|land| land.painted && land.coloured.is_none());
         let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
             let [right, up, forward] = [seen.right, seen.up, seen.forward];
@@ -531,7 +565,7 @@ impl Card {
         pass.set_vertex_buffer(1, self.origin.slice(..));
         if let Some(land) = &self.land {
             pass.set_pipeline(&all.ground);
-            pass.set_bind_group(1, &land.group, &[]);
+            pass.set_bind_group(1, land.coloured.as_ref().unwrap_or(&land.group), &[]);
             pass.set_vertex_buffer(0, land.corners.slice(..));
             pass.set_index_buffer(land.threes.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..land.count, 0, 0..1);

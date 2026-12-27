@@ -49,6 +49,7 @@ The original's range, from the whole map to beside a train, is **not** done: the
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Track, drafts, boxes | the faces of the processor's view | as there; its rails show from the middle zoom on |
 | Borders | lines on the ground | as there |
+| The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
@@ -71,6 +72,7 @@ stand is worked out anew only when something is built or a month begins: 33 ms.
 | `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn |
 | `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |
 | `crates/rt3play/tests/session_host_3d.rs` | track laid, a train bought and sent off by clicks in perspective, and the orders replay to the same digest; wheel and drag keep the ground under the pointer; with a lost card the picture is the processor's to the byte; the 2D view is the same |
+| `crates/rt3play/tests/window_on_card.rs` | over a map of the installation: a cargo's map colours the ground and leaves it as it was, and the game's digest stays |
 
 The tests that need a card run on Mesa's software Vulkan. Where there is none they print `skipped:` and check nothing.
 A picture differs from card to card, so no digest of one is kept.

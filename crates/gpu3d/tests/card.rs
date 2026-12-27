@@ -369,3 +369,44 @@ fn four_samples_make_the_edges_smooth() {
         assert!(one == 0 && four > 20, "{one} and {four} pixels are mixed");
     }
 }
+
+#[test]
+fn colours_take_the_place_of_the_picture_and_are_taken_off_again() {
+    let Some(mut card) = card() else { return };
+    let mut terrain = level(0);
+    terrain.water[10 * SIDE + 16] = true;
+    card.country(&terrain, &Country::default()).unwrap();
+    stand(&mut card, &nothing(), &[], &[]);
+    // The north red and the south blue; the west of either darker.
+    let tints: Vec<Rgb> = (0..SIDE * SIDE)
+        .map(|at| {
+            let bright = if at % SIDE < 16 { 120 } else { 240 };
+            match at / SIDE < 16 {
+                true => [0, 0, bright],
+                false => [bright, 0, 0],
+            }
+        })
+        .collect();
+    let camera = camera(&terrain, 32, 0, 4);
+    let mut seen = |tints: &[Rgb], [x, z]: [f64; 2]| {
+        card.colour(tints).unwrap();
+        let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+        let fixed = [x, 0.0, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+        let (x, y) = camera.pixel(fixed);
+        at(&frame, x, y)
+    };
+    let places = [
+        [-200.0, 200.0],
+        [200.0, 200.0],
+        [-200.0, -200.0],
+        [200.0, -200.0],
+    ];
+    let [nw, ne, sw, se] = places.map(|[x, z]| seen(&tints, [MIDDLE + x, MIDDLE + z]));
+    assert!(ne[0] > 200 && ne[2] < 30, "{ne:?}");
+    assert!((90..150).contains(&nw[0]) && nw[2] < 30, "{nw:?}");
+    assert!(se[2] > 200 && se[0] < 30, "{se:?}");
+    assert!((90..150).contains(&sw[2]) && sw[0] < 30, "{sw:?}");
+    let green = |[r, g, b]: Rgb| g > r && g > b;
+    assert!(green(seen(&[], [MIDDLE + 200.0, MIDDLE + 200.0])));
+    assert!(green(seen(&tints[1..], [MIDDLE + 200.0, MIDDLE + 200.0])));
+}
