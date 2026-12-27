@@ -142,6 +142,7 @@ pub struct Goods {
 pub struct Stop {
     /// `None` for a point of the track without a station.
     pub station: Option<u32>,
+    pub least_cars: u8,
     pub most_cars: u8,
     pub cargo: Choice,
 }
@@ -287,11 +288,12 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
                 .map(|vehicle| text(vehicle.type_id))
                 .collect(),
             stops: stops
-                .map(|(stop, (most, cargo))| Stop {
+                .map(|(stop, (least, most, cargo))| Stop {
                     station: match stop {
                         TrainDestination::Station(slot) => Some(u32::from(*slot)),
                         TrainDestination::Track(_) => None,
                     },
+                    least_cars: *least,
                     most_cars: *most,
                     cargo: *cargo,
                 })

@@ -422,7 +422,7 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused an order that takes something down.
     TakeDownRefused(String),
-    /// The engine refused a `ChooseCargo`.
+    /// The engine refused a `ChooseCargo` or a `WaitForCars`.
     CargoRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
@@ -2068,6 +2068,11 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             };
             json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
         }
+        SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
+        } => json!({"wait-for-cars": {"cars": cars, "station": station, "train": train}}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2500,6 +2505,20 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     }
                     None => CargoChoice::Named(strings(cargo, "cargo")?),
                 },
+            })
+        }
+        "wait-for-cars" => {
+            let [cars, station, train] = members(fields, &["cars", "station", "train"], name)?[..]
+            else {
+                unreachable!("three members")
+            };
+            Ok(SessionOrder::WaitForCars {
+                train: whole(train, "train")?,
+                station: match station {
+                    Value::Null => None,
+                    station => Some(whole(station, "station")?),
+                },
+                cars: whole(cars, "cars")?,
             })
         }
         "issue-bond" | "issue-shares" | "buy-back-shares" | "declare-bankruptcy" => {
@@ -5227,6 +5246,16 @@ mod tests {
                 station: None,
                 cargo: CargoChoice::Goods,
             },
+            SessionOrder::WaitForCars {
+                train: 3,
+                station: Some(1_000_001),
+                cars: 4,
+            },
+            SessionOrder::WaitForCars {
+                train: 3,
+                station: None,
+                cars: 0,
+            },
             SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::Deal(Deal::IssueBond),
             SessionOrder::Deal(Deal::RepayBond(3)),
@@ -5498,6 +5527,14 @@ mod tests {
                     cargo: CargoChoice::AsItComes,
                 },
                 r#"{"choose-cargo":{"cargo":"any","station":null,"train":2}}"#,
+            ),
+            (
+                SessionOrder::WaitForCars {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cars: 3,
+                },
+                r#"{"wait-for-cars":{"cars":3,"station":1000000,"train":2}}"#,
             ),
             (
                 SessionOrder::BuyAccess { territory: 2 },

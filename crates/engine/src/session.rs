@@ -75,7 +75,8 @@ pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
-    CargoRefusal, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION, VEHICLE_SPACE,
+    CargoRefusal, LeastCars, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION,
+    VEHICLE_SPACE,
 };
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use progress::{named, Before};
@@ -1116,6 +1117,13 @@ pub enum SessionOrder {
         station: Option<usize>,
         cargo: CargoChoice,
     },
+    /// Says how many cars a train leaves its stops with at the least, or one of its stations:
+    /// it stands there until it has them. It holds from now on, also where it stands.
+    WaitForCars {
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    },
     /// Buys the right to build and run trains in a territory, for good.
     BuyAccess { territory: i32 },
     /// Buys an industry that stands on the map, by its number
@@ -1228,6 +1236,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("choose-cargo {train} {station} {}", choice_text(cargo))
+            }
+            SessionOrder::WaitForCars {
+                train,
+                station,
+                cars,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("wait-for-cars {train} {station} {cars}")
             }
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::Deal(deal) => match deal {
@@ -1449,7 +1465,7 @@ pub enum Refusal {
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
     Double(DoubleRefusal),
-    /// `ChooseCargo` was refused, for the named reason.
+    /// `ChooseCargo` or `WaitForCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -3969,6 +3985,15 @@ impl Session {
                     .check_cargo(train, station, cargo)
                     .map_err(Refusal::Cargo)?;
                 self.choose_cargo(train, station, choice);
+            }
+            SessionOrder::WaitForCars {
+                train,
+                station,
+                cars,
+            } => {
+                self.check_least(train, station, cars)
+                    .map_err(Refusal::Cargo)?;
+                self.wait_for(train, station, cars);
             }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();

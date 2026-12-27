@@ -424,6 +424,13 @@ impl Session {
         unloaded.filter(|loads| !self.empties_go_on || *loads > 0.0)
     }
 
+    /// How many ticks a train that waits at a stop needs for the cars it found there.
+    pub(super) fn ticks_for_more(&self, had: usize, has: usize) -> u64 {
+        let quicker = quicker(self.year());
+        let work = at_the_station(None, has, quicker) - at_the_station(None, had, quicker);
+        (work * self.dearness("load-unload-time") / self.minutes_a_tick()).round() as u64
+    }
+
     /// How many ticks a train stands at a stop, where it put down so many loads, if it came
     /// there, and took on so many cars: as long as that takes, as its water, sand and oil take if they
     /// are low, and as long as it was told to. None for one that has nothing to do there.
