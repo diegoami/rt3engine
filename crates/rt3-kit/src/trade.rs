@@ -26,6 +26,8 @@ const BARS_BUYING_AT: usize = 0x4ac3;
 /// Another: companies lay only as many pieces of track as its events let them
 /// (`RT3.lng` 2576, read at `0x004240a0`).
 const LIMITS_TRACK_AT: usize = 0x4aaf;
+const ECONOMY_DRIVE_AT: usize = 0x31;
+const ECONOMY_FELT_AT: usize = 0x3d;
 const TRADE_LABEL_AT: usize = 0xfe7;
 const TRADE_COUNT_AT: usize = 0x1024;
 const TRADE_CAPACITY_AT: usize = 0x13d4;
@@ -93,6 +95,17 @@ pub fn density_now(bytes: &[u8]) -> Option<f32> {
     scenario_payload(bytes)?;
     let density = f32::from_bits(u32_at(&bytes[SCENARIO_FRAME_AT..], DENSITY_NOW_AT)?);
     (density.is_finite() && density >= 0.0).then_some(density)
+}
+
+/// How hard the economy of a save is driven up or down, -5 to 5, and what is still felt of
+/// how it stood (`0x00434aa0`). Its half-yearly draw goes on from both.
+pub fn economy_driven(bytes: &[u8]) -> Option<[i32; 2]> {
+    crate::formats::meaning(bytes)?;
+    scenario_payload(bytes)?;
+    let object = &bytes[SCENARIO_FRAME_AT..];
+    let [drive, felt] = [ECONOMY_DRIVE_AT, ECONOMY_FELT_AT].map(|at| u32_at(object, at));
+    let (drive, felt) = (drive? as i32, felt? as i32);
+    (-5..=5).contains(&drive).then_some([drive, felt])
 }
 
 /// Whether the scenario limits how much track a company lays. `None` for a map or a save
@@ -272,6 +285,19 @@ mod tests {
         assert_eq!((made.cargo.as_str(), made.loads), ("Sugar", 2.0));
         assert!(trade.has_industry("steel mill"));
         assert!(!trade.has_industry("Brewery") && !trade.has_industry("Oil Well"));
+
+        assert_eq!(economy_driven(&bytes), Some([0, 0]));
+        let mut driven = bytes.clone();
+        for (at, value) in [(ECONOMY_DRIVE_AT, -5i32), (ECONOMY_FELT_AT, -10)] {
+            put(&mut driven, SCENARIO_FRAME_AT + at, &value.to_le_bytes());
+        }
+        assert_eq!(economy_driven(&driven), Some([-5, -10]));
+        put(
+            &mut driven,
+            SCENARIO_FRAME_AT + ECONOMY_DRIVE_AT,
+            &6i32.to_le_bytes(),
+        );
+        assert_eq!(economy_driven(&driven), None);
 
         assert_eq!(read(&bytes[..bytes.len() - 1]), None, "no closing tag");
         // One of 9801 is laid out alike; of a 9901 one without readable events only the

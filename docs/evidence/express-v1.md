@@ -264,3 +264,31 @@ The parties that wait in the first minute:
 ```sh
 cargo test --release -p rt3ctl --test travellers_at_the_start
 ```
+
+## Where a new building stands in the list
+
+2026-12-27, `freight` 5. Found by a short line between two towns that brought two fifths more here than in the original ([income-of-a-line-v1.md](income-of-a-line-v1.md#the-short-line-is-too-rich)).
+
+**Who sets out begins at a random place in the list of all buildings and goes on from there** until one invites (`0x0040fef0`). So how many want to go to a building depends on who stands before it. Behind a long row of others that are too far away, it takes all who passed those by.
+
+**The original gives a new building the lowest slot that is free** (`0x00518900`): that of one that was torn down, among the buildings of any town. Its saves show it: of 185 new ones after two years on *Coast to Coast* some fifty stand between the old. And the draw counts only those that stand (`0x00517cf0`, `0x00518380`). Here a new one came last, behind the new ones of all other towns, and those that were gone still had their places.
+
+Who waits to go to a building, on the whole map after two years, six games of the original and twelve here:
+
+| | The original | `freight` 4 | `freight` 5 |
+|---|---:|---:|---:|
+| A new house: groups of passengers | **6.03** | 4.46 | **5.97** |
+| of mail | **2.46** | 1.97 | **2.46** |
+| An old shop: passengers | **4.99** | 6.21 | **5.38** |
+| of mail | **6.88** | 7.50 | **7.15** |
+| An old church: passengers | **15.28** | 16.08 | **15.29** |
+
+What it does is seen in one town. One new house in Philadelphia drew 57 groups of passengers in one of eight games here; in the original's six the most was 22.
+
+**On a line as many new groups form as in the original.** *Coast to Coast*, Philadelphia and New York, 23 months, by monthly looks: 8 in the one game of the original looked at so, 8.8 here in the mean of 16 (4 to 18). On *Crossing the Alps* 2.5 passengers' groups and 2.8 of mail wait between Milan and Bergamo after a year in four games of the original, 2.1 and 2.3 here. And they get on alike: a car is added as the third group waits for the same way. A line between two near towns lives by a handful of groups, so its single games lie far apart, there as here.
+
+The cells that each station, tower and shed serves were read from the running original's memory and are ours: 9 for a medium station, 21 for a tower or a shed.
+
+- *Declared:* a station, a tower or a shed that a company builds takes a slot too in the original. It takes none here.
+- *Open:* on that map, and not on *Crossing the Alps*, 3 % more passengers and 6 % more mail wait in all than in the original, evenly over the weeks that they still wait.
+- A game that began before keeps its list.

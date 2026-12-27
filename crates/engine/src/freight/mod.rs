@@ -258,6 +258,9 @@ pub struct Freight {
     /// What the towns build by, and the step of a game whose towns change.
     plan: Option<Arc<Plan>>,
     change: Option<Box<change::Change>>,
+    /// The original's list of buildings: by its slots, the building that stands in each. `None`
+    /// in games where each new one comes last ([`Freight::let_reuse_slots`]).
+    slots: Option<Vec<Option<usize>>>,
     /// Loads last year and the house-size allowance, by the town that has the buildings.
     town_loads: Option<BTreeMap<u16, f64>>,
 }
@@ -352,11 +355,41 @@ impl Freight {
             express: None,
             plan: None,
             change: None,
+            slots: None,
             town_loads: None,
             map,
         };
         freight.survey();
         Ok(freight)
+    }
+
+    /// Has the buildings stand in a list as the original's do: one that goes leaves its slot
+    /// free, and a new one takes the lowest that is. Travellers choose by that order. `saved`
+    /// has the slot of each in a save; without it they stand one after the other.
+    pub fn let_reuse_slots(&mut self, saved: Option<&[usize]>) {
+        let mut slots = Vec::new();
+        for index in 0..self.works.len() {
+            let slot = saved.map_or(index, |saved| saved[index]);
+            if slots.len() <= slot {
+                slots.resize(slot + 1, None);
+            }
+            slots[slot] = Some(index).filter(|index| !self.works[*index].gone);
+        }
+        if saved.is_some() {
+            // The original numbers from 1.
+            slots.remove(0);
+        }
+        self.slots = Some(slots);
+    }
+
+    /// A building goes, and leaves its slot free.
+    fn leave(&mut self, building: usize) {
+        self.works[building].gone = true;
+        for slot in self.slots.iter_mut().flatten() {
+            if *slot == Some(building) {
+                *slot = None;
+            }
+        }
     }
 
     /// Puts up a building during the game. It has its first run at once and
@@ -373,7 +406,15 @@ impl Freight {
     fn raise(&mut self, placed: &Placed) -> Result<usize, FreightError> {
         self.works.push(self.map.works(placed, self.year())?);
         self.map.buildings.push(placed.clone());
-        Ok(self.works.len() - 1)
+        let index = self.works.len() - 1;
+        if let Some(slots) = &mut self.slots {
+            // The lowest that is free (`0x00518900`).
+            match slots.iter_mut().find(|slot| slot.is_none()) {
+                Some(slot) => *slot = Some(index),
+                None => slots.push(Some(index)),
+            }
+        }
+        Ok(index)
     }
 
     /// Runs what is left of the warm-up.

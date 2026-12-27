@@ -46,29 +46,33 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 - **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
 - **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
 - **The long line is alike** by the band. **The short one is still 14 to 23 % over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
-- **Since `trains` 7** (what a save's train holds) the short line is **41 % over**: a fault again, and open ([below](#the-short-line-is-too-rich)). The first load's passengers were missing before and hid it. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
+- **Since `trains` 7** (what a save's train holds) the short line was **41 % over** on six games; on eleven, with `freight` 5, 14 % and within chance ([below](#the-short-line-is-too-rich)). The first load's passengers were missing before and hid it. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
 - The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
 
 ## The short line is too rich
 
-*Open, 2026-12-27.* Six games of the original and 48 here, 23 months, all from the save with the train in it:
+**Closed on 2026-12-27: no fault of a rule is left that is known.** It looked 41 % too rich on six games of the original. Two things were in it:
 
-| | The original | Here |
-|---|---|---:|
-| Revenue | 58,700, 69,100, 60,700, 72,800, 44,600, 87,600; mean **65,600** | **92,200** |
-| Spread of single games (one deviation) | 14,600 | 17,200 |
-| Passengers and mail | 33,300 | 52,400 |
-| Goods | 29,400 to 34,800; mean 32,300 | 39,700 |
+- **A new building stood in the wrong place of the list**, and drew more travellers than its share. Mended by `freight` 5 ([express-v1.md](express-v1.md#where-a-new-building-stands-in-the-list)).
+- **Six games were too few.** Such a line lives by a handful of passengers' groups. Eleven games of the original and 24 here, 23 months, all from the save with the train in it, in thousands of dollars:
 
-The difference is four times its own uncertainty. The first three games alone did not show how far the original's own games lie apart: one popular house draws 9 to 22 groups of passengers and stands in one game and not in another.
+| | The original | Here, `freight` 5 |
+|---|---|---|
+| Games | 44.6, 58.7, 60.7, 69.1, 70.7, 70.7, 72.8, 79.1, 87.6, 91.8, 124.3 | 62.6 to 113.6 |
+| Mean, middle | **75.4**, 70.7 | **86.2**, 84.4 |
+| Spread of single games (one deviation) | 21.0 | 16.1 |
+| Passengers and mail | 42.0 | 47.8 |
+| Goods | 33.4 | 38.3 |
 
-**Mail in part.** None in five of the original's games looked at, and none in only 10 of 48 here; a car needs three groups. In two years 2.4 groups of mail set out between the two towns there and 5.0 here (five games, sixteen). **All of the excess goes to one business house** at 931, 428: 1.2 groups a game from the other town there and 3.9 here. From all of the map it is chosen as often in both, there more from 60 to 120 cells away and less from near by.
+The means lie 1.5 of their own deviations apart. That does not prove them alike, but no longer shows them to differ.
 
-**Of the goods it is milk alone:** 1.2 to 2.0 loads there, mean 1.5, and 2.2 here; coal, goods, steel and ammunition agree.
+**What agrees, step by step:** the cells that each station, tower and shed serves, read from the running original's memory; how many new groups form between the two towns (8 in one game followed by the month, 8.8 here); that a car is added as the third group waits for the same way; how many want to go to each building of the map, old and new; milk at both ends and its price, month by month. **Over the whole map**, ten games there and 16 here, the 702 buildings that draw passengers differ by 1.15 of one deviation and the 481 that draw mail by 1.06, as chance has it.
 
-**Month by month ours is right.** Begun anew from each of the original's monthly saves and run to the next, ours has its milk at both ends to 0.02 of a load and its price to $500, and pays what it pays: $11,958 for passengers in both, $5,899 and $5,877 for milk, $2,376 and $2,373 for ammunition. So it is no fault of a trip, a price or a pay, but of what a longer run comes to.
+**Goods hang on the economy,** which is drawn by chance in both by the same rule: here they bring 30, 36, 40 and 47 as it ends at state 1, 2, 3 and 4. It rose in 11 of our 24 games and in 2 of the first nine there; six of those stood at a strong drive upward with the step still to come.
 
-*Ruled out:* that a train here stood 2.4 days too long at every stop it came to empty, a fault and mended by `trains` 8, which changes nothing here ($92,600); the original's own way of drawing numbers, tried in its place (4.1 groups for 4.7); that its six games follow one another (any two share 11 % of their new groups, late as early); how many set out, in all and from either town, which agree; the towns' buildings, which stay alike for two years; that a building shuns its own type (19 times chosen, 21 by chance); and, read again in the program, the choice itself (`0x0040fef0`), its distances and their factor (`0x004101e0`), the weights in the buildings' records and the station that two places share (`0x0040fbe0`). **Not known:** the cause, and that of the goods.
+*Open and small:* 3 % more passengers and 6 % more mail wait on this map in all than in the original, evenly; on *Crossing the Alps* none. *Shown wrong on the way:* that one shop at 931, 428 was too popular here (10.6 groups of mail there, 10.1 here), and that the milk had a fault of its own.
+
+The same on *Crossing the Alps*, Milan and Bergamo, fares of 1877: 10.5, 13.7, 14.0 and 14.2 in the original; here ten of 24 at 10.5, no new fare in the year, the middle 17.9 and a tail to 52.2, mean 20.2 (16.8 with `freight` 4). So `freight` 5 brings the short line nearer and this one further off. Four games of ours at or under 14.2 would come by chance once in 27.
 
 ## A tower is a large station to those who travel
 

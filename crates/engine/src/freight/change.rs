@@ -146,8 +146,8 @@ impl Freight {
             return;
         }
         for building in gone {
-            let works = &mut self.works[*building];
-            (works.gone, works.owner) = (true, IndustryOwner::Unowned);
+            self.leave(*building);
+            self.works[*building].owner = IndustryOwner::Unowned;
         }
         self.survey();
         self.survey_express();
@@ -219,7 +219,7 @@ impl Freight {
             let went = self.weakest(&mut change.draws, plan, town, class, wider);
             if let Some(building) = went {
                 // What it made lies in its cell and stays there.
-                self.works[building].gone = true;
+                self.leave(building);
                 changed.gone.push(building);
             }
             have -= went.map_or(1, |building| i64::from(self.works[building].size).max(1));

@@ -268,7 +268,7 @@ The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7
 | Milk to Columbus, two years | $592,400 | $587,700 | **$593,000** |
 | Wool to Badajoz, two years | $237,200 | $252,500 | **$248,800** |
 | Albacete and Valencia, two years | $61,900 | $57,100 | **$60,900** |
-| Philadelphia and New York, 23 months | $65,600 | $92,200 | $92,600, open |
+| Philadelphia and New York, 23 months | $65,600 | $92,200 | $92,600; [settled since](income-of-a-line-v1.md#the-short-line-is-too-rich) |
 
 *Not looked at:* how long the original stands with nothing to do to the hour, a train that is told to wait for a full load, and a shed, which is taken to be as a tower. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
 

@@ -172,6 +172,9 @@ pub(super) struct Express {
     posts: Vec<[f64; 2]>,
     /// Derived: which of those are near each cell that has one.
     by_posts: BTreeMap<usize, Vec<usize>>,
+    /// Derived: the buildings that stand, in the order of the original's list. `None` in games
+    /// that go by the engine's own, where those that are gone keep their places.
+    list: Option<Vec<usize>>,
 }
 
 /// The speed of the time in a year.
@@ -234,6 +237,7 @@ impl Express {
             post: Vec::new(),
             posts: Vec::new(),
             by_posts: BTreeMap::new(),
+            list: None,
         }
     }
 
@@ -492,6 +496,8 @@ impl Freight {
         let Some(mut express) = self.express.take() else {
             return;
         };
+        let list = self.slots.as_ref();
+        express.list = list.map(|slots| slots.iter().copied().flatten().collect());
         for index in (first..self.works.len()).step_by(4) {
             if !self.works[index].gone {
                 self.send_out(&mut express, index);
@@ -557,7 +563,7 @@ impl Freight {
     /// one at random on, no nearer than a walk and no further than it cares to go.
     fn set_out(&self, express: &mut Express, index: usize, kind: usize, crowd: f64, year: i32) {
         let buildings = &self.map.buildings;
-        let count = buildings.len();
+        let count = express.list.as_ref().map_or(buildings.len(), Vec::len);
         let start = express.rng.between(0, count as i32 - 1) as usize;
         let draw = express.rng.between(0, 100);
         let look = LOOKS.iter().find(|(until, _)| draw < *until);
@@ -566,6 +572,7 @@ impl Freight {
         let (mut best, mut chosen) = (-1i64, None);
         for step in 0..count {
             let to = (start + step) % count;
+            let to = express.list.as_ref().map_or(to, |list| list[to]);
             let place = &buildings[to];
             let invites = express.draws[place.kind].wants[kind];
             if invites <= 0.0 || to == index || self.works[to].gone {

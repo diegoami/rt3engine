@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
-use crate::session_cmd::{ImportedRules, BOOKS_SINCE, DENSITY_SINCE};
+use crate::session_cmd::{ImportedRules, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -530,6 +530,7 @@ pub(crate) fn import_session(
             density: state >= DENSITY_SINCE,
             books: state >= BOOKS_SINCE,
             waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
+            slots: of_freight >= engine::carriage::SLOTS_VERSION,
         },
     )
     .map_err(|why| fail(&why.to_string()))?;
@@ -581,8 +582,11 @@ pub(crate) fn import_session(
         seed,
         ..SessionRules::default()
     };
+    let driven = (state >= ECONOMY_SINCE).then(|| rt3_kit::trade::economy_driven(bytes));
+    let driven = driven.flatten().unwrap_or_default();
     Session::from_map(world, u32::from(calendar.start.year), rules)
         .and_then(|session| session.with_saved_calendar(calendar))
+        .and_then(|session| session.with_saved_economy(driven))
         .and_then(|session| session.with_prices(prices))
         .and_then(|session| session.with_bridges(open))
         .and_then(|session| match rivers {
@@ -901,6 +905,7 @@ pub(crate) fn start_map_session(
                         .is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
                     corrected,
                     early_rails: of_freight >= engine::carriage::TRAVELLERS_VERSION,
+                    slots: of_freight >= engine::carriage::SLOTS_VERSION,
                 },
             )
         })
