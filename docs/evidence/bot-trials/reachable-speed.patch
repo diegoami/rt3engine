@@ -1,0 +1,188 @@
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -56,18 +56,18 @@
+ use engine::market::Offer;
+ use engine::money::Loss;
+ use engine::prices::Prices;
+-use engine::pull::{mean_age, older, Slopes};
++use engine::pull::{mean_age, older, Slopes, UNITS_PER_MPH_MINUTE};
+ use engine::rules::{Standing, Verdict};
+ use engine::session::{Outcome, Refusal, Session, SessionOrder, StationSize, TimedOrder};
+ use engine::territory::Way;
+ use engine::track::{
+     distance, TrackWorld, STATION_CATCHMENT, STATION_TRACK_HALF_LENGTH, TERRAIN_CELL_UNITS,
+ };
+-use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
++use rt3_kit::events::kind::{Action, Measure, Medal, Period, TrainClass};
+ use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
+ 
+ use crate::diary::Diary;
+-use crate::goal::{goal, Goal, Want, What};
++use crate::goal::{goal, goal_for, Goal, Want, What};
+ use engine::schedule::Consist;
+ use serde_json::{json, Value};
+ use std::time::{Duration, Instant};
+@@ -314,6 +314,10 @@
+ struct Player {
+     session: Session,
+     style: Style,
++    /// The average speeds that the open medals ask for, in miles an hour, the highest first.
++    asked_speeds: Vec<f64>,
++    /// The part of the speed that was forecast for its trains that they reached last year.
++    speed_part: f64,
+     /// What is on sale this month.
+     offers: Vec<Offer>,
+     /// What track has cost, and the straight distance it was laid over.
+@@ -717,6 +721,8 @@
+         // trains, each as if it ran between the two of its stops that lie furthest apart.
+         let services = taken_over(&session, &mut towns, &BTreeSet::new());
+         Player {
++            asked_speeds: Vec::new(),
++            speed_part: 1.0,
+             offers: Vec::new(),
+             laid: [0.0; 2],
+             session,
+@@ -809,6 +815,7 @@
+             // A year's account ends with the year.
+             if scripted {
+                 self.read_accounts();
++                self.read_speed();
+             }
+             self.wait(1);
+             if scripted {
+@@ -1283,6 +1290,73 @@
+         }
+     }
+ 
++    /// The speeds that the medals which can still be won ask of the company's trains on average,
++    /// the highest first, where the script looks at them. Express and freight are not told apart.
++    fn speeds_asked(&self) -> Vec<f64> {
++        if !self.by_account() {
++            return Vec::new();
++        }
++        let medals = [Medal::Gold, Medal::Silver, Medal::Bronze];
++        let goals = medals.map(|medal| goal_for(&self.session, Some(medal)));
++        let open = goals.into_iter().flatten();
++        let open = open.filter(|goal| goal.last_year.is_none_or(|last| last >= self.year()));
++        let wants = open.flat_map(|goal| goal.wants);
++        let speeds = wants.filter_map(|want| match want.what {
++            What::Speed(target) => Some(target as f64),
++            _ => None,
++        });
++        let mut speeds: Vec<f64> = speeds.collect();
++        speeds.sort_by(|a, b| b.total_cmp(a));
++        speeds
++    }
++
++    /// Reads at a year's end what part of the speed forecast for its trains they reached. They
++    /// wait for each other and climb with full cars, so it is less than all of it.
++    fn read_speed(&mut self) {
++        if self.asked_speeds.is_empty() || self.session.month() % 12 != 11 {
++            return;
++        }
++        let reached = self.session.speed(TrainClass::All, Period::YearToDate);
++        let trains = self.session.trains().into_iter();
++        let forecast = trains.filter_map(|train| {
++            let service = self.services.iter().find(|one| one.train == train.id)?;
++            let (name, age) = (&train.consist.locomotive, self.year() - train.haul?.bought);
++            Some(self.mph(service.ends, name, age, train.consist.car_count()))
++        });
++        let (sum, count) = forecast.fold((0.0, 0.0), |all, one| (all.0 + one, all.1 + 1.0));
++        if let Some(reached) = reached.filter(|one| *one > 0.0 && sum > 0.0) {
++            self.speed_part = (reached * count / sum).min(1.0);
++        }
++    }
++
++    /// The miles an hour of a train straight from one town to another, on its own.
++    fn mph(&self, ends: [usize; 2], name: &str, age: i32, cars: usize) -> f64 {
++        let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
++        let (minutes, _) = self.runs_over(key, name, age, cars);
++        self.away(ends) / minutes / UNITS_PER_MPH_MINUTE
++    }
++
++    /// Of trains on sale, by locomotive and number of cars, those that should reach the highest
++    /// speed a medal asks for that any of them reaches. All where none does, or none is asked.
++    fn fast_enough(
++        &self,
++        ends: [usize; 2],
++        mut trains: Vec<(usize, usize)>,
++    ) -> Vec<(usize, usize)> {
++        if self.asked_speeds.is_empty() {
++            return trains;
++        }
++        let reaches = |(engine, cars): (usize, usize)| {
++            let name = &self.offers[engine].name;
++            self.mph(ends, name, YEARS_KEPT / 2, cars) * self.speed_part
++        };
++        let most = trains.iter().map(|one| reaches(*one)).fold(0.0, f64::max);
++        if let Some(asked) = self.asked_speeds.iter().find(|asked| **asked <= most) {
++            trains.retain(|one| reaches(*one) >= *asked);
++        }
++        trains
++    }
++
+     /// Whether trains are judged by their account and forecast by what comes in a year. A game
+     /// kept from before trains left a stop at once is played as it was.
+     fn by_account(&self) -> bool {
+@@ -1419,11 +1493,23 @@
+         // cars it does so with.
+         // What the game's level multiplies a gain by.
+         let pays = self.session.freight_pays();
++        let sizes = self.trains_of();
++        let fast = (!self.asked_speeds.is_empty()).then(|| {
++            let offers = self.offers.iter().enumerate();
++            let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
++            let all = offers.flat_map(|(engine, _)| sizes.iter().map(move |cars| (engine, *cars)));
++            self.fast_enough(ends, all.collect())
++        });
++        let fast = &fast;
+         let of = |(place, cars): (usize, usize)| {
+             let [(there, loads_there), (back, loads_back)] =
+                 [0, 1].map(|end| load(waits[end].clone(), cars, asked));
+             let offers = self.offers.iter().enumerate();
+             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
++            let offers = offers.filter(move |(engine, _)| {
++                let fast = fast.as_ref();
++                fast.is_none_or(|all| all.contains(&(*engine, cars)))
++            });
+             offers.map(move |(engine, _)| {
+                 let (trips, costs) = self.trips_by(ends, length, engine, (place, cars));
+                 let gains = if self.by_account() {
+@@ -2122,6 +2208,7 @@
+             let left = self.years_left(&goal);
+             (goal, left)
+         };
++        self.asked_speeds = self.speeds_asked();
+         self.buy_rights(&goal, left);
+         self.kept_back = 0;
+         self.note_what_it_may_lay();
+@@ -2143,6 +2230,15 @@
+             }
+             grew = true;
+         }
++        // A railway without a train takes one that pays, fast or not: waiting for a fast one
++        // can leave the company without any for years.
++        if !grew && self.services.is_empty() {
++            let asked = std::mem::take(&mut self.asked_speeds);
++            if !asked.is_empty() {
++                grew = self.grow(&goal, left, saving);
++            }
++            self.asked_speeds = asked;
++        }
+         self.lay_second_tracks(left, saving);
+         let idle = !grew && self.session.month() > 12;
+         self.buy_industry(&goal, left, saving, idle);
+@@ -2689,8 +2785,11 @@
+                 kept - costs + trade - offer.price / 7.0
+             };
+             let offers = self.offers.iter().enumerate();
++            let runs = offers.filter(|(_, offer)| self.can_run(offer, service.ends));
++            let fast = self.fast_enough(service.ends, runs.map(|one| (one.0, cars)).collect());
++            let offers = self.offers.iter().enumerate();
+             let best = offers
+-                .filter(|(_, offer)| self.can_run(offer, service.ends))
++                .filter(|(engine, _)| fast.contains(&(*engine, cars)))
+                 .map(|(engine, offer)| (engine, saves(offer)))
+                 .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
+             let Some((engine, _)) = best.filter(|(_, saves)| *saves > 0.0) else {
+Only in b/crates/rt3ctl/src: player.rs.orig

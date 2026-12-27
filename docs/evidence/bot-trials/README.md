@@ -1,0 +1,28 @@
+# The trials of the scripted player's rules, game by game
+
+One table for each trial of [bot-trains-v1.md](../bot-trains-v1.md), where the conditions stand as they were declared
+before play, and the reasoning. All: vanilla 1.05, *Normal*, new games, `rt3ctl experiment run`, `rivals` 11; `objective`
+unless it says `scripted`. Columns: map, seed, rule, result, the player's fortune, the month the company was
+lost, the digest of the last state. A blank in a map's name is written `_`.
+
+| Table | Program without, and with | `trains`, `freight` | Verdict |
+| --- | --- | --- | --- |
+| `train-rules-seeds-7-10` | e7b5590, and the same with A, B or both behind a switch that was not kept; both together are 19089c63 | 6, 3 | A and B is chosen |
+| `train-rules-seeds-25-28` | the same, both together | 6, 3 | **missed**: medals better 33, worse 21, p 0.067 where 0.05 was asked |
+| `train-rules-scripted-seeds-25-28` | the same, `scripted` | 6, 3 | shown beside it, decides nothing |
+| `train-rules-seeds-51-58` | 69199bb5, and 77b2d51b. Without: `../bot-trains-v1-seeds-51-58-without.tsv`, played by the orchestrator | 6, 3 | **all four conditions met**, taken in #655 |
+| `speed-seeds-7-10` | 91b26221, and the same with S, T or U behind a switch that was not kept | 7, 3 | U is chosen |
+| `speed-seeds-61-68` | 8cbd1af0, and 1c42b64c. With six maps more, seed 61, whose goals name no speed | 7, 4 | **missed**: medals better 8, worse 2, p 0.055 where 0.05 was asked |
+| `speed-seeds-111-126` | 064e4a50, and the same with `speed.patch` | 8, 4 | **left out for good**: medals better 18, worse 6, p 0.011, but 2 companies lost for 1 where no more was allowed |
+| `place-seeds-7-10` | 8cbd1af0, and the same with `place.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
+| `double-count-seeds-7-10` | 8cbd1af0, and the same with `double-count.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
+| `station-size-seeds-7-10` | a2c775a9, and the same with `station-size.patch` | 8, 4 | left out: 203 to 192 points, 20 to 15 maps with a gold |
+| `reachable-speed-seeds-7-10` | a2c775a9, and a648f880 with `reachable-speed.patch`; between the two nothing that plays differs | 8, 4 | left out: 12 and 12 points, no medal moved |
+| `first-line-seeds-7-10` | a2c775a9, and the same with `first-line.patch` | 8, 4 | left out: 203 to 207 points, but 20 to 18 maps with a gold |
+| `ninety-trains-seeds-7-10` | a2c775a9, and the same with `--trains 90` | 8, 4 | left out: 203 to 207 points, but fortunes higher in 30 games and lower in 37 |
+| `blinkers-seeds-7-10` | a2c775a9, and the same with `blinkers.patch` and `BLINKERS` 1, 2 or 12 ([bot-blinkers-v1.md](../bot-blinkers-v1.md)) | 8, 4 | a measurement: 48 golds, and 39, 44 and 40 |
+| `strict-seeds-7-10` | without: those of `blinkers-seeds-7-10`; with: a2c775a9 and the bot's version 2 (27e552cc plays the same, compared in six games) | 8, 4 | a measurement: 48 golds and 36 |
+
+**Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
+were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until
+it is on the Drive.

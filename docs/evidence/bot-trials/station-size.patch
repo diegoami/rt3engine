@@ -1,0 +1,292 @@
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -219,6 +219,9 @@
+     /// Its goods when they were looked at last, and who waited there for a train.
+     goods: Vec<Goods>,
+     travellers: Vec<Heading>,
++    /// The same by the size of a station, where it has none: small, and larger ones as far as
++    /// the town should have them and they could be paid for.
++    seen: Vec<Seen>,
+     /// The player's station, by its id.
+     station: Option<usize>,
+     /// No station can stand here.
+@@ -227,6 +230,14 @@
+     closed: Option<(i32, f64)>,
+ }
+ 
++/// What a station of a size would have to carry.
++#[derive(Debug, Clone)]
++struct Seen {
++    size: StationSize,
++    goods: Vec<Goods>,
++    travellers: Vec<Heading>,
++}
++
+ /// A train and where it was sent.
+ #[derive(Debug, Clone)]
+ struct Service {
+@@ -267,6 +278,8 @@
+     engine: usize,
+     cars: usize,
+     price: f64,
++    /// The sizes of the stations that are built for it, where they were chosen.
++    sizes: [Option<StationSize>; 2],
+ }
+ 
+ impl Plan {
+@@ -313,6 +326,8 @@
+ 
+ struct Player {
+     session: Session,
++    /// The sizes of the stations that a plan being carried out wants, by the town.
++    wanted: BTreeMap<usize, StationSize>,
+     style: Style,
+     /// What is on sale this month.
+     offers: Vec<Offer>,
+@@ -703,6 +718,7 @@
+             at,
+             goods: Vec::new(),
+             travellers: Vec::new(),
++            seen: Vec::new(),
+             station: None,
+             shut: false,
+             closed: None,
+@@ -717,6 +733,7 @@
+         // trains, each as if it ran between the two of its stops that lie furthest apart.
+         let services = taken_over(&session, &mut towns, &BTreeSet::new());
+         Player {
++            wanted: BTreeMap::new(),
+             offers: Vec::new(),
+             laid: [0.0; 2],
+             session,
+@@ -1110,7 +1127,8 @@
+         let Some((at, heading)) = self.site(town) else {
+             return false;
+         };
+-        let size = self.size_for(town, spare);
++        let most = self.size_for(town, spare);
++        let size = self.wanted.get(&town).map_or(most, |size| most.min(*size));
+         let order = SessionOrder::BuildTracksideStation { at, heading, size };
+         if self.order(order).is_err() {
+             return false;
+@@ -1166,8 +1184,7 @@
+             if self.towns[town].closed.is_some() {
+                 continue;
+             }
+-            if self.build_station(town, f64::INFINITY) {
+-                self.undo();
++            if self.survey(town) {
+                 self.towns[town].shut = false;
+             } else {
+                 self.towns[town].shut = true;
+@@ -1182,6 +1199,33 @@
+         self.note(format!("looked at {open} of {} towns", self.towns.len()));
+     }
+ 
++    /// Reads what a town has for a station of each size, small first. `false` where none can
++    /// stand. The lists of the largest are the town's.
++    fn survey(&mut self, town: usize) -> bool {
++        self.towns[town].seen.clear();
++        let most = self.size_for(town, f64::INFINITY);
++        for size in StationSize::ALL.into_iter().filter(|size| *size <= most) {
++            self.wanted.insert(town, size);
++            let built = self.build_station(town, f64::INFINITY);
++            self.wanted.clear();
++            if !built {
++                break;
++            }
++            let (goods, travellers) = {
++                let town = &self.towns[town];
++                (town.goods.clone(), town.travellers.clone())
++            };
++            self.undo();
++            let seen = Seen {
++                size,
++                goods,
++                travellers,
++            };
++            self.towns[town].seen.push(seen);
++        }
++        !self.towns[town].seen.is_empty()
++    }
++
+     fn access(&self) -> Vec<bool> {
+         let rights = self.session.rights();
+         rights.map_or_else(Vec::new, |rights| rights.access.to_vec())
+@@ -1384,7 +1428,7 @@
+     /// `lasting` allows for.
+     fn plan(&self, ends: [usize; 2], chains: &[Option<usize>], asked: Option<&str>) -> Plan {
+         self.look_at_rows();
+-        self.plan_with(ends, chains, asked, self.true_part())
++        self.plan_with(ends, chains, asked, (self.true_part(), f64::INFINITY))
+     }
+ 
+     /// The same where it is known what part of its plans came true, for a look at many.
+@@ -1393,13 +1437,51 @@
+         ends: [usize; 2],
+         chains: &[Option<usize>],
+         asked: Option<&str>,
++        (true_part, most): (f64, f64),
++    ) -> Plan {
++        let [one, other] = ends.map(|town| self.sizes_of(town));
++        let mut best: Option<Plan> = None;
++        for a in &one {
++            for b in &other {
++                let plan = self.plan_of_sizes((ends, [*a, *b]), chains, asked, true_part);
++                // One that can be paid for before one that cannot.
++                let worth = |plan: &Plan| (plan.cost <= most, plan.return_per_dollar());
++                let better = |best: &Plan| worth(&plan) > worth(best);
++                if best.as_ref().is_none_or(better) {
++                    best = Some(plan);
++                }
++            }
++        }
++        best.expect("a size for each end")
++    }
++
++    /// The sizes a station at a town can have in a plan: those that were looked at and can be
++    /// paid for now. None to choose where one stands or nothing is known.
++    fn sizes_of(&self, town: usize) -> Vec<Option<StationSize>> {
++        let town = &self.towns[town];
++        let cash = self.session.player().cash;
++        let seen = town.seen.iter().filter(|_| town.station.is_none());
++        let paid = seen.filter(|one| self.session.station_price(one.size).unwrap_or(0.0) <= cash);
++        let sizes: Vec<_> = paid.map(|one| Some(one.size)).collect();
++        match sizes.is_empty() {
++            true => vec![None],
++            false => sizes,
++        }
++    }
++
++    /// The same with stations of these sizes.
++    fn plan_of_sizes(
++        &self,
++        (ends, sizes): ([usize; 2], [Option<StationSize>; 2]),
++        chains: &[Option<usize>],
++        asked: Option<&str>,
+         true_part: f64,
+     ) -> Plan {
+         let [a, b] = ends.map(|town| &self.towns[town]);
+         // What waits at each end is the same for every train.
+         let mut waits = [
+-            self.lots(ends, chains),
+-            self.lots([ends[1], ends[0]], chains),
++            self.lots_of(ends, sizes, chains),
++            self.lots_of([ends[1], ends[0]], [sizes[1], sizes[0]], chains),
+         ];
+         // Where the cargo that is asked for is, the train takes that alone.
+         if let Some(cargo) = asked.filter(|_| self.session.has_express()) {
+@@ -1414,7 +1496,7 @@
+         let lasting = 0.5 * 0.6_f64.powi(beside);
+         let waits = &waits;
+         let prices = self.session.prices().expect("a game with costs");
+-        let fixed = self.fixed(ends, joined);
++        let fixed = self.fixed((ends, sizes), joined);
+         // The locomotive that should bring most, a tenth of its price a year, and how many
+         // cars it does so with.
+         // What the game's level multiplies a gain by.
+@@ -1461,6 +1543,7 @@
+             engine,
+             cars,
+             price,
++            sizes,
+         }
+     }
+ 
+@@ -1484,13 +1567,21 @@
+     }
+ 
+     /// What the track and the stations of a line between two towns should cost.
+-    fn fixed(&self, ends: [usize; 2], joined: bool) -> f64 {
++    fn fixed(
++        &self,
++        (ends, sizes): ([usize; 2], [Option<StationSize>; 2]),
++        joined: bool,
++    ) -> f64 {
+         if joined {
+             return 0.0;
+         }
+-        let without = |town: &&usize| self.towns[**town].station.is_none();
+-        let new = ends.iter().filter(without);
+-        let stations: f64 = new.map(|town| self.station_at(*town)).sum();
++        let new = ends.iter().zip(sizes);
++        let new = new.filter(|(town, _)| self.towns[**town].station.is_none());
++        let price = |(town, size): (&usize, Option<StationSize>)| match size {
++            Some(size) => self.session.station_price(size).unwrap_or(0.0),
++            None => self.station_at(*town),
++        };
++        let stations: f64 = new.map(price).sum();
+         stations + self.away(ends) * self.track_per_unit(1.15)
+     }
+ 
+@@ -1651,11 +1742,28 @@
+ 
+     /// What a train from one town finds for another: the goods that gain, and those who
+     /// want to go there or on from there, for the part of their way that it is.
+-    fn lots(&self, [from, to]: [usize; 2], chains: &[Option<usize>]) -> Vec<Lot<'_>> {
+-        let mut found = lots(&self.towns[from].goods, &self.towns[to].goods);
+-        let here = &self.towns[from];
++    fn lots(&self, ends: [usize; 2], chains: &[Option<usize>]) -> Vec<Lot<'_>> {
++        self.lots_of(ends, [None; 2], chains)
++    }
++
++    /// The same with stations of a size at the two, where one is given.
++    fn lots_of(
++        &self,
++        [from, to]: [usize; 2],
++        sizes: [Option<StationSize>; 2],
++        chains: &[Option<usize>],
++    ) -> Vec<Lot<'_>> {
++        let of = |town: usize, size: Option<StationSize>| {
++            let town = &self.towns[town];
++            let seen = town.seen.iter().find(|one| Some(one.size) == size);
++            seen.map_or((&town.goods, &town.travellers), |one| {
++                (&one.goods, &one.travellers)
++            })
++        };
++        let ((goods, travellers), (there, _)) = (of(from, sizes[0]), of(to, sizes[1]));
++        let mut found = lots(goods, there);
+         let mut kinds: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+-        for one in &here.travellers {
++        for one in travellers {
+             let end = one.to;
+             let onward = end != to;
+             if onward && (chains[to].is_none() || chains[to] != chains[end]) {
+@@ -1758,11 +1866,14 @@
+                 let left = self.session.track_left();
+                 let short = |left| self.pieces_for([a, b]) + self.kept_back > left;
+                 let lacks = !joined && (left.is_some_and(short) || self.lacks_track([a, b]));
+-                let out = lacks || self.fixed([a, b], joined) > most || !will_do([a, b], joined);
++                // The first size of each is the smallest.
++                let least = [a, b].map(|town| self.sizes_of(town)[0]);
++                let dear = self.fixed(([a, b], least), joined) > most;
++                let out = lacks || dear || !will_do([a, b], joined);
+                 if out && self.knows([a, b]) {
+                     continue;
+                 }
+-                let plan = self.plan_with([a, b], chains, asked, true_part);
++                let plan = self.plan_with([a, b], chains, asked, (true_part, most));
+                 if !out && plan.cost <= most {
+                     plans.push(plan);
+                 }
+@@ -2055,7 +2166,11 @@
+         let mut train = plan;
+         if !plan.joined {
+             let most = (plan.cost - price) * 1.5;
+-            let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
++            let sizes = plan.ends.into_iter().zip(plan.sizes);
++            self.wanted = sizes.filter_map(|(town, size)| Some((town, size?))).collect();
++            let laid = self.lay(plan.ends, most.min(self.spare() - price));
++            self.wanted.clear();
++            let Some(cost) = laid else {
+                 return false;
+             };
+             // The lists of both stations are open now.
+@@ -2710,6 +2825,7 @@
+                 engine,
+                 cars,
+                 price,
++                sizes: [None; 2],
+             };
+             if self.run_train(&plan, service.asked.clone()) {
+                 self.retire(service.train);

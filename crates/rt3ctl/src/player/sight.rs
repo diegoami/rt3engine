@@ -1,0 +1,225 @@
+//! What the bot reckons where a person sees nothing (#556). The original tells nothing of the
+//! people who want to travel until two places are joined, and nothing of the time or the fuel a
+//! train would take over a line. So the bot has guesses, stated beforehand, and corrects them
+//! at each year's end by what its own stations and trains show
+//! (`docs/evidence/bot-blinkers-v1.md`).
+
+use engine::carriage::Travellers;
+use engine::pull::UNITS_PER_MPH_MINUTE;
+use rt3_kit::companies::Line;
+
+use super::{distance, Heading, Player, MINUTES_A_YEAR};
+use std::collections::BTreeMap;
+
+/// The version of the bot that `objective` plays, for the record of its games: 1 read all the
+/// session has, and is played as `objective-1` for comparison.
+pub(crate) const BOT_VERSION: u32 = 2;
+
+/// Loads that wait at one place for another, for a thousand pairs of houses, by the way
+/// between them: the mean of the first day of 32 maps with seeds 1 and 2.
+const BY_WAY: [(f64, f64); 5] = [
+    (3_000.0, 8.6),
+    (6_000.0, 4.8),
+    (9_000.0, 1.6),
+    (12_000.0, 0.85),
+    (15_000.0, 0.48),
+];
+const FARTHER: f64 = 0.1;
+
+/// What the bot has made of what it was shown so far.
+#[derive(Debug, Clone)]
+pub(super) struct Sight {
+    /// The houses a station at each town would reach, as its preview counts them.
+    houses: Vec<f64>,
+    /// What its own stations tell of travellers, over what the table says for them.
+    more_than_table: f64,
+    /// The mean fare for a unit of way.
+    fare_a_unit: f64,
+    /// What its trains made of the speeds in the tables of their locomotives, last year.
+    part_of_speed: f64,
+    /// What a train took of fuel last year; none before there was one.
+    fuel_a_year: Option<f64>,
+}
+
+impl Sight {
+    pub(super) fn new(towns: usize) -> Sight {
+        Sight {
+            houses: vec![0.0; towns],
+            more_than_table: 1.0,
+            fare_a_unit: 6.6,
+            part_of_speed: 0.5,
+            fuel_a_year: None,
+        }
+    }
+}
+
+impl Player {
+    /// The travellers of a station that it is told of: all, or with a person's sight those
+    /// whom track of the company's takes where they want to go.
+    pub(super) fn told_of(&self, station: usize) -> Vec<Travellers> {
+        let mut all = self.session.travellers(station);
+        if self.sight.is_none() {
+            return all;
+        }
+        let places = self.session.station_places();
+        let chain = |id: usize| {
+            let place = places.iter().find(|place| place.station == id);
+            place.map(|place| place.chain)
+        };
+        let here = chain(station);
+        all.retain(|one| here.is_some() && one.stations.iter().any(|end| chain(*end) == here));
+        all
+    }
+
+    /// Counts the houses round a station that was built at a town, as its preview does.
+    pub(super) fn count_houses(&mut self, town: usize, station: usize) {
+        let known = |sight: &super::Sight| sight.houses[town] != 0.0;
+        if self.sight.as_ref().is_none_or(known) {
+            return;
+        }
+        let stations = self.session.built_stations();
+        let at = stations.iter().find(|one| one.id == station);
+        let size = self.size_for(town, f64::INFINITY);
+        let reach = at.and_then(|one| self.session.station_reach(one.at, size));
+        if let (Some(sight), Some(reach)) = (&mut self.sight, reach) {
+            sight.houses[town] = reach.houses as f64;
+        }
+    }
+
+    /// The loads that should wait at a town for another, by the map alone.
+    fn by_the_table(&self, sight: &Sight, from: usize, to: usize) -> f64 {
+        let way = distance(self.towns[from].at, self.towns[to].at);
+        let part = BY_WAY.iter().find(|(below, _)| way < *below);
+        let part = part.map_or(FARTHER, |(_, part)| *part);
+        sight.houses[from] * sight.houses[to] * part / 1_000.0
+    }
+
+    /// Those who should wait at a town for all that no track of its own joins with it.
+    pub(super) fn travellers_by_the_map(&self, town: usize) -> Vec<Heading> {
+        let Some(sight) = &self.sight else {
+            return Vec::new();
+        };
+        let chains = self.chains();
+        let others = (0..self.towns.len()).filter(|to| *to != town);
+        let others = others.filter(|to| chains[town].is_none() || chains[*to] != chains[town]);
+        let heads = others.map(|to| Heading {
+            to,
+            cargo: "Passengers".to_string(),
+            loads: self.by_the_table(sight, town, to) * sight.more_than_table,
+            fare: sight.fare_a_unit * self.away([town, to]),
+        });
+        heads.filter(|one| one.loads > 0.0).collect()
+    }
+
+    /// Reckons the travellers of the towns without a station again.
+    pub(super) fn look_at_the_map(&mut self) {
+        if self.sight.is_none() {
+            return;
+        }
+        for town in 0..self.towns.len() {
+            if self.towns[town].station.is_none() {
+                self.towns[town].travellers = match self.towns[town].goods.is_empty() {
+                    true => Vec::new(),
+                    false => self.travellers_by_the_map(town),
+                };
+            }
+        }
+    }
+
+    /// The speed that the table of a locomotive gives with so many cars on the level.
+    fn speed_told(&self, locomotive: &str, cars: usize) -> f64 {
+        let car = self.session.usual_cars().map_or(10.0, |cars| cars[0]);
+        let reach = self.session.would_reach(locomotive, car * cars as f64, 0.0);
+        reach.unwrap_or(1.0).round().max(1.0)
+    }
+
+    /// The minutes and the fuel of a train from one town straight to another, as somebody
+    /// guesses them who has the tables and their own trains. None where it sees all.
+    pub(super) fn run_guessed(
+        &self,
+        ends: [usize; 2],
+        locomotive: &str,
+        cars: usize,
+    ) -> Option<(f64, f64)> {
+        let sight = self.sight.as_ref()?;
+        let speed = self.speed_told(locomotive, cars) * sight.part_of_speed;
+        let minutes = self.away(ends) / (speed * UNITS_PER_MPH_MINUTE);
+        let prices = self.session.prices();
+        let upkeep = prices.and_then(|prices| Some(prices.locomotive(locomotive)?.upkeep));
+        let fuel = sight.fuel_a_year.or(upkeep).unwrap_or(0.0);
+        Some((minutes, fuel * minutes / MINUTES_A_YEAR))
+    }
+
+    /// Corrects its guesses at a year's end.
+    pub(super) fn learn(&mut self) {
+        if self.session.month() % 12 != 11 {
+            return;
+        }
+        let Some(mut sight) = self.sight.clone() else {
+            return;
+        };
+        self.learn_of_travellers(&mut sight);
+        self.learn_of_trains(&mut sight);
+        self.sight = Some(sight);
+        // What it reckoned with last year's guesses.
+        self.runs.borrow_mut().clear();
+        self.rows.borrow_mut().lines.clear();
+    }
+
+    fn learn_of_travellers(&self, sight: &mut Sight) {
+        let chains = self.chains();
+        let (mut fares, mut ways, mut told, mut table) = (0.0, 0.0, 0.0, 0.0);
+        for (town, one) in self.towns.iter().enumerate() {
+            let Some(station) = one.station else {
+                continue;
+            };
+            for one in self.told_of(station) {
+                told += one.loads;
+                if let Some(to) = self.town(&one.to).filter(|to| *to != town) {
+                    fares += one.loads * one.fare;
+                    ways += one.loads * self.away([town, to]);
+                }
+            }
+            let joined = (0..self.towns.len())
+                .filter(|to| *to != town && chains[town].is_some() && chains[*to] == chains[town]);
+            table += joined
+                .map(|to| self.by_the_table(sight, town, to))
+                .sum::<f64>();
+        }
+        if ways > 0.0 {
+            sight.fare_a_unit = fares / ways;
+        }
+        if told > 0.0 && table > 0.0 {
+            sight.more_than_table = told / table;
+        }
+    }
+
+    fn learn_of_trains(&self, sight: &mut Sight) {
+        let trains = self.session.trains();
+        let speeds: BTreeMap<usize, f64> = (trains.iter())
+            .map(|one| {
+                let consist = &one.consist;
+                let speed = self.speed_told(&consist.locomotive, consist.car_count());
+                (one.id, speed)
+            })
+            .collect();
+        let now = self.session.tick();
+        let (mut way, mut by_table) = (0.0, 0.0);
+        let trips = self.session.trip_receipts().iter();
+        for trip in trips.filter(|one| one.arrived_tick + 360 > now) {
+            if let Some(speed) = speeds.get(&trip.train) {
+                let ticks = trip.elapsed_ticks.saturating_sub(trip.dwell_ticks) as f64;
+                way += trip.distance;
+                by_table += ticks * MINUTES_A_YEAR / 360.0 * speed * UNITS_PER_MPH_MINUTE;
+            }
+        }
+        if way > 0.0 && by_table > 0.0 {
+            sight.part_of_speed = way / by_table;
+        }
+        let books = self.session.books().filter(|_| !trains.is_empty());
+        let fuel = books.and_then(|books| books.line(Line::Fuel, 0));
+        if let Some(fuel) = fuel.filter(|fuel| *fuel < 0.0) {
+            sight.fuel_a_year = Some(-fuel / trains.len() as f64);
+        }
+    }
+}
