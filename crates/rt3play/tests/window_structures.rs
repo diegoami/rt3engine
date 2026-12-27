@@ -73,7 +73,11 @@ fn country(year: u32, bridges: bool) -> Session {
     });
     let mut session = session.expect("a game");
     for at in [WEST, MIDDLE] {
-        let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+        let order = SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        };
         session.apply(order).expect("a station");
     }
     session

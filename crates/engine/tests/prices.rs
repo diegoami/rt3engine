@@ -63,7 +63,11 @@ fn game(cash: f64) -> Session {
 }
 
 fn station(at: [f64; 2]) -> SessionOrder {
-    SessionOrder::BuildTracksideStation { at, heading: 0.0 }
+    SessionOrder::BuildTracksideStation {
+        at,
+        heading: 0.0,
+        size: Default::default(),
+    }
 }
 
 fn line() -> SessionOrder {

@@ -198,14 +198,16 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
                 2,
                 SessionOrder::BuildTracksideStation {
                     at: a_at,
-                    heading: 0.0
+                    heading: 0.0,
+                    size: Default::default()
                 }
             ),
             (
                 3,
                 SessionOrder::BuildTracksideStation {
                     at: b_at,
-                    heading: 0.0
+                    heading: 0.0,
+                    size: Default::default()
                 }
             ),
         ]
@@ -330,7 +332,11 @@ fn the_station_tool_turns_only_in_its_own_tool_and_the_turn_is_kept() {
     assert_eq!(host.message(), None, "{}", host.status());
     assert_eq!(
         host.orders()[0].order,
-        SessionOrder::BuildTracksideStation { at: world, heading }
+        SessionOrder::BuildTracksideStation {
+            at: world,
+            heading,
+            size: Default::default()
+        }
     );
     // The turned station's track runs along the turned axis, beside the
     // building.

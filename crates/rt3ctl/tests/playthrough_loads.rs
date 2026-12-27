@@ -168,7 +168,11 @@ impl Game {
             .into_iter()
             .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
             .unwrap_or_else(|| panic!("a site near {town}"));
-        self.order(SessionOrder::BuildTracksideStation { at, heading: 0.0 });
+        self.order(SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        });
     }
 
     /// Track between two stations, numbered from 1.
@@ -392,7 +396,11 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     assert_eq!(country("Laredo"), "United States");
     let at = town("Monterrey");
     let mut tried = session.clone();
-    let refused = tried.apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 });
+    let refused = tried.apply(SessionOrder::BuildTracksideStation {
+        at,
+        heading: 0.0,
+        size: Default::default(),
+    });
     let Err(Refusal::Station(StationRefusal::NoRights(none))) = refused else {
         panic!("{refused:?}");
     };

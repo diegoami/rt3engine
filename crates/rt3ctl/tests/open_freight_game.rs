@@ -26,6 +26,7 @@ fn orders() -> Vec<(u64, SessionOrder)> {
     let station = |x: f64, z: f64| SessionOrder::BuildTracksideStation {
         at: [x, z],
         heading: 0.0,
+        size: Default::default(),
     };
     let horizon = |months| SessionOrder::SetHorizon {
         months: Some(months),

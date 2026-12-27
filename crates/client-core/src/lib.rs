@@ -138,11 +138,13 @@ impl OrderDraft {
                     path: *path,
                     at: *at,
                     flipped: *flipped,
+                    size: Default::default(),
                 }
             }
             OrderDraft::BuildStation { at, heading } => SessionOrder::BuildTracksideStation {
                 at: *at,
                 heading: *heading,
+                size: Default::default(),
             },
         }
     }

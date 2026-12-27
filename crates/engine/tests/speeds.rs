@@ -262,7 +262,11 @@ fn a_territory_is_joined_by_a_station_that_another_hangs_together_with() {
             for at in [MINE_AT, TOWN_AT] {
                 order(
                     &mut session,
-                    SessionOrder::BuildTracksideStation { at, heading: 0.0 },
+                    SessionOrder::BuildTracksideStation {
+                        at,
+                        heading: 0.0,
+                        size: Default::default(),
+                    },
                 );
             }
         }

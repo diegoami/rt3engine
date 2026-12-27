@@ -105,6 +105,10 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
             "Point at track away from the bridge.",
         ),
         StationRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
+        StationRefusal::NoSuchStation { .. } => {
+            ("That is no station of yours", "Pick one of yours.")
+        }
+        StationRefusal::NotLarger => ("The station is that large already", "Pick a larger size."),
         StationRefusal::TooExpensive(_) => ("You cannot pay for it", EARN),
     })
 }

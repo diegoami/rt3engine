@@ -350,7 +350,11 @@ fn a_merger_hands_over_track_stations_trains_and_books() {
     // A line of the player's own beside theirs.
     let own = [0, 1].map(|index| {
         let at = [900.0 + 1_300.0 * f64::from(index), 2_300.0];
-        let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+        let order = SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        };
         session.apply(order).expect("room");
         session.built_stations().last().unwrap().id
     });
@@ -477,6 +481,7 @@ fn every_order_works_on_what_was_bought() {
         path: 2,
         at: [end[1][0], end[1][1]],
         flipped: false,
+        size: Default::default(),
     };
     session.apply(on).expect("room");
     let station = session.built_stations().last().unwrap().id;
@@ -692,6 +697,7 @@ fn the_players_company_is_warned_and_wound_up() {
     let order = SessionOrder::BuildTracksideStation {
         at: MINE_AT,
         heading: 0.0,
+        size: Default::default(),
     };
     assert_eq!(session.apply(order), Err(Refusal::NoCompany));
     assert_eq!(
@@ -724,7 +730,11 @@ fn the_player_is_dismissed_by_the_shareholders() {
     let mut session = boot.clone();
     for x in [900.0, 2_300.0] {
         let at = [x, 2_300.0];
-        let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+        let order = SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        };
         session.apply(order).expect("room");
     }
     let train = SessionOrder::BuyTrain {

@@ -29,7 +29,8 @@ use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
 use engine::session::{
-    NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, SESSION_VERSION,
+    NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, StationSize,
+    SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -2063,16 +2064,29 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             "heading": heading,
             "kind": kind,
         }}),
-        SessionOrder::BuildStationOnTrack { path, at, flipped } => {
-            json!({"build-station-on-track": {
+        SessionOrder::BuildStationOnTrack {
+            path,
+            at,
+            flipped,
+            size,
+        } => sized(
+            "build-station-on-track",
+            json!({
                 "at": [at[0], at[1]],
                 "flipped": flipped,
                 "path": path,
-            }})
-        }
-        SessionOrder::BuildTracksideStation { at, heading } => {
-            json!({"build-trackside-station": {"at": [at[0], at[1]], "heading": heading}})
-        }
+            }),
+            *size,
+        ),
+        SessionOrder::BuildTracksideStation { at, heading, size } => sized(
+            "build-trackside-station",
+            json!({"at": [at[0], at[1]], "heading": heading}),
+            *size,
+        ),
+        SessionOrder::EnlargeStation { station, size } => json!({"enlarge-station": {
+            "size": size.name(),
+            "station": station,
+        }}),
         SessionOrder::BuildStation { at, heading } => {
             json!({"build-station": {"at": [at[0], at[1]], "heading": heading}})
         }
@@ -2105,6 +2119,28 @@ fn join_json(join: &Option<Join>) -> Value {
         }
         Some(Join::Branch { path }) => json!({"branch": {"path": path}}),
     }
+}
+
+/// An order for a station, with its size where that is not small.
+fn sized(name: &str, mut fields: Value, size: StationSize) -> Value {
+    if size != StationSize::Small {
+        fields["size"] = json!(size.name());
+    }
+    json!({ name: fields })
+}
+
+/// The fields of an order for a station without its size, and that: small where none is named.
+fn size_of(fields: &Value) -> Result<(Value, StationSize), String> {
+    let mut rest = fields.clone();
+    let size = rest.as_object_mut().and_then(|all| all.remove("size"));
+    let size = size.map_or(Ok(StationSize::Small), |size| named_size(&size))?;
+    Ok((rest, size))
+}
+
+fn named_size(size: &Value) -> Result<StationSize, String> {
+    size.as_str()
+        .and_then(StationSize::named)
+        .ok_or_else(|| format!("bad size {size}: small, medium or large"))
 }
 
 /// The one member of an object with exactly `names`, by name.
@@ -2534,11 +2570,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             Ok(SessionOrder::RemoveLastBuild)
         }
         "build-station-on-track" => {
-            let [at, flipped, path] = members(fields, &["at", "flipped", "path"], name)?[..] else {
+            let (fields, size) = size_of(fields)?;
+            let [at, flipped, path] = members(&fields, &["at", "flipped", "path"], name)?[..]
+            else {
                 unreachable!("three members")
             };
             let at = point(at)?;
             Ok(SessionOrder::BuildStationOnTrack {
+                size,
                 path: path
                     .as_u64()
                     .and_then(|path| usize::try_from(path).ok())
@@ -2567,16 +2606,33 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     .ok_or_else(|| format!("bad flipped {flipped}"))?,
             })
         }
-        "build-station" | "build-trackside-station" => {
+        "enlarge-station" => {
+            let [size, station] = members(fields, &["size", "station"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::EnlargeStation {
+                station: whole(station, "station")?,
+                size: named_size(size)?,
+            })
+        }
+        "build-station" => {
             let [at, heading] = members(fields, &["at", "heading"], name)?[..] else {
                 unreachable!("two members")
             };
-            let at = point(at)?;
-            let heading = coordinate(heading)?;
-            Ok(if name == "build-station" {
-                SessionOrder::BuildStation { at, heading }
-            } else {
-                SessionOrder::BuildTracksideStation { at, heading }
+            Ok(SessionOrder::BuildStation {
+                at: point(at)?,
+                heading: coordinate(heading)?,
+            })
+        }
+        "build-trackside-station" => {
+            let (fields, size) = size_of(fields)?;
+            let [at, heading] = members(&fields, &["at", "heading"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::BuildTracksideStation {
+                at: point(at)?,
+                heading: coordinate(heading)?,
+                size,
             })
         }
         other => Err(format!("unknown order {other:?}")),
@@ -5011,10 +5067,12 @@ mod tests {
                 path: 3,
                 at: [0.1 + 0.2, 1200.0],
                 flipped: true,
+                size: Default::default(),
             },
             SessionOrder::BuildTracksideStation {
                 at: [1200.0, 3400.5],
                 heading: 0.1 + 0.2,
+                size: Default::default(),
             },
         ]
     }

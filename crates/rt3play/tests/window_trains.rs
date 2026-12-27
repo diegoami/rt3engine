@@ -388,7 +388,11 @@ fn a_new_train_whose_stops_are_changed_goes_at_its_own_speed() {
             [19471.611328125, 4822.07958984375],
             [15149.087890625, 3328.453369140625],
         ] {
-            let build = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+            let build = SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            };
             order(&mut opened.session, build);
         }
         let way = rt3ctl::session_cmd::route_order(&opened.session, 1, 2).expect("a way");

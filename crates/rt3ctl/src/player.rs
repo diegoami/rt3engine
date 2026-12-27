@@ -58,7 +58,7 @@ use engine::money::Loss;
 use engine::prices::Prices;
 use engine::pull::{mean_age, older, Slopes};
 use engine::rules::{Standing, Verdict};
-use engine::session::{Outcome, Refusal, Session, SessionOrder, TimedOrder};
+use engine::session::{Outcome, Refusal, Session, SessionOrder, StationSize, TimedOrder};
 use engine::territory::Way;
 use engine::track::{
     distance, TrackWorld, STATION_CATCHMENT, STATION_TRACK_HALF_LENGTH, TERRAIN_CELL_UNITS,
@@ -958,15 +958,39 @@ impl Player {
         })
     }
 
+    /// The largest station a town should have, by its houses, that the company can pay for
+    /// and that costs no more than what is to spare. Small in a game begun before stations
+    /// had to be served by towers: those are played as they were.
+    fn size_for(&self, town: usize, spare: f64) -> StationSize {
+        let most = match self.session.has_services() {
+            true => self.session.size_for_town(self.towns[town].at),
+            false => None,
+        };
+        let most = most.unwrap_or_default();
+        let can = |size: &StationSize| {
+            let price = self.session.station_price(*size).unwrap_or(0.0);
+            *size <= most && price <= spare.min(self.session.player().cash)
+        };
+        let found = StationSize::ALL.into_iter().rev().find(can);
+        found.unwrap_or_default()
+    }
+
+    /// What the station costs that a town should have.
+    fn station_at(&self, town: usize) -> f64 {
+        let size = self.size_for(town, f64::INFINITY);
+        self.session.station_price(size).unwrap_or(0.0)
+    }
+
     /// Builds a station at a town. `false` where none can stand.
-    fn build_station(&mut self, town: usize) -> bool {
+    fn build_station(&mut self, town: usize, spare: f64) -> bool {
         if self.towns[town].station.is_some() {
             return true;
         }
         let Some((at, heading)) = self.site(town) else {
             return false;
         };
-        let order = SessionOrder::BuildTracksideStation { at, heading };
+        let size = self.size_for(town, spare);
+        let order = SessionOrder::BuildTracksideStation { at, heading, size };
         if self.order(order).is_err() {
             return false;
         }
@@ -1021,7 +1045,7 @@ impl Player {
             if self.towns[town].closed.is_some() {
                 continue;
             }
-            if self.build_station(town) {
+            if self.build_station(town, f64::INFINITY) {
                 self.undo();
                 self.towns[town].shut = false;
             } else {
@@ -1211,16 +1235,15 @@ impl Player {
         let beside = self.services.iter().filter(same).count() as i32;
         let lasting = 0.5 * 0.6_f64.powi(beside);
         let prices = self.session.prices().expect("a game with costs");
-        let stations = ends
+        let new = ends
             .iter()
-            .filter(|town| self.towns[**town].station.is_none())
-            .count();
+            .filter(|town| self.towns[**town].station.is_none());
+        let stations: f64 = new.map(|town| self.station_at(*town)).sum();
         let fixed = if joined {
             0.0
         } else {
             let away = distance(a.at, b.at);
-            stations as f64 * self.session.station_cost().unwrap_or(prices.station)
-                + away * self.track_per_unit(1.15)
+            stations + away * self.track_per_unit(1.15)
         };
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
@@ -1526,9 +1549,14 @@ impl Player {
         let mut good = true;
         // Whether it was the map's limit to track that refused it.
         let mut wanting = false;
+        let new = ends
+            .iter()
+            .filter(|town| self.towns[**town].station.is_none());
+        let track = away * self.track_per_unit(1.2);
+        let spare = (most - track) / new.count().max(1) as f64;
         for town in ends {
             let had = self.towns[town].station.is_some();
-            good = good && self.build_station(town);
+            good = good && self.build_station(town, spare);
             built += usize::from(good && !had);
         }
         if good {
@@ -1951,15 +1979,12 @@ impl Player {
         if chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]] {
             return 0.0;
         }
-        let prices = self.session.prices().expect("a game with costs");
         let new = ends
             .iter()
-            .filter(|town| self.towns[**town].station.is_none())
-            .count();
+            .filter(|town| self.towns[**town].station.is_none());
+        let stations: f64 = new.map(|town| self.station_at(*town)).sum();
         let track = self.away(ends) * self.track_per_unit(1.2);
-        track
-            + new as f64 * self.session.station_cost().unwrap_or(prices.station)
-            + self.rights_cost(ends)
+        track + stations + self.rights_cost(ends)
     }
 
     /// The price of the rights a hop from the first of two towns to the second
@@ -2190,7 +2215,11 @@ impl Player {
         let places: Vec<(usize, [f64; 2])> = places.filter(|(_, at)| lonely(*at)).collect();
         for (from, at) in places {
             let before = self.stands_for();
-            let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+            let order = SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            };
             if self.session.check_trackside_station(at, 0.0).is_err() || self.order(order).is_err()
             {
                 continue;
@@ -2545,7 +2574,7 @@ mod tests {
         let mut player = Player::new(session, Style::default(), 1846);
         player.visible_objectives = true;
         let town = (0..player.towns.len())
-            .find(|&town| player.build_station(town))
+            .find(|&town| player.build_station(town, f64::INFINITY))
             .expect("a town for a station");
         let other = (0..player.towns.len()).find(|&one| one != town).unwrap();
         player

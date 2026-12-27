@@ -56,7 +56,11 @@ fn railway(cells: usize, bridges: bool) -> Session {
     for x in [900.0, 4500.0] {
         let at = [x, 1800.0];
         session
-            .apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 })
+            .apply(SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            })
             .unwrap();
     }
     let track = engine::track::station_track([900.0, 1800.0], 0.0)[2];

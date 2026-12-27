@@ -33,7 +33,11 @@ fn line(home: &std::path::Path) -> (Session, [usize; 2]) {
         points.sort_by(|a, b| distance(*a, centre).total_cmp(&distance(*b, centre)));
         let fits = |at: &[f64; 2]| session.check_trackside_station(*at, 0.0).is_ok();
         let at = points.into_iter().find(fits).expect("a site");
-        let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+        let order = SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        };
         session.apply(order).unwrap();
     }
     let way = route_order(&session, 1, 2).expect("a way");

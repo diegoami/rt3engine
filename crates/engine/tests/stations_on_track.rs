@@ -71,6 +71,7 @@ fn stand(path: usize, x: f64, flipped: bool) -> SessionOrder {
         path,
         at: [x, 1000.0],
         flipped,
+        size: Default::default(),
     }
 }
 
@@ -217,6 +218,7 @@ fn undo_goes_back_in_build_order() {
         SessionOrder::BuildTracksideStation {
             at: [4000.0, 1000.0 - STATION_TRACK_OFFSET],
             heading: 0.0,
+            size: Default::default(),
         },
         track(
             vec![[3000.0, 1000.0], [3880.0, 1000.0]],
@@ -259,6 +261,7 @@ fn a_site_on_track_is_checked_as_any_other() {
         path: 0,
         at: [2000.0, 1001.0],
         flipped: false,
+        size: Default::default(),
     };
     assert_eq!(
         station_refusal(&mut session, off),
@@ -310,6 +313,7 @@ fn a_spot_is_on_the_line_and_clear_of_its_ends() {
         .apply(SessionOrder::BuildTracksideStation {
             at: [2000.0, 2000.0],
             heading: 0.0,
+            size: Default::default(),
         })
         .unwrap();
     assert_eq!(session.network().spot_near([2000.0, 2050.0]), None);
