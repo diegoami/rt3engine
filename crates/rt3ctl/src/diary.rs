@@ -18,6 +18,8 @@ pub struct Entry {
     pub words: String,
     /// A line, a purchase or a loan, and not one of the many small things.
     pub weighty: bool,
+    /// The two towns of the line it is about.
+    pub ends: Option<[String; 2]>,
 }
 
 /// A diary as it was written.
@@ -114,10 +116,26 @@ pub fn entries(written: &[Value]) -> Vec<Entry> {
                 after: after as usize,
                 words,
                 weighty,
+                ends: ends(note),
             });
         }
     }
     entries
+}
+
+/// The towns of a note of a line or of a train on it.
+fn ends(note: &str) -> Option<[String; 2]> {
+    let line = match note.strip_prefix("laid ") {
+        Some(rest) => {
+            let rest = rest.rsplit_once('$')?.0.trim_end_matches([' ', ',']);
+            let after = [" for the goal", " to join a town", " for its miles", " for"];
+            let mut after = after.into_iter();
+            after.find_map(|end| rest.strip_suffix(end)).unwrap_or(rest)
+        }
+        None => note.strip_prefix("another train from ")?,
+    };
+    let (from, to) = line.split_once(" to ")?;
+    Some([from.to_string(), to.to_string()])
 }
 
 /// A note in plain words, and whether it is a weighty one. `earns` is what the line it is of
@@ -265,6 +283,26 @@ mod tests {
             assert_eq!(said(note).as_deref(), Some(words));
         }
         assert_eq!(said("Dispatch train 7 from Oslo to Bergen"), None);
+    }
+
+    #[test]
+    fn a_line_has_its_two_towns() {
+        let both = Some(["Oslo".to_string(), "Bergen".to_string()]);
+        for note in [
+            "laid Oslo to Bergen for $686K",
+            "laid Oslo to Bergen for the goal, $1355K",
+            "laid Oslo to Bergen to join a town, $300K",
+            "another train from Oslo to Bergen",
+        ] {
+            assert_eq!(ends(note), both, "{note}");
+        }
+        for note in [
+            "laid track into the country, $90K",
+            "laid a second track beside 36 pieces, $35K",
+            "borrowed $500K at 7 %",
+        ] {
+            assert_eq!(ends(note), None, "{note}");
+        }
     }
 
     #[test]

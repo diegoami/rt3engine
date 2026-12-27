@@ -26,9 +26,10 @@ use crate::{window, HostKey, Poll, SessionHost};
 pub const TICK_MS: u64 = 64;
 /// How long the map is seen before the first order.
 const OPENING_MS: u64 = 2_000;
-/// How long the game stands still for a new line, and how long words stay before lesser
-/// ones take their place.
-const SEE_MS: u64 = 1_000;
+/// How long the game stands still for the first line and for every other, and how long words
+/// stay before lesser ones take their place.
+const FIRST_MS: u64 = 3_000;
+const SEE_MS: u64 = 1_500;
 const READ_MS: u64 = 1_500;
 /// From one ride beside a train to the next, a ride, and a tick on it.
 const BETWEEN_RIDES_MS: u64 = 12_000;
@@ -94,6 +95,8 @@ pub struct Watch {
     still: u64,
     line: String,
     said: Option<u64>,
+    /// The lines that were shown so far.
+    lines: usize,
     /// Where the view goes, and whether the player has it in hand.
     wanted: WorldPoint,
     by_hand: bool,
@@ -174,6 +177,7 @@ impl Watch {
             still: 0,
             line: "The game begins.".to_string(),
             said: None,
+            lines: 0,
             wanted,
             by_hand: false,
             ride: None,
@@ -260,6 +264,14 @@ pub fn poll(
     state.guide.next = format!("You are watching {}: {pace}", watch.name);
     state.message = None;
     state
+}
+
+/// The middle between two towns, by their names.
+fn between(ends: &[String; 2], host: &SessionHost) -> Option<WorldPoint> {
+    let places = host.session().places();
+    let at = |name: &String| Some(places.iter().find(|place| &place.name == name)?.at);
+    let (a, b) = (at(&ends[0])?, at(&ends[1])?);
+    Some([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
 }
 
 /// The next speed, slower or faster, and the clock runs.
@@ -493,18 +505,23 @@ impl Watch {
             .flatten();
         host.show_order(order)?;
         self.next += 1;
+        let place = shown.as_ref().and_then(|caption| caption.at);
         if let Some(caption) = shown {
-            self.wanted = caption.at.unwrap_or(self.wanted);
             let built = caption.held > 0;
+            if built {
+                self.wanted = place.unwrap_or(self.wanted);
+            }
             if self.diary.is_empty() {
-                self.say(format!("{}.", caption.words), built, now);
+                self.say(format!("{}.", caption.words), built, place, now);
             }
             if built && self.ride.is_none() {
+                let long = if self.lines == 0 { FIRST_MS } else { SEE_MS };
+                self.lines += 1;
                 self.still = now
                     + match speed {
                         Speed::VeryFast => 0,
-                        Speed::Fast => SEE_MS / 2,
-                        _ => SEE_MS,
+                        Speed::Fast => long / 2,
+                        _ => long,
                     };
             }
         }
@@ -512,18 +529,21 @@ impl Watch {
             if entry.after > self.next {
                 break;
             }
+            let of_line = entry.ends.as_ref().and_then(|ends| between(ends, host));
             let (words, weighty) = (entry.words.clone(), entry.weighty);
             self.told += 1;
-            self.say(words, weighty, now);
+            self.say(words, weighty, of_line.or(place), now);
         }
         Ok(())
     }
 
-    /// Says what was done, unless it is a small thing and the last words are still read.
-    fn say(&mut self, words: String, weighty: bool, now: u64) {
+    /// Says what was done and goes where it was, unless it is a small thing and the last
+    /// words are still read.
+    fn say(&mut self, words: String, weighty: bool, place: Option<WorldPoint>, now: u64) {
         let read = self.said.is_none_or(|said| now >= said + READ_MS);
         if weighty || read {
             self.line = words;
+            self.wanted = place.unwrap_or(self.wanted);
             self.said = weighty.then_some(now).or(self.said);
         }
     }

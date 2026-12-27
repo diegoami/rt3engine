@@ -295,7 +295,7 @@ fn a_recording_is_taken_over_as_a_new_game_and_stays_as_it_was() {
         seat.host.orders().to_vec(),
         seat.host.session().state_digest(),
     );
-    assert!(orders.len() < 4, "in the middle");
+    assert!(!seat.watch.over(), "in the middle");
     let Seat {
         chrome,
         host,
