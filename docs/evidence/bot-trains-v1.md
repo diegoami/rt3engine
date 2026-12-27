@@ -43,3 +43,6 @@ no fewer points and no fewer maps with a gold, and more fortunes higher than low
 the one with the most fortunes higher. That one is played once against main on seeds 25 to 28,
 and goes in only if the same holds there and the sign test has p below 0.05. If none does, both
 are written down here as tried and left out.
+
+Added while the plays ran, before any was judged: on the fresh seeds all three are shown by the
+sign test, companies saved against lost anew, medals better against worse, and fortunes.
