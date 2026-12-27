@@ -2319,6 +2319,14 @@ impl Player {
         track + stations + self.rights_cost(ends)
     }
 
+    /// What the hops of a line that are still to be laid cost together, with the rights at the
+    /// town where they begin: a hop counts those of the town it goes to alone.
+    fn rest_of(&self, hops: &[[usize; 2]], chains: &[Option<usize>]) -> f64 {
+        let first = hops.first().and_then(|hop| self.towns[hop[0]].closed);
+        let hops = hops.iter().map(|hop| self.hop_cost(*hop, chains));
+        first.map_or(0.0, |right| right.1) + hops.sum::<f64>()
+    }
+
     /// The price of the rights a hop from the first of two towns to the second
     /// asks for beside those the first has asked for.
     fn rights_cost(&self, ends: [usize; 2]) -> f64 {
@@ -2398,10 +2406,14 @@ impl Player {
                 .map(|pair| [pair[0], pair[1]])
                 .filter(|pair| self.hop_cost(*pair, &chains) > 0.0)
                 .collect();
-            let rest: f64 = hops.iter().map(|hop| self.hop_cost(*hop, &chains)).sum();
             let Some(hop) = hops.first() else {
                 return 0.0;
             };
+            let rest = self.rest_of(&hops, &chains);
+            // A right that is not for sale: as where no way is found, nothing is saved for it.
+            if !rest.is_finite() {
+                return 0.0;
+            }
             // What is left of the track the map lets it lay is kept for the line first.
             let wants = hops.iter().map(|hop| self.pieces_for(*hop)).sum::<usize>();
             if self.lacks_track(*hop) {
@@ -2940,6 +2952,42 @@ mod tests {
             without_a_round += usize::from(came > 0.0 && service.earned.is_empty());
         }
         assert!(without_a_round > 0);
+    }
+
+    /// *Orient Express*: the line of its medals begins in the Ottoman Empire, whose rights cost
+    /// more than the line itself.
+    #[test]
+    fn the_rights_where_a_line_begins_are_in_its_price() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "Orient Express", 1, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1880);
+        player.look_at_the_sea();
+        player.look_round();
+        let [from, to] = ["Istanbul", "Vienna"].map(|name| player.town(name).unwrap());
+        let (territory, price) = player.towns[from].closed.unwrap();
+        assert_eq!(price, 5_000_000.0);
+        let chains = player.chains();
+        let way = player.way(from, to).unwrap();
+        let hops: Vec<[usize; 2]> = way.windows(2).map(|pair| [pair[0], pair[1]]).collect();
+        let line: f64 = hops.iter().map(|hop| player.hop_cost(*hop, &chains)).sum();
+        assert_eq!(player.rest_of(&hops, &chains), line + price);
+        // From the next town on they are paid for or not asked.
+        let rest = player.rest_of(&hops[1..], &chains);
+        let next = player.towns[hops[1][0]].closed;
+        let due = next.map_or(0.0, |right| right.1);
+        let line: f64 = hops[1..]
+            .iter()
+            .map(|hop| player.hop_cost(*hop, &chains))
+            .sum();
+        assert_eq!(rest, line + due);
+        assert_eq!(player.rest_of(&[], &chains), 0.0);
+        // Rights that nobody sells make a line that is not saved for.
+        player.towns[from].closed = Some((territory, f64::INFINITY));
+        assert!(!player.rest_of(&hops, &chains).is_finite());
+        player.visible_objectives = true;
+        assert_eq!(player.work_on_line([from, to], 5.0), 0.0);
     }
 
     #[test]
