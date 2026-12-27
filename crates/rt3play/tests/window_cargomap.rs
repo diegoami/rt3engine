@@ -62,7 +62,7 @@ fn a_cargos_map_is_read_before_anything_is_built() {
         dump(&mut window, &format!("cargo-map-{}-meat", size.0));
         // Every colour of a price is without blue, and most of the view is ground.
         let priced = |frame: &raster2d::Frame| {
-            let pixels = frame.rgba.chunks_exact(4);
+            let pixels = frame.rgba.as_chunks::<4>().0.iter();
             pixels.filter(|p| p[2] == 0 && p[0].max(p[1]) > 90).count()
         };
         let whole = (size.0 * size.1) as usize;
