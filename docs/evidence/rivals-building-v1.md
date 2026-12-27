@@ -669,6 +669,7 @@ What was missing for the second was **merging**.
 - It pays the player's price of track, without the computer's factor.
 - Towers and sheds stand along a line since `rivals` 10. Since `rivals` 7 they were paid for and kept up, and every station did their work.
 - It buys its first trains as it opens the line.
+- **A later line never ends in a town that another company serves,** nor leaves from the company's own end at a station, since `rivals` 11. In the original such a line goes round in circles and fails wherever it was seen; by luck one might succeed ([watched](#watched-why-a-later-line-fails)).
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
 - A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares. They are there since #433 ([mergers-v1.md](mergers-v1.md)).
@@ -1082,3 +1083,5 @@ So lines leave from the open country: the two that were laid leave 13 and 18 cel
 4. **Holds as far as it can be asked:** in the state of `r1`'s saves nobody builds in any of ten years, 8 draws each. In `r2`'s of January 1851 and 1852 *Saginaw* to *Lansing* is laid in 8 of 8, and that is the line of 1852. In g1's *Madison & Dubuque* has not the money in January 1859, so its year cannot be asked.
 
 The scripted player on *Britain*, which buys two of them, wins gold with all of the seeds 7 to 14 again (6 of 8 with `rivals` 10). On *British Isles* nobody founds in 32 games of ten years, as before.
+
+**Again with `trains` 6 and `freight` 3** (2026-12-27, 32 games each), trains of all others after 120 months, `rivals` 10 and 11: on 314 22.9 and **16.8** (9 to 35, the middle 16), on 1620 25.2 and **13.4** (8 to 24, the middle 12), on any opening 15.6 with `rivals` 11. 39 and 30 of 128 companies lay a later line. From g1's save of January 1851 11.5 trains.
