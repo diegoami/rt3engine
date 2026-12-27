@@ -27,5 +27,8 @@ A rule for the bot is tried on pairs of the same start, without and with it. Thi
 | The size of a station in the plan | 7 to 10 | 128 | 12, 23 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
 | Fast trains only where an engine on sale reaches the speed | 7 to 10 | 20 | 0, 0 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
 | The goal's date where the best medal names none | 7 to 10 | 40, ten maps | 5, 4; golds 13 to 12 | out by itself; tried again with money put by only as the date comes near | the page comes with that trial |
+| The first line's money kept in hand | 7 to 10 | 128 | 12, 13; maps with a gold 20 to 18 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
+| 90 trains at the most, not 60 | 7 to 10 | 128 | 3, 3 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
+| The goal's date, and money for it put into what pays back before it | 7 to 10; 131 to 138 being played | 128 | 14, 6 | not decided | the page comes with that trial |
 
-Taken or kept for a trial that is planned: 71 to 78, 81 to 98, 131 to 160. The next free ones begin at 161; 201 to 210 are for the next campaign.
+Taken or kept for a trial that is planned: 71 to 78, 81 to 98, 131 to 160, and 1 and 2, whose first days gave the bot's guesses of travellers. The next free ones begin at 161; 201 to 210 are for the next campaign.

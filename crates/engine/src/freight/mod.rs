@@ -375,7 +375,7 @@ impl Freight {
             }
             slots[slot] = Some(index).filter(|index| !self.works[*index].gone);
         }
-        if saved.is_some() {
+        if saved.is_some() && !slots.is_empty() {
             // The original numbers from 1.
             slots.remove(0);
         }
