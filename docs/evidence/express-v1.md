@@ -259,7 +259,7 @@ The parties that wait in the first minute:
 
 - *Not taken over:* the ways that stations know. They are told the lines as the game begins, and who has to change twice waits until they pass it on at the month's end. That is the second train's mail.
 - *Open:* fewer go from one station to another than in the original, on both maps by a fifth to a third.
-- *Open, and no part of this:* on *Japan Trembles* the player's two trains stand still through January 1964 in the original, by an order of the government that the scenario tells of. Here they set out.
+- *Open, and no part of this:* on *Japan Trembles* the player's two trains stand still through January 1964 in the original. Here they set out. No event halts them: the one that tells of a halt has no effect. The word `+0xd8` of a train's record is 0 for these two and 2 for every other train of the 32 maps, for a new one and for all that run (*inferred:* its throttle).
 
 ```sh
 cargo test --release -p rt3ctl --test travellers_at_the_start

@@ -27,8 +27,9 @@ use crate::track::Roads;
 /// over three pieces of track and not five (#567), 5 since one that is sent elsewhere on its
 /// way weighs what it has left (#634), 6 since one stands at a stop no longer than its work
 /// takes there, 7 since one that is taken over as the game begins keeps its goods and stands
-/// at the stop it stands at.
-pub const TRAINS_VERSION: u32 = 7;
+/// at the stop it stands at, 8 since one that comes in empty takes no time to unload, and one
+/// that is low stands at a tower as it comes onto its piece of track.
+pub const TRAINS_VERSION: u32 = 8;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -41,6 +42,9 @@ const WEIGHED_AGAIN: u32 = 5;
 const NO_LONGER: u32 = 6;
 /// Since this one a train that is taken over keeps its goods and its place at a stop.
 pub const KEEPS_ITS_GOODS: u32 = 7;
+/// Since this one a train that put nothing down takes no time for it (`0x004ae0cc`), and
+/// one that comes to a tower or a shed for what it lacks stands before the middle of its piece.
+const EMPTIES_GO_ON: u32 = 8;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -568,6 +572,12 @@ impl Owned {
         let from = (trip.movement.distance, rule.mph(trip.movement.speed));
         let (load, slopes) = (&pulled.load, &pulled.way.slopes);
         let (at, mph) = puller.run(load, slopes, &pulled.haul, from, until, rule.minutes);
+        // For what it lacks it stands as it comes onto the piece, and does not creep on to
+        // the middle as at a station.
+        let before = until - rule.short;
+        if trip.next_stop_at().is_some_and(|stop| until < stop) && at >= before {
+            return Some((before.max(from.0), 0.0));
+        }
         Some((at, rule.a_tick(mph)))
     }
 
@@ -939,7 +949,7 @@ fn wear(
         let mut served = pulled.way.served.iter();
         let here = served.find(|(at, supply)| match *supply == Supply::ALL {
             true => halts && *at == head,
-            false => stands && (*at - head).abs() <= 1.0,
+            false => stands && (-1.0..=rule.short + 1.0).contains(&(*at - head)),
         });
         if let Some((_, supply)) = here.filter(|_| !haul.is_served()) {
             if haul.lacks(*supply) {
@@ -1274,6 +1284,7 @@ impl Session {
         }
         self.fleet = Some(Fleet::of(version));
         self.trains_leave = version >= NO_LONGER;
+        self.empties_go_on = version >= EMPTIES_GO_ON;
         self.boot_digest.take();
         Some(self)
     }
@@ -1753,7 +1764,15 @@ impl Session {
         let cars = self.carriage.as_ref();
         let cars = cars.map_or(0, |carriage| carriage.cars_of(&train.aboard).count());
         let told = trip.schedule_progress().1;
-        trip.stand_for(self.stand(&mut pulled.haul, unloaded, cars, told));
+        // One of another company that begins its way is only then told to wait for a car.
+        let stays = train.waits || self.guests_wait() && trip.stops.len() == 1;
+        match self.stand(&mut pulled.haul, unloaded, cars, told) {
+            0 if !stays => {
+                trip.go_on();
+                self.leave_a_stop(train);
+            }
+            ticks => trip.stand_for(ticks),
+        }
     }
 
     /// Whether other companies' trains wait for a car at their first stop (rule D of

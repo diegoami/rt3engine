@@ -122,9 +122,10 @@ fn scenarios_end_as_the_record_says() {
     // Since trains leave a stop when their work is done (`trains` 6) and towers count for those
     // who travel (`freight` 3) it is won eight years sooner; and as late as before now that a
     // mine or a farm that brings more than the best line is bought first. With trains judged by
-    // their account and forecast by what comes in a year it is a year and two months sooner.
+    // their account and forecast by what comes in a year it is a year and two months sooner,
+    // and half a year more since trains go on where they have nothing to do (`trains` 8).
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in January 1912");
+    assert_eq!(canada.outcome.describe(), "gold in July 1911");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -144,9 +145,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 8);
+    assert_eq!(second.count(), 9);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 40);
+    assert_eq!(canada.session.industries_owned(), 43);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -176,8 +177,9 @@ fn scenarios_end_as_the_record_says() {
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
-    // Lost or silver on the towns of #616 while all stations were small.
-    assert_eq!(central.outcome.describe(), "gold in May 1873");
+    // Lost or silver on the towns of #616 while all stations were small; gold in May 1873 until
+    // `trains` 8, and silver since on this seed.
+    assert_eq!(central.outcome.describe(), "silver in December 1875");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -203,9 +205,9 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
         return;
     };
-    // The start of seeds 7 to 18 that shows it best since trains are judged by their account:
-    // it buys on to the end, though it does not win.
-    let rhodes = play(&home, "Rhodes Unfinished", 16, &Style::default()).expect("a play");
+    // Of seeds 7 to 22 the start that shows it best since trains go on where they have nothing
+    // to do (`trains` 8): 34 are there at the end, and two without the rule. It does not win.
+    let rhodes = play(&home, "Rhodes Unfinished", 7, &Style::default()).expect("a play");
     assert_eq!(rhodes.outcome.describe(), "lost in January 1933");
     // From 1928 on, the last five years, it goes on buying and does not run down.
     let from = rhodes.session.tick() - 5 * 12 * 30;
