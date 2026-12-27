@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use engine::freight::CELL_UNITS;
 use engine::level::Level;
 use engine::money::Deal;
 use engine::rules::Verdict;
@@ -22,6 +23,8 @@ struct Game {
     home: PathBuf,
     dir: PathBuf,
     opened: Option<Opened>,
+    /// Its stations stand where most of a town is in reach, and not at the town's marker.
+    well_placed: bool,
 }
 
 impl Drop for Game {
@@ -34,10 +37,11 @@ impl Drop for Game {
 impl Game {
     /// A new game of a map with costs, on *Normal*.
     fn new(home: &Path, map: &str, tag: &str) -> Game {
-        Game::on(Level::Normal, home, map, tag)
+        Game::on(Level::Normal, home, map, tag, 7)
     }
 
-    fn on(level: Level, home: &Path, map: &str, tag: &str) -> Game {
+    /// The seed says what stands in the towns, and so what a line between two carries.
+    fn on(level: Level, home: &Path, map: &str, tag: &str, seed: u64) -> Game {
         let dir = std::env::temp_dir().join(format!("rt3ctl-loads-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -45,6 +49,7 @@ impl Game {
             home: home.to_path_buf(),
             dir,
             opened: None,
+            well_placed: false,
         };
         let [checkpoint, log] = game.files();
         // It says on the console why it fails, and then there is nothing to open.
@@ -57,7 +62,7 @@ impl Game {
                 level,
                 map: map.to_string(),
                 months: 600,
-                seed: 7,
+                seed,
                 computer_players: 0,
             },
         });
@@ -132,7 +137,7 @@ impl Game {
         assert_eq!(self.session().state_digest(), digest);
     }
 
-    /// A station as near to a town as one can stand.
+    /// A station as near to a town as one can stand, or where it has most of it in reach.
     fn station(&mut self, town: &str) {
         let session = self.session();
         let places = session.places();
@@ -144,6 +149,21 @@ impl Game {
             .collect();
         let away = |point: &[f64; 2]| engine::track::distance(*point, centre);
         points.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        if self.well_placed {
+            points.retain(|point| away(point) <= engine::track::STATION_CATCHMENT);
+            let freight = session.freight().expect("freight");
+            let buildings: Vec<([f64; 2], u32)> = (freight.standing())
+                .map(|(_, one)| ([one.x, one.z].map(|at| at * CELL_UNITS), one.size))
+                .collect();
+            // A small station sells from the cells within five of its own.
+            let in_reach = |point: &[f64; 2]| -> u32 {
+                let near = |at: [f64; 2]| engine::track::distance(at, *point) <= 5.0 * CELL_UNITS;
+                let there = buildings.iter().filter(|(at, _)| near(*at));
+                there.map(|(_, size)| size).sum()
+            };
+            // Of equals the one nearest to the marker comes first.
+            points.sort_by_key(|point| std::cmp::Reverse(in_reach(point)));
+        }
         let at = points
             .into_iter()
             .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
@@ -241,8 +261,9 @@ fn ireland_is_won_by_hauling_clothing() {
     let mut game = Game::new(&home, "Ireland", "won");
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
-    // A mill's clothing to a town that pays more for it.
-    game.line(&["Londonderry", "Coleraine"], "Firefly Loco");
+    // A mill's clothing to a town that pays more for it. Londonderry had one until the towns
+    // were drawn as the original's (#616).
+    game.line(&["Dundalk", "Navan"], "Firefly Loco");
     assert!(game
         .session()
         .aboard()
@@ -305,6 +326,9 @@ fn ireland_is_lost_without_clothing() {
 fn louisiana_is_won_with_what_a_train_earns() {
     let Some(home) = home() else { return };
     let mut game = Game::new(&home, "Louisiana", "money");
+    // Towns are as wide as the original's (#616): a small station at the marker has half of
+    // one in reach, and with towers and a shed to pay for (#613) its line comes to nothing.
+    game.well_placed = true;
     for medal in [Medal::Gold, Medal::Silver, Medal::Bronze] {
         assert!(game.session().can_judge(Verdict::Won(medal)), "{medal:?}");
     }
@@ -316,7 +340,8 @@ fn louisiana_is_won_with_what_a_train_earns() {
     for train in game.trains() {
         game.order(SessionOrder::RetireTrain { train });
     }
-    for train in [3, 4] {
+    // Three now, for two leave some of what the towns have since #616.
+    for train in [3, 4, 5] {
         game.train(train, "American 4-4-0 Loco");
     }
     game.step(15 * YEAR + 10 * MONTH);
@@ -348,7 +373,8 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let Some(home) = home() else { return };
     const MEXICO: i32 = 2;
     // Its lines take all the money there is, and track costs least on *Easy*.
-    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee");
+    // On the towns of seed 7 (#616) the line is not earning when the raid comes.
+    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 8);
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
     // Its gold asks for the player's own worth, which such a game has since #403.
@@ -388,7 +414,12 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     assert_eq!(session.assets().book_value(), worth - 1_000_000.0);
     game.save_and_open();
 
-    game.line(&["Monterrey", "Laredo"], "American 4-4-0 Loco");
+    // The coffee grows beside Monterrey's marker; at Laredo most of the town is wanted.
+    game.station("Monterrey");
+    game.well_placed = true;
+    game.station("Laredo");
+    game.track(1, 2);
+    game.train(1, "American 4-4-0 Loco");
     let coffee = |game: &Game, way| {
         let hauled = |id| {
             let session = game.session();
@@ -426,13 +457,23 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let stations = game.session().built_stations().iter();
     let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Laredo Station"]);
-    // A train that stood on that track went with it. What is there pays for the line again,
-    // and for a train in the place of a lost one.
+    // A train that stood on that track goes with it; on the towns of #616 neither did. What is
+    // there pays for the line again, once a new year has brought some of it, and for a train
+    // in the place of a lost one.
+    game.well_placed = false;
+    while game.session().player().cash < 450_000.0 {
+        game.step(MONTH);
+        assert!(game.session().month() < 15 * 12, "no money for the line");
+    }
     game.station("Monterrey");
     game.track(1, 2);
     let mut new = 3;
     while game.trains().len() < 2 {
-        game.train(new, "American 4-4-0 Loco");
+        // It gets its way below, with the others.
+        game.order(SessionOrder::BuyTrain {
+            locomotive: "American 4-4-0 Loco".to_string(),
+            cars: vec!["Boxcar".to_string(); 8],
+        });
         new += 1;
     }
     let ids: Vec<usize> = game

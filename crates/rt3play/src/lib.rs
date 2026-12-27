@@ -33,6 +33,7 @@ pub mod assets;
 pub mod chrome;
 pub mod clock;
 pub mod edition;
+pub mod film;
 pub use rt3ctl::goal;
 pub mod host;
 mod landmarks;

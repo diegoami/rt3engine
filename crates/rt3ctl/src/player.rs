@@ -2593,12 +2593,13 @@ mod tests {
         let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
             return;
         };
-        let boot = new_map_session(&root, "Ireland", 18, 13, true).unwrap();
+        // On the towns of seed 13 (#616) it weighs no other route against the one it builds.
+        let boot = new_map_session(&root, "Ireland", 18, 14, true).unwrap();
         let play = |trace| {
             controlled_with_objectives(
                 boot.clone(),
                 "Ireland",
-                13,
+                14,
                 &Style::default(),
                 Options {
                     trace,

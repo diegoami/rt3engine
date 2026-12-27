@@ -171,7 +171,8 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
             kept.map_err(|refusal| refusal.to_string()).expect("kept");
         };
         let session = &mut opened.session;
-        for town in ["Lifford", "Coleraine"] {
+        // Dundalk has a mill among the towns drawn as the original's (#616).
+        for town in ["Dundalk", "Navan"] {
             let centre = session.places().iter().find(|p| p.name == town).unwrap().at;
             let at = (0..41 * 41)
                 .map(|nth| [nth % 41 - 20, nth / 41 - 20].map(f64::from))
@@ -201,13 +202,17 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
     window.click_control(Control::Dispatch, 1_600);
     assert!(serve_the_trains(&mut window, 1_610) > 0);
     window.host.advance(360 * 3);
-    // On its way with goods.
+    // On its way with clothing.
     let under_way = |window: &Window| {
         let session = window.host.session();
         let train = session.player_train().as_ref();
-        !session.aboard().is_empty() && train.is_some_and(|train| train.movement.speed > 20.0)
+        session.aboard().iter().any(|one| one.cargo == "Clothing")
+            && train.is_some_and(|train| train.movement.speed > 20.0)
     };
+    let begun = window.host.session().tick();
     while !under_way(&window) {
+        let days = window.host.session().tick() - begun;
+        assert!(days < 5 * 360, "no clothing under way in five years");
         window.host.advance(1);
     }
     window.click_control(Control::FocusTrain, 1_650);

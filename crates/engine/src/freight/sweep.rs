@@ -16,6 +16,8 @@ use super::Freight;
 /// One update of a cell.
 pub(super) struct Visit {
     pub cell: u32,
+    /// The quarter-day it is updated in.
+    pub quarter: u64,
     /// The highest edge it looks over.
     pub limit: i32,
     /// The directions it can look in, next to it and four cells away.
@@ -56,13 +58,13 @@ fn threads() -> usize {
 impl Freight {
     /// The cells updated in the quarter-days from `from` up to `to`, which are
     /// of one week (`0x00450030`). No cell comes twice in a week.
-    fn visits(&self, from: u64, to: u64) -> Vec<usize> {
+    fn visits(&self, from: u64, to: u64) -> Vec<(usize, u64)> {
         let mut cells = Vec::new();
         for quarter in from..to {
             let day = (quarter % super::QUARTERS_A_MONTH / 4) as usize + 1;
             for cell in ((quarter as usize + 1) % 4..self.map.ground.cells()).step_by(4) {
                 if usize::from(self.turn[cell % 256]) == day % 14 {
-                    cells.push(cell);
+                    cells.push((cell, quarter));
                 }
             }
         }
@@ -75,7 +77,7 @@ impl Freight {
         let ground = &self.map.ground;
         let mut visits = Vec::new();
         let mut fades: Vec<Vec<Fade>> = self.planes.iter().map(|_| Vec::new()).collect();
-        for (number, cell) in self.visits(from, to).into_iter().enumerate() {
+        for (number, (cell, quarter)) in self.visits(from, to).into_iter().enumerate() {
             let mut wanted = self.wanted[cell] & self.active;
             while wanted != 0 {
                 let cargo = wanted.trailing_zeros() as usize;
@@ -99,6 +101,7 @@ impl Freight {
             }
             visits.push(Visit {
                 cell: cell as u32,
+                quarter,
                 limit,
                 near: near & self.open[cell],
                 far: if warm { ground.far[cell] } else { 0 },

@@ -644,8 +644,11 @@ pub struct ScenarioRules {
 /// troops travel and count among the loads, 8 since the company owes, its shares have a
 /// price and the player has money, 9 since the company's speed, its miles of track and the
 /// territories it joins are counted, 10 since the rules look at what the player placed when
-/// time goes on, and no more at what was taken back by then (#576).
-pub const RULES_VERSION: u32 = 10;
+/// time goes on, and no more at what was taken back by then (#576), 11 since a map is
+/// corrected as the original corrects it ([`rt3_kit::corrections`], #604).
+pub const RULES_VERSION: u32 = 11;
+/// The first version whose maps are corrected.
+pub const CORRECTED_SINCE: u32 = 11;
 /// The first version that looks at what was placed as time goes on. The original does as
 /// the track pane is left, from when on no undo reaches it (`0x004a3db0`).
 const PLACED_SINCE: u32 = 10;
@@ -2739,6 +2742,18 @@ impl Session {
         self.carriage = Some(Box::new(Carriage::new(opening, self.rules.ticks_per_month)));
         self.count_by_territory();
         self.count_speeds();
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Plays the freight by a version of its rules, a boot input: in a game with freight,
+    /// before the first tick, or `None`. Without it they are the first ones.
+    pub fn with_freight_of(mut self, version: u32) -> Option<Session> {
+        let known = (1..=crate::carriage::FREIGHT_VERSION).contains(&version);
+        if !known || !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.carriage.as_mut()?.play_freight(version);
         self.boot_digest.take();
         Some(self)
     }
