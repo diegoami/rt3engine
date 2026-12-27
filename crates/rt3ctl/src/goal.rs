@@ -38,6 +38,9 @@ pub struct Goal {
     pub last_year: Option<i32>,
     /// The first year it is given in, where it has to be waited for.
     pub first_year: Option<i32>,
+    /// The first year any of the medals can be given for good. Where the best one names no
+    /// year, the scenario is decided then all the same.
+    pub decided: Option<i32>,
 }
 
 /// A condition of the medal within reach, and how it stands.
@@ -209,6 +212,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             wants: Vec::new(),
             last_year: None,
             first_year: None,
+            decided: None,
         });
     }
     let scenario = session.scenario_rules()?;
@@ -244,6 +248,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
     let mut alone: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
     let mut within: Option<Asked> = None;
+    let mut decided: Option<i32> = None;
     for (medal, name) in MEDALS {
         let verdict = Verdict::Won(medal);
         if !offered.contains(&verdict) {
@@ -284,6 +289,10 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         let first = years().map(|(_, [first, _])| first).max();
         let last = years().map(|(_, [_, last])| last).min();
         let passed = last.is_some_and(|last| year > last);
+        // One that can be had until a year is none that is given at one.
+        if let Some(first) = first.filter(|first| *first > i32::MIN) {
+            decided = Some(decided.map_or(first, |before| before.min(first)));
+        }
         // Once it is decided, the medal that was won, or the last that was missed.
         let shown = if let Some(requested) = requested {
             requested == medal
@@ -414,6 +423,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             .collect(),
         last_year,
         first_year,
+        decided,
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
