@@ -66,7 +66,7 @@ Track $13,609, stations $15,125, the train's upkeep $7,833, overhead $12,015, sa
 ## What it shows and what not
 
 - **Farms before lines is no gift of our engine's.** What one costs and what it brings is the original's.
-- **One line and one train come out alike** in its first year. Passengers and mail are the least alike: 27 % more here over all twelve games, 5 % more in those with their economy. On another map a short line between two towns brings 41 % more here ([income-of-a-line-v1.md](income-of-a-line-v1.md#the-short-line-is-too-rich)), and a part of that has a cause by now: where a new building stands in the original's list.
+- **One line and one train come out alike** in its first year. Passengers and mail are the least alike, for a line lives by a handful of groups: see [the short line](income-of-a-line-v1.md#the-short-line-is-too-rich), with both distributions.
 - *Not shown:* the years after, with several lines and trains, and the medal itself.
 
 Found by it and mended: a game that began from a save did not take over what its industries had earned, so each showed no profit and the price of a new one (`save_state` 3).

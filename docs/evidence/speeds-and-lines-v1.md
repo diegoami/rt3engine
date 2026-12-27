@@ -107,3 +107,16 @@ cargo test -p engine --test speeds
 cargo test -p rt3-kit --lib deals
 cargo test -p rt3play --test window_goals
 ```
+
+## Against the original on four lines
+
+2026-12-27, `trains` 8 and `freight` 5. The company's mean speed since the founding as the medals read it, in miles an hour, from the original's saves of the first January after and the second; ours is the mean of 6 to 8 games from the same start.
+
+| One train | The original, first January | Here | The original, second | Here |
+|---|---|---:|---|---:|
+| Philadelphia and New York, *Eight Wheeler*, 1895 | 7.5 to 8.3, mean **7.8** (8 games) | **7.8** | 10.1 to 22.7, mean **16.8** | **16.2** |
+| Milk to Columbus, 1895 | 27.0, 23.2 | **24.8** | 22.5, 20.5 | **21.2** |
+| Albacete and Valencia, 1876 | 20.2, 17.6 | **16.6** | 18.5, 18.2 | **18.6** |
+| Wool to Badajoz, 1876 | 18.8, 18.9 | **19.4** | 19.1, 20.9 | **18.2** |
+
+So a medal for speed is as hard here as there on such lines, water stops and all. The single games lie far apart where a train is paid for few loads.
