@@ -2317,7 +2317,11 @@ impl Chrome {
                     rect: self.of_place(&places::HELP),
                     label: String::new(),
                 };
-                Some(line).filter(|_| !film).into_iter().collect()
+                if film {
+                    Vec::new()
+                } else {
+                    vec![line]
+                }
             }
             Pane::Objective => {
                 let folds = self.bound(Control::Fold(true), (0, 0));

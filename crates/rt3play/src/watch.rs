@@ -636,7 +636,7 @@ impl Watch {
             Some(showing) => {
                 self.between = 1.0;
                 let (on_the_way, there) = showing.time(time);
-                if !showing.told && 2 * on_the_way >= showing.flight.ms {
+                if !showing.told && 4 * on_the_way >= 3 * showing.flight.ms {
                     showing.told = true;
                     if !showing.quiet {
                         (self.line, self.said) = (showing.shot.words.clone(), Some(time));
@@ -861,7 +861,7 @@ impl Watch {
             }
             _ => SEE_MS,
         };
-        let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64 / 2.0;
+        let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64 / 4.0;
         self.lines += usize::from(shot.kind == Kind::Line);
         if !quiet {
             self.line.clear();
