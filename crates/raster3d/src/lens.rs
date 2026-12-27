@@ -141,7 +141,7 @@ impl Camera3 {
         };
         let point = point.map(|value| value as f64 / FIXED_PER_UNIT as f64);
         let away = dot(along(point, lens.eye, -1.0), self.axes()[2]);
-        (away >= NEAR).then(|| lens.focal / away / lens.scale)
+        (away >= NEAR).then_some(lens.focal / away / lens.scale)
     }
 
     /// The height a view through a lens turns about, and a zoom about a place
