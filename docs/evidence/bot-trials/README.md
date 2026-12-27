@@ -1,0 +1,21 @@
+# The trials of the scripted player's rules, game by game
+
+One table for each trial of [bot-trains-v1.md](../bot-trains-v1.md), where the conditions stand as they were declared
+before play, and the reasoning. All: vanilla 1.05, *Normal*, new games, `rt3ctl experiment run`, `rivals` 11; `objective`
+unless it says `scripted`. Columns: map, seed, rule, result, the player's fortune, the month the company was
+lost, the digest of the last state. A blank in a map's name is written `_`.
+
+| Table | Program without, and with | `trains`, `freight` | Verdict |
+| --- | --- | --- | --- |
+| `train-rules-seeds-7-10` | e7b5590, and the same with A, B or both behind a switch that was not kept; both together are 19089c63 | 6, 3 | A and B is chosen |
+| `train-rules-seeds-25-28` | the same, both together | 6, 3 | **missed**: medals better 33, worse 21, p 0.067 where 0.05 was asked |
+| `train-rules-scripted-seeds-25-28` | the same, `scripted` | 6, 3 | shown beside it, decides nothing |
+| `train-rules-seeds-51-58` | 69199bb5, and 77b2d51b. Without: `../bot-trains-v1-seeds-51-58-without.tsv`, played by the orchestrator | 6, 3 | **all four conditions met**, taken in #655 |
+| `speed-seeds-7-10` | 91b26221, and the same with S, T or U behind a switch that was not kept | 7, 3 | U is chosen |
+| `speed-seeds-61-68` | 8cbd1af0, and 1c42b64c. With six maps more, seed 61, whose goals name no speed | 7, 4 | **missed**: medals better 8, worse 2, p 0.055 where 0.05 was asked |
+| `place-seeds-7-10` | 8cbd1af0, and the same with `place.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
+| `double-count-seeds-7-10` | 8cbd1af0, and the same with `double-count.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
+
+**Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
+were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until
+it is on the Drive.
