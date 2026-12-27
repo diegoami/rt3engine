@@ -56,3 +56,16 @@ Written on 2026-12-27 while the first round played and before any of it was read
 3. The player's fortune is reported and does not decide. No partial result is looked at. If a condition fails, D and M both stay out.
 
 Noted and not mixed in: track for a goal of miles laid as the money comes, and not all at once.
+
+### 1. The choosing round: passed
+
+Seeds 7 to 10, 32 maps, 128 pairs. The games are on Drive under `experiments/trials/2026-12-27-date-and-money-seeds-7-10/`.
+
+| | Without | With D and M |
+| --- | ---: | ---: |
+| Points (3, 2, 1) | 203 | 216 |
+| Golds | 48 | 53 |
+| Maps with a gold | 20 | 22 |
+| Companies lost | 13 | 12 |
+
+Medals are better in 14 games and worse in 6 (sign test, two-sided 0.115), the player's fortune better in 51 and worse in 47. One game was cut off at 500 seconds while the test suite ran beside it, and was played again whole before anything was judged. The last word on seeds 131 to 138 was started after this.
