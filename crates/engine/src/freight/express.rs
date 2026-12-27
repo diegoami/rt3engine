@@ -166,6 +166,12 @@ pub(super) struct Express {
     near: BTreeMap<usize, Vec<usize>>,
     /// Derived: whether a station has a post office.
     post: Vec<bool>,
+    /// The places of service towers and maintenance sheds, whoever has them, in terrain
+    /// cells: to those who choose where to go each is a large station more. Empty in games
+    /// where they are not ([`Freight::let_serve`]).
+    posts: Vec<[f64; 2]>,
+    /// Derived: which of those are near each cell that has one.
+    by_posts: BTreeMap<usize, Vec<usize>>,
 }
 
 /// The speed of the time in a year.
@@ -208,6 +214,13 @@ fn cells_between(a: (f64, f64), b: (f64, f64)) -> u32 {
     (x * x + z * z).isqrt() as u32
 }
 
+/// The cells near a service tower or a maintenance shed at a place, in terrain cells: those of
+/// a large station there.
+pub fn post_cells(ground: &super::Ground, [x, z]: [f64; 2]) -> Vec<usize> {
+    let cells = super::stops::reach(ground, x, z, super::stops::LARGE);
+    cells.into_iter().map(|(cell, _)| cell).collect()
+}
+
 impl Express {
     fn new(draws: Vec<Draw>, seed: u64) -> Express {
         Express {
@@ -219,7 +232,13 @@ impl Express {
             ways: Vec::new(),
             near: BTreeMap::new(),
             post: Vec::new(),
+            posts: Vec::new(),
+            by_posts: BTreeMap::new(),
         }
+    }
+
+    fn posts_near(&self, cell: usize) -> &[usize] {
+        self.by_posts.get(&cell).map_or(&[], Vec::as_slice)
     }
 
     fn stations_near(&self, cell: usize) -> &[usize] {
@@ -395,6 +414,22 @@ impl Freight {
         self.express = Some(express);
     }
 
+    /// Has the towers and sheds at these places, in terrain cells, count as large stations
+    /// that no train calls at, as the original does: its reach asks for a small and a medium
+    /// one and takes all others for large (`0x0047f320`).
+    pub fn let_serve(&mut self, posts: &[[f64; 2]]) {
+        let ground = &self.map.ground;
+        if let Some(express) = &mut self.express {
+            express.posts = posts.to_vec();
+            express.by_posts.clear();
+            for (index, [x, z]) in posts.iter().enumerate() {
+                for cell in post_cells(ground, [*x, *z]) {
+                    express.by_posts.entry(cell).or_default().push(index);
+                }
+            }
+        }
+    }
+
     /// A station was put up, the last of the list.
     pub(super) fn open_ways(&mut self) {
         if let Some(express) = &mut self.express {
@@ -510,7 +545,8 @@ impl Freight {
                 continue;
             }
             let mut invites = express.rng.between(1, 20) as f32 * invites;
-            if !express.stations_near(self.works[to].cell).is_empty() {
+            let there = self.works[to].cell;
+            if !(express.stations_near(there).is_empty() && express.posts_near(there).is_empty()) {
                 invites = (f64::from(invites) * f64::from(SERVED)) as f32;
             }
             if invites as i64 >= best {
@@ -529,11 +565,9 @@ impl Freight {
         };
         let (cell, goal) = (self.works[index].cell, self.works[to].cell);
         // One station serves both: nobody takes a train for that (`0x0040fbe0`).
-        let ends = express.stations_near(goal);
-        if express
-            .stations_near(cell)
-            .iter()
-            .any(|one| ends.contains(one))
+        let shared = |from: &[usize], to: &[usize]| from.iter().any(|one| to.contains(one));
+        if shared(express.stations_near(cell), express.stations_near(goal))
+            || shared(express.posts_near(cell), express.posts_near(goal))
         {
             return;
         }

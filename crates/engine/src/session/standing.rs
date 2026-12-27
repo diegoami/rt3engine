@@ -164,6 +164,23 @@ impl Session {
         }
     }
 
+    /// Tells the freight where all towers and sheds stand, in a game where they count for
+    /// those who travel. Declared: what the computer's companies pay for on lines of their own
+    /// does not stand, and so does not count.
+    pub(super) fn tell_of_posts(&mut self) {
+        let carriage = self.carriage.as_ref();
+        if !carriage.is_some_and(|carriage| carriage.counts_posts()) {
+            return;
+        }
+        let railways = self.own_standing().into_iter().chain(self.others());
+        let buildings = railways.flat_map(|one| &one.buildings);
+        let posts = buildings.filter(|one| matches!(one.service, Service::Tower | Service::Shed));
+        let posts: Vec<WorldPoint> = posts.map(|one| one.at).collect();
+        if let Some(carriage) = &mut self.carriage {
+            carriage.know_posts(self.tick, &posts);
+        }
+    }
+
     /// Where the service towers and maintenance sheds stand on the company's track, and
     /// what a train that is low takes on there. Where stations serve, each serves as one.
     pub(super) fn service_places(&self) -> Vec<(Supply, WorldPoint)> {

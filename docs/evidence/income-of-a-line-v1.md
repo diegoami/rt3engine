@@ -1,0 +1,113 @@
+# What a line earns, in the original and here (v1)
+
+2026-12-27. Asked for because the scripted player loses maps it had won before new games were drawn as the original's ([new-game-openings-v1.md](new-game-openings-v1.md)): is our game as rich as the original's? One line at a time, laid by hand in the original 1.05 on *Normal*, and gone on with in both programs from the original's own save of the moment before its train was bought: the same places, stations, track, tower, shed, locomotive and number of cars. **Claim level: played**, one to three games of the original a line; the rule about towers is *read* in its program as well.
+
+**Declared before any number:** revenue of two years alike within a tenth; more than a fifth is a fault to be followed to its first cause; between them it is said and the parts are looked at.
+
+## In short
+
+- **Ours is not the poorer game.** The long line is alike. On the short one ours was richer by some two fifths, by a fault that is found and mended.
+- **A service tower or a maintenance shed counts as a large station for those who travel**, though no train calls at it. Between two near towns it ends the travel between them. Ours did not know it.
+- **A train stands at a stop no longer than its work takes.** Ours stood five ticks at the least and so ran, and burnt, less on a short line.
+- **The original itself loses money on both lines**, and so do we. One train between two towns that lie near does not carry its track.
+
+## The lines
+
+| | Short | Long |
+|---|---|---|
+| Map, from | *Coast to Coast*, February 1895 | *Spanish Mainline*, January 1876 |
+| Between | Philadelphia and New York | Albacete and Valencia |
+| Track | 58 pieces, $262K | 117 pieces, $728K |
+| Stations | two medium, $200K | a medium and a large one, $300K |
+| Tower and shed | between the towns, $130K | in the middle, $130K |
+| Train | one *Eight Wheeler*, 4 cars, $198K | one *Duke Class*, 4 cars, $100K |
+
+## What they earn
+
+Dollars, over 23 months on the short line and 24 on the long one. Ours is the mean of 16 and of 12 games.
+
+| | The original | Ours, as it was | Ours, with `freight` 3 and `trains` 6 |
+|---|---|---|---|
+| **Short: revenue** | 58,700, 69,100, 60,700; mean **62,800** | **87,000** | **75,000 to 77,000** (single games 39,000 to 108,000) |
+| Loads of passengers and mail | 1.4, 2.0, 1.4, no mail at all | 2.3 | 1.7 |
+| Fuel | 23,100 to 24,000 | 19,000 | 21,200 |
+| **Long: revenue** | 55,300, 68,400; mean **61,900** | **64,800** | **64,100** |
+| Fuel | 27,100, 26,900 | 26,500 | 26,800 |
+
+- **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
+- **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
+- **The long line is alike** by the band. **The short one is still a fifth over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
+- The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
+
+## A tower is a large station to those who travel
+
+**How it was found.** Mail was carried in none of the original's three games and in 14 of our 16. Over the whole map as many groups set out a month in both (161 of passengers and 71 of mail there, 160 and 71 here). For the line alone we had some 9.5 new groups of passengers in two years and the original 6. Three houses that the original marks as served by the line are in reach of neither station; they are in that of the tower and of the shed.
+
+**The rule** (read, `0x0047f320`): the reach of a building of a railway goes by the byte at `0x88` of its `.bca`: 0, 1 and 2 are the stations, 3 is *Service Tower* and 4 *Maintenance Facility*. The routine asks for 0 and for 1 and gives **every other** three cells, a large station's. Each cell in reach has the building in its list of stations. Of that list two things are asked when a group chooses where to go:
+
+- a place with any in its list invites 1.8 times as much;
+- nobody sets out for a place that shares one with their own (`0x0040fbe0`).
+
+**So a tower or a shed in reach of two towns ends the travel between them.** Three cells are 12 terrain cells to either side. Goods do not mind: no train loads at a tower.
+
+**In the engine** since `freight` 3, for all towers and sheds that stand: with it the line has 6.1 new groups of passengers in two years for the original's 6. A computer's company pays for towers on the lines it builds here and they do not stand ([service-buildings-v1.md](service-buildings-v1.md)), so those do not count: a gap.
+
+## Where the next one belongs
+
+`Session::next_service`, which the guide and the scripted player ask: the place nearest to the middle of the line where it parts no two stations of the company, if there is one from which the train still gets there and back with its water or oil; else the middle, as before. While a person places one, the pane says *Ends travel from Houston to Austin*. **The original does not say it,** and its tutorial (`RT3.lng` 3765) puts the tower *about halfway*.
+
+## Standing at a stop
+
+Ours stood at least the five ticks that an order names. The original has no such least time: of four trains bought at once, the three that found no load had left when the game was saved a moment later. And ours lost half a tick with each arrival, since a train that comes in within a tick stands from the next. Since `trains` 6 it stands as long as unloading and loading take ([train-movement-v1.md](train-movement-v1.md)), less that half; an order that names more than the usual five ticks still holds.
+
+## What it does to the scripted player
+
+Seeds 1 to 16 of four maps, *Normal*, medals in gold:
+
+| | *Eastern Canada* | *Britain* | *Central Pacific* | *East Coast* | All, lost |
+|---|---:|---:|---:|---:|---:|
+| Before | 15 | 15 | 15 | 16 | **61**, 0 |
+| `freight` 3, towers in the middle | 13 | 13 | 11 | 16 | **53**, 1 |
+| Towers where they part no stations | 14 | 13 | 11 | 16 | **54**, 2 |
+| `trains` 6 besides | 14 | 14 | 16 | 16 | **60**, 1 |
+
+The place of the towers makes no difference that 64 plays can show.
+
+## Four trains on the long line
+
+The same line with four *Duke Class* bought at once. Forecast before it was played: less than twice the revenue of one, and a worse net. **It holds.**
+
+| Two years | The original, one game | Ours, mean of 12 |
+|---|---:|---:|
+| Revenue | $51,900 | $63,700 (51,000 to 85,000) |
+| Loads | 4.2, all goods | 5.3 |
+| Trains' upkeep | $75,062 | $75,062 |
+| Fuel | $82,000 | $78,200 |
+
+**Four trains brought no more than one did** ($55,300 and $68,400): there is no more to carry. (Before the two rules were changed ours had $70,600, fixed before the original was played.)
+
+## What each gives a year in the original
+
+Cost is track, stations, tower, shed and trains; net is revenue less the upkeep of all of it and fuel.
+
+| Line | Cost | Revenue | Upkeep and fuel | Net | Of the cost |
+|---|---:|---:|---:|---:|---:|
+| Short, one train (3 games) | $790K | $33K | $46K | -$13K | -2 % |
+| Long, one train (2 games) | $1,258K | $31K | $81K | -$50K | -4 % |
+| Long, four trains (1 game) | $1,558K | $26K | $136K | -$110K | -7 % |
+
+## What it cannot say
+
+- Two lines and *Normal* alone; no line was chosen for its freight, and no industry was bought.
+- One to three games of the original a row, and passengers come by chance.
+- Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
+
+## Do it again
+
+The saves are private. With one of the moment before the purchase (`BUILT`) and a folder of the original's `month-N.gms`:
+
+```sh
+python3 tools/oracle/play_on.py vanilla-105 NAME --save BOUGHT.gms --from 1 --to 24 --yearly
+cargo run --release -p rt3ctl --example line_income -- "$RT3_HOME" BUILT.gms FOLDER 24 12 "Duke Class 4-4-0 Loco" 4 5 4
+cargo test --release -p rt3ctl --test towers_and_travellers
+```

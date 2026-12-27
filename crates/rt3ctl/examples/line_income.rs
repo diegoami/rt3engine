@@ -1,8 +1,8 @@
 //! What one railway of the player's earns in the original and here, month by month, from one
-//! save of the original.
+//! save of the original (`docs/evidence/income-of-a-line-v1.md`).
 //!
 //! `line_income <installation> <save> <folder of month-N.gms> <months> [seeds
-//! [<locomotive> <cars> [<least stop>]]]`: the save is
+//! [<locomotive> <cars> [<least stop> [<trains>]]]]`: the save is
 //! gone on with here, once for each seed, and set beside the saves the original made of the
 //! same game. All sums are from the save on.
 
@@ -56,6 +56,35 @@ fn original(path: &Path, id: u32) -> Result<Option<Finance>, String> {
     Ok(books.find(|one| one.id == id))
 }
 
+/// Groups of passengers and of mail that wait for a place the line goes to, as a save has
+/// them and as a game here does.
+fn waiting_in(path: &Path) -> Option<[usize; 2]> {
+    let groups = rt3_kit::express::read(&std::fs::read(path).ok()?)?;
+    let of = |kind: u8| {
+        let mine = groups.iter().filter(|one| one.train == 0 && one.served);
+        mine.filter(|one| one.kind == kind).count()
+    };
+    Some([of(0), of(1)])
+}
+
+fn waiting_here(game: &Session) -> Option<[usize; 2]> {
+    let freight = game.freight()?;
+    let near: Vec<Vec<usize>> = game
+        .built_stations()
+        .iter()
+        .map(|one| freight.stop_cells(one.id))
+        .collect();
+    let of = |kind: usize| {
+        let all = freight.parties().iter().filter(|party| party.kind == kind);
+        all.filter(|party| {
+            let at = |cell: usize| near.iter().position(|cells| cells.contains(&cell));
+            matches!((at(party.cell), at(party.goal)), (Some(a), Some(b)) if a != b)
+        })
+        .count()
+    };
+    Some([of(0), of(1)])
+}
+
 fn told(who: &str, month: u32, sums: &[f64]) {
     let words: Vec<String> = sums[..FIXED]
         .iter()
@@ -67,7 +96,7 @@ fn told(who: &str, month: u32, sums: &[f64]) {
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [home, save, folder, months, rest @ ..] = args.as_slice() else {
-        return Err("line_income <installation> <save> <folder> <months> [seeds [<locomotive> <cars> [<least stop>]]]".into());
+        return Err("line_income <installation> <save> <folder> <months> [seeds [<locomotive> <cars> [<least stop> [<trains>]]]]".into());
     };
     let (home, save, folder) = (Path::new(home), Path::new(save), Path::new(folder));
     let months: u32 = months.parse().map_err(|_| "months")?;
@@ -85,23 +114,27 @@ fn main() -> Result<(), String> {
         Some(least) => least.parse().map_err(|_| "dwell")?,
         None => engine::schedule::DEFAULT_DWELL_TICKS,
     };
+    let trains = rest.get(4).map_or(Ok(1), |one| one.parse::<usize>());
+    let trains = trains.map_err(|_| "trains")?;
     let begin = |seed| -> Result<Session, String> {
         let mut game =
             rt3ctl::session_cmd::new_imported_save_session(home, save, months + 40, seed)?;
         if let Some((locomotive, cars)) = train.clone() {
-            let mut order = |one| game.apply(one).map_err(|why| format!("{why:?}"));
-            order(SessionOrder::BuyTrain {
-                locomotive,
-                cars: vec!["Boxcar".to_string(); cars],
-            })?;
-            let train = game.trains().last().ok_or("no train")?.id;
-            let stops = game.built_stations().iter().map(|one| one.id).collect();
-            let sent = SessionOrder::AssignSchedule {
-                train,
-                stops,
-                dwell_ticks,
-            };
-            game.apply(sent).map_err(|why| format!("{why:?}"))?;
+            for _ in 0..trains {
+                let mut order = |one| game.apply(one).map_err(|why| format!("{why:?}"));
+                order(SessionOrder::BuyTrain {
+                    locomotive: locomotive.clone(),
+                    cars: vec!["Boxcar".to_string(); cars],
+                })?;
+                let train = game.trains().last().ok_or("no train")?.id;
+                let stops = game.built_stations().iter().map(|one| one.id).collect();
+                let sent = SessionOrder::AssignSchedule {
+                    train,
+                    stops,
+                    dwell_ticks,
+                };
+                game.apply(sent).map_err(|why| format!("{why:?}"))?;
+            }
         }
         Ok(game)
     };
@@ -134,6 +167,9 @@ fn main() -> Result<(), String> {
         if let Some(books) = original(&path, id)? {
             let sums = since(&sums(&books), &start);
             told("original", month, &sums);
+            if let Some([passengers, mail]) = waiting_in(&path) {
+                println!("waiting original {month} {passengers} {mail}");
+            }
             last = vec![("original".to_string(), month, sums)];
         }
     }
@@ -147,6 +183,9 @@ fn main() -> Result<(), String> {
             if let Some(event) = game.asked().map(|asked| asked.event.id) {
                 let answer = SessionOrder::AnswerChoice { event, answer: 0 };
                 game.apply(answer).map_err(|why| format!("{why:?}"))?;
+            }
+            if let Some([people, mail]) = waiting_here(&game).filter(|_| game.month() != before) {
+                println!("waiting here{seed} {} {people} {mail}", game.month());
             }
             if game.month() != before && seed == 1 {
                 told("here 1", game.month(), &since(&sums(&own(&game)?), &then));
