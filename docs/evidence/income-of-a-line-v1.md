@@ -46,6 +46,7 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 - **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
 - **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
 - **The long line is alike** by the band. **The short one is still 14 to 23 % over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
+- **Since `trains` 7** (what a save's train holds) the short line brings **$89,700** here, 16 games from the save with the train in it, and is **43 % over**: a fault again, and open. The first load's passengers were missing before and hid it. Passengers are alike now (1.8 loads; 1.4, 2.0, 1.4 there), and **mail is not: 0.65 loads here and none in any of the original's three games**. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
 - The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
 
 ## A tower is a large station to those who travel

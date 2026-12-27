@@ -273,7 +273,7 @@ fn a_new_start_is_the_same_start() {
 
 #[test]
 fn a_game_with_freight_is_another_game_and_starts_as_one() {
-    assert_eq!(FREIGHT_VERSION, 3);
+    assert_eq!(FREIGHT_VERSION, 4);
     let with = plain().with_freight(opening(12.0)).unwrap();
     assert!(with.has_freight() && !plain().has_freight());
     assert_ne!(with.state_digest(), plain().state_digest());

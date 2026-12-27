@@ -374,6 +374,37 @@ impl Freight {
         }
     }
 
+    /// Has those wait who wait in a save, whose buildings have these slots. Who is aboard a
+    /// train is not among them.
+    pub(crate) fn wait_as_saved(&mut self, groups: &[rt3_kit::express::Group], slots: &[usize]) {
+        let Some(express) = &mut self.express else {
+            return;
+        };
+        let place: BTreeMap<usize, usize> = (slots.iter().enumerate())
+            .map(|(index, slot)| (*slot, index))
+            .collect();
+        let party = |group: &rt3_kit::express::Group| {
+            let (at, to) = (
+                *place.get(&usize::from(group.at))?,
+                *place.get(&usize::from(group.to))?,
+            );
+            Some(Party {
+                kind: usize::from(group.kind),
+                cell: self.works.get(at)?.cell,
+                to,
+                goal: self.works.get(to)?.cell,
+                patience: u8::try_from(group.patience).ok().filter(|left| *left > 0)?,
+                used: group.used,
+                value: group.value,
+            })
+        };
+        let waiting = groups.iter().filter(|group| group.train == 0);
+        express.parties = waiting
+            .filter_map(party)
+            .filter(|party| party.kind < KINDS.len())
+            .collect();
+    }
+
     /// Tells how many pieces of track there are now.
     pub fn count_track(&mut self, pieces: usize) {
         if let Some(express) = &mut self.express {

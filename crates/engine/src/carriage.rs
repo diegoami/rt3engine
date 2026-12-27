@@ -32,10 +32,13 @@ use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
-pub const FREIGHT_VERSION: u32 = POSTS_VERSION;
+pub const FREIGHT_VERSION: u32 = TRAVELLERS_VERSION;
 /// Travellers take a service tower or a maintenance shed for a large station
 /// ([`Freight::let_serve`]).
 pub const POSTS_VERSION: u32 = 3;
+/// Those who wait as a game begins are as many as in the original: the railways of a
+/// map stand in the years before it, and those of a save wait on.
+pub const TRAVELLERS_VERSION: u32 = 4;
 /// A station's price is held to where its cargo went until the very day that ends, however
 /// often the freight is looked at.
 pub const TO_THE_DAY_VERSION: u32 = 2;
@@ -152,6 +155,8 @@ pub struct SavedTowns {
     pub loads: bool,
     /// How densely they are built up by now. Without it they start again from the map's.
     pub density: bool,
+    /// The passengers, mail and troops that wait in it.
+    pub waiting: bool,
 }
 
 /// A map's freight at the opening of a game: a boot input of a session.
@@ -182,6 +187,8 @@ pub struct Wanted {
     pub town_loads: bool,
     /// On the map as the original corrects it ([`rt3_kit::corrections`]).
     pub corrected: bool,
+    /// The railways on the map stand in the years before the game too, for who sets out then.
+    pub early_rails: bool,
 }
 
 impl Opening {
@@ -255,7 +262,13 @@ impl Opening {
         wanted: Wanted,
     ) -> Result<Opening, WorldError> {
         let freight = loaded
-            .open_for_builders(seed, wanted.drawn, wanted.express, wanted.town_loads)
+            .open_for_builders(
+                seed,
+                wanted.drawn,
+                wanted.express,
+                wanted.town_loads,
+                wanted.early_rails,
+            )
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight))
     }
@@ -287,6 +300,12 @@ impl Opening {
         let mut freight = loaded
             .open_saved(&save.tiles, calendar, seed, density)
             .map_err(|error| WorldError::new(path, error))?;
+        if from.waiting {
+            let unread = || WorldError::new(path, "who waits in the save does not read");
+            let groups = rt3_kit::express::read(bytes).ok_or_else(unread)?;
+            let slots = save.buildings.records.iter().map(|one| one.slot);
+            freight.wait_as_saved(&groups, &slots.collect::<Vec<_>>());
+        }
         if from.loads {
             let unread = || WorldError::new(path, "what the saved towns make does not read");
             let towns = rt3_kit::cities::read(bytes).ok_or_else(unread)?.records;
@@ -1007,6 +1026,11 @@ impl Carriage {
                 abroad.stations.insert(id, territory);
             }
         }
+    }
+
+    /// Whether those who wait in a save wait on.
+    pub(crate) fn takes_travellers_over(&self) -> bool {
+        self.version >= TRAVELLERS_VERSION
     }
 
     /// Whether towers and sheds count for those who travel.

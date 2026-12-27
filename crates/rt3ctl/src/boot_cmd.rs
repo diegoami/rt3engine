@@ -528,6 +528,7 @@ pub(crate) fn import_session(
         SavedTowns {
             loads: counts >= Some(engine::session::TOWNS_COUNT_SINCE),
             density: state >= DENSITY_SINCE,
+            waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
         },
     )
     .map_err(|why| fail(&why.to_string()))?;
@@ -898,6 +899,7 @@ pub(crate) fn start_map_session(
                     town_loads: rivals
                         .is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
                     corrected,
+                    early_rails: of_freight >= engine::carriage::TRAVELLERS_VERSION,
                 },
             )
         })

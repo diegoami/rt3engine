@@ -234,16 +234,33 @@ cargo run --release -p rt3ctl --example express_railway_against_save -- \
   "$RT3_HOME" "$RT3_HOME/Data/Tutorial/Tutorial_2.gmp" 24
 ```
 
-## A map that begins with a railway
+## Who waits as a game begins
 
-*Found 2026-12-27, not mended yet.* Who waits as a game begins has gathered in the three years before. More track sends more on their way: half as many with none as the rule gives, 0.92 from 1,200 pieces. **Here those three years are run as if there were no track**, and it is counted only from the first day on. The parties that wait in the first minute:
+2026-12-27, `freight` 4. Two faults, found by setting *Poland* beside the original:
 
-| Map | Track as it begins | The original | Here, three or four seeds |
-|---|---:|---:|---|
-| *Coast to Coast* | none | 5,503 | 5,409 to 5,978 |
-| *Spanish Mainline* | none | 2,656 | 2,567 to 2,755 |
-| *Eastern China* | none | 4,174 | 4,272 to 4,391 |
-| ***Poland*** | 1,666 pieces | **4,347** | **2,273 to 2,459** |
-| the same, with its track counted from the first of those years (a trial) | | 4,347 | 4,167 to 4,348 |
+- **On a map with a railway** half as many waited. Those who wait have gathered in the three years before the game, and more track sends more on their way: half as many with none as the rule gives, 0.92 of it from 1,200 pieces. Those years were run as if there were no track. Now the map's track, stations, towers and sheds stand in them too.
+- **A game taken over from a save** began with nobody waiting at all. Now those of the save wait on, each with its goal, patience and fare.
 
-It touches the maps that begin with 150 pieces and more, and *inferred* games taken over from a save of a company with as much, for who waits there is gathered in the same way.
+The parties that wait in the first minute:
+
+| Map | Track as it begins | The original | Here before | Here, three seeds |
+|---|---:|---:|---|---|
+| *Poland* | 1,666 pieces | **4,347** | 2,273 to 2,459 | **4,172 to 4,471** |
+| *Japan Trembles* | 1,533 | **1,590** | not counted | **1,551 to 1,596** |
+| *Greenland Growing* | 5,626 | 0 | 0 | 0 |
+| *Coast to Coast* | none | 5,503 | 5,409 to 5,978 | the same |
+| *Spanish Mainline* | none | 2,656 | 2,567 to 2,755 | the same |
+| *Eastern China* | none | 4,174 | 4,272 to 4,391 | the same |
+| At a station of *Poland*'s | | 251 | 126, one seed | 215 to 262 |
+| of them for another station | | 48 | not counted | 36 to 40 |
+| the same in *Japan Trembles* | | 383, 107 | | 326 to 343, 63 to 87 |
+
+**From *Poland*'s own first save** the first train loads what the original's does: a load of mail, 0.6 of passengers and 0.86 of milk (0.85 there). The second takes a load of passengers, fertilizer and lumber, where the original's takes 1.6 of passengers, one of mail and the fertilizer.
+
+- *Not taken over:* the ways that stations know. They are told the lines as the game begins, and who has to change twice waits until they pass it on at the month's end. That is the second train's mail.
+- *Open:* fewer go from one station to another than in the original, on both maps by a fifth to a third.
+- *Open, and no part of this:* on *Japan Trembles* the player's two trains stand still through January 1964 in the original, by an order of the government that the scenario tells of. Here they set out.
+
+```sh
+cargo test --release -p rt3ctl --test travellers_at_the_start
+```
