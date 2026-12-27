@@ -24,14 +24,12 @@ use rt3play::{
     clock::SessionClock,
     draw_in, edition, film, ground,
     launch::{
-        any_seed, prepare, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown, Started, Target,
-        OFFERS,
+        any_seed, prepare, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown, Started,
+        Target, OFFERS,
     },
     pixels,
     skin::Skin,
-    view_for,
-    watch::{self, Watch},
-    window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
+    view_for, watch, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -147,6 +145,8 @@ Usage:
   with the scenario, level and players chosen there. Each game has a number,
   which the top line shows; --seed with that number plays the same game
   again. It is a kept game like your own, as far as you watched it.
+  Take over, in the bar of either, lets you go on with the game yourself
+  from where it is. A recording stays as it is: what you play is a new game.
   --film <output.mp4> with --checkpoint and --log opens no window: it plays
   the kept game again from its first order, with the view on what is built,
   and gives the pictures to the program ffmpeg, which has to be installed.
@@ -247,9 +247,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
             "--bot" => options.bot = Some(value.clone()),
-            "--seed" => {
-                options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?)
-            }
+            "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
             "--watch" => options.watch = Some(PathBuf::from(value)),
             "--film" => options.film = Some(PathBuf::from(value)),
             "--film-ticks" => {
@@ -680,7 +678,7 @@ fn launch(mut options: Options) -> Result<(), String> {
             let started = launcher.go_on_opening(how);
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
-                return watch_in(&mut window, shown, &options);
+                return watch_in(&mut window, shown, launcher.places(), &options);
             }
             if let Some(started) = started {
                 options.frames = options.frames.map(|limit| limit - frames);
@@ -730,6 +728,8 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
     let blank = raster2d::Frame::new(how.width, how.height, [64, 38, 26]);
     present(&mut window, &pixels(&blank), how.width, how.height)?;
     let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
+    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+    let places = shelf.map(|all| all.of(how.profile)).zip(root.clone());
     let (checkpoint, log) = pair_of(game);
     let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, how)?;
     let shown = Shown {
@@ -738,7 +738,7 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
         watch,
         pair: None,
     };
-    watch_in(&mut window, shown, &options)
+    watch_in(&mut window, shown, places, &options)
 }
 
 /// Lets the bot play a scenario by its name, and shows it.
@@ -764,19 +764,19 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
     println!("the bot plays {}, --seed {}", setup.map, setup.seed);
     let shelf = shelf.of(how.profile);
     let shown = shelf.let_the_bot_play(&root, setup, skin, how)?;
-    watch_in(&mut window, shown, &options)
+    watch_in(&mut window, shown, Some((shelf, root)), &options)
 }
 
-/// Shows a watched game in the window until it is closed. A game of the bot's is kept as far
-/// as it was shown, and nothing of another.
-fn watch_in(window: &mut Window, shown: Shown, options: &Options) -> Result<(), String> {
-    let Shown {
-        mut chrome,
-        mut host,
-        mut watch,
-        pair,
-    } = shown;
-    let (width, height) = chrome.size();
+/// Shows a watched game in the window until it is closed, or taken over: then it is played
+/// there. A game of the bot's is kept as far as it was shown, and nothing of another.
+/// `places` is where a game that is taken over is kept, and the installation.
+fn watch_in(
+    window: &mut Window,
+    mut game: Shown,
+    places: Option<(Shelf, PathBuf)>,
+    options: &Options,
+) -> Result<(), String> {
+    let (width, height) = game.chrome.size();
     let edition = edition::name(options.profile.unwrap_or_default());
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
@@ -784,22 +784,44 @@ fn watch_in(window: &mut Window, shown: Shown, options: &Options) -> Result<(), 
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Vec::new());
     let (mut title, mut told) = (String::new(), false);
     while window.is_open()
-        && !chrome.quitting()
+        && !game.chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
     {
         let poll = poll_window(window, &clock);
         let pause = window.is_key_pressed(Key::P, KeyRepeat::No);
-        let state = watch::poll(&mut chrome, &mut host, &mut pace, &mut watch, &poll, pause);
+        let state = game.poll(&mut pace, &poll, pause);
+        if game.watch.asks_for_it() {
+            let handed = places
+                .as_ref()
+                .map(|(shelf, root)| shelf.hand_over(root, &mut game));
+            match handed.unwrap_or_else(|| Err("There is no folder for saved games.".into())) {
+                Ok(pair) => {
+                    println!("taken over as {} {}", pair.name, held(&game.host));
+                    // The bot stops as the watching is let go of.
+                    let Shown {
+                        chrome,
+                        host,
+                        watch,
+                        ..
+                    } = game;
+                    drop(watch);
+                    return play_in(window, chrome, host, Some(&pair), options);
+                }
+                Err(why) => game.chrome.announce_news(&why, poll.t_ms),
+            }
+        }
+        let host = &game.host;
         let now = (
             *host.view(),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
             state.clone(),
-            chrome.shown(),
+            game.chrome.shown(),
         );
         if drawn.as_ref() != Some(&now) {
-            let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
+            let world = host.frame().map_err(|error| error.to_string())?;
+            let frame = game.chrome.compose(&world, &state);
             buffer = pixels(&frame);
             if let Some(path) = screenshot.take() {
                 write_screenshot(&path, &frame)?;
@@ -811,36 +833,32 @@ fn watch_in(window: &mut Window, shown: Shown, options: &Options) -> Result<(), 
             window.set_title(&words);
             title = words;
         }
-        if watch.over() && !told {
-            println!("watched to its end: {}", held(&host));
+        if game.watch.over() && !told {
+            println!("watched to its end: {}", held(&game.host));
             told = true;
-            keep_watched(&mut watch, &mut host, pair.as_ref())?;
+            keep_watched(&mut game)?;
         }
         present(window, &buffer, width, height)?;
         shown += 1;
     }
     if !told {
-        keep_watched(&mut watch, &mut host, pair.as_ref())?;
+        keep_watched(&mut game)?;
     }
-    println!("frames {shown} {}", held(&host));
-    match watch.failure() {
+    println!("frames {shown} {}", held(&game.host));
+    match game.watch.failure() {
         Some(why) => Err(why.to_string()),
         None => Ok(()),
     }
 }
 
-fn keep_watched(
-    watch: &mut Watch,
-    host: &mut SessionHost,
-    pair: Option<&Pair>,
-) -> Result<(), String> {
-    watch
-        .keep(host)
+fn keep_watched(game: &mut Shown) -> Result<(), String> {
+    game.watch
+        .keep(&mut game.host)
         .map_err(|error| format!("not saved: {error}"))?;
-    if let Some(pair) = pair {
+    if let Some(pair) = &game.pair {
         println!("kept as {}", pair.name);
         // The launcher opens a game without a note to see what it is.
-        if let Err(error) = pair.note(host.session()) {
+        if let Err(error) = pair.note(game.host.session()) {
             eprintln!("rt3play: no note beside the saved game: {error}");
         }
     }

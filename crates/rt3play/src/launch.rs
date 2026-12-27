@@ -41,7 +41,8 @@ use rt3ctl::session_cmd::{
     SessionCommand, SessionStore, WorkedOut,
 };
 
-use crate::chrome::{Chrome, Rect};
+use crate::chrome::{Chrome, ChromeState, Rect};
+use crate::clock::SessionClock;
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
@@ -585,6 +586,40 @@ impl Shelf {
         })
     }
 
+    /// Hands a watched game to the watcher, as far as it was shown. A game of the bot's goes
+    /// on as it is, without the bot; from a recording a new game is made, and the recording
+    /// stays as it was. Where that fails the game can still be watched.
+    pub fn hand_over(&self, root: &Path, shown: &mut Shown) -> Result<Pair, String> {
+        let host = &mut shown.host;
+        let pair = match (&shown.pair, shown.watch.recording()) {
+            (Some(pair), _) => {
+                shown.watch.keep(host)?;
+                host.hand_over(None);
+                pair.clone()
+            }
+            (None, Some(recording)) => {
+                self.make_the_folder()?;
+                let map = host.session().world().map_name.clone();
+                let pair = self.next_pair(map.trim_end_matches(".gmp"));
+                let store = SessionStore::branch(
+                    recording.clone(),
+                    [pair.checkpoint.clone(), pair.log.clone()],
+                    host.session(),
+                    Some(root.to_path_buf()),
+                    run_of(self.profile),
+                );
+                host.hand_over(Some(store.map_err(|refusal| refusal.to_string())?));
+                pair
+            }
+            (None, None) => return Err("There is no game to take over.".to_string()),
+        };
+        shown.chrome.set_watching(None);
+        shown.chrome.forget_news();
+        // The launcher opens a game without a note to see what it is.
+        let _ = pair.note(shown.host.session());
+        Ok(pair)
+    }
+
     /// Makes a game that goes on from a save of the original that was looked into. The game
     /// has a copy of the save beside it, for it is worked out from it each time, and the
     /// original writes over its own.
@@ -947,6 +982,14 @@ pub struct Shown {
     pub watch: Watch,
     /// Where a game of the bot's is kept.
     pub pair: Option<Pair>,
+}
+
+impl Shown {
+    /// One poll of the window that shows it.
+    pub fn poll(&mut self, clock: &mut SessionClock, poll: &Poll, pause: bool) -> ChromeState {
+        let (chrome, host) = (&mut self.chrome, &mut self.host);
+        watch::poll(chrome, host, clock, &mut self.watch, poll, pause)
+    }
 }
 
 /// A game opened for play.
@@ -1763,6 +1806,11 @@ impl Launcher {
                 None
             }
         }
+    }
+
+    /// Where games are kept, and the installation, for a watched game that is taken over.
+    pub fn places(&self) -> Option<(Shelf, PathBuf)> {
+        self.shelf.clone().zip(self.root.clone().ok())
     }
 
     /// The game that was opened to be watched, once.

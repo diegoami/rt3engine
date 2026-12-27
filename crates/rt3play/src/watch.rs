@@ -73,6 +73,10 @@ pub struct Watch {
     /// What it wrote, and the game it is kept beside.
     written: Diary,
     kept: Option<PathBuf>,
+    /// The recording that is shown, its checkpoint and its log.
+    shown: Option<[PathBuf; 2]>,
+    /// The watcher wants to play it now.
+    wants_it: bool,
     orders: Vec<TimedOrder>,
     /// The orders that were tries, and what took them back: nothing is said of them.
     tries: BTreeSet<usize>,
@@ -108,6 +112,7 @@ pub fn open(
     play: Play,
 ) -> Result<(Chrome, SessionHost, Watch), String> {
     let diary = diary::beside(&checkpoint);
+    let shown = Some([checkpoint.clone(), log.clone()]);
     let kept = Recording::begin(checkpoint, log, path, run_of(play.profile))
         .map_err(|refusal| refusal.to_string())?;
     let drawn = Drawn {
@@ -121,6 +126,7 @@ pub fn open(
     host.look_closely(wanted, ZoomLevel::Region);
     let watch = Watch {
         name: "a kept game".to_string(),
+        shown,
         orders: kept.orders,
         diary,
         known: kept.end,
@@ -155,6 +161,8 @@ impl Watch {
             feed: None,
             written: Diary::default(),
             kept: None,
+            shown: None,
+            wants_it: false,
             orders: Vec::new(),
             tries: BTreeSet::new(),
             diary: Vec::new(),
@@ -206,6 +214,7 @@ pub fn poll(
             Control::Watch(Viewing::Slower) => change(clock, -1, poll.t_ms),
             Control::Watch(Viewing::Faster) => change(clock, 1, poll.t_ms),
             Control::Watch(Viewing::Along) => given_back = true,
+            Control::Watch(Viewing::TakeOver) => watch.wants_it = true,
             _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
             _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
         }
@@ -356,6 +365,16 @@ impl Watch {
     /// Whether the window has come up to the bot.
     fn waits(&self, host: &SessionHost) -> bool {
         self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known
+    }
+
+    /// Whether the watcher asked to take the game over, once.
+    pub fn asks_for_it(&mut self) -> bool {
+        std::mem::take(&mut self.wants_it)
+    }
+
+    /// The recording that is shown, for a game of its own from there.
+    pub(crate) fn recording(&self) -> Option<&[PathBuf; 2]> {
+        self.shown.as_ref()
     }
 
     /// Keeps a game of the bot's as far as it was shown, with what the bot wrote of it. A
