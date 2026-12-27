@@ -372,3 +372,24 @@ It may well lose: with small stations alone the script won 29 of 64 games in gol
 Z. It goes on if it has no fewer points, no more companies lost and no fewer maps with a gold. **Last word:** seeds
 71 to 78, 256 pairs, once, by the four conditions that were set for the double count. *Texas Tea* and *California
 Island* are shown by themselves.
+
+## The speed a goal asks for, last word: left out
+
+Seeds 111 to 126, 80 pairs, both sides on `trains` 8, judged once.
+
+| | Main | With U | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Medals better, worse | | 18, 6 (0.011) | below 0.025 | holds |
+| Companies lost | 1 | **2** | not more | **missed** |
+| Games won in gold | 0 | 7 | not fewer | holds |
+| *Britain*'s golds | 0 | 7 of 16 | more | holds |
+| Silver, bronze, points | 0, 53, 53 | 10, 31, 72 | | |
+| Fortunes higher, lower | | 23, 56 | shown only | |
+
+**One company more was lost, and none was allowed. So the rule is left out for good,** as was declared; it is out of the
+program, and kept as `bot-trials/speed.patch`. One company saved and two lost anew say little by themselves, and that
+condition was as strict as it was because it was written so before play.
+
+By map, points: *Britain* 15 to 28, *Germany* 16 to 26 (15 mph and silver, never the 20 of its gold), *Orient Express* 5 to
+2, *Tex-Mex* 16 to 15, *East of Mississippi* 1 and 1. It pays where the speed asked is within reach and costs where
+it is not: 30 mph on *Orient Express*, 18 at best; 50 on *Tex-Mex*, 31 at best.
