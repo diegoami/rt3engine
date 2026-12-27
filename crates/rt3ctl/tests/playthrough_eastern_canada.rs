@@ -106,6 +106,8 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
         }
     }
     boot.remove("level");
+    // It let the player begin anywhere, whatever the map bars.
+    boot.remove("build_bars");
     // Its towns were drawn by the engine's own generator (#616).
     boot.remove("opening");
     // Its map's rules looked at once at what was placed (#576).
@@ -1643,20 +1645,12 @@ fn double_track_and_bridges_are_saved_and_resumed() {
         return;
     };
     let pair = Pair::new(&home, "saved-structures");
-    let args = [
-        "init",
-        "--map",
-        "Central Pacific",
-        "--months",
-        "500",
-        "--seed",
-        "7",
-    ];
+    let args = ["init", "--map", "Italy", "--months", "500", "--seed", "7"];
     let begun = pair.run(&[&args[..], &["--costs"]].concat());
     pair.settle();
     let left = |report: &Value| report["track_left"].as_u64().expect("a limit");
     let order = |order: Value| pair.run(&["order", "--order", &order.to_string()]);
-    for city in ["Sacramento", "Yuba City"] {
+    for city in ["Salerno", "Naples"] {
         let at = site(&pair.open(), city);
         order(json!({"build-trackside-station": {"at": at, "heading": 0.0}}));
     }

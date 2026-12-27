@@ -285,13 +285,13 @@ fn build(window: &mut Window, places: &[[f64; 2]]) {
     assert_eq!(built, places.len(), "{:?}", window.host.notice());
 }
 
-/// *Crossing the Alps*: a draft over a slope says what is then paid, Undo gives it
+/// *Pacific NW*, where two stations may stand apart: a draft over a slope says what is then paid, Undo gives it
 /// back, and a *Consolidation* of 1875 runs with its own model.
 #[test]
 fn a_draft_over_a_slope_costs_what_it_says() {
     let dir = Dir::new("slope");
     let size = (WIDTH, HEIGHT);
-    let Some(mut window) = Installed::open_map(&dir.0, "Crossing the Alps", size, true) else {
+    let Some(mut window) = Installed::open_map(&dir.0, "Pacific NW", size, true) else {
         eprintln!("RT3_HOME unset; skipping the draft over a slope");
         return;
     };

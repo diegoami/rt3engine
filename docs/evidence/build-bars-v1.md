@@ -38,7 +38,7 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 | **A company taken over** | its track counts as one's own: the count follows the owner of each piece | `0x0048e340` |
 | **A station taken down** | leaves its track, and that still binds | seen, in a save |
 | **When the last piece is gone** | the next one may lie anywhere again | seen |
-| **Other companies** | are asked the same as the player | the company is an argument of both |
+| **Other companies** | are not asked: their builder lays its track past the test, and its stations stand on that track | `0x004a02b5`; [seen](#other-companies-on-the-eleven-maps) |
 
 **In the running game:** *Crossing the Alps* and *State of Germany* took the first station and refused the second, and track in the open got the words "Track MUST connect to your existing track." *Coast to Coast*, without the condition, took three stations apart from each other.
 
@@ -50,8 +50,8 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 - **The window says it from the first day,** in the briefing and in the track tool: "On this map every new track and station must join your own."
 - *Declared:* a line may be drawn from either side, as long as it joins the company's own at one end; what stands afterwards is the same.
 - *Declared:* a station whose own track nothing joins is taken down with that track here, so nothing is left that binds.
-- *Declared:* another company's builder puts both stations of a line before the track between them. It is not asked while it builds, and each of its later lines leaves its own railway anyway.
-- *Go West!* keeps rules of its own in this engine, and does not have this one.
+- **Other companies are not asked,** as in the original.
+- *Declared:* *Go West!* asks for it in the original and does not here, where it keeps rules of its own. Nor does a sandbox.
 
 ## No track, no stations, no trains
 
@@ -63,8 +63,13 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 
 The original says "That action is not allowed in this scenario." Other companies were held to these before ([rivals-v1.md](rivals-v1.md)). Now the player is, with `TrackBarred`, `StationBarred` and `TrainsBarred`; a second track counts as track and a larger station as a station (*declared*). Read in the program, not tried in the running game.
 
-## Other companies on the eleven maps: declared before it was run
+## Other companies on the eleven maps
 
-2026-12-27. The computer's builder (`0x00402cb0`) begins a job (`0x00402e3a`), which puts an entry on the list at `+0x98` of the track's store. Then it lays a stub out of each new town, before any way between them (`0x00403111`). A stub on open ground begins with `0x00495660`, and that refuses where the map wants track to join **and either the company owns track or that list has an entry**. The list has one. So, read to its end, **on the eleven maps a company of the computer's can lay no line at all**, neither a first nor a later one: a later line begins with a stub out of the new town too.
+**Declared on 2026-12-27, before it was run, and refuted.** I had read that on these maps a company of the computer's can lay no line at all: its builder (`0x00402cb0`) opens a job with an entry on the list at `+0x98`, and `0x00495660` refuses a free piece where that list is not empty. The test: *Southern Pacific* from its start in 1862, where five such companies stand. None of them was to have more after 48 months than at the start.
 
-- **The test:** *Southern Pacific* from its start in 1862, where five of the computer's companies stand with 5, 4, 3, 4 and 3 stations. Here they add some in every game: one in the first year and six in four, with seed 1. **In the original none of the five has more stations or track after 48 months than at the start.** One that has more refutes the reading.
+| Stations and miles in January | Chicago | Texas | Galveston | Atchison | Denver |
+|---|---|---|---|---|---|
+| 1862, the start | 5, 320 | 4, 216 | 3, 112 | 4, 206 | 3, 173 |
+| 1863, the original | 5, 320 | 4, 216 | 3, 112 | 4, 206 | **4, 213** |
+
+**One built in the first year.** What was wrong in the reading: the builder lays its pieces by `0x004a01a0`, which calls `0x00493cf0` straight (`0x004a02b5`) and never comes by the test. First the stubs and the way between them, then the stations, which stand on track that is joined by then and so pass theirs (`0x0040ef10`, called from `0x00403ef3` and `0x00404489`). The engine puts the two stations first and the track after them; what stands in the end is the same, and neither is asked.
