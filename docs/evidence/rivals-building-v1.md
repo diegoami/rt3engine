@@ -945,3 +945,45 @@ cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 **Found on the way:** a later line often overdraws the company's account, and the first draft then built it no tower at all. As the original's, and as `rivals` 7 charged, they are built and paid for all the same.
 
 **The buildings are the company's:** the window shows them, an event of the map can destroy them, and who buys the company gets them. **Games begun before** keep their rivals' trains served at the stations (`tools/fixtures/session-rivals-9`).
+
+## Where the rivals' money goes, by year (#538)
+
+2026-12-27. Asked: what did g1's companies do with their money that ours put into trains? Nothing was declared; this is a search, and no test. Measured in a copy of the engine on the openings of [#616](https://github.com/diegoami/rt3engine/issues/616) (`77a688f4`, `rivals` 9), with one fault mended (below). Both sides are read from the same ten-year ledger of the company's record. *Germantown*, *Normal*, 32 games each.
+
+**From g1's own railways they spend as the original's do.** Begun from its save of January 1851; the four companies together, 1851 to 1859, in $1,000:
+
+| | Original | Engine |
+| --- | ---: | ---: |
+| Passengers and mail; freight; industry | 1,232; 5,434; 352 | 1,522; 4,563; 354 |
+| Running costs; interest | 4,003; 1,759 | 4,060; 2,292 |
+| Put into stations; track; trains; industry | 230; 587; 205; 1,060 | 160; 609; 110; 1,159 |
+| Bonds taken less repaid | -500 | 359 |
+| In from shares, less dividends | 709 | 643 |
+| Trains, January of 1852 to 1860 | 8, 8, 8, 8, 9, 9, 9, 11, 13 | 8.0, 8.0, 8.1, 8.1, 8.3, 8.8, 9.2, 10.2, 10.9 |
+
+By company the revenue is within a quarter too, and the one that extends its railway in the original, *Madison & Dubuque*, is the only one that ever does here.
+
+**So the surplus comes in the first year of a new game.** Trains of others in January 1860:
+
+| Begun from | Mean | Least, middle, most | Games with 13 or fewer |
+| --- | ---: | --- | ---: |
+| g1's save of January 1851 | 10.9 | 8, 10, 18 | 25 of 32 |
+| g1's first save, nobody founded | 17.5 | 9, 17, 30 | 10 of 32 |
+| A new game on the same towns (number 314) | 24.0 | 10, 25, 39 | 2 of 32 |
+| The original, one game | 13 | | |
+
+**What is alike in the new game,** and so is not the cause: the towns and the goods lying about (999 buildings and 1,882 loads for 1,883 at the opening; 1,355 and 6,173 for 1,398 and 6,183 after ten years, one game of ours); the state of the economy; the founders' lines, their stations to 0.15 of a cell, their two engines of four cars; what a line earns with them (*Mount Pleasant* to *Saginaw* in 1852 $103,000 for $139,000); the bond of $500,000 at 15 % and the $365,000 left after it, for $347,858; and that it is exchanged for a cheaper one within the first year.
+
+**What differs is who gets to a second line.** It asks for $400,000, counted with what the bank would lend, and offers more to a company that earned well for two years. Companies that repay their bond early, or have a good second year, lay one, earn by it and go on. g1's just miss it: company 2 had $484,492 with $500,000 owed, and never owed less. Small luck in the first two years is large after ten. *Mount Pleasant & Saginaw* has 2 trains in g1, 2.2 here from its save, and 10 in our new games, with 3.6 times the track.
+
+**Refuted on the way:** that they spend otherwise; that the country is richer; that the founders of *Chicago* are why (24.4 trains with one, 23.3 without); that the chairman is (the same four, in all three).
+
+**Open:**
+
+- Whether 24 is too many. The original's 13 is among the lowest 2 of 32, and it is one game. A second ten years of the original from another opening would say more than any further reading.
+- Why a game from the first save has fewer than a new one on the same towns. It lays no line in 1851. A save's industries come without the books of the years before, and none is enlarged in the first year for it; whether that is all was not tried.
+- Twice g1 and g2 had over $400,000 at a look for a line and laid none.
+
+### A fault of continued saves, found with it
+
+**Towns grow too little in a game begun from a save of the original.** The scenario record has the density of the map twice: at `+0xbe2` as the map gave it, and at `+0xbde` as it is now. The importer reads the first. In g1 the second is 1.09273 at the start, which is 1.03³, 1.12551 a year later, and 1.42576 and 1.46141 at the last two New Years: 3 % a year, and 2.5 % from the eleventh on. That is the rule of [town-change-v1.md](town-change-v1.md), seen now over ten years. After ten years from g1's first save there are 1,269 buildings (1,232 to 1,315 in 16 games) where new games have 1,359 and the original 1,398. With the right field there are 1,357. Four maps differ in the two fields as they are shipped (*War Effort*, *California Island*, *Rhodes Unfinished*, *Poland*); which one a new game takes is not read, so new games stay as they are. **Not mended in this commit.**
