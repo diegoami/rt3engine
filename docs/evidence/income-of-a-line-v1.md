@@ -6,10 +6,19 @@
 
 ## In short
 
+**Two lines for goods, on two maps, ours fixed before the original was played:**
+
+| Two years' revenue | The original | Ours |
+|---|---:|---:|
+| Milk, *Coast to Coast* 1895 | $582,100 and $602,700 | $587,700 |
+| Wool, *Spanish Mainline* 1876 | $253,400 and $221,000 | $252,500 |
+
+Milk is less than one per cent off the original's mean, wool six per cent over it.
+
 - **Ours is not the poorer game.** The long line is alike. On the short one ours was richer by some two fifths, by a fault that is found and mended.
 - **A service tower or a maintenance shed counts as a large station for those who travel**, though no train calls at it. Between two near towns it ends the travel between them. Ours did not know it.
 - **A train stands at a stop no longer than its work takes.** Ours stood five ticks at the least and so ran, and burnt, less on a short line.
-- **The original itself loses money on both lines**, and so do we. One train between two towns that lie near does not carry its track.
+- **Between towns the original itself loses money**, and so do we. One train between two towns that lie near does not carry its track. **From works to works** the best line of a map gives 41 % of its cost in its first year, 15 % in the second and nothing after; a middling one 8 % a year.
 
 ## The lines
 
@@ -95,6 +104,34 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 
 **Four trains brought no more than one did** ($55,300 and $68,400): there is no more to carry. (Before the two rules were changed ours had $70,600, fixed before the original was played.)
 
+## A line from works to works
+
+*Coast to Coast*, January 1895: from five dairy farms north of Charleston to a *Dairy Processor* at Columbus, 107 pieces with a wooden bridge over the Ohio, two medium stations, a tower, a shed and one *Eight Wheeler* with 4 cars. **$843K in all.** It was picked as the best of its map (below), and ours was fixed before the original was played.
+
+| | The original | Ours, mean of 8 games |
+|---|---:|---:|
+| Revenue, two years | **$582,100**, **$602,700** | **$587,700** (557,000 to 617,000) |
+| of it the first | $401,800, $423,000 | $456,500 (one game) |
+| Three years | $650,500 | $640,900, mean of 6 |
+| Loads | 25.3: 23.1 of milk, 2.2 of cheese on the way back | 23.9 |
+| Fuel | $31,300 | $32,100 |
+| Trains, track, stations | $78,800 | $78,800 |
+
+**One per cent apart, and two after three years.** After upkeep and fuel it gives $347K in the first year, $125K in the second and $12K in the third: 41 %, 15 % and 1.5 % of what it cost. **Such a line is harvested in two years.** Loads were 11.1, 14.2 and 5.5: more in the second year at a third of the price. So it is the price that falls, once the buyer is served, and not the goods that run out.
+
+**Left alone the price comes back,** in ours (8 games; not yet played in the original): the gap between farms and buyer goes from $38K to nothing in two years of service, and is $12K after half a year of rest, $26K after one and $38K after eighteen months. Two of the eight companies were dismissed while they waited without income.
+
+**A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 and $221,000 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). The second game of the original lies below all eight of ours; the difference is in clothing on the way back, 5.9 and 7.5 loads there and 9.6 here, and wool is the same, 4.0 and 4.4 for 4.6. After upkeep and fuel it is 7 % of its cost a year.
+
+**How it was found**, in the save of the first minute: for each cargo but passengers and mail, every maker and every buyer 18 to 60 terrain cells apart, by
+
+```text
+(price at the buyer − price at the maker) × (loads lying in the cells round the maker
+                                              + a year's make of what needs nothing there)
+```
+
+A mill counts by what lies there alone: its full number is made only if somebody feeds it. A person sees all of it in the window.
+
 ## What each gives a year in the original
 
 Cost is track, stations, tower, shed and trains; net is revenue less the upkeep of all of it and fuel.
@@ -104,6 +141,8 @@ Cost is track, stations, tower, shed and trains; net is revenue less the upkeep 
 | Short, one train (3 games) | $790K | $33K | $46K | -$13K | -2 % |
 | Long, one train (2 games) | $1,258K | $31K | $81K | -$50K | -4 % |
 | Long, four trains (1 game) | $1,558K | $26K | $136K | -$110K | -7 % |
+| Farms to their buyer, first year (1 game) | $843K | $402K | $55K | $347K | 41 % |
+| the same, second year | | $180K | $55K | $125K | 15 % |
 
 ## What an industry gives beside it
 
@@ -126,9 +165,11 @@ The original keeps ten years of books for every industry, whoever owns it ([indu
 
 So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the lines laid here lost 2 to 7 %.
 
+The scripted player does so since it passed the bar set for it: [experiments-tried.md](../experiments-tried.md#a-mine-before-a-line).
+
 ## What it cannot say
 
-- Two lines and *Normal* alone; no line was chosen for its freight. No industry was bought: what it would have earned is what it earned for nobody.
+- Four lines and *Normal* alone. Those between works are the best of one map and the middle one of another, two games of each. No industry was bought: what it would have earned is what it earned for nobody.
 - One to three games of the original a row, and passengers come by chance.
 - Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
 
