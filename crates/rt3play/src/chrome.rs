@@ -354,6 +354,8 @@ pub enum Control {
     TakeGoods,
     TakeExpress,
     TakeNamed(usize),
+    /// Lets the train leave with so many cars that hold something at the least.
+    LeaveWith(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -380,6 +382,8 @@ pub enum Control {
     News,
     NewsRow(usize),
     NewsStatus,
+    /// Opens the page of how long things last.
+    Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
     CloseNews,
@@ -486,6 +490,11 @@ impl Control {
             | Control::TakeNamed(_) => {
                 if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
                     let _ = host.choose_cargo(train, station, cargo);
+                }
+            }
+            Control::LeaveWith(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.wait_for_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {
@@ -621,6 +630,7 @@ impl Control {
             Control::News => chrome.read_news(Some(Sheet::List)),
             Control::NewsRow(index) => chrome.read_news(Some(Sheet::Card(index))),
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
+            Control::Lasting => chrome.read_news(Some(Sheet::Lasting)),
             Control::NewsScroll(by) => chrome.scroll_news(by),
             Control::CloseNews => chrome.close_news(),
             Control::Answer(answer) => {
@@ -837,6 +847,8 @@ pub struct ChromeState {
     pub medals: Vec<String>,
     /// Which of its medals this version cannot judge, in a sentence.
     pub unjudged: Option<String>,
+    /// What the map keeps the company from building, in a sentence.
+    pub bars: Option<String>,
     /// The conditions of a scenario judged by its map's own rules, and whether
     /// each holds; empty for another.
     pub steps: Vec<(String, bool)>,
@@ -888,6 +900,7 @@ impl Default for ChromeState {
             objective: None,
             medals: Vec::new(),
             unjudged: None,
+            bars: None,
             steps: Vec::new(),
             guide: Guide::default(),
             outcome: None,
@@ -1961,7 +1974,9 @@ impl Chrome {
     /// The outcome's sheet, while it is shown: after the news that came with it are read.
     pub fn result_rect(&self) -> Option<Rect> {
         let shown = self.result && self.outcome_title.is_some() && self.news_sheet().is_none();
-        shown.then(|| self.sheet(90.0))
+        // One who watched is told what the railway came to.
+        let middle = if self.watching.is_some() { 170.0 } else { 90.0 };
+        shown.then(|| self.sheet(middle))
     }
 
     /// The outcome sheet's Continue button, while the sheet is shown.

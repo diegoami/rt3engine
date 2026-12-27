@@ -7,6 +7,7 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
+use rt3_kit::trade::BuildBars;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
@@ -72,10 +73,11 @@ mod ways;
 
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
-pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
+pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
-    CargoRefusal, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION, VEHICLE_SPACE,
+    CargoRefusal, LeastCars, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION,
+    VEHICLE_SPACE,
 };
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use progress::{named, Before};
@@ -385,6 +387,8 @@ pub struct Session {
     rivers: Option<Rivers>,
     /// Whether that table is what water is for everybody (`bridges` 2).
     water_by_table: bool,
+    /// Whether plain track lies on no ground that is too steep.
+    steep_ground: bool,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -452,6 +456,8 @@ pub struct Session {
     /// How many pieces of track the scenario still lets the company lay, in a game that has
     /// that rule: whether it does is a boot input. `None` where nothing limits it.
     track_left: Option<usize>,
+    /// What the scenario keeps the player's company from building.
+    build_bars: BuildBars,
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
@@ -1116,6 +1122,13 @@ pub enum SessionOrder {
         station: Option<usize>,
         cargo: CargoChoice,
     },
+    /// Says how many cars a train leaves its stops with at the least, or one of its stations:
+    /// it stands there until it has them. It holds from now on, also where it stands.
+    WaitForCars {
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    },
     /// Buys the right to build and run trains in a territory, for good.
     BuyAccess { territory: i32 },
     /// Buys an industry that stands on the map, by its number
@@ -1228,6 +1241,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("choose-cargo {train} {station} {}", choice_text(cargo))
+            }
+            SessionOrder::WaitForCars {
+                train,
+                station,
+                cars,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("wait-for-cars {train} {station} {cars}")
             }
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::Deal(deal) => match deal {
@@ -1449,7 +1470,7 @@ pub enum Refusal {
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
     Double(DoubleRefusal),
-    /// `ChooseCargo` was refused, for the named reason.
+    /// `ChooseCargo` or `WaitForCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -1518,6 +1539,8 @@ pub enum BuyRefusal {
     NotOnSale,
     /// It needs electric track, and no track here is.
     NoElectricTrack,
+    /// The scenario lets nobody buy trains.
+    Barred,
 }
 
 impl BuyRefusal {
@@ -1530,6 +1553,7 @@ impl BuyRefusal {
             BuyRefusal::TooExpensive(_) => "TrainTooExpensive",
             BuyRefusal::NotOnSale => "NotOnSale",
             BuyRefusal::NoElectricTrack => "NoElectricTrack",
+            BuyRefusal::Barred => "TrainsBarred",
         }
     }
 }
@@ -1726,6 +1750,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            steep_ground: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1741,6 +1766,7 @@ impl Session {
             money: None,
             pulling: None,
             track_left: None,
+            build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -1818,6 +1844,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            steep_ground: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1833,6 +1860,7 @@ impl Session {
             money: None,
             pulling: None,
             track_left: None,
+            build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -2530,6 +2558,8 @@ impl Session {
             laying: Laying::default(),
             network: Some(&self.network),
             track_left: self.track_left,
+            build_bars: self.bars_now(),
+            steepest: self.steep_ground.then_some(crate::bridge::STEEPEST),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -2716,6 +2746,17 @@ impl Session {
         self.open_water.as_ref()?;
         self.water_by_table = true;
         self.with_rivers(rivers)
+    }
+
+    /// Lets plain track lie on no ground that is steeper than the original lays it on, a boot
+    /// input: in a game with the map's own table of water, before any order, or `None`.
+    pub fn with_steep_ground(mut self) -> Option<Session> {
+        if !self.water_by_table || !self.orders.is_empty() {
+            return None;
+        }
+        self.steep_ground = true;
+        self.boot_digest.take();
+        Some(self)
     }
 
     /// The map's own table of water, in a game where it is what water is for everybody.
@@ -2988,6 +3029,23 @@ impl Session {
         })
     }
 
+    /// What a station of a size at a place would have of each cargo, and what a load is
+    /// worth there, as [`Self::goods`] gives it for one that is built. Empty off the map and
+    /// in a game without goods.
+    pub fn goods_round(&self, at: WorldPoint, size: StationSize) -> Vec<Goods> {
+        let Some(freight) = self.freight() else {
+            return Vec::new();
+        };
+        let [x, z] = at.map(|at| at / crate::track::TERRAIN_CELL_UNITS);
+        let offers = freight.would_offers(x, z, size.index()).into_iter();
+        let goods = offers.map(|offer| Goods {
+            cargo: freight.map().cargo[offer.cargo].name.clone(),
+            loads: f64::from(offer.loads),
+            price: offer.price,
+        });
+        goods.collect()
+    }
+
     /// Up to `count` places that have most of a cargo now, among those `wanted`
     /// holds for. Empty for a cargo the map does not trade.
     pub fn richest(
@@ -3166,6 +3224,9 @@ impl Session {
 
     /// What a train costs that may be bought now; 0 in a sandbox.
     fn price_of(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
+        if self.bars_now().trains {
+            return Err(BuyRefusal::Barred);
+        }
         check_purchase(locomotive, cars)?;
         let offered = match self.on_sale() {
             None => None,
@@ -3983,6 +4044,15 @@ impl Session {
                     .map_err(Refusal::Cargo)?;
                 self.choose_cargo(train, station, choice);
             }
+            SessionOrder::WaitForCars {
+                train,
+                station,
+                cars,
+            } => {
+                self.check_least(train, station, cars)
+                    .map_err(Refusal::Cargo)?;
+                self.wait_for(train, station, cars);
+            }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();
                 self.deal(deal).map_err(Refusal::Money)?;
@@ -4146,6 +4216,9 @@ impl Session {
     pub fn check_enlarge(&self, station: usize, size: StationSize) -> Result<(), StationRefusal> {
         let there = self.stations.iter().find(|one| one.id == station);
         let there = there.ok_or(StationRefusal::NoSuchStation { station })?;
+        if self.bars_now().stations {
+            return Err(StationRefusal::Barred);
+        }
         if size.index() <= there.size {
             return Err(StationRefusal::NotLarger);
         }
@@ -4706,7 +4779,7 @@ impl Session {
                 }
             }
             if let Some(open) = &self.open_water {
-                let version = 1 + u32::from(self.water_by_table);
+                let version = 1 + u32::from(self.water_by_table) + u32::from(self.steep_ground);
                 writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
             }
             if let Some(rivers) = &self.rivers {
@@ -4742,6 +4815,16 @@ impl Session {
             }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
+            }
+            if self.build_bars != BuildBars::default() {
+                let BuildBars {
+                    apart,
+                    track,
+                    stations,
+                    trains,
+                } = self.build_bars;
+                let bars = [apart, track, stations, trains].map(u8::from);
+                writeln!(out, "build-bars {BUILD_BARS_VERSION} {bars:?}").unwrap();
             }
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();

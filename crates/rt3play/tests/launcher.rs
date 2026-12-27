@@ -181,6 +181,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Drawing, "Graphics", true),
             (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
+            (Target::Wins, "Recorded", true),
         ]
     );
     let frame = screen.draw();
@@ -910,7 +911,7 @@ fn the_program_without_arguments_opens_the_launcher() {
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
         said.contains(
-            "launcher: New Go West!, Other, New sandbox, Watch the bot, any, Continue, Watch, Graphics, RT3 1.05, Quit"
+            "launcher: New Go West!, Other, New sandbox, Watch the bot, any, Continue, Watch, Graphics, RT3 1.05, Quit, Recorded"
         ),
         "the launcher's targets are shown: {said}"
     );
@@ -955,4 +956,66 @@ fn who_draws_is_changed_with_a_click_and_remembered() {
     assert_eq!(again.renderer(), None);
     assert_eq!(begun(None).renderer(), Some(Renderer::Auto));
     assert_eq!(label(&begun(None)), "on the card");
+}
+
+/// The recorded games that lie beside the player's, in the folder for them, are a click away,
+/// and are watched without being written to.
+#[test]
+fn a_recorded_game_is_found_and_watched_without_typing() {
+    let Some(home) = home() else {
+        eprintln!("RT3_HOME unset; skipping");
+        return;
+    };
+    let temp = Temp::new("wins");
+    let lab = temp.shelf().dir().join(rt3ctl::share::LAB);
+    let folder = lab.join("a-win");
+    fs::create_dir_all(&folder).expect("a folder");
+    let pair = [
+        (
+            "session.json",
+            &include_bytes!("../../../tools/fixtures/session-bridges-1/checkpoint.json")[..],
+        ),
+        (
+            "orders.jsonl",
+            &include_bytes!("../../../tools/fixtures/session-bridges-1/orders.jsonl")[..],
+        ),
+    ];
+    for (name, bytes) in pair {
+        fs::write(folder.join(name), bytes).expect("written");
+    }
+    let shared = rt3ctl::share::Shared::read(&folder).expect("it can be shared");
+    fs::write(lab.join("again.rt3game"), shared.to_bytes()).expect("written");
+
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    click(&mut screen, Target::Wins);
+    let names: Vec<String> = (screen.wins().expect("the page").found().iter())
+        .map(|one| one.path.file_name().unwrap().to_string_lossy().to_string())
+        .collect();
+    assert_eq!(names, ["a-win", "again.rt3game"]);
+    assert_eq!(placed(&screen, Target::Win(0)).label, "Germantown");
+    // All of the page is in the window, and its rows do not lie on its buttons.
+    let foot = placed(&screen, Target::WatchWin).rect.y;
+    for one in screen.targets() {
+        let r = one.rect;
+        assert!(r.x >= 0 && r.right() <= i64::from(WIDTH), "{one:?}");
+        assert!(r.bottom() <= i64::from(HEIGHT), "{one:?}");
+        let row = matches!(one.target, Target::Win(_));
+        assert!(!row || r.bottom() <= foot, "{one:?}");
+    }
+    for index in [0, 1] {
+        click(&mut screen, Target::Win(index));
+        click(&mut screen, Target::WatchWin);
+        assert_eq!(screen.opening(), Some(Choice::Win));
+        assert!(screen.open(PLAY).is_none(), "it is not played");
+        let shown = screen.take_shown().expect("it is shown");
+        assert_eq!(shown.host.orders().len(), 0, "from its beginning");
+        assert!(shown.pair.is_none(), "and kept nowhere");
+    }
+    for (name, bytes) in pair {
+        assert_eq!(fs::read(folder.join(name)).expect("it"), bytes);
+    }
+
+    click(&mut screen, Target::Back);
+    assert!(screen.wins().is_none());
+    assert!(screen.rect_of(Target::New).is_some());
 }

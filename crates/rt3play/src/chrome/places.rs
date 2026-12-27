@@ -464,6 +464,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::Pause) => "Pause",
         Control::Watch(Viewing::Slower) => "Slower",
         Control::Watch(Viewing::Faster) => "Faster",
+        Control::Watch(Viewing::Next) => "Next",
+        Control::Watch(Viewing::Year) => "+1 year",
         Control::Watch(Viewing::TakeOver) => "Take over",
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
@@ -532,6 +534,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Engine(_)
         | Control::NewsRow(_)
         | Control::NewsStatus
+        | Control::Lasting
         | Control::Answer(_)
         | Control::AskDeal(_)
         | Control::MakeDeal
@@ -570,7 +573,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeAny => "Any cargo",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
-        Control::TakeNamed(_) => "",
+        Control::TakeNamed(_) | Control::LeaveWith(_) => "",
         Control::LeaveCargo => "Exit",
         Control::CargoScroll(by) | Control::TableScroll(by) | Control::BankScroll(by) => {
             if by < 0 {
@@ -859,6 +862,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Watch(Viewing::Slower) => ("Slower", "The game goes by more slowly."),
         Control::Watch(Viewing::Faster) => ("Faster", "The game goes by faster."),
+        Control::Watch(Viewing::Next) => (
+            "To the next thing",
+            "Goes on at once to the next line, purchase or train that is worth a look.",
+        ),
+        Control::Watch(Viewing::Year) => (
+            "A year on",
+            "Goes on at once to the next January.",
+        ),
         Control::Watch(Viewing::TakeOver) => (
             "Take over",
             "Go on with this game yourself, from here. A game that is only shown stays as it is.",
@@ -993,6 +1004,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Read the news again",
             "What the map has told and asked you, and how the game stands.",
         ),
+        Control::Lasting => (
+            "How long things last",
+            "What waiting, spoiling, age and stops come to, in numbers.",
+        ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
         Control::Cargo | Control::TakesOn => (
@@ -1009,6 +1024,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::TakeExpress => (
             "Any express",
             "Passengers, mail and troops, and nothing else.",
+        ),
+        Control::LeaveWith(0) => (
+            "Leaves with what it has",
+            "It does not wait for cars.",
+        ),
+        Control::LeaveWith(_) => (
+            "Waits for cars",
+            "It stands until so many cars hold something, for ever if no more comes.",
         ),
         Control::TakeNamed(_) => (
             "This cargo",

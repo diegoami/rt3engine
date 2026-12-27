@@ -499,6 +499,19 @@ fn train_state(train: &TrainStatus) -> String {
     let Some(trip) = train.trip else {
         return end();
     };
+    if train.waits_for_cars {
+        if let Some(at) = trip.stops.last() {
+            let stops = trip.schedule.stops.iter();
+            let slot = stops.map(|stop| &stop.station);
+            let mut slot = slot.filter(|station| station.label == at.station);
+            let slot = slot.next().map(|station| station.slot);
+            let least = slot
+                .zip(train.least)
+                .map_or(0, |(slot, least)| least.at(slot));
+            let loaded = train.loaded;
+            return format!("waiting for cars at {}, {loaded} of {least}", at.station);
+        }
+    }
     // Dwelling at the stop it reached last, or on its way to the one after the
     // stops it has reached.
     match trip.stops.last() {
@@ -1618,6 +1631,22 @@ impl SessionHost {
             train,
             station,
             cargo,
+        })
+    }
+
+    /// Says with how many cars that hold something a train leaves, all of its stops or one of
+    /// its stations, at the least.
+    pub fn wait_for_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
         })
     }
 
@@ -3394,6 +3423,9 @@ impl SessionHost {
                 Serves::Shed => "built a maintenance shed".to_string(),
             },
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
+            SessionOrder::WaitForCars { train, .. } => {
+                format!("set how many cars train {train} waits for")
+            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
@@ -3556,6 +3588,9 @@ impl SessionHost {
                 if self.doubling() && self.core.track().draft().is_none() {
                     lines.push("Click a line of yours to give it a second track".to_string());
                 }
+                if self.session.bars_now().apart {
+                    lines.extend(crate::words::bars(self.session.build_bars()));
+                }
                 if let Some(left) = self.session.track_left() {
                     lines.push(format!("This map lets you lay {left} more pieces of track"));
                 }
@@ -3665,6 +3700,7 @@ impl SessionHost {
             objective: goal.as_ref().map(|goal| goal.objective.clone()),
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
+            bars: crate::words::bars(session.build_bars()),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
@@ -4049,7 +4085,9 @@ impl SessionHost {
         };
         self.draw_cargo_map(&mut frame);
         let mut taken: Vec<[i64; 4]> = Vec::new();
-        if let Some(goal) = self.goal() {
+        // Names would grow with the picture while the view flies.
+        let flies = self.lens > 1.05;
+        if let Some(goal) = self.goal().filter(|_| !flies) {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
             // away the objective's come first and the others have what room
@@ -4085,7 +4123,9 @@ impl SessionHost {
                 taken.extend(mark.rects());
             }
         }
-        self.draw_signs(&mut frame, taken);
+        if !flies {
+            self.draw_signs(&mut frame, taken);
+        }
         self.draw_previews(&mut frame);
         if self.lens > 1.0 + 1e-6 && !self.in_perspective() {
             frame = larger(&frame, self.lens);

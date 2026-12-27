@@ -120,6 +120,29 @@ rule over the same line, at the level 1.0:
 
 The last had its wires at 1.5 times their price. No constant was fitted.
 
+### Against lines laid in the running original
+
+2026-12-27, asked because the first lines of recorded plays cost other sums when they were built again in the original. **The price is not what differs, the course is.**
+
+*The same course by our rule.* Five lines that Track E laid by hand in the original 1.05, all on *Normal*, priced here over its own way points, without stations:
+
+| Line | Paid in the original | Its course by our rule | Ratio | Our search between the same ends |
+| --- | ---: | ---: | ---: | ---: |
+| *Britain*, Guildford to Portsmouth | $192,467 | $189,021 | 1.02 | $192,977 |
+| Guildford to London | $220,312 | $212,168 | 1.04 | $196,940 |
+| Ayr to Glasgow | $250,929 | $253,914 | 0.99 | $182,067 |
+| Portsmouth to Dorchester | $330,537 | $312,792 | 1.06 | $222,750 |
+| *Crossing the Alps*, Bergamo to Milan, with a bridge | $282,331 | $281,329 | 1.00 | $274,067 |
+| all | $1,276,576 | $1,249,224 | 1.02 | $1,068,807 |
+
+*The same pieces.* Of four other lines that the original laid, 399 pieces of plain track, $1,520,217 were paid, and our rule gives $1,552,167: 0.98, and 0.89 to 1.02 by game.
+
+So our price of track is neither kinder nor harder than the original's, to a few percent either way. What is cheaper here is the way that our search finds round hills: up to a third less than the few straight drags with which these lines were laid. *Corrected the same day:* this said that a player can lay such a way in the original too. Not wholly, see below.
+
+**Declared before it is tried:** laid in the original over the recorded play's own way points, Ayr to Glasgow costs $150,000 to $169,000 (here $159,200) and Portsmouth to Dorchester $186,000 to $209,000 (here $197,424), without stations. More than that would mean that the original cannot lie as our search leads.
+
+**What came of it: it cannot, and the prediction failed** (Track E, the original 1.05, the same evening). Ayr to Glasgow cost $175,256 at best, 10 % over the recorded sum, and one drag of our course was not laid. Portsmouth to Dorchester cost $191,612 to $203,230 and never reached its end: nothing was laid round our last bend. The price a piece stands. **The course ran through houses,** which stop track in the original and not yet here, see [track-laying-rules-v1.md](track-laying-rules-v1.md#the-route-and-its-curves).
+
 **Correction to [track-laying-rules-v1.md](track-laying-rules-v1.md):** it gives flat single track as $30
 a unit. That is a piece with its rail 3 over the ground. Rails are laid at 4.5, so a
 new level piece costs $1,162, or $35 a unit ($31 on Easy).

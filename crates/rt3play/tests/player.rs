@@ -188,14 +188,31 @@ fn scenarios_end_as_the_record_says() {
     assert!(!central.orders().iter().any(second));
     // It keeps back what the goal's line takes and the map will not give in time. This one
     // was lost with $11M in hand and too little track left for the last stretch.
+    // It was gold until the map's rule was kept that all track joins: since then no station can be
+    // built to look and taken back, and this script plans without the travellers it read there
+    // (`docs/evidence/bot-joined-v1.md`: of twelve starts 8 gold before, and 1 since).
     let other = play(&home, "Central Pacific", 8, &window).expect("a play");
-    assert!(gold(other.outcome), "{}", other.outcome.describe());
+    assert_eq!(other.outcome.describe(), "silver in December 1875");
 
     let war = play(&home, "War Effort", 7, &window).expect("a play");
     assert_eq!(war.outcome.describe(), "lost in January 1949");
+    // This map keeps the player from track, stations and trains of its own (`build_bars`), as in
+    // the original: nothing of the kind is ordered, and so no ammunition is hauled.
     let hauled = |cargo: &[u8]| war.session.hauled(Some(cargo), Period::LifeToDate);
     assert_eq!(hauled(b"Ammunition"), Some(0.0));
-    assert!(hauled(b"Meat") > Some(0.0));
+    let bars = war.session.build_bars();
+    assert!(bars.track && bars.stations && bars.trains);
+    let barred = |one: &engine::session::TimedOrder| {
+        matches!(
+            one.order,
+            SessionOrder::BuyTrain { .. }
+                | SessionOrder::BuildTrackPath(_)
+                | SessionOrder::LayTrack { .. }
+                | SessionOrder::BuildTracksideStation { .. }
+                | SessionOrder::BuildStationOnTrack { .. }
+        )
+    };
+    assert!(!war.orders().iter().any(barred));
 }
 
 /// The bronze of *Rhodes Unfinished* is given from 1928 on, and the scenario lost in 1933.
@@ -207,11 +224,12 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
         return;
     };
-    // Of seeds 7 to 18 the start that shows it best since a new building stands in the list as
-    // in the original (`freight` 5): 24 are there at the end, and it has its bronze in the
-    // last month; without the rule two trains are left. Seed 7, which stood here, stops early.
-    let rhodes = play(&home, "Rhodes Unfinished", 13, &Style::default()).expect("a play");
-    assert_eq!(rhodes.outcome.describe(), "bronze in December 1932");
+    // Of seeds 7 to 18 the start that shows it best since the map's rule is kept that all track
+    // joins: a silver four years after the first in which a medal was given, with twenty trains
+    // bought in its last five and 28 there. Seed 13, which stood here, buys as many and is lost
+    // (`docs/evidence/bot-joined-v1.md`).
+    let rhodes = play(&home, "Rhodes Unfinished", 12, &Style::default()).expect("a play");
+    assert_eq!(rhodes.outcome.describe(), "silver in June 1932");
     // From 1928 on, the last five years, it goes on buying and does not run down.
     let from = rhodes.session.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);

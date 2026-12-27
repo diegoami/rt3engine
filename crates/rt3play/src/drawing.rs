@@ -79,7 +79,7 @@ pub struct Remembered {
 impl Remembered {
     pub fn beside(shelf: Option<&Shelf>) -> Remembered {
         Remembered {
-            dir: shelf.map(|shelf| shelf.folder().to_path_buf()),
+            dir: shelf.map(|shelf| shelf.dir().to_path_buf()),
         }
     }
 

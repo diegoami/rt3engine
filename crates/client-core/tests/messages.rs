@@ -32,6 +32,10 @@ fn every_refusal() -> Vec<Refusal> {
             vertex: 0,
             degrees: 0.0,
         },
+        TrackRefusal::TooSteep {
+            at: [0.0, 0.0],
+            grade: 2.0,
+        },
         TrackRefusal::TooShort { length: 0.0 },
         TrackRefusal::TooLong { length: 0.0 },
         TrackRefusal::SelfOverlap { segments: [0, 1] },

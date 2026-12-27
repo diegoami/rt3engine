@@ -5,8 +5,8 @@
 //! train window's stops, and has what that one has: the stop it is about with an arrow
 //! to either side, any cargo, any freight or any express, and each cargo by name.
 //! Declared: it stands on the original's dialog frame with this client's lettered
-//! buttons, a train can be told several cargoes, and the least and the most cars, the
-//! caboose and the dining car are not offered. The second stands at the original's
+//! buttons, a train can be told several cargoes, and the most cars, the caboose
+//! and the dining car are not offered. The least cars stand in a row of numbers, as there. The second stands at the original's
 //! button for the ledger, and shows of it what trains earned.
 
 use engine::carriage::CargoChoice;
@@ -25,6 +25,17 @@ const COLUMNS: usize = 3;
 const KINDS: &str = "Freight: goods. Express: people, mail, troops.";
 const BRIGHT: &str = "Bright: waits at a stop now. Dark: none there.";
 const NO_STOPS: &str = "Add its stops first to see what waits there.";
+
+const LEAST: &str = "Leaves with at least";
+
+/// What waiting for cars means: the original has no limit of time either.
+fn waits_for(cars: usize) -> String {
+    let cars = match cars {
+        1 => "a loaded car".to_string(),
+        cars => format!("{cars} loaded cars"),
+    };
+    format!("Waits for {cars}, maybe for ever.")
+}
 
 /// The state of the two sheets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -64,6 +75,22 @@ impl Chrome {
             .as_ref()
             .map_or(1, |one| one.places.len());
         self.cargo.place.min(count.saturating_sub(1))
+    }
+
+    /// The train and the stop the sheet is about.
+    pub(super) fn chosen_place(&self) -> Option<(usize, Option<usize>)> {
+        let view = self.choice()?;
+        Some((view.train, view.places.get(self.choice_place())?.station))
+    }
+
+    /// Whether the sheet has the row of the least cars.
+    fn waits_for(&self) -> Option<usize> {
+        self.choice()?.most
+    }
+
+    /// Its rows of buttons under the title.
+    fn choice_rows(&self) -> i64 {
+        1 + i64::from(self.waits_for().is_some())
     }
 
     /// The order a click on the sheet stands for: the train, the station and what it
@@ -116,7 +143,10 @@ impl Chrome {
     pub fn cargo_desk_rect(&self) -> Option<Rect> {
         let ledger = self.cargo.ledger && self.railway.express;
         // The choice has two lines of words more.
-        let middle = if ledger { 310.0 } else { 378.0 };
+        let middle = match ledger {
+            true => 310.0,
+            false => 378.0 + 52.0 * (self.choice_rows() - 1) as f64,
+        };
         (ledger || self.choice().is_some()).then(|| self.sheet(middle))
     }
 
@@ -133,11 +163,25 @@ impl Chrome {
         (self.line_height() + self.art(12.0)).max(self.art(44.0))
     }
 
+    /// The room of the least cars' numbers, right of the words for them.
+    fn least_row(&self, sheet: Rect) -> Rect {
+        let page = self.sheet_page(sheet);
+        let h = self.head_height();
+        let words = self.skin.width(&self.board, Face::Body, LEAST) + self.art(12.0);
+        Rect {
+            x: page.x + words,
+            y: page.y + 2 * (h + self.art(8.0)),
+            w: page.w - words,
+            h,
+        }
+    }
+
     /// The room of the cargoes' names, how deep a row is and how many fit.
     fn names_room(&self, sheet: Rect) -> (Rect, i64, usize) {
         let page = self.sheet_page(sheet);
         let words = 2 * self.line_height() + self.art(4.0);
-        let top = page.y + 2 * (self.head_height() + self.art(8.0)) + words;
+        let rows = 1 + self.choice_rows();
+        let top = page.y + rows * (self.head_height() + self.art(8.0)) + words;
         let room = Rect {
             y: top,
             h: page.bottom() - top,
@@ -185,6 +229,20 @@ impl Chrome {
                     },
                     label: places::label(control).to_string(),
                 }));
+                if let Some(most) = view.most {
+                    let row = self.least_row(sheet);
+                    let count = most as i64 + 1;
+                    let w = ((row.w + gap) / count - gap).min(2 * h);
+                    placed.extend((0..count).map(|cars| Placed {
+                        control: Control::LeaveWith(cars as usize),
+                        rect: Rect {
+                            x: row.right() - (count - cars) * (w + gap) + gap,
+                            w,
+                            ..row
+                        },
+                        label: cars.to_string(),
+                    }));
+                }
                 let (room, h, rows) = self.names_room(sheet);
                 let w = room.w / COLUMNS as i64;
                 let first = self.cargo.first * COLUMNS;
@@ -257,6 +315,9 @@ impl Chrome {
         let Some(choice) = place.map(|place| &place.choice) else {
             return false;
         };
+        if let Control::LeaveWith(cars) = control {
+            return place.is_some_and(|place| place.least == cars);
+        }
         match (control, choice) {
             (Control::TakeAny, CargoChoice::AsItComes)
             | (Control::TakeGoods, CargoChoice::Goods)
@@ -285,19 +346,29 @@ impl Chrome {
             };
             let words = format!("Train {} takes on, {}", view.train, place.name);
             self.centred(frame, Face::Body, &words, title, paint::NOTE);
-            let marks = match &place.waits {
-                Some(_) => BRIGHT,
-                None => NO_STOPS,
+            let (marks, tone) = match &place.waits {
+                None => (NO_STOPS.to_string(), paint::INK),
+                Some(_) if place.least > 0 => (waits_for(place.least), paint::NOTE),
+                Some(_) => (BRIGHT.to_string(), paint::INK),
             };
+            if self.waits_for().is_some() {
+                let row = self.least_row(sheet);
+                let at = (page.x, row.y + (row.h - line) / 2);
+                let ink = paint::INK;
+                self.skin
+                    .write(frame, &self.board, Face::Body, LEAST, at, ink, row.x);
+            }
             // A loss that is coming is said in place of what the kinds are.
             let (first, ink) = match &place.loses {
                 Some(words) => (words.as_str(), paint::NOTE),
                 None => (KINDS, paint::INK),
             };
-            let lines = [(first, ink), (marks, paint::INK)];
+            let lines = [(first, ink), (marks.as_str(), tone)];
             for (nth, (words, ink)) in lines.into_iter().enumerate() {
                 let row = Rect {
-                    y: page.y + 2 * (self.head_height() + self.art(8.0)) + nth as i64 * line,
+                    y: page.y
+                        + (1 + self.choice_rows()) * (self.head_height() + self.art(8.0))
+                        + nth as i64 * line,
                     h: line,
                     ..page
                 };
@@ -348,6 +419,15 @@ impl Chrome {
         let words = self.choice()?.places.get(self.choice_place())?;
         let words = words.loses.as_deref()?;
         let wide = self.skin.width(&self.board, Face::Body, words);
+        Some((words, wide <= self.sheet_page(sheet).w))
+    }
+
+    /// What the sheet says of a train that is told to wait, and whether it fits its line.
+    pub fn wait_told(&self) -> Option<(String, bool)> {
+        let sheet = self.cargo_desk_rect()?;
+        let place = self.choice()?.places.get(self.choice_place())?;
+        let words = waits_for(Some(place.least).filter(|least| *least > 0)?);
+        let wide = self.skin.width(&self.board, Face::Body, &words);
         Some((words, wide <= self.sheet_page(sheet).w))
     }
 

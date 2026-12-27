@@ -161,9 +161,10 @@ fn no_world_is_made_of_a_save_of_version_9901() {
 #[test]
 fn no_reader_of_meaning_takes_what_is_unproven() {
     type Reader = (&'static str, fn(&[u8]) -> bool);
-    const READERS: [Reader; 12] = [
+    const READERS: [Reader; 13] = [
         ("trade", |b| trade::read(b).is_some()),
         ("track limit", |b| trade::limits_track(b).is_some()),
+        ("build bars", |b| trade::build_bars(b).is_some()),
         ("events", |b| read_scenario(b).is_some()),
         ("money", |b| rt3_kit::money::read(b).is_some()),
         ("rivals", |b| rt3_kit::rivals::read(b).is_some()),
@@ -482,6 +483,7 @@ fn a_map_of_1_06_says_what_its_twin_of_1_05_says() {
             (one.economy, one.density, one.trades, one.bars_building, one.bars_buying)
         });
         "track limit": |b: Bytes, _: Grid| trade::limits_track(b);
+        "build bars": |b: Bytes, _: Grid| trade::build_bars(b);
         "events": |b: Bytes, _: Grid| read_scenario(b).map(|one| one.events);
         "money": |b: Bytes, _: Grid| rt3_kit::money::read(b);
         "rivals": |b: Bytes, _: Grid| rt3_kit::rivals::read(b);

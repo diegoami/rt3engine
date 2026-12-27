@@ -71,4 +71,4 @@ Track $13,609, stations $15,125, the train's upkeep $7,833, overhead $12,015, sa
 
 Found by it and mended: a game that began from a save did not take over what its industries had earned, so each showed no profit and the price of a new one (`save_state` 3).
 
-The saves are private and not on Drive. The lines of the other comparisons, game by game, are in [lines-against-original-v1.tsv](lines-against-original-v1.tsv).
+The saves are private and not on Drive; [original-games-v1.md](original-games-v1.md) lists them. The lines of the other comparisons, game by game, are in [lines-against-original-v1.tsv](lines-against-original-v1.tsv).

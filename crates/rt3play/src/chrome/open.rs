@@ -19,6 +19,7 @@ impl Chrome {
         let news = match self.news_sheet() {
             None => String::new(),
             Some(Sheet::Status) => "how it stands".to_string(),
+            Some(Sheet::Lasting) => "how long things last".to_string(),
             Some(Sheet::List) => "all news".to_string(),
             Some(Sheet::Card(index)) => {
                 let kind = self.card().map_or(Kind::Dialog, |card| card.kind);

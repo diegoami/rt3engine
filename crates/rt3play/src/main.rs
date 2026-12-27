@@ -149,7 +149,9 @@ Usage:
   --watch shows a game from its first order, as the bot or you played it:
   a file .rt3game that somebody shared (`rt3ctl experiment pack` makes one),
   a folder with session.json and orders.jsonl, as an experiment records it,
-  or a kept game by its .json file. In the launcher, Watch does the same
+  or a kept game by its .json file. The word --watch can be left out for a
+  .rt3game file or a recording's folder, so that one can be dropped on the
+  program; the launcher's Recorded lists those that lie beside it. In the launcher, Watch does the same
   with the game chosen in the list. A line over the world says what is
   done and why; the bar has Pause, Slower and Faster, and P pauses too. The
   view goes near to each thing that is built, bought or sent off, until you
@@ -237,6 +239,22 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         renderer: None,
         frame_times: false,
     };
+    // A recorded game that is dropped on the program, or opened with it.
+    if let [file] = args.as_slice() {
+        let path = Path::new(file);
+        let shared = path
+            .extension()
+            .is_some_and(|it| it == rt3ctl::share::ENDING);
+        if shared || path.join("session.json").is_file() {
+            // It says itself which version it was played with.
+            let its = rt3ctl::share::Found::at(path).and_then(|found| found.profile);
+            let mut all = Profile::ALL.into_iter();
+            let its = its.and_then(|id| all.find(|profile| profile.id() == id));
+            options.profile = options.profile.or(its);
+            options.watch = Some(path.to_path_buf());
+            return Ok(Some(options));
+        }
+    }
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         if arg == "--help" || arg == "help" {
