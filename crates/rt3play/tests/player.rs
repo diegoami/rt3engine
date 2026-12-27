@@ -207,10 +207,11 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
         return;
     };
-    // Of seeds 7 to 22 the start that shows it best since trains go on where they have nothing
-    // to do (`trains` 8): 34 are there at the end, and two without the rule. It does not win.
-    let rhodes = play(&home, "Rhodes Unfinished", 7, &Style::default()).expect("a play");
-    assert_eq!(rhodes.outcome.describe(), "lost in January 1933");
+    // Of seeds 7 to 18 the start that shows it best since a new building stands in the list as
+    // in the original (`freight` 5): 24 are there at the end, and it has its bronze in the
+    // last month; without the rule two trains are left. Seed 7, which stood here, stops early.
+    let rhodes = play(&home, "Rhodes Unfinished", 13, &Style::default()).expect("a play");
+    assert_eq!(rhodes.outcome.describe(), "bronze in December 1932");
     // From 1928 on, the last five years, it goes on buying and does not run down.
     let from = rhodes.session.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);
