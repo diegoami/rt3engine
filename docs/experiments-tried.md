@@ -79,9 +79,23 @@ Read year by year, without a rule. What a person would have done is a judgement,
 - ***Japan Trembles*, seed 12, loss: 8 of 20 loads of meat to Niigata by the end of 1985.** At the end a packing plant that sells some $0.8M a year stands 4 cells from the company's own station at Aizuwakamatsu. The company took $2M to $4M a year from 1966 on, and joined Niigata in November 1979. The first train was told to take meat in 1980. A person joins Niigata by about 1968.
 - ***Dutchlantis*, seed 12, silver: 2 of 10 loads of uranium by the end of 2050.** It is made in warehouses by Camelot and Twilligar. Two rights were missing, at $0.5M each. From 2030 on the company ended every year but one with over $1M in cash; it bought them in July 2042 and September 2043. The first train was told to take uranium in 2049.
 - ***Chicago to New York*, seed 11, silver: 0 of 50 automobiles, the one thing missing for the gold.** The plants at Detroit and St. Louis stand 1 and 4 cells from the company's stations and sold nothing, for want of tires and steel. The script built three tire factories for $2.7M, one in 1916 and two in 1929, and told no train to take steel or tires. Its eastern and western lines were joined in November 1927, three years before the end.
-- ***Eastern China*, seed 11, loss: the goal's line, Beijing to Shanghai, was never begun.** The company took $8M a year in 1955 and 1956 and had sold bonds for $10M by its third year. In 1960 its revenue fell from $7.1M to $4.4M, and it never recovered. The map bars bankruptcy and the winding up by creditors, so the play ran on to a cash of −$302M. Whether the original lets a company run on like that is not known.
+- ***Eastern China*, seed 11, loss: the goal's line, Beijing to Shanghai, was never begun.** The company took $8M a year in 1955 and 1956 and had sold bonds for $10M by its third year. In 1960 its revenue fell from $7.1M to $4.4M, and it never recovered. The map bars bankruptcy and the winding up by creditors, so the play ran on to a cash of −$302M. So does the original, as far as ten years without a railway show it: from the same start with −$3M it stood at −$22.88M, unwarned, where ours came to −$22.95M and −$22.69M.
 
-In the first two the work for the goal begins nine years before the date, however long it takes. Two rules follow from these four games and **are not measured yet**: to reckon the beginning back from the date, and to bring the works that make the goal's cargo what they lack. In one play each of these same games they made a bronze of *Japan Trembles* and changed no other medal.
+In the first two the work for the goal begins nine years before the date, however long it takes. Two rules follow from these four games.
+
+- **Begin in time.** The years are reckoned back from the date: the loads asked, by half of what the two best makers of the cargo sold in their last year, and three years to build; never less than nine. Then no line for it is too dear. Rights that a line of the goal needs are bought from the second year on, when they cost less than half of the cash.
+- **Feed the works.** Works that make the goal's cargo and stand by a station get trains of what they lack.
+
+Both were played on top of the script's newer rules for industry and trains (main b1c0ecc with 67324ff). The conditions were written down first: medals better by the sign test under 0.05, companies lost not more, golds not fewer, and the other 18 maps the same to the digest.
+
+| Tried | Seeds | Points | Gold | Lost | Medals better, worse | Goods |
+| --- | --- | --- | --- | --- | --- | --- |
+| feed the works | 11 to 14 | 90 to 90 | 22 to 23 | 5 to 5 | 4, 3 | 62 to 62 % |
+| begin in time | 11 to 14 | 90 to 96 | 22 to 24 | 5 to 4 | 9, 3 | 62 to 67 % |
+| both | 11 to 14 | 90 to 93 | 22 to 23 | 5 to 3 | 8, 5 | 62 to 67 % |
+| **begin in time, the last word** | 35 to 42 | 209 to 214 | 50 to 54 | 9 to 10 | **11, 7** | 65 to 71 % |
+
+**Left out.** On the 112 fresh pairs the sign test gives 0.48, one company more is lost, and *New Beginnings* and *Rhodes Unfinished* play otherwise, as their lines need rights. It does bring more of the asked goods, in 22 games against 9 (0.03), and *Dutchlantis* goes from one gold to four; but *Eastern China* loses two golds and wins one, and *Japan Trembles*, which it was drawn from, is better in three games and worse in three. Goods delivered are not medals.
 
 A third was looked at and dropped: to make an input only where everything else the goal's works take lies at a station with track to another. In *Chicago to New York* it stopped none of the tire factories.
 
