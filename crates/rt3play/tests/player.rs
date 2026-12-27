@@ -189,6 +189,21 @@ fn scenarios_end_as_the_record_says() {
     assert!(hauled(b"Meat") > Some(0.0));
 }
 
+/// The bronze of *Rhodes Unfinished* is given from 1928 on, and the scenario lost in 1933.
+/// The script took the first year for the last: it bought nothing from then on, and before
+/// it saved for a line that it could not come to. Its railway ran down to three trains.
+#[test]
+fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
+        return;
+    };
+    let rhodes = play(&home, "Rhodes Unfinished", 8, &Style::default()).expect("a play");
+    assert_eq!(rhodes.outcome.describe(), "bronze in December 1932");
+    let trains = rhodes.session.trains().len();
+    assert!(trains > 30, "{trains}");
+}
+
 /// *Britain* in gold (#433): two chairmen found companies, and the player buys both, by the
 /// vote of those who have their shares. Played again from its orders alone it is the same;
 /// and what was bought can be taken down and built on, and is not undone.

@@ -1981,13 +1981,12 @@ impl Player {
         self.let_lay.0 = self.session.track_left();
     }
 
-    /// The years to the date the medal is given on, or could be given last.
+    /// The years to the date the medal is given on, or could be given last. One that is given
+    /// from a year on can still be had after it, until the scenario is lost.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let end = if self.visible_objectives {
-            goal.first_year.or(goal.last_year)
-        } else {
-            goal.first_year.or(goal.last_year).or(self.lost_after())
-        };
+        let first = goal.first_year.filter(|first| self.year() < *first);
+        let lost = || self.lost_after().filter(|_| !self.visible_objectives);
+        let end = first.or(goal.last_year).or_else(lost).or(goal.first_year);
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
@@ -2236,7 +2235,10 @@ impl Player {
             }
             self.kept_back += self.to_keep(wants, left);
             if self.spare() < rest * if near { 1.1 } else { 3.0 } {
-                return if near { rest * 1.2 } else { 0.0 };
+                // What it cannot come to in time is not saved for: the railway would only
+                // run down for it.
+                let comes = near && self.comes_to(rest * 1.1, left);
+                return if comes { rest * 1.2 } else { 0.0 };
             }
             let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
             let closed = hop.map(|town| self.towns[town].closed);
@@ -2261,6 +2263,12 @@ impl Player {
             }
         }
         0.0
+    }
+
+    /// Whether it has so much to spend by the date, going by what it earned last year.
+    fn comes_to(&self, sum: f64, left: f64) -> bool {
+        let earned = self.session.books().and_then(|books| books.profit(1));
+        self.spare() + earned.unwrap_or(0.0).max(0.0) * left >= sum
     }
 
     /// Joins the town that is cheapest to join, when towns are counted.
