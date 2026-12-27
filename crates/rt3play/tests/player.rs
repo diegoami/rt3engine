@@ -123,9 +123,10 @@ fn scenarios_end_as_the_record_says() {
     // who travel (`freight` 3) it is won eight years sooner; and as late as before now that a
     // mine or a farm that brings more than the best line is bought first. With trains judged by
     // their account and forecast by what comes in a year it is a year and two months sooner,
-    // and half a year more since trains go on where they have nothing to do (`trains` 8).
+    // and half a year more since trains go on where they have nothing to do (`trains` 8). Its
+    // loans are a young company's, and dearer, since `money` 4: ten months later.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in July 1911");
+    assert_eq!(canada.outcome.describe(), "gold in May 1912");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -145,9 +146,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 9);
+    assert_eq!(second.count(), 3);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 43);
+    assert_eq!(canada.session.industries_owned(), 40);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
