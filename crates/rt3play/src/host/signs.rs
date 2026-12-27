@@ -54,6 +54,11 @@ impl SessionHost {
         }
         // The train the window is on has its name, the others their number.
         let shown = self.player_train();
+        let trains = self.session.trains();
+        let waits = |id: usize| {
+            let mut trains = trains.iter();
+            trains.any(|train| train.id == id && train.waits_for_cars)
+        };
         let own = self.train_ends().into_iter();
         let own = own.filter(|(id, _)| self.near.is_none_or(|one| one == Some(*id)));
         for (id, [head, back]) in own.filter(|(id, _)| rivals_train(*id).is_none()) {
@@ -61,6 +66,10 @@ impl SessionHost {
                 format!("Train {id}")
             } else {
                 id.to_string()
+            };
+            let words = match waits(id) {
+                true => format!("{words} waits"),
+                false => words,
             };
             let plate = pixel(head).and_then(|at| {
                 let back = pixel(back).unwrap_or(at);

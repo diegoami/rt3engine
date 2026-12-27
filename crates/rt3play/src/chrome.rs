@@ -354,6 +354,8 @@ pub enum Control {
     TakeGoods,
     TakeExpress,
     TakeNamed(usize),
+    /// Lets the train leave with so many cars that hold something at the least.
+    LeaveWith(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -486,6 +488,11 @@ impl Control {
             | Control::TakeNamed(_) => {
                 if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
                     let _ = host.choose_cargo(train, station, cargo);
+                }
+            }
+            Control::LeaveWith(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.wait_for_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {

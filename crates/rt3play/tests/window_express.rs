@@ -485,6 +485,15 @@ fn ireland_shows_its_passengers() {
     window.click_control(Control::TakeExpress, 2_000);
     settle(&mut window, 2_100);
     shot(&mut window, "cargo-choice");
+    // The numbers of the least cars, with the original's letters, and what waiting means.
+    window.click_control(Control::LeaveWith(2), 2_110);
+    settle(&mut window, 2_120);
+    whole(rect_of(&window.chrome, Control::LeaveWith(0)));
+    let (words, fits) = window.chrome.wait_told().expect("it is told");
+    assert_eq!(words, "Waits for 2 loaded cars, maybe for ever.");
+    assert!(fits, "{words}");
+    shot(&mut window, "least-cars");
+    window.click_control(Control::LeaveWith(0), 2_130);
     window.click_control(Control::LeaveCargo, 2_200);
     let carries = |window: &Window| {
         let aboard = window.host.session().aboard_train(1);
@@ -527,4 +536,81 @@ fn ireland_shows_its_passengers() {
     shot(&mut window, "ledger");
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The original's row of the least cars, on the sheet of what a train takes on: for all stops
+/// or one, and the window says that the train waits, and for how long.
+#[test]
+fn a_train_is_told_to_wait_for_cars_and_is_seen_to_wait() {
+    let mut window = game(0);
+    let [west, _] = dispatched(&mut window);
+    window.click_control(Control::TakesOn, 2_000);
+    let cars = window.host.session().trains()[0].consist.car_count();
+    for count in 0..=cars.min(8) {
+        whole(rect_of(&window.chrome, Control::LeaveWith(count)));
+    }
+    assert!(!has(&window, Control::LeaveWith(cars + 1)));
+    let least = |window: &Window| {
+        let trains = window.host.session().trains();
+        trains[0].least.expect("it can wait").clone()
+    };
+    window.click_control(Control::LeaveWith(cars), 2_100);
+    assert_eq!((least(&window).all, least(&window).at.len()), (cars, 0));
+    assert_eq!(
+        window.host.railway().choice.expect("a train").places[1].least,
+        cars
+    );
+    // One stop is told something else, and all of them take that back.
+    window.click_control(Control::TurnChoice(1), 2_200);
+    window.click_control(Control::LeaveWith(1), 2_300);
+    assert_eq!(least(&window).at(west), 1);
+    assert_eq!(least(&window).all, cars);
+    let takes = window.host.railway().takes.expect("it was told something");
+    assert!(
+        takes.contains(&format!("leaves with {cars} cars or more")),
+        "{takes}"
+    );
+    assert!(takes.contains("with 1 car or more"), "{takes}");
+    window.click_control(Control::TurnChoice(-1), 2_400);
+    window.click_control(Control::TakeNamed(0), 2_450);
+    window.click_control(Control::LeaveWith(cars), 2_500);
+    assert_eq!(least(&window).at.len(), 0);
+    window.click_control(Control::LeaveCargo, 2_600);
+
+    // It comes to stand somewhere with less than it wants.
+    let waits = |window: &Window| window.host.session().trains()[0].waits_for_cars;
+    for _ in 0..720 {
+        if waits(&window) {
+            break;
+        }
+        window.host.advance(1);
+    }
+    assert!(waits(&window), "it stands");
+    window.click_control(Control::List(List::Trains), 3_000);
+    settle(&mut window, 3_100);
+    let state = window.host.railway().trains[0].state.clone();
+    assert!(state.starts_with("Waiting for cars at "), "{state}");
+    assert!(state.ends_with(&format!(" of {cars}")), "{state}");
+
+    // A click lets it go.
+    window.click_control(Control::Train(1), 3_150);
+    window.click_control(Control::TakesOn, 3_200);
+    window.click_control(Control::LeaveWith(0), 3_300);
+    window.host.advance(2);
+    assert!(!waits(&window));
+}
+
+/// A game that was begun before trains could wait shows no row of numbers.
+#[test]
+fn an_older_game_has_no_numbers_to_wait_for() {
+    let session = session().with_freight(towns(0));
+    let mut window = over(
+        session
+            .and_then(|one| one.with_trains_of(8))
+            .expect("a game"),
+    );
+    dispatched(&mut window);
+    window.click_control(Control::TakesOn, 2_000);
+    assert!(has(&window, Control::TakeAny));
+    assert!(!has(&window, Control::LeaveWith(0)));
 }

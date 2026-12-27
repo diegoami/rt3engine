@@ -570,7 +570,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeAny => "Any cargo",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
-        Control::TakeNamed(_) => "",
+        Control::TakeNamed(_) | Control::LeaveWith(_) => "",
         Control::LeaveCargo => "Exit",
         Control::CargoScroll(by) | Control::TableScroll(by) | Control::BankScroll(by) => {
             if by < 0 {
@@ -1009,6 +1009,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::TakeExpress => (
             "Any express",
             "Passengers, mail and troops, and nothing else.",
+        ),
+        Control::LeaveWith(0) => (
+            "Leaves with what it has",
+            "It does not wait for cars.",
+        ),
+        Control::LeaveWith(_) => (
+            "Waits for cars",
+            "It stands until so many cars hold something, for ever if no more comes.",
         ),
         Control::TakeNamed(_) => (
             "This cargo",
