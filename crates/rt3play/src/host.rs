@@ -3540,6 +3540,12 @@ impl SessionHost {
             let scene = scene::build(&input);
             let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
+            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
+                let cleared = world::Cleared::of(&input);
+                let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
+                backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+            }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,

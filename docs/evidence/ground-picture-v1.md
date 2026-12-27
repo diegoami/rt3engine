@@ -36,6 +36,11 @@ The picture is lit and given its water once for a map, at four pixels a cell and
 
 A session without an installation, `--boxes`, the flat view and `rt3ctl render` draw as before. Nothing of this is in a digest, an order or a save.
 
+## Mended
+
+The first version (`5548a285`) read the rivers of a game begun from a save at the save's own place in the file, not the map's. Where the two differ, as in a save of
+*Eastern China*, the rivers were drawn as sea.
+
 ## What still differs
 
 Rivers are as wide as their cells, where the original draws a narrower band. A river's band runs a little way into the sea. There are no waves,

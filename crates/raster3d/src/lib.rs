@@ -24,6 +24,7 @@
 //! the pixel's ray against the same heights the mesh is built from.
 
 mod angles;
+mod grove;
 mod mesh;
 mod painted;
 mod pick;
@@ -31,6 +32,7 @@ mod raster;
 mod track;
 
 pub use angles::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
+pub use grove::{Grove, Planted, TREES_FROM};
 pub use mesh::{
     BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
     MAX_BLOCK_CELLS, SKIRT_DEPTH, STATION_HEIGHT, TRACK_LIFT, VEHICLE_HEIGHT, VEHICLE_LIFT,
@@ -247,6 +249,27 @@ impl Backdrop {
                 *under = (mixed >> 8) as u8;
             }
         }
+    }
+}
+
+impl Backdrop {
+    /// Plants the trees of the map that stand in view, but for those on a place
+    /// that is `cleared`: under a track, or where a house is.
+    pub fn plant(
+        &mut self,
+        camera: &Camera3,
+        terrain: &TerrainLayer,
+        grove: &Grove,
+        cleared: &dyn Fn(client_core::WorldPoint) -> bool,
+    ) {
+        let (_, _, south, north) = mesh::visible(terrain, camera);
+        let mut target = raster::Target {
+            frame: &mut self.frame,
+            depth: &mut self.depth,
+            sieve: false,
+            sun: self.sun,
+        };
+        grove::draw(&mut target, camera, grove, (south, north), cleared);
     }
 }
 

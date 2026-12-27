@@ -27,16 +27,17 @@ use std::path::Path;
 use std::rc::Rc;
 
 use client_core::scene::{
-    to_fixed, Model, TerrainLayer, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
+    to_fixed, Model, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
 };
 use engine::world::World;
-use raster3d::Painted;
+use raster3d::{Grove, Painted, Planted};
 use rt3_kit::dds;
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Face, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
+use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
 use crate::world::{BridgeModels, BuildingModels};
@@ -262,16 +263,21 @@ pub fn merged(meshes: &[Mesh], texture: impl Into<Rc<Texture>>) -> Option<Model>
     Model::new(positions, corners, uv, texture)
 }
 
-/// The painted ground of a session's map, from the installation's file of its
-/// name, for the terrain as it is drawn. `None` where the installation has no
-/// such map or it holds no picture.
-pub fn ground(root: &Path, world: &World, terrain: &TerrainLayer) -> Option<Painted> {
-    let file = root.join("maps").join(format!("{}.gmp", world.map_name));
-    let bytes = std::fs::read(file).ok()?;
-    let picture = rt3_kit::ground::picture(&bytes)?;
+/// The bytes of the installation's map of a session's name.
+pub fn map_file(root: &Path, world: &World) -> Option<Vec<u8>> {
+    std::fs::read(root.join("maps").join(format!("{}.gmp", world.map_name))).ok()
+}
+
+/// The painted ground of a map, for the terrain as it is drawn. `None` where
+/// the file holds no picture.
+pub fn ground(bytes: &[u8], terrain: &TerrainLayer) -> Option<Painted> {
+    let picture = rt3_kit::ground::picture(bytes)?;
+    // Where things lie in the map's file: a session begun from a save has its
+    // terrain from there, and so other places.
+    let grid = rt3_kit::terrain::read_framed(bytes)?;
     let (rows, cols) = (terrain.rows, terrain.cols);
     // The table has a row and a column more than the terrain.
-    let rivers = rt3_kit::cellstate::read(&bytes, &world.terrain).map(|state| {
+    let rivers = rt3_kit::cellstate::read(bytes, &grid).map(|state| {
         (0..rows * cols)
             .map(|at| state.is_flagged(at / cols * (cols + 1) + at % cols) == Some(true))
             .collect()
@@ -282,6 +288,8 @@ pub fn ground(root: &Path, world: &World, terrain: &TerrainLayer) -> Option<Pain
 
 /// The original's models a session's 3D view draws.
 pub struct Assets {
+    /// The trees of the map ([`Assets::plant`]).
+    pub grove: Option<Grove>,
     archives: Archives,
     /// Every `.car` record.
     cars: Vec<CarType>,
@@ -355,10 +363,52 @@ impl Assets {
             archives,
             bridges,
             ground: None,
+            grove: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station),
         })
+    }
+
+    /// Reads the trees of a map, each where the original has it
+    /// ([`rt3_kit::woods`]), for [`Assets::grove`].
+    pub fn plant(&mut self, root: &Path, bytes: &[u8]) -> Option<()> {
+        let names = woods::names(root)?;
+        let woods = Woods::new(&names)?;
+        let grid = rt3_kit::terrain::read_framed(bytes)?;
+        let stands = rt3_kit::trees::stands(bytes, &grid)?;
+        let block = 16.0 * f64::from(CELL_UNITS as i32);
+        let mut trees = Vec::new();
+        for stand in stands {
+            for (nth, foot) in stand.feet.iter().enumerate() {
+                let Some(tree) = woods.tree(stand.kind, nth, stand.row, stand.col) else {
+                    continue;
+                };
+                if stand.bare >> tree.quarter & 1 == 1 {
+                    continue;
+                }
+                let [x, z] = [(0, stand.col), (1, stand.row)]
+                    .map(|(axis, cell)| (cell / 16) as f64 * block + f64::from(tree.place[axis]));
+                trees.push(Planted {
+                    foot: [x, f64::from(*foot), z].map(to_fixed),
+                    model: tree.name,
+                });
+            }
+        }
+        let texture = Rc::new(self.archives.texture("Trees")?);
+        let archive = Pk4Archive::open(&root.join(WORLD_MODELS)).ok()?;
+        let index = by_name(&archive);
+        let models = (names.iter())
+            .map(|name| {
+                let entry = *index.get(&format!("{name}_body.3dp").to_ascii_lowercase())?;
+                let bytes = archive.read(&archive.entries()[entry]).ok()?;
+                let model = three_dp::read(&bytes).ok()?;
+                let mesh = model.meshes().next()?.clone();
+                merged(&[mesh], Rc::clone(&texture)).map(Rc::new)
+            })
+            .collect();
+        self.grove = Some(Grove::new(models, trees));
+        Some(())
     }
 
     /// The model of the vehicle type a train's locomotive or car names — by
