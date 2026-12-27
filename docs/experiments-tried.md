@@ -26,6 +26,37 @@ Over its 256 pairs it is better in 21 and worse in 12 (sign test 0.16; 0.05 was 
 - *Eastern China* had four bronzes in four with the first form and none in the last test with the one in bold, which seldom fires there.
 - A poor company that lays the goal's line early has nothing left to grow with: *Chicago to New York* stays at half its revenue.
 
+## A mine before a line
+
+In the original a mine, a well or a farm that stands brings 10 to 13 % of its price a year where a line between two towns can lose money ([income-of-a-line-v1.md](evidence/income-of-a-line-v1.md#what-an-industry-gives-beside-it)). Tried: a mine, a well or a farm bought when it brings 12 % and more than the best line does, whose return is cut to 0.6 for its later years.
+
+| Seeds 7 to 10, 128 games | Companies lost | Median fortune | Points | Maps with a gold |
+|---|---:|---:|---:|---:|
+| Without | 28 | $3.0M | 156 | 15 |
+| All of the money | 14 | $4.4M | 170 | 15 |
+| Half of it | 26 | $3.5M | 150 | 12 |
+| All where the open goals are money, else half | 26 | $3.5M | 149 | 12 |
+
+That fewer companies are lost was seen after the fact. So the bar was set before new seeds were played, once: fewer companies lost and a higher fortune in more games than lower, each under 0.05 by a one-sided sign test, and no fewer points or maps with a gold. **All of it had to hold.**
+
+| Seeds 21 to 24, 128 pairs | Without | With | |
+|---|---:|---:|---|
+| Companies lost | 23 | 19 | 12 saved, 8 newly lost: 0.25. **It fails** |
+| Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
+| Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
+
+So it was left out at first: the half of the companies that it saved on the first seeds was in good part luck. Fortune and points had held on both sets, and were asked about once more, with the bar set beforehand and medals as the first question.
+
+| Seeds 43 to 50, 256 pairs, on `rivals` 11 | Without | With | |
+|---|---:|---:|---|
+| Medal | | | better in 45, worse in 26: 0.016. Holds |
+| Fortune | $3.4M | $4.3M | higher in 160, lower in 80: under 0.0001. Holds |
+| Gold; maps with one | 74; 15 | 76; 15 | holds |
+| Companies lost | 39 | 27 | 19 saved, 7 newly lost. Holds |
+| Points; silver; bronze; no medal | 319; 30; 37; 115 | 348; 42; 36; 102 | |
+
+**So it is taken**, and stands on this page for its history. By map, over the eight seeds, it gains most on *New Beginnings* (1 to 12 points), *Dutchlantis* (5 to 12) and *Ireland* (14 to 21), and loses most on *South East USA* (24 to 11), whose medals ask for track, links and loads, which no mine gives.
+
 ## The goods a goal asks for
 
 On 14 of the 32 maps a medal names a cargo: *Argentina Opens Up*, *Central Pacific*, *Chicago to New York*, *Crossing the Alps*, *Dutchlantis*, *Eastern China*, *Ireland*, *Japan Trembles*, *Louisiana*, *Pacific NW*, *Russia*, *South East Australia*, *South East USA*, *Texas Tea*. Seeds 11 to 14, 56 pairs, against 76 points, 18 golds, 8 companies lost and 58 % of the asked goods delivered (each cargo up to what the highest medal asks). None did well enough to be played on fresh seeds.
