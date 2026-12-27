@@ -47,6 +47,7 @@ cargo test --release -p rt3ctl --test station_sizes
 
 ## In the window
 
+- **The pane opens on a medium station**, as the original's did on the three maps where nothing else was clicked, in games with towers to build; in older ones on a small one.
 - **The three buttons of the original's station pane choose the size.** The one chosen is marked, and the pane has its picture, its price, the towns served, and how many houses and other buildings it reaches where the pointer is. The ring is that reach. In a game without freight it is how far off a town can be, as before.
 - **A size that cannot be paid** is refused at the pointer with the reason, and a click builds nothing.
 - ***Make medium* and *Make large*** are on the sheet of a station picked in the list, each with its price, where the company can pay it. A click does it at once, and Undo does not take it back.

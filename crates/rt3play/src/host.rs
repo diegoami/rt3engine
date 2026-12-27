@@ -504,6 +504,11 @@ impl SessionHost {
         height: u32,
     ) -> SessionHost {
         let mut core = ClientCore::new(view);
+        // As the original's pane opens (`docs/evidence/station-sizes-v1.md`). In a game of
+        // before towers were built the towns are close enough for a small one.
+        if session.has_services() {
+            core.set_station_size(StationSize::Medium);
+        }
         core.adopt_session(&session);
         SessionHost::with_core(session, saved, core, width, height)
     }

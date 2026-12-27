@@ -119,8 +119,10 @@ fn scenarios_end_as_the_record_says() {
     // round, it was December 1904. On towns drawn as the original's (#616) and with towers and
     // sheds to build, none of 16 seeds won gold with small stations alone; with stations by
     // the size of a town 15 do. Trying again a line that was only too dear saves three months.
+    // Since trains leave a stop when their work is done (`trains` 6) and towers count for those
+    // who travel (`freight` 3) it is won eight years sooner.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in January 1913");
+    assert_eq!(canada.outcome.describe(), "gold in April 1905");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -140,9 +142,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 5);
+    assert_eq!(second.count(), 9);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 23);
+    assert_eq!(canada.session.industries_owned(), 12);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -155,9 +157,10 @@ fn scenarios_end_as_the_record_says() {
     assert!(deals(|deal| matches!(deal, Deal::BuyShares(_))) >= 1);
     assert_eq!(deals(|deal| matches!(deal, Deal::IssueShares)), 0);
     assert!(canada.session.purse().expect("a purse").cash >= 0);
-    // Passengers and mail paid most of it (#399).
+    // Passengers and mail paid most of it (#399), and near half of it (47 %) since towers and
+    // sheds end some of the travel (`freight` 3).
     let last = canada.years.last().expect("a year");
-    assert!(last.express > 0.5 * last.revenue, "{last:?}");
+    assert!(last.express > 0.4 * last.revenue, "{last:?}");
     let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
@@ -172,7 +175,7 @@ fn scenarios_end_as_the_record_says() {
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
     // Lost or silver on the towns of #616 while all stations were small.
-    assert_eq!(central.outcome.describe(), "gold in September 1874");
+    assert_eq!(central.outcome.describe(), "gold in May 1874");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -219,11 +222,11 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     // stations, and in 1843 by the eighth, whose lines run as the original's (#538). With
     // the map's own water (#613) it was November 1842, with towers and sheds October 1843, and
     // on towns drawn as the original's (#616) 1850. Since the rivals' own towers stand
-    // (`rivals` 10) it is January 1848.
+    // (`rivals` 10) it was January 1848, and with `trains` 6 and `freight` 3 it is April 1850.
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1848
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1850
         ),
         "{}",
         britain.outcome.describe()
