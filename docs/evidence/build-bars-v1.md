@@ -62,3 +62,9 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 | **No new trains** | `+0x4aa3` | `0x00433b00`: the purchase does not open | *War Effort*, *Greenland Growing* |
 
 The original says "That action is not allowed in this scenario." Other companies were held to these before ([rivals-v1.md](rivals-v1.md)). Now the player is, with `TrackBarred`, `StationBarred` and `TrainsBarred`; a second track counts as track and a larger station as a station (*declared*). Read in the program, not tried in the running game.
+
+## Other companies on the eleven maps: declared before it was run
+
+2026-12-27. The computer's builder (`0x00402cb0`) begins a job (`0x00402e3a`), which puts an entry on the list at `+0x98` of the track's store. Then it lays a stub out of each new town, before any way between them (`0x00403111`). A stub on open ground begins with `0x00495660`, and that refuses where the map wants track to join **and either the company owns track or that list has an entry**. The list has one. So, read to its end, **on the eleven maps a company of the computer's can lay no line at all**, neither a first nor a later one: a later line begins with a stub out of the new town too.
+
+- **The test:** *Southern Pacific* from its start in 1862, where five of the computer's companies stand with 5, 4, 3, 4 and 3 stations. Here they add some in every game: one in the first year and six in four, with seed 1. **In the original none of the five has more stations or track after 48 months than at the start.** One that has more refutes the reading.
