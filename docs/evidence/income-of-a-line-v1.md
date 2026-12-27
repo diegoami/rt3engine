@@ -6,10 +6,19 @@
 
 ## In short
 
+**Two lines for goods, on two maps, ours fixed before the original was played:**
+
+| Two years' revenue | The original | Ours |
+|---|---:|---:|
+| Milk, *Coast to Coast* 1895 | $582,100 and $602,700 | $587,700 |
+| Wool, *Spanish Mainline* 1876 | $253,400 and $221,000 | $252,500 |
+
+Milk is less than one per cent off the original's mean, wool six per cent over it.
+
 - **Ours is not the poorer game.** The long line is alike. On the short one ours was richer by some two fifths, by a fault that is found and mended.
 - **A service tower or a maintenance shed counts as a large station for those who travel**, though no train calls at it. Between two near towns it ends the travel between them. Ours did not know it.
 - **A train stands at a stop no longer than its work takes.** Ours stood five ticks at the least and so ran, and burnt, less on a short line.
-- **The original itself loses money on both lines**, and so do we. One train between two towns that lie near does not carry its track.
+- **Between towns the original itself loses money**, and so do we. One train between two towns that lie near does not carry its track. **From works to works** the best line of a map gives 41 % of its cost in its first year, 15 % in the second and nothing after; a middling one 8 % a year.
 
 ## The lines
 
@@ -112,7 +121,7 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 
 **Left alone the price comes back,** in ours (8 games; not yet played in the original): the gap between farms and buyer goes from $38K to nothing in two years of service, and is $12K after half a year of rest, $26K after one and $38K after eighteen months. Two of the eight companies were dismissed while they waited without income.
 
-**A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). After upkeep and fuel that is 8 % of its cost a year.
+**A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 and $221,000 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). The second game of the original lies below all eight of ours; the difference is in clothing on the way back, 5.9 and 7.5 loads there and 9.6 here, and wool is the same, 4.0 and 4.4 for 4.6. After upkeep and fuel it is 7 % of its cost a year.
 
 **How it was found**, in the save of the first minute: for each cargo but passengers and mail, every maker and every buyer 18 to 60 terrain cells apart, by
 
@@ -160,7 +169,7 @@ The scripted player was tried with it, and it is not taken so far: [experiments-
 
 ## What it cannot say
 
-- Four lines and *Normal* alone. Those between works are the best of one map and the middle one of another, two games and one. No industry was bought: what it would have earned is what it earned for nobody.
+- Four lines and *Normal* alone. Those between works are the best of one map and the middle one of another, two games of each. No industry was bought: what it would have earned is what it earned for nobody.
 - One to three games of the original a row, and passengers come by chance.
 - Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
 
