@@ -126,6 +126,8 @@ unit of height, however it is spread.
   it. Before, nothing was refused for its slope: of the lines that the scripted player laid,
   4 of 31 and 2 of 31 on *Crossing the Alps* were too steep in two plays that won gold, up
   to 325 %; 5 of 63 on *Mexico*, 1 of 36 on *Italy*, none on four other maps.
+  Eleven plays on four maps with the bound and without it: none too steep any more, and ten
+  of the eleven with the same medal or loss; *Mexico* 7, gold before, is lost.
   **A tunnel of itself** (*Average*, over 36 % into a hill of 175 or more) is bored where the
   player's setting asks for it, as the window's does from the start. The scripted player
   orders none, which the original's *Never* allows as well.
