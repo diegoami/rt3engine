@@ -151,6 +151,27 @@ The original keeps ten years of books for every industry, whoever owns it ([indu
 
 So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the lines laid here lost 2 to 7 %.
 
+### Tried in the scripted player, and not taken
+
+A mine, a well or a farm bought when it brings 12 % and more than the best line does, whose return is cut to 0.6 for its later years; all 32 maps, `objective`, *Normal*. Points are 3, 2 and 1 for gold, silver and bronze.
+
+| Seeds 7 to 10, 128 games | Companies lost | Median fortune | Points | Maps with a gold |
+|---|---:|---:|---:|---:|
+| Without | 28 | $3.0M | 156 | 15 |
+| All of the money | 14 | $4.4M | 170 | 15 |
+| Half of it | 26 | $3.5M | 150 | 12 |
+| All where the open goals are money, else half | 26 | $3.5M | 149 | 12 |
+
+That fewer companies are lost was seen after the fact. So the bar was set before new seeds were played, once: fewer companies lost and a higher fortune in more games than lower, each under 0.05 by a one-sided sign test, and no fewer points or maps with a gold. **All of it had to hold.**
+
+| Seeds 21 to 24, 128 pairs | Without | With | |
+|---|---:|---:|---|
+| Companies lost | 23 | 19 | 12 saved, 8 newly lost: 0.25. **It fails** |
+| Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
+| Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
+
+**So it is not taken.** The half of the companies that it saved on the first seeds was in good part luck.
+
 ## What it cannot say
 
 - Three lines and *Normal* alone. The one between works is the best of its map, and one game so far. No industry was bought: what it would have earned is what it earned for nobody.
