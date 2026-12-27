@@ -227,6 +227,11 @@ struct Service {
     ends: [usize; 2],
     since: u64,
     earned: Vec<(u64, f64)>,
+    /// By the train's own account: when it was read, and what had come in and been paid for
+    /// the train since the reading before.
+    account: Vec<(u64, f64, f64)>,
+    /// The account of the year as it stood then.
+    stood: (f64, f64),
     /// It was sent here because it left too little elsewhere.
     moved: bool,
     /// What its plan said it would bring in a year, before any cost.
@@ -518,6 +523,50 @@ struct Lot<'a> {
     cargo: &'a str,
     gain: f64,
     loads: f64,
+    /// So many more come in a year, that nobody fetches yet.
+    a_year: f64,
+}
+
+/// The weeks of a year.
+const WEEKS_A_YEAR: f64 = 48.0;
+/// The part of a pile of goods that spoils in a year.
+const SPOILS: f64 = 0.3;
+
+/// How much of a cargo comes in a year to a place where so much lies and nobody fetches it: as
+/// much as is lost. Passengers wait 72 weeks, mail 62 and troops 102 (`express-v1.md`), and
+/// goods spoil.
+fn comes_a_year(cargo: &str, lies: f64) -> f64 {
+    let part = match cargo {
+        "Passengers" => WEEKS_A_YEAR / 72.0,
+        "Mail" => WEEKS_A_YEAR / 62.0,
+        "Troops" => WEEKS_A_YEAR / 102.0,
+        _ => SPOILS,
+    };
+    lies * part
+}
+
+/// What so many cars haul in a year of what there is, the dearest first, once others have
+/// taken theirs before them.
+fn haul(lots: &[Lot<'_>], there: impl Fn(&Lot<'_>) -> f64, before: f64, cars: f64) -> f64 {
+    let mut lots: Vec<&Lot> = lots.iter().collect();
+    lots.sort_by(|a, b| b.gain.total_cmp(&a.gain).then(a.cargo.cmp(b.cargo)));
+    let (mut before, mut cars, mut value) = (before, cars, 0.0);
+    for lot in lots {
+        let mut left = there(lot);
+        let theirs = left.min(before);
+        before -= theirs;
+        left -= theirs;
+        let taken = left.min(cars);
+        cars -= taken;
+        value += taken * lot.gain;
+    }
+    value
+}
+
+fn zz(form: char) -> bool {
+    static FORM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let form_ = FORM.get_or_init(|| std::env::var("FORM").unwrap_or_default());
+    form_.contains(form)
 }
 
 /// The goods at one place that are worth more at another.
@@ -532,6 +581,7 @@ fn lots<'a>(from: &'a [Goods], to: &[Goods]) -> Vec<Lot<'a>> {
             cargo: &one.cargo,
             gain,
             loads: one.loads,
+            a_year: comes_a_year(&one.cargo, one.loads),
         })
     });
     gains.collect()
@@ -602,6 +652,8 @@ fn taken_over(session: &Session, towns: &mut [Town], known: &BTreeSet<usize>) ->
             ends,
             since: 0,
             earned: Vec::new(),
+            account: Vec::new(),
+            stood: (0.0, 0.0),
             moved: false,
             hoped: 0.0,
             asked: None,
@@ -720,8 +772,13 @@ impl Player {
             if let Some(goal) = goal(&self.session) {
                 steps = goal.steps;
             }
+            // A year's account ends with the year.
+            if scripted {
+                self.read_accounts();
+            }
             self.wait(1);
             if scripted {
+                self.read_accounts();
                 self.read_receipts();
                 if self.year() == SUSPENSION_YEAR as i32 && year < self.year() {
                     self.look_at_the_sea();
@@ -1166,6 +1223,37 @@ impl Player {
         }
     }
 
+    /// Reads what came in for each train and what was paid for it since the last reading, from
+    /// the account the window shows of it. Its receipts come with the end of a round, which
+    /// can take more than a year, and the money at every stop.
+    fn read_accounts(&mut self) {
+        let now = self.session.tick();
+        for train in self.session.trains() {
+            let service = self.services.iter_mut().find(|one| one.train == train.id);
+            let (Some(service), Some(of)) = (service, train.operating) else {
+                continue;
+            };
+            let stands = (of.revenue, of.fuel + of.upkeep);
+            // It begins anew with each year.
+            let anew = stands.0 < service.stood.0 || stands.1 < service.stood.1;
+            let from = if anew { (0.0, 0.0) } else { service.stood };
+            let line = (now, stands.0 - from.0, stands.1 - from.1);
+            service.account.push(line);
+            service.stood = stands;
+        }
+    }
+
+    /// What came in for a train in the last year and what was paid for it, by its account.
+    fn accounted(&self, service: &Service) -> Option<(f64, f64)> {
+        if !self.session.has_pull() || !zz('A') {
+            return None;
+        }
+        let now = self.session.tick();
+        let year = service.account.iter().rev();
+        let year = year.take_while(|(at, _, _)| at + 360 > now);
+        Some(year.fold((0.0, 0.0), |sum, one| (sum.0 + one.1, sum.1 + one.2)))
+    }
+
     fn read_receipts(&mut self) {
         // A train that crashed is gone.
         let there: BTreeSet<usize> = self.session.trains().iter().map(|one| one.id).collect();
@@ -1199,6 +1287,9 @@ impl Player {
 
     /// What a train brought in the last year.
     fn brought(&self, service: &Service) -> f64 {
+        if let Some((came, _)) = self.accounted(service) {
+            return came;
+        }
         let now = self.session.tick();
         let year = service.earned.iter().rev();
         year.take_while(|(at, _)| at + 360 > now)
@@ -1209,6 +1300,9 @@ impl Player {
     /// What it left of that, once its keep and its fuel are paid: an old locomotive takes a
     /// lot. What a train brought where every one costs the same to keep.
     fn left_over(&self, service: &Service) -> f64 {
+        if let Some((came, paid)) = self.accounted(service) {
+            return came - paid;
+        }
         let trains = self.session.trains();
         let train = trains.iter().find(|one| one.id == service.train);
         let keeps = train.and_then(|train| {
@@ -1278,6 +1372,7 @@ impl Player {
         // cars it does so with.
         // What the game's level multiplies a gain by.
         let pays = self.session.freight_pays();
+        let waits = &waits;
         let of = |(place, cars): (usize, usize)| {
             let [(there, loads_there), (back, loads_back)] =
                 [0, 1].map(|end| load(waits[end].clone(), cars, asked));
@@ -1285,7 +1380,14 @@ impl Player {
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, _)| {
                 let (trips, costs) = self.trips_by(ends, length, engine, (place, cars));
-                let brings = (there + back) * pays * trips * lasting * true_part - costs;
+                let gains = if self.session.has_pull() && zz('B') {
+                    let [first, later] = self.brings(ends, waits, cars, trips);
+                    // Over the years a locomotive is kept.
+                    (first + later * f64::from(YEARS_KEPT - 1)) / f64::from(YEARS_KEPT)
+                } else {
+                    (there + back) * trips * lasting
+                };
+                let brings = gains * pays * true_part - costs;
                 let loads = (loads_there + loads_back) * trips * lasting;
                 (engine, cars, brings, loads, costs)
             })
@@ -1314,6 +1416,25 @@ impl Player {
             cars,
             price,
         }
+    }
+
+    /// What a further train brings between two places before any cost and the terms of the
+    /// game: in its first year, with what lies there, and in every later one. What lies at a
+    /// station is what its trains leave behind, but for those of the last year, which have
+    /// not had their part of it yet.
+    fn brings(&self, ends: [usize; 2], waits: &[Vec<Lot>; 2], cars: usize, trips: f64) -> [f64; 2] {
+        let now = self.session.tick();
+        let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
+        let new = self.services.iter().filter(same);
+        let new = new.filter(|one| one.since + 360 > now).count() as f64;
+        let hauls = trips * cars as f64;
+        let of = |there: &dyn Fn(&Lot) -> f64| -> f64 {
+            let each = waits
+                .iter()
+                .map(|lots| haul(lots, there, new * hauls, hauls));
+            each.sum()
+        };
+        [of(&|lot| lot.loads + lot.a_year), of(&|lot| lot.a_year)]
     }
 
     /// What the track and the stations of a line between two towns should cost.
@@ -1508,6 +1629,7 @@ impl Player {
             cargo,
             gain: sum / loads,
             loads,
+            a_year: comes_a_year(cargo, loads),
         }));
         found
     }
@@ -1782,6 +1904,8 @@ impl Player {
             ends,
             since: self.session.tick(),
             earned: Vec::new(),
+            account: Vec::new(),
+            stood: (0.0, 0.0),
             moved: false,
             // What it said without what it knew better by then.
             hoped: plan.gross / self.true_part(),
@@ -1858,6 +1982,7 @@ impl Player {
         service.ends = ends;
         service.since = self.session.tick();
         service.earned.clear();
+        service.account.clear();
         let number = service.train;
         if self.trace {
             self.note(format!(
