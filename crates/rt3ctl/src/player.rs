@@ -1984,9 +1984,13 @@ impl Player {
     /// The years to the date the medal is given on, or could be given last. One that is given
     /// from a year on can still be had after it, until the scenario is lost.
     fn years_left(&self, goal: &Goal) -> f64 {
-        let first = goal.first_year.filter(|first| self.year() < *first);
-        let lost = || self.lost_after().filter(|_| !self.visible_objectives);
-        let end = first.or(goal.last_year).or_else(lost).or(goal.first_year);
+        let end = if self.visible_objectives {
+            goal.first_year.or(goal.last_year)
+        } else {
+            let first = goal.first_year.filter(|first| self.year() < *first);
+            let last = first.or(goal.last_year);
+            last.or_else(|| self.lost_after()).or(goal.first_year)
+        };
         let end = end.unwrap_or(self.start + 30) + 1;
         let month = f64::from(self.session.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
@@ -2237,7 +2241,8 @@ impl Player {
             if self.spare() < rest * if near { 1.1 } else { 3.0 } {
                 // What it cannot come to in time is not saved for: the railway would only
                 // run down for it.
-                let comes = near && self.comes_to(rest * 1.1, left);
+                let comes = self.visible_objectives || self.comes_to(rest * 1.1, left);
+                let comes = near && comes;
                 return if comes { rest * 1.2 } else { 0.0 };
             }
             let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
