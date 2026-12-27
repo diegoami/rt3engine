@@ -30,6 +30,7 @@ enum Strategy {
     #[default]
     Scripted,
     Objective,
+    ObjectiveSeeing,
     Freight,
     Investor,
 }
@@ -39,6 +40,7 @@ impl Strategy {
         match self {
             Self::Scripted => "scripted",
             Self::Objective => "objective",
+            Self::ObjectiveSeeing => "objective-1",
             Self::Freight => "freight",
             Self::Investor => "investor",
         }
@@ -107,8 +109,14 @@ impl Config {
                         "investor" => Strategy::Investor,
                         "scripted" => Strategy::Scripted,
                         "objective" => Strategy::Objective,
+                        "objective-1" => Strategy::ObjectiveSeeing,
                         "freight" => Strategy::Freight,
-                        _ => return Err("choose scripted, objective, freight or investor".into()),
+                        _ => {
+                            return Err(
+                                "choose scripted, objective, objective-1, freight or investor"
+                                    .into(),
+                            )
+                        }
                     }
                 }
                 "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
@@ -149,7 +157,10 @@ impl Config {
             return Err("train settings require a railway controller".into());
         }
         if cfg.preferred_answer.is_some()
-            && !matches!(cfg.strategy, Strategy::Objective | Strategy::Freight)
+            && !matches!(
+                cfg.strategy,
+                Strategy::Objective | Strategy::ObjectiveSeeing | Strategy::Freight
+            )
         {
             return Err("answer preferences require the objective or freight controller".into());
         }
@@ -185,14 +196,19 @@ impl Job<'_> {
     fn identity(&self, map: &str, seed: u64) -> Result<Value, String> {
         let cfg = self.cfg;
         let bytes = session_cmd::read_map(self.source.root(), map).map_err(err)?;
-        let identity = self.source.identity().ok_or("missing profile")?;
-        Ok(
-            json!({"schema":1,"binary_sha256":self.build,"git_commit":git_commit(),"profile":identity.profile().id(),
-            "content":crate::profile::content_text(identity),"map":map,"map_sha256":digest_hex(&bytes),
+        let profile = self.source.identity().ok_or("missing profile")?;
+        let mut identity = json!({"schema":1,"binary_sha256":self.build,"git_commit":git_commit(),"profile":profile.profile().id(),
+            "content":crate::profile::content_text(profile),"map":map,"map_sha256":digest_hex(&bytes),
             "seed":seed,"months":cfg.months,"ordinary":cfg.ordinary,"computer_players":cfg.computers,
             "controller":cfg.strategy.name(),"preferred_answer":cfg.preferred_answer,
-            "cars":cfg.style.cars,"trains":cfg.style.trains,"locomotive":cfg.style.locomotive}),
-        )
+            "cars":cfg.style.cars,"trains":cfg.style.trains,"locomotive":cfg.style.locomotive});
+        // Which version of the bot it is, where there are several.
+        match cfg.strategy {
+            Strategy::Objective => identity["bot"] = json!(player::BOT_VERSION),
+            Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
+            _ => {}
+        }
+        Ok(identity)
     }
     fn play(&self, map: &str, seed: u64, trace: bool) -> Result<(Play, Value), String> {
         let cfg = self.cfg;
@@ -237,6 +253,7 @@ impl Job<'_> {
             opts,
             match cfg.strategy {
                 Strategy::Objective => player::Planning::Objective,
+                Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -392,7 +409,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

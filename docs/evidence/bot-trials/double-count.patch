@@ -1,0 +1,22 @@
+--- a/crates/rt3ctl/src/player/works.rs
++++ b/crates/rt3ctl/src/player/works.rs
+@@ -27,10 +27,6 @@
+ /// And of those that only draw it: nobody makes a mine or a farm.
+ const MOST_DRAWS: usize = 3;
+ 
+-/// What a line brings from its second year on, of what its plan has for the first: then what
+-/// had piled up at its ends is gone.
+-const LATER: f64 = 0.6;
+-
+ impl Player {
+     /// Buys a mine, a well or a farm that brings a larger part of its price a year than the
+     /// best line does of its own. In the original's books those that stand bring 10 to 13 % and
+@@ -45,7 +41,7 @@
+         if bars || left < 3.0 || !self.session.trains_leave_at_once() {
+             return false;
+         }
+-        let least = f64::max(LEAST_YIELD, line * LATER);
++        let least = f64::max(LEAST_YIELD, line);
+         self.buy_best(goal, left, (least, most), |one| one.trade.unaided)
+     }
+ 
