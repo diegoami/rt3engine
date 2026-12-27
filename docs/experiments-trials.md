@@ -24,5 +24,8 @@ A rule for the bot is tried on pairs of the same start, without and with it. Thi
 | Fast trains where a medal asks for speed | 7 to 10, 61 to 68, 111 to 126 | 20, 40, 80 | last: 18, 6 | out, by one company lost | [bot-trains-v1](evidence/bot-trains-v1.md) |
 | The place of a train at the limit of 60 | 7 to 10 | 128 | 1, 4 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
 | The later years counted once | 7 to 10 | 128 | 16, 17 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
+| The size of a station in the plan | 7 to 10 | 128 | 12, 23 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
+| Fast trains only where an engine on sale reaches the speed | 7 to 10 | 20 | 0, 0 | out | [bot-trains-v1](evidence/bot-trains-v1.md) |
+| The goal's date where the best medal names none | 7 to 10 | 40, ten maps | 5, 4; golds 13 to 12 | out by itself; tried again with money put by only as the date comes near | the page comes with that trial |
 
 Taken or kept for a trial that is planned: 71 to 78, 81 to 98, 131 to 160. The next free ones begin at 161; 201 to 210 are for the next campaign.
