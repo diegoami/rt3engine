@@ -142,8 +142,8 @@ film shows the original's own pictures, so it stays out of Git like the recordin
 
 ## Batch and resume
 
-The newest grid is [the campaign of 2026-12-27](experiments-campaign-sizes.md), on *Normal* with the original's
-openings, towers and three sizes of station.
+The newest grid is [the second campaign of 2026-12-27](experiments-campaign-accounts.md): 125 golds in 320 starts, on
+22 of 32 maps. [The first](experiments-campaign-sizes.md) had 98, on 15.
 
 The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the
 32 standard freight scenarios and ten paired seeds per controller. The [rival-growth
