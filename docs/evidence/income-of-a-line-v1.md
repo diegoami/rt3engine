@@ -18,7 +18,7 @@ Milk is less than one per cent off the original's mean, wool six per cent over i
 - **Ours is not the poorer game.** The long line is alike. On the short one ours was richer by some two fifths, by a fault that is found and mended.
 - **A service tower or a maintenance shed counts as a large station for those who travel**, though no train calls at it. Between two near towns it ends the travel between them. Ours did not know it.
 - **A train stands at a stop no longer than its work takes.** Ours stood five ticks at the least and so ran, and burnt, less on a short line.
-- **Between towns the original itself loses money**, and so do we. One train between two towns that lie near does not carry its track. **From works to works** the best line of a map gives 41 % of its cost in its first year, 15 % in the second and nothing after; a middling one 8 % a year.
+- **Between towns the original itself loses money**, and so do we. One train between two towns that lie near does not carry its track. **From works to works** the best line of a map gave 41 % of its cost in its first year, 15 % in the second and 1.5 % in the third, and as much as in the first in each of two years of a boom after a rest; a middling one 7 % a year.
 
 ## The lines
 
@@ -117,9 +117,35 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 | Fuel | $31,300 | $32,100 |
 | Trains, track, stations | $78,800 | $78,800 |
 
-**One per cent apart, and two after three years.** After upkeep and fuel it gives $347K in the first year, $125K in the second and $12K in the third: 41 %, 15 % and 1.5 % of what it cost. **Such a line is harvested in two years.** Loads were 11.1, 14.2 and 5.5: more in the second year at a third of the price. So it is the price that falls, once the buyer is served, and not the goods that run out.
+**One per cent apart, and two after three years.** After upkeep and fuel it gives $347K in the first year, $125K in the second and $12K in the third: 41 %, 15 % and 1.5 % of what it cost. Loads were 11.1, 14.2 and 5.5: more in the second year at a third of the price. So it is the price that falls, once the buyer is served, and not the goods that run out.
 
-**Left alone the price comes back,** in ours (8 games; not yet played in the original): the gap between farms and buyer goes from $38K to nothing in two years of service, and is $12K after half a year of rest, $26K after one and $38K after eighteen months. Two of the eight companies were dismissed while they waited without income.
+**Rested, it bears again.** In the original's own save of January 1898 the train was given up and another bought after eighteen months. The price at the buyer less that at the farms:
+
+| | Start | 1 year of service | 2 | 3 | 1 year of rest | 14 months | 18 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| The original | $38K | $9K | $2K | $14K | $31K | $35K | $26K |
+
+| Two years' revenue after the rest | First | Second | Both |
+|---|---:|---:|---:|
+| The original, two games | $396K, $420K | $410K, $404K | **$806K, $824K** |
+| Ours from the same save, 8 games | $393K | $385K | **$779K** (660,000 to 884,000) |
+
+**Four per cent apart, but only at the third try.** Fixed beforehand ours were $553K, from January 1898, and $677K, from the save with the new train. The second was 17 % too low by a fault: what a train and its stations hold was not taken over from a save ([several-trains-v1.md](several-trains-v1.md#what-trains-7-takes-over)). It was found by that gap and is mended; the $779K came after the original's result was known.
+
+**It did not wear out the second time, for the economy stood at its best.** The saves have its state at 2, and 1 at the end, through the first harvest and at 4 through all of the second. With the state held in ours, a scratch copy, mean of 8 games in $K:
+
+| State held at | From January 1895: years 1, 2, 3 | From July 1899: years 1, 2, 3 |
+|---|---|---|
+| 0 | 291, 120, 80 | |
+| 1 | 353, 138, 80 | |
+| 2 | 441, 142, 42 | 358, 151, 167 |
+| 3 | 515, 167, 37 | |
+| 4 | 542, 270, 52 | 396, 429, 193 |
+
+- **The price wears down at every state**: from January 1895 the second year brings 32 to 50 % of the first and the third 7 to 27 %.
+- **The state is worth about as much**: from the worst to the best the first year nearly doubles.
+- *Not explained:* why the best state carries the second year from 1899 (429 after 396) and not from 1895 (270 after 542).
+- **A company cannot rest with nothing else to live on.** In ours all eight were dismissed after two years without income, and none after eighteen months.
 
 **A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 and $221,000 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). The second game of the original lies below all eight of ours; the difference is in clothing on the way back, 5.9 and 7.5 loads there and 9.6 here, and wool is the same, 4.0 and 4.4 for 4.6. After upkeep and fuel it is 7 % of its cost a year.
 
