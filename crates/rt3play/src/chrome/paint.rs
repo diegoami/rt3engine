@@ -1246,7 +1246,20 @@ impl Chrome {
         let face = Face::Body;
         let (lamp, gap) = (self.art(30.0), self.art(26.0));
         let wide = |words: &str| self.skin.width(&self.board, face, words);
-        let name = state.scenario.clone().unwrap_or_default();
+        let mut name = state.scenario.clone().unwrap_or_default();
+        // The best medal and its year, where it has one.
+        // else the first year another one names, for it is decided then.
+        let short = |medal: &String| {
+            let words = medal.split([',', ':']).next().unwrap_or_default();
+            words.to_lowercase()
+        };
+        let dated = |words: &String| words.chars().any(|letter| letter.is_ascii_digit());
+        if let Some(best) = state.medals.first().map(short) {
+            let other = state.medals.iter().map(short).find(dated);
+            let other = other.filter(|_| !dated(&best));
+            name = format!("{name}, {best}");
+            name.extend(other.map(|words| format!(", {words}")));
+        }
         let mut steps: Vec<(String, bool)> = state.steps.clone();
         if steps.is_empty() {
             steps.extend(state.objective.iter().map(|words| (words.clone(), false)));

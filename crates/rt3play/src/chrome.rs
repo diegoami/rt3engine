@@ -1964,7 +1964,9 @@ impl Chrome {
     /// The outcome's sheet, while it is shown: after the news that came with it are read.
     pub fn result_rect(&self) -> Option<Rect> {
         let shown = self.result && self.outcome_title.is_some() && self.news_sheet().is_none();
-        shown.then(|| self.sheet(90.0))
+        // One who watched is told what the railway came to.
+        let middle = if self.watching.is_some() { 170.0 } else { 90.0 };
+        shown.then(|| self.sheet(middle))
     }
 
     /// The outcome sheet's Continue button, while the sheet is shown.

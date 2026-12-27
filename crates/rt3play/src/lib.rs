@@ -51,6 +51,7 @@ pub mod store;
 mod text;
 pub mod watch;
 pub mod window;
+pub mod wins;
 mod words;
 pub mod world;
 pub use host::{ActionError, OrderSink, SessionHost};

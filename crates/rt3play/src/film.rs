@@ -21,7 +21,7 @@ use crate::{watch, window, Poll, Projection, SessionHost};
 /// Pictures a second.
 pub const RATE: u32 = 30;
 /// Pictures of the end, with what the game came to.
-const LAST: u32 = 5 * RATE;
+const LAST: u32 = 9 * RATE;
 /// Ticks in a month.
 const MONTH: u64 = 30;
 

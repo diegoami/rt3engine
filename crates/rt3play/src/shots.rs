@@ -76,6 +76,8 @@ impl Flight {
 pub(crate) enum Kind {
     Merger,
     Line,
+    /// Something that is asked for was reached, by a line perhaps that is seen first.
+    Goal,
     Industry,
     Station,
     Train,
@@ -84,6 +86,8 @@ pub(crate) enum Kind {
 /// Where a shot looks.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Scene {
+    /// Wherever the view is.
+    Here,
     /// Along a line, from one end to the other.
     Along(Vec<WorldPoint>),
     Place(WorldPoint),
@@ -255,7 +259,7 @@ pub(crate) fn add(
             let (from_name, to_name) = (name(&from.label), name(&to.label));
             let words = format!("Train {train} leaves {from_name} for {to_name}.");
             let trains = vec![(*train, words)];
-            let words = "Buys a train.".to_string();
+            let words = format!("Buys a train. It goes from {from_name} to {to_name}.");
             shot(Kind::Train, words, Scene::Beside(trains, from.at))
         }
         SessionOrder::Deal(Deal::OfferMerger { company, .. } | Deal::BuyRailway { company }) => {
@@ -339,13 +343,28 @@ pub(crate) fn choose(mut shots: Vec<Shot>, most: usize) -> Vec<Shot> {
     let all: usize = trains.iter().map(many).sum();
     if let Some(mut shot) = trains.into_iter().rev().max_by_key(many) {
         if all > 1 {
-            shot.words = format!("Buys {all} trains.");
+            let way = shot.words.split_once("It goes").map_or("", |(_, way)| way);
+            shot.words = match way {
+                "" => format!("Buys {all} trains."),
+                way => format!("Buys {all} trains. The first goes{way}"),
+            };
         }
         shots.push(shot);
     }
     shots.sort_by_key(|shot| shot.kind);
     shots.truncate(most);
     shots
+}
+
+/// How often a kind of thing is shown before it is known, and how long it then rests between
+/// two of them, in milliseconds. What is not shown is named.
+pub(crate) fn known(kind: Kind) -> (usize, u64) {
+    match kind {
+        Kind::Goal | Kind::Merger | Kind::Line => (usize::MAX, 0),
+        Kind::Industry => (6, 45_000),
+        Kind::Station => (3, 60_000),
+        Kind::Train => (4, 50_000),
+    }
 }
 
 /// How long a way is.
