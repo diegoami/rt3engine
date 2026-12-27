@@ -22,7 +22,8 @@
 //!   game lets it. What it owes the bank would only grow.
 //!
 //! - **For the goal's line** (in a game with towers and sheds): up to three bonds for its next
-//!   hop from the second year on, and a year's profit put by for one that costs more.
+//!   hop once a year's profit is as much as the rest of the line should cost, and the price of
+//!   the hop put by where the profit is as much as that.
 //!
 //! It issues no shares.
 
@@ -55,13 +56,19 @@ impl Player {
         self.order(SessionOrder::Deal(deal)).is_ok()
     }
 
+    /// The last full year's profit, by which a game with towers and sheds goes in laying the
+    /// goal's line. Nothing in its first year, and in every other game.
+    pub(super) fn earned_of_late(&self) -> f64 {
+        let asks = self.session.has_services() && self.session.month() >= 12;
+        let books = self.session.books().filter(|_| asks);
+        let profit = books.and_then(|books| books.profit(1));
+        profit.unwrap_or(f64::NEG_INFINITY)
+    }
+
     /// What is put by for the next hop of the goal's line: its price, by a company that made
     /// as much in the last year.
     pub(super) fn saves_for_a_hop(&self, price: f64) -> f64 {
-        let books = self.session.books();
-        let profit = books.and_then(|books| books.profit(1)).unwrap_or(0.0);
-        let saves = self.session.has_services() && self.session.month() >= 12;
-        if saves && profit >= price {
+        if self.earned_of_late() >= price {
             price
         } else {
             0.0

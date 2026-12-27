@@ -116,7 +116,9 @@ impl Session {
     /// nowhere on its way to its last stop and back it runs farther than it should from one
     /// to the next ([`crate::pull::reach_of`]). The first goes into the middle of the line, or
     /// of the first of the parts that a longer one needs one for each. `None` where it finds enough.
-    /// Whether the company can pay for it is not asked.
+    /// Whether the company can pay for it is not asked. Where a tower or a shed counts for those
+    /// who travel, it goes as near to there as it does not stand between two stations of the
+    /// company ([`Session::parted_by`]), if there is such a place and the train gets as far.
     pub fn next_service(&self, train: usize, serves: Serves) -> Option<(TrackSpot, bool)> {
         if !self.serviced {
             return None;
@@ -129,30 +131,34 @@ impl Session {
         let (path, _) = trains.iter().find(|one| one.id == train)?.route?;
         let whole = path.length();
         // Where one is wanted, and between where it may stand.
-        let (wanted, from, to) = match there.first() {
+        let (wanted, from, to, line) = match there.first() {
             Some(first) => {
                 let on = there.iter().skip(1).copied().chain([whole + first]);
                 let far = |(at, next): &(f64, f64)| next - at > reach;
                 let (at, _) = there.iter().copied().zip(on).find(far)?;
-                (at + reach, at, at + reach)
+                (at + reach, at, at + reach, None)
             }
             // It goes there and back, and one half of that is the line. So many belong on it,
             // each in the middle of its part.
             None => {
                 let line = whole / 2.0;
                 let parts = (line / reach).ceil().max(1.0);
-                (line / parts / 2.0, 0.0, line)
+                (
+                    line / parts / 2.0,
+                    0.0,
+                    line,
+                    (parts <= 1.0).then_some(line),
+                )
             }
         };
         let points: Vec<WorldPoint> = path.points.iter().map(|[x, z, _]| [*x, *z]).collect();
         let steps = (0..=TRIES).flat_map(|step| [-step, step]);
         let places = steps.map(|step| wanted + f64::from(step) * 1.5 * crate::bridge::PIECE);
-        let mut places = places
-            .filter(|at| *at > from && *at <= to)
+        let places = places.filter(|at| *at > from && *at <= to);
+        let fits = |at: f64| {
             // Past the end the way begins again.
-            .map(|at| if at > whole { at - whole } else { at })
-            .map(|at| crate::bridge::point_at(&points, &path.cumulative, at));
-        places.find_map(|near| {
+            let at = if at > whole { at - whole } else { at };
+            let near = crate::bridge::point_at(&points, &path.cumulative, at);
             let (spot, flipped) = self.service_spot(serves, near)?;
             // The nearest track where one may stand can be another line.
             if crate::track::distance(spot.at, near) > 1.0 {
@@ -162,6 +168,59 @@ impl Session {
                 Ok(_) | Err(StationRefusal::TooExpensive(_)) => Some((spot, flipped)),
                 Err(_) => None,
             }
+        };
+        let between = self.between_stations();
+        let mut found = None;
+        for at in places {
+            // The one tower of a line is passed on the way there and on the way back: from it to
+            // the further end and to it again a train must come with what it has.
+            let far = line.map_or(0.0, |line| 2.0 * at.max(line - at));
+            if found.is_some() && far > reach {
+                continue;
+            }
+            let Some((spot, flipped)) = fits(at) else {
+                continue;
+            };
+            let centre = serves.beside(&spot, flipped).0;
+            if between.as_ref().and_then(|parts| parts(centre)).is_none() {
+                return Some((spot, flipped));
+            }
+            found = found.or(Some((spot, flipped)));
+        }
+        found
+    }
+
+    /// Two stations of the company between which nobody travels any more if a tower or a shed
+    /// stands at a place: it reaches some of what each of them does, and nobody sets out for
+    /// where the same one reaches (`docs/evidence/income-of-a-line-v1.md`). `None` where there
+    /// are no such two, and in a game where they do not count.
+    pub fn parted_by(&self, at: WorldPoint) -> Option<[usize; 2]> {
+        self.between_stations()?(at)
+    }
+
+    fn between_stations(&self) -> Option<impl Fn(WorldPoint) -> Option<[usize; 2]>> {
+        let carriage = self.carriage.as_ref()?;
+        if !carriage.counts_posts() || !self.has_express() {
+            return None;
+        }
+        let freight = self.freight()?;
+        let cells = |one: &BuiltStation| (one.id, freight.stop_cells(one.id));
+        let stations: Vec<(usize, Vec<usize>)> = self.stations.iter().map(cells).collect();
+        let ground = freight.map().ground.clone();
+        Some(move |at: WorldPoint| {
+            let post =
+                crate::freight::post_cells(&ground, at.map(|at| at / crate::freight::CELL_UNITS));
+            let near = stations.iter().filter(|(_, cells)| {
+                // One that has a cell of its own there; two in one town share theirs.
+                cells.iter().any(|cell| post.contains(cell))
+            });
+            let near: Vec<_> = near.collect();
+            let apart = |a: &[usize], b: &[usize]| !a.iter().any(|cell| b.contains(cell));
+            let pairs = near.iter().enumerate();
+            let mut pairs =
+                pairs.flat_map(|(at, one)| near[at + 1..].iter().map(move |b| (one, b)));
+            let (a, b) = pairs.find(|(a, b)| apart(&a.1, &b.1))?;
+            Some([a.0, b.0])
         })
     }
 

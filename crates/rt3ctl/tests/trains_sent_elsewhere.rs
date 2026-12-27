@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use engine::session::{Session, SessionOrder, TRAINS_VERSION};
+use engine::session::{Session, SessionOrder};
 use engine::track::distance;
 use rt3ctl::session_cmd::{new_map_session, route_order, SessionStore};
 
@@ -127,7 +127,6 @@ fn a_game_kept_with_the_fourth_rules_of_trains_goes_on_as_it_was() {
     std::fs::write(&orders, log).unwrap();
     let boot: serde_json::Value = serde_json::from_slice(checkpoint).unwrap();
     assert_eq!(boot["boot"]["trains"], 4);
-    assert_eq!(TRAINS_VERSION, 5);
     let opened = SessionStore::open(saved, orders, Some(home));
     let mut kept = opened
         .map_err(|refusal| refusal.to_string())

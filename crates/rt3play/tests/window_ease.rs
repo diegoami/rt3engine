@@ -300,8 +300,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
 
     // What the guide says a line costs is what it then costs, to a tenth: it is a rough sum,
     // for the player chooses the site. So it says build with a tenth more in hand, or the station
-    // may leave too little for its line. With one small station in towns as wide as the original's
-    // (#616) and three towers paid for (#613) that takes more than ten years.
+    // may leave too little for its line. With one line in towns as wide as the original's (#616)
+    // and three towers paid for (#613) that takes more than twenty years.
     let sum = |window: &Window| -> Option<f64> {
         let next = window.host.guide().next;
         let sum = next.strip_prefix("Next: build toward Quebec. Station and line cost about $");
@@ -320,7 +320,16 @@ fn eastern_canada_is_clear_to_a_new_player() {
             break said;
         }
         let next = window.host.guide().next;
-        assert!(months < 20 * 12, "after 20 years it has ${cash:.0}: {next}");
+        assert!(months < 25 * 12, "after 25 years it has ${cash:.0}: {next}");
+        // Its train is gone one day, and the guide says to buy another.
+        if next.starts_with("Next: buy a train") && cash > 150_000.0 {
+            click(&mut window, Control::Tool(Tool::Train));
+            click(&mut window, Control::Buy);
+            for one in &joined {
+                click(&mut window, Control::AddStop(one.id));
+            }
+            click(&mut window, Control::Dispatch);
+        }
         window.host.advance(30);
         settle(&mut window, 210_000);
         window.read_on(210_100);

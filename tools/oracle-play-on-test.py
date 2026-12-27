@@ -17,11 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "oracle"))
 import play_on as po
 
 
-def screen(points=(), ok=None):
-    """The mean colours of a map without a window, but for some points and an OK button about a row."""
+def screen(points=(), ok=None, at=(po.OK_LEFT, po.OK_RIGHT)):
+    """The mean colours of a map without a window, but for some points and an OK button about a row,
+    or the buttons at other columns."""
     known = {point: tuple(bytes.fromhex(colour)) for point, colour in points}
     def colour(x, y):
-        if ok and abs(y - ok) <= 16 and x in (po.OK_LEFT, po.OK_RIGHT):
+        if ok and abs(y - ok) <= 16 and x in at:
             return (212, 184, 89)
         return known.get((x, y), (226, 185, 171))
     return colour
@@ -43,6 +44,12 @@ class Windows(unittest.TestCase):
         self.assertEqual(po.window(screen(ok=302)), ("question", 302))
         self.assertEqual(po.window(screen([po.LEDGER], ok=302)), ("question", 302), "one that opened over the ledger, as at the end of 1852 in Germantown")
         self.assertIsNone(po.window(screen(ok=220)), "too little of it: no OK of a question")
+
+    def test_an_industry_seen_for_the_first_time_is_left(self):
+        two = (po.VIEW_LEFT, po.OK_LEFT, po.OK_RIGHT, po.EXIT_RIGHT)
+        seen = po.window(screen(ok=304, at=two))
+        self.assertEqual(seen, ("notice", 304))
+        self.assertEqual(po.answer(seen), "click 445 304", "Exit, and not the gap between the two")
 
     def test_the_answers(self):
         self.assertEqual([po.answer(seen) for seen in ("paper", "ledger", ("question", 302), None)], ["click 638 104", "click 182 414", "click 386 302", None])
@@ -119,7 +126,7 @@ class Playing(unittest.TestCase):
         self.seen = ["ledger", None]
         po.play(self.held, 1850, 11, 24, True)
         self.assertEqual(self.saves(), ["month-12", "month-24"])
-        self.assertEqual(self.asked.count(["click 182 414", "wait 2"]), 1)
+        self.assertEqual(self.asked.count(["click 182 414", "wait 4"]), 1)
 
     def test_a_window_that_stops_the_clock_is_answered_and_the_day_waited_for_again(self):
         self.fails, self.seen = ["waitdate 1853-01-01 60"], [("question", 302)]
