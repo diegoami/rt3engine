@@ -164,9 +164,8 @@ impl Session {
         }
     }
 
-    /// Tells the freight where all towers and sheds stand, in a game where they count for
-    /// those who travel. Declared: what the computer's companies pay for on lines of their own
-    /// does not stand, and so does not count.
+    /// Tells the freight where all towers and sheds stand, whoever has them, in a game where
+    /// they count for those who travel.
     pub(super) fn tell_of_posts(&mut self) {
         let carriage = self.carriage.as_ref();
         if !carriage.is_some_and(|carriage| carriage.counts_posts()) {

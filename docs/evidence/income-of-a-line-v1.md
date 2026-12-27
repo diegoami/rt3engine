@@ -28,7 +28,7 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 
 | | The original | Ours, as it was | Ours, with `freight` 3 and `trains` 6 |
 |---|---|---|---|
-| **Short: revenue** | 58,700, 69,100, 60,700; mean **62,800** | **87,000** | **75,000 to 77,000** (single games 39,000 to 108,000) |
+| **Short: revenue** | 58,700, 69,100, 60,700; mean **62,800** | **87,000** | **71,000 to 77,000** by three sets of games (single ones 39,000 to 108,000) |
 | Loads of passengers and mail | 1.4, 2.0, 1.4, no mail at all | 2.3 | 1.7 |
 | Fuel | 23,100 to 24,000 | 19,000 | 21,200 |
 | **Long: revenue** | 55,300, 68,400; mean **61,900** | **64,800** | **64,100** |
@@ -36,7 +36,7 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 
 - **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
 - **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
-- **The long line is alike** by the band. **The short one is still a fifth over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
+- **The long line is alike** by the band. **The short one is still 14 to 23 % over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
 - The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
 
 ## A tower is a large station to those who travel
@@ -50,7 +50,16 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 
 **So a tower or a shed in reach of two towns ends the travel between them.** Three cells are 12 terrain cells to either side. Goods do not mind: no train loads at a tower.
 
-**In the engine** since `freight` 3, for all towers and sheds that stand: with it the line has 6.1 new groups of passengers in two years for the original's 6. A computer's company pays for towers on the lines it builds here and they do not stand ([service-buildings-v1.md](service-buildings-v1.md)), so those do not count: a gap.
+**In the engine** since `freight` 3, for all towers and sheds that stand, those of the computer's companies too (`rivals` 10). With it the line has 6.1 new groups of passengers in two years for the original's 6.
+
+**The computer's companies** are not held back by it: *Germantown*, 32 games on opening number 1620, trains after so many months, the middle and the mean:
+
+| Months | Before | With `freight` 3 and `trains` 6 |
+|---:|---:|---:|
+| 36 | 8, 8.2 | 8, 8.2 |
+| 60 | 10, 10.2 | 10, 10.2 |
+| 84 | 13, 13.8 | 13, 13.7 |
+| 120 | 25, 25.6 | 26, 25.2 |
 
 ## Where the next one belongs
 
