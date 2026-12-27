@@ -10,6 +10,9 @@ use rt3ctl::session_cmd::{new_imported_save_session, new_map_session, SessionSto
 /// The state of the kept game after 60 more ticks, by the program that made it.
 const LATER: &str = "d14ad122f0cb022c5f92a138e05462f1affd7318c92c41a7387f159215ef6a38";
 
+/// The same of the game with the seventh rules.
+const SEVENTH: &str = "3559573179df71655c6ceada8ab582181d7d46a233e3285c5b7053ec4c46f649";
+
 fn named(variable: &str) -> Option<PathBuf> {
     let path = std::env::var_os(variable).filter(|path| !path.is_empty())?;
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -139,15 +142,31 @@ fn a_game_kept_with_the_sixth_rules_of_trains_goes_on_as_it_was() {
     let Some(home) = home() else {
         return;
     };
-    let dir = std::env::temp_dir().join(format!("rt3ctl-trains-6-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let checkpoint = include_bytes!("../../../tools/fixtures/session-trains-6/checkpoint.json");
     let log = include_bytes!("../../../tools/fixtures/session-trains-6/orders.jsonl");
+    goes_on_as_it_was(home, 6, (checkpoint, log), LATER);
+}
+
+/// And as the next program kept it (8cbd1af): its trains stand where they have nothing to do.
+#[test]
+fn a_game_kept_with_the_seventh_rules_of_trains_goes_on_as_it_was() {
+    let Some(home) = home() else {
+        return;
+    };
+    let checkpoint = include_bytes!("../../../tools/fixtures/session-trains-7/checkpoint.json");
+    let log = include_bytes!("../../../tools/fixtures/session-trains-7/orders.jsonl");
+    goes_on_as_it_was(home, 7, (checkpoint, log), SEVENTH);
+}
+
+fn goes_on_as_it_was(home: PathBuf, version: u32, (checkpoint, log): (&[u8], &[u8]), later: &str) {
+    let name = format!("rt3ctl-trains-{version}-{}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
     let [saved, orders] = ["session.json", "orders.jsonl"].map(|name| dir.join(name));
     std::fs::write(&saved, checkpoint).unwrap();
     std::fs::write(&orders, log).unwrap();
     let boot: serde_json::Value = serde_json::from_slice(checkpoint).unwrap();
-    assert_eq!(boot["boot"]["trains"], 6);
+    assert_eq!(boot["boot"]["trains"], version);
     let opened = SessionStore::open(saved, orders, Some(home));
     let mut kept = opened
         .map_err(|refusal| refusal.to_string())
@@ -157,6 +176,6 @@ fn a_game_kept_with_the_sixth_rules_of_trains_goes_on_as_it_was() {
     let digest: String = (kept.state_digest().iter())
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    assert_eq!(digest, LATER);
+    assert_eq!(digest, later);
     std::fs::remove_dir_all(dir).unwrap();
 }

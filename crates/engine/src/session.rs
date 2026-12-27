@@ -387,6 +387,8 @@ pub struct Session {
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
     trains_leave: bool,
+    /// By the version of its trains: one that came in empty has nothing to unload.
+    empties_go_on: bool,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1723,6 +1725,7 @@ impl Session {
             water_by_table: false,
             serviced: false,
             trains_leave: false,
+            empties_go_on: false,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1813,6 +1816,7 @@ impl Session {
             water_by_table: false,
             serviced: false,
             trains_leave: false,
+            empties_go_on: false,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),

@@ -281,6 +281,16 @@ impl Train {
         }
     }
 
+    /// Lets a train that stands at a stop go on from there with the next tick.
+    pub(crate) fn go_on(&mut self) {
+        if self.dwelling() {
+            self.dwell_remaining = 0;
+            if let Some(record) = self.stops.last_mut() {
+                record.departure = Some(self.movement.tick);
+            }
+        }
+    }
+
     /// Runs on for a part of a tick and stops at `distance`, off its stops.
     pub(crate) fn halt(&mut self, distance: f64) {
         self.movement.distance = distance;
