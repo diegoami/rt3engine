@@ -512,6 +512,14 @@ pub(crate) fn controlled_with_objectives(
     })
 }
 
+/// The year the scenario ends in by what the window says of its medals: the one it goes for,
+/// else the first year another names, for then it is decided as well. `None` where no medal
+/// names a year that is still to come.
+fn end_shown(goal: &Goal, year: i32) -> Option<i32> {
+    let decided = goal.decided.filter(|decided| *decided >= year);
+    goal.first_year.or(goal.last_year).or(decided)
+}
+
 /// How much longer than it should be a line can come out, for the track kept for it.
 const LONGER: f64 = 1.15;
 /// So many years before the date a line that the map's limit holds up should stand: the trains
@@ -2156,9 +2164,7 @@ impl Player {
     /// from a year on can still be had after it, until the scenario is lost.
     fn years_left(&self, goal: &Goal) -> f64 {
         let end = if self.visible_objectives {
-            // The best medal may name no year, and others do: then it is decided as well.
-            let decided = goal.decided.filter(|decided| *decided >= self.year());
-            goal.first_year.or(goal.last_year).or(decided)
+            end_shown(goal, self.year())
         } else {
             let first = goal.first_year.filter(|first| self.year() < *first);
             let last = first.or(goal.last_year);
@@ -2899,6 +2905,29 @@ mod tests {
         comes_a_year, controlled_with_objectives, find_answer, goal, haul, held_for,
         new_map_session, Lot, Options, Planning, Player, Style,
     };
+
+    #[test]
+    fn a_medal_without_a_year_ends_with_the_first_that_names_one() {
+        use super::{end_shown, Goal};
+        let of = |first_year, last_year, decided| Goal {
+            first_year,
+            last_year,
+            decided,
+            ..Goal::default()
+        };
+        // Coast to Coast: a gold without a year, silver and bronze from 1915.
+        assert_eq!(end_shown(&of(None, None, Some(1915)), 1895), Some(1915));
+        // Its own year comes first.
+        let own = of(Some(1930), Some(1930), Some(1915));
+        assert_eq!(end_shown(&own, 1895), Some(1930));
+        assert_eq!(
+            end_shown(&of(None, Some(1909), Some(1915)), 1895),
+            Some(1909)
+        );
+        // No medal names one, or it has passed: the player reckons with thirty years.
+        assert_eq!(end_shown(&of(None, None, None), 1895), None);
+        assert_eq!(end_shown(&of(None, None, Some(1915)), 1916), None);
+    }
 
     #[test]
     fn a_pile_is_there_once_and_what_comes_is_there_each_year() {
