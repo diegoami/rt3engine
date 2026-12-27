@@ -37,7 +37,7 @@ Track B's date; if that comes into `main` first, the last word is played with it
 - **The mine before a line does not help this bot.** With it medals are better in 18 games and worse in 30 (two-sided p 0.11); without it there are eight golds more. *Texas Tea* alone makes four of them: gold in all four games without the rule, and none
   with it. Leaving that map out, 40 golds stand against 36, and 194 points against 174: it is not that map alone. This is not proved: p is above 0.05, and the seeds are those the bot was chosen on.
 
-By what was declared the rule stays, and is put to a last word on fresh seeds, declared then. That is not begun: scenarios wait since 27 December.
+By what was declared the rule stays for now, and is put to a last word on fresh seeds, below.
 
 ### The rights where a line begins
 
@@ -52,6 +52,8 @@ Medals are better in one game and worse in three: two more, where two were allow
 
 What speaks for it is what it mends, and not its results: without it the bot begins a line it cannot pay to the end, since it leaves a price out that it must pay. By medals it is no gain.
 
+**It stays, by the orchestrator's decision of 2026-12-27,** with the condition missed by the letter: a price that has to be paid belongs in the reckoning.
+
 ### A line that loads have to go over (F)
 
 | Nine maps, 36 games | Gold, silver, bronze | Points | Maps with a gold | Lost |
@@ -60,3 +62,17 @@ What speaks for it is what it mends, and not its results: without it the bot beg
 | With F | 12, 8, 6 | **58** | **7** | 0 |
 
 The other 23 maps end with the same digest. **All that was asked is met,** so F comes to its last word on seeds 141 to 156. That is not begun either.
+
+## The last word on a mine before a line
+
+*Declared by the orchestrator on 2026-12-27, before any of its games.* The strict bot of `main` without the rule against the same with it, seeds 71 to 78, which nothing was played on before, 32 maps, 256 pairs,
+once. If the rule that binds track together is on `main` when they begin, both sides are played with it. They begin after the games of [bot-joined-v1.md](bot-joined-v1.md).
+
+The rule is taken **out** if, without it,
+
+1. medals are better in more games than they are worse,
+2. of 256 companies at most two more are lost (one in a hundred), and
+3. there are no fewer golds.
+
+**No proof against chance is asked**, other than in the trials before. Those were to put a rule in. This one takes a rule out: the bot without it is the simpler one, and the nicer one to watch, for it lays lines first where now it buys farms and mines for years
+before its first train. Whoever reads the result should know that a rule that does nothing would be taken out by these conditions about half the time.
