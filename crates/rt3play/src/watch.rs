@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::CELL_WORLD_UNITS;
-use engine::session::TimedOrder;
+use engine::session::{Session, TimedOrder};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
+use rt3ctl::goal::shorter;
 use rt3ctl::session_cmd::Recording;
 use rt3ctl::share::{self, Shared, Unpacked};
 
@@ -445,12 +446,17 @@ pub fn poll(
         film: watch.film,
     }));
     let mut state = window::tell(chrome, host, clock);
+    // One who watches is told money in one form, and in few letters.
+    for (step, _) in &mut state.steps {
+        *step = shorter(step);
+    }
+    state.objective = state.objective.map(|words| shorter(&words));
     if watch.over && watch.failure.is_none() {
         // The railway is seen whole before the sheet with what it came to.
         if !watch.has_ended() {
             chrome.set_outcome(None, None);
         } else if let Some(words) = &state.outcome {
-            let words = format!("{words}\n{}", watch.came_to(host));
+            let words = format!("{}\n{}", shorter(words), watch.came_to(host));
             chrome.set_outcome(state.outcome_title.as_deref(), Some(&words));
         }
     }
@@ -786,7 +792,7 @@ impl Watch {
                     self.carry_out(host, &mut day)?;
                 }
                 self.reach(host, &mut day);
-                self.tell(day, speed);
+                self.tell(day, speed, host.session());
                 // A train that is ridden beside goes on; what was done meanwhile is shown after.
                 let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
                 if !self.then.is_empty() && !rides {
@@ -804,7 +810,7 @@ impl Watch {
                 let mut day = Vec::new();
                 self.reach(host, &mut day);
                 if !day.is_empty() {
-                    self.tell(day, speed);
+                    self.tell(day, speed, host.session());
                     let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
                     if !self.then.is_empty() && !rides {
                         break;
@@ -852,7 +858,7 @@ impl Watch {
     }
 
     /// Says what was done on a day, and chooses what is shown of it.
-    fn tell(&mut self, mut day: Vec<Shot>, speed: Speed) {
+    fn tell(&mut self, mut day: Vec<Shot>, speed: Speed, session: &Session) {
         let mut taken = BTreeSet::new();
         let mut others: Vec<(String, bool)> = Vec::new();
         while let Some(entry) = self.diary.get(self.told) {
@@ -869,10 +875,13 @@ impl Watch {
                 Some(shot.kind) == kind && shot.after <= entry.after && !taken.contains(index)
             });
             let (words, weighty) = (entry.words.clone(), entry.weighty);
+            let next = entry.next;
             self.told += 1;
             if let Some((index, shot)) = of {
                 if shot.kind == Kind::Line {
                     shot.words = words;
+                } else if let Some(next) = next {
+                    shot.weigh(next, session);
                 }
                 taken.insert(index);
             } else {
@@ -1008,7 +1017,7 @@ impl Watch {
             if reached.insert(*index) {
                 let words = format!(
                     "Reached: {}. That is {} of {} for {}.",
-                    goal.steps[*index].0,
+                    shorter(&goal.steps[*index].0),
                     now.len(),
                     goal.steps.len(),
                     medal.to_lowercase(),
@@ -1210,7 +1219,10 @@ fn with_reason(reasons: &mut BTreeMap<String, usize>, words: String) -> String {
     let Some((what, why)) = words.split_once(". ") else {
         return words;
     };
-    if why.chars().any(|letter| letter.is_ascii_digit()) {
+    // A line is never without its own.
+    let line = ["A new line", "Track", "Buys"];
+    let line = line.iter().any(|begins| what.starts_with(begins));
+    if line || why.chars().any(|letter| letter.is_ascii_digit()) {
         return words;
     }
     let told = reasons.entry(why.to_string()).or_default();
