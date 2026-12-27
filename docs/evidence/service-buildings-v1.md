@@ -89,7 +89,7 @@ The script has these buildings to pay for as well, so it plays another game, and
 
 **Dry trains in the scripted plays:** 28 train-months of 53,995 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 22 of them on *Rhodes Unfinished*, and none without oil. Before the two faults were found it was about one month in a hundred.
 
-***Central Pacific* with seed 7 was lost** when towers came: the script bought three towers and a shed for $190,000 just before its last line, found the line too dear by what was left, and never tried it again, with $6M in hand for two years. A fault of the script, not of a rule. Seeds 8, 9 and 10 won gold. Since 2026-12-27 the script tries a goal's line again that was only too dear, in the last nine years, when there is money for it. On the engine with the towns of #616, `rivals` 10 and this, the seeds 7, 8, 11, 12, 13 and 14 win gold and 9 and 10 silver.
+***Central Pacific* with seed 7 was lost** when towers came: the script bought three towers and a shed for $190,000 just before its last line, found the line too dear by what was left, and never tried it again, with $6M in hand for two years. A fault of the script, not of a rule. Seeds 8, 9 and 10 won gold. Since 2026-12-27 the script tries a goal's line again that was only too dear, in the last nine years, when there is money for it. Before the sizes of stations that turned one loss to silver and brought one gold a year forward. Since the script chooses sizes, all of the seeds 7 to 14 win gold with it and without it, and it moves one of them by a month.
 
 ## What it cannot say
 

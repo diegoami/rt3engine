@@ -198,17 +198,17 @@ fn britain_is_won_in_gold_by_buying_the_others() {
         eprintln!("RT3_HOME unset; skipping the play that buys the others");
         return;
     };
-    let britain = play(&home, "Britain", 9, &Style::default()).expect("a play");
+    let britain = play(&home, "Britain", 7, &Style::default()).expect("a play");
     // The rivals' opening lines can change when the player can buy them: in November 1841 by
     // their sixth rules, in October 1842 by the seventh, with dearer lines and larger
     // stations, and in 1843 by the eighth, whose lines run as the original's (#538). With
     // the map's own water (#613) it was November 1842, with towers and sheds October 1843, and
-    // on towns drawn as the original's (#616) 1850. All that with seed 7, which comes to bronze
-    // since the rivals' own towers stand (`rivals` 10); 9, 12 and 13 of 7 to 14 win gold.
+    // on towns drawn as the original's (#616) 1850. Since the rivals' own towers stand
+    // (`rivals` 10) it is January 1848.
     assert!(
         matches!(
             britain.outcome,
-            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1846
+            Outcome::Medal { medal: Medal::Gold, date } if date.year == 1848
         ),
         "{}",
         britain.outcome.describe()
@@ -225,12 +225,12 @@ fn britain_is_won_in_gold_by_buying_the_others() {
     let session = &britain.session;
     assert!(session.others().is_empty());
     assert!(session.rivals().iter().all(|one| one.bought));
-    let boot = new_map_session(&home, "Britain", 1_200, 9, true).expect("a start");
+    let boot = new_map_session(&home, "Britain", 1_200, 7, true).expect("a start");
     let again = Session::replay(boot, britain.orders(), session.tick()).expect("replays");
     assert_eq!(again.state_digest(), session.state_digest());
 
     // Everything the first company had goes on: the trains of both run on the way they were.
-    let boot = new_map_session(&home, "Britain", 1_200, 9, true).expect("a start");
+    let boot = new_map_session(&home, "Britain", 1_200, 7, true).expect("a start");
     let first = britain
         .orders()
         .iter()

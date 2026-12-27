@@ -949,6 +949,8 @@ cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 
 **Found on the way:** a later line often overdraws the company's account, and the first draft then built it no tower at all. As the original's, and as `rivals` 7 charged, they are built and paid for all the same.
 
+**For the scripted player** on *Britain*, which buys two of them, seeds 7 to 14, `rivals` 9 and 10 (2026-12-27): gold in 8 of 8 and in 6 of 8, the other two silver and bronze; five of the six earlier than before.
+
 **The buildings are the company's:** the window shows them, an event of the map can destroy them, and who buys the company gets them. **Games begun before** keep their rivals' trains served at the stations (`tools/fixtures/session-rivals-9`).
 
 ## Where the rivals' money goes, by year (#538)
