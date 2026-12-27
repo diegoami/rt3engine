@@ -192,7 +192,8 @@ In this engine only the buildings that the map file holds are in the way. The ho
 | *Third Republic* 7 | 32 | 17 | 26 |
 | *Italy* 7 | 18 | 11 | 23 |
 
-**Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): near Portsmouth our line runs through a house at (208.66, 54.86), and the end at Ayr has two houses, a church and a bakery within one and a half cells, where even the drag straight ahead was refused. That those stand in the original's game too is inferred from its opening, which is drawn here as there. **To be mended** by a rule of its own.
+**Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): looked up by Track E in its save of January 1840, which is another start than ours (its seed 1 is not our seed 1). Near Ayr a house stands 1.0 cell straight before the end where even a drag straight ahead laid nothing. Near Portsmouth one stands 0.3 cells beside the recorded way, just where every drag laid nothing. *Not tried:* the same drags with the houses taken away.
+**To be mended** by a rule of its own.
 
 **Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
 
