@@ -311,11 +311,6 @@ struct Rows {
     lines: HashMap<[usize; 2], Vec<Option<(f64, f64)>>>,
 }
 
-/// Whether a trial's rule is on.
-fn trial(name: &str) -> bool {
-    std::env::var_os("BOT_TRIAL").is_some_and(|on| on.to_string_lossy().contains(name))
-}
-
 struct Player {
     session: Session,
     style: Style,
@@ -2747,8 +2742,9 @@ impl Player {
             What::Cash(sum) => Some(*sum),
             _ => None,
         });
-        // What is put by for the goal's work may be used by what brings it back in time.
-        let lent = if trial("M") { keep } else { 0.0 };
+        // What is put by for the goal's work may be used by what brings it back in time
+        // (docs/evidence/bot-date-v1.md).
+        let lent = if self.visible_objectives { keep } else { 0.0 };
         // Cash that has to be there on the day is not spent on the last days.
         let keep = match cash {
             Some((sum, true)) if left < 4.0 => keep + sum as f64,

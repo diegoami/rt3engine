@@ -69,3 +69,27 @@ Seeds 7 to 10, 32 maps, 128 pairs. The games are on Drive under `experiments/tri
 | Companies lost | 13 | 12 |
 
 Medals are better in 14 games and worse in 6 (sign test, two-sided 0.115), the player's fortune better in 51 and worse in 47. One game was cut off at 500 seconds while the test suite ran beside it, and was played again whole before anything was judged. The last word on seeds 131 to 138 was started after this.
+
+### 2. The last word: passed, narrowly
+
+Seeds 131 to 138, 32 maps, 256 pairs, once. On Drive under `experiments/trials/2026-12-27-date-and-money-seeds-131-138/`.
+
+| | Without | With D and M |
+| --- | ---: | ---: |
+| Points (3, 2, 1) | 423 | 443 |
+| Golds | 107 | 109 |
+| Silvers | 32 | 37 |
+| Bronzes | 38 | 42 |
+| Games without a medal | 79 | 68 |
+| Maps with a gold | 21 | 22 |
+| Companies lost | 21 | 20 |
+
+Medals are better in 22 games and worse in 11, one-sided 0.040. All conditions hold: **D and M are in**, for `objective` and `freight`. The controller `scripted` plays as before.
+
+What stands beside it, and did not decide:
+
+- **The gain is in medals won at all, not in golds.** Two golds more in 256 games can be chance.
+- **The player's fortune is better in 82 games and worse in 104** (two-sided 0.12). On the ten maps whose date changed it is better in 22 and worse in 51 (0.001): the player works for the medal earlier and earns less. There one company more was lost, 7 to 8, and golds went from 29 to 32.
+- On the other 22 maps, where M alone can tell, medals are better in 9 games and worse in 5, which says nothing yet by itself, and golds went from 78 to 77.
+- Both rounds were played on `money` 3 and `freight` 4. Main has since gone on to later rules.
+- M spends more on the player's own estimate of what a line will bring, and that estimate rests in part on what no person can read in the window. When the estimate changes, M is to be measured again.
