@@ -216,10 +216,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "4a646d6894dd161bd5c0b619a4566430fd38e4b5d55fcbdf27d64c1612085518",
-     "saved at tick 28": "4a646d6894dd161bd5c0b619a4566430fd38e4b5d55fcbdf27d64c1612085518",
-     "saved at tick 30": "4a646d6894dd161bd5c0b619a4566430fd38e4b5d55fcbdf27d64c1612085518",
-     "saved at tick 32": "4a646d6894dd161bd5c0b619a4566430fd38e4b5d55fcbdf27d64c1612085518"
+     "in one go": "96aca019b1106fcd41cfe1900a70ccda72a013b6d70730728b84e409c4556623",
+     "saved at tick 28": "96aca019b1106fcd41cfe1900a70ccda72a013b6d70730728b84e409c4556623",
+     "saved at tick 30": "96aca019b1106fcd41cfe1900a70ccda72a013b6d70730728b84e409c4556623",
+     "saved at tick 32": "96aca019b1106fcd41cfe1900a70ccda72a013b6d70730728b84e409c4556623"
     },
     "ticks": 45
    },
@@ -497,10 +497,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "7d0d353f5fd2bfc8ecbdff0d257c4e1cca6a9c5ca73204f3f029c05000a878cd",
-     "saved at tick 28": "7d0d353f5fd2bfc8ecbdff0d257c4e1cca6a9c5ca73204f3f029c05000a878cd",
-     "saved at tick 30": "7d0d353f5fd2bfc8ecbdff0d257c4e1cca6a9c5ca73204f3f029c05000a878cd",
-     "saved at tick 32": "7d0d353f5fd2bfc8ecbdff0d257c4e1cca6a9c5ca73204f3f029c05000a878cd"
+     "in one go": "5de91606468a2113386e69a95e79f3635328407a6f34e0a05dcd19a9044de69c",
+     "saved at tick 28": "5de91606468a2113386e69a95e79f3635328407a6f34e0a05dcd19a9044de69c",
+     "saved at tick 30": "5de91606468a2113386e69a95e79f3635328407a6f34e0a05dcd19a9044de69c",
+     "saved at tick 32": "5de91606468a2113386e69a95e79f3635328407a6f34e0a05dcd19a9044de69c"
     },
     "ticks": 45
    },
@@ -666,9 +666,9 @@
     },
     {
      "actual": [
-      537,
-      547,
-      540
+      558,
+      542,
+      551
      ],
      "entity": "count",
      "expected": [
@@ -684,9 +684,9 @@
     },
     {
      "actual": [
-      537,
-      547,
-      540
+      558,
+      542,
+      551
      ],
      "entity": "buildings",
      "expected": [
@@ -694,9 +694,9 @@
       515
      ],
      "extra": [
-      22,
-      32,
-      25
+      43,
+      27,
+      36
      ],
      "field": "placed",
      "in_every_run": 515,
@@ -713,15 +713,15 @@
     },
     {
      "counts": {
-      "engine-varies": 5401,
-      "equal": 266542,
-      "mismatch": 147897
+      "engine-varies": 14593,
+      "equal": 265813,
+      "mismatch": 139434
      },
      "entity": "freight grid",
      "field": "grid.price",
      "first": {
       "actual": [
-       182144,
+       182160,
        182144,
        182144
       ],
@@ -729,7 +729,7 @@
       "cell": 0,
       "expected": 180704
      },
-     "largest": 74176,
+     "largest": 90368,
      "result": "mismatch",
      "time": "start",
      "tolerance": 16,
@@ -739,23 +739,23 @@
     },
     {
      "counts": {
-      "engine-varies": 1123,
-      "equal": 417455,
-      "mismatch": 1262
+      "engine-varies": 1235,
+      "equal": 417307,
+      "mismatch": 1298
      },
      "entity": "freight grid",
      "field": "grid.demand",
      "first": {
       "actual": [
-       0.015625,
-       0.009765625,
-       0.0087890625
+       0.0078125,
+       0.01171875,
+       0.01171875
       ],
       "cargo": 1,
       "cell": 419,
       "expected": 0.01953125
      },
-     "largest": 5.8642578125,
+     "largest": 5.830078125,
      "result": "mismatch",
      "time": "start",
      "tolerance": 0.0009765625,
@@ -765,23 +765,23 @@
     },
     {
      "counts": {
-      "engine-varies": 2234,
-      "equal": 413016,
-      "mismatch": 4590
+      "engine-varies": 2501,
+      "equal": 412802,
+      "mismatch": 4537
      },
      "entity": "freight grid",
      "field": "grid.stock",
      "first": {
       "actual": [
-       0.04022449254989624,
-       0.04359966889023781,
-       0.04485480114817619
+       0.024761630222201347,
+       0.07081130892038345,
+       0.05383429303765297
       ],
       "cargo": 24,
       "cell": 419,
       "expected": 0.05559813976287842
      },
-     "largest": 2.2626456045545638,
+     "largest": 4.1475741267204285,
      "result": "mismatch",
      "time": "start",
      "tolerance": 0.001,
