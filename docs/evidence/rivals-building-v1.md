@@ -1029,3 +1029,13 @@ That is most likely a slip of the original's, and it makes most looks end with n
 2. After 120 months the middle on 1620 is 18 trains or fewer (25 now), and the original's 14 lies above the lowest tenth.
 3. The game of the original that runs now, whose opening is not known here yet, ends within the middle 90 % of the engine's.
 4. From g1's save of January 1851 there are 9 to 13 trains after nine years (13.0 now).
+
+**What came of the search alone: 1 and 2 are refuted.** 56 of 128 lay a later line on 1620 and 60 on 314, and the middle after 120 months is 23 and 21 trains. 4 holds, 12.9. So the order of the search is as the original's now, and it is not why they build too much.
+
+**Where a line may leave the railway** (`0x004046a0`, `0x0048e3f0`, `0x0048f290`; the machine code). Found by a comparison within the engine: *Mount Pleasant & Saginaw* lays a later line in 28 of 29 new games, and never when it is taken over from g1's save, on nearly the same track. There a line to *Detroit* could not be laid at any price, for the engine tries one place on each stretch of track, the nearest. The original goes through the pieces:
+
+- The three nearest to the town by the square of the way, each more than 6 cells from those before along one axis. This the engine had.
+- A free end of the track always, and by the rule for ends that the engine had too.
+- Any other piece only if it lies **6.4 cells or more from every town's marker** (`0x005cfdd4` is 40.96, a square), and neither it nor the piece beside it has a branch, a bridge, a tunnel or a crossing. This the engine did not have: it left from right beside a station.
+
+**Declared before it was built:** the same four as above, for the two together.
