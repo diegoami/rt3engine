@@ -36,12 +36,15 @@ pub struct Planted {
 /// What a tree's picture is good for: a zoom, a turn and a tilt.
 type Seen = (i64, u8, u8);
 
+/// The pictures of the models drawn so far, none for one that has no model.
+type Stamps = HashMap<u16, Option<Stamp>>;
+
 /// All the trees of a map.
 #[derive(Debug, Clone, Default)]
 pub struct Grove {
     /// The pictures drawn so far, and for what: they are kept while the view
     /// only moves along.
-    stamps: RefCell<(Option<Seen>, HashMap<u16, Option<Stamp>>)>,
+    stamps: RefCell<(Option<Seen>, Stamps)>,
     models: Vec<Option<Rc<Model>>>,
     /// By row of the terrain's cells, the south first.
     rows: Vec<Vec<Planted>>,
@@ -91,7 +94,7 @@ impl Stamp {
     fn of(model: &Model, camera: &Camera3) -> Option<Stamp> {
         // The foot is where the camera looks, so that the picture is the same
         // wherever that is.
-        let camera = &camera.from_origin();
+        let camera = &camera.over_origin();
         let foot = camera.project([0, 0, 0]);
         let seen: Vec<Vertex> = (model.positions.iter())
             .map(|&[across, along, up]| {

@@ -119,7 +119,7 @@ impl Camera3 {
     }
 
     /// The same camera over the world's origin.
-    pub(crate) fn from_origin(&self) -> Camera3 {
+    pub(crate) fn over_origin(&self) -> Camera3 {
         Camera3 {
             centre: [0, 0],
             ..*self

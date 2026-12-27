@@ -12,15 +12,15 @@ use client_core::scene::{TerrainLayer, CELL_UNITS};
 use client_core::WorldPoint;
 use raster2d::Rgb;
 
-/// What the original shows of a pixel of the picture on level ground: so many
-/// 256ths of it, and as much more on every channel.
-const STRENGTH: i64 = 150;
-const LIFT: i64 = 15;
+/// What the original shows of a pixel of the picture on level ground at its
+/// noon, its brightest: so many 256ths of it, and as much more on every channel.
+const STRENGTH: i64 = 243;
+const LIFT: i64 = 10;
 /// The original's open sea, which its lakes have too, and its rivers.
-pub const SEA: Rgb = [33, 50, 72];
-pub const RIVER: Rgb = [54, 74, 57];
+pub const SEA: Rgb = [49, 69, 96];
+pub const RIVER: Rgb = [71, 95, 72];
 /// What lies beyond the map, and its cut edge.
-pub const SKY: Rgb = [211, 202, 210];
+pub const SKY: Rgb = [205, 208, 222];
 pub const EDGE: Rgb = [74, 66, 58];
 
 /// The light on a slope: 256 on level ground, no less and no more than these.
