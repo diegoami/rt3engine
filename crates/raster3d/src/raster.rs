@@ -905,9 +905,9 @@ impl Band<'_> {
                             let from: [u8; 4] = std::array::from_fn(|part| image.rgba[at + part]);
                             if from[3] >= ALPHA_CUT {
                                 self.depth[place] = depth;
-                                for channel in 0..3 {
-                                    self.rgba[place * 4 + channel] =
-                                        ((i32::from(from[channel]) * shade as i32) / 32) as u8;
+                                let shown = &mut self.rgba[place * 4..place * 4 + 3];
+                                for (to, from) in shown.iter_mut().zip(from) {
+                                    *to = ((i32::from(from) * shade as i32) / 32) as u8;
                                 }
                             }
                         }
