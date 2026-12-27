@@ -20,6 +20,9 @@ pub(super) struct Line {
     points: Option<Vec<WorldPoint>>,
 }
 
+/// What must be in hand for each dollar that the way there is reckoned to cost.
+const SPARE: f64 = 1.1;
+
 impl SessionHost {
     /// What to do about the towns not joined yet, with a train at work: build, or save
     /// so much first. The sum is worked out from the way the Route button would lay to
@@ -27,7 +30,10 @@ impl SessionHost {
     /// site.
     pub(super) fn next_line(&self, missing: Option<&str>) -> String {
         let cost = self.line_cost(missing);
-        let able = cost.is_some_and(|cost| cost <= self.session.player().cash);
+        // The player's own way is seldom the shortest: a tenth to spare before it says build.
+        let safe = cost.map(|cost| cost * SPARE);
+        let able = safe.is_some_and(|safe| safe <= self.session.player().cash);
+        let cost = if able { cost } else { safe };
         match (missing, cost.map(rough)) {
             (Some(city), Some(cost)) if able => {
                 format!("Next: build toward {city}. Station and line cost about {cost}.")
@@ -66,7 +72,7 @@ impl SessionHost {
         // Prices move by the month, the way does not.
         let track = session.track_cost(line.points.as_ref()?);
         let station = match missing {
-            Some(_) => session.station_cost()?,
+            Some(_) => session.station_price(self.core.station_size())?,
             None => 0.0,
         };
         Some(track + station)

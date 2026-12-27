@@ -51,9 +51,10 @@ use rt3_kit::profile::Profile;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
-use crate::railway::{BankPage, CargoSheet, Railway, RightsView};
+use crate::railway::{BankPage, CargoSheet, Larger, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
+use engine::session::StationSize;
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 
@@ -293,7 +294,10 @@ pub enum Control {
     OtherBuildings,
     /// Places the nth of them, or stations again.
     PickIndustry(usize),
-    PlaceStations,
+    /// The size of station that the Station tool places.
+    Size(StationSize),
+    /// Makes the station looked at larger.
+    Enlarge(usize, StationSize),
     /// Places service towers or maintenance sheds beside the track.
     Serve(Serves),
     /// Asks whether to buy or sell the industry looked at, or does what is asked,
@@ -481,7 +485,12 @@ impl Control {
                     host.site_industry(&one.kind);
                 }
             }
-            Control::PlaceStations => host.place_stations(),
+            Control::Size(size) => host.place_stations_of(size),
+            Control::Enlarge(station, size) => {
+                if host.enlarge(station, size).is_ok() {
+                    chrome.announce(&format!("It is a {} station now", size.name()), now_ms);
+                }
+            }
             Control::Serve(serves) => host.place(serves),
             Control::Deal => chrome.dealing = true,
             Control::DealNow => {
@@ -1316,6 +1325,7 @@ impl Chrome {
         placed.extend(self.industry_buttons());
         placed.extend(self.take_buttons());
         placed.extend(self.wanted_button());
+        placed.extend(self.enlarge_buttons());
         placed.extend(self.train_controls());
         placed.extend(self.bar());
         placed.extend(self.strip());
@@ -1999,6 +2009,25 @@ impl Chrome {
         })
     }
 
+    /// The larger sizes that the station looked at can be made, at the foot of its sheet.
+    fn enlarge_buttons(&self) -> Vec<Placed> {
+        let (Some(sheet), Some(rect)) = (self.cargo_sheet(), self.cargo_rect()) else {
+            return Vec::new();
+        };
+        let (w, h, pad) = (self.art(310.0), self.art(40.0), self.art(8.0));
+        let one = |(place, larger): (usize, &Larger)| Placed {
+            control: Control::Enlarge(larger.station, larger.size),
+            rect: Rect {
+                x: rect.x + self.art(16.0) + place as i64 * (w + pad),
+                y: rect.bottom() - h - pad,
+                w,
+                h,
+            },
+            label: larger.label.clone(),
+        };
+        sheet.larger.iter().enumerate().map(one).collect()
+    }
+
     /// The selected tool, which chooses the pane's controls.
     pub fn tool(&self) -> Tool {
         self.tool
@@ -2113,8 +2142,15 @@ impl Chrome {
             lines.truncate(self.room_for_words());
             return lines;
         }
-        for line in &activity.lines {
-            add(line, paint::INK);
+        // A station's price is beside its size: the pane has room for three lines.
+        let priced =
+            self.tool == Tool::Station && !self.railway.siting && self.railway.placing.is_none();
+        let beside = activity.cost.as_ref().filter(|_| priced);
+        for (index, line) in activity.lines.iter().enumerate() {
+            match beside.filter(|_| index == 0) {
+                Some(cost) => add(&format!("{line}, {cost}"), paint::INK),
+                None => add(line, paint::INK),
+            }
         }
         if let Some(notice) = &activity.notice {
             add(&format!("Cannot build: {notice}"), paint::REFUSED);
@@ -2122,7 +2158,7 @@ impl Chrome {
         if let Some(next) = &activity.next {
             add(&format!("Next: {next}"), paint::NOTE);
         }
-        if let Some(cost) = &activity.cost {
+        if let Some(cost) = activity.cost.as_ref().filter(|_| !priced) {
             add(&format!("Cost: {cost}"), paint::INK);
         }
         lines.truncate(self.room_for_words());
@@ -2248,11 +2284,6 @@ impl Chrome {
                 let mut placed = bound(&places::STATION.map(|control| match control {
                     Control::Closed(Closed::OtherBuilding) if self.railway.industry => {
                         Control::OtherBuildings
-                    }
-                    Control::Only(Only::SmallStation)
-                        if self.railway.siting || self.railway.placing.is_some() =>
-                    {
-                        Control::PlaceStations
                     }
                     Control::Closed(Closed::ServiceTower) if self.railway.services => {
                         Control::Serve(Serves::Tower)

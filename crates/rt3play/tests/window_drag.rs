@@ -304,7 +304,10 @@ fn the_first_track_is_dragged_anywhere_and_stations_are_put_on_it() {
         let preview = window.host.station_preview().expect("a preview");
         assert_eq!(preview.refusal, None);
         let stop = preview.stands_at.expect("on the track");
-        assert_eq!(window.host.tool_panel().lines[0], "On your track");
+        assert_eq!(
+            window.host.tool_panel().lines[0],
+            "Small station on your track"
+        );
         // On the side the pointer is on.
         assert!((preview.at[1] - stop[1]) * side > 0.0, "{preview:?}");
         window.click(at, t + 100);

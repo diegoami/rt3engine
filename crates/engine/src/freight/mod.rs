@@ -491,12 +491,15 @@ impl Freight {
                 .filter(|(_, placed)| placed.town == town.id)
                 .map(|(_, placed)| placed)
         };
-        let house = |placed: &&Placed| {
-            let traits = rules.traits.get(placed.kind);
-            traits.is_some_and(|kind| kind.class == Class::House)
-        };
-        let sizes = own().filter(house).map(|placed| placed.size).sum();
+        let houses = own().filter(|placed| self.is_house(placed));
+        let sizes = houses.map(|placed| placed.size).sum();
         Some((sizes, own().count()))
+    }
+
+    fn is_house(&self, placed: &Placed) -> bool {
+        let rules = self.plan.as_ref().map(|plan| &plan.rules);
+        let traits = rules.and_then(|rules| rules.traits.get(placed.kind));
+        traits.is_some_and(|kind| kind.class == Class::House)
     }
 
     /// The same of every town, by its id; `None` in a game that does not keep them.

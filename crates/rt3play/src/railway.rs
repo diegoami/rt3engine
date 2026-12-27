@@ -6,6 +6,7 @@ use client_core::{roster, WorldPoint};
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
+use engine::session::StationSize;
 
 /// A station the player can list, inspect and send a train to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -50,6 +51,14 @@ pub struct CompanyRow {
     pub about: String,
 }
 
+/// A larger size for a station, and what its button says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Larger {
+    pub station: usize,
+    pub size: StationSize,
+    pub label: String,
+}
+
 /// A table of cargo over the world: a station's goods or a train's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CargoSheet {
@@ -59,6 +68,8 @@ pub struct CargoSheet {
     pub rows: Vec<[String; 4]>,
     /// What else there is to say.
     pub foot: String,
+    /// The sizes that the station looked at can be made now.
+    pub larger: Vec<Larger>,
 }
 
 /// A territory the company has no rights in, and can buy them.
@@ -309,6 +320,8 @@ pub struct Railway {
     /// Whether towers and sheds are built in this game, and which the pane is placing.
     pub services: bool,
     pub placing: Option<engine::services::Serves>,
+    /// The size of station it places.
+    pub station_size: StationSize,
     /// Whether it can buy industry, and what is for sale, while that is listed.
     pub market: bool,
     pub for_sale: Vec<WorksRow>,

@@ -88,7 +88,8 @@ fn a_click_in_the_station_tool_drafts_a_build_station_the_session_accepts() {
         draft,
         OrderDraft::BuildStation {
             at: [1000.0, 1000.0],
-            heading: 0.0
+            heading: 0.0,
+            size: Default::default()
         }
     );
     session.apply(draft.to_session_order()).expect("accepted");
@@ -166,7 +167,14 @@ fn a_turned_station_drafts_its_heading_and_a_path_joins_its_track() {
     let at = [1500.0, 1500.0];
     click(&mut core, &session.track_world(), at, 0);
     let draft = core.orders()[0].clone();
-    assert_eq!(draft, OrderDraft::BuildStation { at, heading });
+    assert_eq!(
+        draft,
+        OrderDraft::BuildStation {
+            at,
+            heading,
+            size: Default::default()
+        }
+    );
     session.apply(draft.to_session_order()).unwrap();
 
     // The Track tool knows the station's track at once, with no session to

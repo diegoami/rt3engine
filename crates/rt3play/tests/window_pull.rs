@@ -4,6 +4,7 @@
 //! `RT3_HOME`.
 
 mod common;
+use engine::session::StationSize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -290,7 +291,7 @@ fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
         now += 1_000;
     }
     // The small station's button goes back to stations, and Undo takes the shed.
-    window.click_control(Control::PlaceStations, now);
+    window.click_control(Control::Size(StationSize::Small), now);
     assert_eq!(window.host.placing(), None);
     window.host.undo().expect("undone");
     assert_eq!(window.host.session().services().len(), 1);

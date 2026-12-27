@@ -43,8 +43,22 @@ cargo run --release -p rt3play --example play_scenarios -- "Eastern Canada" --se
 cargo test --release -p rt3ctl --test station_sizes
 ```
 
+**Tried and left out: making a standing station larger.** One station a month that a train calls at, up to its town's size, for at most three tenths of what is to spare: **53 of the 64 in gold instead of 61** (*Eastern Canada* 14, *Britain* 12, *Central Pacific* 11, *East Coast* 16), none lost. The money is missed for lines. That one share alone was tried.
+
+## In the window
+
+- **The three buttons of the original's station pane choose the size.** The one chosen is marked, and the pane has its picture, its price, the towns served, and how many houses and other buildings it reaches where the pointer is. The ring is that reach. In a game without freight it is how far off a town can be, as before.
+- **A size that cannot be paid** is refused at the pointer with the reason, and a click builds nothing.
+- ***Make medium* and *Make large*** are on the sheet of a station picked in the list, each with its price, where the company can pay it. A click does it at once, and Undo does not take it back.
+- **On the map** each size has its own building.
+- **The guide says *build* with a tenth more in hand** than its sum for the station and the line, and the sum has the size that is chosen. It said so with $840K in hand where the line then cost $861K.
+
+```sh
+cargo test --release -p rt3play --test window_sizes
+```
+
 ## Not here
 
-- The window sells small stations only. The choice of size, the reach at the pointer and *Enlarge* on a station's page come with it.
-- The styles of a station, which are looks alone.
-- That a larger station needs more room.
+- The styles of a station, which are looks alone: all are the clapboard ones.
+- That a larger station needs more room. Its building is larger all the same, and can stand closer to its neighbours than the original would let it.
+- *Make larger* in a game without freight, where a station has no sheet and its size changes nothing.

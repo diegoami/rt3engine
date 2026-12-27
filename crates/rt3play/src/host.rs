@@ -43,14 +43,15 @@ use client_core::session_scene::{
     SavedTrack,
 };
 use client_core::view::ViewState;
-use client_core::{ClientCore, Tool, WorldPoint, STATION_HEADING_STEP_DEGREES};
+use client_core::{ClientCore, Tool, WorldPoint};
 use engine::carriage::{CargoChoice, Goods, MOST_CARS};
 use engine::industry::IndustryRefusal;
 use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{
-    Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, TimedOrder, TrainStatus,
+    Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
+    StationSize, TimedOrder, TrainStatus,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -69,11 +70,11 @@ use crate::goal::{self, Goal};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Railway, RightsView, StationView, StopView,
+    BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
 };
 use crate::skin::Skin;
 use crate::{
-    assets::{Assets, VehicleModel},
+    assets::{Assets, VehicleModel, STATIONS},
     chrome::{Activity, Camera, ChromeState, Files, Guide, Town},
     draw_in, ground, key_event, overlay, words, world, Ground, HostKey, Poll, Projection,
     Translator, ViewError,
@@ -184,6 +185,8 @@ pub struct StationPreview {
     pub stands_at: Option<WorldPoint>,
     /// The towns it would serve, nearest first.
     pub serves: Vec<String>,
+    /// What it would take passengers and mail from, in a game with freight.
+    pub reach: Option<StationReach>,
     /// Why the session would refuse it, if it would.
     pub refusal: Option<StationRefusal>,
 }
@@ -632,6 +635,12 @@ impl SessionHost {
                 self.industry_footprints()
                     .into_iter()
                     .map(|(footprint, model)| (footprint.slot, model)),
+            )
+            // What the player built is drawn by its size.
+            .chain(
+                (self.session.built_stations().iter())
+                    .filter(|station| station.size > 0)
+                    .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();
         let mut models = Vec::new();
@@ -2305,6 +2314,7 @@ impl SessionHost {
             siting: self.siting().is_some(),
             services: session.has_services(),
             placing: self.placing(),
+            station_size: self.core.station_size(),
             industries: self.industry_rows(),
             market: self.sells_industry(),
             for_sale: self.works_rows(),
@@ -2375,6 +2385,7 @@ impl SessionHost {
         Some(CargoSheet {
             title: format!("{}: loads, and what one is worth", short_label(&name.label)),
             rows,
+            larger: self.larger(id),
             foot: if gone.is_empty() {
                 others
             } else {
@@ -2436,7 +2447,12 @@ impl SessionHost {
                 format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
             }
         };
-        Some(CargoSheet { title, rows, foot })
+        Some(CargoSheet {
+            title,
+            rows,
+            foot,
+            larger: Vec::new(),
+        })
     }
 
     /// Inspects a station (P6): the view goes to it at the play zoom, and
@@ -2676,6 +2692,50 @@ impl SessionHost {
         near.into_iter().map(|(_, name)| name.to_string()).collect()
     }
 
+    /// The ring a station's customers are in, on the screen: its reach, and in a game without
+    /// freight how far off a town can be that it serves.
+    fn ring(&self, at: WorldPoint, reach: Option<StationReach>) -> Vec<(f64, f64)> {
+        let (middle, radius) =
+            reach.map_or((at, STATION_CATCHMENT), |one| (one.middle, one.radius));
+        let points = (0..32).filter_map(|step| {
+            let angle = step as f64 / 32.0 * std::f64::consts::TAU;
+            self.screen([
+                middle[0] + radius * angle.cos(),
+                middle[1] + radius * angle.sin(),
+            ])
+        });
+        points.collect()
+    }
+
+    /// The Station tool places stations of this size from now on.
+    pub fn place_stations_of(&mut self, size: StationSize) {
+        self.place_stations();
+        self.core.set_station_size(size);
+    }
+
+    /// Makes a station of the player's larger, at the full price of the new size.
+    pub fn enlarge(&mut self, station: usize, size: StationSize) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::EnlargeStation { station, size })?;
+        self.core.adopt_session(&self.session);
+        Ok(())
+    }
+
+    /// The sizes a station can be made that the company can pay for.
+    fn larger(&self, station: usize) -> Vec<Larger> {
+        let sizes = StationSize::ALL.into_iter();
+        let open = sizes.filter(|size| self.session.check_enlarge(station, *size).is_ok());
+        open.map(|size| Larger {
+            station,
+            size,
+            label: match self.session.station_price(size) {
+                Some(price) => format!("Make {} {}", size.name(), money(price)),
+                None => format!("Make {}", size.name()),
+            },
+        })
+        .collect()
+    }
+
     /// The Station tool's preview where the pointer is (#312): the picked
     /// site, the heading, the footprint, the track, the towns
     /// it would serve and the refusal the session would give. `None` in
@@ -2695,6 +2755,8 @@ impl SessionHost {
                 .err(),
             None => self.session.check_trackside_station(at, heading).err(),
         };
+        let size = self.core.station_size();
+        let refusal = refusal.or_else(|| self.session.check_station_price(size).err());
         Some(StationPreview {
             at,
             heading,
@@ -2702,6 +2764,7 @@ impl SessionHost {
             track: station_track(at, heading),
             stands_at: site.on_track.map(|(spot, _)| spot.at),
             serves: self.serves(at),
+            reach: self.session.station_reach(at, size),
             refusal,
         })
     }
@@ -2784,15 +2847,8 @@ impl SessionHost {
                     .find(|station| station.id == id)
             });
         if let Some(station) = inspected {
-            let ring: Vec<(f64, f64)> = (0..32)
-                .filter_map(|step| {
-                    let angle = step as f64 / 32.0 * std::f64::consts::TAU;
-                    self.screen([
-                        station.at[0] + STATION_CATCHMENT * angle.cos(),
-                        station.at[1] + STATION_CATCHMENT * angle.sin(),
-                    ])
-                })
-                .collect();
+            let size = StationSize::ALL[station.size];
+            let ring = self.ring(station.at, self.session.station_reach(station.at, size));
             overlay::outline(frame, &ring, overlay::JOIN);
             let corners: Vec<(f64, f64)> = station_polygon(station.at, station.heading)
                 .iter()
@@ -2806,15 +2862,7 @@ impl SessionHost {
             } else {
                 overlay::OK
             };
-            let ring: Vec<(f64, f64)> = (0..32)
-                .filter_map(|step| {
-                    let angle = step as f64 / 32.0 * std::f64::consts::TAU;
-                    self.screen([
-                        preview.at[0] + STATION_CATCHMENT * angle.cos(),
-                        preview.at[1] + STATION_CATCHMENT * angle.sin(),
-                    ])
-                })
-                .collect();
+            let ring = self.ring(preview.at, preview.reach);
             overlay::outline(frame, &ring, colour);
             let corners: Vec<(f64, f64)> = preview
                 .polygon
@@ -3127,20 +3175,23 @@ impl SessionHost {
             Tool::Station if self.siting().is_some() => self.siting_panel().unwrap_or_default(),
             Tool::Station if self.placing().is_some() => self.service_panel().unwrap_or_default(),
             Tool::Station => {
-                let mut lines = vec![format!(
-                    "Heading {} degrees",
-                    (f64::from(self.core.station_step()) * STATION_HEADING_STEP_DEGREES).round()
-                )];
+                // The dial shows how it is turned.
+                let mut lines = vec![match self.core.station_size() {
+                    StationSize::Small => "Small station".to_string(),
+                    StationSize::Medium => "Medium station".to_string(),
+                    StationSize::Large => "Large station".to_string(),
+                }];
                 let (notice, next) = match self.station_preview() {
                     Some(preview) => {
                         if preview.stands_at.is_some() {
-                            lines[0] = "On your track".to_string();
+                            lines[0].push_str(" on your track");
                         }
                         lines.push(if preview.serves.is_empty() {
                             "Serves no town".to_string()
                         } else {
                             format!("Serves {}", preview.serves.join(", "))
                         });
+                        lines.extend(preview.reach.as_ref().map(in_reach));
                         spoken(preview.refusal.as_ref().map(words::station))
                     }
                     None if self.on_built() => {
@@ -3156,7 +3207,7 @@ impl SessionHost {
                     lines,
                     notice,
                     next,
-                    cost: self.session.station_cost().map(money),
+                    cost: (self.session.station_price(self.core.station_size())).map(money),
                     hint: None,
                     note: Vec::new(),
                 }
@@ -3637,4 +3688,14 @@ impl SessionHost {
         self.draw_previews(&mut frame);
         Ok(frame)
     }
+}
+
+/// How many buildings are near enough to a station for their passengers and mail.
+fn in_reach(reach: &StationReach) -> String {
+    let count = |many: usize, one: &str| match many {
+        1 => format!("1 {one}"),
+        _ => format!("{many} {one}s"),
+    };
+    let others = count(reach.others, "other");
+    format!("Reaches {}, {others}", count(reach.houses, "house"))
 }
