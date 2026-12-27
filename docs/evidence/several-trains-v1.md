@@ -248,7 +248,7 @@ Seen by following one empty train in both games from the same save, Philadelphia
 | A round trip, days | 27 | 32 | 28 |
 | Milk asked for at New York after a year, by the station's own record | 22.4 to 22.8 in six games | 18.8 | 21.0 |
 
-Now it goes on with the next tick. What four lines earn hardly moves by it ([income-of-a-line-v1.md](income-of-a-line-v1.md)): milk to Columbus $589,300 in two years, wool $252,200, the long line between towns $65,200, the short one $89,500 in 23 months.
+Now it goes on with the next tick.
 
 **A train that is low stands at a tower as it comes onto its piece of track,** and does not creep on to the middle at a mile an hour, as it does at a station. The same train, day by day in both games from the save of 20 August 1895:
 
@@ -260,6 +260,15 @@ Now it goes on with the next tick. What four lines earn hardly moves by it ([inc
 | Days behind the original once it runs | | 2.8 | 0.4 |
 
 The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7 days) and 4,320 more give the hour at which the original's leaves. It then gathers speed from rest, in both alike: 5 mph after a day and a half, 12 after three and a half, 16 after five and a half, 29 after seven and a half. So most of what a train loses at a tower is the original's own.
+
+**What four lines earn with both** ([income-of-a-line-v1.md](income-of-a-line-v1.md)), ten games each and 32 of the last:
+
+| | The original, mean | `trains` 7 | `trains` 8 |
+|---|---:|---:|---:|
+| Milk to Columbus, two years | $592,400 | $587,700 | **$593,000** |
+| Wool to Badajoz, two years | $237,200 | $252,500 | **$248,800** |
+| Albacete and Valencia, two years | $61,900 | $57,100 | **$60,900** |
+| Philadelphia and New York, 23 months | $65,600 | $92,200 | $92,600, open |
 
 *Not looked at:* how long the original stands with nothing to do to the hour, a train that is told to wait for a full load, and a shed, which is taken to be as a tower. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
 

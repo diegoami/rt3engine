@@ -313,3 +313,31 @@ fn a_train_with_nothing_to_do_at_a_stop_goes_on() {
     );
     assert!(more > fewer, "{more} and {fewer} trips");
 }
+
+/// A train that is low stands at a tower as it comes onto its piece of track (`trains` 8), as
+/// the original's does, and does not creep on to the middle of it.
+#[test]
+fn a_train_stands_at_a_tower_before_the_middle_of_its_piece() {
+    let stand = |version| {
+        let mut session = with_a_train(boot_by(true, |_| 10.0, (version, 0.0)));
+        let tower = place(&session, Serves::Tower, MIDDLE);
+        let SessionOrder::BuildService { at, .. } = tower else {
+            unreachable!()
+        };
+        order(&mut session, tower);
+        for _ in 0..TPM * 60 {
+            session.step();
+            let trains = session.trains();
+            let trip = trains[0].trip.expect("a trip");
+            let head = trip.movement.position().1;
+            let away = (head[0] - at[0]).abs();
+            if trains[0].moved == 0.0 && !trip.dwelling() && away < 20.0 {
+                return away;
+            }
+        }
+        panic!("it never stood there");
+    };
+    let (before, now) = (stand(7), stand(8));
+    assert!(before < 1.0, "{before}");
+    assert!((now - engine::bridge::PIECE / 2.0).abs() < 1.0, "{now}");
+}
