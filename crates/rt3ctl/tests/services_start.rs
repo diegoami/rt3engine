@@ -42,7 +42,7 @@ fn a_kept_game_is_served_at_stations_and_a_new_one_at_towers() {
     assert_eq!(old.tick(), 900);
     assert!(!old.has_services());
 
-    let mut new = new_map_session(&home, "Germantown", 1_200, 100, true).expect("a new game");
+    let mut new = new_map_session(&home, "Germantown", 1_200, 106, true).expect("a new game");
     assert!(new.has_services());
     for order in old.orders().to_vec() {
         new.apply(order.order).expect("the same");
@@ -102,7 +102,8 @@ fn the_order_is_kept_and_resumed() {
         "--months",
         "12",
         "--seed",
-        "100",
+        // Here no house stands where the kept game has its line.
+        "106",
         "--costs",
     ];
     run("init", &new);

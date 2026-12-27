@@ -148,7 +148,11 @@ impl Game {
     }
 
     /// A station as near to a town as one can stand, or where it has most of it in reach.
-    fn station(&mut self, town: &str) {
+    ///
+    /// The nearest place can be shut in by houses. So of the few that come first the one is
+    /// taken from which track costs least to the station `from`, or for a first one to a
+    /// station at the town `to`, as a player looks for it with the mouse.
+    fn station(&mut self, town: &str, from: Option<usize>, to: Option<&str>) {
         let session = self.session();
         let places = session.places();
         let centre = places.iter().find(|p| p.name == town).expect("a town").at;
@@ -174,16 +178,53 @@ impl Game {
             // Of equals the one nearest to the marker comes first.
             points.sort_by_key(|point| std::cmp::Reverse(in_reach(point)));
         }
-        let at = points
-            .into_iter()
-            .find(|at| session.check_trackside_station(*at, 0.0).is_ok())
-            .unwrap_or_else(|| panic!("a site near {town}"));
         let size = session.size_for_town(centre).filter(|_| self.by_town);
-        self.order(SessionOrder::BuildTracksideStation {
+        let build = |at: [f64; 2]| SessionOrder::BuildTracksideStation {
             at,
             heading: 0.0,
             size: size.unwrap_or_default(),
-        });
+        };
+        let mut sites: Vec<[f64; 2]> = Vec::new();
+        for at in points {
+            let apart = |one: &[f64; 2]| engine::track::distance(*one, at) >= CELL_UNITS;
+            if sites.len() < 8
+                && sites.iter().all(apart)
+                && session.check_trackside_station(at, 0.0).is_ok()
+            {
+                sites.push(at);
+            }
+        }
+        // What is left when it stands and its line is laid.
+        let left = |at: [f64; 2]| -> Option<f64> {
+            let mut tried = session.clone();
+            tried.apply(build(at)).ok()?;
+            let own = tried.built_stations().len();
+            let other = match (from, to) {
+                (Some(from), _) => from,
+                (None, Some(to)) => {
+                    let to = places.iter().find(|p| p.name == to)?.at;
+                    let there = tried.station_near(to, 0.0, 8.0 * CELL_UNITS)?;
+                    tried.apply(build(there)).ok()?;
+                    tried.built_stations().len()
+                }
+                (None, None) => return Some(0.0),
+            };
+            let way = route_order(&tried, own, other).ok()?;
+            tried.apply(way).ok()?;
+            Some(tried.player().cash)
+        };
+        let mut best: Option<(f64, [f64; 2])> = None;
+        for at in &sites {
+            if let Some(left) = left(*at) {
+                if best.is_none_or(|(most, _)| left > most) {
+                    best = Some((left, *at));
+                }
+            }
+        }
+        let first = sites.first().copied();
+        let at = best.map(|(_, at)| at).or(first);
+        let at = at.unwrap_or_else(|| panic!("a site near {town}"));
+        self.order(build(at));
     }
 
     /// Track between two stations, numbered from 1.
@@ -194,8 +235,9 @@ impl Game {
 
     /// A line through some towns and a train of 8 cars up and down it.
     fn line(&mut self, towns: &[&str], locomotive: &str) {
-        for town in towns {
-            self.station(town);
+        for (index, town) in towns.iter().enumerate() {
+            let before = index.checked_sub(1).map(|_| index);
+            self.station(town, before, towns.get(index + 1).copied());
         }
         for station in 1..towns.len() {
             self.track(station, station + 1);
@@ -341,7 +383,7 @@ fn ireland_is_won_by_hauling_clothing() {
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
     // Dublin pays the most for it.
-    game.station("Dublin");
+    game.station("Dublin", Some(2), None);
     game.track(2, 3);
     // Two trains keep the line working through the medal deadline (#433). One brought 45 of
     // the 50 loads on *Normal* with the others' new lines (#577, #538).
@@ -419,8 +461,8 @@ fn louisiana_is_won_with_what_a_train_earns() {
         (10_000.0..60_000.0).contains(&each),
         "{each} for {loads} loads"
     );
-    game.station("New Orleans");
-    game.station("St. Louis");
+    game.station("New Orleans", None, Some("St. Louis"));
+    game.station("St. Louis", Some(4), None);
     game.track(4, 5);
     assert_eq!(game.session().outcome().describe(), "pending");
     game.step(2 * MONTH);
@@ -487,9 +529,9 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     game.save_and_open();
 
     // The coffee grows beside Monterrey's marker; at Laredo most of the town is wanted.
-    game.station("Monterrey");
+    game.station("Monterrey", None, Some("Laredo"));
     game.well_placed = true;
-    game.station("Laredo");
+    game.station("Laredo", Some(1), None);
     game.track(1, 2);
     game.train(1, "American 4-4-0 Loco");
     let coffee = |game: &Game, way| {
@@ -546,7 +588,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         game.step(MONTH);
         assert!(game.session().month() < 30 * 12, "no money for the line");
     }
-    game.station("Monterrey");
+    game.station("Monterrey", Some(1), None);
     game.track(1, 2);
     let mut new = 3;
     while game.trains().len() < 2 {
@@ -583,7 +625,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
         game.step(MONTH);
         assert!(game.session().month() < 30 * 12, "the line earns nothing");
     }
-    game.station("San Antonio");
+    game.station("San Antonio", Some(1), None);
     game.track(1, 3);
     let sold = game.session().on_sale().expect("a market");
     game.order(SessionOrder::BuyTrain {
