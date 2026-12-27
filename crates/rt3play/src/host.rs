@@ -644,6 +644,11 @@ impl SessionHost {
             Projection::Planar => None,
         }
         .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
+        let of_a_save = |id: usize| {
+            let site = &self.session.track_site().footprints;
+            site.iter()
+                .any(|one| one.slot == id && !STATIONS.contains(&one.building_type.as_str()))
+        };
         let types: HashMap<usize, &str> = self
             .session
             .track_site()
@@ -655,10 +660,11 @@ impl SessionHost {
                     .into_iter()
                     .map(|(footprint, model)| (footprint.slot, model)),
             )
-            // What the player built is drawn by its size.
+            // What the player built is drawn by its size; a station of a save has
+            // a type of its own.
             .chain(
                 (self.session.built_stations().iter())
-                    .filter(|station| station.size > 0)
+                    .filter(|station| station.size > 0 && !of_a_save(station.id))
                     .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();

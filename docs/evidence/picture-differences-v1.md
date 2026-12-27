@@ -32,7 +32,9 @@ The words at bytes 4 and 8 are the picture's width and height; 1024 × 768 was u
 
 The first is gone since, and the fourth in part: [ground-picture-v1.md](ground-picture-v1.md).
 
-In the pair of the train, our view of the save shows *Gloucester*'s station as a plain box and no train at the platform. Why was not looked into.
+In the pair of the train, our view of the save shows *Gloucester*'s station as a plain box and no train. **Found and mended:** a game begun
+from a save has each of its stations under a new number, and the view drew the save's mark for it as a second building, without a type. The box
+stood around the station's own model and hid the train. Such a station now also keeps its own style, where it was drawn as a clapboard one.
 
 ## The original's camera, measured
 
