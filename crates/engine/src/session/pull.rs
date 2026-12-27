@@ -216,6 +216,8 @@ pub(super) struct Rule<'a> {
     pub outside: [Outside; 3],
     pub minutes: f64,
     pub month: u8,
+    /// How far before the middle of its piece a train stands at a tower or a shed.
+    pub short: f64,
 }
 
 impl<'a> Rule<'a> {
@@ -317,6 +319,11 @@ impl Session {
             outside: self.outsides(),
             minutes: self.minutes_a_tick(),
             month: self.date().map_or(1, |date| date.month),
+            short: if self.empties_go_on {
+                crate::bridge::PIECE / 2.0
+            } else {
+                0.0
+            },
         })
     }
 
