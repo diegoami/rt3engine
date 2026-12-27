@@ -202,9 +202,17 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         return;
     };
     let rhodes = play(&home, "Rhodes Unfinished", 8, &Style::default()).expect("a play");
-    assert_eq!(rhodes.outcome.describe(), "bronze in December 1932");
-    let trains = rhodes.session.trains().len();
-    assert!(trains > 30, "{trains}");
+    // It won the bronze in the last month until towers and sheds took travellers (`freight` 3).
+    assert_eq!(rhodes.outcome.describe(), "lost in January 1933");
+    // From 1928 on, the last five years, it goes on buying and does not run down.
+    let from = rhodes.session.tick() - 5 * 12 * 30;
+    let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);
+    let bought = orders.filter(|one| matches!(one.order, SessionOrder::BuyTrain { .. }));
+    let (bought, trains) = (bought.count(), rhodes.session.trains().len());
+    assert!(
+        bought >= 5 && trains > 15,
+        "{bought} bought, {trains} there"
+    );
 }
 
 /// *Britain* in gold (#433): two chairmen found companies, and the player buys both, by the
