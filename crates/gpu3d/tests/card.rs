@@ -464,3 +464,56 @@ fn the_grain_is_not_drawn_out_on_a_slope() {
         "a stripe is {along} units on the slope"
     );
 }
+
+/// The sun stands in the south west: a thing darkens the ground to the north east of it,
+/// as far off as it is high, what moves too, and only where its texture is not clear.
+#[test]
+fn a_thing_throws_its_shadow_away_from_the_sun() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    let country = Country {
+        picture: Some((1, vec![160, 160, 160, 255])),
+        ..Country::default()
+    };
+    card.country(&terrain, &country).unwrap();
+    stand(&mut card, &nothing(), &[], &[]);
+    let camera = camera(&terrain, 64, 0, 4);
+    let seen = |frame: &Frame, [east, north]: [f64; 2]| {
+        let place = [MIDDLE + east, 0.0, MIDDLE + north];
+        let (x, y) = camera.pixel(place.map(|v| (v * FIXED_PER_UNIT as f64) as i64));
+        i32::from(at(frame, x, y)[1])
+    };
+    let bare = card.draw(&camera, &nothing(), &[]).unwrap();
+    // A plate 60 units up: its shadow lies 60 * 0.52 / 0.68 units to either side.
+    let plate = plate([MIDDLE; 2], 60.0, 20.0, [255, 0, 0]);
+    let off = 60.0 * 0.52 / 0.68;
+    stand(&mut card, &nothing(), &plate, &[]);
+    let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+    let place = [off + 12.0, off + 12.0];
+    let (lit, dark) = (seen(&bare, place), seen(&frame, place));
+    assert!((55..75).contains(&(dark * 100 / lit)), "{dark} of {lit}");
+    for other in [[-off, -off], [off + 45.0, off], [100.0, -100.0]] {
+        let (was, is) = (seen(&bare, other), seen(&frame, other));
+        assert!((was - is).abs() < 4, "{is} of {was} at {other:?}");
+    }
+    // A board that is clear on its right half, moving: it stands 30 units high.
+    stand(&mut card, &nothing(), &[], &[]);
+    let trains = scene::build_trains(&SceneInput {
+        models: vec![ModelInput {
+            beside: Beside::Train { id: 1 },
+            model: Rc::new(board(half_clear())),
+            at: [MIDDLE, MIDDLE],
+            base: 0.0,
+            along: [0.0, 1.0],
+        }],
+        ..SceneInput::default()
+    });
+    let frame = card.draw(&camera, &trains, &[]).unwrap();
+    // Behind the board, half as high as it is, on its left half and on its right.
+    let [solid, clear] = [-15.0, 15.0].map(|east| {
+        let place = [east + 17.0, 17.0];
+        seen(&frame, place) * 100 / seen(&bare, place)
+    });
+    assert!(clear > 97, "{clear} of 100 behind the clear half");
+    assert!(solid < 80, "{solid} of 100 behind the solid half");
+}

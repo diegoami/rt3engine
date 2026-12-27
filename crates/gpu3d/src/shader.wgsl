@@ -9,10 +9,17 @@ struct View {
   sun: vec4f,
   // The map's sides, and whether it has a picture.
   map: vec4f,
+  // The sun's own picture of the country round the middle: its axes, across, up
+  // and away from it, its middle, and how far it reaches across and in depth.
+  shade: mat4x4f,
+  shade_at: vec4f,
+  shade_reach: vec4f,
 };
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var edged: sampler;
+@group(0) @binding(3) var shades: texture_depth_2d;
+@group(0) @binding(4) var shaded: sampler_comparison;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var grain: texture_2d<f32>;
 @group(1) @binding(2) var wet: texture_2d<f32>;
@@ -54,6 +61,46 @@ fn on_lens(p: vec3f, nearer: f32) -> vec4f {
   return out;
 }
 
+fn in_the_sun(p: vec3f) -> vec3f {
+  let q = (view.shade * vec4f(p - view.shade_at.xyz, 0.0)).xyz;
+  let to = q / view.shade_reach.xxy;
+  return vec3f(to.xy, 0.5 - 0.5 * to.z);
+}
+
+struct Shade { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+
+@vertex fn shade_of(
+  @location(0) place: vec3f, @location(2) uv: vec2f, @location(4) foot: vec3f,
+) -> Shade {
+  var out: Shade;
+  out.clip = vec4f(in_the_sun(place + foot), 1.0);
+  out.uv = uv;
+  return out;
+}
+
+@fragment fn shade_cut(in: Shade) {
+  if (textureSample(tex, smooth_, in.uv).a < 0.45) { discard; }
+}
+
+// How much of the sun comes to a place: 1 all of it. Off the sun's picture it
+// all does, and near its edge the shadows grow faint.
+fn sun_at(world: vec3f, normal: vec3f) -> f32 {
+  let texel = view.shade_reach.z;
+  // Away from its own face, that a face does not lie in its own shadow.
+  let to = in_the_sun(world + normalize(normal) * texel * 1.5);
+  let edge = max(abs(to.x), abs(to.y));
+  let uv = vec2f(to.x, -to.y) * 0.5 + 0.5;
+  let near = to.z + 0.5 * texel / view.shade_reach.y;
+  let step = view.shade_reach.w;
+  var lit = 0.0;
+  for (var x = -1; x <= 1; x++) {
+    for (var y = -1; y <= 1; y++) {
+      lit += textureSampleCompareLevel(shades, shaded, uv + vec2f(f32(x), f32(y)) * step, near);
+    }
+  }
+  return mix(lit / 9.0, 1.0, smoothstep(0.8, 0.98, edge));
+}
+
 fn hazy(colour: vec3f, world: vec3f) -> vec3f {
   let far = distance(world, view.eye.xyz) - view.lens.w;
   return mix(colour, HORIZON, clamp(far / 60000.0, 0.0, 0.55));
@@ -61,8 +108,8 @@ fn hazy(colour: vec3f, world: vec3f) -> vec3f {
 
 // The light on the ground as raster3d has it: 1 on level ground at the
 // original's noon, half of it without a direction.
-fn slope(normal: vec3f) -> f32 {
-  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0);
+fn slope(world: vec3f, normal: vec3f) -> f32 {
+  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0) * sun_at(world, normal);
   return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y);
 }
 
@@ -85,7 +132,7 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
   // Less at the feet, where a spot of it is many pixels wide.
   let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
   let painted = picture.rgb + fine * (1.0 - picture.a) * near * view.map.z;
-  let land = (painted * 0.949 + 0.039) * slope(in.normal);
+  let land = (painted * 0.949 + 0.039) * slope(in.world, in.normal);
   let depth = water.r + water.g;
   let up = normalize(view.eye.xyz - in.world).y;
   let mirrored = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * 0.6;
@@ -113,7 +160,8 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   if (alpha < 0.1 || gone(in)) { discard; }
   var light = 1.0;
   if (((in.paint >> 24u) & BAKED) == 0u) {
-    light = min(0.5625 + 0.5 * max(dot(normalize(in.normal), view.sun.xyz), 0.0), 1.0);
+    let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
+    light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   }
   let colour = texel.rgb * unpack4x8unorm(in.paint).rgb * light;
   return vec4f(hazy(colour, in.world), alpha);

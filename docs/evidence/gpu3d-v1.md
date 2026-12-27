@@ -52,13 +52,14 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 | Sea and rivers | the map's water table, smooth between cells, the bed showing near the shore, brighter at a low angle | table: the map. The rest is declared |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
+| Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place (south west, 43 degrees high) and all sizes are declared. Hills and track throw none |
 | Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: waves, narrow rivers, shadows, smoke, the sky by the hour, worn earth, track with the original's texture.
+Not done yet: waves, narrow rivers, smoke, the sky by the hour, worn earth, track with the original's texture.
 
 ## Laying out
 
@@ -75,7 +76,7 @@ stand is worked out anew only when something is built or a month begins: 33 ms.
 | | |
 | --- | --- |
 | `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn |
-| `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |
+| `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a thing, one that moves too, throws its shadow away from the sun, and none where its texture is clear; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |
 | `crates/rt3play/tests/session_host_3d.rs` | track laid, a train bought and sent off by clicks in perspective, and the orders replay to the same digest; wheel and drag keep the ground under the pointer; with a lost card the picture is the processor's to the byte; the 2D view is the same |
 | the same, and `launcher.rs` | who draws is changed by key and by button and remembered; by itself only a real card is taken; a try that never came to a picture is not made again; slowness is told once |
 | `crates/rt3play/tests/window_on_card.rs` | over a map of the installation: a cargo's map colours the ground and leaves it as it was, and the game's digest stays |
@@ -91,6 +92,7 @@ Cloud machine with four cores, no graphics card: Mesa's llvmpipe draws, one samp
 | --- | --- | --- |
 | Shanghai, 32 pixels a cell, 1920 x 1080 | 32 ms | 130 ms, slowest tenth 208 ms |
 | the same, 320 x 200 | not measured | 46 to 52 ms, slowest tenth 66 to 79 ms |
+| with the original's path of the camera, which sees more; without shadows and with them | not changed | 224 ms and 281 ms |
 | a line being drawn there, the view at rest | 25 ms (1920 x 1080) | 24 ms (320 x 200) |
 
 At 320 x 200 nearly all is work on corners, which a real card does itself, and laying out, which it does not.
