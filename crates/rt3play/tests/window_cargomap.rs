@@ -181,3 +181,64 @@ fn a_cargos_map_does_not_hold_up_the_window() {
         next.elapsed()
     );
 }
+
+/// The names stand as in the original (#693): all cargoes over the middle, five beside each
+/// other below, and each has its own picture after its name.
+#[test]
+fn each_cargo_has_its_picture() {
+    let root = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from);
+    let Some(root) = root else {
+        eprintln!("RT3_HOME unset; skipping the cargoes' pictures");
+        return;
+    };
+    let skin = rt3play::skin::Skin::load(&root).expect("the installation's art");
+    let board = rt3play::skin::Board::of(1600, 1200);
+    let drawn = |cargo: Option<&str>| {
+        let mut frame = raster2d::Frame::new(40, 40, [0, 0, 0]);
+        let wide = skin.cargo(&mut frame, &board, cargo, (0, 0), 40);
+        (wide, frame)
+    };
+    // Every cargo of the installation has one, and no two have the same.
+    let all = rt3_kit::catalogue::cargoes(&root).expect("the cargoes");
+    let pictures: Vec<_> = all.iter().map(|(_, one)| drawn(Some(&one.name))).collect();
+    assert!(all.len() > 30);
+    for (nth, (wide, frame)) in pictures.iter().enumerate() {
+        assert_eq!(*wide, 32, "{}", all[nth].1.name);
+        let same = pictures[..nth].iter().position(|(_, other)| other == frame);
+        assert_eq!(same, None, "{}", all[nth].1.name);
+    }
+    // Coal is black, milk white and corn yellow: the mean of what is drawn says so.
+    let mean = |cargo: &str| {
+        let (_, frame) = drawn(Some(cargo));
+        let pixels = frame.rgba.as_chunks::<4>().0.iter();
+        let own: Vec<_> = pixels.filter(|p| p[..3] != [0, 0, 0]).collect();
+        let sum = |channel: usize| own.iter().map(|p| u32::from(p[channel])).sum::<u32>();
+        [0, 1, 2].map(|channel| sum(channel) / own.len() as u32)
+    };
+    let (coal, milk, corn) = (mean("Coal"), mean("Milk"), mean("Corn"));
+    assert!(coal.iter().all(|part| *part < 90), "{coal:?}");
+    assert!(milk.iter().all(|part| *part > 130), "{milk:?}");
+    assert!(corn[0] > 120 && corn[2] < corn[0] / 2, "{corn:?}");
+    assert_eq!(drawn(None).0, 32, "and one for all of them");
+    assert_eq!(drawn(Some("Moonshine")).0, 0);
+    let asked = skin.cargoes_in("to Berlin: 3 of 10 loads of coal, 0 of 5 of corn");
+    assert_eq!(asked, ["coal", "corn"]);
+    assert!(skin.cargoes_in("Haul 40 loads to Coalville").is_empty());
+
+    for size in SIZES {
+        let dir = Dir::new("cargo-names");
+        let window = Installed::open_map(&dir.0, "Crossing the Alps", size, true);
+        let mut window = window.expect("it is there");
+        window.click_control(Control::Start, 50);
+        window.click_control(Control::List(List::Cargoes), 100);
+        settle(&mut window, 110);
+        let place = |index: usize| window.chrome.rect_of(Control::MapCargo(Some(index)));
+        let all = window.chrome.rect_of(Control::MapCargo(None)).expect("all");
+        let first: Vec<_> = (0..5).map(|nth| place(nth).expect("a name")).collect();
+        assert!(first
+            .iter()
+            .all(|one| one.y == first[0].y && one.y >= all.bottom()));
+        assert_eq!(first[2].x, all.x);
+        assert_eq!(place(5).expect("the next row").x, first[0].x);
+    }
+}

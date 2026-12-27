@@ -26,7 +26,7 @@ use raster2d::{Frame, Rgb};
 use rt3_kit::dds;
 use rt3_kit::imb::{self, ImageBag, ImageKind};
 use rt3_kit::pk4::Pk4Archive;
-use rt3_kit::typed::LanguageFile;
+use rt3_kit::typed::{plain_name, LanguageFile};
 use rt3_kit::win::{self, Widget, WidgetImages};
 
 use crate::edition;
@@ -51,6 +51,22 @@ const WINDOWS: [&str; 11] = [
 const ART_WIDTH: f64 = 1600.0;
 /// The screen widths the installation has fonts for.
 const FONT_WIDTHS: [u32; 5] = [640, 800, 1024, 1280, 1600];
+
+/// The pictures of the cargoes, and the one that stands for all of them.
+const CARGO_PICTURES: &str = "CargoIcons.imb";
+const ANY_CARGO: &str = "AnyCargo.imb";
+
+/// Which picture each cargo has: its own file says so (`CargoTypes/*.cty`). A file that cannot
+/// be read leaves the names without pictures.
+fn cargo_pictures(root: &Path) -> HashMap<String, usize> {
+    let all = rt3_kit::catalogue::cargoes(root).unwrap_or_default();
+    let named = all.into_iter().filter_map(|(_, one)| {
+        // The files count from one.
+        let place = usize::try_from(one.index).ok()?.checked_sub(1)?;
+        Some((plain_name(&one.name).to_ascii_lowercase(), place))
+    });
+    named.collect()
+}
 
 /// The part of the window the interface is laid out in: 4:3, as large as
 /// the window allows, at its bottom-left corner.
@@ -339,6 +355,9 @@ struct Art {
     /// The texture archive's entries by lower-case name.
     texture_index: HashMap<String, usize>,
     strings: BTreeMap<i64, String>,
+    /// The place of each cargo's picture among those of the cargoes, by its plain name in
+    /// lower case.
+    cargoes: HashMap<String, usize>,
     levels: Made<String, Picture>,
     drawn: Made<Drawn, Picture>,
     fonts: Made<(Face, u32), Font>,
@@ -430,6 +449,7 @@ impl Skin {
                 texture_index: index(&textures),
                 textures,
                 strings,
+                cargoes: cargo_pictures(root),
                 levels: RefCell::default(),
                 drawn: RefCell::default(),
                 fonts: RefCell::default(),
@@ -529,6 +549,62 @@ impl Skin {
         };
         picture.over(frame, x, y, None);
         true
+    }
+
+    /// The picture of a cargo, by any of its names, or the one for all cargoes: its bag and its
+    /// place there. `None` for a name that is no cargo's, and without the installation.
+    fn cargo_picture(&self, cargo: Option<&str>) -> Option<(&'static str, usize)> {
+        let art = self.art.as_ref()?;
+        let Some(name) = cargo else {
+            return Some((ANY_CARGO, 0));
+        };
+        let place = art.cargoes.get(&plain_name(name).to_ascii_lowercase())?;
+        Some((CARGO_PICTURES, *place))
+    }
+
+    /// The cargoes that a goal's words ask loads of ("3 of 10 loads of coal"), in their order.
+    pub fn cargoes_in<'a>(&self, words: &'a str) -> Vec<&'a str> {
+        if !words.contains("loads of ") {
+            return Vec::new();
+        }
+        let named = words.split(" of ").skip(1);
+        let first = named.map(|part| {
+            let end = part.find(|letter: char| !letter.is_alphabetic());
+            &part[..end.unwrap_or(part.len())]
+        });
+        first
+            .filter(|name| self.cargo_picture(Some(name)).is_some())
+            .collect()
+    }
+
+    /// How wide the picture of a cargo stands on a board; 0 where there is none.
+    pub fn cargo_width(&self, board: &Board, cargo: Option<&str>) -> i64 {
+        let picture = self.cargo_picture(cargo);
+        let size = picture.and_then(|(bag, place)| self.size(board, bag, place));
+        size.map_or(0, |(w, _)| w)
+    }
+
+    /// Draws the picture of a cargo, or that of all cargoes, with its left edge at `x`, in the
+    /// middle of a line that begins at `y` and is so high. How wide it is; 0, and nothing is
+    /// drawn, where there is none.
+    pub fn cargo(
+        &self,
+        frame: &mut Frame,
+        board: &Board,
+        cargo: Option<&str>,
+        (x, y): (i64, i64),
+        line: i64,
+    ) -> i64 {
+        let Some(picture) = self.cargo_picture(cargo) else {
+            return 0;
+        };
+        let Some((w, h)) = self.size(board, picture.0, picture.1) else {
+            return 0;
+        };
+        match self.image(frame, board, picture, (x, y + (line - h) / 2), None) {
+            true => w,
+            false => 0,
+        }
     }
 
     /// Draws an image at `(x, y)` that is `more` pixels wider than it is: what lies between two
