@@ -1729,7 +1729,7 @@ impl Launcher {
     fn draws(&self) -> &'static str {
         match self.renderer {
             Some(Renderer::Cpu) => "processor",
-            _ => "on the card",
+            _ => "automatic",
         }
     }
 
