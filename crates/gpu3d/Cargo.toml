@@ -1,0 +1,18 @@
+[package]
+name = "gpu3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Draws the rt3engine 3D view on the graphics card, off screen, into the frame the window shows (decision 0010)"
+
+[dependencies]
+client-core = { path = "../client-core" }
+raster2d = { path = "../raster2d" }
+raster3d = { path = "../raster3d" }
+# The graphics card (decision 0010): through Vulkan, Direct3D 12 or OpenGL,
+# whichever the computer has. No unsafe code of ours comes with it.
+wgpu = { version = "=31.0.1", default-features = false, features = ["wgsl", "vulkan", "dx12", "gles", "std"] }
+
+[lints]
+workspace = true

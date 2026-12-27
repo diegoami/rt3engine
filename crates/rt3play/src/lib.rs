@@ -41,6 +41,7 @@ mod lasting;
 pub mod launch;
 mod live;
 pub mod news;
+pub mod on_card;
 pub mod originals;
 mod overlay;
 pub use rt3ctl::player;
@@ -153,6 +154,11 @@ pub trait Ground {
     /// How far the view's content moves when the pointer moves `(dx, dy)`
     /// pixels, so that the ground under the pointer follows it.
     fn drag(&self, dx: f64, dy: f64) -> (f64, f64);
+    /// The same for a pointer that comes to `(x, y)`: in perspective the far
+    /// ground goes farther than the near.
+    fn drag_to(&self, _to: (f64, f64), dx: f64, dy: f64) -> (f64, f64) {
+        self.drag(dx, dy)
+    }
 }
 
 /// The 2D view's ground: the affine inverse of `raster2d`'s projection.
@@ -195,12 +201,21 @@ pub fn ground<'a>(
         }),
         Projection::ThreeD => {
             let camera = raster3d::Camera3::of(view, width, height).map_err(ViewError::Camera)?;
-            AnyGround::Terrain(TerrainGround {
-                camera,
-                terrain,
-                centre: view.centre(),
-            })
+            ground_through(camera, view.centre(), terrain)
         }
+    })
+}
+
+/// The ground as a camera of the caller's sees it, over the view's centre.
+pub(crate) fn ground_through(
+    camera: raster3d::Camera3,
+    centre: WorldPoint,
+    terrain: Option<&client_core::scene::TerrainLayer>,
+) -> AnyGround<'_> {
+    AnyGround::Terrain(TerrainGround {
+        camera,
+        terrain,
+        centre,
     })
 }
 
@@ -277,6 +292,20 @@ impl Ground for TerrainGround<'_> {
     fn drag(&self, dx: f64, dy: f64) -> (f64, f64) {
         self.camera.drag(dx, dy)
     }
+
+    fn drag_to(&self, (x, y): (f64, f64), dx: f64, dy: f64) -> (f64, f64) {
+        let grabbed =
+            (self.camera.sighted()).and_then(|_| self.camera.pick(self.terrain?, x - dx, y - dy));
+        let Some(hit) = grabbed else {
+            return self.camera.drag(dx, dy);
+        };
+        let to = self.camera.ground(x, y, hit.y);
+        let by = [to[0] - hit.x, to[1] - hit.z];
+        // Near the horizon a pixel is a country wide.
+        let (far, most) = (by[0].hypot(by[1]), 8.0 * dx.hypot(dy) / self.camera.scale());
+        let by = by.map(|part| part * (most / far.max(1e-9)).min(1.0));
+        (by[0], by[1])
+    }
 }
 
 impl Ground for AnyGround<'_> {
@@ -305,6 +334,13 @@ impl Ground for AnyGround<'_> {
         match self {
             AnyGround::Planar(ground) => ground.drag(dx, dy),
             AnyGround::Terrain(ground) => ground.drag(dx, dy),
+        }
+    }
+
+    fn drag_to(&self, to: (f64, f64), dx: f64, dy: f64) -> (f64, f64) {
+        match self {
+            AnyGround::Planar(ground) => ground.drag(dx, dy),
+            AnyGround::Terrain(ground) => ground.drag_to(to, dx, dy),
         }
     }
 }
@@ -517,7 +553,8 @@ impl Translator {
                     None => {}
                 }
                 if (before.primary && now.primary) || (before.middle && now.middle) {
-                    let (dx_world, dz_world) = ground.drag(dx, dy);
+                    let to = (f64::from(position.0), f64::from(position.1));
+                    let (dx_world, dz_world) = ground.drag_to(to, dx, dy);
                     events.push(InputEvent::Pan { dx_world, dz_world });
                 }
                 if before.secondary && now.secondary {

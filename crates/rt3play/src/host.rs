@@ -69,6 +69,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
+use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
@@ -79,12 +80,16 @@ use crate::store::StoreSink;
 use crate::{
     assets::{Assets, VehicleModel, STATIONS},
     chrome::{Activity, Camera, ChromeState, Files, Guide, Town},
-    draw_in, ground, key_event, overlay, words, world, Ground, HostKey, Poll, Projection,
-    Translator, ViewError,
+    draw_in, ground, ground_through, key_event, overlay, words, world, Ground, HostKey, Poll,
+    Projection, Translator, ViewError,
 };
 use client_core::scene::TerrainLayer;
 use client_core::view::ZoomLevel;
 use raster2d::Frame;
+
+/// How large a thing is drawn, beside one in the middle, that has a name or a
+/// mark over it in perspective.
+const LEAST_NEARNESS: f64 = 0.3;
 
 /// Where the host keeps what it does: called around each order, and when
 /// saving. An error is worded for the player.
@@ -341,6 +346,10 @@ pub struct SessionHost {
     /// The coins on the frame that was drawn last: the industry and the pixels.
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
+    /// The graphics card, where the 3D view is drawn on it.
+    card: OnCard,
+    /// Shown in the world's corner: how long the pictures take.
+    corner: Option<String>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -611,6 +620,8 @@ impl SessionHost {
             line: RefCell::default(),
             hung: RefCell::default(),
             ends: RefCell::default(),
+            card: OnCard::default(),
+            corner: None,
         };
         host.news_read();
         host.read_industries();
@@ -667,12 +678,28 @@ impl SessionHost {
     /// original's over the stations and the map's buildings, and in the 3D
     /// view the marker of each town the map holds no dwellings for.
     fn placed(&self, input: &SceneInput) -> Vec<ModelInput> {
-        let terrain = self.terrain.as_ref();
         let sight = match self.projection {
             Projection::ThreeD => self.camera().ok(),
             Projection::Planar => None,
         }
         .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
+        let [mut models, towns] = self.buildings(input, sight.as_ref());
+        models.extend(self.bridges(input, sight.as_ref()));
+        models.extend(towns);
+        models
+    }
+
+    /// The bridges of the tracks that a sight has.
+    fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
+        match (&self.assets, sight) {
+            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The buildings that a sight has, and the dwellings of the towns.
+    fn buildings(&self, input: &SceneInput, sight: Option<&world::Sight>) -> [Vec<ModelInput>; 2] {
+        let terrain = self.terrain.as_ref();
         let of_a_save = |id: usize| {
             let site = &self.session.track_site().footprints;
             site.iter()
@@ -697,38 +724,25 @@ impl SessionHost {
                     .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();
-        let mut models = Vec::new();
+        let (mut models, mut towns) = (Vec::new(), Vec::new());
         if let Some(assets) = &self.assets {
-            models.extend(world::buildings(
-                &input.footprints,
-                &types,
-                &assets.buildings,
-                terrain,
-                sight.as_ref(),
-            ));
-            if sight.is_some() {
-                models.extend(world::bridges(
-                    &input.player_track,
-                    &assets.bridges,
-                    sight.as_ref(),
-                ));
-            }
+            models = world::buildings(&input.footprints, &types, &assets.buildings, terrain, sight);
         }
-        if let (Some(terrain), Some(sight)) = (terrain, &sight) {
+        if let (Some(terrain), Some(sight)) = (terrain, sight) {
             // No house stands on anybody's track.
             let mut track = self.session.network().paths().to_vec();
             let others = self.session.others().iter().flat_map(|one| &one.lines);
             track.extend(others.map(|line| line.points().to_vec()));
-            models.extend(self.town_houses.stand(
+            towns = self.town_houses.stand(
                 self.session.places(),
                 &input.footprints,
                 &types,
                 &track,
                 terrain,
                 sight,
-            ));
+            );
         }
-        models
+        [models, towns]
     }
 
     /// The view the frame is drawn in.
@@ -757,11 +771,46 @@ impl SessionHost {
 
     /// The 3D view's camera over the view state, turned as it says.
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
-        raster3d::Camera3::of(self.core.view(), self.width, self.height)
+        let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
+        Ok(match self.in_perspective() {
+            true => camera.with_lens(self.lens, self.terrain.as_ref()),
+            false => camera,
+        })
+    }
+
+    /// Draws the 3D view on a graphics card from now on, in perspective.
+    pub fn draw_on(&mut self, card: gpu3d::Card) {
+        self.card = OnCard::with(card);
+    }
+
+    /// The card the 3D view is drawn on.
+    pub fn card_name(&self) -> Option<String> {
+        self.card.name()
+    }
+
+    /// Why the card is not drawn on any more, once.
+    pub fn card_failure(&self) -> Option<String> {
+        self.card.failure()
+    }
+
+    /// Writes a line into the world's upper right corner, or none.
+    pub fn set_corner(&mut self, line: Option<String>) {
+        self.corner = line;
+    }
+
+    /// Whether the picture is in perspective: then it is drawn at any zoom, and
+    /// not made larger afterwards.
+    fn in_perspective(&self) -> bool {
+        self.projection == Projection::ThreeD && self.card.draws()
     }
 
     /// The ground of the current view: how its pixels map to the world.
     pub fn ground(&self) -> Result<crate::AnyGround<'_>, ViewError> {
+        if self.in_perspective() {
+            let camera = self.camera().map_err(ViewError::Camera)?;
+            let terrain = self.terrain.as_ref();
+            return Ok(ground_through(camera, self.core.view().centre(), terrain));
+        }
         ground(
             self.projection,
             self.core.view(),
@@ -826,6 +875,7 @@ impl SessionHost {
         };
         let models = self.sink.as_ref().and_then(|sink| sink.models());
         let skin = self.skin.take();
+        let (card, corner) = (std::mem::take(&mut self.card), self.corner.take());
         let mut host =
             SessionHost::new(session, saved, view, width, height).with_projection(projection);
         if let Some(sink) = self.sink.take() {
@@ -835,6 +885,7 @@ impl SessionHost {
             host = host.with_assets(models);
         }
         host.skin = skin;
+        (host.card, host.corner) = (card.for_another_map(), corner);
         *self = host;
         self.kept = Kept::Reopened(self.session.tick());
         Ok(())
@@ -1212,15 +1263,26 @@ impl SessionHost {
         // needs the session alone while the ground borrows the view.
         let mut pending = Vec::new();
         {
-            // The free function borrows only the view and the terrain, so
+            // The free functions borrow only the view and the terrain, so
             // the pointer and the translator stay free to change.
-            let Ok(ground) = ground(
-                self.projection,
-                self.core.view(),
-                self.terrain.as_ref(),
-                self.width,
-                self.height,
-            ) else {
+            let lens = match self.in_perspective() {
+                true => self.camera().ok(),
+                false => None,
+            };
+            let ground = match lens {
+                Some(camera) => {
+                    let centre = self.core.view().centre();
+                    Ok(ground_through(camera, centre, self.terrain.as_ref()))
+                }
+                None => ground(
+                    self.projection,
+                    self.core.view(),
+                    self.terrain.as_ref(),
+                    self.width,
+                    self.height,
+                ),
+            };
+            let Ok(ground) = ground else {
                 return;
             };
             let ground: &dyn crate::Ground = &ground;
@@ -1290,9 +1352,36 @@ impl SessionHost {
         if self.serve(&event) || self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
+        let kept = self.kept_by(&event);
         let world = self.session.track_world_for(self.laid_as);
         self.core.input(event, &world);
+        if let Some((pixel, hit)) = kept {
+            // The height the view turns about is another after a zoom.
+            for _ in 0..3 {
+                let Ok(camera) = self.camera() else { break };
+                let [x, z] = camera.ground(pixel.0, pixel.1, hit.y);
+                let (dx_world, dz_world) = (x - hit.x, z - hit.z);
+                let pan = InputEvent::Pan { dx_world, dz_world };
+                self.core.input(pan, &world);
+            }
+        }
         let _ = self.flush();
+    }
+
+    /// The ground a zoom keeps on its pixel in perspective, and the pixel.
+    fn kept_by(&self, event: &InputEvent) -> Option<((f64, f64), raster3d::Hit)> {
+        let InputEvent::Zoom { anchor_world, .. } = event else {
+            return None;
+        };
+        if !self.in_perspective() {
+            return None;
+        }
+        let camera = self.camera().ok()?;
+        let [x, z] = scene::fixed_point(*anchor_world);
+        let height = camera.turns_at() * scene::HEIGHT_FIXED_PER_UNIT as f64;
+        let pixel = camera.pixel([x, height.round() as i64, z]);
+        let hit = camera.pick(self.terrain.as_ref()?, pixel.0, pixel.1)?;
+        Some((pixel, hit))
     }
 
     pub fn select_tool(&mut self, tool: Tool) {
@@ -1856,10 +1945,25 @@ impl SessionHost {
             return Vec::new();
         };
         let camera = self.camera().ok();
+        // In perspective the view ends at the horizon: the outline goes only as
+        // far as things have names.
+        let (centre, far) = match camera.filter(|_| self.in_perspective()) {
+            Some(camera) => {
+                let away = raster3d::FOCAL_HEIGHTS * f64::from(self.height) / camera.scale();
+                (self.core.view().centre(), away / LEAST_NEARNESS)
+            }
+            None => ([0.0; 2], f64::INFINITY),
+        };
         let at = |x: f64, y: f64| {
-            ground
+            let there = ground
                 .world(x, y)
-                .or_else(|| camera.map(|camera| camera.ground(x, y, 0.0)))
+                .or_else(|| camera.map(|camera| camera.ground(x, y, 0.0)))?;
+            let by = [0, 1].map(|axis| there[axis] - centre[axis]);
+            let long = by[0].hypot(by[1]);
+            Some(match long > far {
+                true => [0, 1].map(|axis| centre[axis] + by[axis] * far / long),
+                false => there,
+            })
         };
         let (w, h) = (f64::from(self.width), f64::from(self.height));
         const STEPS: usize = 16;
@@ -2556,6 +2660,10 @@ impl SessionHost {
         }
     }
 
+    pub(crate) fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
     pub(crate) fn wide(&self) -> f64 {
         f64::from(self.width)
     }
@@ -2637,7 +2745,7 @@ impl SessionHost {
                 .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
                 .zip(self.camera().ok())
                 .map_or(at, |(height, camera)| {
-                    camera.zoom_anchor(&raster3d::Hit {
+                    camera.centred_on(&raster3d::Hit {
                         x: at[0],
                         z: at[1],
                         y: height,
@@ -2955,9 +3063,26 @@ impl SessionHost {
                 let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
                 let [x, z] = scene::fixed_point(at);
                 let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
-                Some(self.camera().ok()?.pixel([x, height, z]))
+                let camera = self.camera().ok()?;
+                camera.nearness([x, height, z])?;
+                Some(camera.pixel([x, height, z]))
             }
         }
+    }
+
+    /// Where a name or a mark over a place goes. In perspective those of the far
+    /// country, which would stand one over the other, have none.
+    fn sign_at(&self, at: WorldPoint) -> Option<(f64, f64)> {
+        if self.in_perspective() {
+            let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
+            let [x, z] = scene::fixed_point(at);
+            let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+            let near = self.camera().ok()?.nearness([x, height, z])?;
+            if near < LEAST_NEARNESS {
+                return None;
+            }
+        }
+        self.screen(at)
     }
 
     /// Draws the tools' previews over the world's frame: the Station
@@ -3576,6 +3701,7 @@ impl SessionHost {
     /// to the pointer (declared, as the paths are).
     pub fn scene(&self) -> Scene {
         let mut input = self.still_input();
+        input.models = self.placed(&input);
         let trains = self.trains_input(&input.player_track);
         (input.trains, input.aside) = (trains.trains, trains.aside);
         input.models.extend(trains.models);
@@ -3599,14 +3725,21 @@ impl SessionHost {
         }
     }
 
-    /// All that stands still in the scene.
-    fn still_input(&self) -> SceneInput {
+    /// All that stands still in the world, the track a watcher is not shown yet
+    /// among it, but for one that is only being drawn.
+    fn whole_input(&self) -> SceneInput {
         let mut input = standing_input(&self.session, &self.saved);
         input.tints = self.cargo_tints();
         let industries = self.industry_footprints().into_iter();
         input
             .footprints
             .extend(industries.map(|(footprint, _)| footprint));
+        input
+    }
+
+    /// All that stands still in the scene.
+    fn still_input(&self) -> SceneInput {
+        let mut input = self.whole_input();
         if !self.unlaid.is_empty() {
             let lines = std::mem::take(&mut input.player_track).into_iter();
             let laid = lines.flat_map(|line| without(line, &self.unlaid));
@@ -3621,7 +3754,6 @@ impl SessionHost {
                 ));
             }
         }
-        input.models = self.placed(&input);
         input
     }
 
@@ -3651,6 +3783,12 @@ impl SessionHost {
     /// The world in the 3D view. What stands still is only drawn when the view
     /// or the railway changes, and the trains over it.
     fn world_frame(&self) -> Result<Frame, ViewError> {
+        if self.card.draws() {
+            if let Some(frame) = self.frame_on_card() {
+                return Ok(frame);
+            }
+            // The card is let go of, and the picture is drawn without it.
+        }
         let camera = self.camera().map_err(ViewError::Camera)?;
         let key = (
             *self.core.view(),
@@ -3662,7 +3800,8 @@ impl SessionHost {
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
-            let input = self.still_input();
+            let mut input = self.still_input();
+            input.models = self.placed(&input);
             let scene = self.built(&input);
             // The map of a cargo has colours for its ground, and nothing in their way.
             let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
@@ -3691,6 +3830,47 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// The world as the graphics card draws it; `None` where it does not.
+    fn frame_on_card(&self) -> Option<Frame> {
+        let camera = self.camera().ok()?;
+        let near = Near::of(self.core.view(), &camera);
+        let built = (
+            self.session.orders().len(),
+            self.session.month(),
+            self.session.changes_by_others(),
+        );
+        let laid = (self.drawn_draft(), self.unlaid.clone());
+        let terrain = self.terrain.as_ref();
+        let country = || {
+            let assets = self.assets.as_ref().zip(terrain);
+            assets.map_or_else(Default::default, |(all, terrain)| all.country(terrain))
+        };
+        let still = |sight| {
+            let mut input = self.whole_input();
+            input.models = self.buildings(&input, Some(&sight)).concat();
+            (self.built(&input), input)
+        };
+        let track = |sight| {
+            let mut input = self.still_input();
+            input.models = self.bridges(&input, Some(&sight));
+            (self.built(&input), input)
+        };
+        // The map of a cargo has colours for its ground, and nothing in their way.
+        let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+        let of = on_card::World {
+            terrain,
+            country: &country,
+            ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
+            grove: natural.and_then(|all| all.grove.as_ref()),
+            colours: (&|| self.cargo_tints(), self.cargo_turn()),
+            borders: &self.borders,
+            still: &still,
+            track: &track,
+            trains: &|track| scene::build_trains(&self.trains_input(track)),
+        };
+        self.card.frame(&of, (built, laid), near, &camera)
     }
 
     /// Draws the borders on the ground, under everything that moves.
@@ -3819,28 +3999,8 @@ impl SessionHost {
             for place in order {
                 let named = of_goal(&place);
                 let name = &place.name;
-                let [x, y] = match self.projection {
-                    Projection::Planar => {
-                        let (x, y) =
-                            crate::world_to_screen(view, self.width, self.height, place.at);
-                        [f64::from(x), f64::from(y)]
-                    }
-                    Projection::ThreeD => {
-                        let Some(terrain) = self.terrain() else {
-                            continue;
-                        };
-                        let [x, z] = place.at;
-                        let Some(height) = raster3d::ground_at(terrain, x, z) else {
-                            continue;
-                        };
-                        let [x, z] = scene::fixed_point(place.at);
-                        let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
-                        let (x, y) = self
-                            .camera()
-                            .map_err(ViewError::Camera)?
-                            .pixel([x, height, z]);
-                        [x, y]
-                    }
+                let Some((x, y)) = self.sign_at(place.at) else {
+                    continue;
                 };
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
@@ -3859,8 +4019,11 @@ impl SessionHost {
             self.draw_signs(&mut frame, taken);
         }
         self.draw_previews(&mut frame);
-        if self.lens > 1.0 + 1e-6 {
+        if self.lens > 1.0 + 1e-6 && !self.in_perspective() {
             frame = larger(&frame, self.lens);
+        }
+        if let Some(line) = &self.corner {
+            on_card::write_corner(&mut frame, line);
         }
         Ok(frame)
     }

@@ -25,6 +25,7 @@
 
 mod angles;
 mod grove;
+mod lens;
 mod mesh;
 mod painted;
 mod pick;
@@ -33,14 +34,15 @@ mod track;
 
 pub use angles::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
 pub use grove::{Grove, Planted, TREES_FROM};
+pub use lens::{Sighted, FOCAL_HEIGHTS, NEAR};
 pub use mesh::{
-    BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
+    Laid, BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
     MAX_BLOCK_CELLS, SKIRT_DEPTH, STATION_HEIGHT, TRACK_LIFT, VEHICLE_HEIGHT, VEHICLE_LIFT,
     VOLUME_SINK,
 };
 pub use painted::{Painted, EDGE, RIVER, SEA, SKY};
 pub use pick::{ground_at, Hit};
-pub use raster::{shaded, CLIP_MARGIN_PX, COORDINATE_LIMIT};
+pub use raster::{shaded, Solid, CLIP_MARGIN_PX, COORDINATE_LIMIT};
 pub use raster2d::{CameraError, Frame, Rgb};
 pub use track::{
     BALLAST_HALF_WIDTH, BED_HALF_WIDTH, CLOSE_PIXELS, DASH_LENGTH, DASH_PIXELS, DASH_SPACING,
@@ -68,7 +70,7 @@ pub(crate) use raster::Vertex;
 
 /// Where the 3D view looks: the 2D view's ground point and zoom, seen
 /// through a yaw step and a pitch preset, into a frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Camera3 {
     centre: FixedPoint,
     px_per_cell: i64,
@@ -80,6 +82,8 @@ pub struct Camera3 {
     cos_yaw: i64,
     sin_pitch: i64,
     cos_pitch: i64,
+    /// In perspective, where there is one ([`Camera3::with_lens`]).
+    lens: Option<lens::Lens>,
 }
 
 impl Camera3 {
@@ -115,6 +119,7 @@ impl Camera3 {
             cos_yaw,
             sin_pitch,
             cos_pitch,
+            lens: None,
         })
     }
 
@@ -169,6 +174,9 @@ impl Camera3 {
     /// Screen x grows east of the centre, screen y grows downward; a
     /// higher point is higher on the screen.
     pub(crate) fn project(&self, point: [i64; 3]) -> Vertex {
+        if let Some(lens) = &self.lens {
+            return lens.project(self, point);
+        }
         // One world unit is 16 fixed steps and each sine and cosine is in
         // 2^-30. The screen's x and the distance along the view take one
         // angle; the height's share of them takes one angle too and is
@@ -337,6 +345,21 @@ pub fn render_over(
     mesh::draw_over(&mut target, terrain, scene, camera);
     target.draw_over(camera, &mut frame, &behind.depth);
     frame
+}
+
+/// The track of a scene, or the footprints and the trains, that no model stands
+/// for, as faces in the world, for a renderer that draws `camera`'s view by
+/// itself. None for a camera without a lens.
+pub fn solids(
+    scene: &Scene,
+    what: Laid,
+    terrain: Option<&TerrainLayer>,
+    camera: &Camera3,
+) -> Vec<Solid> {
+    match camera.sighted() {
+        Some(_) => mesh::solids(scene, what, terrain, camera),
+        None => Vec::new(),
+    }
 }
 
 /// Why a scenario could not be drawn.

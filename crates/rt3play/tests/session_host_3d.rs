@@ -761,3 +761,162 @@ fn the_status_line_names_the_3d_view_and_its_turn() {
         host.status()
     );
 }
+
+/// The same host with the 3D view on a graphics card, or a program that acts as
+/// one; where there is neither, a line that says so.
+fn host_on_card(view: ViewState) -> Option<SessionHost> {
+    let mut host = host_3d(view);
+    match gpu3d::Card::find(gpu3d::Which::Any) {
+        Ok(card) => host.draw_on(card),
+        Err(reason) => {
+            println!("skipped: {reason}");
+            return None;
+        }
+    }
+    Some(host)
+}
+
+/// The whole play loop through the perspective camera: the same kind of orders,
+/// which replay to the same state, and the train drawn where the camera has it.
+#[test]
+fn on_the_card_the_clicks_lay_the_track_and_the_train_runs_on_it() {
+    let mut view = ViewState::new([1100.0, 1100.0], 1);
+    // North, so that the stations stand beside the track and not before it.
+    view.turn(-i32::from(DEFAULT_YAW), 0);
+    let Some(mut host) = host_on_card(view) else {
+        return;
+    };
+    let path = draw_between_stations(&mut host);
+    assert_eq!(host.message(), None, "{}", host.status());
+    buy_and_dispatch(&mut host);
+    let orders = logged(&host);
+    assert_eq!(orders.len(), 3);
+    assert_eq!(orders[0], (9, SessionOrder::BuildTrackPath(path)));
+    settle(&mut host, 5_000);
+    let mut places = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        host.advance(8);
+        host.look_at(host.train_at().expect("a train"));
+        let frame = host.frame().expect("a picture");
+        assert_eq!(host.card_failure(), None);
+        let (x, y) = pixel(&host, host.train_at().expect("a train"));
+        let shades: Vec<[u8; 3]> = [palette::LOCOMOTIVE, palette::CAR]
+            .into_iter()
+            .flat_map(shades)
+            .collect();
+        // Haze takes nothing from what is as near as this.
+        let seen = (-20..=20).flat_map(|down| (-20..=20).map(move |right| (right, down)));
+        let seen = seen.filter(|(right, down)| {
+            let (x, y) = (x as i64 + right, y as i64 + down);
+            let from = (y * i64::from(WIDTH) + x) as usize * 4;
+            let pixel = &frame.rgba[from..from + 3];
+            let near = |shade: &[u8; 3]| pixel.iter().zip(shade).all(|(a, b)| a.abs_diff(*b) < 3);
+            shades.iter().any(near)
+        });
+        assert!(seen.count() > 8, "no train at ({x}, {y})");
+        places.insert(format!("{:?}", host.train_at()));
+    }
+    assert_eq!(places.len(), 3, "it moves");
+    let live = host.session();
+    let replayed = Session::replay(session(), live.orders(), live.tick()).expect("replays");
+    assert_eq!(replayed.state_digest(), live.state_digest());
+}
+
+fn off(a: WorldPoint, b: WorldPoint) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+#[test]
+fn on_the_card_the_ground_stays_under_the_pointer() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let mut t_ms = 0;
+    let mut poll = |host: &mut SessionHost, at: (f32, f32), wheel: f32, middle: bool| {
+        t_ms += 20;
+        host.poll(&Poll {
+            pointer: PointerState {
+                position: Some(at),
+                wheel,
+                middle,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms,
+        });
+    };
+    // The wheel, in and out, over a near place and a far one.
+    for at in [(620.0, 420.0), (260.0, 260.0)] {
+        for wheel in [1.0, 1.0, -1.0, -1.0] {
+            let before = under(&host, at);
+            poll(&mut host, at, wheel, false);
+            let after = under(&host, at);
+            assert!(off(before, after) < 0.5, "{before:?} became {after:?}");
+        }
+    }
+    // A drag, step by step.
+    let (mut at, to) = ((300.0, 200.0), (420.0, 330.0));
+    poll(&mut host, at, 0.0, true);
+    let grabbed = under(&host, at);
+    while at != to {
+        at = (at.0 + 12.0, at.1 + 13.0);
+        poll(&mut host, at, 0.0, true);
+    }
+    // The view rises with the country under it, by a unit in each step here, so
+    // a long drag loses a little: 18 units of 1,300.
+    let held = under(&host, at);
+    assert!(off(grabbed, held) < 30.0, "{grabbed:?} became {held:?}");
+}
+
+/// A card that fails under the game costs the perspective, not the game: the
+/// very picture of the processor comes, and the reason is told once.
+#[test]
+fn without_its_card_the_view_is_the_processors_again() {
+    let Ok(card) = gpu3d::Card::find(gpu3d::Which::Any) else {
+        println!("skipped: there is no card and no program for one");
+        return;
+    };
+    let plain = host_3d(game_view()).frame().expect("a picture");
+    card.lose();
+    let mut host = host_3d(game_view());
+    host.draw_on(card);
+    assert!(host.card_name().is_some());
+    let frame = host.frame().expect("a picture all the same");
+    assert!(frame == plain, "another picture than without a card");
+    assert_eq!(host.card_name(), None);
+    assert!(host.card_failure().is_some());
+    assert_eq!(host.card_failure(), None);
+    let camera = host.camera().expect("a camera");
+    assert_eq!(camera.sighted(), None, "picking goes by the same camera");
+}
+
+/// The overview's outline ends short of the horizon, which has no end.
+#[test]
+fn on_the_card_the_outline_stays_near_the_view() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    key(&mut host, HostKey::TiltDown, 0);
+    key(&mut host, HostKey::TiltDown, 20);
+    let outline = host.view_outline();
+    let far = |at: &WorldPoint| off(*at, host.view().centre());
+    let farthest = outline.iter().map(far).fold(0.0, f64::max);
+    assert_eq!(outline.len(), 64);
+    assert!((1_000.0..4_000.0).contains(&farthest), "{farthest}");
+}
+
+/// The 2D view is the processor's with a card too, and the 3D view comes back.
+#[test]
+fn a_card_changes_nothing_in_the_2d_view() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let seen = host.frame().expect("a picture");
+    host.toggle_view();
+    let mut flat = host_3d(game_view());
+    flat.toggle_view();
+    assert!(host.frame().unwrap() == flat.frame().unwrap());
+    assert_eq!(host.view_outline(), flat.view_outline());
+    host.toggle_view();
+    assert!(host.frame().unwrap() == seen);
+}
