@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
-use engine::carriage::{Opening, Wanted};
+use engine::carriage::{Opening, SavedTowns, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
 use engine::level::Level;
@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
-use crate::session_cmd::ImportedRules;
+use crate::session_cmd::{ImportedRules, DENSITY_SINCE};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -483,6 +483,7 @@ pub(crate) fn import_session(
     seed: u64,
 ) -> Result<Session, StartFailure> {
     let ImportedRules {
+        state,
         trains,
         events,
         level,
@@ -524,7 +525,10 @@ pub(crate) fn import_session(
         calendar,
         catalogue,
         seed,
-        counts >= Some(engine::session::TOWNS_COUNT_SINCE),
+        SavedTowns {
+            loads: counts >= Some(engine::session::TOWNS_COUNT_SINCE),
+            density: state >= DENSITY_SINCE,
+        },
     )
     .map_err(|why| fail(&why.to_string()))?;
     let money = rt3_kit::money::read_saved(bytes, save)

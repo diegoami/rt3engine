@@ -7,6 +7,10 @@ month and its trains. Implemented as `engine::builders` (what they decide), `eng
 Claim levels: **corroborated** where two independent records agree, **inferred** where the code reads so and nothing contradicts it, **unknown** where neither helps. Addresses are of the
 executable, base `0x00400000`. **No original game was run**, so how many lines rivals really lay, and where, was not compared. What the engine does instead is under [*Declared*](#declared).
 
+## Do they grow too fast? (#538, 2026-12-27)
+
+**One rule is open: when a company lays a later line.** Begun from a railway of the original, the engine's companies do with their money what the original's do: 13.0 trains after nine years more, where it has 13, and each year between within a train and a half of it. But a new game grows too much. The original's second game of ten years (*Germantown*, *Normal*, opening 1620, 2026-12-27) has 14 trains, and 32 of ours on the same opening have 12 to 44, the middle one 25. Of the original's eight companies in two games one lays a second line, in its ninth year; of ours 61 of 128 do. What they earn and put into trains and industry agrees. The companies from the save agreed so well because they are too poor to come to that point. An earlier heading here, "there is no rule to change", was written before that second game and is withdrawn. The books of both by year: [below](#where-the-rivals-money-goes-by-year-538).
+
 ## What the original does
 
 A month has 28 days here and a year 336. All **inferred** unless it says otherwise.
@@ -663,7 +667,7 @@ What was missing for the second was **merging**.
 - A first line costs no more than the company has, before `rivals` 7.
 - The name of a company: the two towns of its first line. The original has a list of names.
 - It pays the player's price of track, without the computer's factor.
-- No towers and no sheds stand along a line: every station does their work. Since `rivals` 7 they are paid for and kept up.
+- Towers and sheds stand along a line since `rivals` 10. Since `rivals` 7 they were paid for and kept up, and every station did their work.
 - It buys its first trains as it opens the line.
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
@@ -903,3 +907,107 @@ Private: `rt3drive:rt3engine/evidence/ui-rivals-building-2026-12-24-01/`.
 ```sh
 cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 ```
+
+## Towers and sheds of the rivals (`rivals` 10)
+
+2026-12-26, after [service-buildings-v1.md](service-buildings-v1.md). Since `rivals` 7 they pay for sheds and towers with each line, and until now those did not stand: every station served their trains, which ran 36 to 59 % farther a year for it than the original's do.
+
+**Where the original puts them** (`0x00402cb0`, its end; read, and it fits): with n pieces between the ends of the line and k of a kind, one goes to each (i + 1) / (k + 1) of the way. Where there are as many sheds as towers and more than 35 pieces, a shed goes to 0.85 of that and a tower to 1.05. From there the first place is taken where one can stand, two pieces at a time to either side; nothing else goes within four pieces of one. Sheds come first. In g1 and h1, by the piece:
+
+| Line | Pieces | Shed | Towers |
+| --- | ---: | --- | --- |
+| *Mount Pleasant* to *Saginaw* | 120 | 0.425 | 0.525 |
+| *Dubuque* to *Madison* | 172 | 0.424 | 0.523 |
+| *Indianapolis* to *Lafayette* | 126 | 0.421 | 0.524 |
+| *Lansing* to *Toledo* | 212 | 0.500 | 0.330, 0.660 |
+| h1's own | 113 | 0.416 | 0.513 |
+
+**What the computer's trains have easier** (`0x004b0310`, `0x004afa10`): they gather speed 1.3 times as fast, and what they have less than half of they use 0.4 times as fast. A person's do neither.
+
+**Declared before it was built:**
+
+1. The four lines that g1's companies lay come out with their shed and towers within two pieces of the original's places, by the share of the way.
+2. From g1's save of month 12, stops at towers within 10 % of the original's, and at sheds within 25 %.
+3. *Germantown* on *Normal*, 32 games, has 13 to 19 trains of others after 120 months in place of 23.4. The original's one game has 13.
+4. On *British Isles* nobody founds, as before, and the first lines are the same as with `rivals` 9: neither the choice nor the price of a line changes.
+
+**What came of it,** with the engine of this branch:
+
+1. **Holds.** The rule puts the shed and towers of the five lines within two pieces of the original's, and a line of 155 pieces that the engine laid has them at 0.423 and 0.520.
+2. **Holds.** Stops a year from g1's save, 16 seeds: towers 4.72, 5.03 and 6.32 for the original's 4.56, 4.89 and 6.00 (3 to 5 % more), sheds 1.96, 2.02 and 2.07 for 2.00, 2.44 and 2.00 (17 % fewer at the most).
+3. **Refuted.** *Germantown* on *Normal*, 32 games, trains of all others, on the engine with the towns of #616 (2026-12-27):
+
+| After months | 12 | 36 | 60 | 84 | 120 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `rivals` 9 | 8.0 | 8.6 | 10.0 | 13.4 | 19.8 |
+| `rivals` 10 | 8.0 | 8.6 | 9.9 | 12.6 | 21.0 |
+| The same two on g1's own towns | 8.0; 8.0 | 8.3; 8.6 | 9.6; 9.7 | 13.4; 13.0 | 24.0; 23.1 |
+| Original, one game | 8 | 8 | 8 | 9 | 13 |
+
+   No difference that chance would not make, and before those towns it was 21.6 and 25.6. So the free service of the rivals' trains was not why they grow. The original's game lies in the engine's range, 8 to 38, and at the lower end of it on its own towns, 13 to 39.
+4. **Holds** as far as it was looked at: on *British Isles* none of 32 games has a company of others after ten years, before and after the change; the original had none in 12.
+
+**Found on the way:** a later line often overdraws the company's account, and the first draft then built it no tower at all. As the original's, and as `rivals` 7 charged, they are built and paid for all the same.
+
+**For the scripted player** on *Britain*, which buys two of them, seeds 7 to 14, `rivals` 9 and 10 (2026-12-27): gold in 8 of 8 and in 6 of 8, the other two silver and bronze; five of the six earlier than before.
+
+**The buildings are the company's:** the window shows them, an event of the map can destroy them, and who buys the company gets them. **Games begun before** keep their rivals' trains served at the stations (`tools/fixtures/session-rivals-9`).
+
+## Where the rivals' money goes, by year (#538)
+
+2026-12-27. Asked: what did g1's companies do with their money that ours put into trains? Nothing was declared; this is a search, and no test. Measured in a copy of the engine on the openings of [#616](https://github.com/diegoami/rt3engine/issues/616) (`77a688f4`, `rivals` 9), with one fault mended (below). Both sides are read from the same ten-year ledger of the company's record. *Germantown*, *Normal*, 32 games each.
+
+**From g1's own railways they spend as the original's do.** Begun from its save of January 1851; the four companies together, 1851 to 1859, in $1,000:
+
+| | Original | Engine |
+| --- | ---: | ---: |
+| Passengers and mail; freight; industry | 1,232; 5,434; 352 | 1,522; 4,563; 354 |
+| Running costs; interest | 4,003; 1,759 | 4,060; 2,292 |
+| Put into stations; track; trains; industry | 230; 587; 205; 1,060 | 160; 609; 110; 1,159 |
+| Bonds taken less repaid | -500 | 359 |
+| In from shares, less dividends | 709 | 643 |
+| Trains, January of 1852 to 1860 | 8, 8, 8, 8, 9, 9, 9, 11, 13 | 8.0, 8.0, 8.1, 8.1, 8.3, 8.8, 9.2, 10.2, 10.9 |
+
+By company the revenue is within a quarter too, and the one that extends its railway in the original, *Madison & Dubuque*, is the only one that ever does here.
+
+**So the surplus comes in the first year of a new game.** Trains of others in January 1860:
+
+| Begun from | Mean | Least, middle, most | Games with 13 or fewer |
+| --- | ---: | --- | ---: |
+| g1's save of January 1851 | 10.9 | 8, 10, 18 | 25 of 32 |
+| g1's first save, nobody founded | 17.5 | 9, 17, 30 | 10 of 32 |
+| A new game on the same towns (number 314) | 24.0 | 10, 25, 39 | 2 of 32 |
+| The original, one game | 13 | | |
+
+**What is alike in the new game,** and so is not the cause: the towns and the goods lying about (999 buildings and 1,882 loads for 1,883 at the opening; 1,355 and 6,173 for 1,398 and 6,183 after ten years, one game of ours); the state of the economy; the founders' lines, their stations to 0.15 of a cell, their two engines of four cars; what a line earns with them (*Mount Pleasant* to *Saginaw* in 1852 $103,000 for $139,000); the bond of $500,000 at 15 % and the $365,000 left after it, for $347,858; and that it is exchanged for a cheaper one within the first year.
+
+**What differs is who gets to a second line.** It asks for $400,000, counted with what the bank would lend, and offers more to a company that earned well for two years. Companies that repay their bond early, or have a good second year, lay one, earn by it and go on. g1's just miss it: company 2 had $484,492 with $500,000 owed, and never owed less. Small luck in the first two years is large after ten. *Mount Pleasant & Saginaw* has 2 trains in g1, 2.2 here from its save, and 10 in our new games, with 3.6 times the track.
+
+**Refuted on the way:** that they spend otherwise; that the country is richer; that the founders of *Chicago* are why (24.4 trains with one, 23.3 without); that the chairman is (the same four, in all three).
+
+**Open:**
+
+- Whether 24 is too many. The original's 13 is among the lowest 2 of 32, and it is one game. A second ten years of the original from another opening would say more than any further reading.
+- Why a game from the first save has fewer than a new one on the same towns. It lays no line in 1851. A save's industries come without the books of the years before, and none is enlarged in the first year for it; whether that is all was not tried.
+- Twice g1 and g2 had over $400,000 at a look for a line and laid none.
+
+**Again on the engine as it is with `rivals` 10, `save_state` 2 and all of main** (2026-12-27, 32 games each), begun from g1's save of January 1851. Trains of others, January of 1852 to 1860:
+
+| | 1852 | 1853 | 1854 | 1855 | 1856 | 1857 | 1858 | 1859 | 1860 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 8 | 8 | 8 | 8 | 9 | 9 | 9 | 11 | 13 |
+| Engine | 8.0 | 8.0 | 8.1 | 8.3 | 8.7 | 9.2 | 10.4 | 11.4 | **13.0** |
+
+In $1,000 over the nine years, original and engine: running costs 4,003 and 4,068, industry 1,060 and 1,059, trains 205 and 192, stations 230 and 252, track 587 and 908, shares less dividends 709 and 738, interest 1,759 and 2,479. The engine's companies owe more: $22.4M for $17.5M, summed over the nine New Years. From g1's first save it is 18.2 trains.
+
+### Declared before two more ten years of the original
+
+2026-12-27, before either was begun. *Germantown*, *Normal*, 1.05, nothing done by the player, from two opening numbers other than 314, whichever the menu gives. As soon as a number is known from the start save, and before the game has run a year, the engine plays it 32 times (`rivals_spread --opening N`, main with `rivals` 10); its trains of others after 120 months are written here then.
+
+- **The engine's rivals grow too much** if both games end below the lowest tenth of the engine's games of their number (at most the third lowest of 32). By chance that is about one in a hundred. g1 is there too, but it raised the question and does not count.
+- **They do not** if either ends at or above the engine's middle.
+- Between the two it stays open, and is said so.
+
+### A fault of continued saves, found with it
+
+**Towns grow too little in a game begun from a save of the original.** The scenario record has the density of the map twice: at `+0xbe2` as the map gave it, and at `+0xbde` as it is now. The importer reads the first. In g1 the second is 1.09273 at the start, which is 1.03³, 1.12551 a year later, and 1.42576 and 1.46141 at the last two New Years: 3 % a year, and 2.5 % from the eleventh on. That is the rule of [town-change-v1.md](town-change-v1.md), seen now over ten years. After ten years from g1's first save there are 1,269 buildings (1,232 to 1,315 in 16 games) where new games have 1,359 and the original 1,398. With the right field there are 1,357. Four maps differ in the two fields as they are shipped (*War Effort*, *California Island*, *Rhodes Unfinished*, *Poland*); which one a new game takes is not read, so new games stay as they are. **Mended with `save_state` 2** ([save-state-import-v1.md](save-state-import-v1.md)); games kept before go on as they were.

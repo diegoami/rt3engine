@@ -84,6 +84,10 @@ counters written into the player's record: every number above is then what the e
 **Corroborated:** in every save from just after a New Year (*Germantown* at 1850, 1851, 1852, *British Isles* at 1829 and 1830) each town's two sums are those of its buildings' last year, to a thousandth, for all 93 and 68 towns; in January 1860 to 0.13. **Beside the original:** from `g1`'s save of December 1850 the engine plays over New Year, and
 the towns' new sums are 0.1 loads from those of the original's save of January 1851, all 93 together, of 1,054. A game with `counts` 1 goes on with the estimate, to the states of its own program.
 
+## Its towns go on as dense as they are
+
+Since `save_state` 2 (2026-12-27). A map's scenario has a density at `+0xbe2`, and at `+0xbde` what the years have made of it. The first version took the map's, so towns lost all the growth of the years before the save and of the three that a game runs before it opens: after ten years from g1's first save 1,269 buildings stood where the original has 1,398, and with this 1,357 ([why and how much](rivals-building-v1.md#a-fault-of-continued-saves-found-with-it)). *British Isles* after three years has 0.93833, which is 0.9 × 1.014³. Games kept with version 1 go on as they were.
+
 ## The scenario goes on
 
 2026-12-26, the second half of #605. A game from a save has **the map's goals, news and questions**, from where the save has them ([events-in-saves-v1.md](events-in-saves-v1.md) says where that is). A checkpoint names it as `boot.rules` 10; one that does not has none, as before.

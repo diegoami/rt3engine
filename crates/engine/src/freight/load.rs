@@ -94,12 +94,14 @@ impl Loaded {
         Ok(freight)
     }
 
-    /// The buildings and freight cells that already stand in an original save.
+    /// The buildings and freight cells that already stand in an original save. Its towns go
+    /// on by `density`, or by the map's own.
     pub(crate) fn open_saved(
         &self,
         saved: &tiles::TileSections,
         calendar: Calendar,
         seed: u64,
+        density: Option<f32>,
     ) -> Result<Freight, FreightError> {
         let mut map = self.map.clone();
         map.start_year = i32::from(calendar.current.year);
@@ -112,10 +114,14 @@ impl Loaded {
         freight.quarter = within_year / 360;
         freight.warm_up = freight.quarter;
         freight.import_cells(&saved.records)?;
-        freight.plan_towns(Plan {
+        let mut plan = Plan {
             seed,
             ..self.plan_as_it_is()
-        });
+        };
+        if let Some(density) = density {
+            plan.rules.density = f64::from(density);
+        }
+        freight.plan_towns(plan);
         freight.let_travel(self.draws.clone(), seed);
         Ok(freight)
     }

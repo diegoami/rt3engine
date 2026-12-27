@@ -17,6 +17,8 @@ const TRADE_BYTES: usize = 0x4e1;
 /// Offsets inside the scenario object, which starts at the frame's tag.
 const ECONOMY_AT: usize = 0x2d;
 const DENSITY_AT: usize = 0xbe2;
+/// The density now: that times what each year since the map opened added.
+const DENSITY_NOW_AT: usize = 0xbde;
 /// Two of the scenario's special conditions (`RT3.lng` 2551 and 2552, tested at
 /// `0x00509d80` and `0x004b6fe0`).
 const BARS_BUILDING_AT: usize = 0x4abf;
@@ -83,6 +85,14 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 fn text(field: &[u8]) -> Option<String> {
     let end = field.iter().position(|&b| b == 0)?;
     Some(field[..end].iter().map(|&b| char::from(b)).collect())
+}
+
+/// How densely a save's towns and regions are built up now, which grows by the year.
+pub fn density_now(bytes: &[u8]) -> Option<f32> {
+    crate::formats::meaning(bytes)?;
+    scenario_payload(bytes)?;
+    let density = f32::from_bits(u32_at(&bytes[SCENARIO_FRAME_AT..], DENSITY_NOW_AT)?);
+    (density.is_finite() && density >= 0.0).then_some(density)
 }
 
 /// Whether the scenario limits how much track a company lays. `None` for a map or a save

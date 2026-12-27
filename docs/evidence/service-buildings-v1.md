@@ -37,7 +37,7 @@ Games made before keep their stations that serve; `tools/fixtures/session-servic
 
 **Declared:**
 
-- **The rivals' trains are still served at their stations,** so they are better off than the player's. They pay for towers and sheds with each line since `rivals` 6, but those do not stand. That is to come next, with their quicker start.
+- **The rivals' trains** are served at towers and sheds of their own since `rivals` 10 ([rivals-building-v1.md](rivals-building-v1.md)).
 - A train sees what it lacks as far ahead as its next stop, and past junctions. It stops at the first place on its way that has it, so the 14 pieces make no difference to where it stops.
 - The events that change what a station costs change these too.
 - A tower as a stop of a route is not offered.
@@ -89,7 +89,7 @@ The script has these buildings to pay for as well, so it plays another game, and
 
 **Dry trains in the scripted plays:** 28 train-months of 53,995 without water, in eight scenarios (the six above, *Britain*, *Germantown*), 22 of them on *Rhodes Unfinished*, and none without oil. Before the two faults were found it was about one month in a hundred.
 
-***Central Pacific* with seed 7 was lost** when towers came: the script bought three towers and a shed for $190,000 just before its last line, found the line too dear by what was left, and never tried it again, with $6M in hand for two years. A fault of the script, not of a rule. Seeds 8, 9 and 10 won gold.
+***Central Pacific* with seed 7 was lost** when towers came: the script bought three towers and a shed for $190,000 just before its last line, found the line too dear by what was left, and never tried it again, with $6M in hand for two years. A fault of the script, not of a rule. Seeds 8, 9 and 10 won gold. Since 2026-12-27 the script tries a goal's line again that was only too dear, in the last nine years, when there is money for it. Before the sizes of stations that turned one loss to silver and brought one gold a year forward. Since the script chooses sizes, all of the seeds 7 to 14 win gold with it and without it, and it moves one of them by a month.
 
 ## What it cannot say
 

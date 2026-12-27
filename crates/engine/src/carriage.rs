@@ -143,6 +143,15 @@ impl Live {
     }
 }
 
+/// What of a save's towns a game goes on from.
+#[derive(Debug, Clone, Copy)]
+pub struct SavedTowns {
+    /// What they and their buildings made.
+    pub loads: bool,
+    /// How densely they are built up by now. Without it they start again from the map's.
+    pub density: bool,
+}
+
 /// A map's freight at the opening of a game: a boot input of a session.
 #[derive(Debug, Clone)]
 pub struct Opening {
@@ -250,7 +259,7 @@ impl Opening {
     }
 
     /// Imports a save's placed buildings and freight state with this installation's types.
-    /// With `town_loads` it goes on from what the towns and their buildings did, too.
+    /// It goes on from what its towns did as far as `from` says.
     pub fn from_saved_cells(
         path: &Path,
         bytes: &[u8],
@@ -258,7 +267,7 @@ impl Opening {
         calendar: rt3_kit::calendar::Calendar,
         catalogue: &Catalogue,
         seed: u64,
-        town_loads: bool,
+        from: SavedTowns,
     ) -> Result<Opening, WorldError> {
         let loaded = freight::load_saved(path, bytes, catalogue)?;
         if loaded.map.buildings.len() != save.buildings.records.len() {
@@ -267,10 +276,16 @@ impl Opening {
                 "some saved buildings have no known type",
             ));
         }
+        let density = match from.density {
+            false => None,
+            true => Some(rt3_kit::trade::density_now(bytes).ok_or_else(|| {
+                WorldError::new(path, "how dense the saved towns are does not read")
+            })?),
+        };
         let mut freight = loaded
-            .open_saved(&save.tiles, calendar, seed)
+            .open_saved(&save.tiles, calendar, seed, density)
             .map_err(|error| WorldError::new(path, error))?;
-        if town_loads {
+        if from.loads {
             let unread = || WorldError::new(path, "what the saved towns make does not read");
             let towns = rt3_kit::cities::read(bytes).ok_or_else(unread)?.records;
             let towns = towns.iter().map(|town| {

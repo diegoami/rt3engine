@@ -704,8 +704,14 @@ fn an_event_destroys_what_it_built() {
         events: vec![quake],
         ..Country::default()
     };
-    let mut session = begun(jay(), country);
+    let mut session = begun(jay(), country).with_services().expect("with towers");
     founded(&mut session);
+    // Two stations, a shed and a tower.
+    let count = |session: &Session| session.others()[0].buildings.len();
+    assert_eq!(
+        (count(&session), session.track_site().footprints.len()),
+        (4, 4)
+    );
     let place = only(&session).stations[0].at;
     assert!(session.check_station(place, 0.0).is_err());
     let changes = session.changes_by_others();
