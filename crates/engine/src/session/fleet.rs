@@ -1258,11 +1258,6 @@ impl Session {
         Some(self)
     }
 
-    /// Whether a train leaves a stop as soon as its work there is done (`trains` 6).
-    pub fn trains_leave_at_once(&self) -> bool {
-        self.trains_leave
-    }
-
     /// Whether the company can own several trains in this game.
     pub fn has_several_trains(&self) -> bool {
         self.fleet.is_some()

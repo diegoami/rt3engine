@@ -2593,10 +2593,6 @@ impl Player {
         let plans = plans.filter(|plan| !plan.joined || trains < room);
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
-        let line = best.as_ref().map_or(0.0, Plan::return_per_dollar);
-        if self.buy_what_beats(line, goal, left, most) {
-            return true;
-        }
         let Some(plan) = best else {
             return false;
         };
