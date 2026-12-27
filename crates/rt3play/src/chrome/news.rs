@@ -20,6 +20,8 @@ pub enum Sheet {
     Card(usize),
     /// The map's lines about how the game stands.
     Status,
+    /// How long things last, and what they cost.
+    Lasting,
     /// The list of all of it, newest first.
     List,
 }
@@ -48,6 +50,7 @@ pub struct DeskShown {
     first: usize,
     cards: usize,
     status: Vec<String>,
+    lasting: Vec<String>,
     corner: Option<String>,
 }
 
@@ -106,7 +109,10 @@ impl Chrome {
 
     /// Whether the status lines are to be read from the session.
     pub fn wants_status(&self) -> bool {
-        matches!(self.news_sheet(), Some(Sheet::Status | Sheet::List))
+        matches!(
+            self.news_sheet(),
+            Some(Sheet::Status | Sheet::Lasting | Sheet::List)
+        )
     }
 
     pub(super) fn news_shown(&self) -> DeskShown {
@@ -115,6 +121,7 @@ impl Chrome {
             first: self.desk.first,
             cards: self.desk.news.cards.len(),
             status: self.desk.news.status.clone(),
+            lasting: self.desk.news.lasting.clone(),
             corner: self.corner_words().map(str::to_string),
         }
     }
@@ -175,14 +182,15 @@ impl Chrome {
         (self.desk.seen, self.desk.first) = (self.desk.seen + 1, 0);
     }
 
-    /// The rows of the list: the status page first where the map writes one, then
-    /// what was said, newest first.
+    /// The rows of the list: the status page first where the map writes one, the page of how
+    /// long things last, then what was said, newest first.
     fn news_rows(&self) -> Vec<Control> {
         let status = !self.desk.news.status.is_empty();
         let cards = (0..self.desk.news.cards.len()).rev();
         status
             .then_some(Control::NewsStatus)
             .into_iter()
+            .chain([Control::Lasting])
             .chain(cards.map(Control::NewsRow))
             .collect()
     }
@@ -339,8 +347,12 @@ impl Chrome {
             }
         };
         let Some(card) = self.card() else {
-            add("How the game stands", paint::NOTE);
-            for words in &self.desk.news.status {
+            let (title, page) = match self.news_sheet() {
+                Some(Sheet::Lasting) => (crate::lasting::TITLE, &self.desk.news.lasting),
+                _ => ("How the game stands", &self.desk.news.status),
+            };
+            add(title, paint::NOTE);
+            for words in page {
                 add("\n", paint::INK);
                 add(words, paint::INK);
             }
@@ -459,6 +471,7 @@ impl Chrome {
         let step = self.skin.line(&self.board, Face::Body);
         let words = match placed.control {
             Control::NewsStatus => vec!["How the game stands".to_string()],
+            Control::Lasting => vec![crate::lasting::TITLE.to_string()],
             Control::NewsRow(index) => {
                 let Some(card) = self.desk.news.cards.get(index) else {
                     return;

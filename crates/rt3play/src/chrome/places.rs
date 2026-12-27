@@ -532,6 +532,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Engine(_)
         | Control::NewsRow(_)
         | Control::NewsStatus
+        | Control::Lasting
         | Control::Answer(_)
         | Control::AskDeal(_)
         | Control::MakeDeal
@@ -992,6 +993,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::News => (
             "Read the news again",
             "What the map has told and asked you, and how the game stands.",
+        ),
+        Control::Lasting => (
+            "How long things last",
+            "What waiting, spoiling, age and stops come to, in numbers.",
         ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),

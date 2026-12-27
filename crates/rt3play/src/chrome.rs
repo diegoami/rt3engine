@@ -382,6 +382,8 @@ pub enum Control {
     News,
     NewsRow(usize),
     NewsStatus,
+    /// Opens the page of how long things last.
+    Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
     CloseNews,
@@ -628,6 +630,7 @@ impl Control {
             Control::News => chrome.read_news(Some(Sheet::List)),
             Control::NewsRow(index) => chrome.read_news(Some(Sheet::Card(index))),
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
+            Control::Lasting => chrome.read_news(Some(Sheet::Lasting)),
             Control::NewsScroll(by) => chrome.scroll_news(by),
             Control::CloseNews => chrome.close_news(),
             Control::Answer(answer) => {

@@ -39,6 +39,13 @@ fn waste_rate(years: i32) -> f64 {
     }
 }
 
+/// The part of a small pile that spoils in a year, where nobody fetches it, so many years
+/// into a game: of a cargo with this factor.
+pub fn spoils_in_a_year(years: i32, factor: f32) -> f64 {
+    let kept = 1.0 - waste_rate(years) * f64::from(factor) / UPDATES;
+    1.0 - kept.max(0.0).powf(UPDATES)
+}
+
 /// The multiples of the current base price a price is held between
 /// (`0x0041ede0`).
 fn price_limits(base: f32) -> (f64, f64) {
@@ -593,5 +600,8 @@ mod tests {
         assert_eq!(keep(32.0, 0.5, DUST), 4.0);
         let near = |years: i32, rate: f64| (waste_rate(years) - rate).abs() < 1e-9;
         assert!(near(-3, 0.3) && near(5, 0.3) && near(20, 0.6) && near(90, 0.6));
+        // What a year leaves of a pile is what its 24 updates leave.
+        let left = (0..24).fold(1.0f64, |left, _| left * (1.0 - 0.6 * 1.5 / UPDATES));
+        assert!((spoils_in_a_year(30, 1.5) - (1.0 - left)).abs() < 1e-9);
     }
 }
