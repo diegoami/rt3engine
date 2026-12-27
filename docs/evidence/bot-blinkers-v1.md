@@ -27,6 +27,27 @@ whatever the year; it runs from $11.40 in the 1820s to $4.90 in the 1980s, so th
 
 The third thing, numbers of the program, stays with the bot in all four. So does looking by building.
 
+### Result
+
+128 games each, seeds 7 to 10. Better and worse are against the bot as it is, game by game; the p is two-sided, and not corrected for there being several.
+
+| | As it is | 1: who travels where | 2: minutes and fuel | 1 and 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Gold, silver, bronze | 48, 23, 13 | 39, 24, 15 | 44, 22, 22 | **40, 21, 23** |
+| Points | 203 | 180 | 198 | 185 |
+| Maps with a gold | 20 | 16 | 17 | 16 |
+| Companies lost | 13 | 11 | 10 | 7 |
+| Medals better, worse | | 9, 20 (0.06) | 12, 13 (1.0) | **13, 28 (0.03)** |
+| Fortunes higher, lower | | 49, 72 (0.05) | 70, 51 (0.10) | 55, 70 (0.21) |
+| The middle fortune | $5.6M | $5.3M | $5.6M | $5.1M |
+
+- **Five golds in six stay** when the bot knows of travellers, time and fuel no more than the window tells: 40 of 48, on 16 maps for 20.
+- **To know where people want to go is worth something:** nine golds fewer without it, though by the medals it is on the edge of chance.
+- **To know minutes and fuel exactly shows nothing.** What a person has, the table of speeds and the experience of their own trains, does as well.
+- Four games a map are few. By points, with both, it falls most on *Central Pacific* (9 to 5), *South East USA* (10 to 6), *California Island*, *Russia* and *Spanish Mainline* (3 each), and rises on *Chicago to New York* (5 to 9) and *Eastern China* (3 to 6).
+
+The numbers of the program and looking by building were left to the bot in all of them. So this says what two advantages are worth, and not yet what a bot under human rules wins in the original: that is the strict set.
+
 ## The strict set, declared before any play
 
 By the orchestrator's decision, after Track C looked at the original's own windows (`what-the-original-shows-v1.md`): the original tells **nothing of travellers until two places are joined**. A preview of a

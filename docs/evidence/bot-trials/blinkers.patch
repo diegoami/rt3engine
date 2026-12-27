@@ -1,0 +1,194 @@
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -52,11 +52,11 @@
+ 
+ use crate::session_cmd::{new_map_session, route_order};
+ use engine::bridge::{PIECE, SUSPENSION_YEAR};
+-use engine::carriage::{CargoChoice, Goods};
++use engine::carriage::{CargoChoice, Goods, Travellers};
+ use engine::market::Offer;
+ use engine::money::Loss;
+ use engine::prices::Prices;
+-use engine::pull::{mean_age, older, Slopes};
++use engine::pull::{mean_age, older, Slopes, UNITS_PER_MPH_MINUTE};
+ use engine::rules::{Standing, Verdict};
+ use engine::session::{Outcome, Refusal, Session, SessionOrder, StationSize, TimedOrder};
+ use engine::territory::Way;
+@@ -313,6 +313,12 @@
+ 
+ struct Player {
+     session: Session,
++    /// The mean fare for a unit of way, of the travellers it is told of.
++    fare_a_unit: f64,
++    /// What its trains made of the speed in the table of their locomotives, last year.
++    part_of_table: f64,
++    /// What a train took of fuel last year.
++    fuel_a_year: Option<f64>,
+     style: Style,
+     /// What is on sale this month.
+     offers: Vec<Offer>,
+@@ -567,6 +573,11 @@
+     a_year: f64,
+ }
+ 
++/// Whether it is played with these blinkers.
++fn blinkers(which: char) -> bool {
++    std::env::var("BLINKERS").is_ok_and(|on| on.contains(which))
++}
++
+ /// The weeks of a year.
+ const WEEKS_A_YEAR: f64 = 48.0;
+ /// The part of a pile of goods that spoils in a year.
+@@ -717,6 +728,9 @@
+         // trains, each as if it ran between the two of its stops that lie furthest apart.
+         let services = taken_over(&session, &mut towns, &BTreeSet::new());
+         Player {
++            fare_a_unit: 6.6,
++            part_of_table: 0.5,
++            fuel_a_year: None,
+             offers: Vec::new(),
+             laid: [0.0; 2],
+             session,
+@@ -809,6 +823,7 @@
+             // A year's account ends with the year.
+             if scripted {
+                 self.read_accounts();
++                self.learn();
+             }
+             self.wait(1);
+             if scripted {
+@@ -1128,7 +1143,8 @@
+ 
+     fn read_lists(&mut self, town: usize, id: usize) {
+         self.towns[town].goods = self.session.goods(id);
+-        let headings = self.session.travellers(id).into_iter().filter_map(|one| {
++        let (told, left) = self.travellers_told(id);
++        let headings = told.into_iter().filter_map(|one| {
+             Some(Heading {
+                 to: self.town(&one.to).filter(|to| *to != town)?,
+                 cargo: one.cargo,
+@@ -1136,7 +1152,106 @@
+                 fare: one.fare,
+             })
+         });
+-        self.towns[town].travellers = headings.collect();
++        let mut headings: Vec<Heading> = headings.collect();
++        headings.extend(self.guessed(town, &left));
++        self.towns[town].travellers = headings;
++    }
++
++    /// The travellers of a station: those the window tells of one by one, whom track of the
++    /// company's takes where they want to go, and the others.
++    fn travellers_told(&self, id: usize) -> (Vec<Travellers>, Vec<Travellers>) {
++        let all = self.session.travellers(id);
++        if !blinkers('1') {
++            return (all, Vec::new());
++        }
++        let places = self.session.station_places();
++        let chain = |id: usize| {
++            let place = places.iter().find(|place| place.station == id);
++            place.map(|place| place.chain)
++        };
++        let here = chain(id);
++        let led =
++            |one: &Travellers| here.is_some() && one.stations.iter().any(|end| chain(*end) == here);
++        all.into_iter().partition(led)
++    }
++
++    /// What it makes of a sum of loads and the names of the three towns most of them go to.
++    fn guessed(&self, town: usize, left: &[Travellers]) -> Vec<Heading> {
++        const PARTS: [f64; 3] = [0.23, 0.11, 0.07];
++        let sum: f64 = left.iter().map(|one| one.loads).sum();
++        let sum = (sum * 10.0).round() / 10.0;
++        let mut towns: Vec<(f64, &str)> = Vec::new();
++        for one in left {
++            match towns.iter_mut().find(|(_, name)| *name == one.to) {
++                Some(town) => town.0 += one.loads,
++                None => towns.push((one.loads, &one.to)),
++            }
++        }
++        towns.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
++        let first = towns.iter().zip(PARTS);
++        let heads = first.filter_map(|((_, name), part)| {
++            let to = self.town(name).filter(|to| *to != town)?;
++            Some(Heading {
++                to,
++                cargo: "Passengers".to_string(),
++                loads: sum * part,
++                fare: self.fare_a_unit * self.away([town, to]),
++            })
++        });
++        heads.collect()
++    }
++
++    /// Reads at a year's end what the window showed of its trains.
++    fn learn(&mut self) {
++        if self.session.month() % 12 != 11 {
++            return;
++        }
++        let (mut fares, mut ways) = (0.0, 0.0);
++        for (town, station) in self.towns.iter().enumerate().filter_map(|(at, one)| Some((at, one.station?))) {
++            for one in self.travellers_told(station).0 {
++                if let Some(to) = self.town(&one.to).filter(|to| *to != town) {
++                    fares += one.loads * one.fare;
++                    ways += one.loads * self.away([town, to]);
++                }
++            }
++        }
++        if ways > 0.0 {
++            self.fare_a_unit = fares / ways;
++        }
++        if !blinkers('2') {
++            return;
++        }
++        let trains: BTreeMap<usize, f64> = (self.session.trains().iter())
++            .map(|one| (one.id, self.table_speed(&one.consist.locomotive, one.consist.car_count())))
++            .collect();
++        let now = self.session.tick();
++        let (mut way, mut at_table) = (0.0, 0.0);
++        for trip in self.session.trip_receipts().iter().filter(|one| one.arrived_tick + 360 > now) {
++            if let Some(speed) = trains.get(&trip.train) {
++                let ticks = trip.elapsed_ticks.saturating_sub(trip.dwell_ticks) as f64;
++                way += trip.distance;
++                at_table += ticks * MINUTES_A_YEAR / 360.0 * speed * UNITS_PER_MPH_MINUTE;
++            }
++        }
++        if way > 0.0 && at_table > 0.0 {
++            self.part_of_table = way / at_table;
++        }
++        if !trains.is_empty() {
++            let books = self.session.books();
++            let fuel = books.and_then(|books| books.line(rt3_kit::companies::Line::Fuel, 0));
++            if let Some(fuel) = fuel.filter(|fuel| *fuel < 0.0) {
++                self.fuel_a_year = Some(-fuel / trains.len() as f64);
++            }
++        }
++        self.runs.borrow_mut().clear();
++        self.rows.borrow_mut().lines.clear();
++    }
++
++    /// The speed the window's table gives a locomotive with so many cars on the level.
++    fn table_speed(&self, name: &str, cars: usize) -> f64 {
++        let car = self.session.usual_cars().map_or(10.0, |cars| cars[0]);
++        let reach = self.session.would_reach(name, car * cars as f64, 0.0);
++        reach.unwrap_or(1.0).round().max(1.0)
+     }
+ 
+     /// Takes back the last thing built.
+@@ -1624,6 +1739,16 @@
+         let trip = (key, name.to_string(), age, cars, weight.to_bits());
+         let known = self.runs.borrow().get(&trip).copied();
+         known.unwrap_or_else(|| {
++            if blinkers('2') {
++                let speed = self.table_speed(name, cars) * self.part_of_table;
++                let minutes = self.away(key) / (speed * UNITS_PER_MPH_MINUTE);
++                let prices = self.session.prices();
++                let upkeep = prices.and_then(|prices| Some(prices.locomotive(name)?.upkeep));
++                let fuel = self.fuel_a_year.or(upkeep).unwrap_or(0.0);
++                let run = (minutes, fuel * minutes / MINUTES_A_YEAR);
++                self.runs.borrow_mut().insert(trip, run);
++                return run;
++            }
+             let line = key.map(|town| self.towns[town].at);
+             let mut lies = self.lies.borrow_mut();
+             let lie = lies.entry(key).or_insert_with(|| {
