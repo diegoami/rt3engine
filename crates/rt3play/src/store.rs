@@ -19,7 +19,7 @@ use rt3_kit::profile::Profile;
 use rt3_kit::sparse::SparseBlobCollection;
 use rt3ctl::session_cmd::{Choice, Opened, SessionStore};
 
-use crate::assets::Assets;
+use crate::assets::{ground, map_file, Assets};
 use crate::host::{OrderSink, SessionHost};
 
 /// `rt3ctl`'s store as the host's sink. It reopens the pair it keeps.
@@ -227,9 +227,17 @@ pub(crate) fn host_of(
         .chain(crate::assets::STATIONS.map(str::to_string))
         .collect();
     // No installation, or one without the models: the declared geometry.
-    let assets = drawn.root.and_then(|root| Assets::load(&root, &models));
-    let assets = assets.map(Rc::new);
     let host = SessionHost::new(session, saved, view, width, height);
+    let assets = drawn.root.and_then(|root| {
+        let mut assets = Assets::load(&root, &models)?;
+        let world = host.session().world();
+        if let Some(bytes) = map_file(&root, world) {
+            assets.ground = (host.terrain()).and_then(|terrain| ground(&bytes, terrain));
+            assets.plant(&root, &bytes);
+        }
+        Some(assets)
+    });
+    let assets = assets.map(Rc::new);
     Ok(match &assets {
         Some(all) => (host.with_assets(Rc::clone(all)), assets),
         None => (host, None),

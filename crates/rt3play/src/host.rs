@@ -659,6 +659,11 @@ impl SessionHost {
             Projection::Planar => None,
         }
         .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
+        let of_a_save = |id: usize| {
+            let site = &self.session.track_site().footprints;
+            site.iter()
+                .any(|one| one.slot == id && !STATIONS.contains(&one.building_type.as_str()))
+        };
         let types: HashMap<usize, &str> = self
             .session
             .track_site()
@@ -670,10 +675,11 @@ impl SessionHost {
                     .into_iter()
                     .map(|(footprint, model)| (footprint.slot, model)),
             )
-            // What the player built is drawn by its size.
+            // What the player built is drawn by its size; a station of a save has
+            // a type of its own.
             .chain(
                 (self.session.built_stations().iter())
-                    .filter(|station| station.size > 0)
+                    .filter(|station| station.size > 0 && !of_a_save(station.id))
                     .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();
@@ -3607,7 +3613,14 @@ impl SessionHost {
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = scene::build(&input);
-            let mut backdrop = raster3d::backdrop(&scene, &camera);
+            let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
+            let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
+            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
+                let cleared = world::Cleared::of(&input);
+                let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
+                backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+            }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,
