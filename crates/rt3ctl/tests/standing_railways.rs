@@ -9,6 +9,7 @@ use std::process::{Command, Output};
 
 use engine::session::{Session, SessionOrder};
 use engine::standing::{Count, LeftOut};
+use rt3_kit::companies::Line;
 use rt3_kit::events::kind::Period;
 use rt3ctl::session_cmd::new_map_session;
 use rt3ctl::session_cmd::SessionStore;
@@ -418,4 +419,37 @@ fn an_event_for_the_players_company_by_its_number_reaches_it() {
         session.step();
     }
     assert_eq!(session.track_left(), Some(300));
+}
+
+/// *Poland*'s company has seven years of books on the map. The original turns them over
+/// three times before the game, so its second year's overhead is of 1993 alone: $1,000 as
+/// there, and not of the $6,000,000 it once was given.
+#[test]
+fn polands_past_does_not_raise_its_overhead() {
+    let Some(home) = home() else { return };
+    let mut game = game(&home, "Poland");
+    let books = game.books().expect("books");
+    let years = [1, 2, 3, 4, 5].map(|ago| books.line(Line::MiscRevenue, ago));
+    let was = [0.0, 0.0, 400_000.0, 0.0, 6_000_000.0];
+    assert_eq!(years, was.map(Some));
+    assert_eq!((books.founded_year, books.yearly_overhead), (1993, 208_065));
+    while game.month() < 12 {
+        game.step();
+        if let Some(event) = game.asked().map(|asked| asked.event.id) {
+            let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+            game.apply(answer).expect("answered");
+        }
+    }
+    let books = game.books().expect("books");
+    assert_eq!(books.yearly_overhead, 1_000);
+    // To the dollar what the original's company paid in 1993.
+    let paid = [
+        (Line::TrackMaintenance, -225_004.0),
+        (Line::StationMaintenance, -50_417.0),
+        (Line::Overhead, -190_726.0),
+    ];
+    for (line, theirs) in paid {
+        let ours = books.line(line, 1).expect("a year");
+        assert!((ours - theirs).abs() < 1.0, "{ours} for {theirs}");
+    }
 }

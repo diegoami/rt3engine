@@ -10,7 +10,7 @@ use super::{Freight, Recipe, MONTHS_A_YEAR};
 
 /// Years an industry's books go back, this one with them (`0x004101e0`, object
 /// `+0x310`, `+0x338`, `+0x360`).
-pub const YEARS_KEPT: usize = 10;
+pub const YEARS_KEPT: usize = rt3_kit::buildings::YEARS_KEPT;
 /// Years a price looks back on, and the years after which it follows the
 /// earnings alone (`0x0040d540`).
 const YEARS_PRICED: usize = 5;
@@ -88,6 +88,20 @@ impl Freight {
     /// state from now on.
     pub fn keep_books(&mut self) {
         self.keeps_books = true;
+    }
+
+    /// Gives the buildings the books that they have in a save, in its order: the year each
+    /// was put up, and its revenue, material and overhead by year.
+    pub(crate) fn go_on_with_books(&mut self, saved: &[(u16, [[f32; YEARS_KEPT]; 3])]) {
+        for (works, (built, lines)) in self.works.iter_mut().zip(saved) {
+            let [revenue, material, overhead] = *lines;
+            works.books = Books {
+                built: i32::from(*built),
+                revenue,
+                material,
+                overhead,
+            };
+        }
     }
 
     /// The books of a building, by its place in [`super::FreightMap::buildings`].

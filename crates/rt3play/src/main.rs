@@ -43,7 +43,8 @@ Usage:
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
-  rt3play --watch <recording's folder | kept game's .json> [--profile <id>] [--path <install-root>]
+  rt3play --watch <file.rt3game | recording's folder | kept game's .json>
+           [--profile <id>] [--path <install-root>]
            [--tick-ms <n>] [--2d] [--boxes] [--size <width>x<height>] [--scale <n>]
            [--screenshot <output.png>] [--frames <n>]
 
@@ -132,6 +133,7 @@ Usage:
   --tick-ms is the real time of one session tick (default 500; 64 for a
   game that is watched).
   --watch shows a game from its first order, as the bot or you played it:
+  a file .rt3game that somebody shared (`rt3ctl experiment pack` makes one),
   a folder with session.json and orders.jsonl, as an experiment records it,
   or a kept game by its .json file. In the launcher, Watch does the same
   with the game chosen in the list. A bar over the world says what is done
@@ -729,19 +731,6 @@ fn root_of(options: &Options, profile: Profile) -> Result<Option<PathBuf>, Strin
     })
 }
 
-/// The two files of a game to watch: in a recording's folder, or beside each other as the
-/// window keeps its games.
-fn pair_of(game: &Path) -> (PathBuf, PathBuf) {
-    if game.is_dir() {
-        return (game.join("session.json"), game.join("orders.jsonl"));
-    }
-    let log = match game.file_name() {
-        Some(name) if name == "session.json" => game.with_file_name("orders.jsonl"),
-        _ => game.with_extension("orders.jsonl"),
-    };
-    (game.to_path_buf(), log)
-}
-
 /// Shows a game from its first order.
 fn watch(options: Options, game: &Path) -> Result<(), String> {
     let how = how(&options)?;
@@ -753,8 +742,7 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
     let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
     let places = shelf.map(|all| all.of(how.profile)).zip(root.clone());
-    let (checkpoint, log) = pair_of(game);
-    let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, how)?;
+    let (chrome, host, watch) = watch::open_any(game, root, skin, how)?;
     let shown = Shown {
         chrome,
         host,
@@ -1053,6 +1041,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rt3ctl::share::pair_of;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()

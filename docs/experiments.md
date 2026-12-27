@@ -101,6 +101,26 @@ In the launcher, *Watch* beside *Continue* does the same with a game you kept yo
 is only read, and no other program is needed. At its end the window compares the state it came to
 with the one that was kept, and says so where they differ.
 
+### Give a win to others
+
+One command packs a recording, or a game you kept yourself, into one file:
+
+```sh
+target/release/rt3ctl experiment pack "$run" win.rt3game
+target/release/rt3play --watch win.rt3game
+```
+
+The file holds four texts and nothing else: the session, its orders, the bot's notes and the
+result. What else lies in the folder stays out. No file of the original is in it, so whoever
+watches it needs an installation of their own with the same content: RT3 1.05, or the version of
+1.06 the game was played with. Where the content is another one, the window says so in plain words.
+A shared game can be taken over like any recording.
+
+A game that was begun from a saved game of the original cannot be packed, for it cannot be played
+without that save. The other way round, a file from a stranger is not trusted: it names no other
+file, its game begins from a map of your installation, and all it holds is checked before it is
+shown.
+
 ### The bot at play
 
 In the launcher, *Watch the bot* beside *New sandbox* starts a new game of the scenario, level
@@ -285,5 +305,6 @@ All times are taken by the wall clock. A machine that stands still, or is shared
 - [East Coast, USA ordinary competition](walkthroughs/east-coast-ordinary.md)
 - [Headless performance and parallel scaling](experiments-performance.md)
 - [What was tried for the scripted player and left out](experiments-tried.md)
+- [Every trial, its seeds and where its games lie](experiments-trials.md)
 - [Paired strategy results](experiments-strategies.md)
 - [Follow-up work](experiments-backlog.md)

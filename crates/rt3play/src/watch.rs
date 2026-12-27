@@ -4,14 +4,16 @@
 //! everything; nothing gives an order. The pair is only read.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::ZoomLevel;
 use engine::session::TimedOrder;
 use engine::track::{distance, WorldPoint};
+use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, Diary, Entry};
 use rt3ctl::session_cmd::Recording;
+use rt3ctl::share::{self, Shared, Unpacked};
 
 use crate::chrome::{Chrome, ChromeState, Control, Viewing, Watching};
 use crate::clock::{SessionClock, Speed};
@@ -20,7 +22,7 @@ use crate::launch::{run_of, Play};
 use crate::live::Feed;
 use crate::skin::Skin;
 use crate::store::Drawn;
-use crate::{window, HostKey, Poll, SessionHost};
+use crate::{edition, window, HostKey, Poll, SessionHost};
 
 /// How long a tick lasts at normal speed, in milliseconds: a month takes two seconds.
 pub const TICK_MS: u64 = 64;
@@ -74,6 +76,8 @@ pub struct Watch {
     /// What it wrote, and the game it is kept beside.
     written: Diary,
     kept: Option<PathBuf>,
+    /// The files of a shared game, while it is shown.
+    _files: Option<Unpacked>,
     /// The recording that is shown, its checkpoint and its log.
     shown: Option<[PathBuf; 2]>,
     /// The watcher wants to play it now.
@@ -143,6 +147,70 @@ pub fn open(
     Ok((chrome, host, watch))
 }
 
+/// The same of a shared file, of a recording's folder or of a kept game by its `.json`, with
+/// what stands against it in plain words.
+pub fn open_any(
+    game: &Path,
+    path: Option<PathBuf>,
+    skin: Rc<Skin>,
+    play: Play,
+) -> Result<(Chrome, SessionHost, Watch), String> {
+    let shared = game
+        .extension()
+        .is_some_and(|ending| ending == share::ENDING);
+    let files = match shared {
+        true => Some(Shared::open(game)?.unpack(&std::env::temp_dir())?),
+        false => None,
+    };
+    let (checkpoint, log) = match &files {
+        Some(files) => (files.checkpoint.clone(), files.log.clone()),
+        None => share::pair_of(game),
+    };
+    let opened = open(checkpoint, log, path, skin, play);
+    let (chrome, host, watch) = opened.map_err(|refusal| why_not(&refusal))?;
+    Ok((
+        chrome,
+        host,
+        Watch {
+            _files: files,
+            ..watch
+        },
+    ))
+}
+
+/// Why a game cannot be watched here, for one who may have it from somebody else.
+fn why_not(refusal: &str) -> String {
+    let kept_as = Profile::ALL
+        .into_iter()
+        .rev()
+        .find(|profile| refusal.contains(&format!("kept as {profile},")))
+        .or(refusal
+            .contains("kept without a profile")
+            .then_some(Profile::Vanilla105));
+    let words = match kept_as {
+        Some(profile) => format!(
+            "This game was played with {}. Watch it with --profile {}.",
+            edition::name(profile),
+            profile.id()
+        ),
+        None if refusal.starts_with("ProfileMismatch") || refusal.starts_with("MapMismatch") => {
+            "Your installation has other maps or tables than the one this game was played with. \
+             It can only be watched with the same."
+                .to_string()
+        }
+        None if refusal.starts_with("InstallMissing") => {
+            "Your installation does not have this game's map, or was not found: name its folder \
+             with --path."
+                .to_string()
+        }
+        None if refusal.starts_with("CheckpointVersion") => {
+            "This game was played with another version of rt3engine.".to_string()
+        }
+        None => return refusal.to_string(),
+    };
+    format!("{words} ({refusal})")
+}
+
 /// Lets the bot play a new game that was just made and is open in the window, which keeps it
 /// as it goes on. `checkpoint` is the game's own.
 pub(crate) fn live(host: &mut SessionHost, map: &str, seed: u64, checkpoint: PathBuf) -> Watch {
@@ -164,6 +232,7 @@ impl Watch {
             feed: None,
             written: Diary::default(),
             kept: None,
+            _files: None,
             shown: None,
             wants_it: false,
             orders: Vec::new(),

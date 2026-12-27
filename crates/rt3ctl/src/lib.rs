@@ -35,6 +35,7 @@ pub mod render_cmd;
 pub mod save_cmd;
 pub mod save_diff;
 pub mod session_cmd;
+pub mod share;
 pub mod sim_cmd;
 pub mod typed_cmd;
 
