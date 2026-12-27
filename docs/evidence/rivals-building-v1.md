@@ -1081,4 +1081,4 @@ So lines leave from the open country: the two that were laid leave 13 and 18 cel
 3. **Holds:** 12.6.
 4. **Holds as far as it can be asked:** in the state of `r1`'s saves nobody builds in any of ten years, 8 draws each. In `r2`'s of January 1851 and 1852 *Saginaw* to *Lansing* is laid in 8 of 8, and that is the line of 1852. In g1's *Madison & Dubuque* has not the money in January 1859, so its year cannot be asked.
 
-On *British Isles* nobody founds in 32 games of ten years, as before.
+The scripted player on *Britain*, which buys two of them, wins gold with all of the seeds 7 to 14 again (6 of 8 with `rivals` 10). On *British Isles* nobody founds in 32 games of ten years, as before.
