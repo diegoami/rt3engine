@@ -263,3 +263,20 @@ from its trains at each month's end, seeds 7 to 10, with the rule, 48,639 looks;
   breakdowns, 1 %. Bends take 18 % of what could be reached, which is seldom reached.
 - By locomotive, under way: *Class P8* 15.0 mph, *S3* 14.7, *Stirling* 13.1, *Duke* 11.2,
   *Fairlie* 7.1. **None on sale comes to 20** on the lines as they are; fewer stops would have to.
+
+## A place for a train, declared before any play
+
+The script looks after 60 trains at the most, a number of its own and not of the game
+(`MOST_TRAINS`). Of twelve games looked at, nine came to it, after 4 to 23 years. There a new line
+takes the place of the train that leaves least, if it is to bring 2.5 times as much; but it is
+still chosen by what it returns for a dollar, and a further train on track that is there is never
+weighed.
+
+**The rule P:** with all places taken, a plan is worth what it brings in a year less a tenth of all it
+costs, as a locomotive is already reckoned. The plan worth most is taken, a further train on track that
+is there among them, if that is over 2.5 times what the train leaves whose place it takes. Below
+60 trains nothing changes.
+
+`objective`, the 32 maps, seeds 7 to 10, 128 pairs, `main` at 8cbd1af0 against the same with P. It
+goes on to fresh seeds (81 to 88) if it has more points, no more companies lost, no fewer maps with
+a gold, and more fortunes higher than lower. Else it is left out.
