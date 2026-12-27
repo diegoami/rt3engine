@@ -24,6 +24,7 @@ use super::{
     settle, sizes, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land,
     Placed, Plan, Recipe, Special, CELL_UNITS, WARM_UP_YEARS,
 };
+use crate::standing::Service;
 use crate::world::WorldError;
 
 /// Where a file has the scenario's frame, and in it the growth of the density for each
@@ -40,6 +41,55 @@ pub struct Site {
     pub name: String,
     pub x: f64,
     pub z: f64,
+}
+
+/// What of the railways on a map those who travel look at, of all companies.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Rails {
+    /// The pieces of track.
+    pieces: usize,
+    /// The stations, in terrain cells, and their sizes.
+    stations: Vec<([f64; 2], usize)>,
+    /// The towers and sheds.
+    posts: Vec<[f64; 2]>,
+}
+
+impl Rails {
+    fn read(bytes: &[u8]) -> Rails {
+        let Some(map) = rt3_kit::standing::read(bytes) else {
+            return Rails::default();
+        };
+        let mut rails = Rails {
+            pieces: map.pieces.len(),
+            ..Rails::default()
+        };
+        for one in &map.stations {
+            let at = one.at.map(|at| at / CELL_UNITS);
+            match crate::standing::service(&one.kind) {
+                Service::Station(size) => rails.stations.push((at, size)),
+                Service::Tower | Service::Shed => rails.posts.push(at),
+            }
+        }
+        rails
+    }
+
+    /// Runs the years before a game with them there. The session puts its own stations up
+    /// after that.
+    fn warm_up(&self, freight: &mut Freight) {
+        freight.count_track(self.pieces);
+        // No station of a session has a number as high.
+        let ids: Vec<usize> = (0..self.stations.len()).map(|n| usize::MAX - n).collect();
+        for (id, (at, size)) in ids.iter().zip(&self.stations) {
+            // One off the grid serves nobody.
+            let _ = freight.open_stop_of(*id, *at, *size);
+        }
+        freight.let_serve(&self.posts);
+        freight.warm_up();
+        freight.let_serve(&[]);
+        for id in ids {
+            freight.close_stop(id);
+        }
+    }
 }
 
 /// A map read for the freight model.
@@ -61,6 +111,8 @@ pub struct Loaded {
     pub towns: Vec<Site>,
     /// What each kind of building is to passengers, mail and troops.
     pub draws: Vec<Draw>,
+    /// The railways on it, as those who travel see them.
+    pub(crate) rails: Rails,
     /// What the map or the installation holds that the model could not use.
     pub missing: Vec<String>,
 }
@@ -69,12 +121,12 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, false, false)
+        self.open_for_builders(seed, None, false, false, false)
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, true, false)
+        self.open_for_builders(seed, None, true, false, false)
     }
 
     pub(crate) fn open_for_builders(
@@ -83,6 +135,7 @@ impl Loaded {
         drawn: Option<OpeningDraws>,
         express: bool,
         record_town_loads: bool,
+        early_rails: bool,
     ) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed, drawn), seed, WARM_UP_YEARS)?;
         if express {
@@ -90,7 +143,11 @@ impl Loaded {
         }
         freight.town_loads = record_town_loads.then(BTreeMap::new);
         freight.plan_towns(self.plan(seed, drawn));
-        freight.warm_up();
+        if early_rails {
+            self.rails.warm_up(&mut freight);
+        } else {
+            freight.warm_up();
+        }
         Ok(freight)
     }
 
@@ -488,6 +545,7 @@ fn read_bytes(
     let streets = quarters::streets(bytes, &grid).unwrap_or_else(none);
     let taken = quarters::taken(bytes, &grid).unwrap_or_else(none);
     Ok(Loaded {
+        rails: Rails::read(bytes),
         plot: Plot {
             heights: grid.heights,
             streets,

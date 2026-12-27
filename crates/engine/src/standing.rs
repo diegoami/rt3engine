@@ -845,7 +845,7 @@ fn taken_over(
 }
 
 /// What a building beside track is, by the name of its type.
-fn service(kind: &str) -> Service {
+pub(crate) fn service(kind: &str) -> Service {
     match kind {
         "ServiceTower" => Service::Tower,
         "Maintenance" => Service::Shed,
