@@ -292,6 +292,7 @@ impl Watch {
     fn from(host: &mut SessionHost) -> Watch {
         let (at, zoom) = (host.view().centre(), shots::FAR);
         host.look_from(at, zoom);
+        host.set_watched(true);
         Watch {
             name: String::new(),
             feed: None,
