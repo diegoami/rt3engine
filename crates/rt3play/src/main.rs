@@ -138,6 +138,7 @@ Usage:
   --renderer gpu draws the 3D view on the graphics card, in perspective as
   the original shows it. This is on trial: without it the processor draws,
   as it does where no card is found or the card fails, and a line says so.
+  H opens the log of all that happened in the game, and closes it.
   F9 shows in the upper right of the world who draws it and how many
   milliseconds a picture takes, and takes it away; --frame-times begins so.
   --tick-ms is the real time of one session tick (default 500; 64 for a
@@ -385,6 +386,7 @@ fn host_key(key: Key) -> HostKey {
         Key::G => HostKey::TurnStation(-1),
         Key::V => HostKey::ToggleView,
         Key::I => HostKey::Industry,
+        Key::H => HostKey::Log,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,
         Key::R => HostKey::TiltUp,
@@ -1356,6 +1358,7 @@ mod tests {
         assert_eq!(host_key(Key::F), HostKey::TiltDown);
         assert_eq!(host_key(Key::V), HostKey::ToggleView);
         assert_eq!(host_key(Key::I), HostKey::Industry);
+        assert_eq!(host_key(Key::H), HostKey::Log);
     }
 
     #[test]

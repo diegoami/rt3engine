@@ -138,6 +138,18 @@ fn a_delivery_is_paid_once_also_when_the_game_is_saved_on_the_way() {
     let paid: f64 = receipts.iter().map(|trip| trip.fare).sum();
     assert_eq!(receipts.len(), 2);
     assert!(paid > 50_000.0, "{paid}");
+    // The arrivals bring the same, and are told again as the game is worked out again.
+    let (all, arrivals) = session.arrivals_after(0);
+    assert_eq!(all, arrivals.len() as u64);
+    let brought: f64 = arrivals.iter().map(|one| one.dollars).sum();
+    assert!((brought - paid).abs() < 1e-6, "{arrivals:?}");
+    assert!(arrivals.is_sorted_by_key(|one| one.tick));
+    assert_eq!(resumed.arrivals_after(0), session.arrivals_after(0));
+    assert_eq!(
+        session.arrivals_after(all - 1).1,
+        &arrivals[arrivals.len() - 1..]
+    );
+    assert!(session.arrivals_after(all).1.is_empty());
     let company = session.player();
     // The third trip has begun and has brought nothing yet.
     assert!((company.revenue - paid).abs() < 1e-6);

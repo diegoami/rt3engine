@@ -6,8 +6,11 @@ use std::rc::Rc;
 
 use engine::session::{Said, SessionOrder};
 
+use rt3ctl::diary::Entry;
+
 use super::standing::takeover;
 use super::{ActionError, SessionHost};
+use crate::log::Log;
 use crate::news::{self, Card, News};
 
 /// The cards as they were last written, and what they were written from.
@@ -19,6 +22,15 @@ pub(super) struct Written {
     status: RefCell<((u64, usize), Vec<String>)>,
     /// How many cards the game was opened with.
     pub read: usize,
+}
+
+impl Written {
+    /// The cards are to be written anew.
+    pub fn forget_words(&mut self) {
+        self.said.get_mut().clear();
+        *self.cards.get_mut() = Rc::default();
+        *self.status.get_mut() = Default::default();
+    }
 }
 
 impl SessionHost {
@@ -82,6 +94,59 @@ impl SessionHost {
                 false => Vec::new(),
             },
         }
+    }
+
+    /// The place of the first of the map's news among the cards.
+    pub(crate) fn first_card(&self) -> usize {
+        usize::from(self.session.railways().is_some())
+    }
+
+    /// Reads what happened since it was asked last.
+    pub fn read_log(&mut self) {
+        let mut log = self.log.borrow_mut();
+        log.read(&self.session);
+        log.word_news(|index| {
+            let cards = self.news(false).cards;
+            let card = cards.get(self.first_card() + index)?;
+            let what = card.line();
+            // A newspaper's words are under its headline, and others go on after their first line.
+            let why = match card.title {
+                Some(_) => card.words.clone(),
+                None => card.words.trim_start().strip_prefix(&what)?.to_string(),
+            };
+            let mut told = String::new();
+            for line in why.lines().map(str::trim).filter(|line| !line.is_empty()) {
+                // A paragraph may end without a stop.
+                if told.ends_with(char::is_alphanumeric) {
+                    told.push('.');
+                }
+                if !told.is_empty() {
+                    told.push(' ');
+                }
+                told.push_str(line);
+            }
+            let why = told;
+            Some((what, why, card.kind == news::Kind::Message))
+        });
+    }
+
+    /// What happened, as far as it was read.
+    pub fn log(&self) -> Rc<RefCell<Log>> {
+        Rc::clone(&self.log)
+    }
+
+    /// Goes on with what was read of this game as it was worked out, and with the reasons that
+    /// the bot wrote down for it.
+    pub(crate) fn go_on_with_log(&mut self, log: Log, diary: &[Entry]) {
+        self.log = Rc::new(RefCell::new(log));
+        self.read_log();
+        for entry in diary {
+            self.explain(entry);
+        }
+    }
+
+    pub(crate) fn explain(&self, entry: &Entry) {
+        self.log.borrow_mut().explain(entry, &self.session);
     }
 
     /// Answers the choice that is open, by the place of the answer.
