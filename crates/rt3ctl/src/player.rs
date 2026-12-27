@@ -43,6 +43,7 @@ mod buyout;
 mod double;
 mod idle;
 mod services;
+mod sight;
 mod works;
 
 use std::cell::RefCell;
@@ -70,6 +71,8 @@ use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
 use engine::schedule::Consist;
 use serde_json::{json, Value};
+use sight::Sight;
+pub(crate) use sight::BOT_VERSION;
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -313,6 +316,8 @@ struct Rows {
 
 struct Player {
     session: Session,
+    /// What it reckons where a person sees nothing; none for one that sees all.
+    sight: Option<Sight>,
     style: Style,
     /// What is on sale this month.
     offers: Vec<Offer>,
@@ -459,7 +464,10 @@ pub fn bot(
 
 pub(crate) enum Planning {
     Scripted,
+    /// By what a person sees in the original's windows: the bot whose wins count.
     Objective,
+    /// The same bot with all the session has, as it was at first; for comparison alone.
+    ObjectiveSeeing,
     Freight,
 }
 
@@ -493,6 +501,9 @@ pub(crate) fn controlled_with_objectives(
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
+    if matches!(planning, Planning::Objective) {
+        player.sight = Some(Sight::new(player.towns.len()));
+    }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = player.run(options);
@@ -510,6 +521,14 @@ pub(crate) fn controlled_with_objectives(
         simulation: player.simulation,
         session: player.session,
     })
+}
+
+/// The year the scenario ends in by what the window says of its medals: the one it goes for,
+/// else the first year another names, for then it is decided as well. `None` where no medal
+/// names a year that is still to come.
+fn end_shown(goal: &Goal, year: i32) -> Option<i32> {
+    let decided = goal.decided.filter(|decided| *decided >= year);
+    goal.first_year.or(goal.last_year).or(decided)
 }
 
 /// How much longer than it should be a line can come out, for the track kept for it.
@@ -717,6 +736,7 @@ impl Player {
         // trains, each as if it ran between the two of its stops that lie furthest apart.
         let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
+            sight: None,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -809,6 +829,7 @@ impl Player {
             // A year's account ends with the year.
             if scripted {
                 self.read_accounts();
+                self.learn();
             }
             self.wait(1);
             if scripted {
@@ -1128,7 +1149,8 @@ impl Player {
 
     fn read_lists(&mut self, town: usize, id: usize) {
         self.towns[town].goods = self.session.goods(id);
-        let headings = self.session.travellers(id).into_iter().filter_map(|one| {
+        self.count_houses(town, id);
+        let headings = self.told_of(id).into_iter().filter_map(|one| {
             Some(Heading {
                 to: self.town(&one.to).filter(|to| *to != town)?,
                 cargo: one.cargo,
@@ -1136,7 +1158,9 @@ impl Player {
                 fare: one.fare,
             })
         });
-        self.towns[town].travellers = headings.collect();
+        let mut headings: Vec<Heading> = headings.collect();
+        headings.extend(self.travellers_by_the_map(town));
+        self.towns[town].travellers = headings;
     }
 
     /// Takes back the last thing built.
@@ -1624,6 +1648,10 @@ impl Player {
         let trip = (key, name.to_string(), age, cars, weight.to_bits());
         let known = self.runs.borrow().get(&trip).copied();
         known.unwrap_or_else(|| {
+            if let Some(run) = self.run_guessed(key, name, cars) {
+                self.runs.borrow_mut().insert(trip, run);
+                return run;
+            }
             let line = key.map(|town| self.towns[town].at);
             let mut lies = self.lies.borrow_mut();
             let lie = lies.entry(key).or_insert_with(|| {
@@ -2122,6 +2150,7 @@ impl Player {
             let left = self.years_left(&goal);
             (goal, left)
         };
+        self.look_at_the_map();
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
@@ -2156,7 +2185,7 @@ impl Player {
     /// from a year on can still be had after it, until the scenario is lost.
     fn years_left(&self, goal: &Goal) -> f64 {
         let end = if self.visible_objectives {
-            goal.first_year.or(goal.last_year)
+            end_shown(goal, self.year())
         } else {
             let first = goal.first_year.filter(|first| self.year() < *first);
             let last = first.or(goal.last_year);
@@ -2319,6 +2348,14 @@ impl Player {
         track + stations + self.rights_cost(ends)
     }
 
+    /// What the hops of a line that are still to be laid cost together, with the rights at the
+    /// town where they begin: a hop counts those of the town it goes to alone.
+    fn rest_of(&self, hops: &[[usize; 2]], chains: &[Option<usize>]) -> f64 {
+        let first = hops.first().and_then(|hop| self.towns[hop[0]].closed);
+        let hops = hops.iter().map(|hop| self.hop_cost(*hop, chains));
+        first.map_or(0.0, |right| right.1) + hops.sum::<f64>()
+    }
+
     /// The price of the rights a hop from the first of two towns to the second
     /// asks for beside those the first has asked for.
     fn rights_cost(&self, ends: [usize; 2]) -> f64 {
@@ -2398,10 +2435,14 @@ impl Player {
                 .map(|pair| [pair[0], pair[1]])
                 .filter(|pair| self.hop_cost(*pair, &chains) > 0.0)
                 .collect();
-            let rest: f64 = hops.iter().map(|hop| self.hop_cost(*hop, &chains)).sum();
             let Some(hop) = hops.first() else {
                 return 0.0;
             };
+            let rest = self.rest_of(&hops, &chains);
+            // A right that is not for sale: as where no way is found, nothing is saved for it.
+            if !rest.is_finite() {
+                return 0.0;
+            }
             // What is left of the track the map lets it lay is kept for the line first.
             let wants = hops.iter().map(|hop| self.pieces_for(*hop)).sum::<usize>();
             if self.lacks_track(*hop) {
@@ -2734,6 +2775,9 @@ impl Player {
             What::Cash(sum) => Some(*sum),
             _ => None,
         });
+        // What is put by for the goal's work may be used by what brings it back in time
+        // (docs/evidence/bot-date-v1.md).
+        let lent = if self.visible_objectives { keep } else { 0.0 };
         // Cash that has to be there on the day is not spent on the last days.
         let keep = match cash {
             Some((sum, true)) if left < 4.0 => keep + sum as f64,
@@ -2750,17 +2794,22 @@ impl Player {
         let least_brought = least.map_or(0.0, |(_, brought)| brought.max(0.0));
         let in_time = move |plan: &Plan| {
             let gain = plan.net / plan.cost;
+            let back = plan.net * (left - 0.5) * 0.5 > plan.cost;
+            if plan.cost > most && !back {
+                return false;
+            }
             if plan.joined && plan.net < WORTH_A_TRAIN {
                 return false;
             }
             match cash {
-                Some(_) => gain > 0.12 && plan.net * (left - 0.5) * 0.5 > plan.cost,
+                Some(_) => gain > 0.12 && back,
                 None => gain > 0.12 && left > 1.5,
             }
         };
         let trains = self.services.len() as f64;
         let room = self.track_length() / 1_500.0;
-        let plans = self.plans(most, None, None).into_iter().filter(in_time);
+        let plans = self.plans(most + lent, None, None).into_iter();
+        let plans = plans.filter(in_time);
         let plans = plans.filter(|plan| !plan.joined || trains < room);
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
@@ -2895,8 +2944,31 @@ fn find_answer<'a>(answers: impl Iterator<Item = &'a [u8]>, preference: &str) ->
 mod tests {
     use super::{
         comes_a_year, controlled_with_objectives, find_answer, goal, haul, held_for,
-        new_map_session, Lot, Options, Planning, Player, Style,
+        new_map_session, Lot, Options, Planning, Player, Sight, Style,
     };
+
+    #[test]
+    fn a_medal_without_a_year_ends_with_the_first_that_names_one() {
+        use super::{end_shown, Goal};
+        let of = |first_year, last_year, decided| Goal {
+            first_year,
+            last_year,
+            decided,
+            ..Goal::default()
+        };
+        // Coast to Coast: a gold without a year, silver and bronze from 1915.
+        assert_eq!(end_shown(&of(None, None, Some(1915)), 1895), Some(1915));
+        // Its own year comes first.
+        let own = of(Some(1930), Some(1930), Some(1915));
+        assert_eq!(end_shown(&own, 1895), Some(1930));
+        assert_eq!(
+            end_shown(&of(None, Some(1909), Some(1915)), 1895),
+            Some(1909)
+        );
+        // No medal names one, or it has passed: the player reckons with thirty years.
+        assert_eq!(end_shown(&of(None, None, None), 1895), None);
+        assert_eq!(end_shown(&of(None, None, Some(1915)), 1916), None);
+    }
 
     #[test]
     fn a_pile_is_there_once_and_what_comes_is_there_each_year() {
@@ -2942,6 +3014,80 @@ mod tests {
         assert!(without_a_round > 0);
     }
 
+    /// *Orient Express*: the line of its medals begins in the Ottoman Empire, whose rights cost
+    /// more than the line itself.
+    #[test]
+    fn the_rights_where_a_line_begins_are_in_its_price() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "Orient Express", 1, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1880);
+        player.look_at_the_sea();
+        player.look_round();
+        let [from, to] = ["Istanbul", "Vienna"].map(|name| player.town(name).unwrap());
+        let (territory, price) = player.towns[from].closed.unwrap();
+        assert_eq!(price, 5_000_000.0);
+        let chains = player.chains();
+        let way = player.way(from, to).unwrap();
+        let hops: Vec<[usize; 2]> = way.windows(2).map(|pair| [pair[0], pair[1]]).collect();
+        let line: f64 = hops.iter().map(|hop| player.hop_cost(*hop, &chains)).sum();
+        assert_eq!(player.rest_of(&hops, &chains), line + price);
+        // From the next town on they are paid for or not asked.
+        let rest = player.rest_of(&hops[1..], &chains);
+        let next = player.towns[hops[1][0]].closed;
+        let due = next.map_or(0.0, |right| right.1);
+        let line: f64 = hops[1..]
+            .iter()
+            .map(|hop| player.hop_cost(*hop, &chains))
+            .sum();
+        assert_eq!(rest, line + due);
+        assert_eq!(player.rest_of(&[], &chains), 0.0);
+        // Rights that nobody sells make a line that is not saved for.
+        player.towns[from].closed = Some((territory, f64::INFINITY));
+        assert!(!player.rest_of(&hops, &chains).is_finite());
+        player.visible_objectives = true;
+        assert_eq!(player.work_on_line([from, to], 5.0), 0.0);
+    }
+
+    /// Before two places are joined the bot is told of nobody who wants to travel, as in the
+    /// original (#556); it reckons them from the houses and the way.
+    #[test]
+    fn nobody_is_told_of_who_wants_to_travel_where_no_track_leads() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let look = |sight: bool| {
+            let session = new_map_session(&root, "Ireland", 18, 13, true).unwrap();
+            let mut player = Player::new(session, Style::default(), 1846);
+            player.sight = sight.then(|| Sight::new(player.towns.len()));
+            player.look_at_the_sea();
+            let town = (0..player.towns.len())
+                .find(|town| player.build_station(*town, f64::INFINITY))
+                .unwrap();
+            let station = player.towns[town].station.unwrap();
+            (player.told_of(station).len(), player, town)
+        };
+        let (told, _, _) = look(false);
+        assert!(told > 0);
+        let (told, mut player, _) = look(true);
+        assert_eq!(told, 0);
+        player.undo();
+        player.look_round();
+        player.look_at_the_map();
+        let known = player.towns.iter().filter(|town| !town.goods.is_empty());
+        let heads: Vec<_> = known.flat_map(|town| &town.travellers).collect();
+        assert!(!heads.is_empty());
+        assert!(heads.iter().all(|one| one.cargo == "Passengers"));
+        // The same of a fare for a unit of way, whoever it is.
+        for (town, one) in player.towns.iter().enumerate() {
+            for head in &one.travellers {
+                let fare = 6.6 * player.away([town, head.to]);
+                assert!((head.fare - fare).abs() < 1e-6);
+            }
+        }
+    }
+
     #[test]
     fn objective_planning_uses_no_private_loss_deadline() {
         let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
@@ -2954,7 +3100,17 @@ mod tests {
         let mut player = Player::new(session, Style::default(), 1905);
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;
-        assert_eq!(player.years_left(&goal), 31.0);
+        // The window says "Bronze from 1930".
+        assert_eq!(player.years_left(&goal), 26.0);
+
+        // Here the scenario is lost as 1956 begins, which only the map's rules say: the window
+        // says "Bronze from 1956".
+        let session = new_map_session(&root, "Pacific NW", 1200, 8, true).unwrap();
+        let goal = super::goal(&session).unwrap();
+        let mut player = Player::new(session, Style::default(), 1930);
+        assert_eq!(player.years_left(&goal), 26.0);
+        player.visible_objectives = true;
+        assert_eq!(player.years_left(&goal), 27.0);
     }
 
     #[test]
@@ -2997,13 +3153,12 @@ mod tests {
             return;
         };
         // Long enough that it weighs one route against another and sells a bond: in its first
-        // years here it can seldom pay for two, and from the fourth on it nearly always can.
-        let boot = new_map_session(&root, "Ireland", 48, 8, true).unwrap();
-        let play = |trace| {
+        // years here it can seldom pay for two.
+        let play = |seed, trace| {
             controlled_with_objectives(
-                boot.clone(),
+                new_map_session(&root, "Ireland", 48, seed, true).unwrap(),
                 "Ireland",
-                8,
+                seed,
                 &Style::default(),
                 Options {
                     trace,
@@ -3014,23 +3169,25 @@ mod tests {
             )
             .unwrap()
         };
-        let traced = play(true);
-        let plain = play(false);
+        let weighs = |row: &&super::Value| {
+            row["route"].is_array() && row["forecast_alternative"].is_object()
+        };
+        let borrows = |row: &&super::Value| row["borrow_quote"].is_object();
+        // The first start that shows both: which that is changes with the bot and the rules.
+        let shows = |play: &super::Play| {
+            let rows = || play.decisions.iter();
+            rows().any(|row| weighs(&row)) && rows().any(|row| borrows(&row))
+        };
+        let mut starts = (7..40).map(|seed| (seed, play(seed, true)));
+        let (seed, traced) = starts.find(|(_, play)| shows(play)).unwrap();
+        let plain = play(seed, false);
         assert_eq!(traced.orders(), plain.orders());
         assert_eq!(traced.session.state_digest(), plain.session.state_digest());
-        let route = traced
-            .decisions
-            .iter()
-            .find(|row| row["route"].is_array() && row["forecast_alternative"].is_object())
-            .unwrap();
+        let route = traced.decisions.iter().find(weighs).unwrap();
         assert!(route["forecast_alternative"]["estimated_cost"].is_number());
         assert!(route["objective"].is_string());
         assert!(route["first_seq"].as_u64().unwrap() <= route["after_seq"].as_u64().unwrap());
-        let bond = traced
-            .decisions
-            .iter()
-            .find(|row| row["borrow_quote"].is_object())
-            .unwrap();
+        let bond = traced.decisions.iter().find(borrows).unwrap();
         let seq = bond["first_seq"].as_u64().unwrap();
         assert!(traced
             .decisions

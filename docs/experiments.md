@@ -37,8 +37,15 @@ research example can inspect hidden cash effects and uses the scripted planner's
 loss-trigger fallback.
 Use `--controller objective` for competitive play. It uses the medal dates in
 the objective pane and plans through the 30th year after the starting year when
-the pane supplies no date. The session determines when the scenario ends. The default
+the pane supplies no date. Where the medal it goes for names none and another does, that
+one's year counts, for the scenario is decided then. The session determines when it ends. The default
 `scripted` policy preserves the historical baseline for comparisons.
+
+Since version 2 of the bot, `objective` knows of travellers, time and fuel no more than the
+original shows a person ([bot-blinkers-v1.md](evidence/bot-blinkers-v1.md)). `objective-1` is
+the bot before that, which read them from the session: for comparison, and its wins do not
+count. A result says in `configuration.bot` which of the two played; one without the member
+is of version 1.
 
 | Observation | Player equivalent |
 | --- | --- |
