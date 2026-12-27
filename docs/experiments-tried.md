@@ -47,6 +47,34 @@ That fewer companies are lost was seen after the fact. So the bar was set before
 
 **So it is left out.** The half of the companies that it saved on the first seeds was in good part luck. Fortune and points held on both sets, and are asked about once more on seeds 43 to 50, with a bar set beforehand; the rule is commit 6410d4b.
 
+## The goods a goal asks for
+
+On 14 of the 32 maps a medal names a cargo: *Argentina Opens Up*, *Central Pacific*, *Chicago to New York*, *Crossing the Alps*, *Dutchlantis*, *Eastern China*, *Ireland*, *Japan Trembles*, *Louisiana*, *Pacific NW*, *Russia*, *South East Australia*, *South East USA*, *Texas Tea*. Seeds 11 to 14, 56 pairs, against 76 points, 18 golds, 8 companies lost and 58 % of the asked goods delivered (each cargo up to what the highest medal asks). None did well enough to be played on fresh seeds.
+
+| Tried | Points | Gold | Lost | Medals better, worse | Goods |
+| --- | --- | --- | --- | --- | --- |
+| stations at the works that make or take the cargo | 71 | 17 | 9 | 3, 5 | 56 % |
+| no wait of three years before the goal's goods | 66 | 16 | 10 | 2, 5 | 56 % |
+| both | 64 | 15 | 12 | 1, 6 | 51 % |
+| works that take a cargo are not built where it is only wanted for other works | 75 | 17 | 8 | 0, 1 | 57 % |
+| the first, for the goal's trains only and from the fourth year on | 75 | 17 | 8 | 5, 5 | 61 % |
+| the last two together | 75 | 17 | 8 | 5, 5 | 59 % |
+
+**All left out. Money is short before goods are.** In 25 of the 56 games without a rule less than half of the asked goods came. None of these has a gold, and all 8 lost companies are among them. In their fifth year they took $0.9M at the median; the other 31 took $1.9M.
+
+### Four rich games that did not deliver
+
+Read year by year, without a rule. What a person would have done is a judgement, not a play.
+
+- ***Japan Trembles*, seed 12, loss: 8 of 20 loads of meat to Niigata by the end of 1985.** At the end a packing plant that sells some $0.8M a year stands 4 cells from the company's own station at Aizuwakamatsu. The company took $2M to $4M a year from 1966 on, and joined Niigata in November 1979. The first train was told to take meat in 1980. A person joins Niigata by about 1968.
+- ***Dutchlantis*, seed 12, silver: 2 of 10 loads of uranium by the end of 2050.** It is made in warehouses by Camelot and Twilligar. Two rights were missing, at $0.5M each. From 2030 on the company ended every year but one with over $1M in cash; it bought them in July 2042 and September 2043. The first train was told to take uranium in 2049.
+- ***Chicago to New York*, seed 11, silver: 0 of 50 automobiles, the one thing missing for the gold.** The plants at Detroit and St. Louis stand 1 and 4 cells from the company's stations and sold nothing, for want of tires and steel. The script built three tire factories for $2.7M, one in 1916 and two in 1929, and told no train to take steel or tires. Its eastern and western lines were joined in November 1927, three years before the end.
+- ***Eastern China*, seed 11, loss: the goal's line, Beijing to Shanghai, was never begun.** The company took $8M a year in 1955 and 1956 and had sold bonds for $10M by its third year. In 1960 its revenue fell from $7.1M to $4.4M, and it never recovered. The map bars bankruptcy and the winding up by creditors, so the play ran on to a cash of −$302M. Whether the original lets a company run on like that is not known.
+
+In the first two the work for the goal begins nine years before the date, however long it takes. Two rules follow from these four games and **are not measured yet**: to reckon the beginning back from the date, and to bring the works that make the goal's cargo what they lack. In one play each of these same games they made a bronze of *Japan Trembles* and changed no other medal.
+
+A third was looked at and dropped: to make an input only where everything else the goal's works take lies at a station with track to another. In *Chicago to New York* it stopped none of the tire factories.
+
 ## Others, by the company's value after six years
 
 40 or 56 starts each, seeds 11 to 14. **None of these is a count of medals.** The first one gained most here, and in 40 full games it had 62 points against 61 and two golds fewer.
