@@ -25,6 +25,8 @@ Without the first two together 40 golds of 48 stay, on 128 starts ([bot-blinkers
 same with the clock stopped, and the money comes back in full, as the original's tutorial says of *Undo*. The cash has to be there for each. So it is **the same right, used more
 patiently than anybody would**: 46 towns on the first day of *Texas Tea*, and again at the end of a year in which nothing was built. It does make the first point heavier, for it is these stations whose travellers are read.
 
+**Where the map binds track together** ([bot-joined-v1.md](bot-joined-v1.md)) no station can be built to look once the company owns track. There the bot looks from afar, as the original's map of cargo and its preview of a station let a person do.
+
 **Finer than shown:** loads are read in full where the window gives a tenth; prices and profits are the same. The bot weighs a cargo from half a load on, so this moves little.
 
 **All at once:** it compares every pair of towns, every industry and every price of an offer in one day. That is patience and not sight, and is not counted against it here.
@@ -41,11 +43,13 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `assets` | what the company owns, for the yearly record and whether anything was built this year | the company page | shown |  |
 | `bars` | whether the map forbids buying companies | the company page says so | shown |  |
 | `books` | its own profit of last year, its debt and the rate of its bonds | the company page | shown |  |
+| `build_bars` | whether the map binds the company's track together | the track tool says so when a line begins elsewhere | shown | the briefing; the preview of a station does nothing at a click, and the track tool says *Track MUST connect to your existing track.* |
 | `built_industries` | the works it built itself | the map and the list of works | shown |  |
 | `built_stations` | its own stations | the list of stations | shown |  |
 | `can_judge` | whether this engine can judge a medal | the goal pane says which it cannot | shown |  |
 | `check_build_industry` | whether works can stand at a place | the preview at the pointer, tried place by place | shown |  |
 | `check_double` | what a second track over a stretch costs | the quote before a second track is laid | shown |  |
+| `check_station_on_track` | on which side of a line just laid a station can stand | the preview at the pointer | shown | the preview of a station |
 | `check_take_down` | what taking something down gives and saves | the quote before it is taken down | shown |  |
 | `check_trackside_station` | whether a station can stand at a place, on a grid of 23 units round a town | the preview at the pointer, tried place by place | shown | the preview of a station |
 | `cities_connected` | how many towns are joined | the goal pane, *n of m towns joined* | shown |  |
@@ -58,6 +62,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `freight_pays` | the factor of the level between a gain in price and what is paid | the level is chosen by name; its number stands nowhere in the window | partly |  |
 | `goods` | loads and price of each cargo at a station of its own, also one built to look and taken back | the table of the station, loads to a tenth | shown | the same without any line: loads in reach and price of each cargo; the map of a cargo gives both at every place from the first day |
 | `goods_at` | where a cargo of the goal lies, for the window; the player does not call it | the goal pane | shown |  |
+| `goods_round` | where the map binds track together: the loads and the price of each cargo that a station at a town would have, without building it | a station built to look and taken back, which is refused there once it owns track; there is no map of cargo here yet | partly | the map of a cargo gives price and amount at every place from the first day; the reach is the preview's |
 | `has_events` | which rules the game has | no sight of the map | no sight |  |
 | `has_express` | which rules the game has | no sight of the map | no sight |  |
 | `has_freight` | which rules the game has | no sight of the map | no sight |  |
@@ -85,6 +90,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `next_service` | where the next tower or shed for a train belongs | the window proposes the same place | shown |  |
 | `objective` | the one goal of an older kind of map | the goal pane | shown |  |
 | `on_sale` | the locomotives on sale today with price, upkeep and top speed; until when they are sold is there and is not read | the list of locomotives | shown | price, yearly upkeep, speeds; economy, acceleration and reliability in words |
+| `order_for` | makes the order of a way that was found | no sight of the map | no sight |  |
 | `orders` | how many orders it gave, for its trace | decides nothing | no sight |  |
 | `outcome` | won, lost or open | the goal pane | shown |  |
 | `outlook` | for an offer for a company: who is sure to vote for it and how the public may; tried for every price | the same words at the price that is set, price by price | shown |  |
@@ -131,6 +137,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `travellers` | `objective`: those whom track of its own takes where they want to go, as the sheet of the station does. `objective-1` and `scripted`: at a station, **also one built to look at a town and taken back**, who waits for every town: loads and fare of each | for a town that a line of its own leads to: the same. For all others the window gives **one sum of loads and the names of the three towns** most go to, no fare and no amounts | **none** | **until a railway joins both places nothing**, a sum over the whole map apart; then the other stations by name, the mean profit of a load to each and how many would go |
 | `trip_receipts` | what each trip brought; in games since `trains` 6 it decides nothing by itself | the last trip and the account of the train | shown | **nothing per trip and no travel time**; `objective` learns the speed of its trains from it once a year, as somebody can who watches them with the calendar |
 | `usual_cars` | what a car of goods weighs on the average | behind the table of speeds of a locomotive, not named there | partly |  |
+| `way_to_stretch` | the way of a line from its own track to the place of a station that is not there yet | the preview of track from its own end to the pointer | shown | the preview of track |
 | `with_prices` | for research, another price of track; refused in games with the prices of the original | not used by `objective` | no sight |  |
 | `work_at_a_stop` | the minutes a train stands to load and unload | nowhere; seen by watching a train | **none** | nowhere |
 | `world` | land and water | the map | shown |  |

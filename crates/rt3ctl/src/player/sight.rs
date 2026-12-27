@@ -13,8 +13,9 @@ use std::collections::BTreeMap;
 
 /// The version of the bot that `objective` plays, for the record of its games: 1 read all the
 /// session has, and is played as `objective-1` for comparison. 2 knows what a person does, and
-/// 3 has the goal's true date too, and puts money by for it only as that comes near.
-pub(crate) const BOT_VERSION: u32 = 3;
+/// 3 has the goal's true date too, and puts money by for it only as that comes near. 4 builds
+/// as the original asks where the map binds track together (`joined.rs`).
+pub(crate) const BOT_VERSION: u32 = 4;
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
@@ -31,7 +32,7 @@ const FARTHER: f64 = 0.1;
 #[derive(Debug, Clone)]
 pub(super) struct Sight {
     /// The houses a station at each town would reach, as its preview counts them.
-    houses: Vec<f64>,
+    pub(super) houses: Vec<f64>,
     /// What its own stations tell of travellers, over what the table says for them.
     more_than_table: f64,
     /// The mean fare for a unit of way.
