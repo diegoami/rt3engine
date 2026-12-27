@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::Tool;
+use rt3_kit::profile::Profile;
 use rt3play::chrome::{Chrome, Control, List, Viewing};
 use rt3play::clock::{SessionClock, Speed};
 use rt3play::launch::{Play, Setup, Shelf, Shown, OFFERS};
@@ -274,6 +275,99 @@ fn a_watcher_pauses_and_changes_the_speed() {
     assert_eq!(seat.clock.speed(), Speed::VeryFast);
     seat.click(Control::Watch(Viewing::Slower));
     assert_eq!(seat.clock.speed(), Speed::Fast);
+}
+
+/// A game that somebody shared is watched from its one file, and taken over.
+#[test]
+fn a_shared_file_is_watched_and_nothing_is_left_of_it() {
+    let Some((folder, [checkpoint, _], home)) = kept("shared") else {
+        return;
+    };
+    let game = rt3ctl::share::Shared::read(&checkpoint).expect("it can be shared");
+    let file = folder.0.join("win.rt3game");
+    fs::write(&file, game.to_bytes()).expect("written");
+    let open = |home: &Path| {
+        let skin = Rc::new(Skin::plain());
+        watch::open_any(&file, Some(home.to_path_buf()), skin, play(false))
+    };
+    let (chrome, host, watch) = open(&home).expect("it opens");
+    let mut seat = Seat {
+        chrome,
+        host,
+        clock: SessionClock::new(TICK_MS, false),
+        watch,
+        now: 1_000,
+    };
+    seat.finish();
+    let shelf = Shelf::new(folder.0.join("saves"), "the folder".to_string());
+    let digest = seat.host.session().state_digest();
+    let mut shown = Shown {
+        chrome: seat.chrome,
+        host: seat.host,
+        watch: seat.watch,
+        pair: None,
+    };
+    let mine = shelf.hand_over(&home, &mut shown).expect("a new game");
+    drop(shown);
+    let view = rt3play::window::opening_view;
+    let files = (mine.checkpoint.clone(), mine.log.clone());
+    let again = store::open_declared(files.0, files.1, Some(home), view, 640, 480);
+    assert_eq!(again.expect("it opens").session().state_digest(), digest);
+
+    // Another installation: its maps are not those the game was played on.
+    let other = folder.0.join("other");
+    fs::create_dir_all(other.join("maps")).expect("a folder");
+    let refused = open(&other).expect_err("no such map");
+    assert!(
+        refused.contains("Your installation does not have this game's map"),
+        "{refused}"
+    );
+    let session: String = fs::read_to_string(&checkpoint).expect("it");
+    let name = session
+        .split("\"map\": \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next());
+    let map = format!("{}.gmp", name.expect("a map"));
+    fs::write(other.join("maps").join(map), b"another map").expect("written");
+    let refused = open(&other).expect_err("another map");
+    assert!(
+        refused.contains("Your installation has other maps"),
+        "{refused}"
+    );
+}
+
+/// A shared game of another edition or another version is refused in plain words, before any
+/// installation is read.
+#[test]
+fn a_shared_file_of_another_edition_or_version_says_so() {
+    const SESSION: &str = include_str!("../../../tools/fixtures/session-bridges-1/checkpoint.json");
+    const ORDERS: &str = include_str!("../../../tools/fixtures/session-bridges-1/orders.jsonl");
+    let folder = std::env::temp_dir().join(format!("rt3play-editions-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a folder");
+    let refused = |name: &str, session: &str, profile: Profile| {
+        let game = folder.join(format!("{name}.json"));
+        fs::write(&game, session).expect("written");
+        fs::write(folder.join(format!("{name}.orders.jsonl")), ORDERS).expect("written");
+        let how = Play {
+            profile,
+            ..play(false)
+        };
+        watch::open_any(&game, None, Rc::new(Skin::plain()), how).expect_err("it is refused")
+    };
+    let words = refused("edition", SESSION, Profile::Community106);
+    assert!(
+        words.starts_with("This game was played with RT3 1.05."),
+        "{words}"
+    );
+    assert!(words.contains("--profile"), "{words}");
+    let other = SESSION.replace("\"version\": 1\n", "\"version\": 99\n");
+    assert_ne!(other, SESSION);
+    let words = refused("version", &other, Profile::Vanilla105);
+    assert!(
+        words.starts_with("This game was played with another version of rt3engine."),
+        "{words}"
+    );
+    fs::remove_dir_all(&folder).expect("removed");
 }
 
 /// Taken over in the middle: a recording is played on as a game of its own, by hand.

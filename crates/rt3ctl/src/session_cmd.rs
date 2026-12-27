@@ -1533,7 +1533,26 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
             Refusal::Failed(format!("{}: {error}", path.display()))
         }
     })?;
-    let value: Value = serde_json::from_slice(&bytes)
+    parse_checkpoint(&bytes, path)
+}
+
+/// Whether a session and its log are whole and belong together, by their bytes alone, and
+/// nothing was left half written: for a game that is given to others.
+pub(crate) fn check_shared(checkpoint: &[u8], log: &[u8]) -> Result<(), Refusal> {
+    let checkpoint = parse_checkpoint(checkpoint, Path::new("session.json"))?;
+    let (lines, covered) = lines_of(&checkpoint, log)?;
+    match lines.len() == covered {
+        true => Ok(()),
+        false => Err(Refusal::LogMismatch(
+            "an order was given that the session does not have yet; open the game once first"
+                .to_string(),
+        )),
+    }
+}
+
+/// The checkpoint in `bytes`, which lie at `path`.
+fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
+    let value: Value = serde_json::from_slice(bytes)
         .map_err(|error| corrupt(format!("{}: not JSON ({error})", path.display())))?;
     // A checkpoint is exactly as written: its canonical rendering. This
     // refuses a member given twice, which a JSON reader would collapse to its
@@ -1926,7 +1945,7 @@ fn load_checkpoint(path: &Path) -> Result<Checkpoint, Refusal> {
         orders: u64_field(object, "orders", what)?,
         log_sha256: digest_field(object, "log_sha256", what)?,
         state_sha256: digest_field(object, "state_sha256", what)?,
-        file_sha256: digest_hex(&bytes),
+        file_sha256: digest_hex(bytes),
     })
 }
 
