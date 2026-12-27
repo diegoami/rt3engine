@@ -267,7 +267,7 @@ from its trains at each month's end, seeds 7 to 10, with the rule, 48,639 looks;
 ## A place for a train, declared before any play
 
 The script looks after 60 trains at the most, a number of its own and not of the game
-(`MOST_TRAINS`). Of twelve games looked at, nine came to it, after 4 to 23 years. There a new line
+(`MOST_TRAINS`). Of eleven games looked at, eight came to it, after 4 to 23 years. There a new line
 takes the place of the train that leaves least, if it is to bring 2.5 times as much; but it is
 still chosen by what it returns for a dollar, and a further train on track that is there is never
 weighed.
