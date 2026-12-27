@@ -35,6 +35,11 @@ and takes 53 to 55 ms a picture at that size over Shanghai (four-core cloud mach
 **Not known:** the time on a real card. Reading back moves 8 MB a picture. I expect a few milliseconds and will measure it on the owner's PC with the first change.
 If it costs too much, drawing straight into the window is the next step, and needs `winit` in place of `minifb`.
 
+## What it leaves to the window
+
+Two things of the window on Windows are not solved by this, for `minifb` stays: it does not tell the system that it handles **display scaling**, so a scaled
+desktop blows the picture up, and it has no **full screen** (F11). Drawing straight into a `winit` window would bring both. Not tried.
+
 ## Not chosen
 
 - **`winit` with `wgpu` at once**: it replaces the window under Track B's hands, and gains only the read-back.

@@ -23,7 +23,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::painted::{Painted, Sheet, EDGE};
-use crate::raster::{level, shaded, Target};
+use crate::raster::{level, shaded, sunlit, Target};
 use crate::{track, Camera3, Textured, Vertex};
 
 /// The top of the track — the rails at the close zooms, the strip at the
@@ -687,7 +687,12 @@ fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &
         .collect();
     for (face, uv) in model.faces.iter().zip(&model.uv) {
         let corners = face.map(|corner| positions[corner as usize]);
-        let shade = level(outward(corners[0], corners[1], corners[2]));
+        let normal = outward(corners[0], corners[1], corners[2]);
+        let shade = if target.sun {
+            sunlit(normal)
+        } else {
+            level(normal)
+        };
         target.textured(
             std::array::from_fn(|side| Textured {
                 vertex: projected[face[side] as usize],

@@ -1503,6 +1503,7 @@ fn long_lists() -> Railway {
     Railway {
         several: true,
         year: Some(1850),
+        market: true,
         trains: (1..=40).map(train).collect(),
         stations: (0..40)
             .map(|id| crate::railway::StationView {
@@ -1570,8 +1571,10 @@ fn nothing_lies_on_the_rows_of_a_list() {
                 let name = format!("{width} x {height}, {list:?}, page {page}, tall {tall}");
                 assert!(chrome.showing().is_list(), "{name}");
                 let rows: Vec<Rect> = chrome.list_rows().iter().map(|(_, rect)| *rect).collect();
+                // The list of industry has the row of its two pages over them.
+                let pages = usize::from(list == Some(List::Industry));
                 assert!(
-                    rows.len() >= if tall { 9 } else { 3 },
+                    rows.len() + pages >= if tall { 9 } else { 3 },
                     "{name}: {}",
                     rows.len()
                 );

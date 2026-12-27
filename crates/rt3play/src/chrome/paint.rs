@@ -95,6 +95,25 @@ pub(super) fn shade(frame: &mut Frame, rect: Rect) {
     wash(frame, rect, [16, 10, 8], 176);
 }
 
+/// The rows of a part of the frame, to be put back over what is drawn there.
+fn keep(frame: &Frame, r: Rect) -> Vec<Vec<u8>> {
+    let row = |y: i64| frame.rgba[span(frame, r, y)].to_vec();
+    (r.y..r.bottom()).map(row).collect()
+}
+
+fn put_back(frame: &mut Frame, r: Rect, rows: &[Vec<u8>]) {
+    for (y, row) in (r.y..).zip(rows) {
+        let at = span(frame, r, y);
+        frame.rgba[at].copy_from_slice(row);
+    }
+}
+
+fn span(frame: &Frame, r: Rect, y: i64) -> std::ops::Range<usize> {
+    let wide = i64::from(frame.width);
+    let at = |x: i64| ((y * wide + x.clamp(0, wide)) * 4) as usize;
+    at(r.x)..at(r.right())
+}
+
 /// Darkens a button that can be clicked all the same.
 pub(super) fn darken(frame: &mut Frame, rect: Rect) {
     wash(frame, rect, WOOD_EDGE, 104);
@@ -159,12 +178,15 @@ impl Chrome {
                 self.centred(frame, Face::Body, &words, self.of_place(place), FIGURE);
             }
         }
-        self.draw_pane(frame, state);
+        if !self.folds() {
+            self.draw_pane(frame, state);
+        }
         for placed in self
             .bar()
             .into_iter()
             .chain(self.strip())
             .chain(self.activity_controls())
+            .chain(self.industry_button())
         {
             self.draw_control(frame, &placed, state);
         }
@@ -227,7 +249,15 @@ impl Chrome {
         text::rect(frame, 0, v.y - 1, w, 1, WOOD_EDGE);
         text::rect(frame, 0, v.bottom(), w, h - v.bottom(), WOOD);
         let right = self.board.place([0.425, 0.6867, 0.0, 0.0]);
+        let folds = self.folds();
+        let from = folds.then(|| v.bottom());
         let left = self.board.place([0.0, 0.5833, 0.0, 0.0]);
+        // The left body has the first of the pane's frame on it.
+        let pane = folds.then(|| {
+            let [x, y, w, _] = self.board.place([0.391, 0.6, 0.04, 0.0]);
+            let h = v.bottom() - y;
+            (Rect { x, y, w, h }, keep(frame, Rect { x, y, w, h }))
+        });
         let drawn = self.skin.wide(
             frame,
             &self.board,
@@ -235,7 +265,7 @@ impl Chrome {
             (right[0], right[1]),
             self.beyond(),
             FELT_COLUMNS,
-            None,
+            from,
         ) && self.skin.image(
             frame,
             &self.board,
@@ -243,12 +273,18 @@ impl Chrome {
             (left[0], left[1]),
             None,
         );
+        if let Some((rect, under)) = pane {
+            put_back(frame, rect, &under);
+        }
         if !drawn {
-            for place in &places::SOLID {
+            let bodies = places::SOLID.len() - usize::from(folds);
+            for place in &places::SOLID[..bodies] {
                 fill(frame, self.of_place(place), WOOD);
             }
-            fill(frame, self.pane(), FELT);
-            edge(frame, self.pane(), WOOD_EDGE);
+            if !folds {
+                fill(frame, self.pane(), FELT);
+                edge(frame, self.pane(), WOOD_EDGE);
+            }
             fill(frame, self.of_place(&places::RADAR), GLASS);
             fill(frame, self.of_place(&places::DATE), GLASS);
             fill(frame, self.of_place(&places::CASH), GLASS);
@@ -273,6 +309,7 @@ impl Chrome {
                 let card = self.railway.works.as_ref();
                 card.is_some_and(|card| card.works == Some(works))
             }
+            Control::OwnWorks(own) => self.own_works == own,
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
             Control::Size(size) => {
@@ -343,8 +380,8 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, ink);
             return;
         }
-        if let Control::FindGoal(_) = placed.control {
-            // The objective's pane writes the row.
+        if matches!(placed.control, Control::FindGoal(_) | Control::Fold(false)) {
+            // The objective's pane writes the row, and the line of it itself.
             return;
         }
         if let Control::Station(id) = placed.control {
@@ -371,10 +408,14 @@ impl Chrome {
             return;
         }
         if let Control::Works(works) = placed.control {
-            let rows = &self.railway.for_sale;
+            let rows = self.works_listed();
             if let Some(one) = rows.iter().find(|one| one.works == works) {
                 self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
             }
+            return;
+        }
+        if let Control::OwnWorks(own) = placed.control {
+            self.draw_works_page(frame, own, r, look);
             return;
         }
         if let Control::Firm(company) = placed.control {
@@ -752,13 +793,43 @@ impl Chrome {
         }
         let words = match self.showing() {
             Pane::Industries => self.railway.no_industries.as_deref().unwrap_or_default(),
+            Pane::Market if self.own_works => "You own no industry.",
             Pane::Market => "There is no industry for sale here.",
             Pane::Trains => "You have no train yet. Buy one with the train hammer.",
             _ => "You have no station yet. Build one with the station hammer.",
         };
         if self.listed() == 0 {
-            self.paragraphs(frame, self.pane(), &[(words.to_string(), MUTED)]);
+            let mut room = self.pane();
+            if let Some(pages) = self.works_pages().first() {
+                // Under the row of its two pages.
+                let under = pages.rect.bottom() + self.art(8.0);
+                room = Rect {
+                    y: under,
+                    h: room.bottom() - under,
+                    ..room
+                };
+            }
+            self.paragraphs(frame, room, &[(words.to_string(), MUTED)]);
         }
+    }
+
+    /// One half of the first row of the list of industry: how many one owns, what they are
+    /// worth and earned, or how many are for sale.
+    fn draw_works_page(&self, frame: &mut Frame, own: bool, r: Rect, look: Look) {
+        let mine = &self.railway.own_works;
+        let words = match own {
+            true if mine.count == 0 => ["Yours: none".to_string(), String::new()],
+            true => {
+                let worth = Some(&mine.worth).filter(|worth| !worth.is_empty());
+                let worth = worth.map_or(String::new(), |worth| format!(", {worth}"));
+                [format!("Yours: {}{worth}", mine.count), mine.earned.clone()]
+            }
+            false => {
+                let count = self.railway.for_sale.len();
+                [format!("For sale: {count}"), String::new()]
+            }
+        };
+        self.draw_row(frame, r, look, words);
     }
 
     /// One station of the list: its name, and what it serves and joins.
@@ -1147,8 +1218,13 @@ impl Chrome {
     /// The help strip: what the pointer is over, else what the last action
     /// came to, else what the tool or the file menu says.
     fn draw_help(&self, frame: &mut Frame, state: &ChromeState) {
-        let (title, words) = self.help_text(state);
         let strip = self.of_place(&places::HELP);
+        let quiet = self.hover.is_none_or(|over| over == Control::Fold(false));
+        if self.folds() && quiet {
+            self.draw_asked(frame, state, strip);
+            return;
+        }
+        let (title, words) = self.help_text(state);
         let step = self.skin.line(&self.board, Face::Body);
         let step = step.min(strip.h / 2);
         for (index, (line, ink)) in [title, words].into_iter().enumerate() {
@@ -1158,6 +1234,47 @@ impl Chrome {
                 ..strip
             };
             self.centred(frame, Face::Body, &line, row, ink);
+        }
+    }
+
+    /// What is asked for on one line: the scenario, and each condition with its lamp, as many
+    /// as there is room for.
+    fn draw_asked(&self, frame: &mut Frame, state: &ChromeState, strip: Rect) {
+        let face = Face::Body;
+        let (lamp, gap) = (self.art(30.0), self.art(26.0));
+        let wide = |words: &str| self.skin.width(&self.board, face, words);
+        let name = state.scenario.clone().unwrap_or_default();
+        let mut steps: Vec<(String, bool)> = state.steps.clone();
+        if steps.is_empty() {
+            steps.extend(state.objective.iter().map(|words| (words.clone(), false)));
+        }
+        let of = |step: &(String, bool)| gap + lamp + wide(&step.0);
+        let all = |steps: &[(String, bool)]| wide(&name) + steps.iter().map(of).sum::<i64>();
+        while steps.len() > 1 && all(&steps) > strip.w {
+            // What is done can be left out first.
+            let done = steps.iter().rposition(|(_, done)| *done);
+            steps.remove(done.unwrap_or(steps.len() - 1));
+        }
+        let line = self.skin.line(&self.board, face);
+        let (mut x, y) = (
+            strip.x + ((strip.w - all(&steps)) / 2).max(0),
+            strip.y + (strip.h - line) / 2,
+        );
+        let over = self.hover == Some(Control::Fold(false));
+        let write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb| {
+            let limit = strip.right();
+            self.skin
+                .write(frame, &self.board, face, words, (x, y), ink, limit);
+        };
+        write(frame, &name, x, NOTE);
+        x += wide(&name);
+        for (words, done) in &steps {
+            x += gap;
+            self.lamp(frame, x + lamp / 2 - self.art(4.0), y + line / 2, *done);
+            x += lamp;
+            let ink = if over || *done { INK } else { HELP_INK };
+            write(frame, words, x, ink);
+            x += wide(words);
         }
     }
 
@@ -1252,6 +1369,10 @@ impl Chrome {
             Pane::Industries => {
                 return line("Build industry", "Click a row, and then the place for it.")
             }
+            Pane::Market if self.own_works => return line(
+                "Your industry",
+                "Worth is what buying it would cost now; a sale brings half of what you paid. Yours have green coins. Click a row to go there.",
+            ),
             Pane::Market => return line(
                 "Industry for sale",
                 "Each has a coin on the map. What you can pay comes first. Click a row to go there.",
@@ -1399,7 +1520,7 @@ impl Chrome {
         };
         let v = self.viewport;
         let row = Rect {
-            y: v.y + (v.h / 5).max(self.watch_rect().map_or(0, |told| told.bottom() - v.y)),
+            y: v.y + v.h / 5,
             h: self.skin.line(&self.board, Face::Large),
             ..v
         };

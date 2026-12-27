@@ -47,6 +47,18 @@ the rest to the world above and leaves the strip's right end plain.
   coin on each industry for sale. The original's captures name towns alone; one recorded
   frame has a mark over a station that is looked at.
 - **Industry** beside *News* in the objective's pane: the list of what is for sale.
+- **One's own industries** (#676, 2026-12-27) are the first page of that list once there are
+  any: *Yours* (how many, what they are worth, what they earned this year and last) and *For
+  sale* stand side by side over the rows. A row names the kind and the nearest town, what it is
+  worth and what it earned; what earned most last year comes first. A click goes there and opens
+  its sheet, also while a game is watched. *Worth* is what buying it would cost now by the
+  engine's price (`Session::industry_worth`), not what a sale brings, which is half of what was
+  paid; what nobody could buy counts with what was paid. The coins of one's own are green, those
+  for sale yellow or brown. *Industry* also stands beside the close button while the stations,
+  the trains, one train or the companies are in the pane, and the key `I` opens the list from any
+  pane but the train window (declared: the original gives its *Ledger - Industry List* no key,
+  and `I` to the income statement, which has no key here). Declared: this list is the client's own, the original is not known to
+  have one here.
 - **Bulldoze** in the track pane works since #425 ([taking-down-v1.md](taking-down-v1.md)).
 - **Double**, **Wood**, **Stone** and, from 1865, **Steel** work since #427, with *Tunnels* and *Overpasses* below them
   ([building-structures-v1.md](building-structures-v1.md)). The bridges are dimmed in a game begun before there were any.

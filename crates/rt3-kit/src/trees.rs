@@ -61,6 +61,64 @@ impl<'a> Reader<'a> {
 /// Reads the trees behind `grid`'s heights and the cell state; `None` when they
 /// do not read.
 pub fn read(bytes: &[u8], grid: &HeightGrid) -> Option<Trees> {
+    let mut counts = vec![0u8; grid.rows.checked_mul(grid.cols)?];
+    walk(bytes, grid, |row, col, _, record| {
+        counts[row * grid.cols + col] = record[0] >> 4 & 7;
+    })?;
+    Some(Trees {
+        counts,
+        cols: grid.cols,
+    })
+}
+
+/// The trees of one cell as the original draws them ([`crate::woods`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stand {
+    pub row: usize,
+    pub col: usize,
+    /// The wood and its age: 7 times the one and the other.
+    pub kind: u8,
+    /// A bit for each quarter of the cell whose trees are not drawn; all four
+    /// for a cell without any.
+    pub bare: u8,
+    /// How high the foot of each of its trees is.
+    pub feet: Vec<f32>,
+}
+
+/// Reads where trees stand, with what kind and height (`0x00524780`): of the
+/// eight bytes of a cell the first has the bare quarters and the count, the
+/// second the kind, and the others a height each, in steps of the part's own
+/// over its lowest. `None` when they do not read.
+pub fn stands(bytes: &[u8], grid: &HeightGrid) -> Option<Vec<Stand>> {
+    let mut stands = Vec::new();
+    walk(bytes, grid, |row, col, part, record| {
+        let count = usize::from(record[0] >> 4 & 7);
+        if count == 0 {
+            return;
+        }
+        let float = |at: usize| f32::from_le_bytes(std::array::from_fn(|byte| part[at + byte]));
+        let (lowest, step) = (float(2), float(6));
+        let feet = record[2..].iter().take(count);
+        stands.push(Stand {
+            row,
+            col,
+            kind: record[1],
+            bare: record[0] & 15,
+            feet: feet
+                .map(|&steps| lowest + f32::from(steps as i8) * step)
+                .collect(),
+        });
+    })?;
+    Some(stands)
+}
+
+/// Goes through the cells that have a record: gives each one's row and column,
+/// its part's bytes and its own eight.
+fn walk(
+    bytes: &[u8],
+    grid: &HeightGrid,
+    mut each: impl FnMut(usize, usize, &[u8], &[u8]),
+) -> Option<()> {
     crate::formats::meaning(bytes)?;
     let (rows, cols) = (grid.rows, grid.cols);
     let cells = rows.checked_add(1)?.checked_mul(cols.checked_add(1)?)?;
@@ -80,7 +138,6 @@ pub fn read(bytes: &[u8], grid: &HeightGrid) -> Option<Trees> {
         file.take(cells)?;
     }
     file.take(4)?;
-    let mut counts = vec![0u8; rows.checked_mul(cols)?];
     // The blocks tile the frame of one cell more each way.
     for block_col in 0..(cols + 1) / BLOCK {
         for block_row in 0..(rows + 1) / BLOCK {
@@ -97,13 +154,18 @@ pub fn read(bytes: &[u8], grid: &HeightGrid) -> Option<Trees> {
                     let col = block_col * BLOCK + part / PART * PART + cell / PART;
                     let row = block_row * BLOCK + part % PART * PART + cell % PART;
                     if row < rows && col < cols {
-                        counts[row * cols + col] = part_bytes[10 + 8 * cell] >> 4 & 7;
+                        each(
+                            row,
+                            col,
+                            part_bytes,
+                            &part_bytes[10 + 8 * cell..18 + 8 * cell],
+                        );
                     }
                 }
             }
         }
     }
-    Some(Trees { counts, cols })
+    Some(())
 }
 
 #[cfg(test)]
@@ -151,6 +213,12 @@ mod tests {
         );
         assert_eq!(trees.at(9, 31), 0);
         assert!(read(&bytes[..bytes.len() - 1], &grid).is_none());
+
+        let stands = stands(&bytes, &grid).expect("stands");
+        assert_eq!(stands.len(), 1);
+        let one = &stands[0];
+        assert_eq!((one.row, one.col, one.kind, one.bare), (9, 23, 0, 15));
+        assert_eq!(one.feet, [0.0; 5]);
     }
 
     /// Every bridge, tunnel and overpass of single track the maps have was paid
