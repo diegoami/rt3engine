@@ -101,7 +101,7 @@ Usage:
   briefing), a side panel (the tools, the objective, its towns, an
   overview map and the outcome) and a message bar. Every control is
   clickable and has a key where a key reaches it:
-    F1 Select, F2 Track, F3 Train, F4 Station; V switches the view; P
+    F1 Select, F2 Track, F3 Train, F4 Station; V switches the view; I lists industry; P
       pauses or runs the clock; Ctrl+Z undoes the last build.
   Objective scenarios open paused so you can get oriented and build. A
   fresh one opens with its briefing; Start dismisses it. A town's button
@@ -348,6 +348,7 @@ fn host_key(key: Key) -> HostKey {
         Key::T => HostKey::TurnStation(1),
         Key::G => HostKey::TurnStation(-1),
         Key::V => HostKey::ToggleView,
+        Key::I => HostKey::Industry,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,
         Key::R => HostKey::TiltUp,
@@ -1268,6 +1269,7 @@ mod tests {
         assert_eq!(host_key(Key::R), HostKey::TiltUp);
         assert_eq!(host_key(Key::F), HostKey::TiltDown);
         assert_eq!(host_key(Key::V), HostKey::ToggleView);
+        assert_eq!(host_key(Key::I), HostKey::Industry);
     }
 
     #[test]

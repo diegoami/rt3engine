@@ -291,9 +291,10 @@ pub enum Control {
     AskRights(i32),
     BuyRights,
     LeaveRights,
-    /// Goes to an industry of the list of those for sale, by its number, and opens its
-    /// sheet.
+    /// Goes to an industry of the list, by its number, and opens its sheet.
     Works(usize),
+    /// Shows the company's own industries in the list, or those for sale.
+    OwnWorks(bool),
     /// Lists the industries that can be built: the station pane's last button.
     OtherBuildings,
     /// Places the nth of them, or stations again.
@@ -562,12 +563,15 @@ impl Control {
                 chrome.list = Some(list);
                 chrome.one_train = false;
                 chrome.roster.close();
+                // One's own first, where there are any.
+                chrome.own_works = chrome.railway.own_works.count > 0;
                 (chrome.expanded, chrome.scrolled) = (false, 0);
             }
             Control::Station(id) => {
                 host.inspect_station(id);
             }
             Control::Works(works) => host.show_industry(works),
+            Control::OwnWorks(own) => (chrome.own_works, chrome.scrolled) = (own, 0),
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
             }
@@ -1033,6 +1037,8 @@ pub struct Chrome {
     /// and whether it asks if that one is to be retired.
     one_train: bool,
     retiring: bool,
+    /// Whether the list of industry shows the company's own, and not what is for sale.
+    own_works: bool,
     /// Which trains the list shows, and in which order.
     roster: roster::Roster,
     /// Whether the rights for sale are listed, and the territory whose rights
@@ -1165,6 +1171,7 @@ impl Chrome {
             expanded: false,
             scrolled: 0,
             one_train: false,
+            own_works: false,
             retiring: false,
             roster: roster::Roster::default(),
             rights: false,
@@ -1320,11 +1327,33 @@ impl Chrome {
         }
         rect.x += corner.0;
         rect.y += corner.1;
+        if control == Control::Expand(false) {
+            // It stands at the upper edge of the tall list.
+            rect.y += self.tall_room().y - self.of_place(&places::TALL).y;
+        }
         Some(Placed {
             control,
             rect,
             label: places::label(control).to_string(),
         })
+    }
+
+    /// Where a list at its full height stands: as in the original, and under the bar of a game
+    /// that is watched.
+    fn tall_room(&self) -> Rect {
+        let room = self.of_place(&places::TALL);
+        let Some(bar) = self.watch_rect().filter(|bar| bar.bottom() > room.y) else {
+            return room;
+        };
+        // The tab of its button stands over the edge, and under the bar too.
+        let button = places::original(Control::Expand(false));
+        let over = button.map_or(0, |place| room.y - self.of_place(&place).y);
+        let top = bar.bottom() + over + self.art(6.0);
+        Rect {
+            y: top,
+            h: room.bottom() - top,
+            ..room
+        }
     }
 
     /// The controls of the guide bar: the objective's towns at the left,
@@ -1406,6 +1435,7 @@ impl Chrome {
         placed.extend(self.bar());
         placed.extend(self.strip());
         placed.extend(self.activity_controls());
+        placed.extend(self.industry_button());
         placed.extend(self.table_buttons());
         placed.extend(self.watch_buttons());
         placed
@@ -1542,7 +1572,7 @@ impl Chrome {
                 .any(|place| self.of_place(place).contains(x, y))
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
-            || (self.tall() && self.of_place(&places::TALL).contains(x, y))
+            || (self.tall() && self.tall_room().contains(x, y))
             || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y))
             || self.wanted_rect().is_some_and(|note| note.contains(x, y));
         solid.then_some(Region::Solid)
@@ -1572,6 +1602,27 @@ impl Chrome {
             y: button.y - self.art(5.0),
             w: button.w + 2 * edge,
             h: self.art(42.0),
+        })
+    }
+
+    /// The button of the list of industry beside that tab, while another list or a train is
+    /// in the pane: the objective's pane has it at its foot.
+    fn industry_button(&self) -> Option<Placed> {
+        let other = matches!(
+            self.showing(),
+            Pane::Stations | Pane::Trains | Pane::Companies | Pane::Service
+        );
+        let tab = self.close_tab().filter(|_| other && self.railway.market)?;
+        let control = Control::List(List::Industry);
+        Some(Placed {
+            control,
+            rect: Rect {
+                x: tab.right() + self.art(8.0),
+                y: tab.y + self.art(2.0),
+                w: self.art(130.0),
+                h: self.art(38.0),
+            },
+            label: places::label(control).to_string(),
         })
     }
 
@@ -1635,12 +1686,51 @@ impl Chrome {
         self.list.filter(|_| self.tool == Tool::Select)
     }
 
+    /// Whether the list of industry shows the company's own.
+    pub fn own_works(&self) -> bool {
+        self.own_works
+    }
+
+    /// The industries of the page of that list which shows.
+    fn works_listed(&self) -> &[crate::railway::WorksRow] {
+        match self.own_works {
+            true => &self.railway.own_works.rows,
+            false => &self.railway.for_sale,
+        }
+    }
+
+    /// The two halves of the first row of the list of industry, which stays where it is: what
+    /// one owns and comes to, and what is for sale.
+    fn works_pages(&self) -> Vec<Placed> {
+        let first = self.row_places().first().copied();
+        let first = first.filter(|_| self.showing() == Pane::Market);
+        let half = |own: bool| {
+            let row = first?;
+            // The sentence of what they earned is the longer one.
+            let w = row.w * 3 / 5;
+            let rect = match own {
+                true => Rect { w, ..row },
+                false => Rect {
+                    x: row.x + w,
+                    w: row.w - w,
+                    ..row
+                },
+            };
+            Some(Placed {
+                control: Control::OwnWorks(own),
+                rect,
+                label: String::new(),
+            })
+        };
+        [true, false].into_iter().filter_map(half).collect()
+    }
+
     /// How many rows the list in the pane has.
     fn listed(&self) -> usize {
         match self.showing() {
             Pane::Trains => self.trains_listed(),
             Pane::Industries => self.railway.industries.len(),
-            Pane::Market => self.railway.for_sale.len(),
+            Pane::Market => self.works_listed().len(),
             Pane::Companies => self.railway.companies.len(),
             _ => self.railway.stations.len(),
         }
@@ -1651,11 +1741,7 @@ impl Chrome {
     fn row_places(&self) -> Vec<Rect> {
         let pane = self.pane();
         let tab = self.close_tab().filter(|_| self.tall());
-        let room = if self.tall() {
-            self.of_place(&places::TALL)
-        } else {
-            pane
-        };
+        let room = if self.tall() { self.tall_room() } else { pane };
         let line = self.skin.line(&self.board, Face::Body);
         let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
         let mut rect = Rect {
@@ -1680,7 +1766,11 @@ impl Chrome {
     /// The rows of the list in the pane: where each stands, for those that fit from the
     /// first one shown.
     fn list_rows(&self) -> Vec<(usize, Rect)> {
-        let places = self.row_places();
+        let mut places = self.row_places();
+        if self.showing() == Pane::Market && places.len() > 1 {
+            // The row of its two pages.
+            places.remove(0);
+        }
         let last = self.listed().saturating_sub(places.len());
         let first = self.scrolled.min(last);
         (first..self.listed()).zip(places).collect()
@@ -2364,7 +2454,7 @@ impl Chrome {
                     control: match list {
                         Pane::Trains => trains[*index],
                         Pane::Industries => Control::PickIndustry(*index),
-                        Pane::Market => Control::Works(self.railway.for_sale[*index].works),
+                        Pane::Market => Control::Works(self.works_listed()[*index].works),
                         Pane::Companies => Control::Firm(self.railway.companies[*index].id),
                         _ => Control::Station(self.railway.stations[*index].id),
                     },
@@ -2386,6 +2476,7 @@ impl Chrome {
                     }
                 }
                 placed.extend(self.sort_button());
+                placed.extend(self.works_pages());
                 placed
             }
             Pane::Station => {
@@ -2709,6 +2800,13 @@ impl Chrome {
                     clicks.push(pressed);
                 }
             }
+        }
+        // The key of the list of industry, where the strip's lists can be opened.
+        let lists = || self.rect_of(Control::List(List::Stations)).is_some();
+        let covered = self.file || self.briefing || self.drafting();
+        let key = poll.keys.contains(&crate::HostKey::Industry) && self.railway.market;
+        if key && !covered && lists() {
+            clicks.push(Control::List(List::Industry));
         }
         // The wheel turns the pages of an open sheet of news.
         let turned = position.is_some_and(|(x, y)| {

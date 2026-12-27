@@ -522,6 +522,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Train(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
+        | Control::OwnWorks(_)
         | Control::Firm(_)
         | Control::Deal
         | Control::DealNow
@@ -930,8 +931,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "See your trains, their stops and where they are.",
         ),
         Control::List(List::Industry) => (
-            "Industry for sale",
-            "List what your company can buy: farms, mines and factories, and what they earn.",
+            "Industry",
+            "List what your company owns, and what it can buy: farms, mines and factories. (I)",
         ),
         Control::List(List::Companies) => (
             "View companies",
@@ -951,7 +952,15 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Works(_) => (
             "Look at this",
-            "Go to it, and see what it makes, earns and costs. Nothing is bought yet.",
+            "Go to it, and see what it makes, earns and costs. Nothing is bought or sold yet.",
+        ),
+        Control::OwnWorks(true) => (
+            "Your industry",
+            "List what your company owns, what each is worth and what it earned.",
+        ),
+        Control::OwnWorks(false) => (
+            "Industry for sale",
+            "List what your company can buy: farms, mines and factories, and what they earn.",
         ),
         Control::Station(_) => (
             "Go to this station",
