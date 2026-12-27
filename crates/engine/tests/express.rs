@@ -69,6 +69,68 @@ const QUIET: Draw = Draw {
     post: false,
 };
 
+/// A new building takes the place in the list of one that is gone, and who sets out goes by
+/// the list (`freight` 5). At its end it drew all who had passed the others by.
+#[test]
+fn a_new_house_takes_the_slot_of_one_that_is_gone() {
+    let to_the_new = |slots: bool| {
+        let mut freight = towns(
+            [
+                house([0.0; 3], [400.0, 0.0, 0.0]),
+                house([50.0; 3], [0.0; 3]),
+                QUIET,
+            ],
+            5,
+        );
+        let mut placed = |kind: usize, x: f64| {
+            let one = Placed {
+                kind,
+                x,
+                z: 10.0,
+                size: 1,
+                town: 1,
+            };
+            freight.build(&one).expect("a building")
+        };
+        // Twenty that nobody goes to stand behind the old house.
+        for _ in 0..20 {
+            placed(2, PLACES[2]);
+        }
+        if slots {
+            freight.let_reuse_slots(None);
+        }
+        freight.lose_buildings(&[2]);
+        let new = Placed {
+            kind: 1,
+            x: PLACES[1] + 1.0,
+            z: 10.0,
+            size: 1,
+            town: 1,
+        };
+        let new = freight.build(&new).expect("a house");
+        let state = freight.state();
+        let listed = state.lines().find(|line| line.starts_with("slots"));
+        assert_eq!(listed.is_some(), slots);
+        if let Some(listed) = listed {
+            assert!(
+                listed.starts_with(&format!("slots 0 1 {new} 3 ")),
+                "{listed}"
+            );
+        }
+        for _ in 0..56 {
+            freight.advance_day();
+        }
+        let groups = of(&freight, PASSENGERS);
+        let new = groups.iter().filter(|party| party.to == new).count();
+        new as f64 / groups.len() as f64
+    };
+    // Of 23 places to begin at one leads to the new house by the original's list, and all but
+    // two by the other.
+    let (listed, last) = (to_the_new(true), to_the_new(false));
+    assert!((0.01..0.12).contains(&listed), "{listed}");
+    assert!(last > 0.8, "{last}");
+}
+
 /// Everybody at the first place wants to go to the last, a lot of them.
 fn far_travel() -> Freight {
     towns(

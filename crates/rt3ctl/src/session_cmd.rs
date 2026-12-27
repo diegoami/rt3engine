@@ -1099,10 +1099,12 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = BOOKS_SINCE;
+const STATE_VERSION: u32 = ECONOMY_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
+/// Since this one the economy goes on as it is driven in the save.
+pub(crate) const ECONOMY_SINCE: u32 = 4;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.

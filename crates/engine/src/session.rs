@@ -305,6 +305,8 @@ pub struct Session {
     start: Option<ScenarioStart>,
     /// The clock restored by the explicit save-state import.
     saved_calendar: Option<Calendar>,
+    /// How the economy of the save it begins from is driven, and what is felt of it yet.
+    saved_economy: [i32; 2],
     /// The scenario's objective: a boot input; `None` without one.
     objective: Option<Objective>,
     /// The map's own rules, for a session judged by them: a boot input;
@@ -1688,6 +1690,7 @@ impl Session {
             consist: Some(consist),
             start: None,
             saved_calendar: None,
+            saved_economy: [0; 2],
             objective: None,
             scenario: None,
             rules_state: rules::State::default(),
@@ -1779,6 +1782,7 @@ impl Session {
             consist: None,
             start: Some(ScenarioStart { year: start_year }),
             saved_calendar: None,
+            saved_economy: [0; 2],
             objective: None,
             scenario: None,
             rules_state: rules::State::default(),
@@ -2089,6 +2093,14 @@ impl Session {
     /// How the objective or the rules stand.
     pub fn outcome(&self) -> Outcome {
         self.outcome
+    }
+
+    /// Has the economy go on as it is driven in the save, and as it is still felt
+    /// ([`rt3_kit::trade::economy_driven`]): a boot input, before the events.
+    pub fn with_saved_economy(mut self, driven: [i32; 2]) -> Option<Session> {
+        self.saved_calendar.filter(|_| self.events.is_none())?;
+        self.saved_economy = driven;
+        Some(self)
     }
 
     /// Uses an original save's clock as the starting point for the session.

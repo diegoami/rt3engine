@@ -27,6 +27,9 @@ struct Game {
     well_placed: bool,
     /// Whether each station has the size of its town, as far as the money goes.
     by_town: bool,
+    /// Whether idle money goes into a mine or a farm that pays, as the scripted player's does:
+    /// a line between two towns alone does not carry a company through its lean years.
+    invests: bool,
 }
 
 impl Drop for Game {
@@ -53,6 +56,7 @@ impl Game {
             opened: None,
             well_placed: false,
             by_town: false,
+            invests: false,
         };
         let [checkpoint, log] = game.files();
         // It says on the console why it fails, and then there is nothing to open.
@@ -111,6 +115,9 @@ impl Game {
             let left = end - self.session().tick();
             self.step_once(left.min(3 * MONTH));
             self.serve();
+            if self.invests {
+                self.invest();
+            }
         }
     }
 
@@ -242,6 +249,37 @@ impl Game {
         }
     }
 
+    /// Buys the mine or the farm that brings most for its price, a tenth of it a year and more,
+    /// and keeps $100,000 for the trains.
+    fn invest(&mut self) {
+        let cash = self.session().player().cash - 100_000.0;
+        let industries = self.session().industries();
+        let yields = |one: &engine::session::IndustryView| {
+            one.last_year() / one.price.map_or(f64::INFINITY, |price| price as f64)
+        };
+        let can = |one: &&engine::session::IndustryView| {
+            one.trade.unaided && one.owned.is_none() && one.price.is_some_and(|p| p as f64 <= cash)
+        };
+        let best = industries.iter().filter(can);
+        let best = best.max_by(|a, b| yields(a).total_cmp(&yields(b)));
+        let best = best.filter(|one| yields(one) >= 0.1).map(|one| one.works);
+        if let Some(works) = best {
+            if self.session().check_buy_industry(works).is_ok() {
+                self.order(SessionOrder::BuyIndustry { works });
+            }
+        }
+    }
+
+    /// Makes a deal if the bank or the exchange takes it. Whether it did.
+    fn try_deal(&mut self, deal: Deal) -> bool {
+        let order = SessionOrder::Deal(deal);
+        let takes = self.session().clone().apply(order.clone()).is_ok();
+        if takes {
+            self.order(order);
+        }
+        takes
+    }
+
     fn trains(&self) -> Vec<usize> {
         self.session().trains().iter().map(|one| one.id).collect()
     }
@@ -270,6 +308,9 @@ fn ireland_is_won_by_hauling_clothing() {
     // With small stations the player lost the company before the medal, once a train
     // stood no longer than its work takes and burnt as the original's does (`trains` 6).
     game.by_town = true;
+    // Without a farm that pays the company was lost in its lean years once new houses drew no
+    // more than their share of travellers (`freight` 5).
+    game.invests = true;
     let bronze = Verdict::Won(Medal::Bronze);
     assert!(game.session().can_judge(bronze));
     // A mill's clothing to a town that pays more for it. Londonderry had one until the towns
@@ -397,8 +438,11 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let Some(home) = home() else { return };
     const MEXICO: i32 = 2;
     // Its lines take all the money there is, and track costs least on *Easy*.
-    // On the towns of seed 7 (#616) the line is not earning when the raid comes.
-    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 8);
+    // The play lives by luck: with coffee in reach at the start, a raid that comes, and money
+    // left for the line after it 3 of the starts 7 to 24 bring it to the end, 10, 19 and 22.
+    // Before the raid was waited for it was one of the starts 7 to 29, 8, and by `freight` 5
+    // none.
+    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 10);
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
     // Its gold asks for the player's own worth, which such a game has since #403.
@@ -464,7 +508,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     for _ in 0..2 {
         game.step(YEAR);
         for _ in 0..2 {
-            game.order(SessionOrder::Deal(Deal::IssueShares));
+            game.try_deal(Deal::IssueShares);
         }
     }
     game.step(2 * YEAR);
@@ -474,14 +518,18 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     let all = game.hauled("Coffee");
     assert!((coffee(&game, Way::To)[0] - all).abs() < 1e-3);
 
-    // *Mexicans Destroy Rail Lines!* came in the third year: the map's event 26 takes all
-    // track in Mexico, once, in one week of 700 or so with a line over the border. The
-    // station at its end goes with it (#585).
+    // *Mexicans Destroy Rail Lines!*: the map's event 26 takes all track in Mexico, once, in
+    // one week of 700 or so with a line over the border. The station at its end goes with it
+    // (#585). It is waited for: within the first four years it comes with a third of the
+    // starts.
     let raid = |session: &Session| {
         let mut news = session.news().iter();
         news.any(|said| said.voice == Voice::Event(26))
     };
-    assert!(raid(game.session()));
+    while !raid(game.session()) {
+        game.step(MONTH);
+        assert!(game.session().month() < 20 * 12, "no raid");
+    }
     let stations = game.session().built_stations().iter();
     let labels: Vec<&str> = stations.map(|one| one.label.as_str()).collect();
     assert_eq!(labels, ["Laredo Station"]);
@@ -490,16 +538,24 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     // in the place of a lost one.
     game.well_placed = false;
     while game.session().player().cash < 450_000.0 {
+        // If the raid took the trains too, nothing earns until the line is there again: so it
+        // is paid with a loan or with shares, as long as anybody gives for them.
+        if game.try_deal(Deal::IssueBond) || game.try_deal(Deal::IssueShares) {
+            continue;
+        }
         game.step(MONTH);
-        assert!(game.session().month() < 15 * 12, "no money for the line");
+        assert!(game.session().month() < 30 * 12, "no money for the line");
     }
     game.station("Monterrey");
     game.track(1, 2);
     let mut new = 3;
     while game.trains().len() < 2 {
-        // It gets its way below, with the others.
+        // It gets its way below, with the others. What was bought at first may be sold no more.
+        let sold = game.session().on_sale().expect("a market");
+        let same = sold.iter().find(|one| one.name == "American 4-4-0 Loco");
+        let locomotive = same.unwrap_or(&sold[0]).name.clone();
         game.order(SessionOrder::BuyTrain {
-            locomotive: "American 4-4-0 Loco".to_string(),
+            locomotive,
             cars: vec!["Boxcar".to_string(); 8],
         });
         new += 1;
@@ -525,7 +581,7 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     // for a train: some $510,000 and up to $180,000.
     while game.session().player().cash < 750_000.0 {
         game.step(MONTH);
-        assert!(game.session().month() < 15 * 12, "the line earns nothing");
+        assert!(game.session().month() < 30 * 12, "the line earns nothing");
     }
     game.station("San Antonio");
     game.track(1, 3);

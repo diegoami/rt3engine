@@ -3103,13 +3103,14 @@ mod tests {
         let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
             return;
         };
-        // A start on which it weighs one route against another and sells a bond.
-        let boot = new_map_session(&root, "Ireland", 18, 9, true).unwrap();
+        // Long enough that it weighs one route against another and sells a bond: in its first
+        // years here it can seldom pay for two, and from the fourth on it nearly always can.
+        let boot = new_map_session(&root, "Ireland", 48, 8, true).unwrap();
         let play = |trace| {
             controlled_with_objectives(
                 boot.clone(),
                 "Ireland",
-                9,
+                8,
                 &Style::default(),
                 Options {
                     trace,
