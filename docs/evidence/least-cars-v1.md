@@ -33,14 +33,14 @@ Written on 2026-12-27, before either game. Two saves of the original, each with 
 
 ## What came
 
-**The rule held in every one of the 69 saves of three games.** No train was between its stops with fewer than two cars. Those that waited stood, filled what they had (0.6, 0.9 and then 1.0 of a load, month by month), and left with the second car.
+**The rule held in every one of the 92 saves of four games.** No train was between its stops with fewer than two cars. Those that waited stood, filled what they had (0.6, 0.9 and then 1.0 of a load, month by month), and left with the second car.
 
 | | The original | Here |
 |---|---|---|
 | *Philadelphia to New York*, 24 months | stands 13 months at New York, eight of them without a car; leaves its stops 3 times | leaves them 2 to 6 times in 12 games, and waits 78 % to 92 % of the time |
 | its goods, passengers and mail | $28,552 and $43,650 | $27,520 to $56,241 and $15,250 to $68,699 |
-| **Wool to Badajoz, both mills standing** | **leaves in the months 3, 4, 12, 14 and 21** | **the same months**, in 58 of 60 games; in 6 a sixth time in 23 |
-| what its goods bring | **$209,960** | mean $205,300, middle $206,700 |
+| **Wool to Badajoz, both mills standing** | **leaves in the months 3, 4, 12, 14 and 21**, both games | **the same months**, in 58 of 60 games; in 6 a sixth time in 23 |
+| what its goods bring | **$209,960** and **$200,195** | mean $205,300, middle $206,700 |
 
 **The game that came out otherwise.** In the first game of *Wool to Badajoz* the train stood at the far stop from month 13 to the end with one car, and brought $148,417. Until month 12 all was as here, to a few hundredths of a load. But in the sixth month one of the two clothing mills there was torn down, so less than half a load was left after the first car. Over the map the original loses 1.7 industries in two years (six games) and this engine 1.6 (20 games), out of 125. *Open:* of the mills in that one town the original lost one of the two in two of six games, and here neither went in 20.
 

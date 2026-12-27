@@ -61,7 +61,9 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 | **No stations, towers or sheds** | `+0x4ab3` | `0x00434e20`, `0x005093e5` | *War Effort*, *Greenland Growing* |
 | **No new trains** | `+0x4aa3` | `0x00433b00`: the purchase does not open | *War Effort*, *Greenland Growing* |
 
-The original says "That action is not allowed in this scenario." Other companies were held to these before ([rivals-v1.md](rivals-v1.md)). Now the player is, with `TrackBarred`, `StationBarred` and `TrainsBarred`; a second track counts as track and a larger station as a station (*declared*). Read in the program, not tried in the running game.
+The original says "That action is not allowed in this scenario." Other companies were held to these before ([rivals-v1.md](rivals-v1.md)). Now the player is, with `TrackBarred`, `StationBarred` and `TrainsBarred`; a second track counts as track and a larger station as a station (*declared*). **Seen in the running game:** all three tools on *War Effort*, station and train on *Greenland Growing*.
+
+*War Effort* gives the player one locomotive, by a choice on the first day, and that is all there will be. Plays of it that were recorded before bought trains and built, which the original does not allow.
 
 ## Other companies on the eleven maps
 
@@ -71,5 +73,7 @@ The original says "That action is not allowed in this scenario." Other companies
 |---|---|---|---|---|---|
 | 1862, the start | 5, 320 | 4, 216 | 3, 112 | 4, 206 | 3, 173 |
 | 1863, the original | 5, 320 | 4, 216 | 3, 112 | 4, 206 | **4, 213** |
+| 1866, the original | 5, 320 | **5, 310** | **4, 181** | 4, 206 | 4, 213 |
+| 1866, here, 8 games | 5 to 7 | 4 or 5 | 4 to 9 | 4 or 5 | 3 |
 
-**One built in the first year.** What was wrong in the reading: the builder lays its pieces by `0x004a01a0`, which calls `0x00493cf0` straight (`0x004a02b5`) and never comes by the test. First the stubs and the way between them, then the stations, which stand on track that is joined by then and so pass theirs (`0x0040ef10`, called from `0x00403ef3` and `0x00404489`). The engine puts the two stations first and the track after them; what stands in the end is the same, and neither is asked.
+**One built in the first year, three in four years:** 22 stations in all, for 22 to 29 here. What was wrong in the reading: the builder lays its pieces by `0x004a01a0`, which calls `0x00493cf0` straight (`0x004a02b5`) and never comes by the test. First the stubs and the way between them, then the stations, which stand on track that is joined by then and so pass theirs (`0x0040ef10`, called from `0x00403ef3` and `0x00404489`). The engine puts the two stations first and the track after them; what stands in the end is the same, and neither is asked.
