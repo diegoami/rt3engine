@@ -1,0 +1,47 @@
+# Decision 0010 — drawing on the graphics card
+
+Date: 2026-12-27. Owner: diegoami. Status: **proposed**, not decided. No dependency is added before the owner says so.
+
+## The question
+
+The 3D view is drawn by the processor in whole numbers. The original's picture needs perspective, blended textures, some thousand
+trees, water and shadows, in a window of 1920 × 1080 at 30 pictures a second. The present way has none of these
+and takes 53 to 55 ms a picture at that size over Shanghai (four-core cloud machine, single first pictures; 14 to 48 ms at 1024 × 768).
+
+## Proposal
+
+1. **Add one library, `wgpu`** (31.0, *MIT OR Apache-2.0*), in a new crate `crates/gpu3d` that only `rt3play` uses. It speaks Vulkan
+   and OpenGL on Linux, and Direct3D 12 and Vulkan on Windows.
+2. **Draw off the screen and read the picture back** into the frame that `rt3play` has today. Window, panels, `--film` and `--screenshot` stay as
+   they are, and so does `minifb`. Track B's work on the window is not touched.
+3. **The present renderer stays** and is used where no graphics card is found, and with `--software`. Its golden pictures stay the
+   check that is the same on every machine.
+4. Pictures from a card differ in small ways from card to card. So they are tested by what they show (a tree here, sky there), on
+   Mesa's software Vulkan, and never by a digest.
+
+`engine`, `rt3-kit`, `client-core` and `rt3ctl` get nothing. `unsafe_code = "forbid"` stays: the trial needed none of ours.
+
+## Measured, in a throwaway project
+
+| | |
+| --- | --- |
+| New crates in the build | about 70 on Linux, 83 on Windows; the workspace's `Cargo.lock` has 71 today |
+| Licences | MIT, Apache-2.0, Zlib, ISC, BSD-2-Clause, Unicode-3.0: no copyleft |
+| Clean release build | 37 s more, four cores |
+| Size of a program that draws with it | 6 MB stripped; `rt3play` has 10.7 MB, not stripped |
+| Windows | type-checks for `x86_64-pc-windows-gnu`; **not run there** |
+| Software Vulkan (llvmpipe) | works here: 1920 × 1080, half a million triangles, read back: 136 ms. Enough for tests, too slow for play |
+
+**Not known:** the time on a real card. Reading back moves 8 MB a picture. I expect a few milliseconds and will measure it on the owner's PC with the first change.
+If it costs too much, drawing straight into the window is the next step, and needs `winit` in place of `minifb`.
+
+## Not chosen
+
+- **`winit` with `wgpu` at once**: it replaces the window under Track B's hands, and gains only the read-back.
+- **OpenGL through `glow`**: smaller, but its calls are `unsafe`, which the workspace forbids, and it needs a second library to open a context.
+- **A faster processor renderer**: no new library, but trees, blending and shadows at this size are far from 30 pictures a second.
+- **A game engine** (Bevy and the like): several hundred crates for what we do not need.
+
+## What the owner is asked
+
+May `wgpu` be added to `rt3play` in this way? Recommended: yes.

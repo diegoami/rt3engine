@@ -25,6 +25,7 @@
 
 mod angles;
 mod mesh;
+mod painted;
 mod pick;
 mod raster;
 mod track;
@@ -35,6 +36,7 @@ pub use mesh::{
     MAX_BLOCK_CELLS, SKIRT_DEPTH, STATION_HEIGHT, TRACK_LIFT, VEHICLE_HEIGHT, VEHICLE_LIFT,
     VOLUME_SINK,
 };
+pub use painted::{Painted, EDGE, RIVER, SEA, SKY};
 pub use pick::{ground_at, Hit};
 pub use raster::{shaded, CLIP_MARGIN_PX, COORDINATE_LIMIT};
 pub use raster2d::{CameraError, Frame, Rgb};
@@ -248,7 +250,20 @@ impl Backdrop {
 
 /// [`render`], keeping the depths.
 pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
-    let mut frame = Frame::new(camera.width, camera.height, palette::BACKGROUND);
+    backdrop_on(scene, camera, None)
+}
+
+/// [`backdrop`] with the terrain drawn from the map's painted ground, and the
+/// sky's colour beyond the map. A ground of another terrain's size is not used.
+pub fn backdrop_on(scene: &Scene, camera: &Camera3, ground: Option<&Painted>) -> Backdrop {
+    let terrain = scene.terrain.as_ref();
+    let ground = ground.filter(|ground| terrain.is_some_and(|terrain| ground.fits(terrain)));
+    let beyond = if ground.is_some() {
+        SKY
+    } else {
+        palette::BACKGROUND
+    };
+    let mut frame = Frame::new(camera.width, camera.height, beyond);
     let mut depth = vec![i64::MAX; (camera.width * camera.height) as usize];
     mesh::draw(
         &mut raster::Target {
@@ -258,6 +273,7 @@ pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
         },
         scene,
         camera,
+        ground,
     );
     Backdrop { frame, depth }
 }

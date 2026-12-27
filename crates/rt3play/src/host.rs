@@ -3532,7 +3532,8 @@ impl SessionHost {
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = scene::build(&input);
-            let mut backdrop = raster3d::backdrop(&scene, &camera);
+            let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
+            let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,
