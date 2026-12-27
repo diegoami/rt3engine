@@ -14,6 +14,11 @@ use ore::*;
 use rt3_kit::typed::Power;
 
 fn boot(serviced: bool, height: impl Fn(usize) -> f32) -> Session {
+    boot_by(serviced, height, (TRAINS_VERSION, 48.0))
+}
+
+/// [`boot`] with the trains of a version, where the mine makes so many loads a year.
+fn boot_by(serviced: bool, height: impl Fn(usize) -> f32, (version, mines): (u32, f64)) -> Session {
     let stock = Stock {
         engines: vec![Engine {
             name: "Quick".to_string(),
@@ -47,8 +52,8 @@ fn boot(serviced: bool, height: impl Fn(usize) -> f32) -> Session {
     };
     let session = over(height)
         .with_prices(prices)
-        .and_then(|session| session.with_freight(opening(48.0)))
-        .and_then(|session| session.with_trains_of(TRAINS_VERSION))
+        .and_then(|session| session.with_freight(opening(mines)))
+        .and_then(|session| session.with_trains_of(version))
         .and_then(|session| session.with_pull(stock))
         .expect("a game with pull");
     match serviced {
@@ -59,7 +64,10 @@ fn boot(serviced: bool, height: impl Fn(usize) -> f32) -> Session {
 
 /// The line between the mine and the town, with a train on it.
 fn game(serviced: bool) -> Session {
-    let mut session = boot(serviced, |_| 10.0);
+    with_a_train(boot(serviced, |_| 10.0))
+}
+
+fn with_a_train(mut session: Session) -> Session {
     railway(&mut session);
     let buy = SessionOrder::BuyTrain {
         locomotive: "Quick".to_string(),
@@ -280,4 +288,56 @@ fn the_next_one_belongs_where_a_train_would_run_short() {
         assert_eq!(session.next_service(train, serves), None);
     }
     assert_eq!(game(false).next_service(train, Serves::Tower), None);
+}
+
+/// The original sets the time to unload to nothing where nothing was put down (`trains` 8), so a
+/// train with nothing to load either goes on as it comes. Before, it stood some days for it.
+#[test]
+fn a_train_with_nothing_to_do_at_a_stop_goes_on() {
+    // Without ore there is nothing to carry.
+    let round = |version| {
+        let mut session = with_a_train(boot_by(true, |_| 10.0, (version, 0.0)));
+        let mut stood = 0;
+        for _ in 0..TPM * 36 {
+            session.step();
+            assert!(session.aboard().is_empty());
+            let trains = session.trains();
+            stood += usize::from(trains[0].trip.expect("a trip").dwelling());
+        }
+        (stood, session.player().trips)
+    };
+    let ((before, fewer), (stood, more)) = (round(7), round(8));
+    assert!(
+        before > 10 && 4 * stood < before,
+        "{stood} of {before} days"
+    );
+    assert!(more > fewer, "{more} and {fewer} trips");
+}
+
+/// A train that is low stands at a tower as it comes onto its piece of track (`trains` 8), as
+/// the original's does, and does not creep on to the middle of it.
+#[test]
+fn a_train_stands_at_a_tower_before_the_middle_of_its_piece() {
+    let stand = |version| {
+        let mut session = with_a_train(boot_by(true, |_| 10.0, (version, 0.0)));
+        let tower = place(&session, Serves::Tower, MIDDLE);
+        let SessionOrder::BuildService { at, .. } = tower else {
+            unreachable!()
+        };
+        order(&mut session, tower);
+        for _ in 0..TPM * 60 {
+            session.step();
+            let trains = session.trains();
+            let trip = trains[0].trip.expect("a trip");
+            let head = trip.movement.position().1;
+            let away = (head[0] - at[0]).abs();
+            if trains[0].moved == 0.0 && !trip.dwelling() && away < 20.0 {
+                return away;
+            }
+        }
+        panic!("it never stood there");
+    };
+    let (before, now) = (stand(7), stand(8));
+    assert!(before < 1.0, "{before}");
+    assert!((now - engine::bridge::PIECE / 2.0).abs() < 1.0, "{now}");
 }

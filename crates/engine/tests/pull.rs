@@ -503,7 +503,8 @@ fn status(session: &Session, id: usize) -> TrainStatus<'_> {
 
 #[test]
 fn fare_fuel_and_upkeep_are_attributed_to_each_train() {
-    for version in [2, TRAINS_VERSION] {
+    // It runs in that week by the seventh rules, and stands in it by the eighth.
+    for version in [2, 7, TRAINS_VERSION] {
         attributes(version);
     }
 }
@@ -553,16 +554,29 @@ fn attributes(version: u32) {
 
     // By the week, the bill for a year's last is in the next year's account, at the
     // train's next age.
-    session.step_ticks(9 * TPM - 1);
+    session.step_ticks(9 * TPM - 8);
+    let head = |session: &Session| {
+        let trip = status(session, running).trip.expect("a trip");
+        trip.movement.distance
+    };
+    // Whether the other train ran at all in that week: it is billed for what it ran.
+    let mut ran = false;
+    for _ in 0..7 {
+        let before = head(&session);
+        session.step();
+        ran |= head(&session) != before;
+    }
     let old = account(&session, idle);
+    let before = head(&session);
     session.step();
+    ran |= head(&session) != before;
     let new = account(&session, idle);
     let weeks = if version < 3 { 0.0 } else { 1.0 };
     near(new.upkeep, weeks * 6_000.0 / 48.0 * 1.04 * 1.04, 1e-8);
     assert_eq!((new.revenue, new.fuel), (0.0, 0.0));
     let months = if version < 3 { 11.0 } else { 11.75 };
     near(old.upkeep, 6_000.0 * months / 12.0, 1e-8);
-    assert_eq!(account(&session, running).fuel > 0.0, version >= 3);
+    assert_eq!(account(&session, running).fuel > 0.0, version >= 3 && ran);
 }
 
 /// $125 on the 8th, 15th and 22nd and as the month turns, where it was $500 then.
