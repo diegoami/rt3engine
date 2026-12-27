@@ -3263,6 +3263,9 @@ impl SessionHost {
                 if self.doubling() && self.core.track().draft().is_none() {
                     lines.push("Click a line of yours to give it a second track".to_string());
                 }
+                if self.session.bars_now().apart {
+                    lines.extend(crate::words::bars(self.session.build_bars()));
+                }
                 if let Some(left) = self.session.track_left() {
                     lines.push(format!("This map lets you lay {left} more pieces of track"));
                 }
@@ -3370,6 +3373,7 @@ impl SessionHost {
             objective: goal.as_ref().map(|goal| goal.objective.clone()),
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
+            bars: crate::words::bars(session.build_bars()),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {

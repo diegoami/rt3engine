@@ -1601,6 +1601,7 @@ impl Chrome {
             ),
             (state.medals.join("\n"), INK),
             (state.unjudged.clone().unwrap_or_default(), MUTED),
+            (state.bars.clone().unwrap_or_default(), INK),
             (
                 match (state.costs, caution) {
                     // In the place of the advice: the page has no line to spare.

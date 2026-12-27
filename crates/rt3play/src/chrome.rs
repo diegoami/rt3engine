@@ -823,6 +823,8 @@ pub struct ChromeState {
     pub medals: Vec<String>,
     /// Which of its medals this version cannot judge, in a sentence.
     pub unjudged: Option<String>,
+    /// What the map keeps the company from building, in a sentence.
+    pub bars: Option<String>,
     /// The conditions of a scenario judged by its map's own rules, and whether
     /// each holds; empty for another.
     pub steps: Vec<(String, bool)>,
@@ -871,6 +873,7 @@ impl Default for ChromeState {
             objective: None,
             medals: Vec::new(),
             unjudged: None,
+            bars: None,
             steps: Vec::new(),
             guide: Guide::default(),
             outcome: None,

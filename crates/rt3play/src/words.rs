@@ -10,6 +10,7 @@ use engine::session::{
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
+use rt3_kit::trade::BuildBars;
 use rt3_kit::typed::plain_name;
 
 const EARN: &str = "Build less, or let a train earn first.";
@@ -36,6 +37,33 @@ fn rights(none: &NoRights) -> Words {
 }
 
 /// The map limits how much track is laid.
+/// What a map keeps the company from building, said from the first day.
+pub(crate) fn bars(bars: BuildBars) -> Option<String> {
+    let named = [
+        (bars.track, "lay track"),
+        (bars.stations, "build stations"),
+        (bars.trains, "buy trains"),
+    ];
+    let named: Vec<&str> = (named.iter())
+        .filter(|(barred, _)| *barred)
+        .map(|(_, what)| *what)
+        .collect();
+    match named.split_last() {
+        Some((last, [])) => Some(format!("On this map nobody can {last}.")),
+        Some((last, others)) => Some(format!(
+            "On this map nobody can {} or {last}.",
+            others.join(", ")
+        )),
+        None if bars.apart => {
+            Some("On this map every new track and station must join your own.".to_string())
+        }
+        None => None,
+    }
+}
+
+/// What is left where a map bars building.
+const USE_WHAT_STANDS: &str = "Make the best of what stands.";
+
 fn no_track_left(needed: usize, left: usize) -> Words {
     (
         format!("This map lets you lay {left} more pieces of track, and this takes {needed}"),
@@ -58,6 +86,7 @@ pub(crate) fn double(refusal: &DoubleRefusal) -> Words {
             ("It has two tracks already", "Choose single track.")
         }
         DoubleRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
+        DoubleRefusal::Barred => ("This map lets nobody lay track", USE_WHAT_STANDS),
         DoubleRefusal::TooExpensive(short) => {
             let [cost, cash] = [short.cost, short.cash].map(|sum| crate::host::money(sum as f64));
             return (
@@ -105,6 +134,11 @@ pub(crate) fn station(refusal: &StationRefusal) -> Words {
             "Point at track away from the bridge.",
         ),
         StationRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
+        StationRefusal::MustJoin => (
+            "On this map every new track and station must join your own",
+            "Lay track there from your railway, then put the station on it.",
+        ),
+        StationRefusal::Barred => ("This map lets nobody build stations", USE_WHAT_STANDS),
         StationRefusal::NoSuchStation { .. } => {
             ("That is no station of yours", "Pick one of yours.")
         }
@@ -134,6 +168,7 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
             )
         }
         TrackRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
+        TrackRefusal::Barred => ("This map lets nobody lay track", USE_WHAT_STANDS),
         TrackRefusal::CrossesFootprint { .. } => (
             "A building or station is in the way",
             "Go round it, or cancel.",
@@ -252,6 +287,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Track and stations a train needs stay.",
         ),
         Refusal::Buy(BuyRefusal::TooExpensive(_)) => ("You cannot pay for the train", EARN),
+        Refusal::Buy(BuyRefusal::Barred) => ("This map lets nobody buy trains", USE_WHAT_STANDS),
         Refusal::Buy(BuyRefusal::NotOnSale) => (
             "That locomotive is not on sale",
             "Choose one from the list.",

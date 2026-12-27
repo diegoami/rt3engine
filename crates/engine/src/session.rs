@@ -7,6 +7,7 @@
 //! tick at a time; the observer server drives it and exposes a snapshot. The
 //! rules and divergences are recorded in `docs/evidence/observer-v1.md`.
 
+use rt3_kit::trade::BuildBars;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
@@ -72,7 +73,7 @@ mod ways;
 
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
-pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
+pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
     CargoRefusal, LeastCars, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION,
@@ -453,6 +454,8 @@ pub struct Session {
     /// How many pieces of track the scenario still lets the company lay, in a game that has
     /// that rule: whether it does is a boot input. `None` where nothing limits it.
     track_left: Option<usize>,
+    /// What the scenario keeps the player's company from building.
+    build_bars: BuildBars,
     /// What everything stood at in the books when something was taken down last. `None`
     /// where nothing was.
     kept: Option<Box<takedown::Kept>>,
@@ -1534,6 +1537,8 @@ pub enum BuyRefusal {
     NotOnSale,
     /// It needs electric track, and no track here is.
     NoElectricTrack,
+    /// The scenario lets nobody buy trains.
+    Barred,
 }
 
 impl BuyRefusal {
@@ -1546,6 +1551,7 @@ impl BuyRefusal {
             BuyRefusal::TooExpensive(_) => "TrainTooExpensive",
             BuyRefusal::NotOnSale => "NotOnSale",
             BuyRefusal::NoElectricTrack => "NoElectricTrack",
+            BuyRefusal::Barred => "TrainsBarred",
         }
     }
 }
@@ -1757,6 +1763,7 @@ impl Session {
             money: None,
             pulling: None,
             track_left: None,
+            build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -1849,6 +1856,7 @@ impl Session {
             money: None,
             pulling: None,
             track_left: None,
+            build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
             standing: None,
@@ -2546,6 +2554,7 @@ impl Session {
             laying: Laying::default(),
             network: Some(&self.network),
             track_left: self.track_left,
+            build_bars: self.bars_now(),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -3169,6 +3178,9 @@ impl Session {
 
     /// What a train costs that may be bought now; 0 in a sandbox.
     fn price_of(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
+        if self.bars_now().trains {
+            return Err(BuyRefusal::Barred);
+        }
         check_purchase(locomotive, cars)?;
         let offered = match self.on_sale() {
             None => None,
@@ -4158,6 +4170,9 @@ impl Session {
     pub fn check_enlarge(&self, station: usize, size: StationSize) -> Result<(), StationRefusal> {
         let there = self.stations.iter().find(|one| one.id == station);
         let there = there.ok_or(StationRefusal::NoSuchStation { station })?;
+        if self.bars_now().stations {
+            return Err(StationRefusal::Barred);
+        }
         if size.index() <= there.size {
             return Err(StationRefusal::NotLarger);
         }
@@ -4754,6 +4769,16 @@ impl Session {
             }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
+            }
+            if self.build_bars != BuildBars::default() {
+                let BuildBars {
+                    apart,
+                    track,
+                    stations,
+                    trains,
+                } = self.build_bars;
+                let bars = [apart, track, stations, trains].map(u8::from);
+                writeln!(out, "build-bars {BUILD_BARS_VERSION} {bars:?}").unwrap();
             }
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();
