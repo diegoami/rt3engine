@@ -209,3 +209,24 @@ pairs, `main` at 8cbd1af0 (`freight` 4) against the same with U, once. All four 
 
 Fortunes are shown and not asked: fast trains cost more, and these goals are not of money alone. On a
 map whose goals name no speed the rule does nothing; six such maps are played both ways to show it.
+
+### Result: missed, by one game
+
+40 pairs, seeds 61 to 68, played once; the plays are in `bot-trains-v1-speed-seeds-61-68.tsv`.
+
+| | Main | With U | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Medals better, worse | | **8, 2 (0.055)** | below 0.05 | **missed** |
+| Companies lost | 0 | 0 | not more | holds |
+| Games won in gold | 0 | 4 | not fewer | holds |
+| *Britain*'s golds | 0 | 4 of 8 | more | holds |
+| Points | 25 | 35 | | |
+| Fortunes higher, lower | | 17, 23 | shown only | |
+
+**So the rule is not proved.** By map, points: *Britain* 7 to 15, *Germany* 8 to 12 (four silvers),
+*Orient Express* 2 to 0, *Tex-Mex* 8 and 8, *East of Mississippi* none and none. Both games that
+got worse are *Orient Express*, where the 30 mph were not reached in any game: 19 at best. There
+and on *Tex-Mex* the script pays for speed that does not suffice.
+
+*British Isles*, *Louisiana*, *Italy*, *Texas Tea*, *Germantown* and *Poland*, whose goals name no
+speed, end with the same digest and the same number of orders with and without it (seed 61).
