@@ -101,13 +101,18 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 
 | | The original | Ours, mean of 8 games |
 |---|---:|---:|
-| Revenue, two years | **$582,100** | **$587,700** (557,000 to 617,000) |
-| of it the first | $401,800 | $456,500 (one game) |
+| Revenue, two years | **$582,100**, **$602,700** | **$587,700** (557,000 to 617,000) |
+| of it the first | $401,800, $423,000 | $456,500 (one game) |
+| Three years | $650,500 | $640,900, mean of 6 |
 | Loads | 25.3: 23.1 of milk, 2.2 of cheese on the way back | 23.9 |
 | Fuel | $31,300 | $32,100 |
 | Trains, track, stations | $78,800 | $78,800 |
 
-**One per cent apart.** After upkeep and fuel it gives $347K in the first year and $125K in the second: 41 % and 15 % of what it cost. The second year carries more loads (14.2 after 11.1) at less for each: what had piled up is gone, and the price at the buyer falls once it is served.
+**One per cent apart, and two after three years.** After upkeep and fuel it gives $347K in the first year, $125K in the second and $12K in the third: 41 %, 15 % and 1.5 % of what it cost. **Such a line is harvested in two years.** Loads were 11.1, 14.2 and 5.5: more in the second year at a third of the price. So it is the price that falls, once the buyer is served, and not the goods that run out.
+
+**Left alone the price comes back,** in ours (8 games; not yet played in the original): the gap between farms and buyer goes from $38K to nothing in two years of service, and is $12K after half a year of rest, $26K after one and $38K after eighteen months. Two of the eight companies were dismissed while they waited without income.
+
+**A middling pair**, the seventh of 13 on *Spanish Mainline* in January 1876, declared before it was laid: wool from a farm at Azuaga to two mills at Badajoz, 142 pieces, $827K with a *Duke Class*. Two years: **$253,400 in the original, $252,500 here** (243,000 to 265,000, fixed beforehand). After upkeep and fuel that is 8 % of its cost a year.
 
 **How it was found**, in the save of the first minute: for each cargo but passengers and mail, every maker and every buyer 18 to 60 terrain cells apart, by
 
@@ -151,30 +156,11 @@ The original keeps ten years of books for every industry, whoever owns it ([indu
 
 So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the lines laid here lost 2 to 7 %.
 
-### Tried in the scripted player, and not taken
-
-A mine, a well or a farm bought when it brings 12 % and more than the best line does, whose return is cut to 0.6 for its later years; all 32 maps, `objective`, *Normal*. Points are 3, 2 and 1 for gold, silver and bronze.
-
-| Seeds 7 to 10, 128 games | Companies lost | Median fortune | Points | Maps with a gold |
-|---|---:|---:|---:|---:|
-| Without | 28 | $3.0M | 156 | 15 |
-| All of the money | 14 | $4.4M | 170 | 15 |
-| Half of it | 26 | $3.5M | 150 | 12 |
-| All where the open goals are money, else half | 26 | $3.5M | 149 | 12 |
-
-That fewer companies are lost was seen after the fact. So the bar was set before new seeds were played, once: fewer companies lost and a higher fortune in more games than lower, each under 0.05 by a one-sided sign test, and no fewer points or maps with a gold. **All of it had to hold.**
-
-| Seeds 21 to 24, 128 pairs | Without | With | |
-|---|---:|---:|---|
-| Companies lost | 23 | 19 | 12 saved, 8 newly lost: 0.25. **It fails** |
-| Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
-| Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
-
-**So it is not taken.** The half of the companies that it saved on the first seeds was in good part luck.
+The scripted player was tried with it, and it is not taken so far: [experiments-tried.md](../experiments-tried.md#a-mine-before-a-line).
 
 ## What it cannot say
 
-- Three lines and *Normal* alone. The one between works is the best of its map, and one game so far. No industry was bought: what it would have earned is what it earned for nobody.
+- Four lines and *Normal* alone. Those between works are the best of one map and the middle one of another, two games and one. No industry was bought: what it would have earned is what it earned for nobody.
 - One to three games of the original a row, and passengers come by chance.
 - Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
 

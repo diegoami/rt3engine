@@ -26,6 +26,27 @@ Over its 256 pairs it is better in 21 and worse in 12 (sign test 0.16; 0.05 was 
 - *Eastern China* had four bronzes in four with the first form and none in the last test with the one in bold, which seldom fires there.
 - A poor company that lays the goal's line early has nothing left to grow with: *Chicago to New York* stays at half its revenue.
 
+## A mine before a line
+
+In the original a mine, a well or a farm that stands brings 10 to 13 % of its price a year where a line between two towns can lose money ([income-of-a-line-v1.md](evidence/income-of-a-line-v1.md#what-an-industry-gives-beside-it)). Tried: a mine, a well or a farm bought when it brings 12 % and more than the best line does, whose return is cut to 0.6 for its later years.
+
+| Seeds 7 to 10, 128 games | Companies lost | Median fortune | Points | Maps with a gold |
+|---|---:|---:|---:|---:|
+| Without | 28 | $3.0M | 156 | 15 |
+| All of the money | 14 | $4.4M | 170 | 15 |
+| Half of it | 26 | $3.5M | 150 | 12 |
+| All where the open goals are money, else half | 26 | $3.5M | 149 | 12 |
+
+That fewer companies are lost was seen after the fact. So the bar was set before new seeds were played, once: fewer companies lost and a higher fortune in more games than lower, each under 0.05 by a one-sided sign test, and no fewer points or maps with a gold. **All of it had to hold.**
+
+| Seeds 21 to 24, 128 pairs | Without | With | |
+|---|---:|---:|---|
+| Companies lost | 23 | 19 | 12 saved, 8 newly lost: 0.25. **It fails** |
+| Fortune | $3.3M | $4.6M | higher in 81, lower in 36: under 0.0001 |
+| Points; gold; maps with one | 151; 35; 16 | 173; 38; 16 | holds |
+
+**So it is left out.** The half of the companies that it saved on the first seeds was in good part luck. Fortune and points held on both sets, and are asked about once more on seeds 43 to 50, with a bar set beforehand; the rule is commit 6410d4b.
+
 ## Others, by the company's value after six years
 
 40 or 56 starts each, seeds 11 to 14. **None of these is a count of medals.** The first one gained most here, and in 40 full games it had 62 points against 61 and two golds fewer.
