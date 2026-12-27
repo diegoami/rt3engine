@@ -1709,11 +1709,19 @@ impl SessionHost {
         Ok(())
     }
 
-    /// Carries out an order that comes from a recording and not from the player's hand, and
-    /// keeps it nowhere.
+    /// Carries out an order that comes from a recording or from the bot and not from the
+    /// player's hand. It is kept where the game is kept, and a recording is not.
     pub(crate) fn show_order(&mut self, order: SessionOrder) -> Result<(), String> {
-        let refused = |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
-        self.session.apply(order).map_err(refused)?;
+        if self.sink.is_some() {
+            self.apply(order).map_err(|why| match why {
+                ActionError::NotSaved(why) => format!("The game cannot be kept: {why}"),
+                why => format!("an order of the bot's is refused: {why:?}"),
+            })?;
+        } else {
+            let refused =
+                |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
+            self.session.apply(order).map_err(refused)?;
+        }
         self.core.adopt_session(&self.session);
         self.news_read();
         self.read_industries();

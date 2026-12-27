@@ -2,7 +2,7 @@
 //! watches: what it did, and why where it says so. An experiment keeps its diary as
 //! `decisions.json` beside the recording.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -20,9 +20,66 @@ pub struct Entry {
     pub weighty: bool,
 }
 
+/// A diary as it was written.
+#[derive(Debug, Clone, Default)]
+pub struct Diary {
+    written: Vec<Value>,
+}
+
+impl Diary {
+    pub fn len(&self) -> usize {
+        self.written.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.written.is_empty()
+    }
+
+    /// Takes what is new in `written`, which begins with what is there.
+    pub(crate) fn go_on(&mut self, written: &[Value]) {
+        self.written
+            .extend_from_slice(&written[self.written.len()..]);
+    }
+
+    /// What was written after the first so many lines.
+    pub fn after(&self, lines: usize) -> Diary {
+        Diary {
+            written: self.written[lines..].to_vec(),
+        }
+    }
+
+    pub fn append(&mut self, mut more: Diary) {
+        self.written.append(&mut more.written);
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        entries(&self.written)
+    }
+
+    /// Writes down beside a kept game what belongs to its first so many orders.
+    pub fn save(&self, checkpoint: &Path, orders: usize) -> std::io::Result<()> {
+        let of = |one: &&Value| {
+            let at = one.get("after_seq").or_else(|| one.get("seq"));
+            let at = at.and_then(Value::as_u64);
+            at.is_none_or(|at| at <= orders as u64)
+        };
+        let kept: Vec<&Value> = self.written.iter().filter(of).collect();
+        std::fs::write(path_beside(checkpoint), serde_json::to_vec(&kept)?)
+    }
+}
+
+/// Where the diary of a kept game is: beside a recording's `session.json` under [`FILE`], and
+/// beside a game the window keeps under that game's name.
+pub fn path_beside(checkpoint: &Path) -> PathBuf {
+    match checkpoint.file_name() {
+        Some(name) if name == "session.json" => checkpoint.with_file_name(FILE),
+        _ => checkpoint.with_extension("diary"),
+    }
+}
+
 /// The diary beside a recording; empty where there is none that can be read.
 pub fn beside(checkpoint: &Path) -> Vec<Entry> {
-    let bytes = std::fs::read(checkpoint.with_file_name(FILE));
+    let bytes = std::fs::read(path_beside(checkpoint));
     let written = bytes
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Vec<Value>>(&bytes).ok());

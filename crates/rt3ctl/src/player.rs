@@ -66,6 +66,7 @@ use engine::track::{
 use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
+use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
 use engine::schedule::Consist;
 use serde_json::{json, Value};
@@ -104,7 +105,13 @@ pub struct Options<'a> {
     pub trace: bool,
     /// Legacy research only. Inspect hidden choice costs as in play_scenarios.
     pub research_choices: bool,
+    /// Who is told after every month that was played, with the diary so far; the play ends
+    /// where it answers no.
+    pub told: Option<Listener<'a>>,
 }
+
+/// Looks on while a game is played, and changes nothing of it.
+pub type Listener<'a> = &'a mut dyn FnMut(&Session, &[Value]) -> bool;
 
 const TICKS_A_YEAR: f64 = 360.0;
 /// The ticks a train stands at a stop, as the window's trains do.
@@ -410,6 +417,39 @@ pub fn controlled(
     options: Options<'_>,
 ) -> Result<Play, String> {
     controlled_with_objectives(session, map, seed, style, options, Planning::Scripted, None)
+}
+
+/// Plays a new game as `experiment run --controller objective` does: by what a person sees in
+/// the window. `told` looks on after every month, and stops the play with a no. The game at
+/// its end, and the whole diary.
+pub fn bot(
+    session: Session,
+    map: &str,
+    seed: u64,
+    told: &mut dyn FnMut(&Session, &Diary) -> bool,
+) -> Result<(Session, Diary), String> {
+    let mut diary = Diary::default();
+    let mut listen = |session: &Session, written: &[Value]| {
+        diary.go_on(written);
+        told(session, &diary)
+    };
+    let options = Options {
+        trace: true,
+        told: Some(&mut listen),
+        ..Options::default()
+    };
+    let style = Style::default();
+    let play = controlled_with_objectives(
+        session,
+        map,
+        seed,
+        &style,
+        options,
+        Planning::Objective,
+        None,
+    )?;
+    diary.go_on(&play.decisions);
+    Ok((play.session, diary))
 }
 
 pub(crate) enum Planning {
@@ -735,6 +775,11 @@ impl Player {
                 let now = self.sums();
                 years.push(self.close(year, at, now));
                 at = now;
+            }
+            if let Some(told) = options.told.as_deref_mut() {
+                if !told(&self.session, &self.decisions) {
+                    break;
+                }
             }
         }
         if let Some(loss) = self.session.company_lost() {
