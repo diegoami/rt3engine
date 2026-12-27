@@ -384,6 +384,15 @@ impl Economy {
         }
     }
 
+    /// The economy of a save, which goes on as it was driven and felt.
+    pub fn driven(state: usize, [drive, felt]: [i32; 2]) -> Economy {
+        Economy {
+            drive,
+            felt,
+            ..Economy::new(state)
+        }
+    }
+
     /// An event sets the state, or moves it (`0x004339b0`). To set it below nothing
     /// changes nothing, but `by_1_06` makes a depression (`0x00431d81`).
     pub(crate) fn set(&mut self, value: i32, operation: Operation, by_1_06: bool) {
@@ -457,6 +466,27 @@ mod tests {
         assert_eq!(place(price, Target::HumanCompanies, all), Some((1, 1)));
         let ours = Action::Variable(Owner::Game, 1);
         assert_eq!(place(ours, Target::HumanPlayers, all), Some((0, 0)));
+    }
+
+    /// By a save of *Crossing the Alps*: in January 1877 it stood below normal and was driven
+    /// down as hard as can be, and it stayed there in four games of four. Begun at nothing it
+    /// rose in a third of ours.
+    #[test]
+    fn a_saves_economy_goes_on_as_it_is_driven() {
+        let rises = |mut economy: Economy, draw: i32| {
+            // The chance is as good as it gets: a step is taken if it is driven at all.
+            economy.draw(25, |low, _| if low < 0 { draw } else { 0 });
+            economy.state
+        };
+        assert_eq!(rises(Economy::new(1), 0), 2);
+        assert_eq!(rises(Economy::driven(1, [-5, 0]), 0), 0);
+        // It takes a draw of 3 and more to turn it.
+        assert_eq!(rises(Economy::driven(1, [-5, 0]), 3), 1);
+        assert_eq!(rises(Economy::driven(1, [-5, 0]), 4), 2);
+        assert_eq!(
+            Economy::driven(3, [4, -10]).canonical(),
+            "economy-state 3 4 -10\n"
+        );
     }
 
     #[test]

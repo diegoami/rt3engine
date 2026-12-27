@@ -129,6 +129,16 @@ impl Freight {
                 out.push('\n');
             }
         }
+        if let Some(slots) = &self.slots {
+            out.push_str("slots");
+            for slot in slots {
+                let _ = match slot {
+                    Some(building) => write!(out, " {building}"),
+                    None => write!(out, " -"),
+                };
+            }
+            out.push('\n');
+        }
         // Where the towns change, their line says which are gone.
         if self.change.is_none() && self.works.iter().any(|works| works.gone) {
             out.push_str("gone");
@@ -393,6 +403,17 @@ impl Freight {
                         let works = gone.and_then(|gone: usize| freight.works.get_mut(gone));
                         works.ok_or_else(|| parts.wrong("another building"))?.gone = true;
                     }
+                }
+                "slots" => {
+                    let mut slots = Vec::new();
+                    for slot in parts.fields.by_ref() {
+                        let building = slot.parse().ok().filter(|one| *one < freight.works.len());
+                        if building.is_none() && slot != "-" {
+                            return Err(parts.wrong("another building"));
+                        }
+                        slots.push(building);
+                    }
+                    freight.slots = Some(slots);
                 }
                 "sizes" => {
                     let Some(change) = &mut freight.change else {

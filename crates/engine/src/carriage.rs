@@ -32,13 +32,17 @@ use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
-pub const FREIGHT_VERSION: u32 = TRAVELLERS_VERSION;
+pub const FREIGHT_VERSION: u32 = SLOTS_VERSION;
 /// Travellers take a service tower or a maintenance shed for a large station
 /// ([`Freight::let_serve`]).
 pub const POSTS_VERSION: u32 = 3;
 /// Those who wait as a game begins are as many as in the original: the railways of a
 /// map stand in the years before it, and those of a save wait on.
 pub const TRAVELLERS_VERSION: u32 = 4;
+/// A new building takes the place in the list of one that is gone, as in the original, and
+/// travellers choose by that list. Before, it came last, behind the buildings of all the other
+/// towns, and drew all who had passed those by.
+pub const SLOTS_VERSION: u32 = 5;
 /// A station's price is held to where its cargo went until the very day that ends, however
 /// often the freight is looked at.
 pub const TO_THE_DAY_VERSION: u32 = 2;
@@ -157,6 +161,8 @@ pub struct SavedTowns {
     pub density: bool,
     /// The passengers, mail and troops that wait in it.
     pub waiting: bool,
+    /// Their buildings' places in the list ([`SLOTS_VERSION`]).
+    pub slots: bool,
     /// What their industries earned, and when they were put up. Without it each is as new.
     pub books: bool,
 }
@@ -191,6 +197,8 @@ pub struct Wanted {
     pub corrected: bool,
     /// The railways on the map stand in the years before the game too, for who sets out then.
     pub early_rails: bool,
+    /// New buildings take the places of those that are gone ([`SLOTS_VERSION`]).
+    pub slots: bool,
 }
 
 impl Opening {
@@ -269,7 +277,7 @@ impl Opening {
                 wanted.drawn,
                 wanted.express,
                 wanted.town_loads,
-                wanted.early_rails,
+                [wanted.early_rails, wanted.slots],
             )
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight))
@@ -307,6 +315,10 @@ impl Opening {
             let groups = rt3_kit::express::read(bytes).ok_or_else(unread)?;
             let slots = save.buildings.records.iter().map(|one| one.slot);
             freight.wait_as_saved(&groups, &slots.collect::<Vec<_>>());
+        }
+        if from.slots {
+            let slots = save.buildings.records.iter().map(|one| one.slot);
+            freight.let_reuse_slots(Some(&slots.collect::<Vec<_>>()));
         }
         if from.books {
             let unread = || WorldError::new(path, "the books of the saved industries do not read");

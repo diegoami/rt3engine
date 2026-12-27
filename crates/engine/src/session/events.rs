@@ -180,7 +180,10 @@ impl Session {
             moments: VecDeque::new(),
             draws: SplitMix64::new(self.rules.seed ^ DRAWS),
             standing: Standing::default(),
-            economy: Economy::new(carriage.map_or(2, |carriage| carriage.first_economy())),
+            economy: Economy::driven(
+                carriage.map_or(2, |carriage| carriage.first_economy()),
+                self.saved_economy,
+            ),
             paid: BTreeMap::new(),
             said: Vec::new(),
             left_out: BTreeMap::new(),
