@@ -115,3 +115,9 @@ As it is a second look, medals ask for more. The p are one-sided.
 4. Games won with gold, and maps with a gold: not fewer.
 
 If any one is missed, A and B are left out for good. The miss on seeds 25 to 28 stays as written.
+
+Known before it is played, and left as it is: the rule for mines sets 0.6 of a line's forecast
+return against a mine's (`LATER` in `player/works.rs`), for a line's later years bring less than
+its first. With B the forecast has that in it already, so beside B a line is marked down twice
+and mines are bought somewhat sooner. The two rules are played as they merge; no number is
+changed for this test.
