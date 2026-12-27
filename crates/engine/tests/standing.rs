@@ -223,11 +223,7 @@ fn a_train_goes_on_waiting_for_the_cars_it_was_told_to_have() {
     };
     let session = told(9);
     let least = session.trains()[0].least.expect("it can be told").clone();
-    let stops: Vec<usize> = session
-        .built_stations()
-        .iter()
-        .map(|one| one.id)
-        .collect();
+    let stops: Vec<usize> = session.built_stations().iter().map(|one| one.id).collect();
     // No more than its cars.
     let whole = BTreeMap::from([(stops[0], 2), (stops[1], 4)]);
     assert_eq!((least.all, least.at), (0, whole));
