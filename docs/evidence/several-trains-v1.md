@@ -270,7 +270,7 @@ The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7
 | Albacete and Valencia, two years | $61,900 | $57,100 | **$60,900** |
 | Philadelphia and New York, 23 months | $65,600 | $92,200 | $92,600; [settled since](income-of-a-line-v1.md#the-short-line-is-too-rich) |
 
-*Not looked at:* how long the original stands with nothing to do to the hour, a train that is told to wait for a full load, and a shed, which is taken to be as a tower. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
+*Not looked at:* how long the original stands with nothing to do to the hour, and a shed, which is taken to be as a tower. **Missing here:** the original's player can set for each stop how many cars a train must have at the least before it leaves, 0 to 8 and 0 at first, beside how many at the most. Here a train has the second and not the first, so none of a player's waits for a load. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
 
 ## Declared
 
