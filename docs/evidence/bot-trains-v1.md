@@ -286,3 +286,24 @@ is there among them, if that is over 2.5 times what the train leaves whose place
 `objective`, the 32 maps, seeds 7 to 10, 128 pairs, `main` at 8cbd1af0 against the same with P. It
 goes on to fresh seeds (81 to 88) if it has more points, no more companies lost, no fewer maps with
 a gold, and more fortunes higher than lower. Else it is left out.
+
+## The double count, declared before any play
+
+**What it does.** The rule for mines sets 0.6 of the best line's return against a mine's, for a line's
+later years bring less than its first. The forecast has had that in it since rule B, so a line is
+marked down twice. Read on *Texas Tea*, seeds 101 to 103: of $1.1M nearly all goes into two coal mines and one
+or two farms by June 1888, and no money is left for a line; two of the three companies never had a train in 15
+years. In seed 102 *Dallas* to *Fort Worth* was forecast to return 0.21 of its price a year, 0.13 after the second
+mark-down. Companies lost there, 8 games each on different seeds: neither rule 1, mines alone 2, A and B alone
+1, all together 6.
+
+**The change D:** the best line's return is compared as it is forecast. The 0.6 falls away; no other
+number is touched.
+
+**Choosing:** `objective`, the 32 maps, seeds 7 to 10, 128 pairs, `main` at 8cbd1af0 (`trains` 7) with and
+without D. It goes on if it has no fewer points, no more companies lost and no fewer maps with a gold.
+
+**Last word:** seeds 71 to 78, 256 pairs, once, on `trains` 8, p one-sided. All have to hold: medals
+better in more games than worse, below 0.05; companies lost not more; fortunes higher in more games than lower, below
+0.05; games won in gold and maps with a gold not fewer. *Texas Tea*, *California Island*, *South East USA* and
+*Pacific NW* are shown by themselves beside the sum.
