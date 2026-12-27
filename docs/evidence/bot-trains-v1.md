@@ -166,3 +166,46 @@ baseline did.
 | *Britain*, seed 7 | gold in June 1844 | **bronze in December 1865**; both others are bought as before. Bronze on each of seeds 7 to 30 |
 | *Rhodes Unfinished*, asked whether it buys on after 1928 | seed 10 | seed 16: 29 trains bought in the last five years, 30 there; lost, as before. Seed 10 now has 18 and 15, one train under what the test asks |
 | *Ireland*, decisions traced | seed 14 | seed 9: a start on which it both weighs two routes and sells a bond |
+
+## *Britain*, and the speed a goal asks for
+
+**Why it was lost.** Its gold asks for an average of 12 mph. Without the rules the script had, on
+seed 51 in 1846, 23 *Firefly* and 17 *Beuth* among 44 trains, 5.0 cars each, 12.8 mph; with them
+54 *Adler* and 6 *Beuth*, 7.6 cars, 9.3 mph. Where only so much comes in a year, more trips look
+worth nothing, so the cheapest locomotive with the longest train is taken; and what is carried
+hardly loses by being late, some 0.1 % of a fare a day. The line was laid and both others were
+bought as before. The script had no rule for speed: its golds there came by the way.
+
+Five of the 32 maps ask for speed: *Britain* 12 mph, *Germany* 15 and 20 (freight), *Orient
+Express* 20 and 30, *Tex-Mex* 40 and 50 (both passengers and mail), *East of Mississippi* 20, 30
+and 40 (freight).
+
+**The rule.** While an open goal asks for an average speed, a train is bought, new or for an old
+one, only if its forecast speed over the line, times the part of the forecast that the company's
+trains reached last year, is what is asked; where none on sale is, only the fastest. In the games
+looked at, trains reach about half to two thirds of the forecast. A railway without a train takes
+one that pays, fast or not.
+
+**Seeds 7 to 10,** `objective`, the five maps, 20 pairs, on `freight` 3. Asked before: more points
+and no more companies lost.
+
+| | Main | S: without the last sentence | T: slow ones too in a month without a fast one | U: as above |
+| --- | ---: | ---: | ---: | ---: |
+| Points | 12 | 19 | 15 | **20** |
+| Medals better, worse | | 5, 0 | 2, 0 | **6, 0** |
+| Companies lost | 0 | **1** | 0 | 0 |
+
+S was declared first and misses what was asked: in *Orient Express*, seed 8, no line paid for a fast
+train, and the company had none for seven years. T and U were made for that, and declared before they were
+played. By form U is chosen by these seeds, so they prove nothing for it.
+
+**The last test, declared before it is played:** `objective`, the five maps, seeds 61 to 68, 40
+pairs, `main` at 8cbd1af0 (`freight` 4) against the same with U, once. All four have to hold:
+
+1. Medals better in more games than worse, one-sided p below 0.05.
+2. Companies lost: not more.
+3. Games won in gold: not fewer.
+4. *Britain* has more golds than without.
+
+Fortunes are shown and not asked: fast trains cost more, and these goals are not of money alone. On a
+map whose goals name no speed the rule does nothing; six such maps are played both ways to show it.
