@@ -216,6 +216,34 @@ where built track is still the strip, and it has no draft.
 The 2D frame of the same scenario keeps milestone 9's hash,
 `be881dbfdd6b0238026b77d7e9a514057d8a87cfa81da5ecef74ea9c9561bb63`.
 
+## Drawn by all cores
+
+Added 2026-12-27. What is to be drawn is listed first, and then filled in bands of whole rows, four for each core, up to 16 cores. A face is given
+to the bands it reaches. **The picture is the same to the bit with any number of cores:** in a band each value starts where it would for the whole
+frame and is stepped to the band's first row. `tests/cores.rs` holds it for 1, 2, 3, 5 and 16 cores, with ground, models, trees and what moves, at four
+zooms; three breaks of the bands each made it fail.
+
+Beside that, and with the same pictures: the host keeps the terrain and does not make it anew for each view; a corner of the ground is
+projected once; quotients are taken in 64 bits where every number fits; a row begins and ends where the triangle does. The trees' small
+pictures are kept while only the place changes. For that they no longer hang on where the camera stands, so a tree can lie a sixteenth of a pixel from where it lay.
+
+Forty pictures over the map at 1920 × 1080, the world alone without panels, four-core cloud machine, release build; the middle one, before and after:
+
+| View | Before | After, two runs |
+| --- | ---: | ---: |
+| *Eastern China*, 8 pixels a cell | 100 ms | 39 and 41 ms |
+| 32 | 84 ms | 32 and 33 ms |
+| 64 | 96 ms | 32 and 31 ms |
+| 128 | 71 ms | 32 and 28 ms |
+| *British Isles*, 32 | 51 ms | 25 and 24 ms |
+| 128 | 75 ms | 21 and 22 ms |
+
+Times scatter there: the old code took 47 to 94 ms for the same flights an hour before. The far view is slowest: it has some 600 buildings in it.
+
+```sh
+cargo run --release -p rt3play --example look -- "Eastern China" 1920x1080 <folder> fly=Shanghai,32,0,1
+```
+
 ## Performance (indicative, not a gate)
 
 Single runs, a release build on the owner's native Windows host (rustc
