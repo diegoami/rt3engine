@@ -9,7 +9,7 @@ executable, base `0x00400000`. **No original game was run**, so how many lines r
 
 ## Do they grow too fast? (#538, 2026-12-27)
 
-**There is no rule to change.** Begun from a railway of the original, the engine's companies do with their money what the original's do: 13.0 trains after nine years more, where it has 13, and each year between within a train and a half of it. A new game of the engine has 21 on average (8 to 38), 23 on the towns of the original's one ten-year game. The surplus comes in the first two years, by who gets to a second line, and small luck there is large after ten years. One game of the original cannot say whether 21 is too many. The books of both by year, what was refuted and what is open: [below](#where-the-rivals-money-goes-by-year-538).
+**One rule is open: when a company lays a later line.** Begun from a railway of the original, the engine's companies do with their money what the original's do: 13.0 trains after nine years more, where it has 13, and each year between within a train and a half of it. But a new game grows too much. The original's second game of ten years (*Germantown*, *Normal*, opening 1620, 2026-12-27) has 14 trains, and 32 of ours on the same opening have 12 to 44, the middle one 25. Of the original's eight companies in two games one lays a second line, in its ninth year; of ours 61 of 128 do. What they earn and put into trains and industry agrees. The companies from the save agreed so well because they are too poor to come to that point. An earlier heading here, "there is no rule to change", was written before that second game and is withdrawn. The books of both by year: [below](#where-the-rivals-money-goes-by-year-538).
 
 ## What the original does
 
