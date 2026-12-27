@@ -10,7 +10,7 @@ use engine::services::{along_a_line, places_along, Serves};
 use engine::session::{Refusal, Session, SessionOrder};
 use engine::standing::Service;
 use engine::track::Refusal as TrackRefusal;
-use rt3ctl::session_cmd::{new_map_session, route_order, SessionStore};
+use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, route_order, SessionStore};
 use serde_json::Value;
 
 fn british_isles(seed: u64) -> Option<Session> {
@@ -127,7 +127,7 @@ fn games_kept_with_older_rules_of_lines_replay() {
         eprintln!("RT3_HOME unset; skipping the kept Germantown games");
         return;
     };
-    let kept: [(u64, &[u8], &[u8]); 4] = [
+    let kept: [(u64, &[u8], &[u8]); 5] = [
         (
             6,
             include_bytes!("../../../tools/fixtures/session-rivals-6/checkpoint.json"),
@@ -147,6 +147,11 @@ fn games_kept_with_older_rules_of_lines_replay() {
             9,
             include_bytes!("../../../tools/fixtures/session-rivals-9/checkpoint.json"),
             include_bytes!("../../../tools/fixtures/session-rivals-9/orders.jsonl"),
+        ),
+        (
+            10,
+            include_bytes!("../../../tools/fixtures/session-rivals-10/checkpoint.json"),
+            include_bytes!("../../../tools/fixtures/session-rivals-10/orders.jsonl"),
         ),
     ];
     for (version, checkpoint, log) in kept {
@@ -236,6 +241,70 @@ fn rivals_build_their_towers_where_the_originals_do_and_stop_at_them() {
         near(places_along(Serves::Shed, sheds, all, pieces), &[shed]);
         near(places_along(Serves::Tower, all, sheds, pieces), &towers);
     }
+}
+
+/// A later line leaves the railway in the open country and goes to a town that no other
+/// company serves (`rivals` 11), as in the original's three games of ten years.
+#[test]
+fn a_later_line_leaves_from_the_country_for_a_town_of_its_own() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the rivals' later lines");
+        return;
+    };
+    const CELL: f64 = 92.0;
+    let mut later = 0;
+    for seed in [115, 125] {
+        let game = new_map_session_opened(&home, "Germantown", 1_200, seed, true, 314);
+        let mut game = game.expect("a new game");
+        while game.month() < 60 {
+            if let Some(asked) = game.asked() {
+                let event = asked.event.id;
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                game.apply(answer).expect("answered");
+            }
+            game.step();
+        }
+        let away = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) / CELL;
+        let stations: Vec<(u32, [f64; 2])> = (game.others().iter())
+            .flat_map(|one| {
+                one.buildings
+                    .iter()
+                    .map(move |building| (one.company, building))
+            })
+            .filter(|(_, building)| matches!(building.service, Service::Station(_)))
+            .map(|(company, building)| (company, building.at))
+            .collect();
+        for (index, (company, at)) in stations.iter().enumerate() {
+            let others = stations[index + 1..].iter().filter(|one| one.0 != *company);
+            assert!(others.clone().all(|one| away(one.1, *at) > 5.0), "{seed}");
+        }
+        // The first line has two stations of its own at its ends, and a later one has one.
+        for one in game.others() {
+            let ends = |line: &engine::standing::Line| {
+                let points = line.points();
+                [points[0], points[points.len() - 1]]
+            };
+            let all = one.lines.iter().map(ends);
+            // Not the track that a station brings along.
+            for ends in all.filter(|ends| away(ends[0], ends[1]) > 10.0).skip(1) {
+                let near = |end: [f64; 2]| {
+                    let towns = game.places().iter().map(|town| away(town.at, end));
+                    towns.fold(f64::INFINITY, f64::min)
+                };
+                let apart = ends.map(near);
+                assert!(
+                    apart[0].max(apart[1]) >= 6.4,
+                    "{seed} {}: {apart:?}",
+                    one.name
+                );
+            }
+        }
+        let own = |company: u32| stations.iter().filter(|one| one.0 == company).count();
+        later += (game.others().iter())
+            .filter(|one| own(one.company) > 2)
+            .count();
+    }
+    assert!(later > 0, "nobody laid a later line");
 }
 
 /// A game begun when only water at sea level was water keeps the player's line straight over

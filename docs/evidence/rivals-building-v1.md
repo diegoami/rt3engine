@@ -9,7 +9,7 @@ executable, base `0x00400000`. **No original game was run**, so how many lines r
 
 ## Do they grow too fast? (#538, 2026-12-27)
 
-**One rule is open: when a company lays a later line.** Begun from a railway of the original, the engine's companies do with their money what the original's do: 13.0 trains after nine years more, where it has 13, and each year between within a train and a half of it. But a new game grows too much. The original's second game of ten years (*Germantown*, *Normal*, opening 1620, 2026-12-27) has 14 trains, and 32 of ours on the same opening have 12 to 44, the middle one 25. Of the original's eight companies in two games one lays a second line, in its ninth year; of ours 61 of 128 do. What they earn and put into trains and industry agrees. The companies from the save agreed so well because they are too poor to come to that point. An earlier heading here, "there is no rule to change", was written before that second game and is withdrawn. The books of both by year: [below](#where-the-rivals-money-goes-by-year-538).
+**They did, and it was the way to a later line** (`rivals` 11). The original has 13, 13 and 14 trains of others after ten years, in three games on two openings. The engine had 23 and 25 at the middle of 32 games, and has 15 and 12 now. A company of the original cannot lay a line to a town that another one serves, nor from the end of its own at a station, and its search for a town ends early: [below](#watched-why-a-later-line-fails). What its companies do with their money the engine had right: begun from g1's own railways it came to 13.0 trains before that rule and 12.6 with it.
 
 ## What the original does
 
@@ -669,6 +669,7 @@ What was missing for the second was **merging**.
 - It pays the player's price of track, without the computer's factor.
 - Towers and sheds stand along a line since `rivals` 10. Since `rivals` 7 they were paid for and kept up, and every station did their work.
 - It buys its first trains as it opens the line.
+- **A later line never ends in a town that another company serves,** nor leaves from the company's own end at a station, since `rivals` 11. In the original such a line goes round in circles and fails wherever it was seen; by luck one might succeed ([watched](#watched-why-a-later-line-fails)).
 - The right to a country is never bought.
 - What a map says for the moment track is laid is not asked for a rival's line; its months, weeks and years are.
 - A chairman's dealings in other companies' shares are not there, so their worth is their cash and their own company's shares. They are there since #433 ([mergers-v1.md](mergers-v1.md)).
@@ -1011,3 +1012,76 @@ In $1,000 over the nine years, original and engine: running costs 4,003 and 4,06
 ### A fault of continued saves, found with it
 
 **Towns grow too little in a game begun from a save of the original.** The scenario record has the density of the map twice: at `+0xbe2` as the map gave it, and at `+0xbde` as it is now. The importer reads the first. In g1 the second is 1.09273 at the start, which is 1.03³, 1.12551 a year later, and 1.42576 and 1.46141 at the last two New Years: 3 % a year, and 2.5 % from the eleventh on. That is the rule of [town-change-v1.md](town-change-v1.md), seen now over ten years. After ten years from g1's first save there are 1,269 buildings (1,232 to 1,315 in 16 games) where new games have 1,359 and the original 1,398. With the right field there are 1,357. Four maps differ in the two fields as they are shipped (*War Effort*, *California Island*, *Rhodes Unfinished*, *Poland*); which one a new game takes is not read, so new games stay as they are. **Mended with `save_state` 2** ([save-state-import-v1.md](save-state-import-v1.md)); games kept before go on as they were.
+
+## How the original looks for a later line (`rivals` 11)
+
+2026-12-27. Read in `0x00406050`, the choice at `0x004064c0` to `0x004065a0` in the machine code and not only decompiled. Until `rivals` 10 the engine took the towns by what they are worth by the way, best first. **The original does not:**
+
+- It goes through the towns in the order of the map's list and keeps the one so far best. But it sets a town's **worth** against the best one's worth **by the way** (`+0x350` of the stack against `+0x990`), which is always less from 17 cells on. So a town farther down the list takes the place of a better one, however far it lies.
+- **At a town that was tried already in this look, or that failed in the last one, the going through ends,** where that town would have been the best so far (`je 0x406598`, `je 0x406594`: out of the loop, and not to its next turn). What stands farther down the list is not looked at. If nothing was found so, it goes through once more without minding those of the last look.
+- A town for which a line may cost no more than $500,000 is tried too, in this sense.
+- So up to ten times, or until two lines can be laid.
+
+That is most likely a slip of the original's, and it makes most looks end with nothing: twelve looks were seen in g1, g2 and k1 and no line, two of them with over $400,000.
+
+**Declared before it was built,** *Germantown*, *Normal*, 32 games on each opening, `rivals` 11 beside 10:
+
+1. Of 128 companies fewer than 32 lay a later line in ten years on 1620, and on 314 (61 and 58 with `rivals` 10; 0 and 1 of four in the original).
+2. After 120 months the middle on 1620 is 18 trains or fewer (25 now), and the original's 14 lies above the lowest tenth.
+3. The game of the original that runs now, whose opening is not known here yet, ends within the middle 90 % of the engine's.
+4. From g1's save of January 1851 there are 9 to 13 trains after nine years (13.0 now).
+
+**What came of the search alone: 1 and 2 are refuted.** 56 of 128 lay a later line on 1620 and 60 on 314, and the middle after 120 months is 23 and 21 trains. 4 holds, 12.9. So the order of the search is as the original's now, and it is not why they build too much.
+
+**Where a line may leave the railway** (`0x004046a0`, `0x0048e3f0`, `0x0048f290`; the machine code). Found by a comparison within the engine: *Mount Pleasant & Saginaw* lays a later line in 28 of 29 new games, and never when it is taken over from g1's save, on nearly the same track. There a line to *Detroit* could not be laid at any price, for the engine tries one place on each stretch of track, the nearest. The original goes through the pieces:
+
+- The three nearest to the town by the square of the way, each more than 6 cells from those before along one axis. This the engine had.
+- A free end of the track always, and by the rule for ends that the engine had too.
+- Any other piece only if it lies **6.4 cells or more from every town's marker** (`0x005cfdd4` is 40.96, a square), and neither it nor the piece beside it has a branch, a bridge, a tunnel or a crossing. This the engine did not have: it left from right beside a station.
+
+**Declared before it was built:** the same four as above, for the two together.
+
+**What came of both: 1 and 2 are refuted again.** 56 and 57 of 128 lay a later line; after 120 months the middle on 1620 is 20 trains and on 314 19 (10 to 40 and 12 to 33), where the original has 14 and 13: seven of 32 have no more than 14 on 1620, and four no more than 13 on 314. So the original lies higher among ours than before, by the choice of the place and the town, and the number of companies that build is as it was. 4 holds nearly: 13.5.
+
+**Where the two part now,** by the looks of *Mount Pleasant & Saginaw* in five new games: until 1856 its books read as the original's do, one bond of $500,000, 20,000 shares, $350,000 to $480,000 lying idle and no line at look after look. Between 1856 and 1859 it has $440,000 to $710,000 at some look, or a rating that lends it as much, and builds. The original's company put $740,000 into industry in those years and had $63,000 to $224,000 at each New Year. Whether that is a rule or luck, eight companies of the original cannot say.
+
+### Watched: why a later line fails
+
+2026-12-27, vanilla 1.05, under the debugger as [the first lines were](rival-line-refused-v1.md), with three more places watched: `0x004046a0`, `0x00404b1b`, `0x00406747`.
+
+**Three games of ten years are at hand now,** *Germantown*, *Normal*: g1 and `r2` on opening 314, `r1` on 1620. Trains of others in January 1860: 13, 13 and 14. Of twelve companies two lay a later line: *Madison & Dubuque* to *Rockford* in 1859 (g1), and *Saginaw & Mount Pleasant* to *Lansing* in 1852 (`r2`). By `rivals` 11 as it stands, asked in the state of each January save: 67 of the 80 company-years of g1 and `r1` have not the money; the lines of 1859 and 1852 are chosen, the second to the very town. **One company is wrong:** *Chicago Northern* in `r1` would build from *Rockford* to *Madison* in each year from 1857 on, and never does. Its record has *Madison* and *Dubuque* as failed at the look of 1858.
+
+**That look was watched,** from the save of January 1858. Each town is tried from three places, and all six tries fail:
+
+- **In a town that has a station with track, whose ever, the company lays no stub and builds no station of its own.** It takes the track that is there for the end of its line (`0x00420280`, and the piece at `+8` of what that gives). *Madison* has *Madison & Dubuque*'s, whose free end lies half a cell from the marker. The new track goes on from that end, in its direction, turns a circle to come back, and does not arrive.
+- **From its own free end at a station it fares no better.** An end within 0.8 of the reach of a town gets a stub first, which is sent back along the line that it ends: from 251.9 to 259.5 at *Rockford*, a circle again.
+
+So lines leave from the open country: the two that were laid leave 13 and 18 cells from the nearest town, and none of them from an end.
+
+**Built as this, declared:** a later line to a town that another company serves cannot be laid, and neither can one from a free end within 0.8 of a town's reach; such an end is one of the three places all the same. In the original one of these could come out by luck; none is seen.
+
+**Declared before it was built,** 32 games on each opening:
+
+1. Of 128 companies at most 32 lay a later line in ten years, on 314 and on 1620 (2 of 12 in the original).
+2. The middle after 120 months is 16 trains or fewer on both, and the original's 13, 13 and 14 lie within the middle 80 %.
+3. From g1's save of January 1851 there are 9 to 13 trains after nine years.
+4. In the state of `r1`'s saves no company builds; in g1's *Madison & Dubuque* still does in 1859, and in `r2`'s *Saginaw & Mount Pleasant* to *Lansing* in 1851 or 1852.
+
+**What came of it.** Trains of all others, 32 games on each opening, player idle:
+
+| After months | 36 | 60 | 84 | 120 | Least, middle, most | Original |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| 314, `rivals` 10 | 8.6 | 9.7 | 13.0 | 23.1 | 13, 23, 39 | 13, 13 |
+| 314, `rivals` 11 | 8.4 | 9.2 | 11.2 | **16.9** | 12, 15, 29 | |
+| 1620, `rivals` 10 | 8.2 | 10.2 | 13.8 | 25.6 | 12, 25, 44 | 14 |
+| 1620, `rivals` 11 | 8.1 | 8.8 | 10.6 | **13.3** | 8, 12, 27 | |
+| Any opening, `rivals` 11 | 8.3 | 9.2 | 11.4 | 16.8 | 7, 16, 35 | |
+
+1. **Holds on 1620, refuted on 314:** 27 and 43 of 128 lay a later line (61 and 58 before). *Mount Pleasant & Saginaw* does in 25 of 29 games; of the original's two it does in one.
+2. **Holds.** The middle is 12 and 15. The 14 has 20 of 32 below it, and the 13 six.
+3. **Holds:** 12.6.
+4. **Holds as far as it can be asked:** in the state of `r1`'s saves nobody builds in any of ten years, 8 draws each. In `r2`'s of January 1851 and 1852 *Saginaw* to *Lansing* is laid in 8 of 8, and that is the line of 1852. In g1's *Madison & Dubuque* has not the money in January 1859, so its year cannot be asked.
+
+The scripted player on *Britain*, which buys two of them, won gold with all of the seeds 7 to 14 again (6 of 8 with `rivals` 10); with `trains` 6 and `freight` 3 see the end of the page. On *British Isles* nobody founds in 32 games of ten years, as before.
+
+**Again with `trains` 6 and `freight` 3** (2026-12-27, 32 games each), trains of all others after 120 months, `rivals` 10 and 11: on 314 22.9 and **16.8** (9 to 35, the middle 16), on 1620 25.2 and **13.4** (8 to 24, the middle 12), on any opening 15.6 with `rivals` 11. 39 and 30 of 128 companies lay a later line. From g1's save of January 1851 11.5 trains. *Britain* by the script, seeds 7 to 14: 6 of 8 gold with either, 9 and 13 bronze; five of the six earlier with `rivals` 11 and one as before.

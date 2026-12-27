@@ -910,7 +910,7 @@ impl Network {
 
     /// Which segments of a path lie on the ground, for one that stood as the game began;
     /// `None` where every one may do.
-    fn on_the_ground(&self, path: usize) -> Option<Vec<bool>> {
+    pub(crate) fn on_the_ground(&self, path: usize) -> Option<Vec<bool>> {
         let pieces = self.standing_pieces(path)?;
         let ground = |piece: &Piece| piece.carrier == Carrier::Ground;
         Some(pieces.iter().map(ground).collect())

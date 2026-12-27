@@ -233,5 +233,6 @@ All times are taken by the wall clock. A machine that stands still, or is shared
 - [Germantown ordinary competition](walkthroughs/germantown.md)
 - [East Coast, USA ordinary competition](walkthroughs/east-coast-ordinary.md)
 - [Headless performance and parallel scaling](experiments-performance.md)
+- [What was tried for the scripted player and left out](experiments-tried.md)
 - [Paired strategy results](experiments-strategies.md)
 - [Follow-up work](experiments-backlog.md)
