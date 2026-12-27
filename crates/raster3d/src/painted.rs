@@ -25,8 +25,9 @@ pub const EDGE: Rgb = [74, 66, 58];
 /// The light on a slope: 256 on level ground, no less and no more than these.
 const DARKEST: i64 = 128;
 const BRIGHTEST: i64 = 448;
-/// Toward the light: from the west and the north, as the view's other shades.
-const LIGHT: [f64; 3] = [-0.52, 0.68, 0.52];
+/// Toward the light: from the south west, as the models have it
+/// ([`crate::raster::sunlit`]).
+const LIGHT: [f64; 3] = crate::raster::SUN;
 /// How much of the light has no direction.
 const AMBIENT: f64 = 0.5;
 

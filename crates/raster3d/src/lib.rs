@@ -207,6 +207,8 @@ pub fn render(scene: &Scene, camera: &Camera3) -> Frame {
 pub struct Backdrop {
     pub frame: Frame,
     depth: Vec<i64>,
+    /// Whether it has a painted ground, and so its light on the models.
+    sun: bool,
 }
 
 /// How far a line on the ground may lie under what is drawn there and still be
@@ -270,12 +272,17 @@ pub fn backdrop_on(scene: &Scene, camera: &Camera3, ground: Option<&Painted>) ->
             frame: &mut frame,
             depth: &mut depth,
             sieve: false,
+            sun: ground.is_some(),
         },
         scene,
         camera,
         ground,
     );
-    Backdrop { frame, depth }
+    Backdrop {
+        frame,
+        depth,
+        sun: ground.is_some(),
+    }
 }
 
 /// Draws the trains and models of `scene` into a copy of `behind`, the same
@@ -290,12 +297,14 @@ pub fn render_over(
     let Backdrop {
         mut frame,
         mut depth,
+        sun,
     } = behind.clone();
     mesh::draw_over(
         &mut raster::Target {
             frame: &mut frame,
             depth: &mut depth,
             sieve: false,
+            sun,
         },
         terrain,
         scene,

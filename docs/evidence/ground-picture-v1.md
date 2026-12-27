@@ -30,7 +30,7 @@ The picture is lit and given its water once for a map, at four pixels a cell and
 | Strength | 150/256 of the picture and 15 more. Measured on *Eastern China* far off: 133/256 and 14. Raised, for the original is brighter near the ground |
 | Sea and rivers | (33, 50, 72) and (54, 74, 57), measured on the original at one hour of the day |
 | Which water is a river | the map's own flag for a cell ([terrain-cell-state-v1.md](terrain-cell-state-v1.md)); the rest is sea or lake |
-| Light | **declared**: from the west and north, by the slope at each corner of a cell and smooth between them |
+| Light | **declared**: from the south west, by the slope at each corner of a cell and smooth between them. The original's sun goes through the south; the view looks north, so a light from the north left every wall it sees in shade. The models have the same light, 18 of 32 parts without direction |
 | Shore | **declared**: a cell's corners are cut where less than about 0.4 of the ground around is water. Which cells are water to the track does not change |
 | Beyond the map | the colour of the original's sky at its horizon, at one hour |
 
