@@ -62,6 +62,9 @@ pub fn game_over(session: Session) -> Session {
         oil: 1.0,
         at: None,
         paid: 0.0,
+        speed: 0.0,
+        run: 0.0,
+        goods: Vec::new(),
     };
     let own = Railway {
         company: 1,
@@ -73,6 +76,7 @@ pub fn game_over(session: Session) -> Session {
             building("Middle Tower", Service::Tower, 1_480.0),
         ],
         trains: vec![train(vec![0, 1]), train(Vec::new())],
+        memories: Vec::new(),
         ..Railway::default()
     };
     let other = Railway {

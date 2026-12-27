@@ -109,7 +109,7 @@ territories. A share goes to the owners of other companies' track. Unloading tak
 | A car of meat, just loaded where it is $282,480 for a place at $298,640: value **24,149.908** | 16,160 × 1.13 × 1.15 × 1.15 = 24,149.91 |
 | A car of goods, $302,064 to $316,000: **20,826.307** | 20,826.31 |
 | Part kept after a day at the station: meat **0.9995089**, goods **0.9998363** | the same |
-| First memory of livestock at $180,000 there: **1.0 at $135,000** | 1 load, ¾ of the price |
+| First memory of lumber at $180,000 there: **1.0 at $135,000** (*corrected 2026-12-27*: this said livestock, which is at $156,432 there) | 1 load, ¾ of the price |
 | A month later: 3.83 at $29,143 has become **3.67 at $28,900** | 3.67, $28,900 |
 
 The first four are of one game on the normal level, a day old. Unit tests hold the
