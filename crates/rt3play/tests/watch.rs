@@ -726,3 +726,37 @@ fn the_view_rides_beside_a_new_train_as_it_leaves() {
         "{said:?}"
     );
 }
+
+/// A watcher goes on at once to the next thing or the next year; at the end the railway is
+/// seen whole, and then its sheet says what it came to.
+#[test]
+fn a_watcher_jumps_ahead_and_the_end_has_its_moment() {
+    let Some((_folder, [checkpoint, log], home)) = kept("jump") else {
+        return;
+    };
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    seat.wait(1);
+    seat.click(Control::Watch(Viewing::Next));
+    seat.wait(130);
+    assert!(!seat.host.orders().is_empty(), "the first thing is there");
+    assert_eq!(seat.host.session().tick(), 0, "and is looked at");
+    let line = |seat: &Seat| seat.chrome.watching().expect("a line").line.clone();
+    let said = line(&seat);
+    assert!(said.starts_with("Track from "), "{said}");
+
+    // The recording ends within its first year: that is as far as a year goes.
+    seat.click(Control::Watch(Viewing::Year));
+    seat.wait(5);
+    assert!(seat.watch.over());
+    assert_eq!(seat.host.orders().len(), 4);
+    assert_eq!(seat.watch.failure(), None);
+    assert!(!seat.chrome.result_open(), "the railway is seen first");
+    let before = *seat.host.view();
+    seat.wait(100);
+    assert_ne!(*seat.host.view(), before, "the view goes to all of it");
+    seat.wait(200);
+    assert_eq!(
+        seat.chrome.result_open(),
+        seat.host.chrome_state(false).outcome_title.is_some()
+    );
+}

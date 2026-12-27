@@ -120,9 +120,28 @@ unit of height, however it is spread.
   has (`0x004951f0`, called at `0x0049f0e9`). The first piece, bridges and
   tunnels are exempt. Measured: 2 of 16,914 ordinary and ramp pieces have a rail steeper
   than that, both on *Greenland Growing*.
+  **In the engine since `bridges` 3** (2026-12-27): a line with such a piece is refused as a
+  whole, `TooSteep`, where the original stops before it. The piece after a bridge, a ramp or
+  a tunnel is exempt too, as there. The search for a way takes a slope aslant or leads round
+  it. Before, nothing was refused for its slope: of the lines that the scripted player laid,
+  4 of 31 and 2 of 31 on *Crossing the Alps* were too steep in two plays that won gold, up
+  to 325 %; 5 of 63 on *Mexico*, 1 of 36 on *Italy*, none on four other maps.
+  Eleven plays on four maps with the bound and without it: none too steep any more, and ten
+  of the eleven with the same medal or loss; *Mexico* 7, gold before, is lost.
+  **A tunnel of itself** (*Average*, over 36 % into a hill of 175 or more) is bored where the
+  player's setting asks for it, as the window's does from the start. The scripted player
+  orders none, which the original's *Never* allows as well.
 - A service tower on existing track needs a displayed grade of at most 5.5 %
   (`0x004197e0`). *Corrected 2026-12-26: this said any station*
   ([service-buildings-v1.md](service-buildings-v1.md)).
+- **The ground of a station** (`0x00415020`; read again 2026-12-27). A slope refuses none: the
+  ground under it is made flat, whatever it is. Only corners that another building holds
+  already are asked, and one that lies more than 40 from their mean refuses it (text 191).
+  Text 2906, *too steep*, is for the water tower alone. **This engine does not ask it.** What
+  that spares a player: of 293 places where the scripted player tried a station, in seven
+  plays on five maps, the original would have refused at most one (*Third Republic*, 50 off),
+  and made 63 flat that are uneven by more than 40. Counted from our heights, which no
+  building has levelled, so it is more likely too many than too few.
 - **Grading** (`0x00496070`): rails start 4.5 over the highest ground under
   the piece, are averaged three times with weights ¼, ½, ¼, then relieved of
   peaks and bends, and are kept at least 1.5 over the ground. Structures and
@@ -142,6 +161,41 @@ unit of height, however it is spread.
   distance, 1.81 cells (167 units) is tried, and then the join is refused
   (`0x00498320`).
 - Track leaves or meets an existing end within **0.6 rad (34°)** or not at all.
+
+**This engine's lines bend more sharply than those in the original's maps** (measured 2026-12-27). Its bends have radii of 276 down to 60 units ([ui-track-drag-v1.md](ui-track-drag-v1.md)), which were declared, not read. How far one piece of 33.3 units turns from the last:
+
+| | Joints | Nine in ten up to | 99 in 100 up to | Over 0.11 rad | Over 0.21 rad |
+|---|---:|---:|---:|---:|---:|
+| *Southern Pacific*, the map's own track | 2,041 | 0.100 | 0.100 | 0.1 % | 0 |
+| *Poland* | 1,648 | 0.083 | 0.107 | 0.7 % | 0 |
+| *Japan Trembles* | 1,516 | 0.002 | 0.156 | 2.4 % | 0.4 % |
+| *War Effort* | 6,084 | 0.100 | 0.200 | 4.3 % | 0.8 % |
+| *Greenland Growing* | 5,471 | 0.100 | 0.200 | 7.5 % | 1.0 % |
+| **ours**, *Britain*, a scripted play | 4,476 | 0.215 | 0.384 | 28.0 % | 10.8 % |
+| **ours**, *Italy*, a scripted play | 3,161 | 0.236 | 0.414 | 33.2 % | 13.8 % |
+
+**That is what people drew, not what the original allows.** Read again the same evening (`0x0049d380` to `0x0049eac0`):
+
+- A piece turns by what a circle needs that leaves the end in its direction and meets the target: twice the angle `a` between them, spread over the arc. **0.1 rad is the least, and there is no such most.** For a target `d` cells off that is about 0.724 · sin a / d a piece: at 40°, 0.47 for one cell, 0.23 for two, 0.16 for three.
+- A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
+- From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
+
+So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. Not tried in the running game: any of the three numbers above.
+
+**Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
+
+In this engine only the buildings that the map file holds are in the way. The houses, works and churches that a new game draws were left out, which was declared ([town-change-v1.md](town-change-v1.md)); what that is worth was not known. In *Britain* the track knows of 104 buildings of 942. Counted in three plays of the scripted player, lines of more than four cells with a building's middle within 0.3 cells of the rails:
+
+| | Lines | Through a building | Buildings |
+|---|---:|---:|---:|
+| *Britain* 1 | 35 | 19 | 29 |
+| *Third Republic* 7 | 32 | 17 | 26 |
+| *Italy* 7 | 18 | 11 | 23 |
+
+**Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): looked up by Track E in its save of January 1840, which is another start than ours (its seed 1 is not our seed 1). Near Ayr a house stands 1.0 cell straight before the end where even a drag straight ahead laid nothing. Near Portsmouth one stands 0.3 cells beside the recorded way, just where every drag laid nothing. *Not tried:* the same drags with the houses taken away.
+**To be mended** by a rule of its own.
+
+**Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
 
 ## Bridges
 

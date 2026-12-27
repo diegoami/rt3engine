@@ -1,0 +1,82 @@
+diff --git a/crates/rt3ctl/src/player/works.rs b/crates/rt3ctl/src/player/works.rs
+--- a/crates/rt3ctl/src/player/works.rs
++++ b/crates/rt3ctl/src/player/works.rs
+@@ -42,7 +42,8 @@
+             .session
+             .industry_rules()
+             .is_none_or(|rules| rules.bars_buying);
+-        if bars || left < 3.0 || !self.session.trains_leave_at_once() {
++        let off = super::tried("mine");
++        if off || bars || left < 3.0 || !self.session.trains_leave_at_once() {
+             return false;
+         }
+         let least = f64::max(LEAST_YIELD, line * LATER);
+diff --git a/crates/rt3ctl/src/player.rs b/crates/rt3ctl/src/player.rs
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -316,6 +316,8 @@
+ 
+ struct Player {
+     session: Session,
++    /// Loads the goal asks for wait for its line.
++    loads_wait: bool,
+     /// What it reckons where a person sees nothing; none for one that sees all.
+     sight: Option<Sight>,
+     style: Style,
+@@ -578,6 +580,11 @@
+     a_year: f64,
+ }
+ 
++/// Whether a rule is switched for a trial: `mine`, `account` and `rights` off, `loads` on.
++fn tried(rule: &str) -> bool {
++    std::env::var("TRIED").is_ok_and(|all| all.split(',').any(|one| one == rule))
++}
++
+ /// The weeks of a year.
+ const WEEKS_A_YEAR: f64 = 48.0;
+ /// The part of a pile of goods that spoils in a year.
+@@ -728,6 +735,7 @@
+         // trains, each as if it ran between the two of its stops that lie furthest apart.
+         let services = taken_over(&session, &mut towns, &BTreeSet::new());
+         Player {
++            loads_wait: false,
+             sight: None,
+             offers: Vec::new(),
+             laid: [0.0; 2],
+@@ -1302,7 +1310,7 @@
+     /// Whether trains are judged by their account and forecast by what comes in a year. A game
+     /// kept from before trains left a stop at once is played as it was.
+     fn by_account(&self) -> bool {
+-        self.session.has_pull() && self.session.trains_leave_at_once()
++        self.session.has_pull() && self.session.trains_leave_at_once() && !tried("account")
+     }
+ 
+     /// What came in for a train in the last year and what was paid for it, by its account.
+@@ -2248,6 +2256,10 @@
+         let mut keep: f64 = 0.0;
+         // The railway earns first, unless there is no time for that.
+         let early = self.session.month() < 36 && left > 12.0;
++        // Loads that a medal asks for have to go over its line, and that takes years.
++        let loads = |want: &Want| matches!(&want.what, What::Loads { cargo: Some(_), .. });
++        let waits = goal.wants.iter().any(|want| loads(want) && !want.done);
++        self.loads_wait = tried("loads") && waits && !early;
+         for (index, want) in goal.wants.iter().enumerate() {
+             if want.done {
+                 self.release(goal, index);
+@@ -2344,6 +2356,7 @@
+     /// town where they begin: a hop counts those of the town it goes to alone.
+     fn rest_of(&self, hops: &[[usize; 2]], chains: &[Option<usize>]) -> f64 {
+         let first = hops.first().and_then(|hop| self.towns[hop[0]].closed);
++        let first = first.filter(|_| !tried("rights"));
+         let hops = hops.iter().map(|hop| self.hop_cost(*hop, chains));
+         first.map_or(0.0, |right| right.1) + hops.sum::<f64>()
+     }
+@@ -2442,7 +2455,7 @@
+                 return 0.0;
+             }
+             self.kept_back += self.to_keep(wants, left);
+-            if self.spare() < rest * if near { 1.1 } else { 3.0 } {
++            if self.spare() < rest * if near || self.loads_wait { 1.1 } else { 3.0 } {
+                 // What it cannot come to in time is not saved for: the railway would only
+                 // run down for it.
+                 let comes = self.visible_objectives || self.comes_to(rest * 1.1, left);

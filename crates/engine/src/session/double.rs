@@ -2,6 +2,7 @@
 //! path costs in one way or another, a second track beside one that is there, and how many
 //! pieces a scenario lets the company lay.
 
+use rt3_kit::trade::BuildBars;
 use std::collections::BTreeSet;
 
 use rt3_kit::events::scenario::Operation;
@@ -13,6 +14,10 @@ use crate::track::{Pieces, Stretch, TrackWorld};
 
 /// The version of the rule that limits track a new game of a map that has it starts with.
 pub const TRACK_LIMIT_VERSION: u32 = 1;
+
+/// The version of what a scenario keeps the player's company from building
+/// (`docs/evidence/build-bars-v1.md`).
+pub const BUILD_BARS_VERSION: u32 = 1;
 /// What a company may lay when it is founded where track is limited (`0x00428420`).
 pub(super) const AT_THE_FOUNDING: usize = 50;
 
@@ -38,6 +43,8 @@ pub enum DoubleRefusal {
         left: usize,
     },
     TooExpensive(Shortfall),
+    /// The scenario lets nobody lay track.
+    Barred,
 }
 
 impl DoubleRefusal {
@@ -49,6 +56,7 @@ impl DoubleRefusal {
             DoubleRefusal::NothingSingle { .. } => "NothingSingle",
             DoubleRefusal::NoRights(_) => "NoRights",
             DoubleRefusal::NoTrackLeft { .. } => "NoTrackLeft",
+            DoubleRefusal::Barred => "TrackBarred",
             DoubleRefusal::TooExpensive(_) => "DoubleTooExpensive",
         }
     }
@@ -97,6 +105,36 @@ impl Session {
             self.start_rules();
         }
         Some(self)
+    }
+
+    /// Lets a scenario keep the player's company from building, a boot input: on a map start
+    /// or a save, before any order, or `None`.
+    pub fn with_build_bars(mut self, bars: BuildBars) -> Option<Session> {
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.build_bars = bars;
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// What the scenario keeps the player's company from building, as its map says.
+    pub fn build_bars(&self) -> BuildBars {
+        self.build_bars
+    }
+
+    /// The same as it is now: track apart from its own is barred once the company owns some
+    /// (`0x00495660`). Another company has its own bars; its builder puts both stations of a
+    /// line before the track between them, and each of its lines joins the last.
+    pub fn bars_now(&self) -> BuildBars {
+        if self.guest.is_some() {
+            return BuildBars::default();
+        }
+        let owns = || !self.stations.is_empty() || self.track_pieces(None) > 0;
+        BuildBars {
+            apart: self.build_bars.apart && owns(),
+            ..self.build_bars
+        }
     }
 
     /// How many pieces of track the scenario still lets the company lay, a double one
@@ -162,6 +200,9 @@ impl Session {
         &self,
         stretches: &[Stretch],
     ) -> Result<(Pieces, BTreeSet<usize>, Vec<OnPath>), DoubleRefusal> {
+        if self.bars_now().track {
+            return Err(DoubleRefusal::Barred);
+        }
         if stretches.is_empty() {
             return Err(DoubleRefusal::NothingNamed);
         }

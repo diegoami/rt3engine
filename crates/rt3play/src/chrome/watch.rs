@@ -16,6 +16,9 @@ pub enum Viewing {
     Pause,
     Slower,
     Faster,
+    /// Goes to the next thing that is done, or to the next year.
+    Next,
+    Year,
     /// Goes on with the game oneself.
     TakeOver,
     /// Gives the view back, so that it goes along with what is built.
@@ -59,8 +62,9 @@ impl Chrome {
     /// What was just done, large, and why under it; and where that stands: under the middle of
     /// the world, and beside the lower strip's bodies.
     fn just_done(&self) -> Option<(Vec<(Face, String)>, Rect)> {
-        // The sheet of the outcome says it too, and a tall list has the place.
-        let room = !self.result_open() && !self.tall();
+        // The sheet of the outcome says it too, and a tall list or a sheet has the place.
+        let sheets = self.result_open() || self.news_rect().is_some();
+        let room = !sheets && !self.tall();
         let watching = self.watching.as_ref().filter(|_| room);
         let line = Some(watching?.line.as_str()).filter(|line| !line.is_empty())?;
         let (what, why) = match line.split_once(". ") {
@@ -127,6 +131,8 @@ impl Chrome {
             place(Viewing::Pause, pause),
             place(Viewing::Slower, "Slower"),
             place(Viewing::Faster, "Faster"),
+            place(Viewing::Next, "Next"),
+            place(Viewing::Year, "+1 year"),
             place(Viewing::TakeOver, "Take over"),
         ];
         if watching.by_hand {

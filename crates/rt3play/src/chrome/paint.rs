@@ -324,7 +324,8 @@ impl Chrome {
             Control::TakeAny
             | Control::TakeGoods
             | Control::TakeExpress
-            | Control::TakeNamed(_) => self.is_taken(control),
+            | Control::TakeNamed(_)
+            | Control::LeaveWith(_) => self.is_taken(control),
             Control::Engine(index) => {
                 let engines = &self.railway.engines;
                 engines.get(index).is_some_and(|engine| engine.chosen)
@@ -1246,7 +1247,20 @@ impl Chrome {
         let face = Face::Body;
         let (lamp, gap) = (self.art(30.0), self.art(26.0));
         let wide = |words: &str| self.skin.width(&self.board, face, words);
-        let name = state.scenario.clone().unwrap_or_default();
+        let mut name = state.scenario.clone().unwrap_or_default();
+        // The best medal and its year, where it has one.
+        // else the first year another one names, for it is decided then.
+        let short = |medal: &String| {
+            let words = medal.split([',', ':']).next().unwrap_or_default();
+            words.to_lowercase()
+        };
+        let dated = |words: &String| words.chars().any(|letter| letter.is_ascii_digit());
+        if let Some(best) = state.medals.first().map(short) {
+            let other = state.medals.iter().map(short).find(dated);
+            let other = other.filter(|_| !dated(&best));
+            name = format!("{name}, {best}");
+            name.extend(other.map(|words| format!(", {words}")));
+        }
         let mut steps: Vec<(String, bool)> = state.steps.clone();
         if steps.is_empty() {
             steps.extend(state.objective.iter().map(|words| (words.clone(), false)));
@@ -1763,6 +1777,7 @@ impl Chrome {
             ),
             (state.medals.join("\n"), INK),
             (state.unjudged.clone().unwrap_or_default(), MUTED),
+            (state.bars.clone().unwrap_or_default(), INK),
             (
                 match (state.costs, caution) {
                     // In the place of the advice: the page has no line to spare.

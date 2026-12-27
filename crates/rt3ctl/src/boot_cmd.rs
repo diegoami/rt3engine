@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
-use crate::session_cmd::{ImportedRules, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE};
+use crate::session_cmd::{ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -550,6 +550,7 @@ pub(crate) fn import_session(
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
     let by_table = bridges >= engine::bridge::TABLE_VERSION;
+    let steep = bridges >= engine::bridge::STEEP_VERSION;
     let by_rivers = by_table || of_rivals >= engine::rivals::RIVERS_VERSION;
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let market = load_market(source, bytes, &world.terrain).map_err(|why| fail(&why))?;
@@ -584,6 +585,8 @@ pub(crate) fn import_session(
     };
     let driven = (state >= ECONOMY_SINCE).then(|| rt3_kit::trade::economy_driven(bytes));
     let driven = driven.flatten().unwrap_or_default();
+    let bars = (state >= BARS_SINCE).then(|| rt3_kit::trade::build_bars(bytes));
+    let bars = bars.flatten().unwrap_or_default();
     Session::from_map(world, u32::from(calendar.start.year), rules)
         .and_then(|session| session.with_saved_calendar(calendar))
         .and_then(|session| session.with_saved_economy(driven))
@@ -593,6 +596,10 @@ pub(crate) fn import_session(
             Some(rivers) if by_table => session.with_water_by_table(rivers),
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
+        })
+        .and_then(|session| match steep {
+            true => session.with_steep_ground(),
+            false => Some(session),
         })
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_freight_of(of_freight))
@@ -634,6 +641,7 @@ pub(crate) fn import_session(
             Some((rules, before)) => session.with_rules_of_the_save(rules, before),
             None => Some(session),
         })
+        .and_then(|session| session.with_build_bars(bars))
         .ok_or_else(|| fail("could not restore the saved state"))
 }
 
@@ -794,6 +802,7 @@ pub(crate) struct MapGame {
     pub services: Option<u32>,
     pub standing: bool,
     pub track_limit: bool,
+    pub build_bars: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -834,6 +843,7 @@ pub(crate) fn start_map_session(
         services,
         standing,
         track_limit,
+        build_bars,
         rivals,
         computer_players,
         towns,
@@ -884,6 +894,7 @@ pub(crate) fn start_map_session(
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
     let by_table = bridges.is_some_and(|version| version >= engine::bridge::TABLE_VERSION);
+    let steep = bridges.is_some_and(|version| version >= engine::bridge::STEEP_VERSION);
     let open = bridges.map(|_| {
         let cells = open_water(bytes, &world.terrain);
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
@@ -994,6 +1005,10 @@ pub(crate) fn start_map_session(
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
         })
+        .and_then(|session| match steep {
+            true => session.with_steep_ground(),
+            false => Some(session),
+        })
         .and_then(|session| match freight {
             Some(freight) => session
                 .with_freight(freight)
@@ -1042,6 +1057,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match track_limit {
             true => session.with_track_limit(),
+            false => Some(session),
+        })
+        .and_then(|session| match build_bars {
+            true => session.with_build_bars(rt3_kit::trade::build_bars(bytes)?),
             false => Some(session),
         })
         .and_then(|session| match money {

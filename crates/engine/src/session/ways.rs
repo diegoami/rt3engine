@@ -14,6 +14,15 @@ use crate::track::{
 /// direction track leads out of it, where that is fixed.
 type Outlet = (WorldPoint, Join, Option<WorldPoint>);
 
+/// Where a way begins or ends: as an [`Outlet`], with no join for an open end, and the point
+/// the track goes on to from there, straight.
+type End = (
+    WorldPoint,
+    Option<Join>,
+    Option<WorldPoint>,
+    Option<WorldPoint>,
+);
+
 /// Why no way is planned between two stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoWay {
@@ -53,6 +62,29 @@ impl Session {
             return Err(NoWay::Joined);
         }
         self.look_for_a_way([from, to], laying, None)
+    }
+
+    /// The path from where the track of station `from` can go on to a stretch where no station
+    /// is yet, given by its two ends, and over the whole of it: a station can be put on the
+    /// stretch then. The path ends open.
+    pub fn way_to_stretch(
+        &self,
+        from: usize,
+        stretch: [WorldPoint; 2],
+        laying: Laying,
+    ) -> Result<BuildTrackPath, NoWay> {
+        let [a, b] = stretch;
+        let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let length = distance(a, b);
+        if length <= 0.0 {
+            return Err(NoWay::NotFound);
+        }
+        let end = |at: WorldPoint, on: WorldPoint| -> End {
+            let out = [(at[0] - on[0]) / length, (at[1] - on[1]) / length];
+            (at, None, Some(out), Some(on))
+        };
+        let starts = joined(self.outlets(from, middle));
+        self.look_between([starts, vec![end(a, b), end(b, a)]], laying, None)
     }
 
     /// The same with bounds to the search, in which a way that would be refused is none, nor
@@ -109,21 +141,30 @@ impl Session {
         laying: Laying,
         within: Option<(Bounds, &Lines)>,
     ) -> Result<BuildTrackPath, NoWay> {
-        let world = self.track_world_for(laying);
         let (Some(a), Some(b)) = (self.stands_at(from), self.stands_at(to)) else {
             return Err(NoWay::NotFound);
         };
-        let (starts, ends) = (self.outlets(from, b), self.outlets(to, a));
+        let ends = [self.outlets(from, b), self.outlets(to, a)];
+        self.look_between(ends.map(joined), laying, within)
+    }
+
+    fn look_between(
+        &self,
+        [starts, ends]: [Vec<End>; 2],
+        laying: Laying,
+        within: Option<(Bounds, &Lines)>,
+    ) -> Result<BuildTrackPath, NoWay> {
+        let world = self.track_world_for(laying);
         if starts.is_empty() || ends.is_empty() {
             return Err(NoWay::Taken {
                 first: starts.is_empty(),
             });
         }
-        let mut pairs: Vec<(Outlet, Outlet)> = starts
+        let mut pairs: Vec<(End, End)> = starts
             .iter()
             .flat_map(|start| ends.iter().map(move |end| (*start, *end)))
             .collect();
-        let apart = |pair: &(Outlet, Outlet)| distance(pair.0 .0, pair.1 .0);
+        let apart = |pair: &(End, End)| distance(pair.0 .0, pair.1 .0);
         pairs.sort_by(|a, b| apart(a).total_cmp(&apart(b)));
         // The nearest pair first. Track beside a station can lead out into water
         // or a building there; then the next pair is tried.
@@ -145,7 +186,7 @@ impl Session {
             let open = |at: WorldPoint| world.no_rights(at).is_none();
             Lands::of(open, grid.cols, grid.rows)
         });
-        let find = |start: &Outlet, end: &Outlet| -> Option<Route> {
+        let find = |start: &End, end: &End| -> Option<Route> {
             // Nothing is looked for behind a border that is closed all along.
             if lands.as_ref().is_some_and(|all| all.part(start.0, end.0)) {
                 return None;
@@ -166,9 +207,10 @@ impl Session {
             if within.is_some() {
                 on_the_grid(&mut points);
             }
+            points.extend(end.3);
             let path = BuildTrackPath {
                 points,
-                joins: [Some(start.1), Some(end.1)],
+                joins: [start.1, end.1],
             };
             if laid(&path) {
                 return Some(path);
@@ -184,16 +226,24 @@ impl Session {
         let abroad = || {
             let (start, end) = pairs.first()?;
             let way = route::find_route_with_rights;
-            let route = way(&world, start.0, start.2, end.0, end.2)?;
+            let mut points = way(&world, start.0, start.2, end.0, end.2)?.points;
+            points.extend(end.3);
             Some(BuildTrackPath {
-                points: route.points,
-                joins: [Some(start.1), Some(end.1)],
+                points,
+                joins: [start.1, end.1],
             })
         };
         // With none that would do, the nearest pair's: the session says why not.
         let path = found.or(refused).or_else(abroad);
         path.ok_or(NoWay::NotFound)
     }
+}
+
+/// The outlets of a station as ends of a way that joins its track.
+fn joined(outlets: Vec<Outlet>) -> Vec<End> {
+    let ends = outlets.into_iter();
+    ends.map(|(at, join, out)| (at, Some(join), out, None))
+        .collect()
 }
 
 /// The cells of the map the company has rights in, by which of them hang together. No way

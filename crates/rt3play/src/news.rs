@@ -77,6 +77,8 @@ pub struct News {
     pub asks: bool,
     /// The map's own lines about how the game stands.
     pub status: Vec<String>,
+    /// The page of how long things last, read with them.
+    pub lasting: Vec<String>,
 }
 
 fn latin1(bytes: &[u8]) -> String {

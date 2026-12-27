@@ -208,6 +208,115 @@ impl Shared {
     }
 }
 
+/// The name of a folder where recorded games are looked for beside the program.
+pub const LAB: &str = "rt3engine-lab";
+/// How many files and folders are looked at for one place, so that a large one takes no time.
+const MOST_LOOKED_AT: usize = 4_000;
+
+/// A recorded game that was found, by what its files say. It is checked when it is watched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The shared file, or the recording's folder.
+    pub path: PathBuf,
+    pub map: String,
+    /// The number of the bot's game.
+    pub seed: Option<u64>,
+    /// How it ended, as `gold in February 1968`.
+    pub outcome: Option<String>,
+    /// The content it was played with, by its profile's name.
+    pub profile: Option<String>,
+}
+
+impl Found {
+    /// What a shared file or a recording's folder says of itself; `None` for anything else.
+    pub fn at(path: &Path) -> Option<Found> {
+        let read = |path: &Path| serde_json::from_slice::<Value>(&std::fs::read(path).ok()?).ok();
+        let (session, result) = if path.is_dir() {
+            if !path.join("orders.jsonl").is_file() {
+                return None;
+            }
+            (
+                read(&path.join("session.json"))?,
+                read(&path.join("result.json")),
+            )
+        } else {
+            if path.extension()? != ENDING || std::fs::metadata(path).ok()?.len() > MOST_BYTES {
+                return None;
+            }
+            let file = read(path).filter(|file| file["format"] == FORMAT)?;
+            let part = |name: &str| serde_json::from_str::<Value>(file[name].as_str()?).ok();
+            (part("session")?, part("result"))
+        };
+        let outcome = result.as_ref().and_then(|result| {
+            let words = result["finish"]["scenario"].as_str()?;
+            Some(words.to_string())
+        });
+        Some(Found {
+            path: path.to_path_buf(),
+            map: session["boot"]["map"].as_str()?.to_string(),
+            seed: session["boot"]["seed"]
+                .as_u64()
+                .filter(|_| result.is_some()),
+            outcome,
+            profile: session["profile"]["id"].as_str().map(str::to_string),
+        })
+    }
+}
+
+/// The recorded games in some places and in each one's folder [`LAB`], wins first. In a place
+/// itself they lie at once or one folder down, in the other as deep as four.
+pub fn find(places: &[PathBuf]) -> Vec<Found> {
+    let mut found: Vec<Found> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let labs = places.iter().map(|place| (place.join(LAB), 4));
+    let own = places.iter().map(|place| (place.clone(), 1));
+    for (place, depth) in labs.chain(own) {
+        let mut left = MOST_LOOKED_AT;
+        let mut folders = vec![(place, depth)];
+        while let Some((folder, depth)) = folders.pop() {
+            let Ok(all) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            for entry in all.flatten() {
+                if left == 0 {
+                    break;
+                }
+                left -= 1;
+                // A link is not followed: it can lead anywhere, and back.
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                let path = entry.path();
+                if kind.is_symlink() {
+                    continue;
+                }
+                match Found::at(&path) {
+                    Some(one) => {
+                        if seen.insert(path.canonicalize().unwrap_or(path)) {
+                            found.push(one);
+                        }
+                    }
+                    None if kind.is_dir() && depth > 0 => folders.push((path, depth - 1)),
+                    None => {}
+                }
+            }
+        }
+    }
+    let rank = |one: &Found| {
+        let words = one.outcome.as_deref().unwrap_or("");
+        let medals = ["gold", "silver", "bronze"];
+        medals
+            .iter()
+            .position(|medal| words.starts_with(medal))
+            .unwrap_or(medals.len())
+    };
+    found.sort_by(|a, b| {
+        let by = rank(a).cmp(&rank(b)).then_with(|| a.map.cmp(&b.map));
+        by.then_with(|| (a.seed, &a.path).cmp(&(b.seed, &b.path)))
+    });
+    found
+}
+
 /// `rt3ctl experiment pack <game> <file>`: a file that is there is not written over.
 pub(crate) fn pack(args: &[String]) -> Result<Value, String> {
     use std::io::Write;
@@ -349,6 +458,42 @@ mod tests {
         assert!(pack(&[from, new.clone()]).is_err(), "no log");
         assert!(!Path::new(&new).exists(), "nothing half made is left");
         assert!(!other.exists());
+    }
+
+    #[test]
+    fn recorded_games_are_found_where_they_lie_wins_first() {
+        let files = game().unpack(&std::env::temp_dir()).expect("a folder");
+        let place = files.folder.join("place");
+        let lab = place.join(LAB).join("wins").join("more");
+        let folder = lab.join("a-recording");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(place.join("deep").join("down")).unwrap();
+        let win = Shared {
+            result: Some(r#"{"finish":{"scenario":"gold in May 1890"}}"#.to_string()),
+            ..game()
+        };
+        let lost = Shared {
+            result: Some(r#"{"finish":{"scenario":"lost in May 1890"}}"#.to_string()),
+            ..game()
+        };
+        std::fs::write(place.join("lost.rt3game"), lost.to_bytes()).unwrap();
+        std::fs::write(lab.join("win.rt3game"), win.to_bytes()).unwrap();
+        std::fs::write(lab.join("not.rt3game"), "nothing").unwrap();
+        std::fs::write(place.join("deep/down/far.rt3game"), win.to_bytes()).unwrap();
+        std::fs::write(folder.join("session.json"), SESSION).unwrap();
+        assert_eq!(find(std::slice::from_ref(&place)).len(), 2, "no orders");
+        std::fs::write(folder.join("orders.jsonl"), ORDERS).unwrap();
+        // The same place twice is looked at once.
+        let found = find(&[place.clone(), place.clone()]);
+        let names: Vec<_> = found
+            .iter()
+            .map(|one| one.path.file_name().unwrap())
+            .collect();
+        assert_eq!(names, ["win.rt3game", "a-recording", "lost.rt3game"]);
+        assert_eq!(found[0].map, "Germantown");
+        assert_eq!(found[0].outcome.as_deref(), Some("gold in May 1890"));
+        assert_eq!((found[0].seed, found[1].seed), (Some(100), None));
+        assert_eq!(find(&[place.join("nowhere")]), []);
     }
 
     #[test]

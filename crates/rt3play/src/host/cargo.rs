@@ -11,6 +11,15 @@ use client_core::Tool;
 
 /// The least of a cargo that a table lists, in loads.
 const LEAST_LOAD: f64 = 0.1;
+/// The original's row of numbers ends with eight cars.
+const MOST_TO_WAIT_FOR: usize = 8;
+
+fn cars(count: usize) -> String {
+    match count {
+        1 => "1 car".to_string(),
+        count => format!("{count} cars"),
+    }
+}
 
 /// A choice in the window's words.
 fn taken(choice: &CargoChoice) -> String {
@@ -86,6 +95,7 @@ impl SessionHost {
             choice: choices.all.clone(),
             waits: waits(&all),
             loses: loses(&choices.all, &|from| !choices.at.contains_key(&from)),
+            least: train.least.map_or(0, |least| least.all),
         }];
         for stop in stops.unwrap_or_default() {
             let station = Some(stop.station.slot);
@@ -96,6 +106,7 @@ impl SessionHost {
                     choice: choices.at(stop.station.slot).clone(),
                     waits: waits(&[stop.station.slot]),
                     loses: loses(choices.at(stop.station.slot), &|from| Some(from) == station),
+                    least: train.least.map_or(0, |least| least.at(stop.station.slot)),
                 });
             }
         }
@@ -106,6 +117,7 @@ impl SessionHost {
             train: train.id,
             places,
             cargo: traded.map(|(_, cargo)| cargo.name.clone()).collect(),
+            most: (train.least).map(|_| train.consist.car_count().min(MOST_TO_WAIT_FOR)),
         })
     }
 
@@ -131,13 +143,32 @@ impl SessionHost {
     /// What the train was told to take on; `None` where it was told nothing.
     pub(super) fn takes(&self) -> Option<String> {
         let train = self.train()?;
-        let choices = train.choices.filter(|one| **one != Default::default())?;
+        let least = train.least.filter(|one| **one != Default::default());
+        let choices = train.choices?;
+        if *choices == Default::default() && least.is_none() {
+            return None;
+        }
         let mut words = format!("Takes {}", taken(&choices.all));
         let stations = self.session.built_stations();
         for (id, choice) in &choices.at {
             if let Some(station) = stations.iter().find(|station| station.id == *id) {
                 let name = short_label(&station.label);
                 words.push_str(&format!("; at {name} {}", taken(choice)));
+            }
+        }
+        if let Some(least) = least {
+            if least.all > 0 {
+                words.push_str(&format!("; leaves with {} or more", cars(least.all)));
+            }
+            for (id, count) in &least.at {
+                if let Some(station) = stations.iter().find(|station| station.id == *id) {
+                    let name = short_label(&station.label);
+                    let count = match count {
+                        0 => "what it has".to_string(),
+                        count => format!("{} or more", cars(*count)),
+                    };
+                    words.push_str(&format!("; leaves {name} with {count}"));
+                }
             }
         }
         Some(words)

@@ -142,6 +142,7 @@ pub struct Goods {
 pub struct Stop {
     /// `None` for a point of the track without a station.
     pub station: Option<u32>,
+    pub least_cars: u8,
     pub most_cars: u8,
     pub cargo: Choice,
 }
@@ -287,11 +288,12 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
                 .map(|vehicle| text(vehicle.type_id))
                 .collect(),
             stops: stops
-                .map(|(stop, (most, cargo))| Stop {
+                .map(|(stop, (least, most, cargo))| Stop {
                     station: match stop {
                         TrainDestination::Station(slot) => Some(u32::from(*slot)),
                         TrainDestination::Track(_) => None,
                     },
+                    least_cars: *least,
                     most_cars: *most,
                     cargo: *cargo,
                 })
@@ -490,7 +492,8 @@ mod tests {
         assert_eq!(trains[0].vehicles, ["EF66L"]);
         let stops: Vec<Option<u32>> = trains[0].stops.iter().map(|stop| stop.station).collect();
         assert_eq!(stops, [Some(8), Some(11)]);
-        assert_eq!(trains[0].stops[0].most_cars, 4);
+        let stop = &trains[0].stops[0];
+        assert_eq!((stop.least_cars, stop.most_cars), (0, 4));
         assert_eq!(trains[0].stops[0].cargo, Choice::Any);
         let tokyo = standing.stations.iter().find(|one| one.slot == 8).unwrap();
         assert_eq!((tokyo.name.as_str(), tokyo.paid), ("Tokyo", 200_000.0));

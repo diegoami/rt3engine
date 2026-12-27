@@ -198,14 +198,22 @@ fn every_start_is_on_1_05_and_a_missing_profile_leads_back() {
     assert_eq!(temp.start(&named).profile(), CORE);
 }
 
-/// Quit stood alone in the middle of its row. A click there still quits.
+/// Quit stood alone in the middle of its row, where the recorded games are now. A click of
+/// habit there loses nothing: it starts no game, and one is back with the next click.
 #[test]
-fn a_click_where_quit_was_still_quits() {
+fn a_click_where_quit_was_starts_no_game() {
     let temp = Temp::new();
     let mut screen = temp.start(&Search::default());
     click_at(&mut screen, (400.0, 564.0));
-    assert!(screen.quitting());
+    assert!(!screen.quitting());
     assert_eq!((screen.opening(), screen.profile()), (None, VANILLA));
+    assert!(
+        screen.rect_of(Target::Win(0)).is_none(),
+        "no game lies here"
+    );
+    let quit = screen.rect_of(Target::Quit).expect("Quit is there too");
+    click_at(&mut screen, quit.centre());
+    assert!(screen.quitting());
 }
 
 #[test]

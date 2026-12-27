@@ -101,6 +101,7 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         oil: 0.25,
         at,
         cargo: vec![Cargo::Any; 2],
+        least: vec![0; 2],
         paid: 30_000.0,
         speed: 0.0,
         run: 0.0,

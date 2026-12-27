@@ -276,6 +276,12 @@ impl TrackWorld for As<'_> {
     fn track_left(&self) -> Option<usize> {
         self.world.track_left()
     }
+    fn build_bars(&self) -> rt3_kit::trade::BuildBars {
+        self.world.build_bars()
+    }
+    fn steepest(&self) -> Option<f64> {
+        self.world.steepest()
+    }
 }
 
 /// The least a hill rises over the entrance of a tunnel, in world units.
