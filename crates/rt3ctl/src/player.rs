@@ -2202,7 +2202,10 @@ impl Player {
     }
 
     /// Lays the next hop of a line that is asked for when it can be paid for in
-    /// good time: at once when the rest of it is cheap or the date is near.
+    /// good time: at once when the rest of it is cheap or the date is near. In a game with
+    /// towers and sheds, whose lines earn less, it does not wait for that: from the second
+    /// year on it lays hop by hop, with the bank's help, and saves for the next one
+    /// (`docs/evidence/scenario-plays-v1.md`, *The goal's line hop by hop*).
     fn work_on_line(&mut self, ends: [usize; 2], left: f64) -> f64 {
         let near = left < 9.0;
         if near && !std::mem::replace(&mut self.hurries, true) {
@@ -2235,8 +2238,14 @@ impl Player {
                 return 0.0;
             }
             self.kept_back += self.to_keep(wants, left);
-            if self.spare() < rest * if near { 1.1 } else { 3.0 } {
-                return if near { rest * 1.2 } else { 0.0 };
+            let price = 1.3 * self.hop_cost(*hop, &chains);
+            let by_hops = !near && self.session.month() >= 12 && self.session.has_services();
+            let by_hops = by_hops && self.funds_for_a_hop(price);
+            if !by_hops && self.spare() < rest * if near { 1.1 } else { 3.0 } {
+                return match near {
+                    true => rest * 1.2,
+                    false => self.saves_for_a_hop(price),
+                };
             }
             let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
             let closed = hop.map(|town| self.towns[town].closed);
@@ -2246,6 +2255,7 @@ impl Player {
             // While there is time it looks for a cheaper way round.
             let most = match near {
                 true => self.spare(),
+                false if by_hops => (1.5 * self.hop_cost(*hop, &chains)).min(self.spare()),
                 false => (1.5 * self.hop_cost(*hop, &chains)).min(self.spare() / 2.0),
             };
             if let Some(cost) = self.lay(*hop, most) {

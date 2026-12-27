@@ -21,6 +21,9 @@
 //! - **Bankruptcy** (#413): where the company is overdrawn, last year was a loss and the
 //!   game lets it. What it owes the bank would only grow.
 //!
+//! - **For the goal's line** (in a game with towers and sheds): up to three bonds for its next
+//!   hop from the second year on, and a year's profit put by for one that costs more.
+//!
 //! It issues no shares.
 
 use engine::money::Deal;
@@ -32,6 +35,8 @@ use crate::goal::{Goal, Want, What};
 
 /// How many times its interest a bond should bring, and the company earn that owes it.
 const WORTH_BORROWING: f64 = 2.0;
+/// So many bonds it issues at the most for one hop of the goal's line.
+const BONDS_A_HOP: usize = 3;
 /// The most purchases of shares in a month.
 pub(super) const LOTS_A_MONTH: usize = 20;
 
@@ -48,6 +53,31 @@ impl Player {
 
     pub(super) fn deal(&mut self, deal: Deal) -> bool {
         self.order(SessionOrder::Deal(deal)).is_ok()
+    }
+
+    /// What is put by for the next hop of the goal's line: its price, by a company that made
+    /// as much in the last year.
+    pub(super) fn saves_for_a_hop(&self, price: f64) -> f64 {
+        let books = self.session.books();
+        let profit = books.and_then(|books| books.profit(1)).unwrap_or(0.0);
+        let saves = self.session.has_services() && self.session.month() >= 12;
+        if saves && profit >= price {
+            price
+        } else {
+            0.0
+        }
+    }
+
+    /// Whether the next hop of the goal's line can be paid, with [`BONDS_A_HOP`] bonds at the
+    /// most, which are issued then. A company that nobody lends to does not lay so: a hop
+    /// would take what it has to live on.
+    pub(super) fn funds_for_a_hop(&mut self, price: f64) -> bool {
+        let Ok(bond) = self.session.quote(Deal::IssueBond) else {
+            return false;
+        };
+        let brings = (bond.sum - bond.fee) as f64;
+        let count = ((price - self.spare()) / brings).ceil().max(0.0) as usize;
+        self.cash() >= 0.0 && count <= BONDS_A_HOP && (0..count).all(|_| self.deal(Deal::IssueBond))
     }
 
     /// Borrows for a line it cannot pay for, where that is worth it.
