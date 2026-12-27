@@ -19,6 +19,7 @@ use std::time::{Duration, SystemTime};
 use common::{pointer, HEIGHT, WIDTH};
 use engine::session::{Outcome, SessionOrder};
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::drawing::Renderer;
 use rt3play::launch::{
     explain, Choice, Launcher, Pair, Play, Shelf, Started, Target, OFFERS, REMEMBERED,
 };
@@ -177,6 +178,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Number, "any", false),
             (Target::Continue, "Continue", false),
             (Target::Watch, "Watch", false),
+            (Target::Drawing, "Graphics", true),
             (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
         ]
@@ -900,14 +902,16 @@ fn the_program_without_arguments_opens_the_launcher() {
     }
     let temp = Temp::new("program");
     let output = Command::new(env!("CARGO_BIN_EXE_rt3play"))
-        .args(["--frames", "3"])
+        .args(["--frames", "3", "--renderer", "cpu"])
         .env("RT3_SAVES", temp.0.join("saves"))
         .env_remove("RT3_HOME")
         .output()
         .expect("the program runs");
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
-        said.contains("launcher: New Go West!, Other, New sandbox, Continue, RT3 1.05, Quit"),
+        said.contains(
+            "launcher: New Go West!, Other, New sandbox, Continue, Graphics, RT3 1.05, Quit"
+        ),
         "the launcher's targets are shown: {said}"
     );
     assert!(output.status.success());
@@ -917,4 +921,38 @@ fn the_program_without_arguments_opens_the_launcher() {
 fn experiment_maps_follow_the_freight_launcher() {
     let offered = rt3play::launch::OFFERS[1..].iter().map(|offer| offer.map);
     assert!(offered.eq(include_str!("../../rt3ctl/src/experiment/scenarios.txt").lines()));
+}
+
+/// Who draws the 3D view is chosen beside Quit, and the next start finds it chosen.
+#[test]
+fn who_draws_is_changed_with_a_click_and_remembered() {
+    let temp = Temp::new("drawing");
+    let begun = |renderer| {
+        let search = rt3play::launch::Search {
+            path: Some(temp.stub()),
+            renderer,
+            ..rt3play::launch::Search::default()
+        };
+        Launcher::start((WIDTH, HEIGHT), Some(temp.shelf()), search, true)
+    };
+    let label = |screen: &Launcher| placed(screen, Target::Drawing).detail;
+    let mut screen = begun(None);
+    assert_eq!(
+        (label(&screen).as_str(), screen.renderer()),
+        ("on the card", None)
+    );
+    click(&mut screen, Target::Drawing);
+    let cpu = Some(Renderer::Cpu);
+    assert_eq!(
+        (label(&screen).as_str(), screen.renderer()),
+        ("processor", cpu)
+    );
+    assert_eq!(begun(None).renderer(), cpu);
+    // What is said at a start holds for that start.
+    assert_eq!(begun(Some(Renderer::Gpu)).renderer(), Some(Renderer::Gpu));
+    let mut again = begun(None);
+    click(&mut again, Target::Drawing);
+    assert_eq!(again.renderer(), None);
+    assert_eq!(begun(None).renderer(), Some(Renderer::Auto));
+    assert_eq!(label(&begun(None)), "on the card");
 }

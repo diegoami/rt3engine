@@ -13,8 +13,8 @@ use rt3ctl::session_cmd::{Choice, Recording};
 
 use crate::chrome::Chrome;
 use crate::clock::SessionClock;
+use crate::drawing::Renderer;
 use crate::launch::Play;
-use crate::on_card::Renderer;
 use crate::skin::Skin;
 use crate::store::{host_of, Drawn};
 use crate::{watch, window, Poll, Projection, SessionHost};
@@ -74,9 +74,7 @@ pub fn film(
         profile: film.profile.unwrap_or_default(),
     };
     let (mut chrome, mut host, watch) = watch::begin(kept, written, skin, play)?;
-    if let Some(line) = film.renderer.draw(&mut host) {
-        println!("{line}");
-    }
+    println!("{}", film.renderer.draw(&mut host));
     let mut watch = watch.for_film();
     // The film's own time is the clock's.
     let tick_ms = 1_000 / (u64::from(RATE) * film.ticks.max(1));
