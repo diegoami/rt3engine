@@ -6,6 +6,7 @@
 //! A station's owner is its building's.
 
 use crate::buildings;
+use crate::calendar;
 use crate::companies::{self, Finance};
 use crate::rail::{self, TrackState, TrainDestination};
 
@@ -21,6 +22,16 @@ const BOUGHT_AT: usize = 0xd4;
 const OIL_AT: usize = 0xdc;
 const WATER_AT: usize = 0xe0;
 const SAND_AT: usize = 0xe4;
+const SPEED_AT: usize = 0xcc;
+const RUN_AT: usize = 0x39;
+/// The first of a station's five tables by cargo: the loads asked for, their price, when, the
+/// station one was last sent to, and when.
+const MEMORIES_AT: usize = 0x3e;
+const CARGO_PLACES: usize = 53;
+const CAR_CARGO_AT: usize = 0x38c;
+const CAR_LOADS_AT: usize = 0x398;
+const CAR_VALUE_AT: usize = 0x39c;
+const CAR_KEPT_AT: usize = 0x3a0;
 
 /// Everything that stands on a map and belongs to somebody.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -71,6 +82,23 @@ pub struct Station {
     pub piece: Option<u32>,
     pub paid: f64,
     pub built: i32,
+    /// What it remembers of the cargoes trains asked it for.
+    pub memories: Vec<Memory>,
+}
+
+/// What a station remembers of a cargo (`docs/evidence/train-cargo-v1.md`): five tables of
+/// its record, with a place for each cargo from 1 on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Memory {
+    /// Its place in the catalogue, from 1.
+    pub cargo: i32,
+    /// Loads trains could have taken, and what they could have sold for.
+    pub draw: f32,
+    pub fetch: f32,
+    /// The minutes since a train last asked for it.
+    pub asked: i64,
+    /// The slot of the station a train last took it to, and the minutes since.
+    pub sent: Option<(u32, i64)>,
 }
 
 /// A train.
@@ -89,6 +117,24 @@ pub struct Train {
     pub oil: f64,
     /// Where its first vehicle is, in terrain cells.
     pub at: Option<[f64; 2]>,
+    /// Its speed in miles an hour, 0 for one that stands.
+    pub speed: f64,
+    /// The pieces of track it has run since its last stop.
+    pub run: f64,
+    /// What its cars hold, from the locomotive back. An empty car is left out.
+    pub goods: Vec<Goods>,
+}
+
+/// What a car holds (`docs/evidence/train-cargo-v1.md`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Goods {
+    /// Its place in the catalogue, from 1.
+    pub cargo: i32,
+    pub loads: f32,
+    /// What it pays, settled as it was loaded.
+    pub value: f32,
+    /// The part of that it still pays.
+    pub kept: f32,
 }
 
 /// A stop of a train, and what it is told to take on there.
@@ -161,6 +207,7 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
     let markers = buildings::read_markers(bytes, &standing)?;
     let mut is_station = vec![false; standing.records.len()];
     let mut stations = Vec::new();
+    let now = calendar::read(bytes).map(|calendar| i64::from(calendar.minutes));
     for record in &rail::stations(bytes)?.records {
         let links = rail::station_links(record)?;
         let index = markers
@@ -179,6 +226,7 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
             piece: links.track_slot,
             paid: float(building, PAID_AT)?,
             built: word(building, BUILT_AT)?,
+            memories: memories(&record.data, now),
         });
     }
     let mut works = Vec::new();
@@ -254,9 +302,52 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             sand: float(data, SAND_AT)?,
             oil: float(data, OIL_AT)?,
             at: rail::lead_car_position(record, &cars).map(|at| at.map(f64::from)),
+            speed: float(data, SPEED_AT)?,
+            run: float(data, RUN_AT)?,
+            goods: consists[index]
+                .iter()
+                .filter_map(|vehicle| goods(&cars, vehicle.car_slot))
+                .collect(),
         });
     }
     Some(trains)
+}
+
+/// What a station remembers at the minute `now`; nothing where that is not known.
+fn memories(station: &[u8], now: Option<i64>) -> Vec<Memory> {
+    let Some(now) = now else {
+        return Vec::new();
+    };
+    let one = |cargo: usize| {
+        let at = |table: usize| MEMORIES_AT + (table * CARGO_PLACES + cargo) * 4;
+        let since = |table| Some(now - i64::from(word(station, at(table))?).min(now));
+        let sent = word(station, at(3))?;
+        let sent = u32::try_from(sent).ok().filter(|slot| *slot > 0);
+        Some(Memory {
+            cargo: cargo as i32,
+            draw: float(station, at(0))? as f32,
+            fetch: float(station, at(1))? as f32,
+            asked: since(2)?,
+            sent: sent.zip(since(4)),
+        })
+    };
+    (1..CARGO_PLACES)
+        .filter_map(one)
+        .filter(|one| one.draw > 0.0 || one.sent.is_some())
+        .collect()
+}
+
+/// What the car of a slot holds, `None` for an empty one.
+fn goods(cars: &crate::sparse::SparseBlobCollection, slot: usize) -> Option<Goods> {
+    let car = cars.records.iter().find(|car| car.slot == slot)?;
+    let part = |at| float(&car.data, at).map(|part| part as f32);
+    let goods = Goods {
+        cargo: word(&car.data, CAR_CARGO_AT)?,
+        loads: part(CAR_LOADS_AT)?,
+        value: part(CAR_VALUE_AT)?,
+        kept: part(CAR_KEPT_AT)?,
+    };
+    (goods.loads > 0.0).then_some(goods)
 }
 
 #[cfg(test)]

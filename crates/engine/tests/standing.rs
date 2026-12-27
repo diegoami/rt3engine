@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use engine::market::{Market, Model};
 use engine::session::{BuyRefusal, DispatchRefusal, Refusal, Session, SessionOrder, UndoRefusal};
-use engine::standing::{Layout, LeftOut, Piece, Railway, Railways, Train};
+use engine::standing::{Goods, Layout, LeftOut, Memory, Piece, Railway, Railways, Train};
 use engine::territory::{Territories, Territory};
 use engine::track::{BuildTrackPath, Join, Refusal as TrackRefusal, StationRefusal, WorldPoint};
 use old_line::*;
@@ -136,6 +136,107 @@ fn its_trains_go_on_from_where_they_were_and_earn() {
     order(&mut session, SessionOrder::RetireTrain { train: 1 });
     assert_eq!(session.assets().trains, 60_000.0);
     assert_eq!(session.assets().cash, before.cash);
+}
+
+/// The old line with one train that holds a car of ore worth $10,000, of which it has lost a
+/// tenth, by the rules of a version.
+fn loaded(train: Train, version: u32) -> Session {
+    let mut own = old_line();
+    own.trains = vec![Train {
+        goods: vec![Goods {
+            cargo: "Ore".to_string(),
+            loads: 1.0,
+            value: 10_000.0,
+            kept: 0.9,
+        }],
+        ..train
+    }];
+    boot_of(version)
+        .with_railways(railways(own))
+        .expect("it stands")
+}
+
+/// Steps until the company is paid; how far the train had come, and the dollars.
+fn first_pay(session: &mut Session) -> (usize, f64) {
+    for _ in 0..TPM * 12 {
+        session.step();
+        if session.player().revenue > 0.0 {
+            let trip = session.trains()[0].trip.expect("a trip").clone();
+            let last = trip.stops.last().expect("a stop").station.clone();
+            let west = usize::from(last == "Market");
+            return (west, session.player().revenue);
+        }
+    }
+    panic!("no pay in a year");
+}
+
+/// A train that was on its way when the game was saved (`trains` 7) goes on at its speed, and
+/// its goods pay what was settled as they were loaded, less what they lost and lose.
+#[test]
+fn a_train_on_its_way_brings_what_it_had() {
+    let moving = Train {
+        speed: 15.0,
+        run: 17.5,
+        ..train_to_town(Some([1_700.0, Z]))
+    };
+    let mut session = loaded(moving.clone(), 7);
+    assert_eq!(session.aboard()[0].loads, 1.0);
+    let trip = session.trains()[0].trip.expect("a trip").clone();
+    assert!(trip.movement.speed > 0.0);
+    assert_eq!(trip.movement.distance, 700.0);
+    let (at, paid) = first_pay(&mut session);
+    assert_eq!(at, 1);
+    assert!(paid > 8_900.0 && paid <= 9_000.0, "{paid}");
+    // Before, they were gone, and it set off again from a stand.
+    let before = loaded(moving, 6);
+    assert!(before.aboard().is_empty());
+    let trip = before.trains()[0].trip.expect("a trip").clone();
+    assert_eq!(trip.movement.speed, 0.0);
+}
+
+/// The original's train is bound for the stop it stands at until it leaves. What it holds
+/// there is loaded for the next: it is not paid where it stands.
+#[test]
+fn a_loaded_train_at_a_stop_takes_its_goods_to_the_next() {
+    let stands = train_to_town(Some([2_380.0, Z]));
+    let mut session = loaded(stands.clone(), 7);
+    let trip = session.trains()[0].trip.expect("a trip").clone();
+    assert!(trip.dwelling());
+    assert_eq!(trip.stops.last().expect("a stop").station, "Market");
+    assert!(session.aboard().iter().any(|line| line.cargo == "Ore"));
+    let (at, paid) = first_pay(&mut session);
+    assert_eq!(at, 0, "paid at the pit");
+    assert!(paid > 8_800.0 && paid <= 9_000.0, "{paid}");
+    // Before, it came to the stop it stood at once more.
+    let trip = loaded(stands, 6).trains()[0].trip.expect("a trip").clone();
+    assert!(!trip.dwelling() && trip.movement.distance < 1_400.0);
+}
+
+/// What a station remembers of a cargo is taken over too, or its price does not rise to where
+/// goods come to it.
+#[test]
+fn a_station_remembers_what_its_trains_asked_for() {
+    let drawn = |version| {
+        let mut own = old_line();
+        own.memories = vec![Memory {
+            station: 0,
+            cargo: "Ore".to_string(),
+            draw: 2.0,
+            fetch: 50_000.0,
+            asked: 10_000,
+            sent: Some((2, 10_000)),
+        }];
+        let mut session = boot_of(version)
+            .with_railways(railways(own))
+            .expect("it stands");
+        session.step();
+        let drawn = session.freight().expect("freight").drawn(MINE, ORE);
+        drawn
+    };
+    let (draw, fetch) = drawn(7).expect("the mine's station");
+    assert!(draw >= 2.0 && fetch > 0.0, "{draw} at {fetch}");
+    let (before, _) = drawn(6).expect("the mine's station");
+    assert!((draw - before - 2.0).abs() < 1e-3, "{draw} and {before}");
 }
 
 #[test]

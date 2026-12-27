@@ -31,9 +31,9 @@ pub(super) struct Memory {
     /// What they could have sold for, in dollars.
     pub fetch: f32,
     /// The quarter-day a train last asked for it.
-    pub asked: u64,
+    pub asked: i64,
     /// The station a train last took it to, and when.
-    pub sent: Option<(usize, u64)>,
+    pub sent: Option<(usize, i64)>,
 }
 
 impl Memory {
@@ -198,7 +198,10 @@ impl Stops {
             let Some((id, when)) = memory.sent else {
                 continue;
             };
-            let Some(stop) = self.find(id).filter(|_| now - when < HELD_FOR) else {
+            let Some(stop) = self
+                .find(id)
+                .filter(|_| now as i64 - when < HELD_FOR as i64)
+            else {
                 continue;
             };
             let there = i32::from(plane.price[stop.cell][lane]) * PRICE_UNIT;
@@ -213,7 +216,7 @@ impl Stops {
             if memory.draw <= 0.0 {
                 continue;
             }
-            if self.quarter - memory.asked > REMEMBERED_FOR {
+            if self.quarter as i64 - memory.asked > REMEMBERED_FOR as i64 {
                 memory.draw = 0.0;
                 continue;
             }
@@ -418,11 +421,11 @@ impl Freight {
             }
         }
         let memory = &mut stop.memory[cargo];
-        memory.asked = quarter;
+        memory.asked = quarter as i64;
         if loads <= 0.0 {
             return Taken::default();
         }
-        memory.sent = Some((to, quarter));
+        memory.sent = Some((to, quarter as i64));
         let price = plane.shown(stop.cell, lane);
         Taken {
             loads,
@@ -489,7 +492,7 @@ impl Freight {
             if !heard(&given, &asked, cargo) {
                 continue;
             }
-            memory.asked = quarter;
+            memory.asked = quarter as i64;
             memory.note(asked[cargo], price[cargo]);
         }
     }
@@ -507,6 +510,28 @@ fn heard(given: &[f32], asked: &[f32], cargo: usize) -> bool {
 }
 
 impl Freight {
+    /// Gives a station what it remembers of a cargo as a game is taken over: the loads and
+    /// their price, the quarter-days since a train asked, and the station one was last sent to
+    /// with those since.
+    pub(crate) fn remember(
+        &mut self,
+        (id, cargo): (usize, usize),
+        (draw, fetch): (f32, f32),
+        asked: i64,
+        sent: Option<(usize, i64)>,
+    ) {
+        let now = self.quarter as i64;
+        let stop = self.stops.list.iter_mut().find(|stop| stop.id == id);
+        if let Some(memory) = stop.and_then(|stop| stop.memory.get_mut(cargo)) {
+            *memory = Memory {
+                draw,
+                fetch,
+                asked: now - asked,
+                sent: sent.map(|(to, since)| (to, now - since)),
+            };
+        }
+    }
+
     /// What a station remembers of a cargo: the loads its trains could have
     /// taken and what a load could have fetched.
     pub fn drawn(&self, id: usize, cargo: usize) -> Option<(f32, f32)> {
