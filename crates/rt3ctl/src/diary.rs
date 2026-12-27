@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::goal::{few_letters, shorter};
+
 /// The name of the diary beside a recording's `session.json`.
 pub const FILE: &str = "decisions.json";
 
@@ -17,7 +19,7 @@ pub enum About {
 }
 
 /// A thing the player did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub tick: u64,
     /// How many orders of the game were given when it was written.
@@ -28,6 +30,75 @@ pub struct Entry {
     /// The two towns of the line it is about.
     pub ends: Option<[String; 2]>,
     pub about: Option<About>,
+    /// Of an industry that was bought: which came next, and what part of the bought one's
+    /// return on its price that would bring. `None` inside where nothing else was worth it.
+    pub next: Option<Option<(usize, f64)>>,
+}
+
+/// Why a line was laid.
+#[derive(Debug, Clone, Default)]
+struct Why {
+    /// What it was reckoned to bring a year.
+    earns: Option<f64>,
+    /// The next best plan in words, and what part of this one's return on its price it had.
+    next: Option<Option<(String, f64)>>,
+    /// The cargo the goal asks for that it carries.
+    asked: Option<String>,
+}
+
+impl Why {
+    fn of(plan: &Value) -> Why {
+        let sum = |of: &Value, name: &str| of.get(name).and_then(Value::as_f64);
+        let earns = sum(plan, "expected_net");
+        let rate = earns.zip(sum(plan, "estimated_cost").filter(|cost| *cost > 0.0));
+        let next = plan.get("forecast_alternative").map(|other| {
+            let route = other.get("route")?.as_array()?;
+            let [from, to] = [route.first()?.as_str()?, route.get(1)?.as_str()?];
+            let (net, cost) = rate.filter(|(net, _)| *net > 0.0)?;
+            let what = match other.get("uses_existing_track").and_then(Value::as_bool) {
+                Some(true) => format!("another train from {from} to {to}"),
+                _ => format!("a line from {from} to {to}"),
+            };
+            Some((what, sum(other, "return_rate")? * cost / net))
+        });
+        let asked = plan.get("asked").and_then(Value::as_str);
+        Why {
+            earns,
+            next,
+            asked: asked.map(str::to_string),
+        }
+    }
+
+    fn words(&self) -> String {
+        if let Some(cargo) = &self.asked {
+            return format!(" The goal asks for {}.", cargo.to_lowercase());
+        }
+        let Some(earns) = self.earns else {
+            return String::new();
+        };
+        let earns = few_letters(earns);
+        let next = match &self.next {
+            None => String::new(),
+            Some(None) => " No other plan it could pay for was worth it.".to_string(),
+            Some(Some((what, part))) => {
+                format!(" For its price, {what} would earn {}.", share(*part))
+            }
+        };
+        format!(" It should earn about {earns} a year.{next}")
+    }
+}
+
+/// A part of something in plain words.
+pub fn share(part: f64) -> &'static str {
+    match part {
+        part if part >= 0.93 => "about as much",
+        part if part >= 0.80 => "a little less",
+        part if part >= 0.70 => "three quarters as much",
+        part if part >= 0.58 => "two thirds as much",
+        part if part >= 0.42 => "half as much",
+        part if part >= 0.29 => "a third as much",
+        _ => "far less",
+    }
 }
 
 /// A diary as it was written.
@@ -110,15 +181,24 @@ pub fn entries(written: &[Value]) -> Vec<Entry> {
         };
         // The forecast a line was chosen by stands in an entry of its own, after the line's.
         let plan = written.iter().find(|plan| {
-            let route = plan.get("route").and_then(Value::as_array);
+            let route = plan.get("route").or_else(|| plan.get("line"));
+            let route = route.and_then(Value::as_array);
             let ends = route.map(|route| route.iter().filter_map(Value::as_str));
             number(plan, "tick") == Some(tick)
                 && number(plan, "first_seq").is_some_and(|first| first <= after)
                 && number(plan, "after_seq").is_some_and(|last| after <= last)
                 && ends.is_some_and(|mut ends| ends.all(|end| note.contains(end)))
         });
-        let earns = plan.and_then(|plan| plan.get("expected_net")?.as_f64());
-        if let Some((words, weighty)) = plain(note, earns) {
+        let why = plan.map(Why::of).unwrap_or_default();
+        let next = written.iter().find_map(|one| {
+            let of = number(one, "tick") == Some(tick) && number(one, "after_seq") == Some(after);
+            let next = one.get("next_best").filter(|_| of)?;
+            let works = number(next, "works");
+            let rate = |of: &Value| of.get("return_rate").and_then(Value::as_f64);
+            let part = rate(next).zip(rate(one)).map(|(next, rate)| next / rate);
+            Some(works.map(|works| works as usize).zip(part))
+        });
+        if let Some((words, weighty)) = plain(note, &why.words()) {
             entries.push(Entry {
                 tick,
                 after: after as usize,
@@ -126,6 +206,7 @@ pub fn entries(written: &[Value]) -> Vec<Entry> {
                 weighty,
                 ends: ends(note),
                 about: about(note),
+                next: next.filter(|_| note.starts_with("bought a ")),
             });
         }
     }
@@ -154,13 +235,14 @@ fn ends(note: &str) -> Option<[String; 2]> {
     Some([from.to_string(), to.to_string()])
 }
 
-/// A note in plain words, and whether it is a weighty one. `earns` is what the line it is of
-/// was reckoned to bring a year. `None` for a note that says nothing to one who watches.
-fn plain(note: &str, earns: Option<f64>) -> Option<(String, bool)> {
-    let hopes = match earns {
-        Some(sum) => format!(" It should earn about ${:.0}K a year.", sum / 1_000.0),
-        None => String::new(),
-    };
+/// A note in plain words, and whether it is a weighty one. `hopes` says why the line it is of
+/// was laid. `None` for a note that says nothing to one who watches.
+fn plain(note: &str, hopes: &str) -> Option<(String, bool)> {
+    let (words, weighty) = said(note, hopes)?;
+    Some((shorter(&words), weighty))
+}
+
+fn said(note: &str, hopes: &str) -> Option<(String, bool)> {
     let weighty = |words: String| Some((words, true));
     let small = |words: String| Some((words, false));
     if note.starts_with("Dispatch train") {
@@ -186,9 +268,12 @@ fn plain(note: &str, earns: Option<f64>) -> Option<(String, bool)> {
         ]
         .into_iter()
         .find_map(|(end, why)| Some((line.strip_suffix(end)?, why)))
-        .unwrap_or((line, &hopes));
+        .unwrap_or((line, hopes));
         let what = match line {
-            "track into the country" => "Track into the country".to_string(),
+            "track into the country" => {
+                let why = "The goal counts the miles of track.";
+                return weighty(format!("Track into the country for ${price}. {why}"));
+            }
             _ if line.starts_with("a second track beside ") => {
                 let pieces = line.split_whitespace().nth(4)?.parse::<u32>().ok()?;
                 let miles = pieces.div_ceil(2);
@@ -259,8 +344,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn said(note: &str) -> Option<String> {
-        plain(note, None).map(|(words, _)| words)
+    fn told(note: &str) -> Option<String> {
+        plain(note, "").map(|(words, _)| words)
     }
 
     #[test]
@@ -276,7 +361,7 @@ mod tests {
             ),
             (
                 "laid Oslo to Bergen for the goal, $1355K",
-                "A new line from Oslo to Bergen for $1355K. The goal asks for it.",
+                "A new line from Oslo to Bergen for $1.4M. The goal asks for it.",
             ),
             (
                 "laid a second track beside 36 pieces, $35K",
@@ -299,11 +384,15 @@ mod tests {
                 "answered question 8: 1 of 2",
                 "Answers the map's question with the answer in place 1.",
             ),
+            (
+                "laid track into the country, $90K",
+                "Track into the country for $90K. The goal counts the miles of track.",
+            ),
             ("something new", "Something new."),
         ] {
-            assert_eq!(said(note).as_deref(), Some(words));
+            assert_eq!(told(note).as_deref(), Some(words));
         }
-        assert_eq!(said("Dispatch train 7 from Oslo to Bergen"), None);
+        assert_eq!(told("Dispatch train 7 from Oslo to Bergen"), None);
     }
 
     #[test]
@@ -350,5 +439,59 @@ mod tests {
         );
         assert_eq!(about("bought a iron mine for $140K"), Some(About::Industry));
         assert_eq!(about("bought the rights in Britain"), None);
+    }
+
+    #[test]
+    fn a_choice_is_told_with_what_came_next() {
+        let laid = json!({"tick": 30, "after_seq": 4, "note": "laid Oslo to Bergen for $686K"});
+        let why = |mut plan: Value| {
+            for (name, value) in [("tick", 30), ("first_seq", 2), ("after_seq", 6)] {
+                plan[name] = json!(value);
+            }
+            entries(&[laid.clone(), plan])[0].words.clone()
+        };
+        let line = "A new line from Oslo to Bergen for $686K.";
+        let next = |joined: bool| {
+            json!({"route": ["Oslo", "Bergen"], "expected_net": 200_000.0,
+                   "estimated_cost": 800_000.0, "forecast_alternative": {
+                       "route": ["Oslo", "Voss"], "return_rate": 0.125,
+                       "uses_existing_track": joined}})
+        };
+        let earns = "It should earn about $200K a year.";
+        for (plan, words) in [
+            (
+                next(false),
+                format!(
+                    "{earns} For its price, a line from Oslo to Voss would earn half as much."
+                ),
+            ),
+            (
+                next(true),
+                format!(
+                    "{earns} For its price, another train from Oslo to Voss would earn half as much."
+                ),
+            ),
+            (
+                json!({"line": ["Oslo", "Bergen"], "expected_net": 200_000.0,
+                       "estimated_cost": 800_000.0, "forecast_alternative": null}),
+                format!("{earns} No other plan it could pay for was worth it."),
+            ),
+            (
+                json!({"line": ["Oslo", "Bergen"], "asked": "Coffee"}),
+                "The goal asks for coffee.".to_string(),
+            ),
+        ] {
+            assert_eq!(why(plan), format!("{line} {words}"));
+        }
+        let bought = |next: Value| {
+            let note = json!({"tick": 9, "after_seq": 3, "note": "bought a coal mine for $140K"});
+            let why = json!({"tick": 9, "after_seq": 3, "works": 5, "return_rate": 0.2,
+                             "next_best": next});
+            entries(&[note, why])[0].next
+        };
+        let other = json!({"works": 8, "return_rate": 0.15});
+        let (works, part) = bought(other).flatten().expect("another");
+        assert_eq!((works, share(part)), (8, "three quarters as much"));
+        assert_eq!(bought(Value::Null), Some(None));
     }
 }
