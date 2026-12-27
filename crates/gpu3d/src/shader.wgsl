@@ -70,8 +70,10 @@ fn slope(normal: vec3f) -> f32 {
   let picture = textureSample(tex, edged, in.uv);
   let fine = textureSample(grain, smooth_, in.world.xz / 184.0).rgb * 2.0 - 1.0;
   let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg;
-  let near = 1.0 - smoothstep(1500.0, 6000.0, distance(in.world, view.eye.xyz));
-  let painted = picture.rgb + fine * (1.0 - picture.a) * near * 1.6 * view.map.z;
+  let far = distance(in.world, view.eye.xyz);
+  // Less at the feet, where a spot of it is many pixels wide.
+  let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
+  let painted = picture.rgb + fine * (1.0 - picture.a) * near * view.map.z;
   let land = (painted * 0.949 + 0.039) * slope(in.normal);
   let depth = water.r + water.g;
   let up = normalize(view.eye.xyz - in.world).y;

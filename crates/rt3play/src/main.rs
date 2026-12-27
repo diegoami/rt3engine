@@ -966,7 +966,7 @@ fn watch_in(
             let world_done = Instant::now();
             let frame = game.chrome.compose(&world, &state);
             buffer = pixels(&frame);
-            if let Some(why) = host.card_failure() {
+            if let Some(why) = game.host.card_failure() {
                 game.chrome.announce_news(&fallen_back(&why), poll.t_ms);
             }
             meter.drawn(&mut game.host, began, world_done);

@@ -33,7 +33,12 @@ impl SessionHost {
         if self.goal().is_none() {
             return;
         }
-        let per_unit = 1.0 / self.core.view().world_per_px();
+        let lens = if self.in_perspective() {
+            self.lens
+        } else {
+            1.0
+        };
+        let per_unit = lens / self.core.view().world_per_px();
         let away = |reach: f64| (AWAY + reach * per_unit).min(MOST_AWAY).round() as i64;
         let pixel = |at: WorldPoint| {
             let (x, y) = self.sign_at(at)?;

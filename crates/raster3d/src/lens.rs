@@ -12,7 +12,7 @@
 use client_core::scene::{TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::WorldPoint;
 
-use crate::angles::ANGLE_UNIT;
+use crate::angles::{ANGLE_UNIT, DEFAULT_PITCH, PITCH_DEGREES};
 use crate::pick::{ground_at, surface, Hit};
 use crate::raster::COORDINATE_LIMIT;
 use crate::{Camera3, Vertex, SUB};
@@ -26,6 +26,47 @@ pub const NEAR: f64 = 8.0;
 const CLEARANCE: f64 = 30.0;
 /// Where a ray that never comes down is said to meet the ground.
 const FAR: f64 = 1.0e7;
+
+/// How far down the original looks from how far off, in degrees and world units:
+/// the wheel moves its camera along this, and so does a drag that raises it
+/// (measured, `docs/evidence/camera-path-v1.md`). From nearer than the first
+/// it is the first, and from farther than the last the last.
+const PATH: [(f64, f64); 12] = [
+    (36.0, 5.7),
+    (131.0, 18.8),
+    (462.0, 27.4),
+    (998.0, 34.5),
+    (1548.0, 39.4),
+    (2388.0, 45.1),
+    (3420.0, 50.4),
+    (4639.0, 55.5),
+    (6183.0, 60.8),
+    (8295.0, 66.8),
+    (11190.0, 73.6),
+    (16500.0, 84.3),
+];
+/// The nearest and the farthest it goes.
+pub const DISTANCES: [f64; 2] = [36.0, 33_700.0];
+/// How much farther or nearer one step of the wheel takes it, about: its own
+/// steps are from 1.33 to 1.7 times.
+pub const WHEEL_STEP: f64 = 1.4;
+/// The flattest and the steepest with the player's own tilt.
+const TILTS: [f64; 2] = [5.7, 84.3];
+
+/// The tilt of the original's path at a distance.
+fn tilt(away: f64) -> f64 {
+    let next = PATH.partition_point(|(far, _)| *far < away);
+    let (Some(from), Some(to)) = (PATH.get(next.wrapping_sub(1)), PATH.get(next)) else {
+        return if next == 0 {
+            PATH[0].1
+        } else {
+            PATH[PATH.len() - 1].1
+        };
+    };
+    // Its steps are even in the distance's logarithm.
+    let part = (away / from.0).ln() / (to.0 / from.0).ln();
+    from.1 + (to.1 - from.1) * part
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Lens {
@@ -79,12 +120,23 @@ fn country(terrain: &TerrainLayer, at: WorldPoint, about: f64) -> f64 {
 
 impl Camera3 {
     /// The same view through a lens, `by` times as large as its zoom says,
-    /// over `terrain`.
+    /// over `terrain`. It is tilted as the original is from there; a pitch preset
+    /// other than the usual one is so much flatter or steeper.
     pub fn with_lens(self, by: f64, terrain: Option<&TerrainLayer>) -> Camera3 {
         let scale = self.px_per_cell as f64 * by / CELL_UNITS as f64;
         let focal = FOCAL_HEIGHTS * f64::from(self.height);
         let away = focal / scale;
-        let [.., forward] = self.axes();
+        let degrees = |preset: u8| f64::from(PITCH_DEGREES[usize::from(preset)]);
+        let own = degrees(self.pitch) - degrees(DEFAULT_PITCH);
+        let down = (tilt(away) + own).clamp(TILTS[0], TILTS[1]).to_radians();
+        let fixed = |value: f64| (value * ANGLE_UNIT).round() as i64;
+        let (sin_pitch, cos_pitch) = (fixed(down.sin()), fixed(down.cos()));
+        let tilted = Camera3 {
+            sin_pitch,
+            cos_pitch,
+            ..self
+        };
+        let [.., forward] = tilted.axes();
         let centre = self
             .centre
             .map(|value| value as f64 / FIXED_PER_UNIT as f64);
@@ -110,7 +162,16 @@ impl Camera3 {
         };
         Camera3 {
             lens: Some(lens),
-            ..self
+            ..tilted
+        }
+    }
+
+    /// Pixels a cell in the middle of the picture, for how fine things are laid
+    /// out.
+    pub(crate) fn detail(&self) -> f64 {
+        match &self.lens {
+            Some(lens) => lens.scale * CELL_UNITS as f64,
+            None => self.px_per_cell as f64,
         }
     }
 
