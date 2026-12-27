@@ -98,3 +98,20 @@ where the form was chosen by those seeds.
 Two limits of the account: it is the year's "profit" of the window's train list, revenue less
 fuel and upkeep, not the revenue alone; and what comes in on the tick that crosses into a new
 year is not seen by it (once $105K).
+
+## Seeds 51 to 58: the second and last attempt, declared before it is played
+
+128 pairs were too few for an effect of this size. By the orchestrator's decision there is one
+more attempt, with twice the games, on the base that `main` is to have: with the rule that buys a
+mine, a well or a farm where it beats the best line. That base against the same with A and B;
+`objective`, the 32 maps, seeds 51 to 58, 256 pairs, once. Nothing is pooled with the seeds
+before, and neither side is looked at before both are whole.
+
+As it is a second look, medals ask for more. The p are one-sided.
+
+1. Medals better in more games than worse, p below 0.025.
+2. Companies lost: not more.
+3. Fortunes higher in more games than lower, p below 0.05.
+4. Games won with gold, and maps with a gold: not fewer.
+
+If any one is missed, A and B are left out for good. The miss on seeds 25 to 28 stays as written.
