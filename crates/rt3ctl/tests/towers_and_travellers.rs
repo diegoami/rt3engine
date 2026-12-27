@@ -11,8 +11,8 @@ use engine::track::distance;
 use rt3ctl::session_cmd::{new_map_session, route_order, SessionStore};
 
 /// A line with a tower and a shed on it as the program of before kept it (024a7a6): two years
-/// on it is where that program has it, though new games have the third rules
-/// of the freight and the sixth of trains since.
+/// on it is where that program has it, though new games have later rules of the freight and of
+/// trains since.
 #[test]
 fn a_game_kept_with_the_second_rules_of_freight_goes_on_as_it_was() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
@@ -29,7 +29,7 @@ fn a_game_kept_with_the_second_rules_of_freight_goes_on_as_it_was() {
     let boot: serde_json::Value = serde_json::from_slice(checkpoint).unwrap();
     assert_eq!(boot["boot"]["freight"], 2);
     assert_eq!(boot["boot"]["trains"], 5);
-    assert_eq!((FREIGHT_VERSION, TRAINS_VERSION), (3, 6));
+    const { assert!(FREIGHT_VERSION > 2 && TRAINS_VERSION > 5) };
     let opened = SessionStore::open(saved, orders, Some(home));
     let mut kept = opened
         .map_err(|refusal| refusal.to_string())
