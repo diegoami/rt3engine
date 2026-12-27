@@ -1598,10 +1598,14 @@ impl Session {
             if keeps && goods {
                 self.keep_goods(owned, train);
             }
-            if self.saved_calendar.is_none() {
-                if let Some(carriage) = &self.carriage {
+            let known = self.saved_calendar.is_none();
+            // Those who wait in a save board by the lines there are, so their stations know them.
+            if let Some(carriage) = &self.carriage {
+                if known || carriage.takes_travellers_over() {
                     carriage.announce(self.tick, &ids, &owned.choices);
                 }
+            }
+            if known {
                 // One that was taken over can stand at another stop than its first.
                 let stands = owned.trip.as_ref().and_then(|trip| trip.stops.last());
                 let at = stands.filter(|_| keeps).map_or(0, |last| last.stop);

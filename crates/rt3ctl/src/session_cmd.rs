@@ -3246,7 +3246,14 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 rules.trains >= engine::session::KEEPS_ITS_GOODS,
                 "individual car models and in-progress service",
             ),
-            (true, "express destinations and journeys in progress"),
+            (
+                rules.freight < engine::carriage::TRAVELLERS_VERSION,
+                "express destinations and journeys in progress",
+            ),
+            (
+                rules.freight >= engine::carriage::TRAVELLERS_VERSION,
+                "the ways stations know, and journeys in progress",
+            ),
             (rules.counts.is_none(), "territory access"),
             (rules.rules.is_none(), "track limits"),
             (

@@ -230,7 +230,7 @@ What is left is a day more or less on the way.
   | 10 January | 309.0, 70.5, at its stop | 309.0, 72.3 | 307.7, 173.9 | 307.8, 173.8 |
   | 1 February | 308.8, 99.6 | 308.8, 99.4 | 291.9, 182.1 | 292.8, 181.0 |
 
-  By then the original's second train had taken four cars at its stop, and ours none: too few travel on such a map here ([express-v1.md](express-v1.md#a-map-that-begins-with-a-railway)). It parts them after that. *Japan Trembles* and *Greenland Growing* were not set beside it.
+  By then the original's second train had taken four cars at its stop, and ours none, for too few travelled on such a map here; `freight` 4 mends that ([express-v1.md](express-v1.md#who-waits-as-a-game-begins)). It parts them after that. *Greenland Growing*'s one train is at 47.6, 92.8 there after a month and at 45.0, 101.9 here.
 - A game that began before goes on as it did (`tools/fixtures/session-trains-6`).
 
 ```sh

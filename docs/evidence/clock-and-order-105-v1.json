@@ -216,10 +216,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "237ed85de278fa1b5bc5512a9ca2c80b4208db0a13926cb5ff7a28b85c151b41",
-     "saved at tick 28": "237ed85de278fa1b5bc5512a9ca2c80b4208db0a13926cb5ff7a28b85c151b41",
-     "saved at tick 30": "237ed85de278fa1b5bc5512a9ca2c80b4208db0a13926cb5ff7a28b85c151b41",
-     "saved at tick 32": "237ed85de278fa1b5bc5512a9ca2c80b4208db0a13926cb5ff7a28b85c151b41"
+     "in one go": "ea8bffe1b912b151d715eb029fe756ae1ce0360918235c09d1e9f6aaf60e1b66",
+     "saved at tick 28": "ea8bffe1b912b151d715eb029fe756ae1ce0360918235c09d1e9f6aaf60e1b66",
+     "saved at tick 30": "ea8bffe1b912b151d715eb029fe756ae1ce0360918235c09d1e9f6aaf60e1b66",
+     "saved at tick 32": "ea8bffe1b912b151d715eb029fe756ae1ce0360918235c09d1e9f6aaf60e1b66"
     },
     "ticks": 45
    },
@@ -497,10 +497,10 @@
    "checkpoint": {
     "alike": true,
     "digests": {
-     "in one go": "6791aafab0373435f88e4183b5eb0272b6760337d7c8c9a24d6ea1261c9591fd",
-     "saved at tick 28": "6791aafab0373435f88e4183b5eb0272b6760337d7c8c9a24d6ea1261c9591fd",
-     "saved at tick 30": "6791aafab0373435f88e4183b5eb0272b6760337d7c8c9a24d6ea1261c9591fd",
-     "saved at tick 32": "6791aafab0373435f88e4183b5eb0272b6760337d7c8c9a24d6ea1261c9591fd"
+     "in one go": "8020a0ffe8962ac89a7ad6e221a457f0ada450af94674c38184256777d7bf920",
+     "saved at tick 28": "8020a0ffe8962ac89a7ad6e221a457f0ada450af94674c38184256777d7bf920",
+     "saved at tick 30": "8020a0ffe8962ac89a7ad6e221a457f0ada450af94674c38184256777d7bf920",
+     "saved at tick 32": "8020a0ffe8962ac89a7ad6e221a457f0ada450af94674c38184256777d7bf920"
     },
     "ticks": 45
    },
