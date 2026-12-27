@@ -3104,13 +3104,12 @@ mod tests {
             return;
         };
         // Long enough that it weighs one route against another and sells a bond: in its first
-        // years here it can seldom pay for two, and from the fourth on it nearly always can.
-        let boot = new_map_session(&root, "Ireland", 48, 8, true).unwrap();
-        let play = |trace| {
+        // years here it can seldom pay for two.
+        let play = |seed, trace| {
             controlled_with_objectives(
-                boot.clone(),
+                new_map_session(&root, "Ireland", 48, seed, true).unwrap(),
                 "Ireland",
-                8,
+                seed,
                 &Style::default(),
                 Options {
                     trace,
@@ -3121,23 +3120,25 @@ mod tests {
             )
             .unwrap()
         };
-        let traced = play(true);
-        let plain = play(false);
+        let weighs = |row: &&super::Value| {
+            row["route"].is_array() && row["forecast_alternative"].is_object()
+        };
+        let borrows = |row: &&super::Value| row["borrow_quote"].is_object();
+        // The first start that shows both: which that is changes with the bot and the rules.
+        let shows = |play: &super::Play| {
+            let rows = || play.decisions.iter();
+            rows().any(|row| weighs(&row)) && rows().any(|row| borrows(&row))
+        };
+        let mut starts = (7..40).map(|seed| (seed, play(seed, true)));
+        let (seed, traced) = starts.find(|(_, play)| shows(play)).unwrap();
+        let plain = play(seed, false);
         assert_eq!(traced.orders(), plain.orders());
         assert_eq!(traced.session.state_digest(), plain.session.state_digest());
-        let route = traced
-            .decisions
-            .iter()
-            .find(|row| row["route"].is_array() && row["forecast_alternative"].is_object())
-            .unwrap();
+        let route = traced.decisions.iter().find(weighs).unwrap();
         assert!(route["forecast_alternative"]["estimated_cost"].is_number());
         assert!(route["objective"].is_string());
         assert!(route["first_seq"].as_u64().unwrap() <= route["after_seq"].as_u64().unwrap());
-        let bond = traced
-            .decisions
-            .iter()
-            .find(|row| row["borrow_quote"].is_object())
-            .unwrap();
+        let bond = traced.decisions.iter().find(borrows).unwrap();
         let seq = bond["first_seq"].as_u64().unwrap();
         assert!(traced
             .decisions
