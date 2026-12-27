@@ -2012,6 +2012,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         let members = old["boot"].as_object_mut().expect("a boot");
         members.remove("level");
         members.remove("opening");
+        members.remove("obstacles");
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
         members.insert("money".to_string(), json!(2));
