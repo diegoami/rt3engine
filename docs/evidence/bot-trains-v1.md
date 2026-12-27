@@ -418,3 +418,32 @@ have to hold:
 4. *Britain* has more golds than without.
 
 If it misses, speed is closed until the owner opens it.
+
+## Result for the size of a station: left out
+
+Seeds 7 to 10, 128 pairs, on `trains` 8.
+
+| | Main | With Z | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Points | 203 | 192 | no fewer | **missed** |
+| Companies lost | 13 | 10 | not more | holds |
+| Maps with a gold | 20 | 15 | no fewer | **missed** |
+| Gold, silver, bronze | 48, 23, 13 | 37, 31, 19 | | |
+
+Medals better in 12 games and worse in 23, fortunes higher in 50 and lower in 73. **Left out; seeds 71 to 78 are not played.**
+What pays most for a dollar on the first line is a small station, and the town is served by half from then on.
+*Texas Tea* 3 points and 3, lost 3 to 1; *California Island* 3 to 0.
+
+## The first line's money, declared before any play
+
+On `main` *Texas Tea* still loses 3 companies in 4: they buy mines with all they have, and nothing is left when a line would pay.
+
+**The rule K.** While the railway has no train, the price of its first line stays in hand: of the lines that the money pays for and
+that bring anything, the one that returns most for a dollar, whether or not it is good enough to be laid today. Works that
+stand, mines or others, are bought only with what is over that. With the first train the rule ends. No number is chosen.
+
+**Choosing:** `objective`, the 32 maps, seeds 7 to 10, 128 pairs, `main` at a2c775a9 with and without K. It goes on if it has
+no fewer points, no more companies lost and no fewer maps with a gold. **The last word:** seeds 71 to 78, 256 pairs, once:
+medals better in more games than worse, one-sided p below 0.05; companies lost not more; fortunes higher in more games than
+lower, below 0.05; games won in gold and maps with a gold not fewer. *Texas Tea*, *California Island* and *Pacific NW* are shown by
+themselves.

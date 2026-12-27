@@ -16,6 +16,7 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `speed-seeds-111-126` | 064e4a50, and the same with `speed.patch` | 8, 4 | **left out for good**: medals better 18, worse 6, p 0.011, but 2 companies lost for 1 where no more was allowed |
 | `place-seeds-7-10` | 8cbd1af0, and the same with `place.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
 | `double-count-seeds-7-10` | 8cbd1af0, and the same with `double-count.patch` | 7, 4 | left out: 207 to 205 points, 18 to 17 maps with a gold |
+| `station-size-seeds-7-10` | a2c775a9, and the same with `station-size.patch` | 8, 4 | left out: 203 to 192 points, 20 to 15 maps with a gold |
 
 **Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
 were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until
