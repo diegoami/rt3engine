@@ -1,0 +1,61 @@
+//! The window with its world on the graphics card (decision 0010,
+//! `docs/evidence/gpu3d-v1.md`), over a map of the installation. Needs `RT3_HOME`, and a card
+//! or a program that acts as one. With `RT3_FRAME_DUMP` it leaves pictures, which show the
+//! original's art: keep them private.
+
+mod common;
+
+use common::*;
+use rt3play::chrome::{Control, List};
+
+/// The ground is the map's own, then a cargo's colours, then the map's own again, and nothing
+/// of the game is changed by who draws it.
+#[test]
+fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
+    let dir = std::env::temp_dir().join(format!("rt3play-on-card-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let size = (1024, 768);
+    let Some(mut window) = Installed::open_map(&dir, "Crossing the Alps", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the window on a card");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    let digest = window.host.session().state_digest();
+    let flat = window.host.frame().expect("a picture");
+    match gpu3d::Card::find(gpu3d::Which::Any) {
+        Ok(card) => window.host.draw_on(card),
+        Err(reason) => {
+            eprintln!("skipping the window on a card: {reason}");
+            return;
+        }
+    }
+    let dump = |name: &str, frame: &raster2d::Frame| {
+        if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
+            let dir = std::path::PathBuf::from(dir);
+            std::fs::create_dir_all(&dir).expect("the dump directory");
+            std::fs::write(dir.join(name), raster2d::png(frame)).expect("png");
+        }
+    };
+    let plain = window.host.frame().expect("a picture");
+    dump("on-card.png", &window.frame());
+    assert!(plain != flat, "the card has a picture of its own");
+    window.click_control(Control::List(List::Cargoes), 100);
+    settle(&mut window, 110);
+    let names = window.host.railway().cargo_names.clone();
+    let meat = names.iter().position(|name| name == "Meat").expect("meat");
+    window.click_control(Control::MapCargo(Some(meat)), 200);
+    settle(&mut window, 210);
+    let coloured = window.host.frame().expect("a picture");
+    dump("on-card-meat.png", &window.frame());
+    let pairs = plain.rgba.chunks(4).zip(coloured.rgba.chunks(4));
+    let changed = pairs.filter(|(one, two)| one != two).count();
+    assert!(changed * 4 > plain.rgba.len() / 4, "{changed} pixels");
+    window.host.read_cargo_map(None);
+    assert!(window.host.frame().expect("a picture") == plain);
+    assert_eq!(window.host.card_failure(), None);
+    assert_eq!(window.host.session().state_digest(), digest);
+    let _ = std::fs::remove_dir_all(&dir);
+}

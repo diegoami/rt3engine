@@ -94,31 +94,65 @@ impl BuildingModels {
 /// What the camera sees, to leave out what would not show.
 #[derive(Debug, Clone, Copy)]
 pub struct Sight {
-    camera: Camera3,
+    /// `None` for what is laid out all round a place.
+    camera: Option<Camera3>,
     px_per_unit: f64,
+    round: Round,
+}
+
+/// A place that things are laid out round, for a view that comes to look from
+/// any side near it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Round {
+    pub middle: WorldPoint,
+    /// The eye may be so far from the middle.
+    pub within: f64,
+    /// And no nearer to anything than this.
+    pub nearest: f64,
+    /// The focal length in pixels.
+    pub focal: f64,
+}
+
+impl Round {
+    /// How many pixels a thing that is a world unit wide has at the most.
+    pub fn scale(&self, at: WorldPoint) -> f64 {
+        let far = distance(at, self.middle) - self.within;
+        self.focal / far.max(self.nearest)
+    }
 }
 
 impl Sight {
     pub fn new(camera: Camera3, px_per_cell: u32) -> Sight {
         Sight {
-            camera,
+            camera: Some(camera),
             px_per_unit: f64::from(px_per_cell) / CELL_UNITS as f64,
+            round: Round::default(),
+        }
+    }
+
+    /// All that shows from any side of a place.
+    pub fn round(round: Round) -> Sight {
+        Sight {
+            camera: None,
+            px_per_unit: 0.0,
+            round,
         }
     }
 
     /// Whether a thing `reach` world units about `at`, standing on
     /// `base`, is in the frame and [`LEAST_PIXELS`] across.
     fn shows(&self, at: WorldPoint, base: f64, reach: f64) -> bool {
+        let Some(camera) = &self.camera else {
+            return 2.0 * reach * self.round.scale(at) >= LEAST_PIXELS;
+        };
         let margin = reach * self.px_per_unit;
         if 2.0 * margin < LEAST_PIXELS {
             return false;
         }
         let height = (base * HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
-        let (x, y) = self
-            .camera
-            .pixel([to_fixed(at[0]), height, to_fixed(at[1])]);
+        let (x, y) = camera.pixel([to_fixed(at[0]), height, to_fixed(at[1])]);
         let within = |value: f64, side: u32| value >= -margin && value <= f64::from(side) + margin;
-        within(x, self.camera.width()) && within(y, self.camera.height())
+        within(x, camera.width()) && within(y, camera.height())
     }
 }
 

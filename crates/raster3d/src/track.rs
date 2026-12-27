@@ -173,6 +173,10 @@ fn pale(base: Rgb) -> Rgb {
 /// where the camera's tilt foreshortens the line's width. Ground seen
 /// nearly edge on counts as at most [`FORESHORTENED`] times the level.
 fn units_per_pixel(camera: &Camera3, along: Ground, rise: Ground) -> f64 {
+    if camera.reach().is_some() {
+        // Laid once for every turn and tilt.
+        return CELL_UNITS as f64 / camera.px_per_cell() as f64;
+    }
     let angle = |value: i64| value as f64 / f64::from(1 << 30);
     let (sin_yaw, cos_yaw) = (angle(camera.sin_yaw), angle(camera.cos_yaw));
     let (sin_pitch, cos_pitch) = (angle(camera.sin_pitch), angle(camera.cos_pitch));
@@ -198,6 +202,9 @@ fn units_per_pixel(camera: &Camera3, along: Ground, rise: Ground) -> f64 {
 /// rounding of its edges to 1/16 unit, on the ground and in height, can
 /// take off its width, and half as much again.
 fn rounding(camera: &Camera3) -> f64 {
+    if camera.reach().is_some() {
+        return 0.0;
+    }
     let tangent = camera.cos_pitch as f64 / camera.sin_pitch as f64;
     1.5 * (1.0 + tangent) / FIXED_PER_UNIT as f64
 }
@@ -1356,7 +1363,17 @@ fn grade_colour(grade: Option<&GradeBand>) -> Rgb {
 /// Whether the track of a scene is all drawn here at the camera's zoom: at
 /// the middle zoom built track is the mesh's own strip.
 pub(crate) fn draws_built(camera: &Camera3) -> bool {
-    camera.px_per_cell() >= CLOSE_PIXELS || camera.px_per_cell() < STRIP_PIXELS
+    close(camera) || camera.px_per_cell() < STRIP_PIXELS
+}
+
+/// Whether track has its rails and sleepers. Through a lens the front of the
+/// middle zoom is near enough for them.
+fn close(camera: &Camera3) -> bool {
+    let from = match camera.reach() {
+        Some(_) => STRIP_PIXELS,
+        None => CLOSE_PIXELS,
+    };
+    camera.px_per_cell() >= from
 }
 
 /// Draws the scene's track, on the ground drawn in blocks of `step` cells.
@@ -1368,7 +1385,7 @@ pub(crate) fn draw(
     scene: &Scene,
 ) {
     let built = draws_built(camera);
-    let close = camera.px_per_cell() >= CLOSE_PIXELS;
+    let close = close(camera);
     let mut layer = Layer {
         target,
         camera,

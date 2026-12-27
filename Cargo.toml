@@ -6,6 +6,7 @@ members = [
     "crates/client-core",
     "crates/raster2d",
     "crates/raster3d",
+    "crates/gpu3d",
     "crates/rt3ctl",
     "crates/rt3play",
 ]

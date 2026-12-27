@@ -27,6 +27,7 @@ use rt3play::{
         any_seed, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown,
         Started, Target, OFFERS,
     },
+    on_card::{Meter, Renderer},
     pixels,
     skin::Skin,
     view_for, watch, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
@@ -37,12 +38,13 @@ const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view o
 Usage:
   rt3play [--profile <id>] [--path <install-root>] [--save <file.gms>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
+           [--renderer cpu|gpu] [--frame-times]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>]
+           [--film-months <n>] [--renderer cpu|gpu]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -133,6 +135,11 @@ Usage:
   the map shows the medal or the loss; Continue dismisses it.
   The window can be made any size; without --size it opens nearly as large
   as the screen.
+  --renderer gpu draws the 3D view on the graphics card, in perspective as
+  the original shows it. This is on trial: without it the processor draws,
+  as it does where no card is found or the card fails, and a line says so.
+  F9 shows in the upper right of the world who draws it and how many
+  milliseconds a picture takes, and takes it away; --frame-times begins so.
   --tick-ms is the real time of one session tick (default 500; 64 for a
   game that is watched).
   --watch shows a game from its first order, as the bot or you played it:
@@ -193,6 +200,10 @@ struct Options {
     /// The scenario the bot is to play, and the number of the game.
     bot: Option<String>,
     seed: Option<u64>,
+    /// Who draws the 3D view.
+    renderer: Renderer,
+    /// Whether the window says how long its pictures take.
+    frame_times: bool,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -219,6 +230,8 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         watch: None,
         bot: None,
         seed: None,
+        renderer: Renderer::default(),
+        frame_times: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -231,6 +244,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         }
         if arg == "--demo" {
             options.demo = true;
+            continue;
+        }
+        if arg == "--frame-times" {
+            options.frame_times = true;
             continue;
         }
         if arg == "--boxes" {
@@ -255,6 +272,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--renderer" => options.renderer = value.parse()?,
             "--bot" => options.bot = Some(value.clone()),
             "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
             "--watch" => options.watch = Some(PathBuf::from(value)),
@@ -413,6 +431,7 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         height,
         ticks: options.film_ticks,
         months: options.film_months,
+        renderer: options.renderer,
     };
     let filmed = film::film(what, &mut |frame| {
         let written = pictures.write_all(&frame.rgba);
@@ -506,6 +525,12 @@ impl Screen {
         let blank = raster2d::Frame::new(size.0, size.1, [64, 38, 26]);
         self.present(&pixels(&blank), size)
     }
+}
+
+/// Says that the graphics card is let go of, in the window and beside it.
+fn fallen_back(why: &str) -> String {
+    eprintln!("rt3play: the 3D view is drawn by the processor from here on: {why}");
+    "The graphics card failed. The processor draws the world from here on.".to_string()
 }
 
 fn write_screenshot(path: &Path, frame: &raster2d::Frame) -> Result<(), String> {
@@ -867,6 +892,10 @@ fn watch_in(
     options: &Options,
 ) -> Result<(), String> {
     let edition = edition::name(options.profile.unwrap_or_default());
+    if let Some(line) = options.renderer.draw(&mut game.host) {
+        println!("{line}");
+    }
+    let mut meter = Meter::new(options.frame_times);
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     let mut screenshot = options.screenshot.clone();
@@ -901,9 +930,12 @@ fn watch_in(
                 Err(why) => game.chrome.announce_news(&why, poll.t_ms),
             }
         }
+        if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
+            meter.toggle(&mut game.host);
+        }
         let host = &game.host;
         let now = (
-            (*host.view(), size, host.lens()),
+            (*host.view(), size, host.lens(), meter.shown()),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
@@ -911,15 +943,21 @@ fn watch_in(
             game.chrome.shown(),
         );
         if drawn.as_ref() != Some(&now) {
+            let began = Instant::now();
             let world = host.frame().map_err(|error| error.to_string())?;
+            let world_done = Instant::now();
             let frame = game.chrome.compose(&world, &state);
             buffer = pixels(&frame);
+            if let Some(why) = host.card_failure() {
+                game.chrome.announce_news(&fallen_back(&why), poll.t_ms);
+            }
+            meter.drawn(&mut game.host, began, world_done);
             if let Some(path) = screenshot.take() {
                 write_screenshot(&path, &frame)?;
             }
             drawn = Some(now);
         }
-        let words = format!("rt3play — watching | {} | {edition}", host.status());
+        let words = format!("rt3play — watching | {} | {edition}", game.host.status());
         if words != title {
             screen.window.set_title(&words);
             title = words;
@@ -998,6 +1036,10 @@ fn play_in(
         }
     };
     let edition = edition::name(host.profile());
+    if let Some(line) = options.renderer.draw(&mut host) {
+        println!("{line}");
+    }
+    let mut meter = Meter::new(options.frame_times);
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1038,9 +1080,12 @@ fn play_in(
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, the trains between two ticks, the
         // orders, the pointer's rubber band, and what the controls show.
+        if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
+            meter.toggle(&mut host);
+        }
         let chrome_shown = chrome.shown();
         let shown_state = (
-            (*host.view(), size, host.lens()),
+            (*host.view(), size, host.lens(), meter.shown()),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
@@ -1050,8 +1095,15 @@ fn play_in(
             chrome_shown,
         );
         if drawn.as_ref() != Some(&shown_state) {
-            let frame = chrome.compose(&host.frame().map_err(|error| error.to_string())?, &state);
+            let began = Instant::now();
+            let world = host.frame().map_err(|error| error.to_string())?;
+            let world_done = Instant::now();
+            let frame = chrome.compose(&world, &state);
             buffer = pixels(&frame);
+            if let Some(why) = host.card_failure() {
+                chrome.announce_news(&fallen_back(&why), poll.t_ms);
+            }
+            meter.drawn(&mut host, began, world_done);
             if let Some(path) = screenshot.take() {
                 write_screenshot(&path, &frame)?;
             }
@@ -1220,6 +1272,22 @@ mod tests {
             .expect("options");
         assert!(options.boxes);
         assert!(!parse(&args(&[])).expect("parses").expect("options").boxes);
+    }
+
+    #[test]
+    fn the_processor_draws_unless_the_card_is_asked_for() {
+        let of = |list: &[&str]| {
+            parse(&args(list)).map(|options| {
+                let options = options.expect("options");
+                (options.renderer, options.frame_times)
+            })
+        };
+        assert_eq!(of(&[]), Ok((Renderer::Cpu, false)));
+        assert_eq!(of(&["--renderer", "cpu"]), Ok((Renderer::Cpu, false)));
+        let both = of(&["--renderer", "gpu", "--frame-times"]);
+        assert_eq!(both, Ok((Renderer::Gpu, true)));
+        assert!(of(&["--renderer"]).is_err());
+        assert!(of(&["--renderer", "card"]).is_err());
     }
 
     #[test]

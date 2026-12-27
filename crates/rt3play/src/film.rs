@@ -14,6 +14,7 @@ use rt3ctl::session_cmd::{Choice, Recording};
 use crate::chrome::Chrome;
 use crate::clock::SessionClock;
 use crate::launch::Play;
+use crate::on_card::Renderer;
 use crate::skin::Skin;
 use crate::store::{host_of, Drawn};
 use crate::{watch, window, Poll, Projection, SessionHost};
@@ -38,6 +39,8 @@ pub struct Film {
     pub ticks: u64,
     /// Only the first so many months.
     pub months: Option<u64>,
+    /// Who draws the world.
+    pub renderer: Renderer,
 }
 
 /// What a film shows.
@@ -71,6 +74,9 @@ pub fn film(
         profile: film.profile.unwrap_or_default(),
     };
     let (mut chrome, mut host, watch) = watch::begin(kept, written, skin, play)?;
+    if let Some(line) = film.renderer.draw(&mut host) {
+        println!("{line}");
+    }
     let mut watch = watch.for_film();
     // The film's own time is the clock's.
     let tick_ms = 1_000 / (u64::from(RATE) * film.ticks.max(1));
@@ -87,6 +93,9 @@ pub fn film(
             return Err(why.to_string());
         }
         let world = host.frame().map_err(|error| error.to_string())?;
+        if let Some(why) = host.card_failure() {
+            println!("the 3D view is drawn by the processor: {why}");
+        }
         out(&chrome.compose(&world, &state))?;
         frames += 1;
         let passed = end.is_some_and(|end| host.session().tick() >= end) && watch.rests();
