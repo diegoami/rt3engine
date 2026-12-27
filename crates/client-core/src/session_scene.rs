@@ -796,6 +796,7 @@ pub fn standing_input(session: &Session, saved: &SavedTrack) -> SceneInput {
         trains: Vec::new(),
         aside: Vec::new(),
         models: Vec::new(),
+        tints: Vec::new(),
     }
 }
 

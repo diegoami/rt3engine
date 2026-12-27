@@ -292,6 +292,7 @@ impl Watch {
     fn from(host: &mut SessionHost) -> Watch {
         let (at, zoom) = (host.view().centre(), shots::FAR);
         host.look_from(at, zoom);
+        host.set_watched(true);
         Watch {
             name: String::new(),
             feed: None,
@@ -445,6 +446,7 @@ fn only_looks(control: Control) -> bool {
             | Control::Follow
             | Control::Map(_)
             | Control::List(_)
+            | Control::MapCargo(_)
             | Control::Station(_)
             | Control::Train(_)
             | Control::AllTrains

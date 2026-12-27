@@ -242,30 +242,33 @@ impl Picture {
     /// The same without its first rows.
     fn over_from(&self, frame: &mut Frame, x: i64, y: i64, skip: i64, tint: Option<Rgb>) {
         let (width, height) = (i64::from(frame.width), i64::from(frame.height));
-        for row in skip..i64::from(self.h) {
-            let to_y = y + row;
-            if !(0..height).contains(&to_y) {
-                continue;
-            }
-            for col in 0..i64::from(self.w) {
-                let to_x = x + col;
-                if !(0..width).contains(&to_x) {
-                    continue;
-                }
-                let from = ((row * i64::from(self.w) + col) * 4) as usize;
-                let alpha = u32::from(self.rgba[from + 3]);
+        // The columns and the rows that are in the frame.
+        let from = (-x).clamp(0, i64::from(self.w));
+        let to = (width - x).clamp(from, i64::from(self.w));
+        let rows = skip.max(-y).max(0)..i64::from(self.h).min(height - y);
+        for row in rows {
+            let own = (row * i64::from(self.w)) as usize * 4;
+            let there = ((y + row) * width + x + from) as usize * 4;
+            let long = (to - from) as usize * 4;
+            let inks = &self.rgba[own + from as usize * 4..][..long];
+            let unders = &mut frame.rgba[there..there + long];
+            let pixels = unders.as_chunks_mut::<4>().0.iter_mut();
+            for (under, ink) in pixels.zip(inks.as_chunks::<4>().0) {
+                let alpha = u32::from(ink[3]);
                 if alpha == 0 {
                     continue;
                 }
-                let to = ((to_y * width + to_x) * 4) as usize;
+                if alpha == 255 && tint.is_none() {
+                    under[..3].copy_from_slice(&ink[..3]);
+                    continue;
+                }
                 for channel in 0..3 {
-                    let mut ink = u32::from(self.rgba[from + channel]);
+                    let mut ink = u32::from(ink[channel]);
                     if let Some(tint) = tint {
                         ink = ink * u32::from(tint[channel]) / 255;
                     }
-                    let under = u32::from(frame.rgba[to + channel]);
-                    frame.rgba[to + channel] =
-                        ((ink * alpha + under * (255 - alpha) + 127) / 255) as u8;
+                    let mixed = ink * alpha + u32::from(under[channel]) * (255 - alpha);
+                    under[channel] = ((mixed + 127) / 255) as u8;
                 }
             }
         }
@@ -810,6 +813,35 @@ mod tests {
         let beyond = picture.part([1.0, 0.0, 2.0, 1.0], 2, 1);
         assert_eq!(beyond.rgba[3], 0);
         assert_eq!(beyond.rgba[7], 0);
+    }
+
+    #[test]
+    fn a_picture_over_the_edges_of_a_frame_is_cut_there() {
+        let picture = Picture {
+            w: 3,
+            h: 2,
+            rgba: [[9, 9, 9, 255], [200, 100, 0, 128], [7, 7, 7, 0]]
+                .repeat(2)
+                .concat(),
+        };
+        for (x, y) in [(0, 0), (-1, -1), (3, 1), (-3, 0), (4, 0), (0, 2), (-9, 9)] {
+            let mut frame = Frame::new(4, 2, [10, 20, 30]);
+            picture.over(&mut frame, x, y, None);
+            for at in 0..8 {
+                let (col, row) = (i64::from(at % 4) - x, i64::from(at / 4) - y);
+                let there = (0..3).contains(&col) && (0..2).contains(&row);
+                let wanted = match (there, col) {
+                    (true, 0) => [9, 9, 9],
+                    (true, 1) => [105, 60, 15],
+                    _ => [10, 20, 30],
+                };
+                assert_eq!(frame.pixel(at % 4, at / 4), wanted, "{x} {y} {at}");
+            }
+        }
+        let mut frame = Frame::new(4, 2, [10, 20, 30]);
+        picture.over_from(&mut frame, 0, 0, 1, Some([255, 0, 0]));
+        assert_eq!(frame.pixel(0, 0), [10, 20, 30], "its first row is left out");
+        assert_eq!(frame.pixel(0, 1), [9, 0, 0]);
     }
 
     #[test]

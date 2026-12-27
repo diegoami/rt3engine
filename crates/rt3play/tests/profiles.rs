@@ -776,6 +776,16 @@ fn new_cargoes_are_words() {
     assert!(takes.contains("ceramics") && !numbered(&takes), "{takes}");
     window.click_control(Control::LeaveCargo, 2_300);
 
+    // The map of a cargo has their names on its buttons.
+    window.click_control(Control::List(List::Cargoes), 2_400);
+    settle(&mut window, 2_450);
+    let labels: Vec<String> = (window.chrome.controls().into_iter())
+        .filter(|(control, _)| matches!(control, Control::MapCargo(_)))
+        .filter_map(|(control, _)| window.chrome.label_of(control))
+        .collect();
+    assert!(labels.iter().any(|label| label == "Ceramics"), "{labels:?}");
+    assert!(!labels.iter().any(|label| numbered(label)), "{labels:?}");
+
     // What it carries: aboard, in the station's table and in the ledger.
     let mut seen = Vec::new();
     for tick in 0..400 {
@@ -798,6 +808,7 @@ fn new_cargoes_are_words() {
     for station in stations {
         // The choice keeps the names orders use; its buttons are asked above.
         railway.choice = None;
+        railway.cargo_names.clear();
         shown.push(format!("{railway:?}{:?}", window.host.chrome_state(true)));
         window.click_control(Control::List(List::Stations), 4_000);
         settle(&mut window, 4_050);

@@ -422,6 +422,9 @@ pub struct SceneInput {
     /// The trains, by id, that stand aside and are drawn half seen through.
     pub aside: Vec<usize>,
     pub models: Vec<ModelInput>,
+    /// A colour for each cell of the terrain, at the vertex it begins at, in place of the
+    /// land's own; empty as a rule.
+    pub tints: Vec<[u8; 3]>,
 }
 
 /// The terrain in fixed point: vertex heights and water flags, row-major.
@@ -657,6 +660,8 @@ pub struct Scene {
     pub items: Vec<Item>,
     /// The trains drawn half seen through ([`SceneInput::aside`]).
     pub aside: Vec<usize>,
+    /// The land's colours, cell by cell ([`SceneInput::tints`]); empty for its own.
+    pub tints: Vec<[u8; 3]>,
 }
 
 fn add(a: WorldPoint, b: WorldPoint) -> WorldPoint {
@@ -1103,6 +1108,7 @@ pub fn build_trains(input: &SceneInput) -> Scene {
         terrain: None,
         items,
         aside: input.aside.clone(),
+        tints: Vec::new(),
     }
 }
 
@@ -1171,10 +1177,19 @@ pub fn build(input: &SceneInput) -> Scene {
     items.extend(input.footprints.iter().map(footprint));
     items.extend(trains(input));
     items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
+    // As many as the terrain has vertices, or none.
+    let whole = terrain
+        .as_ref()
+        .is_some_and(|one| one.heights.len() == input.tints.len());
     Scene {
         terrain,
         items,
         aside: input.aside.clone(),
+        tints: if whole {
+            input.tints.clone()
+        } else {
+            Vec::new()
+        },
     }
 }
 
