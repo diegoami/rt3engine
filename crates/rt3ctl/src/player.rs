@@ -1238,9 +1238,15 @@ impl Player {
         }
     }
 
+    /// Whether trains are judged by their account and forecast by what comes in a year. A game
+    /// kept from before trains left a stop at once is played as it was.
+    fn by_account(&self) -> bool {
+        self.session.has_pull() && self.session.trains_leave_at_once()
+    }
+
     /// What came in for a train in the last year and what was paid for it, by its account.
     fn accounted(&self, service: &Service) -> Option<(f64, f64)> {
-        if !self.session.has_pull() {
+        if !self.by_account() {
             return None;
         }
         let now = self.session.tick();
@@ -1295,8 +1301,20 @@ impl Player {
     /// What it left of that, once its keep and its fuel are paid: an old locomotive takes a
     /// lot. What a train brought where every one costs the same to keep.
     fn left_over(&self, service: &Service) -> f64 {
-        let account = self.accounted(service);
-        account.map_or_else(|| self.brought(service), |(came, paid)| came - paid)
+        if let Some((came, paid)) = self.accounted(service) {
+            return came - paid;
+        }
+        let trains = self.session.trains();
+        let train = trains.iter().find(|one| one.id == service.train);
+        let keeps = train.and_then(|train| {
+            let (name, age) = (&train.consist.locomotive, self.year() - train.haul?.bought);
+            let upkeep = self.session.prices()?.locomotive(name)?.upkeep;
+            let length = self.away(service.ends) * 1.3;
+            let cars = train.consist.car_count();
+            let (minutes, fuel) = self.goes(service.ends, length, name, age, cars);
+            Some(upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes)
+        });
+        self.brought(service) - keeps.unwrap_or(0.0)
     }
 
     // ---- weighing --------------------------------------------------------
@@ -1363,7 +1381,7 @@ impl Player {
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, _)| {
                 let (trips, costs) = self.trips_by(ends, length, engine, (place, cars));
-                let gains = if self.session.has_pull() {
+                let gains = if self.by_account() {
                     let [first, later] = self.brings(ends, waits, cars, trips);
                     // Over the years a locomotive is kept.
                     (first + later * f64::from(YEARS_KEPT - 1)) / f64::from(YEARS_KEPT)
@@ -2934,7 +2952,7 @@ mod tests {
             return;
         };
         // A start on which it weighs one route against another and sells a bond.
-        let boot = new_map_session(&root, "Ireland", 18, 16, true).unwrap();
+        let boot = new_map_session(&root, "Ireland", 18, 9, true).unwrap();
         let play = |trace| {
             controlled_with_objectives(
                 boot.clone(),

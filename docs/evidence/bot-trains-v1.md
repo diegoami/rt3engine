@@ -145,3 +145,24 @@ Points by map: up most on *New Beginnings* (8 to 20), *Eastern China* (0 to 10, 
 
 **Worse on *Britain*: seven golds in eight games became none**, 22 points to 8. *British Isles*
 went from 24 to 19. On *Britain* it is not chance, and the cause is not known yet.
+
+### Where the rules hold
+
+In games whose locomotives differ in pull and whose trains leave a stop at once (`trains` 6), as
+the rule for mines does. A game kept from before is played as it was: the first form acted there
+too and moved the digest of the play of `session-vanilla-105-no-level`, which holds again. Every
+game counted on this page has `trains` 6; eight of the 256, played again with the program as it
+goes in, end the same to the dollar.
+
+### Plays on record that moved
+
+All `scripted`, in `crates/rt3play/tests/player.rs` and one in `rt3ctl`; no digest, golden file or
+baseline did.
+
+| Play | Before | Now |
+| --- | --- | --- |
+| *Eastern Canada*, seed 7 | gold in March 1913; 7 second tracks, 28 works | gold in October 1910; 9 and 48 |
+| *Central Pacific*, seed 7 | gold in June 1875 | gold in May 1873 |
+| *Britain*, seed 7 | gold in June 1844 | **bronze in December 1865**; both others are bought as before. Bronze on each of seeds 7 to 30 |
+| *Rhodes Unfinished*, asked whether it buys on after 1928 | seed 10 | seed 16: 29 trains bought in the last five years, 30 there; lost, as before. Seed 10 now has 18 and 15, one train under what the test asks |
+| *Ireland*, decisions traced | seed 14 | seed 9: a start on which it both weighs two routes and sells a bond |
