@@ -102,6 +102,7 @@ From the original's own saves of the first minute, 1.05, of *Poland*, *Japan Tre
 
 - **The three years that run before a game turn the books three times.** What the map has of its running year stands three years back, its finished years behind that, and the three years between have the balances and neither income nor cost.
 - **The company is founded in the game's first year**, 1993, 1964 and 1893, whatever the map says (1870, 1830, 1830). So its credit is a young company's.
+- **The bank agrees.** *Eastern Canada*'s first loan of $500,000, asked for on the first day in the original and here: 11 % in both, due in 1923 in both, $1,395K in cash after it in both, and a credit of CC there and 3 of 10 here, which is CC. Until `money` 4 it was said to fall from 10 to 1. On *Crossing the Alps* a company two years old has BBB and is offered 12 %.
 - Salary, overhead, cash and what the board pays are the map's.
 
 So it is since `money` 4, line for line on those two maps with a past. It matters to one map: the overhead of a year is reckoned from the three before, and *Poland* was given $6,000,000 in its last years. It was charged $258,828 for that in 1994. The original charges $1,000, and so does the engine now.

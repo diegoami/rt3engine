@@ -66,8 +66,8 @@ pub fn books(record: &[u8]) -> Option<(u16, [[f32; YEARS_KEPT]; 3])> {
     let mut lines = [[0.0; YEARS_KEPT]; 3];
     for (line, at) in lines.iter_mut().zip(BOOKS_OFFSETS) {
         let bytes = record.get(at..at + 4 * YEARS_KEPT)?;
-        for (year, bytes) in line.iter_mut().zip(bytes.chunks_exact(4)) {
-            *year = f32::from_le_bytes(bytes.try_into().ok()?);
+        for (year, bytes) in line.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *year = f32::from_le_bytes(*bytes);
         }
     }
     let read = lines.iter().flatten().all(|money| money.is_finite());

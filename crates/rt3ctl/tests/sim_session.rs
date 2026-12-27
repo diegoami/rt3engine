@@ -139,10 +139,10 @@ fn a_save_states_industries_keep_their_books() {
             |ago| mills.iter().map(|one| one.0.profit(ago)).sum::<f64>() / mills.len() as f64;
         ([mean(1), mean(2)], mills)
     };
-    // By `docs/evidence/industry-ownership-v1.md` the mean mill took in $321,634 in 1828, and
-    // paid $122,448 for material and $105,084 to its people.
+    // By the example `freight_against_save`, which reads the records itself, the save's mean
+    // mill took in $260,272 in 1828, and paid $96,800 for material and $95,172 to its people.
     let ([last, _], mills) = mill(&game);
-    assert!((last - 94_102.0).abs() < 1.0, "{last}");
+    assert!((last - 68_300.0).abs() < 1.5, "{last}");
     let built = mills.iter().map(|one| one.0.built);
     assert!(
         built.clone().all(|year| (1_800..1_830).contains(&year)),

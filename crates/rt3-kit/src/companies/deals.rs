@@ -294,9 +294,7 @@ impl Finance {
         for _ in 0..YEARS_BEFORE_A_GAME {
             finance.turn_the_page();
         }
-        for line in Line::ExpressRevenue as usize..=Line::MiscCosts as usize {
-            finance.lifetime[line] = 0.0;
-        }
+        finance.lifetime[Line::ExpressRevenue as usize..=Line::MiscCosts as usize].fill(0.0);
         (finance.founded_year, finance.founded_minutes) = (year, minutes);
         finance.dividends_paid = 0.0;
         finance
