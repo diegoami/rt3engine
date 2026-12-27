@@ -6,6 +6,7 @@
 //! original's numbers and draws. Where a building fits is simpler here
 //! (`docs/evidence/freight-model-v1.md`, *Declared*).
 
+use super::draws::{Draws, OpeningDraws, Original};
 use super::{BuildingKind, Ground, Land, Placed, CELL_SIDE};
 use crate::rng::SplitMix64;
 
@@ -83,7 +84,8 @@ pub struct Settlement {
 const RANGES: [f64; 4] = [62.5, 87.5, 117.5, 155.0];
 /// Sizes a building should have in a town of each range, houses second
 /// (`0x005ee1e0`).
-const FITTING: [[f64; 2]; 5] = [[1.0, 1.0], [1.5, 1.5], [2.0, 2.2], [2.5, 2.7], [3.0, 3.1]];
+pub(super) const FITTING: [[f64; 2]; 5] =
+    [[1.0, 1.0], [1.5, 1.5], [2.0, 2.2], [2.5, 2.7], [3.0, 3.1]];
 /// Percent a town's size may start above or below the map's (`0x00438080`).
 const SIZE_SPREAD: f64 = 22.0;
 /// How near a building may stand to another, in terrain cells (declared; the
@@ -93,7 +95,7 @@ const SPACING: f64 = 0.5;
 /// eight in two original games).
 const PORT_REACH: i32 = 3;
 
-fn range(size: f64) -> usize {
+pub(super) fn range(size: f64) -> usize {
     let size = size.trunc();
     RANGES.iter().filter(|bound| size >= **bound).count()
 }
@@ -131,11 +133,11 @@ pub(super) fn target(
 /// Whether a building of a kind may stand at a place, for what the model does not know of.
 type Clear<'a> = &'a dyn Fn(usize, [f64; 2]) -> bool;
 
-pub(super) struct Builder<'a> {
+pub(super) struct Builder<'a, D = SplitMix64> {
     pub land: &'a Land,
     pub ground: &'a Ground,
     pub rules: &'a Settlement,
-    pub rng: SplitMix64,
+    pub rng: D,
     pub placed: Vec<Placed>,
     /// The year it builds in.
     pub year: i32,
@@ -146,8 +148,9 @@ pub(super) struct Builder<'a> {
     pub clear: Option<Clear<'a>>,
 }
 
-/// Draws the buildings of a new game and returns `standing` with them added.
-/// The same seed gives the same towns.
+/// Draws the buildings of a new game by the engine's own rules and returns `standing` with
+/// them added. The same seed gives the same towns. Games that draw as the original does
+/// have [`super::opening`].
 pub fn settle(
     land: &Land,
     ground: &Ground,
@@ -175,8 +178,19 @@ pub fn settle(
     builder.placed
 }
 
-/// The sizes the towns of a new game have, by their places: those [`settle`] builds by.
-pub fn sizes(land: &Land, ground: &Ground, rules: &Settlement, seed: u64) -> Vec<f64> {
+/// The sizes the towns of a new game have, by their places: those its
+/// buildings are drawn by.
+pub fn sizes(
+    land: &Land,
+    ground: &Ground,
+    rules: &Settlement,
+    seed: u64,
+    drawn: Option<OpeningDraws>,
+) -> Vec<f64> {
+    if let Some(drawn) = drawn {
+        let state = drawn.number;
+        return original_sizes(rules, &mut Original { state });
+    }
     let mut builder = Builder {
         land,
         ground,
@@ -191,66 +205,36 @@ pub fn sizes(land: &Land, ground: &Ground, rules: &Settlement, seed: u64) -> Vec
     builder.sizes()
 }
 
-impl Builder<'_> {
-    /// Towns vary first, all of them, and then build.
-    fn sizes(&mut self) -> Vec<f64> {
-        let towns = self.rules.towns.iter();
-        towns
-            .map(|town| match town.region {
-                true => town.size,
-                false => self.varied(town.size),
-            })
-            .collect()
-    }
-
-    fn varied(&mut self, size: f64) -> f64 {
-        // Large towns vary less and small ones more.
-        let part = match size {
-            s if s > 450.0 => 0.15,
-            s if s > 400.0 => 0.35,
-            s if s > 300.0 => 0.65,
-            s if s > 200.0 => 0.8,
-            s if s < 50.0 => 1.3,
-            _ => 1.0,
-        };
-        let spread = (SIZE_SPREAD * part) as i32;
-        size * f64::from(100 + self.rng.between(-spread, spread)) / 100.0
-    }
-
-    fn build_up(&mut self, town: &Town, size: f64) {
-        let cells: Vec<usize> = (0..self.ground.cells())
-            .filter(|&cell| self.rules.owners.get(cell) == Some(&town.id))
-            .filter(|&cell| is_open(self.land, self.ground, cell))
-            .collect();
-        if cells.is_empty() {
-            return;
+/// The sizes the original draws for the towns of a new game, one draw for each town that
+/// is no region, in the order of their list (`0x00438127`).
+pub(super) fn original_sizes(rules: &Settlement, original: &mut Original) -> Vec<f64> {
+    let size = |town: &Town| {
+        if town.region {
+            return town.size;
         }
-        for class in [Class::Industry, Class::Municipal, Class::House] {
-            let standing: u32 = self
-                .placed
-                .iter()
-                .filter(|b| b.town == town.id && self.rules.traits[b.kind].class == class)
-                .map(|b| b.size)
-                .sum();
-            let wanted = target(
-                town,
-                size,
-                cells.len(),
-                class,
-                self.rules.economy,
-                self.rules.density,
-            );
-            let mut left = (wanted - f64::from(standing)).max(0.0) as i64;
-            while left > 0 {
-                let Some(kind) = self.choose(town, size, class) else {
-                    break;
-                };
-                let built = self.place(town, size, kind, class == Class::House, &cells);
-                left -= i64::from(built).max(1);
-            }
-        }
-    }
+        let spread = spread(town.size);
+        let percent = f64::from(100 + original.between(-spread, spread));
+        // It is kept in single precision.
+        f64::from((percent / 100.0 * town.size) as f32)
+    };
+    rules.towns.iter().map(size).collect()
+}
 
+/// Percent a town of a size may start above or below it: large towns vary less and small
+/// ones more.
+fn spread(size: f64) -> i32 {
+    let part = match size {
+        s if s > 450.0 => 0.15,
+        s if s > 400.0 => 0.35,
+        s if s > 300.0 => 0.65,
+        s if s > 200.0 => 0.8,
+        s if s < 50.0 => 1.3,
+        _ => 1.0,
+    };
+    (SIZE_SPREAD * part) as i32
+}
+
+impl<D: Draws> Builder<'_, D> {
     /// Draws a kind the town may still have, or gives up after 250 draws.
     pub(super) fn choose(&mut self, town: &Town, size: f64, class: Class) -> Option<usize> {
         let (rules, year) = (self.rules, self.year);
@@ -318,6 +302,58 @@ impl Builder<'_> {
             draw -= weight(t);
             draw < 0
         })
+    }
+}
+
+impl Builder<'_> {
+    /// Towns vary first, all of them, and then build.
+    fn sizes(&mut self) -> Vec<f64> {
+        let towns = self.rules.towns.iter();
+        towns
+            .map(|town| match town.region {
+                true => town.size,
+                false => self.varied(town.size),
+            })
+            .collect()
+    }
+
+    fn varied(&mut self, size: f64) -> f64 {
+        let spread = spread(size);
+        size * f64::from(100 + self.rng.between(-spread, spread)) / 100.0
+    }
+
+    fn build_up(&mut self, town: &Town, size: f64) {
+        let cells: Vec<usize> = (0..self.ground.cells())
+            .filter(|&cell| self.rules.owners.get(cell) == Some(&town.id))
+            .filter(|&cell| is_open(self.land, self.ground, cell))
+            .collect();
+        if cells.is_empty() {
+            return;
+        }
+        for class in [Class::Industry, Class::Municipal, Class::House] {
+            let standing: u32 = self
+                .placed
+                .iter()
+                .filter(|b| b.town == town.id && self.rules.traits[b.kind].class == class)
+                .map(|b| b.size)
+                .sum();
+            let wanted = target(
+                town,
+                size,
+                cells.len(),
+                class,
+                self.rules.economy,
+                self.rules.density,
+            );
+            let mut left = (wanted - f64::from(standing)).max(0.0) as i64;
+            while left > 0 {
+                let Some(kind) = self.choose(town, size, class) else {
+                    break;
+                };
+                let built = self.place(town, size, kind, class == Class::House, &cells);
+                left -= i64::from(built).max(1);
+            }
+        }
     }
 
     /// Puts one of the kind's models down and returns its size, or 0 when no

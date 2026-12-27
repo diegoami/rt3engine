@@ -14,7 +14,8 @@
 //! **Determinism.** Cells, buildings and cargoes are visited in index order,
 //! draws come from one seeded stream, and the arithmetic is addition,
 //! subtraction, multiplication and division of f64 and rounding to f32, which
-//! IEEE 754 fixes on every platform. No power, root or sine is taken.
+//! IEEE 754 fixes on every platform. No power is taken, and a root, a sine or a cosine only
+//! as `crate::exact` gives it.
 //!
 //! A session runs it through [`crate::carriage`], which also has the stations and
 //! the train.
@@ -22,10 +23,12 @@
 mod books;
 mod cells;
 mod change;
+mod draws;
 mod express;
 mod ground;
 mod grow;
 mod load;
+mod opening;
 mod outside;
 mod settle;
 mod state;
@@ -35,11 +38,12 @@ mod works;
 
 pub use books::{Books, YEARS_KEPT};
 pub use change::{Changed, Plan, Wider, TOWNS_VERSION};
+pub use draws::{OpeningDraws, OPENING_NUMBERS, OPENING_VERSION};
 pub use express::{keeps, Draw, Party, Waiting, KINDS};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};
 pub(crate) use load::load_saved;
-pub use load::{load, load_with, Loaded, Site};
+pub use load::{load, load_corrected, load_corrected_with, load_with, Loaded, Site};
 pub use outside::{Output, Outside};
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
 pub use state::Unhashed;

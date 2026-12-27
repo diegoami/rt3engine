@@ -594,7 +594,8 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
         action: rt3ctl::session_cmd::Action::InitMap {
             map: "Germantown".to_string(),
             months: 600,
-            seed: 7,
+            // With the towns of seed 7 (#616) no place in view takes a mill.
+            seed: 8,
             costs: true,
             computer_players: 0,
         },

@@ -49,6 +49,7 @@ mod rng;
 pub mod route;
 pub mod rules;
 pub mod schedule;
+pub mod services;
 pub mod session;
 pub mod site;
 pub mod standing;

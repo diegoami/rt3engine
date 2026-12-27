@@ -106,6 +106,8 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
         }
     }
     boot.remove("level");
+    // Its towns were drawn by the engine's own generator (#616).
+    boot.remove("opening");
     // Its map's rules looked at once at what was placed (#576).
     if let Some(rules) = boot.get_mut("rules") {
         if *rules == json!(engine::session::RULES_VERSION) {
@@ -121,6 +123,12 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     // Water was a height of 0 to it (#613).
     if let Some(bridges) = boot.get_mut("bridges") {
         *bridges = json!(1);
+    }
+    // Stations served its trains.
+    boot.remove("services");
+    // Its prices were held until somebody looked.
+    if let Some(freight) = boot.get_mut("freight") {
+        *freight = json!(1);
     }
     boot.remove("towns")
 }
@@ -174,7 +182,7 @@ fn eastern_canada_is_won_by_track_between_its_cities() {
     assert_eq!(boot["boot"]["events"], engine::effects::EVENTS_VERSION);
     assert_eq!(boot["boot"]["industry"], 1);
     assert_eq!(boot["boot"]["territories"], 1);
-    assert_eq!(boot["boot"]["freight"], 1);
+    assert_eq!(boot["boot"]["freight"], engine::carriage::FREIGHT_VERSION);
     assert_eq!(boot["boot"]["bridges"], engine::bridge::BRIDGES_VERSION);
     assert_eq!(boot["boot"]["market"], 1);
     assert_eq!(boot["boot"]["trains"], engine::session::TRAINS_VERSION);
@@ -2007,10 +2015,13 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         (old["boot"]["towns"], old["boot"]["trains"]) = (json!(1), json!(2));
         let members = old["boot"].as_object_mut().expect("a boot");
         members.remove("level");
+        members.remove("opening");
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
         members.insert("money".to_string(), json!(2));
         members.insert("bridges".to_string(), json!(1));
+        members.remove("services");
+        members.insert("freight".to_string(), json!(1));
         if let Some(rivals) = old["boot"].get_mut("rivals") {
             *rivals = json!(3);
         }

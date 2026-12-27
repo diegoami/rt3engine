@@ -49,6 +49,8 @@ Review flags mark a finishing check that disagreed with the medal or a reported 
 
 All ten Eastern Canada starts earned gold with the required connections intact at finish. The rules in this build judge new track after the clock advances. [Rules evidence](evidence/scenario-rules-v1.md#when-a-build-is-judged)
 
+**Medals that a rival can win for the person.** As in the original, *Central Pacific*, *Chicago to New York*, *Coast to Coast*, *Crossing the Alps*, *Dutchlantis*, *East Coast, USA*, *East of Mississippi*, *Germantown*, *Germany*, *Go West!*, *Mexico* (bronze), *Russia* and *War Effort* test every company for a medal, so an award there counts for a guide only if its news names the person's company. *New Beginnings* tested every player until `rules` 11, against the original ([Whom a medal goes to](evidence/named-maps-v1.md#whom-a-medal-goes-to-604)).
+
 ## Most frequent unfinished gold objectives
 
 - **California Island.** Fortune of your own (10 starts).

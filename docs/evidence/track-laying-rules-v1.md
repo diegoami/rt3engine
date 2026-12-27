@@ -120,8 +120,9 @@ unit of height, however it is spread.
   has (`0x004951f0`, called at `0x0049f0e9`). The first piece, bridges and
   tunnels are exempt. Measured: 2 of 16,914 ordinary and ramp pieces have a rail steeper
   than that, both on *Greenland Growing*.
-- A station on existing track needs a displayed grade of at most 5.5 %
-  (`0x004197e0`).
+- A service tower on existing track needs a displayed grade of at most 5.5 %
+  (`0x004197e0`). *Corrected 2026-12-26: this said any station*
+  ([service-buildings-v1.md](service-buildings-v1.md)).
 - **Grading** (`0x00496070`): rails start 4.5 over the highest ground under
   the piece, are averaged three times with weights ¼, ½, ¼, then relieved of
   peaks and bends, and are kept at least 1.5 over the ground. Structures and

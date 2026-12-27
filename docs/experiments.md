@@ -73,6 +73,25 @@ horizon. Keep policy state local to a run. The built-in controllers use no separ
 random stream. A stochastic controller must declare and record its own seed
 before use in comparisons. No dynamic plugin loading is involved.
 
+## Watch a win
+
+A recorded run can be made into a film. It is the window's own picture, played again from the
+first order: the view goes to each new line, rides beside a train now and then, and ends with
+the medal. The program `ffmpeg` has to be installed.
+
+```sh
+run=.cache/experiments/RUN-recorded
+rt3play=target/release/rt3play
+cargo build --locked --release -p rt3play
+"$rt3play" --checkpoint "$run/session.json" --log "$run/orders.jsonl" \
+  --size 1024x768 --film-ticks 8 --film win.mp4
+```
+
+The recording is only read, and the film is refused where it does not come to the very state
+that was recorded. `--film-ticks` is how much of the game goes by from one picture to the next:
+a month has 30 ticks, a second 30 pictures. Any game kept by the window can be filmed too. A
+film shows the original's own pictures, so it stays out of Git like the recordings.
+
 ## Batch and resume
 
 The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the

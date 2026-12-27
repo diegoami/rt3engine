@@ -17,6 +17,7 @@ use rt3_kit::catalogue::{Catalogue, Family};
 use rt3_kit::typed::{scan_family, CarCargo, CarType, CargoType, Locomotive, Power};
 
 use crate::bridge::PIECE;
+use crate::services::{Serves, Supply};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
@@ -47,9 +48,11 @@ const SAND: f64 = 0.011 * 1.12;
 const FILL_WATER: f64 = 14_400.0;
 const FILL_OIL: f64 = 18_720.0;
 /// A train looks for a tower or a shed below so much.
-const LOW: f64 = 0.6;
+pub const LOW: f64 = 0.6;
 /// Minutes it stands at one before and after it is filled up.
 const HALT: f64 = 4_320.0;
+/// Minutes a train halts at a shed before it is filled up; it goes on at once then.
+const SHED_HALT: f64 = 7_200.0;
 /// How long a train that breaks down runs out, and how long it then stands.
 pub const RUNS_OUT: f64 = 18_720.0;
 pub const REPAIRED_IN: f64 = 23_040.0;
@@ -432,6 +435,12 @@ impl Slopes {
         Slopes { piece, pieces }
     }
 
+    /// The mean of how steep its pieces are, up or down, in radians.
+    pub fn steepness(&self) -> f64 {
+        let all: f64 = self.pieces.iter().map(|piece| piece.slope.abs()).sum();
+        all / self.pieces.len().max(1) as f64
+    }
+
     fn index(&self, along: f64) -> usize {
         let last = self.pieces.len().saturating_sub(1);
         ((along / self.piece).max(0.0) as usize).min(last)
@@ -643,6 +652,34 @@ pub struct Trouble {
     pub stands: f64,
 }
 
+/// Declared: what a train should have left as it comes to the next tower or shed.
+const LEFT: f64 = 0.12;
+
+/// How many pieces of track so steep a train runs from one tower, or one shed, to the next
+/// at the most. It fills up at the first where it is under [`LOW`], and so may pass one with
+/// no more than that.
+pub fn reach_of(puller: &Puller, serves: Serves, steepness: f64) -> f64 {
+    let outside = &puller.outside;
+    let used = match serves {
+        Serves::Shed => OIL * outside.oil,
+        Serves::Tower => {
+            let steam = puller.engine.power == Power::Steam;
+            let water = if steam { WATER * outside.water } else { 0.0 };
+            water.max(SAND * steepness * outside.sand)
+        }
+    };
+    (LOW - LEFT) / used.max(1e-6)
+}
+
+/// A train that is served on its way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Served {
+    /// The minutes it has still to stand there.
+    left: f64,
+    /// What the place has.
+    supply: Supply,
+}
+
 /// What a train takes along, and what has gone wrong with it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Haul {
@@ -663,8 +700,8 @@ pub struct Haul {
     brakes_over: f64,
     /// How fast it was as its stop came near.
     approach: Option<f64>,
-    /// The minutes it has still to stand at a station it stopped at on its way.
-    service: Option<f64>,
+    /// Where it stopped on its way for what it lacks.
+    service: Option<Served>,
 }
 
 impl Haul {
@@ -775,21 +812,36 @@ impl Haul {
 
     /// Whether it is low on anything, and stops at the next place that has it.
     pub fn is_low(&self) -> bool {
-        self.water.min(self.sand).min(self.oil) < LOW
+        self.lacks(Supply::ALL)
     }
 
-    /// It has stopped on its way to take on what it is low on: water and sand in one place
-    /// and oil in another, each with a halt before and after.
-    pub fn stops_for_service(&mut self, quicker: f64) {
-        let fill = |level: f64, all: f64| {
-            if level < LOW {
-                2.0 * HALT + (1.0 - level) * all * quicker
+    /// Whether it is low on what a place has.
+    pub fn lacks(&self, supply: Supply) -> bool {
+        (supply.water && self.water.min(self.sand) < LOW) || (supply.oil && self.oil < LOW)
+    }
+
+    /// It has stopped on its way to take on what it is low on and the place has: at a tower
+    /// it halts before and after, and at a shed before alone (`0x004acf90`, `0x004ad020`).
+    /// A station that has both was taken for one after the other, with all four halts.
+    pub fn stops_for_service(&mut self, quicker: f64, supply: Supply) {
+        let fill = |has: bool, level: f64, all: f64, halts: f64| {
+            if has && level < LOW {
+                halts + (1.0 - level) * all * quicker
             } else {
                 0.0
             }
         };
-        let water = fill(self.water.min(self.sand), FILL_WATER);
-        self.service = Some(water + fill(self.oil, FILL_OIL));
+        let oils = if supply == Supply::ALL {
+            2.0 * HALT
+        } else {
+            SHED_HALT
+        };
+        let water = self.water.min(self.sand);
+        let water = fill(supply.water, water, FILL_WATER, 2.0 * HALT);
+        self.service = Some(Served {
+            left: water + fill(supply.oil, self.oil, FILL_OIL, oils),
+            supply,
+        });
     }
 
     /// Whether it stands at a station on its way.
@@ -799,15 +851,17 @@ impl Haul {
 
     /// It has stood there for so many minutes more.
     pub fn stands_for_service(&mut self, minutes: f64) {
-        let Some(left) = self.service.map(|left| left - minutes) else {
+        let Some(served) = &mut self.service else {
             return;
         };
-        self.service = Some(left).filter(|left| *left > 0.0);
-        if self.service.is_none() {
-            if self.water.min(self.sand) < LOW {
+        served.left -= minutes;
+        let supply = served.supply;
+        if served.left <= 0.0 {
+            self.service = None;
+            if supply.water && self.water.min(self.sand) < LOW {
                 (self.water, self.sand) = (1.0, 1.0);
             }
-            if self.oil < LOW {
+            if supply.oil && self.oil < LOW {
                 self.oil = 1.0;
             }
             self.approach = None;
@@ -865,8 +919,11 @@ impl Haul {
         if let Some(speed) = self.approach {
             write!(out, " near {:x}", speed.to_bits()).unwrap();
         }
-        if let Some(left) = self.service {
+        if let Some(Served { left, supply }) = self.service {
             write!(out, " served {:x}", left.to_bits()).unwrap();
+            if supply != Supply::ALL {
+                write!(out, " {} {}", supply.water, supply.oil).unwrap();
+            }
         }
         if let Some(trouble) = self.trouble {
             let [runs, stands] = [trouble.runs_out, trouble.stands].map(f64::to_bits);

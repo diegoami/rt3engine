@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
-use engine::carriage::Opening;
+use engine::carriage::{Opening, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
 use engine::level::Level;
@@ -20,10 +20,11 @@ use engine::movement::Path;
 use engine::schedule::Consist;
 use engine::session::{
     save_matches_consist, SaveConsistMode, SaveStart, SavedPlacement, SavedPositionBasis, Session,
-    SessionRules,
+    SessionRules, CORRECTED_SINCE,
 };
 use engine::world;
 use rt3_kit::calendar::{self, Calendar};
+use rt3_kit::corrections;
 use rt3_kit::profile::{Identity, Rules};
 use rt3_kit::rail::{self, TrackGraph};
 use rt3_kit::save;
@@ -489,6 +490,8 @@ pub(crate) fn import_session(
         money: of_money,
         rivals: of_rivals,
         bridges,
+        freight: of_freight,
+        services,
         community,
         counts,
         rules: judged,
@@ -552,8 +555,8 @@ pub(crate) fn import_session(
         .transpose()?;
     let scenario = judged
         .map(|version| {
-            let rules =
-                map_rules(bytes, version).ok_or_else(|| fail("the saved events do not read"))?;
+            let rules = map_rules(bytes, version, None)
+                .ok_or_else(|| fail("the saved events do not read"))?;
             let before = rt3_kit::events::progress::read(bytes)
                 .ok_or_else(|| fail("what the saved events have done does not read"))?;
             let before = engine::session::Before::of(before, catalogue, source.rules())
@@ -582,6 +585,7 @@ pub(crate) fn import_session(
             None => Some(session),
         })
         .and_then(|session| session.with_freight(freight))
+        .and_then(|session| session.with_freight_of(of_freight))
         .and_then(|session| session.with_towns_of(towns))
         .and_then(|session| match community {
             Some(version) => session.with_community(version),
@@ -589,6 +593,10 @@ pub(crate) fn import_session(
         })
         .and_then(|session| session.with_trains_of(trains))
         .and_then(|session| session.with_pull(stock))
+        .and_then(|session| match services {
+            Some(_) => session.with_services(),
+            None => Some(session),
+        })
         .and_then(|session| session.with_industry(industry))
         .and_then(|session| session.with_market(market))
         .and_then(|session| match level {
@@ -755,14 +763,14 @@ pub(crate) fn start_session(
 /// the map's territories, with industry the company can own, with the
 /// original's market, with the map's news, choices and effects, with passengers, mail and
 /// troops, with bonds, shares and the player's own money, with locomotives that differ in
-/// pull, with the railways that stand on the map, with a limit to the track that is laid,
+/// pull, with towers and sheds to serve them, with the railways that stand on the map, with a limit to the track that is laid,
 /// with other companies that do business, and with towns that change.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
     pub costs: bool,
     pub rules: Option<u32>,
     pub bridges: Option<u32>,
-    pub freight: bool,
+    pub freight: Option<u32>,
     /// By the rules of a version.
     pub trains: Option<u32>,
     pub territories: bool,
@@ -773,6 +781,7 @@ pub(crate) struct MapGame {
     /// By the rules of a version.
     pub money: Option<u32>,
     pub pull: bool,
+    pub services: Option<u32>,
     pub standing: bool,
     pub track_limit: bool,
     /// By the rules of a version.
@@ -780,6 +789,8 @@ pub(crate) struct MapGame {
     pub computer_players: u8,
     /// By the rules of a version.
     pub towns: Option<u32>,
+    /// From what its towns are drawn, else by the engine's own generator.
+    pub opening: Option<engine::freight::OpeningDraws>,
     /// By this version of 1.06's own rules, else by those of 1.05.
     pub community: Option<u32>,
     /// On a level of difficulty, else as before there were any.
@@ -810,16 +821,24 @@ pub(crate) fn start_map_session(
         express,
         money,
         pull,
+        services,
         standing,
         track_limit,
         rivals,
         computer_players,
         towns,
+        opening,
         community,
         level,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
+    let corrected = rules.is_some_and(|version| version >= CORRECTED_SINCE);
+    let title = file.file_stem().unwrap_or_default().to_string_lossy();
+    let other = corrected
+        .then(|| corrections::corrected(&title, bytes))
+        .flatten();
+    let bytes = other.as_deref().unwrap_or(bytes);
     let mut world = world::load_map_bytes_by(source.rules(), &file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     world.cargo = (source.cargo()).map_err(|error| StartFailure::Other(error.to_string()))?;
@@ -827,9 +846,12 @@ pub(crate) fn start_map_session(
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
     let scenario = match rules {
         None => None,
-        Some(version) => Some(map_rules(bytes, version).ok_or_else(|| {
-            StartFailure::Other(format!("{name}: the map has no rules that read"))
-        })?),
+        Some(version) => {
+            let title = corrected.then_some(&*title);
+            Some(map_rules(bytes, version, title).ok_or_else(|| {
+                StartFailure::Other(format!("{name}: the map has no rules that read"))
+            })?)
+        }
     };
     let rules = SessionRules {
         ticks_per_month: TICKS_PER_MONTH,
@@ -859,14 +881,20 @@ pub(crate) fn start_map_session(
     let by_rivers =
         by_table || rivals.is_some_and(|version| version >= engine::rivals::RIVERS_VERSION);
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
+    let of_freight = freight.unwrap_or(1);
     let freight = freight
-        .then(|| {
+        .map(|_| {
             opened_freight(
                 source,
                 &source.root().join("maps").join(&file),
                 seed,
-                express,
-                rivals.is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
+                Wanted {
+                    drawn: opening,
+                    express,
+                    town_loads: rivals
+                        .is_some_and(|version| version >= engine::rivals::TOWN_LOADS_VERSION),
+                    corrected,
+                },
             )
         })
         .transpose()
@@ -955,7 +983,9 @@ pub(crate) fn start_map_session(
             None => Some(session),
         })
         .and_then(|session| match freight {
-            Some(freight) => session.with_freight(freight),
+            Some(freight) => session
+                .with_freight(freight)
+                .and_then(|session| session.with_freight_of(of_freight)),
             None => Some(session),
         })
         .and_then(|session| match towns {
@@ -972,6 +1002,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match stock {
             Some(stock) => session.with_pull(stock),
+            None => Some(session),
+        })
+        .and_then(|session| match services {
+            Some(_) => session.with_services(),
             None => Some(session),
         })
         .and_then(|session| match territories {
@@ -1031,33 +1065,19 @@ fn opened_freight(
     source: &Source,
     map: &FsPath,
     seed: u64,
-    express: bool,
-    town_loads: bool,
+    wanted: Wanted,
 ) -> Result<Opening, world::WorldError> {
-    type Key = (PathBuf, u64, bool, bool, Option<Identity>);
+    type Key = (PathBuf, u64, Wanted, Option<Identity>);
     type Kept = Option<(Key, Opening)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|broken| broken.into_inner());
-    let key = (
-        map.to_path_buf(),
-        seed,
-        express,
-        town_loads,
-        source.identity(),
-    );
+    let key = (map.to_path_buf(), seed, wanted, source.identity());
     if let Some((_, opening)) = kept.as_ref().filter(|(at, _)| *at == key) {
         return Ok(opening.clone());
     }
     let opening = match source.catalogue() {
-        None => Opening::read_with_town_loads(map, source.root(), seed, express, town_loads)?,
-        Some(catalogue) => Opening::read_catalogue_with_town_loads(
-            source.rules(),
-            map,
-            catalogue,
-            seed,
-            express,
-            town_loads,
-        )?,
+        None => Opening::read_wanted(map, source.root(), seed, wanted)?,
+        Some(catalogue) => Opening::read_wanted_with(source.rules(), map, catalogue, seed, wanted)?,
     };
     *kept = Some((key, opening.clone()));
     Ok(opening)
@@ -1287,7 +1307,7 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
 /// Whether a new game of a map is judged by the map's own rules: they read and
 /// give a medal.
 pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
-    map_rules(bytes, engine::session::RULES_VERSION).is_some_and(|scenario| {
+    map_rules(bytes, engine::session::RULES_VERSION, None).is_some_and(|scenario| {
         scenario
             .rules
             .verdicts()
@@ -1305,9 +1325,18 @@ pub(crate) fn is_first_scenario(bytes: &[u8]) -> bool {
 }
 
 /// A map's own rules, with its city names by slot and the territories that
-/// hold land (`docs/evidence/scenario-rules-v1.md`).
-fn map_rules(bytes: &[u8], version: u32) -> Option<engine::session::ScenarioRules> {
-    let rules = engine::rules::Rules::new(rt3_kit::events::read_scenario(bytes)?);
+/// hold land (`docs/evidence/scenario-rules-v1.md`). Those of a map of this name are
+/// corrected as the original corrects them for a new game.
+fn map_rules(
+    bytes: &[u8],
+    version: u32,
+    corrected: Option<&str>,
+) -> Option<engine::session::ScenarioRules> {
+    let mut scenario = rt3_kit::events::read_scenario(bytes)?;
+    if let Some(name) = corrected {
+        corrections::correct_events(name, bytes, &mut scenario);
+    }
+    let rules = engine::rules::Rules::new(scenario);
     let cities = rt3_kit::cities::read(bytes)?
         .records
         .iter()

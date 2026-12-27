@@ -181,3 +181,11 @@ comparisons reproduced the previous record.
 Repeating the same runs with annual town loads ([#552](https://github.com/diegoami/rt3engine/pull/552))
 changed only those eight new-game digests. Both paths still reproduce their own digests at all four
 checkpoint schedules.
+
+## A look that changed the game (2026-12-26)
+
+Found by filming a recorded win. A station's price is held for 24 months to where a cargo went. The engine judged the end of that by the quarter-day a stretch of its sweep *began* at, and a stretch ends wherever somebody asks for the freight. A window asks after each tick, a replay seldom, so a price could be free some days sooner in the one than in the other, and from there on the two were different games.
+
+- **Shown** on *Germantown*, seed 7, `rivals` 9: looked at each tick and not at all, the states part at tick 1,616. A game played for 57 months as a window plays it was refused when it was opened again.
+- **Since `freight` 2** the end is judged by the day a cell is updated. Looked at every 1, 7 and 30 ticks, a bot's game of 2,171 orders comes to one state.
+- **A game of `freight` 1** keeps its rule. Where it does not come to its digests, it is played once more with a look after each tick, as a window did: the refused game above opens. One that was played partly in a window and partly by `rt3ctl` may still be refused.
