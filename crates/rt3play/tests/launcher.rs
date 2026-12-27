@@ -174,6 +174,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Another, "Other", true),
             (Target::Sandbox, "New sandbox", true),
             (Target::Continue, "Continue", false),
+            (Target::Watch, "Watch", false),
             (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
         ]
@@ -817,6 +818,35 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
 }
 
 /// The program as an icon starts it: no arguments that say what to show.
+#[test]
+fn watch_shows_a_kept_game_from_its_beginning_and_only_reads_it() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("watch");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let first = start(&mut screen, Target::Sandbox).expect("a new game");
+    let pair = three_orders(first, &home);
+    let before = pair_files(&saves);
+
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert!(placed(&screen, Target::Watch).enabled);
+    if let Some(folder) = std::env::var_os("RT3_WATCH_PICTURES") {
+        let path = Path::new(&folder).join("0-launcher.png");
+        fs::write(path, raster2d::png(&screen.draw())).expect("written");
+    }
+    assert!(start(&mut screen, Target::Watch).is_none(), "nobody plays");
+    let shown = screen.take_shown().expect("a game to watch");
+    assert!(screen.take_shown().is_none(), "once");
+    assert_eq!(shown.host.session().tick(), 0);
+    assert!(shown.host.orders().is_empty(), "it begins anew");
+    // Nothing holds the pair, and it can be gone on with beside it.
+    let again = start(&mut screen, Target::Continue).expect("the same game");
+    assert_eq!(again.pair, pair);
+    assert_eq!(again.host.orders().len(), 3);
+    drop(again);
+    assert_eq!(pair_files(&saves), before);
+}
+
 #[test]
 fn the_program_without_arguments_opens_the_launcher() {
     if std::env::var_os("DISPLAY").is_none() {
