@@ -137,9 +137,11 @@ The last had its wires at 1.5 times their price. No constant was fitted.
 
 *The same pieces.* Of four other lines that the original laid, 399 pieces of plain track, $1,520,217 were paid, and our rule gives $1,552,167: 0.98, and 0.89 to 1.02 by game.
 
-So our price of track is neither kinder nor harder than the original's, to a few percent either way. What is cheaper here is the way that our search finds round hills: up to a third less than the few straight drags with which these lines were laid. A player can lay such a way in the original too, with more way points.
+So our price of track is neither kinder nor harder than the original's, to a few percent either way. What is cheaper here is the way that our search finds round hills: up to a third less than the few straight drags with which these lines were laid. *Corrected the same day:* this said that a player can lay such a way in the original too. Not wholly, see below.
 
 **Declared before it is tried:** laid in the original over the recorded play's own way points, Ayr to Glasgow costs $150,000 to $169,000 (here $159,200) and Portsmouth to Dorchester $186,000 to $209,000 (here $197,424), without stations. More than that would mean that the original cannot lie as our search leads.
+
+**What came of it: it cannot, and the prediction failed** (Track E, the original 1.05, the same evening). Ayr to Glasgow cost $175,256 at best, 10 % over the recorded sum, and one drag of our course was not laid. Portsmouth to Dorchester cost $191,612 to $203,230 and never reached its end: nothing was laid round our last bend. The price a piece stands. The course does not: **our track bends more sharply than the original's**, see [track-laying-rules-v1.md](track-laying-rules-v1.md#the-route-and-its-curves).
 
 **Correction to [track-laying-rules-v1.md](track-laying-rules-v1.md):** it gives flat single track as $30
 a unit. That is a piece with its rail 3 over the ground. Rails are laid at 4.5, so a

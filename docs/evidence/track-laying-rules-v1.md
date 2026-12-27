@@ -162,6 +162,20 @@ unit of height, however it is spread.
   (`0x00498320`).
 - Track leaves or meets an existing end within **0.6 rad (34°)** or not at all.
 
+**This engine bends far more sharply, and that makes its lines cheaper and shorter** (measured 2026-12-27; not mended yet). Its bends have radii of 276 down to 60 units ([ui-track-drag-v1.md](ui-track-drag-v1.md)), which were declared, not read. How far one piece of 33.3 units turns from the last:
+
+| | Joints | Nine in ten up to | 99 in 100 up to | Over 0.11 rad | Over 0.21 rad |
+|---|---:|---:|---:|---:|---:|
+| *Southern Pacific*, the map's own track | 2,041 | 0.100 | 0.100 | 0.1 % | 0 |
+| *Poland* | 1,648 | 0.083 | 0.107 | 0.7 % | 0 |
+| *Japan Trembles* | 1,516 | 0.002 | 0.156 | 2.4 % | 0.4 % |
+| *War Effort* | 6,084 | 0.100 | 0.200 | 4.3 % | 0.8 % |
+| *Greenland Growing* | 5,471 | 0.100 | 0.200 | 7.5 % | 1.0 % |
+| **ours**, *Britain*, a scripted play | 4,476 | 0.215 | 0.384 | 28.0 % | 10.8 % |
+| **ours**, *Italy*, a scripted play | 3,161 | 0.236 | 0.414 | 33.2 % | 13.8 % |
+
+The two bounds of the original show in its maps: 0.1 is the radius of 333 units, 0.2 that of 167 for a join. Laid again in the original, two of our lines were not laid as they were ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)). That these bends are what stopped the drags is inferred: one stopped at our sharpest bend, the other where the ground is gentle and nothing stands.
+
 ## Bridges
 
 **Played 2026-12-26** over a river and two lakes, in 1850 and 1896:
