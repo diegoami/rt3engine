@@ -1099,8 +1099,10 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = DENSITY_SINCE;
+const STATE_VERSION: u32 = BOOKS_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
+/// Since this one the industries keep the books they have in the save.
+pub(crate) const BOOKS_SINCE: u32 = 3;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -3231,7 +3233,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             ),
             (true, "a choice that was open"),
             (true, "original random number state"),
-            (rules.counts.is_none(), "industry profit history"),
+            (
+                rules.counts.is_none() || rules.state < BOOKS_SINCE,
+                "industry profit history",
+            ),
             (true, "industry upgrade progress"),
             (true, "the rivals' industry look dates"),
             (

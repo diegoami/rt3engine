@@ -157,6 +157,8 @@ pub struct SavedTowns {
     pub density: bool,
     /// The passengers, mail and troops that wait in it.
     pub waiting: bool,
+    /// What their industries earned, and when they were put up. Without it each is as new.
+    pub books: bool,
 }
 
 /// A map's freight at the opening of a game: a boot input of a session.
@@ -305,6 +307,13 @@ impl Opening {
             let groups = rt3_kit::express::read(bytes).ok_or_else(unread)?;
             let slots = save.buildings.records.iter().map(|one| one.slot);
             freight.wait_as_saved(&groups, &slots.collect::<Vec<_>>());
+        }
+        if from.books {
+            let unread = || WorldError::new(path, "the books of the saved industries do not read");
+            let books = save.buildings.records.iter();
+            let books = books.map(|one| rt3_kit::buildings::books(&one.data));
+            let books: Vec<_> = books.collect::<Option<_>>().ok_or_else(unread)?;
+            freight.go_on_with_books(&books);
         }
         if from.loads {
             let unread = || WorldError::new(path, "what the saved towns make does not read");

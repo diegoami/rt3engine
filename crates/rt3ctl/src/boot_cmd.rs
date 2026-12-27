@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
-use crate::session_cmd::{ImportedRules, DENSITY_SINCE};
+use crate::session_cmd::{ImportedRules, BOOKS_SINCE, DENSITY_SINCE};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -528,6 +528,7 @@ pub(crate) fn import_session(
         SavedTowns {
             loads: counts >= Some(engine::session::TOWNS_COUNT_SINCE),
             density: state >= DENSITY_SINCE,
+            books: state >= BOOKS_SINCE,
             waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
         },
     )

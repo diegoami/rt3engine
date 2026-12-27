@@ -51,6 +51,29 @@ pub fn loads_this_year(record: &[u8]) -> Option<f64> {
     Some(both).filter(|loads| loads.is_finite())
 }
 
+/// Years an industry's books go back, the running one first.
+pub const YEARS_KEPT: usize = 10;
+/// Ten years each of revenue, of material and of overhead (`0x004101e0`).
+const BOOKS_OFFSETS: [usize; 3] = [0x310, 0x338, 0x360];
+/// The year it was put up, which its sheet shows.
+const BUILT_OFFSET: usize = 0x3d5;
+
+/// The books of a building that makes or takes something: the year it was put up, and by
+/// year, the running one first, its revenue, its material and its overhead.
+pub fn books(record: &[u8]) -> Option<(u16, [[f32; YEARS_KEPT]; 3])> {
+    let built = record.get(BUILT_OFFSET..BUILT_OFFSET + 2)?;
+    let built = u16::from_le_bytes(built.try_into().ok()?);
+    let mut lines = [[0.0; YEARS_KEPT]; 3];
+    for (line, at) in lines.iter_mut().zip(BOOKS_OFFSETS) {
+        let bytes = record.get(at..at + 4 * YEARS_KEPT)?;
+        for (year, bytes) in line.iter_mut().zip(bytes.chunks_exact(4)) {
+            *year = f32::from_le_bytes(bytes.try_into().ok()?);
+        }
+    }
+    let read = lines.iter().flatten().all(|money| money.is_finite());
+    read.then_some((built, lines))
+}
+
 /// The slot of the town or region a placed building belongs to, 0 for none.
 pub fn town_slot(record: &BuildingRecord) -> Option<usize> {
     let bytes = record.data.get(TOWN_OFFSET..TOWN_OFFSET + 2)?;
