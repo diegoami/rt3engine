@@ -4390,6 +4390,12 @@ impl Progress {
     }
 }
 
+/// The number a kept game's chance is drawn from, by its checkpoint alone; `None` for a file
+/// that is none.
+pub fn seed_of(checkpoint: &Path) -> Option<u64> {
+    Some(load_checkpoint(checkpoint).ok()?.boot.inputs.seed)
+}
+
 /// A kept game as it began, with all it was given, to be watched from there. The pair is
 /// only read.
 pub struct Recording {
