@@ -578,3 +578,26 @@ sells is not saved for. Its test: `the_rights_where_a_line_begins_are_in_its_pri
 and without the change. *Orient Express*, *Crossing the Alps*, *New Beginnings* and *Coast to Coast*, seeds 7 to 10, 16 pairs: medals worse
 in at most two games more than better, and at most one company more lost. The other 28 maps are played both ways with seed 7 and have to
 end with the same digest. No fresh seeds.
+
+## A line that loads have to go over, declared before any play
+
+On top of the mended rights. What waits for the last nine years is not the train for a cargo, which is sent from the fourth year on, but
+the **line** it has to go over.
+
+**The rule F.** While a medal that is played for asks both for a line between places and for loads of a named cargo, and those loads are not
+all there, its line is begun from the fourth year on as soon as the money in hand pays for all that is left of it 1.1 times, as in
+the last nine years, and not 3 times. Until the last nine years no money is put by for it, as now. 1.1 and the fourth year are the
+script's own; nothing else changes. A line asked for without loads waits as before: laying those sooner came out even.
+
+**The maps:** nine of the 32, by what their medals ask: *Central Pacific*, *Chicago to New York*, *Crossing the Alps*, *Dutchlantis*, *Eastern
+China*, *Japan Trembles*, *Louisiana*, *Russia*, *South East USA*. The other 23 are played both ways with seed 7 and have to end with the same digest.
+
+**With Track B's rule M,** by which money put by for the goal may go into what brings it back before the date: F puts nothing by, so M finds
+no more to spend by it. They meet only in the last nine years, on what F has not laid by then, and there both work as each does alone. If M is
+in `main`, both sides have it.
+
+**Choosing:** `objective`, the nine maps, seeds 7 to 10, 36 pairs, on `main` with money 4, freight 5 and the verdict on Track B's date in it, and with the
+mended rights on both sides. It goes on if it has more points, no fewer maps with a gold and at most one company more lost. **The last word:** seeds
+141 to 156, 144 pairs, once: medals better in more games than worse, one-sided p below 0.05; companies lost at most one more (one in a
+hundred games); games won in gold and maps with a gold not fewer.
+"""
