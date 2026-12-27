@@ -46,7 +46,7 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 - **Upkeep of train, track and stations is the same to the dollar** in every month of the first run on the short line.
 - **The first load is the same:** 0.9 of coal, 1.0 of goods and 0.7 of steel, paid $19,260 there and $19,272 here.
 - **The long line is alike** by the band. **The short one is still 14 to 23 % over**, on three games of the original whose spread is as wide as that. So it is no longer called a fault, and not proved alike.
-- **Since `trains` 7** (what a save's train holds) the short line was **41 % over** on six games; on eleven, with `freight` 5, 14 % and within chance ([below](#the-short-line-is-too-rich)). The first load's passengers were missing before and hid it. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
+- **Since `trains` 7** (what a save's train holds) the short line was **41 % over** on six games; on twelve, with `freight` 5, 11 % and within chance ([below](#the-short-line-is-too-rich)). The first load's passengers were missing before and hid it. The long line brings $57,100, 8 games, 8 % under. `freight` 4 changes neither.
 - The gross figures of the original, a year: the short line brings $31K to $36K and costs $46K in upkeep and fuel; the long one brings $28K to $34K and costs $81K.
 
 ## The short line is too rich
@@ -54,17 +54,17 @@ Dollars, over 23 months on the short line and 24 on the long one. Ours is the me
 **Closed on 2026-12-27: no fault of a rule is left that is known.** It looked 41 % too rich on six games of the original. Two things were in it:
 
 - **A new building stood in the wrong place of the list**, and drew more travellers than its share. Mended by `freight` 5 ([express-v1.md](express-v1.md#where-a-new-building-stands-in-the-list)).
-- **Six games were too few.** Such a line lives by a handful of passengers' groups. Eleven games of the original and 24 here, 23 months, all from the save with the train in it, in thousands of dollars:
+- **Six games were too few.** Such a line lives by a handful of passengers' groups. Twelve games of the original and 24 here, 23 months, all from the save with the train in it, in thousands of dollars:
 
 | | The original | Here, `freight` 5 |
 |---|---|---|
-| Games | 44.6, 58.7, 60.7, 69.1, 70.7, 70.7, 72.8, 79.1, 87.6, 91.8, 124.3 | 62.6 to 113.6 |
-| Mean, middle | **75.4**, 70.7 | **86.2**, 84.4 |
-| Spread of single games (one deviation) | 21.0 | 16.1 |
-| Passengers and mail | 42.0 | 47.8 |
+| Games | 44.6, 58.7, 60.7, 69.1, 70.7, 70.7, 72.8, 79.1, 87.6, 91.8, 102.2, 124.3 | 62.6 to 113.6 |
+| Mean, middle | **77.7**, 71.8 | **86.2**, 84.4 |
+| Spread of single games (one deviation) | 21.4 | 16.1 |
+| Passengers and mail | 44.3 | 47.8 |
 | Goods | 33.4 | 38.3 |
 
-The means lie 1.5 of their own deviations apart. That does not prove them alike, but no longer shows them to differ.
+The means lie 1.2 of their own deviations apart. **No difference is shown any more.** That does not make them equal: twelve games would not show one of 10 %.
 
 **What agrees, step by step:** the cells that each station, tower and shed serves, read from the running original's memory; how many new groups form between the two towns (8 in one game followed by the month, 8.8 here); that a car is added as the third group waits for the same way; how many want to go to each building of the map, old and new; milk at both ends and its price, month by month. **Over the whole map**, ten games there and 16 here, the 702 buildings that draw passengers differ by 1.15 of one deviation and the 481 that draw mail by 1.06, as chance has it.
 
