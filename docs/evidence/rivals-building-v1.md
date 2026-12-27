@@ -9,7 +9,7 @@ executable, base `0x00400000`. **No original game was run**, so how many lines r
 
 ## Do they grow too fast? (#538, 2026-12-27)
 
-**They did, and the rule is found** (written later the same day; this place said for some hours that there was no rule to change). Begun from g1's railways the engine's companies come out as the original's, 13.0 trains for 13 after nine years more. But those are too poor to come to the gate where it goes wrong. A second ten years of the original, on opening 1620, has 14 trains where the engine has 12 to 44, the middle 25: and **none of its four companies lays a second line**, where 61 of the engine's 128 do, with one at least in each of 32 games. How the original looks for the town of a later line was read again, in the machine code: [below](#how-the-original-looks-for-a-later-line-rivals-11).
+**It looks so, and why is not found yet** (2026-12-27; this place said for some hours that there was no rule to change). Begun from g1's railways the engine's companies come out as the original's, 13.0 trains for 13 after nine years more. But those are too poor to come to the gate where it goes wrong. A second ten years of the original, on opening 1620, has 14 trains where the engine has 12 to 44, the middle 25: and **none of its four companies lays a second line**, where 61 of the engine's 128 do, with one at least in each of 32 games. Two rules of a later line that the engine did not have were read in the machine code and built ([below](#how-the-original-looks-for-a-later-line-rivals-11)); they are not the cause.
 
 ## What the original does
 
@@ -1039,3 +1039,7 @@ That is most likely a slip of the original's, and it makes most looks end with n
 - Any other piece only if it lies **6.4 cells or more from every town's marker** (`0x005cfdd4` is 40.96, a square), and neither it nor the piece beside it has a branch, a bridge, a tunnel or a crossing. This the engine did not have: it left from right beside a station.
 
 **Declared before it was built:** the same four as above, for the two together.
+
+**What came of both: 1 and 2 are refuted again.** 56 and 57 of 128 lay a later line; after 120 months the middle on 1620 is 20 trains and on 314 19 (10 to 40 and 12 to 33), where the original has 14 and 13: seven of 32 have no more than 14 on 1620, and four no more than 13 on 314. So the original lies higher among ours than before, by the choice of the place and the town, and the number of companies that build is as it was. 4 holds nearly: 13.5.
+
+**Where the two part now,** by the looks of *Mount Pleasant & Saginaw* in five new games: until 1856 its books read as the original's do, one bond of $500,000, 20,000 shares, $350,000 to $480,000 lying idle and no line at look after look. Between 1856 and 1859 it has $440,000 to $710,000 at some look, or a rating that lends it as much, and builds. The original's company put $740,000 into industry in those years and had $63,000 to $224,000 at each New Year. Whether that is a rule or luck, eight companies of the original cannot say.
