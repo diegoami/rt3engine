@@ -61,7 +61,12 @@ impl Chrome {
                 SIZE[0],
                 SIZE[1],
             ]);
-            Rect { x, y, w, h }
+            Rect {
+                x: x + self.beyond() / 2,
+                y,
+                w,
+                h,
+            }
         })
     }
 
@@ -70,7 +75,10 @@ impl Chrome {
         let [x, y, ..] = self
             .board
             .place([(1.0 - SIZE[0]) / 2.0, (1.0 - SIZE[1]) / 2.0, 0.0, 0.0]);
-        (x - self.board.x as i64, y - self.board.y as i64)
+        (
+            x + self.beyond() / 2 - self.board.x as i64,
+            y - self.board.y as i64,
+        )
     }
 
     fn in_train_window(&self, place: &places::Place) -> Rect {

@@ -80,21 +80,34 @@ A recorded run can be watched in the window, from its first order to its medal:
 ```sh
 run=.cache/experiments/RUN-recorded
 cargo build --locked --release -p rt3play
-target/release/rt3play --watch "$run" --size 1024x768
+target/release/rt3play --watch "$run"
 ```
 
 On Windows, with the recording's folder copied to `C:\games\win`:
 
 ```bat
-rt3play.exe --watch C:\games\win --path C:\games\RT3 --size 1024x768
+rt3play.exe --watch C:\games\win --path C:\games\RT3
 ```
 
-A bar over the map says what the bot does and why. That comes from `decisions.json`, which an
-experiment keeps beside the recording; without that file the bar names the orders alone. The bar
-has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. The view goes to each new line,
-and rides beside a train now and then, until you move it; *Go along again* gives it back. Every
-list, sheet and train can be looked at, and nothing can be ordered. At normal speed a month takes
-two seconds, at the fastest an eighth of one; the game stands still a moment for each new line.
+The view goes to everything the bot does, near enough to see it. It goes along each new line from
+one end to the other, to each new station, to each farm, mine or factory it buys, and to a railway
+it takes over. It rides beside a train that was just bought as it leaves. The game stands still
+meanwhile, or goes slowly while a train is ridden beside. A line over the map says what it is and
+why. That comes from `decisions.json`, which an experiment keeps beside the recording; without
+that file the orders alone are named.
+
+Of several things on one day the weightiest come first: a railway, a line, an industry, a station, a
+train. At most four are shown, small ones are only named, and what was built and taken back at once
+is left out. At *fast* two are shown, and at the fastest speed a line now and then. While nothing is
+built the view goes along with one train and another.
+
+The bar at the top has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. Move the map, and
+the view stays with you; *Go along again* gives it back. Every list, sheet and train can be looked
+at, and nothing can be ordered. At normal speed a month takes two seconds, at the fastest an eighth
+of one.
+
+The window can be made any size, and maximised. Without `--size` it opens nearly as large as the
+screen. Rest the pointer on a picture to read what it is.
 
 In the launcher, *Watch* beside *Continue* does the same with a game you kept yourself. The game
 is only read, and no other program is needed. At its end the window compares the state it came to
@@ -128,7 +141,7 @@ and computer players that are chosen there, and the bot plays it while you watch
 command line:
 
 ```sh
-target/release/rt3play --bot "Italy" --seed 48213 --size 1024x768
+target/release/rt3play --bot "Italy" --seed 48213
 ```
 
 The number is the game's. The top line and the list of saved games show it, and the same number,
@@ -146,20 +159,20 @@ kept game is made, and the recording stays as it was.
 ### As a film
 
 A recorded run can be made into a film. It is the window's own picture, played again from the
-first order: the view goes to each new line, rides beside a train now and then, and ends with
-the medal. The program `ffmpeg` has to be installed.
+first order: the view goes to what is done as in *Watch a win*, and it ends with the medal. The program `ffmpeg` has to be installed.
 
 ```sh
 run=.cache/experiments/RUN-recorded
 rt3play=target/release/rt3play
 cargo build --locked --release -p rt3play
 "$rt3play" --checkpoint "$run/session.json" --log "$run/orders.jsonl" \
-  --size 1024x768 --film-ticks 8 --film win.mp4
+  --size 1920x1080 --film-ticks 8 --film win.mp4
 ```
 
 The recording is only read, and the film is refused where it does not come to the very state
-that was recorded. `--film-ticks` is how much of the game goes by from one picture to the next:
-a month has 30 ticks, a second 30 pictures. Any game kept by the window can be filmed too. A
+that was recorded. `--film-ticks` is how much of the game goes by from one picture to the next
+where nothing is looked at: a month has 30 ticks, a second 30 pictures. `--film-months 12` films the
+first year alone, and then does not compare the end. Any game kept by the window can be filmed too. A
 film shows the original's own pictures, so it stays out of Git like the recordings.
 
 ## Batch and resume

@@ -179,18 +179,35 @@ fn eastern_canada_is_clear_to_a_new_player() {
     // The railway that is taken over is told first (#420).
     window.read_on(5_000);
     shot(&mut window, "01-start");
-    // Every button of the strip has its name on it, until it is used.
+    // No picture of the strip has words on it. Each says what it is beside the pointer.
     let lettered = |window: &mut Window, control: Control| {
         let rect = rect_of(&window.chrome, control);
         count(&window.frame(), rect, NOTE)
     };
+    let mut rests = 6_000;
     let hammers = [Tool::Track, Tool::Station, Tool::Train].map(Control::Tool);
     let books = [BankPage::Company, BankPage::Exchange].map(Control::Bank);
     let closed = [Control::Closed(Closed::Overview)];
     let lists = [List::Companies, List::Stations, List::Trains].map(Control::List);
     let nine = hammers.into_iter().chain(books).chain(closed).chain(lists);
     for control in nine {
-        assert!(lettered(&mut window, control) > 8, "{control:?}");
+        assert_eq!(lettered(&mut window, control), 0, "{control:?}");
+        let (x, y) = rect_of(&window.chrome, control).centre();
+        let at = Some((x as f32, y as f32));
+        let tip = |window: &mut Window| {
+            let state = window.host.chrome_state(true);
+            let title = window.chrome.help_title(&state);
+            (window.chrome.tip_rect(&state), title)
+        };
+        window.poll(&pointer(at, false, 0.0, rests));
+        assert_eq!(tip(&mut window).0, None, "not at once");
+        window.poll(&pointer(at, false, 0.0, rests + 400));
+        let (shown, title) = tip(&mut window);
+        let shown = shown.expect("it is told");
+        assert!(!title.is_empty() && shown.h > 0, "{control:?}");
+        assert!(shown.x >= 0 && shown.right() <= i64::from(WIDTH));
+        assert!(count(&window.frame(), shown, NOTE) > 8, "{control:?}");
+        rests += 500;
     }
     click(&mut window, Control::Bank(BankPage::Company));
     click(&mut window, Control::TurnTo(BankPage::Bonds));
@@ -201,7 +218,6 @@ fn eastern_canada_is_clear_to_a_new_player() {
         lines[2].starts_with("Your credit goes from 6 to 3 of 10."),
         "{lines:?}"
     );
-    assert_eq!(lettered(&mut window, Control::Bank(BankPage::Company)), 0);
     click(&mut window, Control::MakeDeal);
     click(&mut window, Control::CloseBank);
     click(&mut window, Control::Tool(Tool::Station));
@@ -210,7 +226,7 @@ fn eastern_canada_is_clear_to_a_new_player() {
     let refused = site_in(&window, towns[0].at, false);
     window.poll(&pointer(Some(refused), false, 0.0, 40_000));
     shot(&mut window, "03-refused");
-    assert!(lettered(&mut window, Control::OtherBuildings) > 8);
+    assert_eq!(lettered(&mut window, Control::OtherBuildings), 0);
     for (index, town) in towns.iter().enumerate() {
         click(&mut window, Control::Focus(index));
         let at = site_in(&window, town.at, true);

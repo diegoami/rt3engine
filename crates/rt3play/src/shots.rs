@@ -1,0 +1,390 @@
+//! What a watcher is shown of a game, and how the view gets there: each thing that was built,
+//! bought or sent off is a shot, and the view flies from one to the next.
+
+use client_core::view::CELL_WORLD_UNITS;
+use engine::money::Deal;
+use engine::session::{Session, SessionOrder};
+use engine::track::{distance, WorldPoint};
+
+/// Zooms, in powers of two of a cell's pixels: the whole neighbourhood, a town and its
+/// surroundings, a building, and a train to ride beside.
+pub(crate) const FAR: f64 = 3.0;
+pub(crate) const AROUND: f64 = 5.0;
+pub(crate) const NEAR: f64 = 7.0;
+pub(crate) const BESIDE: f64 = 8.0;
+
+/// Where the view is: the ground in its middle, and its zoom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Eye {
+    pub at: WorldPoint,
+    pub zoom: f64,
+}
+
+/// A way of the view from one place to another.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Flight {
+    from: Eye,
+    to: Eye,
+    /// How far it draws back on its way, and how long it takes in milliseconds.
+    back: f64,
+    pub ms: u64,
+}
+
+/// From nought to one, gently at both ends.
+pub(crate) fn gently(part: f64) -> f64 {
+    let part = part.clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
+fn mix(a: f64, b: f64, part: f64) -> f64 {
+    a + (b - a) * part
+}
+
+impl Flight {
+    /// A way for a view that is `wide` pixels across. A far one draws back, so that the
+    /// ground does not rush by.
+    pub fn new(from: Eye, to: Eye, wide: f64) -> Flight {
+        let zoom = from.zoom.min(to.zoom);
+        let pixels = distance(from.at, to.at) / CELL_WORLD_UNITS * zoom.exp2();
+        let views = pixels / wide.max(1.0);
+        let back = views.max(1.0).log2().min(zoom - FAR).max(0.0);
+        let turns = (from.zoom - to.zoom).abs() + 2.0 * back;
+        let ms = 350.0 * views.min(3.0) + 220.0 * turns;
+        let ms = match views < 0.01 && turns < 0.01 {
+            true => 0,
+            false => (400.0 + ms).min(2_400.0) as u64,
+        };
+        Flight { from, to, back, ms }
+    }
+
+    /// Where the view is so long after the start.
+    pub fn at(&self, ms: u64) -> Eye {
+        if ms >= self.ms {
+            return self.to;
+        }
+        let part = gently(ms as f64 / self.ms as f64);
+        let over = (part * std::f64::consts::PI).sin();
+        Eye {
+            at: [0, 1].map(|axis| mix(self.from.at[axis], self.to.at[axis], part)),
+            zoom: mix(self.from.zoom, self.to.zoom, part) - self.back * over,
+        }
+    }
+}
+
+/// What a shot is of. The first is the weightiest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Kind {
+    Merger,
+    Line,
+    Industry,
+    Station,
+    Train,
+}
+
+/// Where a shot looks.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Scene {
+    /// Along a line, from one end to the other.
+    Along(Vec<WorldPoint>),
+    Place(WorldPoint),
+    /// Beside the first of some trains to leave, each with what is said as it does; and where
+    /// they leave from.
+    Beside(Vec<(usize, String)>, WorldPoint),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Shot {
+    pub kind: Kind,
+    /// How many orders were given when it was done.
+    pub after: usize,
+    pub words: String,
+    pub scene: Scene,
+}
+
+/// Two ends of track this near to each other are of one line: a station lies between them.
+const JOINED: f64 = 4.0 * CELL_WORLD_UNITS;
+
+/// The town a place is nearest to.
+fn town(session: &Session, at: WorldPoint) -> String {
+    let places = session.places().iter();
+    let near = places.min_by(|a, b| distance(a.at, at).total_cmp(&distance(b.at, at)));
+    near.map_or_else(|| "nowhere".to_string(), |place| place.name.clone())
+}
+
+fn line_words(session: &Session, path: &[WorldPoint]) -> String {
+    let ends = [path.first(), path.last()].map(|end| end.map(|at| town(session, *at)));
+    match ends {
+        [Some(from), Some(to)] if from != to => format!("Track from {from} to {to}."),
+        [Some(at), _] => format!("Track at {at}."),
+        _ => String::new(),
+    }
+}
+
+/// Adds what an order that was just carried out did to the shots of its day. What is not
+/// worth going to is said in words alone, which come back.
+pub(crate) fn add(
+    shots: &mut Vec<Shot>,
+    order: &SessionOrder,
+    session: &Session,
+    after: usize,
+) -> Option<String> {
+    let mut shot = |kind, words, scene| {
+        shots.push(Shot {
+            kind,
+            after,
+            words,
+            scene,
+        });
+        None
+    };
+    match order {
+        SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
+            let points = path.points.clone();
+            let (first, last) = (*points.first()?, *points.last()?);
+            // A line is laid from station to station, and may be one from end to end.
+            if let Some(before) = shots.iter_mut().rfind(|shot| shot.kind == Kind::Line) {
+                if let Scene::Along(way) = &mut before.scene {
+                    let end = way.last().copied().unwrap_or(first);
+                    let more = match () {
+                        _ if distance(end, first) < JOINED => Some(points.clone()),
+                        _ if distance(end, last) < JOINED => {
+                            Some(points.iter().rev().copied().collect())
+                        }
+                        _ => None,
+                    };
+                    if let Some(more) = more {
+                        way.extend(more);
+                        before.words = line_words(session, way);
+                        before.after = after;
+                        return None;
+                    }
+                }
+            }
+            let words = line_words(session, &points);
+            shots.push(Shot {
+                kind: Kind::Line,
+                after,
+                words,
+                scene: Scene::Along(points),
+            });
+            None
+        }
+        SessionOrder::BuildStation { at, .. }
+        | SessionOrder::BuildTracksideStation { at, .. }
+        | SessionOrder::BuildStationOnTrack { at, .. } => {
+            let words = format!("A station at {}.", town(session, *at));
+            shot(Kind::Station, words, Scene::Place(*at))
+        }
+        SessionOrder::BuildIndustry { kind, at, .. } => {
+            let words = format!("A new {kind} near {}.", town(session, *at));
+            shot(Kind::Industry, words, Scene::Place(*at))
+        }
+        SessionOrder::BuyIndustry { works } => {
+            let industries = session.industries();
+            let one = industries.iter().find(|one| one.works == *works)?;
+            let words = format!("Buys the {} near {}.", one.label, town(session, one.at));
+            shot(Kind::Industry, words, Scene::Place(one.at))
+        }
+        // It is known where it leaves from when it has its stops.
+        SessionOrder::AssignSchedule { train, stops, .. } => {
+            let stations = session.built_stations();
+            let at = |id: &usize| stations.iter().find(|one| one.id == *id);
+            let (from, to) = (at(stops.first()?)?, at(stops.last()?)?);
+            let name = |label: &str| label.trim_end_matches(" Station").to_string();
+            let (from_name, to_name) = (name(&from.label), name(&to.label));
+            let words = format!("Train {train} leaves {from_name} for {to_name}.");
+            let trains = vec![(*train, words)];
+            let words = "Buys a train.".to_string();
+            shot(Kind::Train, words, Scene::Beside(trains, from.at))
+        }
+        SessionOrder::Deal(Deal::OfferMerger { company, .. } | Deal::BuyRailway { company }) => {
+            let rivals = session.rivals();
+            let one = rivals.iter().find(|one| one.id == *company)?;
+            if !one.bought {
+                return Some(format!("Offers to buy the {}, in vain.", one.name));
+            }
+            let words = format!("Buys the {}, with all it has.", one.name);
+            match one.stations.first() {
+                Some(station) => shot(Kind::Merger, words, Scene::Place(station.at)),
+                None => Some(words),
+            }
+        }
+        SessionOrder::BuildService { serves, at, .. } => Some(format!(
+            "A service {} near {}.",
+            serves.name(),
+            town(session, *at)
+        )),
+        SessionOrder::BuyAccess { .. } => {
+            Some("Buys the right to build in a territory.".to_string())
+        }
+        SessionOrder::Deal(Deal::IssueBond) => Some("Borrows money with a bond.".to_string()),
+        _ => None,
+    }
+}
+
+/// The shots of a day that are shown, `most` of them: the weightiest first. A station that a
+/// line was laid to is seen with the line, and of several trains the first is ridden beside.
+pub(crate) fn choose(mut shots: Vec<Shot>, most: usize) -> Vec<Shot> {
+    let lines: Vec<WorldPoint> = shots
+        .iter()
+        .filter_map(|shot| match &shot.scene {
+            Scene::Along(way) => Some(way.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    shots.retain(|shot| match (&shot.kind, &shot.scene) {
+        (Kind::Station, Scene::Place(at)) => !lines.iter().any(|on| distance(*on, *at) < JOINED),
+        _ => true,
+    });
+    // Trains that leave from one place are one shot, and it is of the most.
+    let mut trains: Vec<Shot> = Vec::new();
+    shots.retain(|shot| {
+        let Scene::Beside(more, at) = &shot.scene else {
+            return true;
+        };
+        let there = trains.iter_mut().find_map(|one| match &mut one.scene {
+            Scene::Beside(all, from) if from == at => Some(all),
+            _ => None,
+        });
+        match there {
+            Some(all) => all.extend(more.iter().cloned()),
+            None => trains.push(shot.clone()),
+        }
+        false
+    });
+    let many = |shot: &Shot| match &shot.scene {
+        Scene::Beside(trains, _) => trains.len(),
+        _ => 0,
+    };
+    let all: usize = trains.iter().map(many).sum();
+    if let Some(mut shot) = trains.into_iter().rev().max_by_key(many) {
+        if all > 1 {
+            shot.words = format!("Buys {all} trains.");
+        }
+        shots.push(shot);
+    }
+    shots.sort_by_key(|shot| shot.kind);
+    shots.truncate(most);
+    shots
+}
+
+/// How long a way is.
+pub(crate) fn length(way: &[WorldPoint]) -> f64 {
+    way.windows(2).map(|pair| distance(pair[0], pair[1])).sum()
+}
+
+/// The place a share of the way along it.
+pub(crate) fn along(way: &[WorldPoint], share: f64) -> WorldPoint {
+    let mut left = length(way) * share.clamp(0.0, 1.0);
+    for pair in way.windows(2) {
+        let step = distance(pair[0], pair[1]);
+        if step >= left && step > 0.0 {
+            let part = left / step;
+            return [0, 1].map(|axis| mix(pair[0][axis], pair[1][axis], part));
+        }
+        left -= step;
+    }
+    way.last().copied().unwrap_or_default()
+}
+
+/// How near the view is to a line it goes along: near enough to see the track, and far enough
+/// not to run.
+pub(crate) fn zoom_along(way: &[WorldPoint], wide: f64) -> f64 {
+    let cells = length(way) / CELL_WORLD_UNITS;
+    let views = |zoom: f64| cells * zoom.exp2() / wide.max(1.0);
+    [NEAR, NEAR - 1.0]
+        .into_iter()
+        .find(|zoom| views(*zoom) <= 2.5)
+        .unwrap_or(AROUND)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shot(kind: Kind, scene: Scene) -> Shot {
+        Shot {
+            kind,
+            after: 1,
+            words: format!("{kind:?}."),
+            scene,
+        }
+    }
+
+    #[test]
+    fn a_flight_begins_and_ends_where_it_should_and_draws_back_on_a_far_way() {
+        let from = Eye {
+            at: [0.0, 0.0],
+            zoom: NEAR,
+        };
+        let near = Eye {
+            at: [100.0, 0.0],
+            zoom: NEAR,
+        };
+        let far = Eye {
+            at: [100.0 * CELL_WORLD_UNITS, 0.0],
+            zoom: NEAR,
+        };
+        assert_eq!(Flight::new(from, from, 1_000.0).ms, 0);
+        for to in [near, far] {
+            let flight = Flight::new(from, to, 1_000.0);
+            assert_eq!(flight.at(0), from);
+            assert_eq!(flight.at(flight.ms), to);
+            assert!((400..=2_400).contains(&flight.ms));
+        }
+        let lowest = |to| {
+            let flight = Flight::new(from, to, 1_000.0);
+            let zooms = (0..=flight.ms).map(|ms| flight.at(ms).zoom);
+            zooms.fold(f64::INFINITY, f64::min)
+        };
+        assert_eq!(lowest(near), NEAR);
+        assert!((FAR..NEAR - 1.0).contains(&lowest(far)));
+    }
+
+    #[test]
+    fn the_weightiest_come_first_and_a_lines_own_stations_are_seen_with_it() {
+        let way = vec![[0.0, 0.0], [9_000.0, 0.0]];
+        let shots = vec![
+            shot(Kind::Station, Scene::Place([9_050.0, 0.0])),
+            shot(
+                Kind::Train,
+                Scene::Beside(vec![(1, String::new())], [5.0, 0.0]),
+            ),
+            shot(
+                Kind::Train,
+                Scene::Beside(vec![(2, String::new())], [0.0, 0.0]),
+            ),
+            shot(
+                Kind::Train,
+                Scene::Beside(vec![(3, String::new())], [0.0, 0.0]),
+            ),
+            shot(Kind::Industry, Scene::Place([1.0, 1.0])),
+            shot(Kind::Line, Scene::Along(way)),
+            shot(Kind::Station, Scene::Place([0.0, 9_000.0])),
+        ];
+        let kinds = |shots: &[Shot]| shots.iter().map(|shot| shot.kind).collect::<Vec<_>>();
+        let all = choose(shots.clone(), 9);
+        assert_eq!(
+            kinds(&all),
+            [Kind::Line, Kind::Industry, Kind::Station, Kind::Train]
+        );
+        assert_eq!(all[3].words, "Buys 3 trains.");
+        let together = vec![(2, String::new()), (3, String::new())];
+        assert_eq!(all[3].scene, Scene::Beside(together, [0.0, 0.0]));
+        assert_eq!(kinds(&choose(shots, 1)), [Kind::Line]);
+    }
+
+    #[test]
+    fn a_way_is_gone_along_at_one_pace() {
+        let way = [[0.0, 0.0], [10.0, 0.0], [10.0, 30.0]];
+        assert_eq!(length(&way), 40.0);
+        assert_eq!(along(&way, 0.0), [0.0, 0.0]);
+        assert_eq!(along(&way, 0.5), [10.0, 10.0]);
+        assert_eq!(along(&way, 1.0), [10.0, 30.0]);
+        assert_eq!(along(&[], 0.5), [0.0, 0.0]);
+        let long = [[0.0, 0.0], [500.0 * CELL_WORLD_UNITS, 0.0]];
+        assert_eq!(zoom_along(&long, 1_000.0), AROUND);
+        assert_eq!(zoom_along(&way, 1_000.0), NEAR);
+    }
+}

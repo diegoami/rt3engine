@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use client_core::view::ZoomLevel;
 use client_core::Tool;
 use rt3_kit::profile::Profile;
 use rt3play::chrome::{Chrome, Control, List, Viewing};
@@ -250,6 +251,65 @@ fn the_view_goes_along_until_it_is_taken_and_again_when_it_is_given_back() {
     seat.click(Control::Watch(Viewing::Along));
     assert!(!seat.watch.by_hand());
     assert_ne!(seat.host.view().centre(), mine);
+}
+
+/// A window that is made another size shows the same game, laid out anew.
+#[test]
+fn a_watched_game_goes_on_in_a_window_of_any_size() {
+    let Some((_folder, [checkpoint, log], home)) = kept("size") else {
+        return;
+    };
+    let mut seat = Seat::at(&checkpoint, &log, &home, true);
+    for size in [(1920, 1080), (640, 480), (2560, 1440), (1024, 768)] {
+        seat.wait(60);
+        rt3play::launch::resize(&mut seat.chrome, &mut seat.host, size);
+        seat.wait(1);
+        let world = seat.host.frame().expect("the world");
+        let v = seat.chrome.viewport();
+        assert_eq!(
+            (i64::from(world.width), i64::from(world.height)),
+            (v.w, v.h)
+        );
+        assert_eq!(v.w, i64::from(size.0));
+        // The strip and its pane reach to the window's end.
+        let state = seat.host.chrome_state(false);
+        let frame = seat.chrome.compose(&world, &state);
+        assert_eq!((frame.width, frame.height), size);
+        let pane = seat.chrome.rect_of(Control::News).expect("a button");
+        assert!(pane.right() > v.w * 95 / 100, "{size:?}: {pane:?}");
+        for (control, rect) in seat.chrome.controls() {
+            let inside = rect.x >= 0 && rect.right() <= v.w && rect.bottom() <= size.1 as i64;
+            assert!(inside, "{size:?} {control:?} {rect:?}");
+        }
+    }
+    seat.finish();
+}
+
+/// What is built is seen from near: the view goes along the line, and the game waits.
+#[test]
+fn the_view_goes_near_to_what_is_built() {
+    let Some((_folder, [checkpoint, log], home)) = kept("near") else {
+        return;
+    };
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    let far = seat.host.view().zoom_level();
+    let (mut nearest, mut held, mut lenses) = (far, 0, 0);
+    let mut before = seat.host.view().centre();
+    while !seat.watch.over() {
+        let tick = seat.host.session().tick();
+        seat.wait(1);
+        let view = *seat.host.view();
+        let moved = view.centre() != before;
+        before = view.centre();
+        // It stands still, and the view moves along what was built.
+        let near = view.zoom_level() > far;
+        held += usize::from(near && moved && seat.host.session().tick() == tick);
+        nearest = nearest.max(view.zoom_level());
+        lenses += usize::from(seat.host.lens() > 1.0);
+    }
+    assert!(nearest >= ZoomLevel::Close, "{nearest:?}");
+    assert!(held > 100, "{held}");
+    assert!(lenses > 10, "it comes near by and by: {lenses}");
 }
 
 #[test]
@@ -573,4 +633,62 @@ fn a_whole_recording_comes_to_its_end() {
     seat.finish();
     seat.wait(100);
     seat.picture("5-end.png");
+}
+
+/// A train that was just bought is ridden beside from near as it leaves, slower than the game
+/// goes, and what was done is told in one line.
+#[test]
+fn the_view_rides_beside_a_new_train_as_it_leaves() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping");
+        return;
+    };
+    let name = format!("rt3play-watch-{}-ride", std::process::id());
+    let folder = Temp(std::env::temp_dir().join(name));
+    let shelf = Shelf::new(folder.0.clone(), "the folder".to_string());
+    // The bot begins with two lines and three trains there.
+    let setup = Setup {
+        map: "Britain",
+        level: Default::default(),
+        computer_players: 0,
+        seed: 7,
+    };
+    let skin = Rc::new(Skin::plain());
+    let shown = shelf.let_the_bot_play(&home, setup, skin, play(false));
+    let mut shown = shown.expect("a game of the bot's");
+    let mut clock = SessionClock::new(TICK_MS, false);
+    let (mut now, mut said, mut rides) = (1_000, Vec::new(), Vec::new());
+    while rides.len() < 60 {
+        now += 16;
+        assert!(now < 600_000, "no train leaves: {said:?}");
+        let poll = Poll {
+            t_ms: now,
+            ..Poll::default()
+        };
+        shown.poll(&mut clock, &poll, false);
+        assert_eq!(shown.watch.failure(), None);
+        if shown.host.orders().is_empty() {
+            // The bot thinks.
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let line = shown.chrome.watching().expect("a line").line.clone();
+        if line.contains(" leaves ") {
+            let tick = shown.host.session().tick();
+            rides.push((shown.host.view().centre(), tick));
+            assert_eq!(shown.host.view().zoom_level(), ZoomLevel::Street);
+        }
+        if said.last() != Some(&line) {
+            said.push(line);
+        }
+    }
+    let (first, last) = (rides[0], rides[rides.len() - 1]);
+    assert_ne!(first.0, last.0, "the view goes with the train");
+    let ticks = last.1 - first.1;
+    assert!(ticks < 60 * 16 / TICK_MS, "{ticks} ticks in a second");
+    let place = |part: &str| said.iter().position(|line| line.contains(part));
+    let [line, bought, leaves] = ["A new line from ", "Buys ", " leaves "].map(place);
+    assert!(
+        line.is_some() && line < bought && bought < leaves,
+        "{said:?}"
+    );
 }

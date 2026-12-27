@@ -1,9 +1,9 @@
-//! The bar of a window that watches (#653): what the bot just did and why, and the
-//! watcher's own buttons, over the upper edge of the world.
+//! A window that watches (#653): the watcher's own buttons in the bar at the top, and under
+//! it, on the world, what was just done and why.
 
 use raster2d::Frame;
 
-use super::paint::{self, BRASS, NOTE, WOOD};
+use super::paint::{self, NOTE};
 use super::{Chrome, ChromeState, Control, Placed, Rect};
 use crate::news::News;
 use crate::skin::Face;
@@ -21,7 +21,7 @@ pub enum Viewing {
     Along,
 }
 
-/// What the bar says.
+/// What a watcher is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watching {
     /// What was done last, and why.
@@ -29,9 +29,11 @@ pub struct Watching {
     pub paused: bool,
     /// The player has the view in hand.
     pub by_hand: bool,
+    /// A film, which has no buttons.
+    pub film: bool,
 }
 
-/// The lines the bar has room for.
+/// The most lines the words have.
 const LINES: usize = 2;
 
 impl Chrome {
@@ -52,36 +54,45 @@ impl Chrome {
         self.pass_all_news();
     }
 
-    /// The bar, while there is one.
-    pub fn watch_rect(&self) -> Option<Rect> {
-        self.watching.as_ref()?;
+    /// What was just done, as many lines as it takes, and where that stands.
+    fn just_done(&self) -> Option<(Vec<String>, Rect)> {
+        // The sheet of the outcome says it too.
+        let watching = self.watching.as_ref().filter(|_| !self.result_open());
+        let line = &watching?.line;
         let v = self.viewport;
-        let (pad, line) = (self.art(10.0), self.skin.line(&self.board, Face::Body));
-        Some(Rect {
-            h: self.watch_button_height().max(LINES as i64 * line) + 2 * pad,
-            ..v
-        })
+        let (pad, step) = (self.art(12.0), self.skin.line(&self.board, Face::Body));
+        let room = v.w * 4 / 5;
+        let mut words = self.skin.wrap(&self.board, Face::Body, line, room);
+        words.truncate(LINES);
+        let widths = words.iter();
+        let widths = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
+        let w = widths.max()? + 4 * pad;
+        let rect = Rect {
+            x: v.x + (v.w - w) / 2,
+            y: v.y + pad,
+            w,
+            h: words.len() as i64 * step + pad,
+        };
+        Some((words, rect))
     }
 
-    fn watch_button_height(&self) -> i64 {
-        self.skin.line(&self.board, Face::Body) + self.art(12.0)
+    /// Where it stands, while there is something.
+    pub fn watch_rect(&self) -> Option<Rect> {
+        self.just_done().map(|(_, rect)| rect)
     }
 
+    /// The watcher's buttons, at the left of the bar.
     pub(super) fn watch_buttons(&self) -> Vec<Placed> {
-        let (Some(bar), Some(watching)) = (self.watch_rect(), &self.watching) else {
+        let Some(watching) = self.watching.as_ref().filter(|one| !one.film) else {
             return Vec::new();
         };
-        let pad = self.art(10.0);
-        let mut x = bar.x + pad;
+        let (pad, y) = (self.art(12.0), self.art(6.0));
+        let mut x = pad;
         let mut place = |control, label: &str| {
-            let w = self.skin.width(&self.board, Face::Body, label) + 3 * pad;
-            let rect = Rect {
-                x,
-                y: bar.y + (bar.h - self.watch_button_height()) / 2,
-                w,
-                h: self.watch_button_height(),
-            };
-            x += w + pad;
+            let w = self.skin.width(&self.board, Face::Body, label) + 2 * pad;
+            let h = self.viewport.y - 2 * y;
+            let rect = Rect { x, y, w, h };
+            x += w + self.art(6.0);
             Placed {
                 control: Control::Watch(control),
                 rect,
@@ -102,34 +113,21 @@ impl Chrome {
     }
 
     pub(super) fn draw_watching(&self, frame: &mut Frame, state: &ChromeState) {
-        let (Some(bar), Some(watching)) = (self.watch_rect(), &self.watching) else {
+        for placed in self.watch_buttons() {
+            self.draw_control(frame, &placed, state);
+        }
+        let Some((words, rect)) = self.just_done() else {
             return;
         };
-        paint::fill(frame, bar, WOOD);
-        let under = Rect {
-            y: bar.bottom() - 1,
-            h: 1,
-            ..bar
-        };
-        paint::fill(frame, under, BRASS);
-        let pad = self.art(10.0);
-        let buttons = self.watch_buttons();
-        for placed in &buttons {
-            self.draw_control(frame, placed, state);
-        }
-        let left = buttons.last().map_or(bar.x, |last| last.rect.right()) + 2 * pad;
-        let line = self.skin.line(&self.board, Face::Body);
-        let room = bar.right() - left - pad;
-        let words = self
-            .skin
-            .wrap(&self.board, Face::Body, &watching.line, room);
-        // One line stands in the middle, beside the buttons.
-        let lines = words.len().min(LINES) as i64;
-        let top = bar.y + (bar.h - lines * line) / 2;
-        for (index, words) in words.iter().take(LINES).enumerate() {
-            let at = (left, top + index as i64 * line);
-            self.skin
-                .write(frame, &self.board, Face::Body, words, at, NOTE, bar.right());
+        paint::shade(frame, rect);
+        let step = self.skin.line(&self.board, Face::Body);
+        for (index, words) in words.iter().enumerate() {
+            let row = Rect {
+                y: rect.y + self.art(6.0) + index as i64 * step,
+                h: step,
+                ..rect
+            };
+            self.centred(frame, Face::Body, words, row, NOTE);
         }
     }
 }
