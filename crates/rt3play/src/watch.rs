@@ -945,6 +945,8 @@ impl Watch {
     fn hurry_to(&mut self, to: Hurry) {
         if !self.over {
             (self.showing, self.away, self.hurry) = (None, None, Some(to));
+            // Whoever is in a hurry does not wait for the opening either.
+            self.time = self.time.max(OPENING_MS);
             // What was to be shown next is the next thing.
             if to == Hurry::Next && !self.then.is_empty() {
                 self.hurry = None;
