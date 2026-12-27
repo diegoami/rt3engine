@@ -1327,33 +1327,11 @@ impl Chrome {
         }
         rect.x += corner.0;
         rect.y += corner.1;
-        if control == Control::Expand(false) {
-            // It stands at the upper edge of the tall list.
-            rect.y += self.tall_room().y - self.of_place(&places::TALL).y;
-        }
         Some(Placed {
             control,
             rect,
             label: places::label(control).to_string(),
         })
-    }
-
-    /// Where a list at its full height stands: as in the original, and under the bar of a game
-    /// that is watched.
-    fn tall_room(&self) -> Rect {
-        let room = self.of_place(&places::TALL);
-        let Some(bar) = self.watch_rect().filter(|bar| bar.bottom() > room.y) else {
-            return room;
-        };
-        // The tab of its button stands over the edge, and under the bar too.
-        let button = places::original(Control::Expand(false));
-        let over = button.map_or(0, |place| room.y - self.of_place(&place).y);
-        let top = bar.bottom() + over + self.art(6.0);
-        Rect {
-            y: top,
-            h: room.bottom() - top,
-            ..room
-        }
     }
 
     /// The controls of the guide bar: the objective's towns at the left,
@@ -1572,7 +1550,7 @@ impl Chrome {
                 .any(|place| self.of_place(place).contains(x, y))
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
-            || (self.tall() && self.tall_room().contains(x, y))
+            || (self.tall() && self.of_place(&places::TALL).contains(x, y))
             || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y))
             || self.wanted_rect().is_some_and(|note| note.contains(x, y));
         solid.then_some(Region::Solid)
@@ -1741,7 +1719,11 @@ impl Chrome {
     fn row_places(&self) -> Vec<Rect> {
         let pane = self.pane();
         let tab = self.close_tab().filter(|_| self.tall());
-        let room = if self.tall() { self.tall_room() } else { pane };
+        let room = if self.tall() {
+            self.of_place(&places::TALL)
+        } else {
+            pane
+        };
         let line = self.skin.line(&self.board, Face::Body);
         let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
         let mut rect = Rect {

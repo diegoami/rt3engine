@@ -99,6 +99,17 @@ pub(crate) struct Shot {
     pub after: usize,
     pub words: String,
     pub scene: Scene,
+    /// The industry that was bought.
+    pub bought: Option<Bought>,
+}
+
+/// An industry that was bought: what it is and where, its price, and what it made last year.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Bought {
+    what: String,
+    town: String,
+    paid: Option<f64>,
+    last: f64,
 }
 
 /// Two ends of track this near to each other are of one line: a station lies between them.
@@ -120,16 +131,40 @@ fn line_words(session: &Session, path: &[WorldPoint]) -> String {
     }
 }
 
-/// What is said of an industry that was bought: its price, and what it earned last year.
-fn bought(what: &str, paid: Option<f64>, last: f64) -> String {
+/// What is said of industries that were bought near one town: their price, and what they made
+/// last year.
+fn bought(all: &[&Bought]) -> String {
+    let Some(first) = all.first() else {
+        return String::new();
+    };
     let money = |sum: f64| crate::host::money(sum);
+    let (it, what) = match all.len() {
+        1 => ("It", format!("the {}", first.what)),
+        many => {
+            let of = match all.iter().all(|one| one.what == first.what) {
+                true => plural(&first.what),
+                false => "industries".to_string(),
+            };
+            ("They", format!("{many} {of}"))
+        }
+    };
+    let paid: Option<f64> = all.iter().map(|one| one.paid).sum();
     let price = paid.map_or_else(String::new, |paid| format!(" for {}", money(paid)));
-    let last = match last {
-        last if last >= 500.0 => format!(" It made {} last year.", money(last)),
-        last if last <= -500.0 => format!(" It lost {} last year.", money(-last)),
+    let last = match all.iter().map(|one| one.last).sum::<f64>() {
+        last if last >= 500.0 => format!(" {it} made {} last year.", money(last)),
+        last if last <= -500.0 => format!(" {it} lost {} last year.", money(-last)),
         _ => String::new(),
     };
-    format!("Buys {what}{price}.{last}")
+    format!("Buys {what} near {}{price}.{last}", first.town)
+}
+
+fn plural(what: &str) -> String {
+    match what.strip_suffix('y') {
+        Some(stem) if !stem.ends_with(['a', 'e', 'o', 'u']) => format!("{stem}ies"),
+        _ if what.ends_with('s') => what.to_string(),
+        _ if what.ends_with("ch") => format!("{what}es"),
+        _ => format!("{what}s"),
+    }
 }
 
 /// Adds what an order that was just carried out did to the shots of its day. What is not
@@ -146,6 +181,7 @@ pub(crate) fn add(
             after,
             words,
             scene,
+            bought: None,
         });
         None
     };
@@ -178,6 +214,7 @@ pub(crate) fn add(
                 after,
                 words,
                 scene: Scene::Along(points),
+                bought: None,
             });
             None
         }
@@ -194,13 +231,20 @@ pub(crate) fn add(
         SessionOrder::BuyIndustry { works } => {
             let industries = session.industries();
             let one = industries.iter().find(|one| one.works == *works)?;
-            let what = format!(
-                "the {} near {}",
-                one.label.to_lowercase(),
-                town(session, one.at)
-            );
-            let words = bought(&what, one.owned, one.last_year());
-            shot(Kind::Industry, words, Scene::Place(one.at))
+            let one_of = Bought {
+                what: one.label.to_lowercase(),
+                town: town(session, one.at),
+                paid: one.owned,
+                last: one.last_year(),
+            };
+            shots.push(Shot {
+                kind: Kind::Industry,
+                after,
+                words: bought(&[&one_of]),
+                scene: Scene::Place(one.at),
+                bought: Some(one_of),
+            });
+            None
         }
         // It is known where it leaves from when it has its stops.
         SessionOrder::AssignSchedule { train, stops, .. } => {
@@ -254,6 +298,24 @@ pub(crate) fn choose(mut shots: Vec<Shot>, most: usize) -> Vec<Shot> {
         (Kind::Station, Scene::Place(at)) => !lines.iter().any(|on| distance(*on, *at) < JOINED),
         _ => true,
     });
+    // What was bought near one town is told at once, where the first of it stands.
+    let mut firsts: Vec<(usize, Vec<Bought>)> = Vec::new();
+    let mut index = 0;
+    shots.retain(|shot| {
+        if let Some(one) = &shot.bought {
+            let same = |(_, all): &&mut (usize, Vec<Bought>)| all[0].town == one.town;
+            if let Some((_, all)) = firsts.iter_mut().find(same) {
+                all.push(one.clone());
+                return false;
+            }
+            firsts.push((index, vec![one.clone()]));
+        }
+        index += 1;
+        true
+    });
+    for (index, all) in &firsts {
+        shots[*index].words = bought(&all.iter().collect::<Vec<_>>());
+    }
     // Trains that leave from one place are one shot, and it is of the most.
     let mut trains: Vec<Shot> = Vec::new();
     shots.retain(|shot| {
@@ -371,6 +433,7 @@ mod tests {
             after: 1,
             words: format!("{kind:?}."),
             scene,
+            bought: None,
         }
     }
 
@@ -439,16 +502,44 @@ mod tests {
 
     #[test]
     fn a_purchase_is_told_with_its_price_and_its_last_year() {
-        let farm = "the grain farm near Bath";
+        let farm = |what: &str, town: &str, paid, last| Bought {
+            what: what.to_string(),
+            town: town.to_string(),
+            paid,
+            last,
+        };
+        let one = farm("grain farm", "Bath", Some(400_000.0), 61_000.0);
         assert_eq!(
-            bought(farm, Some(400_000.0), 61_000.0),
+            bought(&[&one]),
             "Buys the grain farm near Bath for $400K. It made $61K last year."
         );
+        let two = farm("grain farm", "Bath", Some(200_000.0), -111_000.0);
         assert_eq!(
-            bought(farm, Some(400_000.0), -25_000.0),
-            "Buys the grain farm near Bath for $400K. It lost $25K last year."
+            bought(&[&one, &two]),
+            "Buys 2 grain farms near Bath for $600K. They lost $50K last year."
         );
-        assert_eq!(bought(farm, None, 0.0), "Buys the grain farm near Bath.");
+        let three = farm("sawmill", "Bath", None, 50_000.0);
+        assert_eq!(
+            bought(&[&one, &two, &three]),
+            "Buys 3 industries near Bath."
+        );
+        assert_eq!(plural("oil refinery"), "oil refineries");
+
+        // Those of one day near one town are one shot.
+        let shots = [&one, &three, &farm("coal mine", "Oslo", None, 0.0), &two];
+        let shots = shots.map(|one| Shot {
+            bought: Some(one.clone()),
+            ..shot(Kind::Industry, Scene::Place([0.0, 0.0]))
+        });
+        let words = choose(shots.to_vec(), 9).into_iter().map(|shot| shot.words);
+        let words: Vec<String> = words.collect();
+        assert_eq!(
+            words,
+            [
+                "Buys 3 industries near Bath.",
+                "Buys the coal mine near Oslo."
+            ]
+        );
     }
 
     #[test]

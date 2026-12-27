@@ -59,8 +59,9 @@ impl Chrome {
     /// What was just done, large, and why under it; and where that stands: under the middle of
     /// the world, and beside the lower strip's bodies.
     fn just_done(&self) -> Option<(Vec<(Face, String)>, Rect)> {
-        // The sheet of the outcome says it too.
-        let watching = self.watching.as_ref().filter(|_| !self.result_open());
+        // The sheet of the outcome says it too, and a tall list has the place.
+        let room = !self.result_open() && !self.tall();
+        let watching = self.watching.as_ref().filter(|_| room);
         let line = Some(watching?.line.as_str()).filter(|line| !line.is_empty())?;
         let (what, why) = match line.split_once(". ") {
             Some((what, why)) => (what.to_string(), why),

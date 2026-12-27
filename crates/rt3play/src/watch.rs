@@ -896,6 +896,7 @@ impl Watch {
             after: self.next,
             words: String::new(),
             scene: Scene::Beside(trains, host.place_of_train(train)?),
+            bought: None,
         })
     }
 

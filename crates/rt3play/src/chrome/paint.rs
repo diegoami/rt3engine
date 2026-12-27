@@ -777,7 +777,7 @@ impl Chrome {
     /// world.
     fn draw_list(&self, frame: &mut Frame) {
         if self.tall() {
-            let room = self.tall_room();
+            let room = self.of_place(&places::TALL);
             let felt = Rect {
                 h: self.pane().y - room.y + self.art(4.0),
                 ..room
