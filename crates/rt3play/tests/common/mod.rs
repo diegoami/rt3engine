@@ -371,8 +371,18 @@ impl Installed {
     pub fn open_map(
         dir: &std::path::Path,
         map: &str,
-        (width, height): (u32, u32),
+        size: (u32, u32),
         costs: bool,
+    ) -> Option<Window> {
+        Installed::open_map_of(dir, map, size, (costs, 7))
+    }
+
+    /// [`Installed::open_map`] by a seed of its own.
+    pub fn open_map_of(
+        dir: &std::path::Path,
+        map: &str,
+        (width, height): (u32, u32),
+        (costs, seed): (bool, u64),
     ) -> Option<Window> {
         let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
         let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
@@ -386,7 +396,7 @@ impl Installed {
             action: rt3ctl::session_cmd::Action::InitMap {
                 map: map.to_string(),
                 months: 400,
-                seed: 7,
+                seed,
                 costs,
                 computer_players: 0,
             },
