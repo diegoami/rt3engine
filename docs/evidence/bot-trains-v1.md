@@ -121,3 +121,27 @@ return against a mine's (`LATER` in `player/works.rs`), for a line's later years
 its first. With B the forecast has that in it already, so beside B a line is marked down twice
 and mines are bought somewhat sooner. The two rules are played as they merge; no number is
 changed for this test.
+
+### Result
+
+Judged once, when both arms were whole, by two sessions apart with the same figures. The plays
+are in `bot-trains-v1-seeds-51-58.tsv` (with A and B) and `bot-trains-v1-seeds-51-58-without.tsv`.
+
+| 256 games each | Without | With A and B |
+| --- | ---: | ---: |
+| Gold, silver, bronze | 82, 40, 38 | **96, 40, 44** |
+| Points | 364 | **412** |
+| Maps with a gold | 17 | **19** |
+| Companies lost | 31 | **23** |
+| Companies saved, lost anew | | 19, 11 (0.10) |
+| Medals better, worse | | **62, 38 (0.010)** |
+| Fortunes higher, lower | | **161, 94 (< 0.001)** |
+| The middle fortune | $4.2M | $5.2M |
+
+**All four conditions are met**, and the rules go in as they were played.
+
+Points by map: up most on *New Beginnings* (8 to 20), *Eastern China* (0 to 10, two golds) and
+*Mississippi Valley* (9 to 16); down on 8 maps of 32.
+
+**Worse on *Britain*: seven golds in eight games became none**, 22 points to 8. *British Isles*
+went from 24 to 19. On *Britain* it is not chance, and the cause is not known yet.
