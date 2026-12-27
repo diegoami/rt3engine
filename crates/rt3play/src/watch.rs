@@ -183,7 +183,10 @@ fn why_not(refusal: &str) -> String {
     let kept_as = Profile::ALL
         .into_iter()
         .rev()
-        .find(|profile| refusal.contains(&format!("kept as {profile},")));
+        .find(|profile| refusal.contains(&format!("kept as {profile},")))
+        .or(refusal
+            .contains("kept without a profile")
+            .then_some(Profile::Vanilla105));
     let words = match kept_as {
         Some(profile) => format!(
             "This game was played with {}. Watch it with --profile {}.",

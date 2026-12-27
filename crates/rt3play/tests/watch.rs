@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::Tool;
+use rt3_kit::profile::Profile;
 use rt3play::chrome::{Chrome, Control, List, Viewing};
 use rt3play::clock::{SessionClock, Speed};
 use rt3play::launch::{Play, Setup, Shelf, Shown, OFFERS};
@@ -333,6 +334,40 @@ fn a_shared_file_is_watched_and_nothing_is_left_of_it() {
         refused.contains("Your installation has other maps"),
         "{refused}"
     );
+}
+
+/// A shared game of another edition or another version is refused in plain words, before any
+/// installation is read.
+#[test]
+fn a_shared_file_of_another_edition_or_version_says_so() {
+    const SESSION: &str = include_str!("../../../tools/fixtures/session-bridges-1/checkpoint.json");
+    const ORDERS: &str = include_str!("../../../tools/fixtures/session-bridges-1/orders.jsonl");
+    let folder = std::env::temp_dir().join(format!("rt3play-editions-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a folder");
+    let refused = |name: &str, session: &str, profile: Profile| {
+        let game = folder.join(format!("{name}.json"));
+        fs::write(&game, session).expect("written");
+        fs::write(folder.join(format!("{name}.orders.jsonl")), ORDERS).expect("written");
+        let how = Play {
+            profile,
+            ..play(false)
+        };
+        watch::open_any(&game, None, Rc::new(Skin::plain()), how).expect_err("it is refused")
+    };
+    let words = refused("edition", SESSION, Profile::Community106);
+    assert!(
+        words.starts_with("This game was played with RT3 1.05."),
+        "{words}"
+    );
+    assert!(words.contains("--profile"), "{words}");
+    let other = SESSION.replace("\"version\": 1\n", "\"version\": 99\n");
+    assert_ne!(other, SESSION);
+    let words = refused("version", &other, Profile::Vanilla105);
+    assert!(
+        words.starts_with("This game was played with another version of rt3engine."),
+        "{words}"
+    );
+    fs::remove_dir_all(&folder).expect("removed");
 }
 
 /// Taken over in the middle: a recording is played on as a game of its own, by hand.

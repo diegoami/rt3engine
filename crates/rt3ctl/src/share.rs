@@ -365,6 +365,10 @@ mod tests {
         let orders = ORDERS.replacen("\"at_tick\":0", "\"at_tick\":1", 1);
         assert_ne!(orders, ORDERS);
         assert!(changed("orders", json!(orders)).is_err());
+        // One order more than the session has.
+        let last = ORDERS.lines().last().expect("an order");
+        assert!(changed("orders", json!(format!("{ORDERS}{last}\n"))).is_err());
+        assert!(changed("session", json!("{")).is_err(), "no session");
         let short = ORDERS.lines().next().expect("a header").to_string() + "\n";
         assert!(changed("orders", json!(short)).is_err());
     }
