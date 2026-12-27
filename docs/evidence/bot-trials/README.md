@@ -21,6 +21,7 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `first-line-seeds-7-10` | a2c775a9, and the same with `first-line.patch` | 8, 4 | left out: 203 to 207 points, but 20 to 18 maps with a gold |
 | `ninety-trains-seeds-7-10` | a2c775a9, and the same with `--trains 90` | 8, 4 | left out: 203 to 207 points, but fortunes higher in 30 games and lower in 37 |
 | `blinkers-seeds-7-10` | a2c775a9, and the same with `blinkers.patch` and `BLINKERS` 1, 2 or 12 ([bot-blinkers-v1.md](../bot-blinkers-v1.md)) | 8, 4 | a measurement: 48 golds, and 39, 44 and 40 |
+| `strict-seeds-7-10` | without: those of `blinkers-seeds-7-10`; with: a2c775a9 and the bot's version 2 (27e552cc plays the same, compared in six games) | 8, 4 | a measurement: 48 golds and 36 |
 
 **Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
 were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until

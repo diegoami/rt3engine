@@ -77,3 +77,23 @@ What stays with the bot, though the original does not give it, are the numbers o
 
 **Goods are fair.** *Added before any game of this set was played:* Track C saw in the running original (*Crossing the Alps*, 1877) that its cargo map gives price and amount in numbers at every place from the first day,
 before anything is built, and that a station without a line shows every cargo in its reach with loads and price. For passengers the same map says 0.0. So the bot may read goods at a station that it builds to look.
+
+### Result of the strict set
+
+128 games, seeds 7 to 10, against the same base; the p is two-sided and not corrected.
+
+| | As it was | Our window: 1 and 2 | **The original's: strict** |
+| --- | ---: | ---: | ---: |
+| Gold, silver, bronze | 48, 23, 13 | 40, 21, 23 | **36, 23, 25** |
+| Points | 203 | 185 | 179 |
+| Maps with a gold | 20 | 16 | **15** |
+| Companies lost | 13 | 7 | 9 |
+| Medals better, worse | | 13, 28 (0.03) | 16, 28 (0.10) |
+| Fortunes higher, lower | | 55, 70 (0.21) | 57, 69 (0.33) |
+| The middle fortune | $5.6M | $5.1M | $5.3M |
+
+**Three golds in four stay** when the bot knows of travellers, time and fuel no more than the original shows a person, and any medal is won as often as before, 84 of 128. Golds of four games each, all four where no number stands: *Crossing the Alps*, *East Coast, USA*, *Eastern Canada*, *Ireland*, *Louisiana*, *Third Republic*, *Italy* 3, *British Isles* 2, *Argentina Opens Up* 1, *Central Pacific* 1, *Chicago to New York* 1, *Mississippi Valley* 1, *New Beginnings* 1, *South East USA* 1, *Spanish Mainline* 1.
+No gold any more on *California Island*, *Eastern China*, *Germantown*, *Rhodes Unfinished*, *Texas Tea*, each with one before. By points it falls most on *Central Pacific* (9 to 3), *South East USA* (10 to 4) and *Russia* (6 to 2).
+
+**What it still has that the original gives in words alone** are the numbers of the program: patience, spoiling and ageing. **What was taken for it** beforehand is a table of travellers by houses and way from other starts, and a first fare. And the
+rules it plays by were chosen for the bot that saw more. So 36 is what this bot does under these rules; how much a bot can do under them is not measured.
