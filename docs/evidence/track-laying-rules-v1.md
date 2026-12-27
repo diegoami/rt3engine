@@ -134,6 +134,14 @@ unit of height, however it is spread.
 - A service tower on existing track needs a displayed grade of at most 5.5 %
   (`0x004197e0`). *Corrected 2026-12-26: this said any station*
   ([service-buildings-v1.md](service-buildings-v1.md)).
+- **The ground of a station** (`0x00415020`; read again 2026-12-27). A slope refuses none: the
+  ground under it is made flat, whatever it is. Only corners that another building holds
+  already are asked, and one that lies more than 40 from their mean refuses it (text 191).
+  Text 2906, *too steep*, is for the water tower alone. **This engine does not ask it.** What
+  that spares a player: of 293 places where the scripted player tried a station, in seven
+  plays on five maps, the original would have refused at most one (*Third Republic*, 50 off),
+  and made 63 flat that are uneven by more than 40. Counted from our heights, which no
+  building has levelled, so it is more likely too many than too few.
 - **Grading** (`0x00496070`): rails start 4.5 over the highest ground under
   the piece, are averaged three times with weights ¼, ½, ¼, then relieved of
   peaks and bends, and are kept at least 1.5 over the ground. Structures and
