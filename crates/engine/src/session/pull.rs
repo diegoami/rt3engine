@@ -411,9 +411,15 @@ impl Session {
         Some(Load::of(engine, cars, VEHICLE_SPACE))
     }
 
+    /// What there is to unload: nothing where nothing was put down, though before `trains` 8
+    /// that took a train as long as beginning to.
+    fn to_unload(&self, unloaded: Option<f64>) -> Option<f64> {
+        unloaded.filter(|loads| !self.empties_go_on || *loads > 0.0)
+    }
+
     /// How many ticks a train stands at a stop, where it put down so many loads, if it came
     /// there, and took on so many cars: as long as that takes, as its water, sand and oil take if they
-    /// are low, and as long as it was told to.
+    /// are low, and as long as it was told to. None for one that has nothing to do there.
     pub(super) fn stand(
         &self,
         haul: &mut Haul,
@@ -423,7 +429,8 @@ impl Session {
     ) -> u64 {
         let minutes = self.minutes_a_tick();
         let quicker = quicker(self.year());
-        let work = at_the_station(unloaded, cars, quicker) * self.dearness("load-unload-time");
+        let work = at_the_station(self.to_unload(unloaded), cars, quicker)
+            * self.dearness("load-unload-time");
         let serves = self.stations_serve();
         let work = match serves {
             true => work.max(haul.wants_service(quicker)),
@@ -437,6 +444,9 @@ impl Session {
         } else {
             (told, 0.0)
         };
+        if self.empties_go_on && work == 0.0 && told == 0 {
+            return 0;
+        }
         let ticks = ((work / minutes - came).round() as u64).max(told).max(1);
         if serves {
             haul.serve(ticks as f64 * minutes, quicker);
@@ -565,7 +575,8 @@ impl Session {
     /// cars.
     pub fn work_at_a_stop(&self, unloaded: f64, cars: usize) -> f64 {
         let quicker = quicker(self.year());
-        at_the_station(Some(unloaded), cars, quicker) * self.dearness("load-unload-time")
+        at_the_station(self.to_unload(Some(unloaded)), cars, quicker)
+            * self.dearness("load-unload-time")
     }
 
     /// Of what is on sale, what a player who has not chosen is offered (declared): the one

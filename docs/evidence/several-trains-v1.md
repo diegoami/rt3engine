@@ -237,6 +237,21 @@ What is left is a day more or less on the way.
 cargo test --release -p rt3ctl --test trains_taken_over
 ```
 
+## What `trains` 8 mends
+
+2026-12-27. **A train that comes in empty has nothing to unload, and takes no time for it.** Read: the original works out (3 + 4 × loads) × 1,152 minutes, a quarter more or less, and then sets it to 0 where no load was put down (`0x004ae0cc`). Here such a train stood the first 3,456 minutes, 2.4 days, at every stop, and one day at the least where it had nothing to do.
+
+Seen by following one empty train in both games from the same save, Philadelphia to New York and back in summer 1895, a save every two days: under way the two are at the same places on the same days, and part at the stops.
+
+| | The original | `trains` 7 | `trains` 8 |
+|---|---:|---:|---:|
+| A round trip, days | 27 | 32 | 28 |
+| Milk asked for at New York after a year, by the station's own record | 22.4 to 22.8 in six games | 18.8 | 21.0 |
+
+Now it goes on with the next tick. What four lines earn hardly moves by it ([income-of-a-line-v1.md](income-of-a-line-v1.md)): milk to Columbus $589,300 in two years, wool $252,200, the long line between towns $65,200, the short one $89,500 in 23 months.
+
+*Not looked at:* how long the original stands with nothing to do to the hour, and a train that is told to wait for a full load. A game that began before goes on as it did (`tools/fixtures/session-trains-7`).
+
 ## Declared
 
 - Every train has the same priority; the window offers no choice.

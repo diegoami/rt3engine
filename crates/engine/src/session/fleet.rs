@@ -27,8 +27,8 @@ use crate::track::Roads;
 /// over three pieces of track and not five (#567), 5 since one that is sent elsewhere on its
 /// way weighs what it has left (#634), 6 since one stands at a stop no longer than its work
 /// takes there, 7 since one that is taken over as the game begins keeps its goods and stands
-/// at the stop it stands at.
-pub const TRAINS_VERSION: u32 = 7;
+/// at the stop it stands at, 8 since one that comes in empty takes no time to unload.
+pub const TRAINS_VERSION: u32 = 8;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -41,6 +41,8 @@ const WEIGHED_AGAIN: u32 = 5;
 const NO_LONGER: u32 = 6;
 /// Since this one a train that is taken over keeps its goods and its place at a stop.
 pub const KEEPS_ITS_GOODS: u32 = 7;
+/// Since this one a train that put nothing down takes no time for it (`0x004ae0cc`).
+const EMPTIES_GO_ON: u32 = 8;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -1274,6 +1276,7 @@ impl Session {
         }
         self.fleet = Some(Fleet::of(version));
         self.trains_leave = version >= NO_LONGER;
+        self.empties_go_on = version >= EMPTIES_GO_ON;
         self.boot_digest.take();
         Some(self)
     }
@@ -1753,7 +1756,13 @@ impl Session {
         let cars = self.carriage.as_ref();
         let cars = cars.map_or(0, |carriage| carriage.cars_of(&train.aboard).count());
         let told = trip.schedule_progress().1;
-        trip.stand_for(self.stand(&mut pulled.haul, unloaded, cars, told));
+        match self.stand(&mut pulled.haul, unloaded, cars, told) {
+            0 if !train.waits => {
+                trip.go_on();
+                self.leave_a_stop(train);
+            }
+            ticks => trip.stand_for(ticks),
+        }
     }
 
     /// Whether other companies' trains wait for a car at their first stop (rule D of

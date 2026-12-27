@@ -64,7 +64,11 @@ The difference is four times its own uncertainty. The first three games alone di
 
 **Mail in part.** None in five of the original's games looked at, and none in only 10 of 48 here; a car needs three groups. In two years 2.4 groups of mail set out between the two towns there and 5.0 here (five games, sixteen). **All of the excess goes to one business house** at 931, 428: 1.2 groups a game from the other town there and 3.9 here. From all of the map it is chosen as often in both, there more from 60 to 120 cells away and less from near by.
 
-*Ruled out:* how many set out, in all and from either town, which agree; the towns' buildings, which stay alike for two years; that a building shuns its own type (19 times chosen, 21 by chance); and, read again in the program, the choice itself (`0x0040fef0`), its distances and their factor (`0x004101e0`), the weights in the buildings' records and the station that two places share (`0x0040fbe0`). **Not known:** the cause, and that of the goods.
+**Of the goods it is milk alone:** 1.2 to 2.0 loads there, mean 1.5, and 2.2 here; coal, goods, steel and ammunition agree.
+
+**Month by month ours is right.** Begun anew from each of the original's monthly saves and run to the next, ours has its milk at both ends to 0.02 of a load and its price to $500, and pays what it pays: $11,958 for passengers in both, $5,899 and $5,877 for milk, $2,376 and $2,373 for ammunition. So it is no fault of a trip, a price or a pay, but of what a longer run comes to.
+
+*Ruled out:* that a train here stood 2.4 days too long at every stop it came to empty, a fault and mended by `trains` 8, which changes nothing here ($89,500); the original's own way of drawing numbers, tried in its place (4.1 groups for 4.7); that its six games follow one another (any two share 11 % of their new groups, late as early); how many set out, in all and from either town, which agree; the towns' buildings, which stay alike for two years; that a building shuns its own type (19 times chosen, 21 by chance); and, read again in the program, the choice itself (`0x0040fef0`), its distances and their factor (`0x004101e0`), the weights in the buildings' records and the station that two places share (`0x0040fbe0`). **Not known:** the cause, and that of the goods.
 
 ## A tower is a large station to those who travel
 
