@@ -120,6 +120,18 @@ fn line_words(session: &Session, path: &[WorldPoint]) -> String {
     }
 }
 
+/// What is said of an industry that was bought: its price, and what it earned last year.
+fn bought(what: &str, paid: Option<f64>, last: f64) -> String {
+    let money = |sum: f64| crate::host::money(sum);
+    let price = paid.map_or_else(String::new, |paid| format!(" for {}", money(paid)));
+    let last = match last {
+        last if last >= 500.0 => format!(" It made {} last year.", money(last)),
+        last if last <= -500.0 => format!(" It lost {} last year.", money(-last)),
+        _ => String::new(),
+    };
+    format!("Buys {what}{price}.{last}")
+}
+
 /// Adds what an order that was just carried out did to the shots of its day. What is not
 /// worth going to is said in words alone, which come back.
 pub(crate) fn add(
@@ -182,7 +194,12 @@ pub(crate) fn add(
         SessionOrder::BuyIndustry { works } => {
             let industries = session.industries();
             let one = industries.iter().find(|one| one.works == *works)?;
-            let words = format!("Buys the {} near {}.", one.label, town(session, one.at));
+            let what = format!(
+                "the {} near {}",
+                one.label.to_lowercase(),
+                town(session, one.at)
+            );
+            let words = bought(&what, one.owned, one.last_year());
             shot(Kind::Industry, words, Scene::Place(one.at))
         }
         // It is known where it leaves from when it has its stops.
@@ -373,6 +390,20 @@ mod tests {
         let together = vec![(2, String::new()), (3, String::new())];
         assert_eq!(all[3].scene, Scene::Beside(together, [0.0, 0.0]));
         assert_eq!(kinds(&choose(shots, 1)), [Kind::Line]);
+    }
+
+    #[test]
+    fn a_purchase_is_told_with_its_price_and_its_last_year() {
+        let farm = "the grain farm near Bath";
+        assert_eq!(
+            bought(farm, Some(400_000.0), 61_000.0),
+            "Buys the grain farm near Bath for $400K. It made $61K last year."
+        );
+        assert_eq!(
+            bought(farm, Some(400_000.0), -25_000.0),
+            "Buys the grain farm near Bath for $400K. It lost $25K last year."
+        );
+        assert_eq!(bought(farm, None, 0.0), "Buys the grain farm near Bath.");
     }
 
     #[test]

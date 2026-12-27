@@ -90,7 +90,7 @@ rt3play.exe --watch C:\games\win --path C:\games\RT3
 ```
 
 The view goes to everything the bot does, near enough to see it. It goes along each new line from
-one end to the other, to each new station, to each farm, mine or factory it buys, and to a railway
+one end to the other, to each new station, to each farm, mine or factory it buys, with its price and what it made last year, and to a railway
 it takes over. It rides beside a train that was just bought as it leaves. The game stands still
 meanwhile, or goes slowly while a train is ridden beside. A line over the map says what it is and
 why. That comes from `decisions.json`, which an experiment keeps beside the recording; without

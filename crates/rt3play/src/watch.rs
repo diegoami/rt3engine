@@ -395,7 +395,10 @@ pub fn poll(
     }));
     let mut state = window::tell(chrome, host, clock);
     // What to do next is not for one who watches.
-    state.guide.next = format!("{}: {pace}", watch.name);
+    state.guide.next = match watch.film {
+        true => watch.name.clone(),
+        false => format!("{}: {pace}", watch.name),
+    };
     state.message = None;
     state
 }
@@ -724,7 +727,7 @@ impl Watch {
                 About::Line => Kind::Line,
                 About::Industry => Kind::Industry,
             });
-            // What the player wrote of a thing says more: what it costs, and why.
+            // What the player wrote of a line says more: what it costs, and why.
             let mut of = day.iter_mut().enumerate();
             let of = of.find(|(index, shot)| {
                 Some(shot.kind) == kind && shot.after <= entry.after && !taken.contains(index)
@@ -732,7 +735,9 @@ impl Watch {
             let (words, weighty) = (entry.words.clone(), entry.weighty);
             self.told += 1;
             if let Some((index, shot)) = of {
-                shot.words = words;
+                if shot.kind == Kind::Line {
+                    shot.words = words;
+                }
                 taken.insert(index);
             } else {
                 self.say(words, weighty);
