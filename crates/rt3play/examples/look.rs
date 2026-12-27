@@ -8,6 +8,9 @@
 //!
 //! With `--card` the graphics card draws, or a program that acts as one.
 //!
+//! With `--card` the zoom may be followed by `*<n>`, for so many steps of the
+//! wheel nearer from there, or farther.
+//!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
 //! step>`, the offset in world units. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
@@ -95,6 +98,7 @@ fn main() -> Result<(), String> {
             .find(|place| place.name.eq_ignore_ascii_case(town))
             .ok_or_else(|| format!("no town {town}"))?;
         let centre = [place.at[0] + units(east)?, place.at[1] + units(north)?];
+        let (zoom, wheel) = zoom.split_once('*').unwrap_or((zoom, "0"));
         let mut at = ViewState::at(centre, number(zoom)?).ok_or("no such zoom")?;
         at.turn(
             number(yaw)? as i32 - i32::from(at.yaw()),
@@ -113,6 +117,13 @@ fn main() -> Result<(), String> {
         .with_projection(Projection::ThreeD);
         if on_card {
             host.draw_on(gpu3d::Card::find(gpu3d::Which::Any)?);
+        }
+        let steps = wheel.parse().map_err(|e| format!("{wheel}: {e}"))?;
+        if steps != 0 {
+            host.input(client_core::input::InputEvent::Zoom {
+                steps,
+                anchor_world: centre,
+            });
         }
         if name.starts_with("fly") || name.starts_with("lay") {
             fly(host, name, centre, number(zoom)?)?;

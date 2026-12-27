@@ -890,6 +890,82 @@ fn without_its_card_the_view_is_the_processors_again() {
     assert_eq!(camera.sighted(), None, "picking goes by the same camera");
 }
 
+/// The wheel goes from beside a train to the whole map and no farther, over the
+/// sky too, and back to where it was.
+#[test]
+fn on_the_card_the_wheel_has_the_originals_range() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let mut t_ms = 0;
+    let mut turn = |host: &mut SessionHost, wheel: f32| {
+        t_ms += 20;
+        host.poll(&Poll {
+            pointer: PointerState {
+                position: Some((400.0, 5.0)),
+                wheel,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms,
+        });
+    };
+    let away = |host: &SessionHost| {
+        let scale = host.camera().unwrap().scale();
+        raster3d::FOCAL_HEIGHTS * f64::from(HEIGHT) / scale
+    };
+    let eye = |host: &SessionHost| host.camera().unwrap().sighted().unwrap().eye[1];
+    for _ in 0..40 {
+        let before = away(&host);
+        turn(&mut host, 1.0);
+        let step = before / away(&host);
+        assert!((0.999..1.401).contains(&step), "{step} times nearer");
+    }
+    assert!((away(&host) - raster3d::DISTANCES[0]).abs() < 0.1);
+    assert!((25.0..90.0).contains(&eye(&host)), "{}", eye(&host));
+    assert!(host.frame().is_ok());
+    let steps = (0..60)
+        .take_while(|_| {
+            let before = away(&host);
+            turn(&mut host, -1.0);
+            away(&host) > before * 1.001
+        })
+        .count();
+    assert!((18..=22).contains(&steps), "{steps} steps from end to end");
+    assert!((away(&host) - raster3d::DISTANCES[1]).abs() < 50.0);
+    assert!(eye(&host) > 33_000.0);
+    assert!(host.frame().is_ok());
+    assert_eq!(host.card_failure(), None);
+}
+
+/// A flight may go to any zoom between the ends, whichever draws, and has the
+/// place it goes to in the middle.
+#[test]
+fn a_view_from_a_zoom_is_that_zoom_as_far_as_it_goes() {
+    let mut plain = host_3d(game_view());
+    let on_card = host_on_card(game_view());
+    plain.look_from([1500.0, 1700.0], 1.0);
+    let [_, far] = plain.zoom_ends();
+    assert_eq!(far, 3.0);
+    assert_eq!((plain.view().px_per_cell(), plain.lens()), (8, 1.0));
+    let Some(mut host) = on_card else { return };
+    let [near, far] = host.zoom_ends();
+    assert!((-0.5..1.0).contains(&far) && near > 9.0, "{near} to {far}");
+    for (asked, given) in [
+        (5.5, 5.5),
+        (2.0, 2.0),
+        (-3.0, far),
+        (20.0, near),
+        (3.0, 3.0),
+    ] {
+        let place = [1500.0, 1700.0];
+        host.look_from(place, asked);
+        let scale = host.camera().unwrap().scale() * 92.0;
+        assert!((scale.log2() - given).abs() < 1e-6, "{asked}: {scale}");
+        assert_eq!(host.view().centre(), place);
+    }
+}
+
 /// The overview's outline ends short of the horizon, which has no end.
 #[test]
 fn on_the_card_the_outline_stays_near_the_view() {
