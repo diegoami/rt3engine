@@ -1193,12 +1193,12 @@ const LOOK: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
 const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
-/// Quit stood alone in the middle before the other came beside it (#458), and
-/// still lies under where its middle was.
+/// Quit, who draws, the recorded games and the version share the row that Quit once had
+/// alone. The recorded games lie where its middle was: a click of habit changes nothing there.
 const QUIT: [i64; 4] = [222, 542, 60, 44];
-const WINS: [i64; 4] = [285, 542, 88, 44];
-const DRAWING: [i64; 4] = [376, 542, 80, 44];
+const DRAWING: [i64; 4] = [285, 542, 80, 44];
 const GRAPHICS: &str = "Graphics";
+const WINS: [i64; 4] = [368, 542, 88, 44];
 /// The first row of the page of recorded games.
 const FIRST_WIN: i64 = 176;
 const EDITION: [i64; 4] = [459, 542, 119, 44];
