@@ -95,6 +95,29 @@ The same line with four *Duke Class* bought at once. Forecast before it was play
 
 **Four trains brought no more than one did** ($55,300 and $68,400): there is no more to carry. (Before the two rules were changed ours had $70,600, fixed before the original was played.)
 
+## A line from works to works
+
+*Coast to Coast*, January 1895: from five dairy farms north of Charleston to a *Dairy Processor* at Columbus, 107 pieces with a wooden bridge over the Ohio, two medium stations, a tower, a shed and one *Eight Wheeler* with 4 cars. **$843K in all.** It was picked as the best of its map (below), and ours was fixed before the original was played.
+
+| | The original | Ours, mean of 8 games |
+|---|---:|---:|
+| Revenue, two years | **$582,100** | **$587,700** (557,000 to 617,000) |
+| of it the first | $401,800 | $456,500 (one game) |
+| Loads | 25.3: 23.1 of milk, 2.2 of cheese on the way back | 23.9 |
+| Fuel | $31,300 | $32,100 |
+| Trains, track, stations | $78,800 | $78,800 |
+
+**One per cent apart.** After upkeep and fuel it gives $347K in the first year and $125K in the second: 41 % and 15 % of what it cost. The second year carries more loads (14.2 after 11.1) at less for each: what had piled up is gone, and the price at the buyer falls once it is served.
+
+**How it was found**, in the save of the first minute: for each cargo but passengers and mail, every maker and every buyer 18 to 60 terrain cells apart, by
+
+```text
+(price at the buyer − price at the maker) × (loads lying in the cells round the maker
+                                              + a year's make of what needs nothing there)
+```
+
+A mill counts by what lies there alone: its full number is made only if somebody feeds it. A person sees all of it in the window.
+
 ## What each gives a year in the original
 
 Cost is track, stations, tower, shed and trains; net is revenue less the upkeep of all of it and fuel.
@@ -104,6 +127,8 @@ Cost is track, stations, tower, shed and trains; net is revenue less the upkeep 
 | Short, one train (3 games) | $790K | $33K | $46K | -$13K | -2 % |
 | Long, one train (2 games) | $1,258K | $31K | $81K | -$50K | -4 % |
 | Long, four trains (1 game) | $1,558K | $26K | $136K | -$110K | -7 % |
+| Farms to their buyer, first year (1 game) | $843K | $402K | $55K | $347K | 41 % |
+| the same, second year | | $180K | $55K | $125K | 15 % |
 
 ## What an industry gives beside it
 
@@ -128,7 +153,7 @@ So on these two maps a mine, a well or a farm gave 10 to 13 % a year where the l
 
 ## What it cannot say
 
-- Two lines and *Normal* alone; no line was chosen for its freight. No industry was bought: what it would have earned is what it earned for nobody.
+- Three lines and *Normal* alone. The one between works is the best of its map, and one game so far. No industry was bought: what it would have earned is what it earned for nobody.
 - One to three games of the original a row, and passengers come by chance.
 - Both programs begin from the original's save. A new game of ours was not set beside one of the original's in this way.
 
