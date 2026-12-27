@@ -189,7 +189,12 @@ fn plain(note: &str, earns: Option<f64>) -> Option<(String, bool)> {
         .unwrap_or((line, &hopes));
         let what = match line {
             "track into the country" => "Track into the country".to_string(),
-            _ if line.starts_with("a second track") => capital(line),
+            _ if line.starts_with("a second track beside ") => {
+                let pieces = line.split_whitespace().nth(4)?.parse::<u32>().ok()?;
+                let miles = pieces.div_ceil(2);
+                let words = format!("A second track over {miles} miles for ${price}.");
+                return weighty(format!("{words} Trains can pass each other there."));
+            }
             _ => format!("A new line from {line}"),
         };
         return weighty(format!("{what} for ${price}.{why}"));
@@ -275,7 +280,7 @@ mod tests {
             ),
             (
                 "laid a second track beside 36 pieces, $35K",
-                "A second track beside 36 pieces for $35K.",
+                "A second track over 18 miles for $35K. Trains can pass each other there.",
             ),
             (
                 "borrowed $500K at 7 %",

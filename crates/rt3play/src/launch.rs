@@ -47,6 +47,7 @@ use crate::clock::SessionClock;
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
+use crate::wins::Wins;
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
 
 /// The scenario the launcher starts, by its map's name.
@@ -948,6 +949,10 @@ pub enum Target {
     Older,
     /// Change to the next installation profile.
     Edition,
+    /// Show the recorded games that lie beside the program, choose one, and watch it.
+    Wins,
+    Win(usize),
+    WatchWin,
     Quit,
 }
 
@@ -978,6 +983,8 @@ pub enum Choice {
     },
     /// Look into a save of the original.
     Look(usize),
+    /// Watch the recorded game that is chosen on its page.
+    Win,
     /// Begin from the one that was looked into.
     Begin,
     /// Show another profile's games and installation.
@@ -1138,6 +1145,8 @@ pub struct Launcher {
     first_original: usize,
     /// The one that was looked into, in place of the lists.
     page: Option<Page>,
+    /// The recorded games beside the program, while their page is open.
+    wins: Option<Wins>,
     /// The save whose page was shown as the version was changed: it is wanted in the next
     /// one too, wherever it lies.
     wanted: Option<PathBuf>,
@@ -1178,7 +1187,10 @@ const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
 /// Quit stood alone in the middle before the other came beside it (#458), and
 /// still lies under where its middle was.
-const QUIT: [i64; 4] = [222, 542, 196, 44];
+const QUIT: [i64; 4] = [222, 542, 84, 44];
+const WINS: [i64; 4] = [310, 542, 108, 44];
+/// The first row of the page of recorded games.
+const FIRST_WIN: i64 = 176;
 const EDITION: [i64; 4] = [422, 542, 156, 44];
 const MARGIN: i64 = 10;
 /// The page of a save, over the whole column, with its two buttons.
@@ -1288,6 +1300,7 @@ impl Launcher {
             chosen_original: None,
             first_original: 0,
             page: None,
+            wins: None,
             wanted: None,
             failure: None,
             opening: None,
@@ -1436,6 +1449,9 @@ impl Launcher {
         }
         if let Some(page) = &self.page {
             return self.targets_of_a_page(page);
+        }
+        if let Some(wins) = &self.wins {
+            return self.targets_of_the_wins(wins);
         }
         let ready = self.root.is_ok() && self.shelf.is_some();
         let placed = |target, rect, label: &str, detail: String, enabled| Placed {
@@ -1636,6 +1652,52 @@ impl Launcher {
             true,
         ));
         targets.push(placed(Target::Quit, QUIT, "Quit", String::new(), true));
+        targets.push(placed(
+            Target::Wins,
+            WINS,
+            "Recorded",
+            "games to watch".to_string(),
+            self.root.is_ok(),
+        ));
+        targets
+    }
+
+    /// The recorded games that were found, while their page is open.
+    pub fn wins(&self) -> Option<&Wins> {
+        self.wins.as_ref()
+    }
+
+    fn targets_of_the_wins(&self, wins: &Wins) -> Vec<Placed> {
+        let placed = |target, rect, label: &str, detail: &str| Placed {
+            target,
+            rect: self.place(rect),
+            label: label.to_string(),
+            detail: detail.to_string(),
+            enabled: true,
+        };
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        let mut targets: Vec<Placed> = (wins.shown().enumerate())
+            .map(|(row, (index, one))| {
+                let [label, detail] = crate::wins::row(one);
+                let rect = [x + 6, FIRST_WIN + row as i64 * ROW, w - 12, ROW];
+                placed(Target::Win(index), rect, &label, &detail)
+            })
+            .collect();
+        let [before, after] = wins.more();
+        if before {
+            targets.push(placed(Target::Newer, [x + 6, y + 8, 62, 22], "Before", ""));
+        }
+        if after {
+            let rect = [x + w - 68, y + 8, 62, 22];
+            targets.push(placed(Target::Older, rect, "More", ""));
+        }
+        if wins.chosen().is_some() {
+            targets.push(placed(Target::WatchWin, BEGIN, "Watch", ""));
+        }
+        targets.push(placed(Target::Back, BACK, "Back", ""));
+        let version = edition::name(self.profile);
+        targets.push(placed(Target::Edition, EDITION, version, "change version"));
+        targets.push(placed(Target::Quit, QUIT, "Quit", ""));
         targets
     }
 
@@ -1731,7 +1793,30 @@ impl Launcher {
                     working.wait_again();
                 }
             }
+            Target::Wins => {
+                let shelf = self.all.as_ref().map(|shelf| shelf.dir().to_path_buf());
+                self.wins = Some(Wins::look(shelf));
+            }
+            Target::Win(index) => {
+                if let Some(wins) = &mut self.wins {
+                    wins.choose(index);
+                }
+            }
+            Target::WatchWin => {
+                let other = self.wins.as_ref();
+                let other = other.and_then(|wins| wins.other_version(self.profile));
+                match other {
+                    Some(why) => self.failure = Some(why),
+                    None => self.opening = Some(Choice::Win),
+                }
+            }
+            Target::Back if self.page.is_none() => self.wins = None,
             Target::Back => (self.page, self.wanted) = (None, None),
+            Target::Newer | Target::Older if self.wins.is_some() => {
+                if let Some(wins) = &mut self.wins {
+                    wins.turn(target == Target::Older);
+                }
+            }
             Target::Newer | Target::Older => {
                 let first = match self.of_the_original {
                     true => &mut self.first_original,
@@ -1836,10 +1921,11 @@ impl Launcher {
             profile: self.profile,
             ..play
         };
-        if let Choice::Watch(_) | Choice::Bot { .. } = choice {
+        if let Choice::Watch(_) | Choice::Win | Choice::Bot { .. } = choice {
             let shown = match choice {
                 Choice::Bot { seed } => self.show_the_bot(seed, play),
                 Choice::Watch(index) => self.show(index, play),
+                Choice::Win => self.show_the_win(play),
                 _ => return None,
             };
             match shown {
@@ -1896,6 +1982,19 @@ impl Launcher {
         let root = Some(self.root.clone()?);
         let skin = Rc::clone(&self.skin);
         let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, play)?;
+        Ok(Shown {
+            chrome,
+            host,
+            watch,
+            pair: None,
+        })
+    }
+
+    fn show_the_win(&self, play: Play) -> Result<Shown, String> {
+        let win = self.wins.as_ref().and_then(Wins::chosen);
+        let win = win.ok_or("There is no such game.")?;
+        let root = Some(self.root.clone()?);
+        let (chrome, host, watch) = watch::open_any(&win.path, root, Rc::clone(&self.skin), play)?;
         Ok(Shown {
             chrome,
             host,
@@ -1967,9 +2066,11 @@ impl Launcher {
                     .ok_or("There is no folder for saved games.")?
                     .take_over(&root, original, look)?
             }
-            Choice::Look(_) | Choice::Edition(_) | Choice::Watch(_) | Choice::Bot { .. } => {
-                return Err("There is no such game.".to_string())
-            }
+            Choice::Look(_)
+            | Choice::Edition(_)
+            | Choice::Watch(_)
+            | Choice::Win
+            | Choice::Bot { .. } => return Err("There is no such game.".to_string()),
         };
         let (chrome, host) = prepare(
             pair.checkpoint.clone(),
@@ -2062,6 +2163,10 @@ impl Launcher {
             self.draw_page(&mut frame, page);
             return frame;
         }
+        if let Some(wins) = &self.wins {
+            self.draw_wins(&mut frame, wins);
+            return frame;
+        }
         if self.computer_player_limit > 0 {
             let line = self.place(COMPUTER_PLAYERS);
             self.felt(&mut frame, line);
@@ -2105,6 +2210,33 @@ impl Launcher {
             }
         }
         frame
+    }
+
+    /// The recorded games, what is to be known of the chosen one, and their buttons.
+    fn draw_wins(&self, frame: &mut Frame, wins: &Wins) {
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        self.felt(frame, self.place(PAGE_OF_A_SAVE));
+        let title = self.place([x + MARGIN, y + 8, w - 2 * MARGIN, 34]);
+        self.centred(frame, Face::Large, "Recorded games", title, NOTE);
+        let (words, ink) = match &self.failure {
+            Some(why) => (why.clone(), REFUSED),
+            None => (wins.words(), INK),
+        };
+        let rows = wins.shown().count() as i64;
+        let top = FIRST_WIN + rows * ROW + MARGIN / 2;
+        let mut line = self.place([x + MARGIN, top, w - 2 * MARGIN, 0]);
+        line.h = self.skin.line(&self.board, Face::Body);
+        for text in self.wrap(&words, line.w) {
+            self.left(frame, Face::Body, &text, line, ink);
+            line.y += line.h;
+        }
+        let margin = self.place([0, 0, MARGIN, 0]).w;
+        for placed in self.targets_of_the_wins(wins) {
+            match placed.target {
+                Target::Win(_) => self.draw_game(frame, &placed, margin),
+                _ => self.draw_button(frame, &placed),
+            }
+        }
     }
 
     /// What a game begun from a save is and is not, so that nobody finds out later.
@@ -2213,6 +2345,10 @@ impl Launcher {
                 Some(game) => game.pair.name.clone(),
                 None => String::new(),
             },
+            Choice::Win => {
+                let win = self.wins.as_ref().and_then(Wins::chosen);
+                win.map_or_else(String::new, |win| win.map.clone())
+            }
             Choice::Look(index) => {
                 let one = self.originals.get(index);
                 one.map_or_else(String::new, |one| one.name.clone())
@@ -2244,7 +2380,7 @@ impl Launcher {
             Choice::Bot { .. } => "Its towns and their trade are being prepared.",
             Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
-            Choice::Watch(_) => "It is shown from its beginning.",
+            Choice::Watch(_) | Choice::Win => "It is shown from its beginning.",
             Choice::Look(_) => "The save is looked into.",
             Choice::Begin => "The save is copied, and its railway taken over.",
         };
@@ -2276,6 +2412,10 @@ impl Launcher {
                 self.originals[index].about.is_err(),
             ),
             Target::Game(index) => (self.chosen == Some(index), self.games[index].about.is_err()),
+            Target::Win(index) => {
+                let wins = self.wins.as_ref();
+                (wins.is_some_and(|wins| wins.is_chosen(index)), false)
+            }
             _ => return,
         };
         if chosen {

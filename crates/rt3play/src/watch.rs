@@ -3,7 +3,7 @@
 //! One can pause, go slower and faster, take the view by hand and give it back, and look at
 //! everything; nothing gives an order. The pair is only read.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -40,6 +40,8 @@ const READ_MS: u64 = 1_500;
 /// and how long nothing is built before the view rides beside one again.
 const RIDE_MS: u64 = 4_000;
 const RIDE_MOST_MS: u64 = 9_000;
+/// How long it waits for one that has not moved yet.
+const LEAVES_MS: u64 = 4_500;
 const RIDE_TICK_MS: u64 = 200;
 const LOAD_TICK_MS: u64 = 64;
 const BETWEEN_RIDES_MS: u64 = 3_000;
@@ -47,6 +49,12 @@ const BETWEEN_RIDES_MS: u64 = 3_000;
 /// for one that stands.
 const ALONG_MS: u64 = 14_000;
 const STANDS_MS: u64 = 2_500;
+/// The ticks of a picture while the watcher goes on to the next thing, or to the next year.
+const HURRY_TICKS: u64 = 60;
+/// How long the last view of the railway takes, before its sheet.
+const FINALE_MS: u64 = 3_500;
+/// How often a reason that says no number is told.
+const REASONS: usize = 2;
 /// How much faster the game goes while there is no train to see and nothing is done.
 const NOTHING: u64 = 4;
 /// How long words stay when nothing else is said.
@@ -76,10 +84,19 @@ const PACES: [&str; 5] = [
 /// long after one the next may come: a line or a merger, and a lesser thing.
 fn patience(speed: Speed) -> (usize, f64, [u64; 2]) {
     match speed {
-        Speed::VerySlow | Speed::Slow | Speed::Normal => (4, 1.0, [0, 0]),
+        Speed::VerySlow | Speed::Slow | Speed::Normal => (3, 1.0, [0, 0]),
         Speed::Fast => (2, 0.7, [0, 4_000]),
         Speed::VeryFast => (1, 0.6, [6_000, 20_000]),
     }
+}
+
+/// Where the watcher goes on to at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hurry {
+    /// The next thing that is worth a look.
+    Next,
+    /// A month of the game.
+    Until(u32),
 }
 
 /// A shot that is shown.
@@ -156,6 +173,17 @@ pub struct Watch {
     /// What else was done, to be said when all that is shown has been seen.
     afterwards: Option<String>,
     shown_last: u64,
+    /// How many of a kind were shown, and when the last was.
+    seen: BTreeMap<Kind, (usize, u64)>,
+    hurry: Option<Hurry>,
+    /// What was asked for that was reached once, from when that was first looked at.
+    reached: Option<BTreeSet<usize>>,
+    /// How often each reason was told.
+    reasons: BTreeMap<String, usize>,
+    /// How many of a kind there were in all.
+    done: BTreeMap<Kind, usize>,
+    /// When the game was over.
+    ended: Option<u64>,
     /// How many lines were shown, and the train that was ridden beside last.
     lines: usize,
     ridden: Option<usize>,
@@ -317,6 +345,12 @@ impl Watch {
             then: VecDeque::new(),
             afterwards: None,
             shown_last: 0,
+            seen: BTreeMap::new(),
+            hurry: None,
+            reached: None,
+            reasons: BTreeMap::new(),
+            done: BTreeMap::new(),
+            ended: None,
             lines: 0,
             ridden: None,
             eye: Eye { at, zoom },
@@ -359,6 +393,14 @@ pub fn poll(
             Control::Watch(Viewing::Slower) => change(clock, -1, poll.t_ms),
             Control::Watch(Viewing::Faster) => change(clock, 1, poll.t_ms),
             Control::Watch(Viewing::Along) => given_back = true,
+            Control::Watch(to @ (Viewing::Next | Viewing::Year)) => {
+                given_back |= watch.by_hand && to == Viewing::Next;
+                watch.hurry_to(match to {
+                    Viewing::Year => Hurry::Until((host.session().month() / 12 + 1) * 12),
+                    _ => Hurry::Next,
+                });
+                clock.run(clock.speed(), poll.t_ms);
+            }
             Control::Watch(Viewing::TakeOver) => watch.wants_it = true,
             _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
             _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
@@ -403,6 +445,15 @@ pub fn poll(
         film: watch.film,
     }));
     let mut state = window::tell(chrome, host, clock);
+    if watch.over && watch.failure.is_none() {
+        // The railway is seen whole before the sheet with what it came to.
+        if !watch.has_ended() {
+            chrome.set_outcome(None, None);
+        } else if let Some(words) = &state.outcome {
+            let words = format!("{words}\n{}", watch.came_to(host));
+            chrome.set_outcome(state.outcome_title.as_deref(), Some(&words));
+        }
+    }
     // The world has the room that is there now.
     chrome.lay_out();
     let room = chrome.viewport();
@@ -556,15 +607,14 @@ impl Watch {
         diary.map_err(|error| format!("the bot's notes: {error}"))
     }
 
-    fn words(&self) -> String {
+    fn words(&mut self) -> String {
         let still = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
-        let stay = still || !self.then.is_empty() || self.over;
+        let stay = still || self.over;
         let old = |said| !stay && self.time > said + WORDS_MS;
-        match &self.failure {
-            Some(why) => why.clone(),
-            None if self.said.is_some_and(old) => String::new(),
-            None => self.line.clone(),
+        if self.said.is_some_and(old) {
+            self.line.clear();
         }
+        self.failure.clone().unwrap_or_else(|| self.line.clone())
     }
 
     /// Tells the picture what is not laid yet for who looks: a line grows as the view goes
@@ -610,6 +660,7 @@ impl Watch {
         let past = now - self.last.replace(now).unwrap_or(now).min(now);
         let due = clock.due(now).min(MOST_TICKS);
         if self.over || self.failure.is_some() {
+            self.time += past;
             host.leave_out(Vec::new(), None);
             self.between = 1.0;
         } else if !clock.paused() {
@@ -626,6 +677,21 @@ impl Watch {
 
     fn play(&mut self, host: &mut SessionHost, clock: &SessionClock, due: u64, now: u64) {
         let speed = clock.speed();
+        if self.hurry.is_some() {
+            self.between = 1.0;
+            self.go(host, HURRY_TICKS, speed);
+            let there = match self.hurry {
+                Some(Hurry::Until(month)) => host.session().month() >= month,
+                _ => !self.then.is_empty(),
+            };
+            if there {
+                if let (Some(Hurry::Until(_)), Some(date)) = (self.hurry, host.session().date()) {
+                    (self.line, self.said) = (format!("{date}."), Some(self.time));
+                }
+                self.hurry = None;
+            }
+            return;
+        }
         if self.showing.is_none() {
             self.show_next(host, speed);
         }
@@ -643,7 +709,9 @@ impl Watch {
                 if !showing.told && 4 * on_the_way >= 3 * showing.flight.ms {
                     showing.told = true;
                     if !showing.quiet {
-                        (self.line, self.said) = (showing.shot.words.clone(), Some(time));
+                        let words = showing.shot.words.clone();
+                        self.line = with_reason(&mut self.reasons, words);
+                        self.said = Some(time);
                     }
                 }
                 let (trains, from) = match &showing.shot.scene {
@@ -676,7 +744,8 @@ impl Watch {
                     there > ALONG_MS || time > showing.moving + STANDS_MS || !self.then.is_empty()
                 } else {
                     let enough = showing.moved.is_some_and(|from| time > from + RIDE_MS);
-                    enough || there > RIDE_MOST_MS
+                    let stays = showing.train.is_none() && there > LEAVES_MS;
+                    enough || stays || there > RIDE_MOST_MS
                 };
                 if over {
                     return self.shown(host);
@@ -716,6 +785,7 @@ impl Watch {
                 while next(self).is_some_and(|at| at <= tick) {
                     self.carry_out(host, &mut day)?;
                 }
+                self.reach(host, &mut day);
                 self.tell(day, speed);
                 // A train that is ridden beside goes on; what was done meanwhile is shown after.
                 let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
@@ -727,7 +797,20 @@ impl Watch {
                 break;
             }
             // The map's news stops the clock at each; whoever played has read it.
+            let month = host.session().month();
             host.advance(next(self).unwrap_or(last).min(last) - tick);
+            if host.session().month() != month {
+                // What was hauled can reach a goal on any day.
+                let mut day = Vec::new();
+                self.reach(host, &mut day);
+                if !day.is_empty() {
+                    self.tell(day, speed);
+                    let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
+                    if !self.then.is_empty() && !rides {
+                        break;
+                    }
+                }
+            }
             if host.session().tick() == tick {
                 return Err("The game stops here: it cannot be shown further.".to_string());
             }
@@ -735,6 +818,11 @@ impl Watch {
         let shown = host.session().tick() >= self.known && self.next == self.orders.len();
         if let Some(digest) = self.end.filter(|_| shown && !self.over) {
             self.over = true;
+            self.ended = Some(self.time);
+            (self.showing, self.hurry) = (None, None);
+            self.then.clear();
+            let to = whole(host);
+            self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
             self.line = format!("The game is over: {}.", host.session().outcome().describe());
             if host.session().state_digest() != digest {
                 let words = "The game ends here, but not as it was kept: it was played by other \
@@ -792,25 +880,45 @@ impl Watch {
             }
         }
         let (most, _, apart) = patience(speed);
-        let mut day = shots::choose(day, most);
+        for shot in &day {
+            *self.done.entry(shot.kind).or_default() += 1;
+        }
+        let day = shots::choose(day, usize::MAX);
         let (time, last) = (self.time, self.shown_last);
         let late = |after: u64| last == 0 || time >= last + after;
         let first = self.lines == 0;
-        let shown = |shot: &Shot| match shot.kind {
-            Kind::Merger | Kind::Line => first || late(apart[0]),
-            _ => late(apart[1]),
+        let next = self.hurry == Some(Hurry::Next);
+        let skips = self.by_hand || matches!(self.hurry, Some(Hurry::Until(_)));
+        let mut seen = self.seen.clone();
+        let shown = |shot: &Shot| {
+            // What was seen often is only named, but now and then.
+            let (often, rests) = shots::known(shot.kind);
+            let (count, at) = seen.entry(shot.kind).or_default();
+            let news = *count < often || time >= *at + rests;
+            let in_time = match shot.kind {
+                Kind::Goal | Kind::Merger => true,
+                Kind::Line => first || late(apart[0]),
+                _ => news && late(apart[1]),
+            };
+            let shown = !skips && (in_time || next);
+            if shown {
+                (*count, *at) = (*count + 1, time);
+            }
+            shown
         };
-        let looks = !self.by_hand && day.iter().any(shown);
-        if looks {
+        let (mut looked, day): (Vec<Shot>, Vec<Shot>) = day.into_iter().partition(shown);
+        if !looked.is_empty() {
             // What is not gone to is said when all that is has been seen.
             let named = others.into_iter().find(|(_, weighty)| *weighty);
             self.afterwards = named.map(|(words, _)| words).or(self.afterwards.take());
-            day.retain(shown);
-            self.then.extend(day);
+            looked.truncate(most);
+            self.then.extend(looked);
             return;
         }
         if let Some(shot) = day.first() {
-            self.eye.at = start_of(shot);
+            if self.by_hand {
+                self.eye.at = start_of(shot).unwrap_or(self.eye.at);
+            }
             others.insert(0, (shot.words.clone(), true));
         }
         for (words, weighty) in others {
@@ -824,8 +932,93 @@ impl Watch {
         // The words of what is looked at stay with it.
         let busy = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
         if (weighty && since(READ_MS / 2) || since(READ_MS)) && !busy {
-            self.line = words;
+            self.line = self.with_reason(words);
             self.said = Some(self.time);
+        }
+    }
+
+    fn with_reason(&mut self, words: String) -> String {
+        with_reason(&mut self.reasons, words)
+    }
+
+    /// Goes on at once to somewhere: what is shown just now is left.
+    fn hurry_to(&mut self, to: Hurry) {
+        if !self.over {
+            (self.showing, self.away, self.hurry) = (None, None, Some(to));
+            // What was to be shown next is the next thing.
+            if to == Hurry::Next && !self.then.is_empty() {
+                self.hurry = None;
+            } else {
+                self.then.clear();
+            }
+        }
+    }
+
+    /// Whether the last view of the railway was seen.
+    fn has_ended(&self) -> bool {
+        let waits = if self.by_hand { 0 } else { FINALE_MS };
+        self.ended.is_none_or(|at| self.time >= at + waits)
+    }
+
+    /// What the railway came to, for the sheet at the end.
+    fn came_to(&self, host: &SessionHost) -> String {
+        let count = |kind: Kind| self.done.get(&kind).copied().unwrap_or(0);
+        let some = |count: usize, one: &str| match count {
+            1 => format!("1 {one}"),
+            count => format!("{count} {one}s"),
+        };
+        let session = host.session();
+        let years = (session.month() / 12).max(1) as usize;
+        format!(
+            "In {}: {}, {}, {} at work and {} bought.",
+            some(years, "year"),
+            some(count(Kind::Line), "line"),
+            some(session.built_stations().len(), "station"),
+            some(session.trains().len(), "train"),
+            match count(Kind::Industry) {
+                1 => "1 industry".to_string(),
+                count => format!("{count} industries"),
+            },
+        )
+    }
+
+    /// Adds to a day what was reached of what is asked for.
+    fn reach(&mut self, host: &SessionHost, day: &mut Vec<Shot>) {
+        let Some(goal) = host.goal() else {
+            return;
+        };
+        let done = goal.steps.iter().enumerate();
+        let done = done.filter(|(_, (_, done))| *done).map(|(index, _)| index);
+        let now: BTreeSet<usize> = done.collect();
+        let Some(reached) = &mut self.reached else {
+            // Such as that there is no other company yet.
+            self.reached = Some(now);
+            return;
+        };
+        let medal = goal
+            .medals
+            .first()
+            .map(|medal| medal.split([' ', ',', ':']));
+        let medal = medal
+            .and_then(|mut words| words.next())
+            .unwrap_or("the medal");
+        for index in &now {
+            if reached.insert(*index) {
+                let words = format!(
+                    "Reached: {}. That is {} of {} for {}.",
+                    goal.steps[*index].0,
+                    now.len(),
+                    goal.steps.len(),
+                    medal.to_lowercase(),
+                );
+                day.push(Shot {
+                    kind: Kind::Goal,
+                    after: self.next,
+                    words,
+                    scene: Scene::Here,
+                    bought: None,
+                });
+            }
         }
     }
 
@@ -848,12 +1041,13 @@ impl Watch {
         };
         let wide = host.wide();
         let zoom = match &shot.scene {
+            Scene::Here => self.eye.zoom,
             Scene::Along(way) => shots::zoom_along(way, wide),
             Scene::Beside(..) if quiet => shots::NEAR,
             Scene::Place(_) | Scene::Beside(..) => shots::BESIDE,
         };
         let to = Eye {
-            at: start_of(&shot),
+            at: start_of(&shot).unwrap_or(self.eye.at),
             zoom,
         };
         let flight = Flight::new(self.eye, to, wide);
@@ -867,6 +1061,10 @@ impl Watch {
         };
         let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64 / 4.0;
         self.lines += usize::from(shot.kind == Kind::Line);
+        if !quiet {
+            let (count, at) = self.seen.entry(shot.kind).or_default();
+            (*count, *at) = (*count + 1, self.time);
+        }
         if !quiet {
             self.line.clear();
         }
@@ -931,6 +1129,7 @@ impl Watch {
                     at: shots::along(way, shots::gently(there as f64 / showing.stays as f64)),
                     ..self.eye
                 },
+                Scene::Here => self.eye,
                 Scene::Place(at) => Eye {
                     at: *at,
                     ..self.eye
@@ -971,10 +1170,52 @@ impl Watch {
 }
 
 /// Where a shot begins.
-fn start_of(shot: &Shot) -> WorldPoint {
+fn start_of(shot: &Shot) -> Option<WorldPoint> {
     match &shot.scene {
-        Scene::Along(way) => way.first().copied().unwrap_or_default(),
-        Scene::Place(at) | Scene::Beside(_, at) => *at,
+        Scene::Here => None,
+        Scene::Along(way) => way.first().copied(),
+        Scene::Place(at) | Scene::Beside(_, at) => Some(*at),
+    }
+}
+
+/// A view of all the company's stations.
+fn whole(host: &SessionHost) -> Eye {
+    let stations = host.session().built_stations().iter();
+    let mut ends: Option<[WorldPoint; 2]> = None;
+    for at in stations.map(|station| station.at) {
+        let [low, high] = ends.unwrap_or([at, at]);
+        ends = Some([
+            [low[0].min(at[0]), low[1].min(at[1])],
+            [high[0].max(at[0]), high[1].max(at[1])],
+        ]);
+    }
+    let Some([low, high]) = ends else {
+        let (at, zoom) = (host.view().centre(), shots::FAR);
+        return Eye { at, zoom };
+    };
+    // It is seen aslant, and with room at its edges.
+    let cells = 1.5 * distance(low, high).max(CELL_WORLD_UNITS) / CELL_WORLD_UNITS;
+    Eye {
+        at: [0, 1].map(|axis| (low[axis] + high[axis]) / 2.0),
+        zoom: (host.wide() / cells)
+            .log2()
+            .clamp(shots::FAR, shots::NEAR - 1.0),
+    }
+}
+
+/// Leaves out a reason without a number that was told often.
+fn with_reason(reasons: &mut BTreeMap<String, usize>, words: String) -> String {
+    let Some((what, why)) = words.split_once(". ") else {
+        return words;
+    };
+    if why.chars().any(|letter| letter.is_ascii_digit()) {
+        return words;
+    }
+    let told = reasons.entry(why.to_string()).or_default();
+    *told += 1;
+    match *told > REASONS {
+        true => format!("{what}."),
+        false => words,
     }
 }
 

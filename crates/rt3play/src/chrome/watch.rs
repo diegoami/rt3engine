@@ -16,6 +16,9 @@ pub enum Viewing {
     Pause,
     Slower,
     Faster,
+    /// Goes to the next thing that is done, or to the next year.
+    Next,
+    Year,
     /// Goes on with the game oneself.
     TakeOver,
     /// Gives the view back, so that it goes along with what is built.
@@ -128,6 +131,8 @@ impl Chrome {
             place(Viewing::Pause, pause),
             place(Viewing::Slower, "Slower"),
             place(Viewing::Faster, "Faster"),
+            place(Viewing::Next, "Next"),
+            place(Viewing::Year, "+1 year"),
             place(Viewing::TakeOver, "Take over"),
         ];
         if watching.by_hand {

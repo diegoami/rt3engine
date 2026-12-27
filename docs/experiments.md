@@ -104,7 +104,7 @@ Large words under the middle of the map say what it is and why. That comes from 
 that file the orders alone are named.
 
 Of several things on one day the weightiest come first: a railway, a line, an industry, a station, a
-train. At most four are shown, small ones are only named, and what was built and taken back at once
+train. At most three are shown, small ones are only named, and what was built and taken back at once
 is left out. At *fast* two are shown, and at the fastest speed a line now and then. While nothing is
 built the view goes along with one train and another; while there is no train either, the game goes
 four times as fast.
@@ -112,13 +112,23 @@ four times as fast.
 The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
 the industries and the news; its cross folds it again.
 
-The bar at the top has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. Move the map, and
+What was seen often is only named: after six farms and mines, three stations and four new trains one
+of them is shown now and then. Every line is shown, and so is every part of the goal that is
+reached, with how many are left. The line at the bottom has the goal, how far it is and its year. At
+the end the view draws back over the whole railway, before the medal and what it all came to.
+
+The bar at the top has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. *Next* goes on at
+once to the next thing worth a look, *+1 year* to the next January. Move the map, and
 the view stays with you; *Go along again* gives it back. Every list, sheet and train can be looked
 at, and nothing can be ordered. At normal speed a month takes two seconds, at the fastest an eighth
 of one.
 
 The window can be made any size, and maximised. Without `--size` it opens nearly as large as the
 screen. Rest the pointer on a picture to read what it is.
+
+**Without the command line:** *Recorded* in the launcher lists the recordings and `.rt3game` files that
+lie beside the program, where your saved games are, or in a folder `rt3engine-lab` in either, wins
+first; choose one and click *Watch*. Or drop such a file on the program itself.
 
 In the launcher, *Watch* beside *Continue* does the same with a game you kept yourself. The game
 is only read, and no other program is needed. At its end the window compares the state it came to
