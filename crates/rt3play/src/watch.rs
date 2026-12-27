@@ -47,6 +47,8 @@ const BETWEEN_RIDES_MS: u64 = 3_000;
 /// for one that stands.
 const ALONG_MS: u64 = 14_000;
 const STANDS_MS: u64 = 2_500;
+/// How much faster the game goes while there is no train to see and nothing is done.
+const NOTHING: u64 = 4;
 /// How long words stay when nothing else is said.
 const WORDS_MS: u64 = 6_000;
 /// How much of its way to a train the view makes in a thirtieth of a second.
@@ -88,6 +90,8 @@ struct Showing {
     flight: Flight,
     /// How long it stays after the flight, but a ride, which stays for its train.
     stays: u64,
+    /// Whether its words are said, which they are as the view comes to it.
+    told: bool,
     /// How much of its time it gets.
     pace: f64,
     /// When the last tick of a ride was, the train it is beside, when that began to move, and
@@ -149,6 +153,8 @@ pub struct Watch {
     /// What is shown now, what is shown after it, and when the last was over.
     showing: Option<Showing>,
     then: VecDeque<Shot>,
+    /// What else was done, to be said when all that is shown has been seen.
+    afterwards: Option<String>,
     shown_last: u64,
     /// How many lines were shown, and the train that was ridden beside last.
     lines: usize,
@@ -308,6 +314,7 @@ impl Watch {
             said: None,
             showing: None,
             then: VecDeque::new(),
+            afterwards: None,
             shown_last: 0,
             lines: 0,
             ridden: None,
@@ -368,6 +375,7 @@ pub fn poll(
         (watch.showing, watch.away) = (None, None);
         watch.then.clear();
         host.drop_lens();
+        host.leave_out(Vec::new(), None);
     }
     chrome.tick(poll.t_ms);
     watch.listen();
@@ -394,6 +402,10 @@ pub fn poll(
         film: watch.film,
     }));
     let mut state = window::tell(chrome, host, clock);
+    // The world has the room that is there now.
+    chrome.lay_out();
+    let room = chrome.viewport();
+    host.resize(room.w as u32, room.h as u32);
     // What to do next is not for one who watches.
     state.guide.next = match watch.film {
         true => watch.name.clone(),
@@ -417,6 +429,7 @@ fn only_looks(control: Control) -> bool {
         control,
         Control::Tool(client_core::Tool::Select)
             | Control::Clock { .. }
+            | Control::Fold(_)
             | Control::Speed(_)
             | Control::View(_)
             | Control::Camera(_)
@@ -441,6 +454,7 @@ fn only_looks(control: Control) -> bool {
             | Control::ShowTrains
             | Control::EveryTrain
             | Control::Works(_)
+            | Control::OwnWorks(_)
             | Control::LeaveDeal
             | Control::Ledger
             | Control::LeaveCargo
@@ -550,6 +564,27 @@ impl Watch {
         }
     }
 
+    /// Tells the picture what is not laid yet for who looks: a line grows as the view goes
+    /// along it, and those that are shown after it are not there. And from near it names the
+    /// train that is ridden beside alone.
+    fn show_near(&self, host: &mut SessionHost) {
+        let way = |shot: &Shot| match &shot.scene {
+            Scene::Along(way) => Some(way.clone()),
+            _ => None,
+        };
+        let mut unlaid: Vec<Vec<WorldPoint>> = self.then.iter().filter_map(way).collect();
+        let mut near = None;
+        if let Some(showing) = &self.showing {
+            let there = showing.time(self.time).1;
+            if let Scene::Along(way) = &showing.shot.scene {
+                let share = shots::gently(there as f64 / showing.stays.max(1) as f64);
+                unlaid.extend(shots::rest(way, share));
+            }
+            near = Some(showing.train);
+        }
+        host.leave_out(unlaid, near.filter(|_| self.eye.zoom >= shots::NEAR - 1.0));
+    }
+
     /// The view goes along again, from where the player left it.
     fn take_back_the_view(&mut self, host: &mut SessionHost) {
         if !self.by_hand {
@@ -572,6 +607,7 @@ impl Watch {
         let past = now - self.last.replace(now).unwrap_or(now).min(now);
         let due = clock.due(now).min(MOST_TICKS);
         if self.over || self.failure.is_some() {
+            host.leave_out(Vec::new(), None);
             self.between = 1.0;
         } else if !clock.paused() {
             self.time += past;
@@ -594,11 +630,19 @@ impl Watch {
         let due = match &mut self.showing {
             None => {
                 self.between = clock.between(now);
-                due
+                let trains = host.session().trains();
+                let nothing = trains.is_empty() && !self.by_hand && self.away.is_none();
+                due * if nothing { NOTHING } else { 1 }
             }
             Some(showing) => {
                 self.between = 1.0;
                 let (on_the_way, there) = showing.time(time);
+                if !showing.told && 4 * on_the_way >= 3 * showing.flight.ms {
+                    showing.told = true;
+                    if !showing.quiet {
+                        (self.line, self.said) = (showing.shot.words.clone(), Some(time));
+                    }
+                }
                 let (trains, from) = match &showing.shot.scene {
                     Scene::Beside(trains, from) => (trains, *from),
                     // The game waits while something is looked at.
@@ -719,6 +763,7 @@ impl Watch {
     /// Says what was done on a day, and chooses what is shown of it.
     fn tell(&mut self, mut day: Vec<Shot>, speed: Speed) {
         let mut taken = BTreeSet::new();
+        let mut others: Vec<(String, bool)> = Vec::new();
         while let Some(entry) = self.diary.get(self.told) {
             if entry.after > self.next {
                 break;
@@ -740,7 +785,7 @@ impl Watch {
                 }
                 taken.insert(index);
             } else {
-                self.say(words, weighty);
+                others.push((words, weighty));
             }
         }
         let (most, _, apart) = patience(speed);
@@ -752,15 +797,21 @@ impl Watch {
             Kind::Merger | Kind::Line => first || late(apart[0]),
             _ => late(apart[1]),
         };
-        let named = day.iter().find(|shot| !shown(shot));
-        if let Some(words) = named.or(day.first()).map(|shot| shot.words.clone()) {
-            self.say(words, true);
-        }
-        day.retain(shown);
-        if !self.by_hand {
+        let looks = !self.by_hand && day.iter().any(shown);
+        if looks {
+            // What is not gone to is said when all that is has been seen.
+            let named = others.into_iter().find(|(_, weighty)| *weighty);
+            self.afterwards = named.map(|(words, _)| words).or(self.afterwards.take());
+            day.retain(shown);
             self.then.extend(day);
-        } else if let Some(shot) = day.first() {
+            return;
+        }
+        if let Some(shot) = day.first() {
             self.eye.at = start_of(shot);
+            others.insert(0, (shot.words.clone(), true));
+        }
+        for (words, weighty) in others {
+            self.say(words, weighty);
         }
     }
 
@@ -811,16 +862,17 @@ impl Watch {
             }
             _ => SEE_MS,
         };
-        let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64;
+        let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64 / 4.0;
         self.lines += usize::from(shot.kind == Kind::Line);
-        if !shot.words.is_empty() {
-            (self.line, self.said) = (shot.words.clone(), Some(self.time));
+        if !quiet {
+            self.line.clear();
         }
         self.away = None;
         self.showing = Some(Showing {
             shot,
             began: self.time,
             flight,
+            told: false,
             stays: see.max(read) as u64,
             pace: patience(speed).1,
             ticked: self.time,
@@ -844,6 +896,7 @@ impl Watch {
             after: self.next,
             words: String::new(),
             scene: Scene::Beside(trains, host.place_of_train(train)?),
+            bought: None,
         })
     }
 
@@ -854,6 +907,9 @@ impl Watch {
             self.shown_last = self.time;
         }
         if self.then.is_empty() {
+            if let Some(words) = self.afterwards.take() {
+                self.say(words, true);
+            }
             let to = Eye {
                 zoom: shots::AROUND,
                 ..self.eye
@@ -893,6 +949,7 @@ impl Watch {
             }
             flight.at(past)
         } else {
+            self.show_near(host);
             return;
         };
         let eye = match &self.showing {
@@ -902,6 +959,7 @@ impl Watch {
             },
             _ => eye,
         };
+        self.show_near(host);
         if eye != self.eye {
             self.eye = eye;
             host.look_from(eye.at, eye.zoom);

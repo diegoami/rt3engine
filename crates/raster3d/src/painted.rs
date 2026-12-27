@@ -8,7 +8,8 @@
 //! declared. It is all whole numbers but for the light's square root, as the
 //! rest of the view.
 
-use client_core::scene::TerrainLayer;
+use client_core::scene::{TerrainLayer, CELL_UNITS};
+use client_core::WorldPoint;
 use raster2d::Rgb;
 
 /// What the original shows of a pixel of the picture on level ground: so many
@@ -25,8 +26,9 @@ pub const EDGE: Rgb = [74, 66, 58];
 /// The light on a slope: 256 on level ground, no less and no more than these.
 const DARKEST: i64 = 128;
 const BRIGHTEST: i64 = 448;
-/// Toward the light: from the west and the north, as the view's other shades.
-const LIGHT: [f64; 3] = [-0.52, 0.68, 0.52];
+/// Toward the light: from the south west, as the models have it
+/// ([`crate::raster::sunlit`]).
+const LIGHT: [f64; 3] = crate::raster::SUN;
 /// How much of the light has no direction.
 const AMBIENT: f64 = 0.5;
 
@@ -38,7 +40,10 @@ const SHORE: [i64; 2] = [88, 116];
 const LEAST_SIDE: usize = 1024;
 const MOST_SIDE: usize = 2048;
 
-/// One size of the picture: RGBA in one word each.
+/// The fourth value of a pixel of water.
+const WET: u8 = 0;
+
+/// One size of the picture: RGB in one word each, and [`WET`] or 255.
 #[derive(Debug, Clone)]
 struct Level {
     side: usize,
@@ -179,7 +184,8 @@ impl Painted {
                 let (sea, river) = (of(&vertices.sea), of(&vertices.river));
                 let water = share(sea + river);
                 let tint = if river > sea { RIVER } else { SEA };
-                *pixel = [255; 4];
+                // The fourth value says whether it is mostly water.
+                *pixel = [0, 0, 0, if water > 128 { WET } else { 255 }];
                 for channel in 0..3 {
                     let texel = |y: usize, x: usize| {
                         i64::from(rgba[(tops[y] * side + lefts[x]) * 4 + channel])
@@ -212,6 +218,17 @@ impl Painted {
             levels.push(half(larger));
         }
         Some(Painted { levels, rows, cols })
+    }
+
+    /// Whether a place, in world units, is drawn as water.
+    pub fn wet_at(&self, at: WorldPoint) -> bool {
+        let level = &self.levels[0];
+        let pixel = |value: f64, count: usize| {
+            let whole = (count - 1) as f64 * CELL_UNITS as f64;
+            let at = value / whole * level.side as f64;
+            at.clamp(0.0, level.side as f64 - 1.0) as usize
+        };
+        level.pixels[pixel(at[1], self.rows) * level.side + pixel(at[0], self.cols)][3] == WET
     }
 
     /// Whether this is the ground of a terrain of that size.

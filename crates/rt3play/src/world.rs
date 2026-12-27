@@ -134,6 +134,89 @@ fn reach(model: &Model) -> f64 {
     (far(0) * far(0) + far(1) * far(1) + far(2) * far(2)).sqrt()
 }
 
+/// How near to a track's middle, and to a building's wall, no tree stands, in
+/// world units (declared; the crown of one is some 20 across).
+const TRACK_CLEARED: f64 = 22.0;
+const WALL_CLEARED: f64 = 8.0;
+
+/// Where the trees of the map are gone for what stands there now.
+pub struct Cleared {
+    /// Points along the tracks, by the square of [`TRACK_CLEARED`] they are in.
+    track: HashMap<[i64; 2], Vec<WorldPoint>>,
+    /// The buildings by the terrain cells they reach into.
+    buildings: HashMap<[i64; 2], Vec<FootprintInput>>,
+}
+
+fn square(at: WorldPoint, side: f64) -> [i64; 2] {
+    at.map(|value| (value / side).floor() as i64)
+}
+
+/// The square and the eight about it.
+fn about([x, z]: [i64; 2]) -> impl Iterator<Item = [i64; 2]> {
+    (-1..=1).flat_map(move |east| (-1..=1).map(move |north| [x + east, z + north]))
+}
+
+impl Cleared {
+    pub fn of(input: &SceneInput) -> Cleared {
+        let mut cleared = Cleared {
+            track: HashMap::new(),
+            buildings: HashMap::new(),
+        };
+        let middle = |a: [f64; 2], b: [f64; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let saved = input.saved_track.iter().map(|piece| {
+            let [a, b, c, d] = piece.corners;
+            vec![middle(a, b), middle(c, d)]
+        });
+        let lines = (input.player_track.iter()).map(|path| path.points.clone());
+        for line in lines.chain(saved) {
+            for leg in line.windows(2) {
+                let [dx, dz] = [leg[1][0] - leg[0][0], leg[1][1] - leg[0][1]];
+                let steps = (dx.hypot(dz) / (TRACK_CLEARED / 2.0)).ceil().max(1.0);
+                for step in 0..=steps as usize {
+                    let part = step as f64 / steps;
+                    let at = [leg[0][0] + dx * part, leg[0][1] + dz * part];
+                    let near = cleared.track.entry(square(at, TRACK_CLEARED));
+                    near.or_default().push(at);
+                }
+            }
+        }
+        let cell = CELL_UNITS as f64;
+        for footprint in &input.footprints {
+            let [x, z] = footprint.half_extent;
+            let reach = x.hypot(z) + WALL_CLEARED;
+            let [from, to] =
+                [-reach, reach].map(|by| square(footprint.centre.map(|v| v + by), cell));
+            for east in from[0]..=to[0] {
+                for north in from[1]..=to[1] {
+                    let here = cleared.buildings.entry([east, north]);
+                    here.or_default().push(footprint.clone());
+                }
+            }
+        }
+        cleared
+    }
+
+    pub fn has(&self, at: WorldPoint) -> bool {
+        let from = |other: WorldPoint| [at[0] - other[0], at[1] - other[1]];
+        let on_track = about(square(at, TRACK_CLEARED))
+            .filter_map(|near| self.track.get(&near))
+            .flatten()
+            .any(|&point| {
+                let [x, z] = from(point);
+                x.hypot(z) < TRACK_CLEARED
+            });
+        let under = || {
+            let here = self.buildings.get(&square(at, CELL_UNITS as f64));
+            here.into_iter().flatten().any(|building| {
+                let ([x, z], axis) = (from(building.centre), local_x_axis(building.heading));
+                let along = [x * axis[0] + z * axis[1], z * axis[0] - x * axis[1]];
+                (0..2).all(|side| along[side].abs() < building.half_extent[side] + WALL_CLEARED)
+            })
+        };
+        on_track || under()
+    }
+}
+
 /// The ground at a point, or 0 off the map.
 fn ground(terrain: Option<&TerrainLayer>, at: WorldPoint) -> f64 {
     terrain
@@ -737,4 +820,41 @@ fn authored(house: usize) -> Model {
         ]);
     }
     Model::new(positions, faces, uv, Rc::new(image(wall, roof))).expect("the authored house")
+}
+
+#[cfg(test)]
+mod cleared {
+    use super::*;
+    use client_core::scene::{Extent, Orientation, SavedPieceInput};
+
+    #[test]
+    fn no_tree_on_a_track_or_in_a_house_and_all_others_stay() {
+        let input = SceneInput {
+            saved_track: vec![SavedPieceInput {
+                slot: 1,
+                corners: [
+                    [1000.0, 0.0],
+                    [1010.0, 0.0],
+                    [1010.0, 300.0],
+                    [1000.0, 300.0],
+                ],
+            }],
+            footprints: vec![FootprintInput {
+                slot: 2,
+                kind: BuildingKind::Building,
+                centre: [-500.0, 400.0],
+                heading: std::f64::consts::FRAC_PI_4,
+                half_extent: [100.0, 10.0],
+                orientation: Orientation::Declared,
+                extent: Extent::Declared,
+            }],
+            ..SceneInput::default()
+        };
+        let cleared = Cleared::of(&input);
+        assert!(cleared.has([1005.0, 150.0]) && cleared.has([1020.0, 299.0]));
+        assert!(!cleared.has([1040.0, 150.0]) && !cleared.has([1005.0, 340.0]));
+        // The house lies slantwise, its long axis to the south east.
+        assert!(cleared.has([-440.0, 340.0]) && cleared.has([-560.0, 460.0]));
+        assert!(!cleared.has([-440.0, 460.0]) && !cleared.has([-500.0, 440.0]));
+    }
 }

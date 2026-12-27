@@ -228,6 +228,10 @@ pub struct SessionHost {
     projection: Projection,
     /// How much larger the picture is drawn than the view's zoom.
     lens: f64,
+    /// Track that is there and is not shown yet to one who watches; and from near the train
+    /// that alone has its name, if any.
+    unlaid: Vec<Vec<WorldPoint>>,
+    near: Option<Option<usize>>,
     /// The session's terrain as the scene draws it, for the 3D view's ray
     /// cast. A session's terrain does not change, so it is read once.
     terrain: Option<TerrainLayer>,
@@ -344,7 +348,13 @@ struct Behind {
 
 /// All that changes what stands still: the view, the orders, the month (which
 /// bridges there are), and the track being drawn.
-type BehindKey = (ViewState, (usize, u32), usize, Option<Vec<WorldPoint>>);
+type BehindKey = (
+    ViewState,
+    (usize, u32),
+    usize,
+    Option<Vec<WorldPoint>>,
+    Vec<Vec<WorldPoint>>,
+);
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
 /// changes it.
@@ -542,6 +552,8 @@ impl SessionHost {
             height,
             projection: Projection::Planar,
             lens: 1.0,
+            unlaid: Vec::new(),
+            near: None,
             terrain,
             assets: None,
             skin: None,
@@ -2352,8 +2364,9 @@ impl SessionHost {
             placing: self.placing(),
             station_size: self.core.station_size(),
             industries: self.industry_rows(),
-            market: self.sells_industry(),
+            market: self.lists_industry(),
             for_sale: self.works_rows(),
+            own_works: self.own_works(),
             no_industries: self.no_industries(),
             works: self.industry_card(),
             site: self.industry_question(),
@@ -2557,6 +2570,11 @@ impl SessionHost {
     /// How much larger the picture is drawn than its zoom says, while the view flies.
     pub fn lens(&self) -> f64 {
         self.lens
+    }
+
+    /// Leaves track out of the picture, and the names of all but one train and the towns.
+    pub(crate) fn leave_out(&mut self, unlaid: Vec<Vec<WorldPoint>>, near: Option<Option<usize>>) {
+        (self.unlaid, self.near) = (unlaid, near);
     }
 
     pub(crate) fn drop_lens(&mut self) {
@@ -3539,6 +3557,11 @@ impl SessionHost {
         input
             .footprints
             .extend(industries.map(|(footprint, _)| footprint));
+        if !self.unlaid.is_empty() {
+            let lines = std::mem::take(&mut input.player_track).into_iter();
+            let laid = lines.flat_map(|line| without(line, &self.unlaid));
+            input.player_track = laid.collect();
+        }
         if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
                 input.draft_track.push(draft_input(
@@ -3584,6 +3607,7 @@ impl SessionHost {
             (self.session.orders().len(), self.session.month()),
             self.session.changes_by_others(),
             self.drawn_draft(),
+            self.unlaid.clone(),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
@@ -3591,6 +3615,12 @@ impl SessionHost {
             let scene = scene::build(&input);
             let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
+            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
+                let cleared = world::Cleared::of(&input);
+                let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
+                backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+            }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,
@@ -3776,6 +3806,49 @@ impl SessionHost {
         }
         Ok(frame)
     }
+}
+
+/// The parts of a line that are not among the ways left out.
+fn without(line: PlayerPathInput, unlaid: &[Vec<WorldPoint>]) -> Vec<PlayerPathInput> {
+    let parts = crate::shots::laid(&line.points, unlaid);
+    if parts == [[0, line.points.len() - 1]] {
+        return vec![line];
+    }
+    let part = |[a, b]: [usize; 2]| {
+        let from = crate::shots::length(&line.points[..=a]);
+        let to = from + crate::shots::length(&line.points[a..=b]);
+        let raised = line.raised.iter().filter(|raised| {
+            let ends = [raised.points.first(), raised.points.last()];
+            let within = |end: Option<&engine::bridge::RailPoint>| {
+                end.is_some_and(|end| (from - 0.1..=to + 0.1).contains(&end.along))
+            };
+            ends.into_iter().all(within)
+        });
+        PlayerPathInput {
+            path: line.path,
+            points: line.points[a..=b].to_vec(),
+            grades: match line.grades.is_empty() {
+                true => Vec::new(),
+                false => line.grades[a..b].to_vec(),
+            },
+            raised: raised
+                .map(|raised| {
+                    let mut raised = raised.clone();
+                    for point in &mut raised.points {
+                        point.along -= from;
+                    }
+                    raised
+                })
+                .collect(),
+            double: line
+                .double
+                .iter()
+                .map(|double| double.map(|at| at.clamp(from, to) - from))
+                .filter(|[a, b]| b > a)
+                .collect(),
+        }
+    };
+    parts.into_iter().map(part).collect()
 }
 
 /// The middle of a frame, so many times as large.

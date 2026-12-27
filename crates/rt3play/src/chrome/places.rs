@@ -368,7 +368,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
             MapMove::West => place("TrainBuy", 10303, [0.3763, 0.4167, 0.0137, 0.0433]),
         },
         // The pane's own close tab.
-        Control::Tool(Tool::Select) => {
+        Control::Tool(Tool::Select) | Control::Fold(true) => {
             place("StationDetail", 46009, [0.4194, 0.6708, 0.0188, 0.0258])
         }
         _ => None,
@@ -457,6 +457,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Dispatch => "Dispatch",
         Control::FocusTrain => "Find train",
         Control::Follow => "Follow",
+        Control::Fold(folds) => match folds {
+            true => "X",
+            false => "",
+        },
         Control::Watch(Viewing::Pause) => "Pause",
         Control::Watch(Viewing::Slower) => "Slower",
         Control::Watch(Viewing::Faster) => "Faster",
@@ -518,6 +522,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Train(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
+        | Control::OwnWorks(_)
         | Control::Firm(_)
         | Control::Deal
         | Control::DealNow
@@ -619,6 +624,14 @@ pub(super) fn is_picture(control: Control) -> bool {
 pub(super) fn help(control: Control) -> (&'static str, &'static str) {
     const NOT_YET: &str = "Not in this version.";
     match control {
+        Control::Fold(true) => (
+            "Fold this pane",
+            "One line of what is asked for stays, and the world has the room.",
+        ),
+        Control::Fold(false) => (
+            "What is asked for",
+            "Click to open the pane with the objective, the industries and the news.",
+        ),
         Control::Tool(Tool::Select) => (
             "Close this pane",
             "Go back to the objective. What is built stays. (F1)",
@@ -918,8 +931,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "See your trains, their stops and where they are.",
         ),
         Control::List(List::Industry) => (
-            "Industry for sale",
-            "List what your company can buy: farms, mines and factories, and what they earn.",
+            "Industry",
+            "List what your company owns, and what it can buy: farms, mines and factories. (I)",
         ),
         Control::List(List::Companies) => (
             "View companies",
@@ -939,7 +952,15 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Works(_) => (
             "Look at this",
-            "Go to it, and see what it makes, earns and costs. Nothing is bought yet.",
+            "Go to it, and see what it makes, earns and costs. Nothing is bought or sold yet.",
+        ),
+        Control::OwnWorks(true) => (
+            "Your industry",
+            "List what your company owns, what each is worth and what it earned.",
+        ),
+        Control::OwnWorks(false) => (
+            "Industry for sale",
+            "List what your company can buy: farms, mines and factories, and what they earn.",
         ),
         Control::Station(_) => (
             "Go to this station",

@@ -24,6 +24,7 @@
 //! the pixel's ray against the same heights the mesh is built from.
 
 mod angles;
+mod grove;
 mod mesh;
 mod painted;
 mod pick;
@@ -31,6 +32,7 @@ mod raster;
 mod track;
 
 pub use angles::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
+pub use grove::{Grove, Planted, TREES_FROM};
 pub use mesh::{
     BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
     MAX_BLOCK_CELLS, SKIRT_DEPTH, STATION_HEIGHT, TRACK_LIFT, VEHICLE_HEIGHT, VEHICLE_LIFT,
@@ -207,6 +209,8 @@ pub fn render(scene: &Scene, camera: &Camera3) -> Frame {
 pub struct Backdrop {
     pub frame: Frame,
     depth: Vec<i64>,
+    /// Whether it has a painted ground, and so its light on the models.
+    sun: bool,
 }
 
 /// How far a line on the ground may lie under what is drawn there and still be
@@ -248,6 +252,27 @@ impl Backdrop {
     }
 }
 
+impl Backdrop {
+    /// Plants the trees of the map that stand in view, but for those on a place
+    /// that is `cleared`: under a track, or where a house is.
+    pub fn plant(
+        &mut self,
+        camera: &Camera3,
+        terrain: &TerrainLayer,
+        grove: &Grove,
+        cleared: &dyn Fn(client_core::WorldPoint) -> bool,
+    ) {
+        let (_, _, south, north) = mesh::visible(terrain, camera);
+        let mut target = raster::Target {
+            frame: &mut self.frame,
+            depth: &mut self.depth,
+            sieve: false,
+            sun: self.sun,
+        };
+        grove::draw(&mut target, camera, grove, (south, north), cleared);
+    }
+}
+
 /// [`render`], keeping the depths.
 pub fn backdrop(scene: &Scene, camera: &Camera3) -> Backdrop {
     backdrop_on(scene, camera, None)
@@ -270,12 +295,17 @@ pub fn backdrop_on(scene: &Scene, camera: &Camera3, ground: Option<&Painted>) ->
             frame: &mut frame,
             depth: &mut depth,
             sieve: false,
+            sun: ground.is_some(),
         },
         scene,
         camera,
         ground,
     );
-    Backdrop { frame, depth }
+    Backdrop {
+        frame,
+        depth,
+        sun: ground.is_some(),
+    }
 }
 
 /// Draws the trains and models of `scene` into a copy of `behind`, the same
@@ -290,12 +320,14 @@ pub fn render_over(
     let Backdrop {
         mut frame,
         mut depth,
+        sun,
     } = behind.clone();
     mesh::draw_over(
         &mut raster::Target {
             frame: &mut frame,
             depth: &mut depth,
             sieve: false,
+            sun,
         },
         terrain,
         scene,
