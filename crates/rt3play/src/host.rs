@@ -233,6 +233,8 @@ pub struct SessionHost {
     /// that alone has its name, if any.
     unlaid: Vec<Vec<WorldPoint>>,
     near: Option<Option<usize>>,
+    /// The game is watched: nobody has to be told what to do next.
+    watched: bool,
     /// The session's terrain as the scene draws it, for the 3D view's ray
     /// cast. A session's terrain does not change, so it is read once.
     terrain: Option<TerrainLayer>,
@@ -559,6 +561,7 @@ impl SessionHost {
             lens: 1.0,
             unlaid: Vec::new(),
             near: None,
+            watched: false,
             terrain,
             assets: None,
             skin: None,
@@ -630,6 +633,10 @@ impl SessionHost {
         }
         self.following = false;
         self.between = 1.0;
+        // What a watcher was shown in a way of its own is seen as it is.
+        self.watched = false;
+        self.drop_lens();
+        self.leave_out(Vec::new(), None);
         self.news_read();
     }
 
@@ -2082,6 +2089,10 @@ impl SessionHost {
     /// joined: the whole line costs more than the company starts with, so a
     /// short one has to earn first.
     fn next_with_costs(&self, missing: Option<&str>, running: bool) -> String {
+        // To look for the next line takes long, and one who watches is not told.
+        if self.watched {
+            return String::new();
+        }
         let places = self.session.station_places();
         let tool = self.core.tool();
         if running {
@@ -2580,9 +2591,19 @@ impl SessionHost {
         self.lens
     }
 
+    /// Says whether the game is watched, and not played by hand.
+    pub(crate) fn set_watched(&mut self, watched: bool) {
+        self.watched = watched;
+    }
+
     /// Leaves track out of the picture, and the names of all but one train and the towns.
     pub(crate) fn leave_out(&mut self, unlaid: Vec<Vec<WorldPoint>>, near: Option<Option<usize>>) {
         (self.unlaid, self.near) = (unlaid, near);
+    }
+
+    /// Whether the picture leaves out something that is there.
+    pub fn leaves_out(&self) -> bool {
+        !self.unlaid.is_empty() || self.near.is_some()
     }
 
     pub(crate) fn drop_lens(&mut self) {
@@ -3392,7 +3413,9 @@ impl SessionHost {
         if self.outline_key == Some((view, self.projection)) {
             return;
         }
-        if let Some((read, projection)) = self.outline_key.filter(|_| self.following) {
+        if let Some((read, projection)) =
+            self.outline_key.filter(|_| self.following || self.watched)
+        {
             let turned = |view: ViewState| (view.zoom_level(), view.yaw(), view.pitch());
             let by = [0, 1].map(|axis| view.centre()[axis] - read.centre()[axis]);
             let near = by[0].hypot(by[1]) < OUTLINE_KEPT_FOR;

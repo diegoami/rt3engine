@@ -437,6 +437,31 @@ fn a_shared_file_of_another_edition_or_version_says_so() {
     fs::remove_dir_all(&folder).expect("removed");
 }
 
+/// Taken over while the view flies to a line that is not shown yet, the game is seen as it is.
+#[test]
+fn a_game_that_is_taken_over_is_seen_whole() {
+    let Some((folder, [checkpoint, log], home)) = kept("whole") else {
+        return;
+    };
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    while !(seat.host.lens() > 1.0 && seat.host.leaves_out()) {
+        seat.wait(1);
+        assert!(!seat.watch.over(), "it flies to a line");
+    }
+    let shelf = Shelf::new(folder.0.join("saves"), "the folder".to_string());
+    let mut shown = Shown {
+        chrome: seat.chrome,
+        host: seat.host,
+        watch: seat.watch,
+        pair: None,
+    };
+    shelf.hand_over(&home, &mut shown).expect("a new game");
+    assert_eq!(shown.host.lens(), 1.0);
+    assert!(!shown.host.leaves_out());
+    let next = shown.host.guide().next;
+    assert!(!next.is_empty(), "who plays is told what to do next");
+}
+
 /// Taken over in the middle: a recording is played on as a game of its own, by hand.
 #[test]
 fn a_recording_is_taken_over_as_a_new_game_and_stays_as_it_was() {
