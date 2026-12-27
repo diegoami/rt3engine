@@ -74,7 +74,9 @@ use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
-pub use fleet::{CargoRefusal, TrainOperating, TrainStatus, TRAINS_VERSION, VEHICLE_SPACE};
+pub use fleet::{
+    CargoRefusal, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION, VEHICLE_SPACE,
+};
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};

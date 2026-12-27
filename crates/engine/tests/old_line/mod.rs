@@ -5,7 +5,7 @@
 
 use engine::bridge::BridgeKind;
 use engine::prices::{LocomotivePrice, Prices};
-use engine::session::{Session, BUILT_STATION_BASE};
+use engine::session::{Session, BUILT_STATION_BASE, TRAINS_VERSION};
 use engine::standing::{
     Building, Cargo, Carrier, Layout, Line, Piece, Railway, Railways, Service, Train,
 };
@@ -81,6 +81,7 @@ pub fn old_line() -> Railway {
             building("Market", Service::Station(2), 2_400.0, 3),
         ],
         trains: vec![train_to_town(None)],
+        memories: Vec::new(),
         track_value: 400_000.0,
         station_value: 180_000.0,
         works: Vec::new(),
@@ -101,6 +102,9 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         at,
         cargo: vec![Cargo::Any; 2],
         paid: 30_000.0,
+        speed: 0.0,
+        run: 0.0,
+        goods: Vec::new(),
     }
 }
 
@@ -117,6 +121,15 @@ pub fn boot() -> Session {
 
 /// [`boot`], where the mine makes so many loads a year.
 pub fn boot_with(mines: f64) -> Session {
+    boot_by(mines, TRAINS_VERSION)
+}
+
+/// [`boot`], with the trains of a version.
+pub fn boot_of(version: u32) -> Session {
+    boot_by(48.0, version)
+}
+
+fn boot_by(mines: f64, version: u32) -> Session {
     let engine = |name: &str, price, upkeep| LocomotivePrice {
         name: name.to_string(),
         price,
@@ -135,7 +148,7 @@ pub fn boot_with(mines: f64) -> Session {
     plain()
         .with_prices(prices)
         .and_then(|session| session.with_freight(opening(mines)))
-        .and_then(|session| session.with_trains())
+        .and_then(|session| session.with_trains_of(version))
         .expect("a game with several trains")
 }
 
