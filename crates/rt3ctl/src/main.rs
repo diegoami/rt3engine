@@ -16,6 +16,7 @@ const USAGE: &str = "rt3ctl — RT3Engine command line
 
 Usage:
   rt3ctl experiment run|batch|bench --scenario <map> [--seed <n>] [--controller scripted|objective|freight|investor] [--record] [--output <dir>]
+  rt3ctl experiment pack <recording's folder | kept game's .json> <file.rt3game>
   rt3ctl inventory [--path <install-root>] [--json | --excluded]
   rt3ctl pk4 list [--path <install-root>] [--archive <file>]... [--json]
   rt3ctl models corpus [--path <install-root>] [--json]
