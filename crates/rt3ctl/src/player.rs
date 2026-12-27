@@ -299,6 +299,11 @@ struct Rows {
     lines: HashMap<[usize; 2], Vec<Option<(f64, f64)>>>,
 }
 
+/// Whether a trial's rule is on.
+fn trial(name: &str) -> bool {
+    std::env::var_os("BOT_TRIAL").is_some_and(|on| on.to_string_lossy().contains(name))
+}
+
 struct Player {
     session: Session,
     style: Style,
@@ -448,7 +453,7 @@ pub(crate) fn controlled_with_objectives(
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
-    player.feed_existing_factories = matches!(planning, Planning::Freight);
+    player.feed_existing_factories = matches!(planning, Planning::Freight) || trial("B");
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = player.run(options);
     Ok(Play {
@@ -2023,6 +2028,9 @@ impl Player {
         // Those a line needs are bought with it.
         let lines = |want: &Want| matches!(want.what, What::Line(_) | What::Joined { .. });
         if goal.wants.iter().any(|want| lines(want) && !want.done) {
+            if trial("A") && self.session.month() >= 12 {
+                self.buy_cheap_rights(goal);
+            }
             return;
         }
         for none in &goal.rights {
@@ -2033,6 +2041,39 @@ impl Player {
                 continue;
             }
             self.buy_right(none.territory);
+        }
+    }
+
+    /// Buys the rights the goal needs that cost less than half of the cash, long before the
+    /// line that needs them is laid.
+    fn buy_cheap_rights(&mut self, goal: &Goal) {
+        for none in &goal.rights {
+            let price = none.price.map_or(f64::INFINITY, |price| price as f64);
+            if price < 0.5 * self.cash() && price < self.spare() {
+                self.buy_right(none.territory);
+            }
+        }
+    }
+
+    /// How many years it takes to haul so many loads of a cargo, reckoned back from the date:
+    /// half of what the two best makers of it sold in their last full year, and three years to
+    /// build. Nine, as for every other work for the goal, where nobody makes any.
+    fn years_to_haul(&self, cargo: &str, loads: f64) -> f64 {
+        const BUILDING: f64 = 3.0;
+        const USUAL: f64 = 9.0;
+        let all = self.session.industries().into_iter();
+        let makers = all.filter(|one| one.trade.makes.iter().any(|made| made == cargo));
+        let mut makes: Vec<f64> = makers
+            .filter_map(|one| {
+                let price = self.session.goods_at(one.at, cargo)?.price;
+                (price > 0).then(|| f64::from(one.books.revenue[1]) / f64::from(price))
+            })
+            .collect();
+        makes.sort_by(|a, b| b.total_cmp(a));
+        let a_year = 0.5 * makes.iter().take(2).sum::<f64>();
+        match a_year > 0.1 {
+            true => (loads / a_year + BUILDING).max(USUAL),
+            false => USUAL,
         }
     }
 
@@ -2458,7 +2499,11 @@ impl Player {
         }
         let score = |plan: &Plan| (plan.loads * 40_000.0 + plan.net) / plan.cost.max(60_000.0);
         // One far line for it does not take all there is.
-        let bearable = 0.5 * self.cash().max(1_500_000.0);
+        let late = trial("A") && left < self.years_to_haul(cargo, (count - now) as f64);
+        let bearable = match late {
+            true => f64::INFINITY,
+            false => 0.5 * self.cash().max(1_500_000.0),
+        };
         let good = |plan: &Plan| plan.loads > 0.3 && plan.cost < bearable;
         let best = |most: f64| {
             let plans = self.plans(most, Some(cargo), at).into_iter();
