@@ -99,6 +99,24 @@ Both were played on top of the script's newer rules for industry and trains (mai
 
 A third was looked at and dropped: to make an input only where everything else the goal's works take lies at a station with track to another. In *Chicago to New York* it stopped none of the tire factories.
 
+### Three games on maps without a gold, played twice
+
+Main 8cbd1af, `freight` 4, where the script buys mines and farms while they beat the best line. That rule takes a line at 0.6 of its plan for its later years, and the plan has marked them down already. So each was played again with that 0.6 taken out and nothing else changed (on a52df32, whose player is the same). One game each: a reading, not a measurement.
+
+| Game | First train | Result | Asked goods | Player's fortune |
+| --- | --- | --- | --- | --- |
+| *Pacific NW*, seed 12 | May 1943 | loss | 19 of 100 furniture, 0 of 70 meat | $2.4M |
+| without the 0.6 | January 1930 | loss | 0, 0 | $0.8M |
+| *Japan Trembles*, seed 11 | January 1964 | loss | 18 of 20 meat | $3.0M |
+| without | January 1964 | bronze | 25 meat | $3.0M |
+| *South East Australia*, seed 12 | January 1955 | silver | 507 of 500 wool | $1.7M |
+| without | May 1954 | silver | 357 wool | $0.5M |
+
+- **A railway sooner is not a better game.** The first reading of *Pacific NW* was that thirteen years of mines without a train are the fault. With the railway first the company had one train until 1943 and 11 in 1954, where the mines had paid for 44.
+- **What *Pacific NW* lacks is lumber.** The script built six furniture factories for $12M from 1945 to 1954. At the end twelve furniture factories stand there, and the best of them sells $0.16M a year. Five of the six lumber mills that sell most lie in Canada, where the company has no rights. No lumber mill was built, and no train was told to take meat.
+- ***Japan Trembles* missed its bronze by two loads.** Niigata was joined in January 1978, and the packing plant's town in November, seven years before the date.
+- ***South East Australia* has its wool; for the gold the money lacks**: book value $13.7M of $15M, own fortune $1.7M of $5M. The map bars bonds and new shares.
+
 ## Others, by the company's value after six years
 
 40 or 56 starts each, seeds 11 to 14. **None of these is a count of medals.** The first one gained most here, and in 40 full games it had 62 points against 61 and two golds fewer.
