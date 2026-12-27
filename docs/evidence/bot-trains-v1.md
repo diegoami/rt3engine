@@ -447,3 +447,13 @@ no fewer points, no more companies lost and no fewer maps with a gold. **The las
 medals better in more games than worse, one-sided p below 0.05; companies lost not more; fortunes higher in more games than
 lower, below 0.05; games won in gold and maps with a gold not fewer. *Texas Tea*, *California Island* and *Pacific NW* are shown by
 themselves.
+
+### If both V and K pass, declared before either is judged
+
+Each has its last word on `main` alone: V on seeds 141 to 160, K on 71 to 78. As they may work against each other, both
+together are then played once against `main` before both go in: `objective`, the 32 maps, seeds 7 to 10, 128 pairs. Medals have
+to be better in more games than worse, and companies lost and games won in gold no worse than with the better of the two
+alone on the same seeds. V is without effect on the 27 maps whose medals ask for no speed, so there V alone is `main`.
+
+Another track tries a rule of its own in the same script (`claude/track-b-date`). Whichever passes first is merged first; the
+other merges `main` and repeats its choosing round before its pull request.
