@@ -429,7 +429,15 @@ impl Session {
             true => work.max(haul.wants_service(quicker)),
             false => work,
         };
-        let ticks = ((work / minutes).round() as u64).max(told).max(1);
+        // What an order says is what it takes at the least; the usual five ticks say nothing in
+        // a game where trains leave as soon as they can. One that came in has lost half of its
+        // tick in the mean, since it gets to its stop within one and stands from the next.
+        let (told, came) = if self.trains_leave && told <= DEFAULT_DWELL_TICKS {
+            (0, unloaded.map_or(0.0, |_| 0.5))
+        } else {
+            (told, 0.0)
+        };
+        let ticks = ((work / minutes - came).round() as u64).max(told).max(1);
         if serves {
             haul.serve(ticks as f64 * minutes, quicker);
         }

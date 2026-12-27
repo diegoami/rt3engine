@@ -41,6 +41,7 @@ MONTHS = 12
 PAPER, LEDGER, TOLERANCE = ((230, 95), "dddcd3"), ((182, 395), "bc361f"), 16
 LEVELS = {"easy": 340, "normal": 405, "hard": 468, "expert": 533}       # the buttons of the setup, at y 172
 CLOSE_PAPER, CLOSE_LEDGER = "click 638 104", "click 182 414"
+VIEW_LEFT, EXIT, EXIT_RIGHT = 285, 445, 486
 OK_LEFT, OK_RIGHT, OK_MIDDLE, OK_ROWS, OK_HEIGHT = 360, 411, 386, range(230, 470), 12
 
 
@@ -87,7 +88,10 @@ def window(colour):
         return red > 165 and green > 135 and blue < 130 and red - blue > 70
     rows = [y for y in OK_ROWS if gold(OK_LEFT, y) and gold(OK_RIGHT, y)]
     if len(rows) >= OK_HEIGHT:                          # before the ledger: a question opens over it
-        return ("question", (rows[0] + rows[-1]) // 2)
+        middle = (rows[0] + rows[-1]) // 2
+        # An industry seen for the first time: *View It* and *Exit*, side by side where one OK is.
+        beside = all(sum(gold(x, y) for y in rows) >= OK_HEIGHT for x in (VIEW_LEFT, EXIT_RIGHT))
+        return ("notice" if beside else "question", middle)
     return "ledger" if near(*LEDGER) else None
 
 
@@ -97,7 +101,9 @@ def answer(seen):
         return CLOSE_PAPER
     if seen == "ledger":
         return CLOSE_LEDGER
-    return f"click {OK_MIDDLE} {seen[1]}" if seen else None
+    if not seen:
+        return None
+    return f"click {EXIT if seen[0] == 'notice' else OK_MIDDLE} {seen[1]}"
 
 
 def day(year, month, number):
@@ -153,6 +159,14 @@ class Held:
             self.ask([line, "wait 2"], 60)
         raise Stopped(f"{date} was not reached")
 
+    def clear(self, tag):
+        """Sends away what stands over the map: under a window the game does not save."""
+        for _ in range(6):
+            line = answer(self.look(f"{self.name}-{tag}-over"))
+            if line is None:
+                return
+            self.ask([line, "wait 4"], 60)
+
     def save(self, tag):
         done, said = self.ask(["speed 0", "key shift+F7", f"waitfile 60 {QUICKSAVE}", f"keep {QUICKSAVE} {self.name}-{tag}", f"observe {tag}"], 150)
         if not done:
@@ -163,18 +177,13 @@ class Held:
 def play(held, year, first, last, yearly):
     """From one month's beginning to another's."""
     if first == 0:
-        for _ in range(6):                              # the question and the papers of the first minute
-            line = answer(held.look(f"{held.name}-first"))
-            if line is None:
-                break
-            held.ask([line, "wait 4"], 60)
+        held.clear("first")                             # the question and the papers of the first minute
         held.save("start")
     for month in range(first + 1, last + 1):
         held.until(day(year, month - 1, 28), 90, 3)
         held.until(day(year, month, 1), 60, 1, ["speed 0"])
-        if month % MONTHS == 0 and held.look(f"{held.name}-year") == "ledger":
-            held.ask([CLOSE_LEDGER, "wait 2"], 60)
         if not yearly or month % MONTHS == 0:
+            held.clear(f"month-{month}")
             held.save(f"month-{month}")
 
 

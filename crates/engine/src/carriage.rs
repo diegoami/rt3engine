@@ -32,7 +32,10 @@ use crate::territory::{Hauls, Territories, Way};
 use crate::world::WorldError;
 
 /// The version of these rules a new game is started with.
-pub const FREIGHT_VERSION: u32 = TO_THE_DAY_VERSION;
+pub const FREIGHT_VERSION: u32 = POSTS_VERSION;
+/// Travellers take a service tower or a maintenance shed for a large station
+/// ([`Freight::let_serve`]).
+pub const POSTS_VERSION: u32 = 3;
 /// A station's price is held to where its cargo went until the very day that ends, however
 /// often the freight is looked at.
 pub const TO_THE_DAY_VERSION: u32 = 2;
@@ -488,6 +491,8 @@ pub struct Carriage {
     speeds: Option<Speeds>,
     /// The version of the freight's own rules, from the start on.
     version: u32,
+    /// Derived: the towers and sheds the freight knows of.
+    posts: Vec<[f64; 2]>,
     /// The version of the rules by which the map's towns change, from the start on.
     towns: Option<u32>,
     /// The version of 1.06's own rules it is played by, from the start on.
@@ -527,6 +532,7 @@ impl Carriage {
             abroad: None,
             speeds: None,
             version: 1,
+            posts: Vec::new(),
             towns: None,
             community: None,
             pays: WITHOUT_A_LEVEL,
@@ -565,6 +571,7 @@ impl Carriage {
             }),
             speeds: self.speeds.map(|_| Speeds::default()),
             version: self.version,
+            posts: Vec::new(),
             towns: self.towns,
             pays: self.pays,
             community: self.community,
@@ -993,6 +1000,20 @@ impl Carriage {
             if let Some(territory) = abroad.map.counted_at(at) {
                 abroad.stations.insert(id, territory);
             }
+        }
+    }
+
+    /// Whether towers and sheds count for those who travel.
+    pub(crate) fn counts_posts(&self) -> bool {
+        self.version >= POSTS_VERSION
+    }
+
+    /// Tells the freight where the towers and sheds of all companies stand from this tick on.
+    pub(crate) fn know_posts(&mut self, tick: u64, at: &[[f64; 2]]) {
+        if self.posts != at {
+            self.posts = at.to_vec();
+            let cells: Vec<_> = at.iter().map(|at| at.map(|at| at / CELL_UNITS)).collect();
+            self.freight(tick).let_serve(&cells);
         }
     }
 

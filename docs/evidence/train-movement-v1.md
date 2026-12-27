@@ -146,7 +146,7 @@ elsewhere. Which of the two it is was not shown. Nothing was changed for it.
 - **Every station does a tower's and a shed's work**, in games made before 2026-12-26: new ones have towers and sheds to build, and stations that give nothing ([service-buildings-v1.md](service-buildings-v1.md)). There the player builds neither; those a map starts with do their own since #420. A train low on anything stops at the next station of the company's on its way, for the original's times; at its own stops it is filled while it
   stands. That costs nothing, where the original's cost money.
 - 28 units of line for the locomotive with its tender and for each car. The tender stands with it.
-- Unloading takes the mean time. The schedule's own time at a stop is the least.
+- Unloading takes the mean time. The schedule's own time at a stop is the least; since `trains` 6 the usual five ticks no longer are, and a train leaves when its work is done, less half a tick for the one it came in ([income-of-a-line-v1.md](income-of-a-line-v1.md#standing-at-a-stop)).
 - A breakdown is drawn from a stream of random numbers of its own.
 - The weather, cabooses, and what the computer's companies have easier are left out.
 - A crashed train is written off as a retired one is. The original's options against crashes and breakdowns are not offered.

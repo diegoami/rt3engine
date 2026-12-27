@@ -25,8 +25,9 @@ use crate::track::Roads;
 /// stands at a stop keeps its place when its way is found again (#387), 3 since a train is
 /// billed by the week and one that was put at a stop has nothing to unload, 4 since it brakes
 /// over three pieces of track and not five (#567), 5 since one that is sent elsewhere on its
-/// way weighs what it has left (#634).
-pub const TRAINS_VERSION: u32 = 5;
+/// way weighs what it has left (#634), 6 since one stands at a stop no longer than its work
+/// takes there.
+pub const TRAINS_VERSION: u32 = 6;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -34,6 +35,9 @@ const BRAKES_LATE: u32 = 4;
 /// The first version that weighs a train again as it is sent elsewhere. Before, a new one that
 /// had not left a stop had no weight at all, and went at a tenth of its speed.
 const WEIGHED_AGAIN: u32 = 5;
+/// Since this one a train stands at a stop no longer than its work takes there
+/// ([`Session::stand`]).
+const NO_LONGER: u32 = 6;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -1249,6 +1253,7 @@ impl Session {
             return None;
         }
         self.fleet = Some(Fleet::of(version));
+        self.trains_leave = version >= NO_LONGER;
         self.boot_digest.take();
         Some(self)
     }

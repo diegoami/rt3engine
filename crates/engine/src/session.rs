@@ -383,6 +383,8 @@ pub struct Session {
     water_by_table: bool,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
+    /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
+    trains_leave: bool,
     /// What each path in the network cleared when it was built, by commit
     /// index: the player's route, trip and stops, for `RemoveLastBuild`.
     cleared: Vec<ClearedRoute>,
@@ -1718,6 +1720,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             serviced: false,
+            trains_leave: false,
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -1807,6 +1810,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             serviced: false,
+            trains_leave: false,
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
@@ -4255,6 +4259,7 @@ impl Session {
             return;
         }
         let placed = (std::mem::take(&mut self.placed) > 0).then(|| self.placing());
+        self.tell_of_posts();
         self.tick += 1;
         self.step_company(true);
         self.step_company(false);
