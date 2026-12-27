@@ -77,6 +77,10 @@ impl SessionHost {
             read: self.written.read,
             asks: session.asked().is_some(),
             status: lines,
+            lasting: match status {
+                true => crate::lasting::page(session),
+                false => Vec::new(),
+            },
         }
     }
 

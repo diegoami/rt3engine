@@ -470,6 +470,7 @@ fn only_looks(control: Control) -> bool {
             | Control::News
             | Control::NewsRow(_)
             | Control::NewsStatus
+            | Control::Lasting
             | Control::NewsScroll(_)
             | Control::CloseNews
             | Control::Expand(_)
