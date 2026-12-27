@@ -57,6 +57,18 @@ GitHub-only table is superseded by this one.
 | [PK4Scape](https://www.moddb.com/downloads/pk4scape), [id-pk4-extractor](https://github.com/klaussilveira/id-pk4-extractor) | id Tech 4 PK4 tools (Doom 3, Quake 4) | n/a (separate projects) | Not applicable: RT3's PK4 is not the id Tech 4 container; the shared extension is a false friend. |
 | Generic editors named by the community (XVI32, Hexplorer, DDSview, DDS Converter 2, NVidia DDS utilities, GIMP, MicroDEM) | General hex, image or GIS tools | Various | No RT3-specific format knowledge; no adoption and no impact. |
 
+## Could a recording be played in OpenRT3?
+
+Asked by the owner on 2026-12-27; **no work is begun.** A recorded play of ours has 600 to 2,400 orders. By the mouse a line with its stations and one train takes some twenty minutes in the original, so only a program could give them.
+
+- OpenRT3 has LAN play, by its README. In a multiplayer game each thing a player does is sent as a message and carried out from it. So a recording could be fed as such messages at their dates, with a small translator for each of our dozen kinds of order.
+- Track is the hard one. Our orders give its points, the game lays its own pieces from place to place: a line would be given by its ends and may run otherwise.
+- It is program 1.06, on Windows. Whether it runs without a screen or under Wine has not been tried.
+- To *play* there and not only repeat, a player must read the game as it stands. Our reader of saves does that from a quick save.
+- **Who builds it reads that source, and so should not write the engine** (the policy above). That is the owner's to decide first.
+
+*What was looked at on that day, against the policy, before it was called to mind:* by the session of the fidelity track the README, the names of the message handlers, some twenty single lines found by a search (declarations and calls, one of them a call that sells a bond) and the head of one script; by the orchestrating session the README, one list of its tools and the first sixty lines of `src/game/Commands.cpp`, includes and declarations. Neither read a function's body. Nothing of it is in the engine or in the evidence: the rule for bonds was read in the program and tested before.
+
 ## Open items
 
 - A deeper archive sweep (map sites, Trainmaster sub-sites, legacy tools) may

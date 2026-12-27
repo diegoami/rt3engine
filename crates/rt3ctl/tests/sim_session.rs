@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 2);
+    assert_eq!(checkpoint["boot"]["save_state"], 3);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -115,9 +115,45 @@ fn a_save_states_towns_go_on_as_dense_as_they_were() {
     let first = "56c4464a13b470c5a988209d51bc54cce2913bba90708e3ab9c731e054cd1f3c";
     kept(1, first);
     assert_eq!(pair.resume()["state_sha256"], first);
-    kept(3, first);
+    kept(4, first);
     let refused = pair.run("resume", &[]);
     assert!(!refused.status.success());
+}
+
+/// The industries of a save keep what they earned and the year they were put up, and so
+/// their price. Each began as new, with no year behind it, until the third version.
+#[test]
+fn a_save_states_industries_keep_their_books() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!(
+            "RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping the books of a save's industries"
+        );
+        return;
+    };
+    let mut game = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 13, 0).unwrap();
+    let mill = |game: &engine::session::Session| {
+        let industries = game.industries();
+        let mills = industries.iter().filter(|one| one.label == "Textile Mill");
+        let mills: Vec<_> = mills.map(|one| (one.books, one.price)).collect();
+        let mean =
+            |ago| mills.iter().map(|one| one.0.profit(ago)).sum::<f64>() / mills.len() as f64;
+        ([mean(1), mean(2)], mills)
+    };
+    // By the example `freight_against_save`, which reads the records itself, the save's mean
+    // mill took in $260,272 in 1828, and paid $96,800 for material and $95,172 to its people.
+    let ([last, _], mills) = mill(&game);
+    assert!((last - 68_300.0).abs() < 1.5, "{last}");
+    let built = mills.iter().map(|one| one.0.built);
+    assert!(
+        built.clone().all(|year| (1_800..1_830).contains(&year)),
+        "{mills:?}"
+    );
+    // What a mill costs new is $1,100,000, and 70 % of that if it earns nothing.
+    assert!(mills.iter().any(|one| one.1 > Some(900_000)), "{mills:?}");
+    // A year on it is the year before last.
+    game.step_ticks(30 * 12);
+    let ([_, before], _) = mill(&game);
+    assert!((before - last).abs() < 1.0, "{before}");
 }
 
 /// A game begun from a save's state is on the level that the save has.

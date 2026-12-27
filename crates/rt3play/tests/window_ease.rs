@@ -163,9 +163,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a directory");
     let map = rt3play::launch::OFFERS[1].map;
-    // With one train alone the second line can be paid for with 4 seeds of 7 to 13, before those
-    // who wait at the start were as many as in the original (`freight` 4) and since. By chance
-    // seed 7 is one of them no more; 10 was and is.
+    // With one train, and a second once money lies idle, the second line can be paid for with 4
+    // seeds of 7 to 13, of which 10 is one.
     let Some(mut window) = Installed::open_map_of(&dir, map, (WIDTH, HEIGHT), (true, 10)) else {
         eprintln!("RT3_HOME unset; skipping Eastern Canada");
         return;
@@ -199,7 +198,7 @@ fn eastern_canada_is_clear_to_a_new_player() {
     shot(&mut window, "02-loan");
     let lines = window.host.railway().deal.expect("a question").lines;
     assert!(
-        lines[2].starts_with("Your credit goes from 10 to 1 of 10."),
+        lines[2].starts_with("Your credit goes from 6 to 3 of 10."),
         "{lines:?}"
     );
     assert_eq!(lettered(&mut window, Control::Bank(BankPage::Company)), 0);
@@ -324,8 +323,12 @@ fn eastern_canada_is_clear_to_a_new_player() {
         }
         let next = window.host.guide().next;
         assert!(months < 25 * 12, "after 25 years it has ${cash:.0}: {next}");
-        // Its train is gone one day, and the guide says to buy another.
-        if next.starts_with("Next: buy a train") && cash > 150_000.0 {
+        // Its train is gone one day, and the guide says to buy another. And with money lying
+        // idle a second one runs beside it: at the loan's 11 % (`money` 4) one alone did not
+        // bring in the second line in the scenario's 25 years, with any seed of 7 to 13.
+        let gone = next.starts_with("Next: buy a train") && cash > 150_000.0;
+        let idle = window.host.session().trains().len() == 1 && cash > 500_000.0;
+        if gone || idle {
             click(&mut window, Control::Tool(Tool::Train));
             click(&mut window, Control::Buy);
             for one in &joined {

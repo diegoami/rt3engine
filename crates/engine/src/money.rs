@@ -12,10 +12,14 @@ pub use rt3_kit::money::Bars;
 use crate::prices::Shortfall;
 
 /// The version of these rules a new game is started with. Before the second the player's own
-/// company went on however badly it did.
-pub const MONEY_VERSION: u32 = 3;
+/// company went on however badly it did. Since the fourth the books of a map's company are
+/// turned over the three years before the game.
+pub const MONEY_VERSION: u32 = 4;
 /// Shares can be sold that somebody does not have.
 pub const SHORT_VERSION: u32 = 3;
+/// Since this one the years that a map's company has behind it are those before the three
+/// that run before the game.
+const TURNED_VERSION: u32 = 4;
 
 /// A player buys and sells shares by the thousand.
 pub const LOT: i64 = 1_000;
@@ -50,12 +54,14 @@ impl From<rt3_kit::money::Start> for Opening {
 }
 
 impl Opening {
-    /// The company and the player's purse on the first day of a year.
-    pub fn begin(&self, year: u16, minutes: i32) -> (Finance, Purse) {
+    /// The company and the player's purse on the first day of a year, by the rules of a
+    /// version.
+    pub fn begin(&self, version: u32, year: u16, minutes: i32) -> (Finance, Purse) {
         match &self.company {
             Some((company, held)) => {
                 let purse = Purse::of(self.cash, *held);
                 let company = match self.railway {
+                    true if version >= TURNED_VERSION => company.taken_over_turned(year, minutes),
                     true => company.taken_over_running(year, minutes),
                     false => company.taken_over(year, minutes),
                 };
@@ -71,7 +77,7 @@ impl Opening {
 
     /// What the company starts with in cash.
     pub fn company_cash(&self) -> i64 {
-        self.begin(1, 0).0.cash() as i64
+        self.begin(1, 1, 0).0.cash() as i64
     }
 
     /// The opening as text for a digest, by the rules of a version.
@@ -108,7 +114,7 @@ impl Opening {
             )
             .unwrap();
             if self.railway {
-                let (books, _) = self.begin(u16::MAX, i32::MAX);
+                let (books, _) = self.begin(1, u16::MAX, i32::MAX);
                 let books = format!(
                     "{} {} {} {} {:08x}\n{}",
                     books.founded_year,
