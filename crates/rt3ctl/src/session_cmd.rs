@@ -30,7 +30,7 @@ use engine::level::Level;
 use engine::money::Deal;
 use engine::session::{
     NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, StationSize,
-    SESSION_VERSION,
+    TimedOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -2911,17 +2911,19 @@ fn replay(
     }
 }
 
-fn replay_once(
-    command: &Job,
+/// An order line of a log: its bytes, and what they say.
+type RawLine<'a> = (&'a [u8], Line);
+
+/// The log's order lines, and how many of them the checkpoint covers: those are the very
+/// lines it was written with.
+fn lines_of<'a>(
     checkpoint: &Checkpoint,
-    log: &[u8],
-    progress: &Progress,
-) -> Result<Resumed, Refusal> {
-    let kept = checkpoint.boot.profile.as_ref();
+    log: &'a [u8],
+) -> Result<(Vec<RawLine<'a>>, usize), Refusal> {
     let (header, lines) = parse_log(
         log,
         &checkpoint.boot.session_id,
-        kept,
+        checkpoint.boot.profile.as_ref(),
         checkpoint.boot.computer_players(),
     )?;
     let covered = usize::try_from(checkpoint.orders)
@@ -2944,6 +2946,16 @@ fn replay_once(
              log_sha256"
         )));
     }
+    Ok((lines, covered))
+}
+
+fn replay_once(
+    command: &Job,
+    checkpoint: &Checkpoint,
+    log: &[u8],
+    progress: &Progress,
+) -> Result<Resumed, Refusal> {
+    let (lines, covered) = lines_of(checkpoint, log)?;
 
     // The files are sound, so the installation is looked at: once, and what is
     // booted is read from the folder that was.
@@ -4383,7 +4395,7 @@ impl Progress {
 pub struct Recording {
     /// The session before its first order.
     pub start: Session,
-    pub orders: Vec<engine::session::TimedOrder>,
+    pub orders: Vec<TimedOrder>,
     /// Where the kept game stands, and its digest there.
     pub end: u64,
     pub digest: [u8; 32],
@@ -4391,6 +4403,18 @@ pub struct Recording {
     pub track: SparseBlobCollection,
     pub stations: Vec<StationMark>,
     pub root: Option<PathBuf>,
+}
+
+/// A digest from its sixty-four figures.
+fn digest_of(figures: &str) -> Option<[u8; 32]> {
+    let mut digest = [0; 32];
+    if figures.len() != 64 || !figures.is_ascii() {
+        return None;
+    }
+    for (index, byte) in digest.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&figures[2 * index..2 * index + 2], 16).ok()?;
+    }
+    Some(digest)
 }
 
 impl Recording {
@@ -4405,18 +4429,61 @@ impl Recording {
         let progress = Progress::default();
         let worked = WorkedOut::of(checkpoint, log, path, choice, &progress)?;
         let (played, source) = (worked.resumed.session, worked.resumed.source);
-        let recorded = worked.checkpoint.boot;
-        let start = boot(&recorded, source.clone())?;
+        let orders = played.orders().to_vec();
+        Recording::of(&worked.checkpoint, orders, played.state_digest(), source)
+    }
+
+    /// The same, but at once: its files are checked, and that its orders come to the state
+    /// that was kept is for whoever plays them to see.
+    pub fn begin(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+    ) -> Result<Recording, Refusal> {
+        let command = SessionCommand {
+            checkpoint,
+            log,
+            path,
+            json: false,
+            action: Action::Resume,
+        };
+        let command = Job { command, choice };
+        guard(&command)?;
+        let kept = load_checkpoint(&command.checkpoint)?;
+        command.check_profile(kept.boot.profile.as_ref())?;
+        check_log_binding(&command, &kept)?;
+        let log = read_log(&command.log)?;
+        let (mut lines, covered) = lines_of(&kept, &log)?;
+        lines.truncate(covered);
+        let orders = lines.into_iter().map(|(_, line)| TimedOrder {
+            at_tick: line.at_tick,
+            order: line.order,
+        });
+        let digest = digest_of(&kept.state_sha256)
+            .ok_or_else(|| corrupt("its state_sha256 is no digest"))?;
+        let source = command.source_of(&kept.boot)?;
+        Recording::of(&kept, orders.collect(), digest, source)
+    }
+
+    fn of(
+        checkpoint: &Checkpoint,
+        orders: Vec<TimedOrder>,
+        digest: [u8; 32],
+        source: Option<Source>,
+    ) -> Result<Recording, Refusal> {
+        let recorded = &checkpoint.boot;
+        let start = boot(recorded, source.clone())?;
         let root = source.as_ref().map_or_else(
             || crate::install_root(None),
             |source| Some(source.root().to_path_buf()),
         );
-        let (track, stations) = saved_track(&recorded, source)?;
+        let (track, stations) = saved_track(recorded, source)?;
         Ok(Recording {
             start,
-            orders: played.orders().to_vec(),
-            end: played.tick(),
-            digest: played.state_digest(),
+            orders,
+            end: checkpoint.tick,
+            digest,
             track,
             stations,
             root,

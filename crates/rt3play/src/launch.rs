@@ -44,6 +44,7 @@ use rt3ctl::session_cmd::{
 use crate::chrome::{Chrome, Rect};
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
+use crate::watch::{self, Watch};
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
 
 /// The scenario the launcher starts, by its map's name.
@@ -826,6 +827,8 @@ pub enum Target {
     Sandbox,
     /// Continue the chosen game.
     Continue,
+    /// Watch it from its first order.
+    Watch,
     /// Choose a game, by its place in the list.
     Game(usize),
     /// Show the player's games, or the original's saves.
@@ -865,12 +868,21 @@ pub enum Choice {
         costs: bool,
     },
     Continue(usize),
+    /// Watch a game from its first order. It is only read.
+    Watch(usize),
     /// Look into a save of the original.
     Look(usize),
     /// Begin from the one that was looked into.
     Begin,
     /// Show another profile's games and installation.
     Edition(Profile),
+}
+
+/// A game opened to be watched.
+pub struct Shown {
+    pub chrome: Chrome,
+    pub host: SessionHost,
+    pub watch: Watch,
 }
 
 /// A game opened for play.
@@ -1004,6 +1016,8 @@ pub struct Launcher {
     opening: Option<Choice>,
     /// The game that is being opened, or the one that *Continue* offers, begun early.
     working: Option<Working>,
+    /// The game that was opened to be watched.
+    shown: Option<Shown>,
     quitting: bool,
     hover: Option<Target>,
     /// What the held press began on; the outer `Some` is a held press.
@@ -1022,7 +1036,9 @@ const MORE_COMPUTER_PLAYERS: [i64; 4] = [532, 128, 46, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
 const SANDBOX: [i64; 4] = [222, 182, 356, 50];
-const CONTINUE: [i64; 4] = [222, 236, 356, 50];
+const CONTINUE: [i64; 4] = [222, 236, 288, 50];
+const WATCH: [i64; 4] = [514, 236, 64, 50];
+const LOOK: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
 const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
@@ -1133,6 +1149,7 @@ impl Launcher {
             failure: None,
             opening: None,
             working: None,
+            shown: None,
             quitting: false,
             hover: None,
             pressed: None,
@@ -1331,7 +1348,7 @@ impl Launcher {
                     });
                     placed(
                         Target::Look,
-                        setup(CONTINUE),
+                        setup(LOOK),
                         "Go on from this save",
                         about.unwrap_or_default(),
                         ready && one.is_some(),
@@ -1339,6 +1356,15 @@ impl Launcher {
                 }
             },
         ];
+        if !self.of_the_original {
+            targets.push(placed(
+                Target::Watch,
+                setup(WATCH),
+                "Watch",
+                "it again".to_string(),
+                ready && self.chosen.is_some(),
+            ));
+        }
         if self.has_level() {
             let rect = match self.computer_player_limit {
                 0 => LEVEL_ALONE,
@@ -1517,6 +1543,7 @@ impl Launcher {
             Target::MoreComputerPlayers => self.computer_players += 1,
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
+            Target::Watch => self.opening = self.chosen.map(Choice::Watch),
             Target::Game(index) => self.chosen = Some(index),
             Target::Games => self.of_the_original = false,
             Target::Originals => self.of_the_original = true,
@@ -1634,6 +1661,13 @@ impl Launcher {
             profile: self.profile,
             ..play
         };
+        if let Choice::Watch(index) = choice {
+            match self.show(index, play) {
+                Ok(shown) => self.shown = Some(shown),
+                Err(refusal) => self.failure = Some(explain(&refusal)),
+            }
+            return None;
+        }
         match self.begin(choice, play) {
             Ok(started) => Some(started),
             Err(failure) => {
@@ -1644,6 +1678,24 @@ impl Launcher {
                 None
             }
         }
+    }
+
+    /// The game that was opened to be watched, once.
+    pub fn take_shown(&mut self) -> Option<Shown> {
+        self.shown.take()
+    }
+
+    fn show(&self, index: usize, play: Play) -> Result<Shown, String> {
+        let game = self.games.get(index).ok_or("There is no such game.")?;
+        let (checkpoint, log) = (game.pair.checkpoint.clone(), game.pair.log.clone());
+        let root = Some(self.root.clone()?);
+        let skin = Rc::clone(&self.skin);
+        let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, play)?;
+        Ok(Shown {
+            chrome,
+            host,
+            watch,
+        })
     }
 
     /// Tries what a game begun from a save would be, and says it on a page of its own.
@@ -1696,7 +1748,7 @@ impl Launcher {
                     .ok_or("There is no folder for saved games.")?
                     .take_over(&root, original, look)?
             }
-            Choice::Look(_) | Choice::Edition(_) => {
+            Choice::Look(_) | Choice::Edition(_) | Choice::Watch(_) => {
                 return Err("There is no such game.".to_string())
             }
         };
@@ -1930,7 +1982,7 @@ impl Launcher {
         let what = match choice {
             Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
-            Choice::Continue(index) => match self.games.get(index) {
+            Choice::Continue(index) | Choice::Watch(index) => match self.games.get(index) {
                 Some(Game {
                     about: Ok(about), ..
                 }) => about.words(),
@@ -1967,6 +2019,7 @@ impl Launcher {
             Choice::New { .. } => "Its map is being read.",
             Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
+            Choice::Watch(_) => "It is shown from its beginning.",
             Choice::Look(_) => "The save is looked into.",
             Choice::Begin => "The save is copied, and its railway taken over.",
         };

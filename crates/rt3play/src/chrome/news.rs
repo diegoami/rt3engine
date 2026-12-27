@@ -165,6 +165,11 @@ impl Chrome {
         }
     }
 
+    /// All that was said counts as shown.
+    pub(super) fn pass_all_news(&mut self) {
+        self.desk.seen = self.desk.news.cards.len();
+    }
+
     /// The open choice was answered.
     pub(super) fn answered(&mut self) {
         (self.desk.seen, self.desk.first) = (self.desk.seen + 1, 0);
@@ -404,7 +409,7 @@ impl Chrome {
         let w = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
         let note = Rect {
             x: v.x + pad,
-            y: v.y + pad,
+            y: v.y + pad + self.watch_rect().map_or(0, |bar| bar.h),
             w: w.max().unwrap_or(0) + 2 * pad,
             h: lines.len() as i64 * step + 2 * pad,
         };

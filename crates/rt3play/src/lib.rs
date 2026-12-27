@@ -46,6 +46,7 @@ pub mod railway;
 pub mod skin;
 pub mod store;
 mod text;
+pub mod watch;
 pub mod window;
 mod words;
 pub mod world;
