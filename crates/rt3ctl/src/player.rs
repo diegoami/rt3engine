@@ -1113,9 +1113,6 @@ impl Player {
     /// Looks at the goods of every town that is open: a station is built, its
     /// list read, and the station taken back.
     fn look_round(&mut self) {
-        if self.held.is_empty() || self.held != self.access() {
-            self.look_for_ends();
-        }
         for town in 0..self.towns.len() {
             if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
                 continue;
@@ -1641,6 +1638,11 @@ impl Player {
                 if at.is_some_and(|(_, id)| counts(a, id) == counts(b, id)) {
                     continue;
                 }
+                // The ends at works are for the goal's cargoes, until a station stands there.
+                let bare = |town: usize| self.towns[town].works && chains[town].is_none();
+                if asked.is_none() && (bare(a) || bare(b)) {
+                    continue;
+                }
                 if asked.is_none() && self.takes_away([a, b]) {
                     continue;
                 }
@@ -2029,7 +2031,12 @@ impl Player {
         self.note_who_waits();
         self.look_at_stations();
         // The news said that a country is open now, or closed.
-        if self.access() != self.held {
+        let opened = self.access() != self.held;
+        // The works that make or take the goal's cargoes, once it begins to haul them.
+        if self.session.month() == 36 || (opened && self.session.month() > 36) {
+            self.look_for_ends();
+        }
+        if opened || (self.session.month() == 36 && self.towns.iter().any(|town| town.works)) {
             self.apart.clear();
             self.look_round();
         }
