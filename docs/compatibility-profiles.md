@@ -264,7 +264,7 @@ yet.
 - **No profile chooses a reader.** `save inspect` and `save diff` name a
   file and list all three versions. `sim session init --save <file> --import-state` takes what the table says, and
   a 9701 save under every profile. What makes a trip of a save (`sim`, `boot`, `observe`, `session init --save` without `--import-state`) takes 9701 alone.
-- **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): a choice that is open, the random numbers, the upgrades of industry, what is aboard a train and a stop under way (before `trains` 7), passengers under way,
+- **What such a session does not carry over**, of any version, is listed by the command (`save_import.not_imported`): a choice that is open, the random numbers, the upgrades of industry (before `save_state` 5), what is aboard a train and a stop under way (before `trains` 7), passengers under way,
   shares held before, and short positions before `money` 3. **The window** offers the saves of the profile's installation since #603 and says all this before a game begins ([original-saves.md](original-saves.md)).
 - **Nothing is converted or written back.**
 

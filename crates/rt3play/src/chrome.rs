@@ -317,6 +317,9 @@ pub enum Control {
     Deal,
     DealNow,
     LeaveDeal,
+    /// Asks whether to upgrade the industry looked at, and does it.
+    Upgrade,
+    UpgradeNow,
     /// Turns the track pane to taking down (the original's bulldozer), and back to
     /// laying.
     TakeDown,
@@ -425,6 +428,7 @@ impl Control {
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
         let asks = std::mem::take(&mut chrome.dealing);
+        chrome.upgrading = false;
         if !matches!(self, Control::Scroll(_) | Control::Expand(_)) {
             chrome.types = false;
         }
@@ -524,6 +528,12 @@ impl Control {
                         _ => "It is yours",
                     };
                     chrome.announce(words, now_ms);
+                }
+            }
+            Control::Upgrade => (chrome.dealing, chrome.upgrading) = (true, true),
+            Control::UpgradeNow => {
+                if host.upgrade_industry().is_ok() {
+                    chrome.announce("It is upgraded", now_ms);
                 }
             }
             Control::LeaveDeal => {
@@ -971,7 +981,7 @@ pub struct Shown {
     /// The cargo the map of one is about, by its name; none for all.
     cargo_map: Option<String>,
     rights: (bool, Option<i32>),
-    industry: [bool; 2],
+    industry: [bool; 3],
     offers: Vec<(usize, String)>,
     railway: Railway,
     map: routes::MapView,
@@ -1068,6 +1078,8 @@ pub struct Chrome {
     /// one looked at is to be bought or sold.
     types: bool,
     dealing: bool,
+    /// Whether it is asked if it is to be upgraded.
+    upgrading: bool,
     map: routes::MapView,
     /// Which page of the locomotives on sale shows; `None` for the chosen one's.
     engine_page: Option<usize>,
@@ -1198,6 +1210,7 @@ impl Chrome {
             asking: None,
             types: false,
             dealing: false,
+            upgrading: false,
             map: routes::MapView::default(),
             engine_page: None,
             desk: news::Desk::default(),
@@ -1526,7 +1539,13 @@ impl Chrome {
             let own = self.rights_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
         } else if self.industry_rect().is_some_and(|rect| rect.contains(x, y)) {
-            Some(vec![Control::Deal, Control::DealNow, Control::LeaveDeal])
+            Some(vec![
+                Control::Deal,
+                Control::DealNow,
+                Control::LeaveDeal,
+                Control::Upgrade,
+                Control::UpgradeNow,
+            ])
         } else if self.take_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![
                 Control::TakeNow,
@@ -1851,7 +1870,7 @@ impl Chrome {
             roster: self.roster.clone(),
             cargo_map: self.cargo_map.clone(),
             rights: (self.rights, self.asking),
-            industry: [self.types, self.dealing],
+            industry: [self.types, self.dealing, self.upgrading],
             offers: self.offers.clone(),
             railway: self.railway.clone(),
             map: self.map,
@@ -2093,6 +2112,27 @@ impl Chrome {
         let sure = placing || self.dealing;
         if !sure {
             leave.label = "Close".to_string();
+        }
+        let upgrade = card.filter(|card| !placing && !card.upgrade.is_empty());
+        if upgrade.is_some() && self.dealing == self.upgrading {
+            let control = match self.upgrading {
+                true => Control::UpgradeNow,
+                false => Control::Upgrade,
+            };
+            let mut more = self.sheet_button(sheet, control);
+            if self.upgrading {
+                let aside = self.art(105.0);
+                more.rect.x -= aside;
+                leave.rect.x += aside;
+                return vec![more, leave];
+            }
+            // All three stand beside each other.
+            let mut act = self.sheet_button(sheet, Control::Deal);
+            act.label = deal;
+            let aside = self.art(178.0);
+            act.rect.x -= aside;
+            leave.rect.x += aside;
+            return vec![act, more, leave];
         }
         let control = if sure {
             Control::DealNow

@@ -1639,7 +1639,9 @@ impl Chrome {
             return Vec::new();
         };
         let asked = self.dealing && railway.site.is_none() && card.deal.is_some();
-        let words: Vec<String> = if asked {
+        let words: Vec<String> = if asked && self.upgrading {
+            card.upgrade.clone()
+        } else if asked {
             card.question.clone()
         } else {
             let title = std::iter::once(card.title.clone());

@@ -1130,6 +1130,8 @@ pub enum SessionOrder {
     },
     /// Sells an industry of the company's for half of what was paid.
     SellIndustry { works: usize },
+    /// Upgrades an industry of the company's for money: it makes twice as much from then on.
+    UpgradeIndustry { works: usize },
     /// Answers the choice that is open ([`Session::asked`]), with the number of an
     /// answer from 1. The game goes on where the choice stopped it.
     AnswerChoice { event: usize, answer: usize },
@@ -1250,6 +1252,7 @@ impl SessionOrder {
             },
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
+            SessionOrder::UpgradeIndustry { works } => format!("upgrade-industry {works}"),
             SessionOrder::AnswerChoice { event, answer } => {
                 format!("answer-choice {event} {answer}")
             }
@@ -3972,6 +3975,9 @@ impl Session {
             }
             SessionOrder::SellIndustry { works } => {
                 self.sell_industry(works).map_err(Refusal::Industry)?;
+            }
+            SessionOrder::UpgradeIndustry { works } => {
+                self.upgrade_industry(works).map_err(Refusal::Industry)?;
             }
             SessionOrder::ChooseCargo {
                 train,

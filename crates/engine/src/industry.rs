@@ -204,6 +204,14 @@ pub enum IndustryRefusal {
     NotOwned {
         name: String,
     },
+    /// Its type has no upgrade.
+    NoUpgrade {
+        name: String,
+    },
+    /// It has its upgrade already, by itself or for money.
+    AlreadyUpgraded {
+        name: String,
+    },
     /// No type has that name, or no company builds it.
     UnknownType {
         name: String,
@@ -246,6 +254,8 @@ impl IndustryRefusal {
             IndustryRefusal::NotForSale { .. } => "IndustryNotForSale",
             IndustryRefusal::AlreadyOwned { .. } => "IndustryAlreadyOwned",
             IndustryRefusal::NotOwned { .. } => "IndustryNotOwned",
+            IndustryRefusal::NoUpgrade { .. } => "IndustryNoUpgrade",
+            IndustryRefusal::AlreadyUpgraded { .. } => "IndustryAlreadyUpgraded",
             IndustryRefusal::UnknownType { .. } => "UnknownIndustryType",
             IndustryRefusal::NotOffered { .. } => "IndustryNotOffered",
             IndustryRefusal::NotYet { .. } => "IndustryNotYet",

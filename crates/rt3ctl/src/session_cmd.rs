@@ -1099,12 +1099,14 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = ECONOMY_SINCE;
+const STATE_VERSION: u32 = UPGRADES_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
 /// Since this one the economy goes on as it is driven in the save.
 pub(crate) const ECONOMY_SINCE: u32 = 4;
+/// Since this one an industry that was upgraded is so, and the others go on towards it.
+pub(crate) const UPGRADES_SINCE: u32 = 5;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -2093,6 +2095,7 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::BuyIndustry { works } => json!({"buy-industry": {"works": works}}),
         SessionOrder::SellIndustry { works } => json!({"sell-industry": {"works": works}}),
+        SessionOrder::UpgradeIndustry { works } => json!({"upgrade-industry": {"works": works}}),
         SessionOrder::AnswerChoice { event, answer } => {
             json!({"answer-choice": {"event": event, "answer": answer}})
         }
@@ -2570,13 +2573,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 territory: whole(territory, "territory")?,
             })
         }
-        "buy-industry" | "sell-industry" => {
+        "buy-industry" | "sell-industry" | "upgrade-industry" => {
             let [works] = members(fields, &["works"], name)?[..] else {
                 unreachable!("one member")
             };
             let works = whole(works, "works")?;
             Ok(match name.as_str() {
                 "buy-industry" => SessionOrder::BuyIndustry { works },
+                "upgrade-industry" => SessionOrder::UpgradeIndustry { works },
                 _ => SessionOrder::SellIndustry { works },
             })
         }
@@ -3258,7 +3262,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 rules.counts.is_none() || rules.state < BOOKS_SINCE,
                 "industry profit history",
             ),
-            (true, "industry upgrade progress"),
+            (rules.state < UPGRADES_SINCE, "industry upgrade progress"),
             (true, "the rivals' industry look dates"),
             (
                 rules.counts < Some(engine::session::TOWNS_COUNT_SINCE),
@@ -5251,6 +5255,7 @@ mod tests {
             SessionOrder::Deal(Deal::BuyRailway { company: 4 }),
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
+            SessionOrder::UpgradeIndustry { works: 41 },
             SessionOrder::AnswerChoice {
                 event: 5,
                 answer: 2,
@@ -5541,6 +5546,10 @@ mod tests {
             (
                 SessionOrder::SellIndustry { works: 41 },
                 r#"{"sell-industry":{"works":41}}"#,
+            ),
+            (
+                SessionOrder::UpgradeIndustry { works: 41 },
+                r#"{"upgrade-industry":{"works":41}}"#,
             ),
             (
                 SessionOrder::AnswerChoice {

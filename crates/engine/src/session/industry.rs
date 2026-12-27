@@ -20,6 +20,9 @@ use crate::prices::afford;
 use crate::site::rectangle;
 use crate::track::{Footprint, Provenance, WorldPoint};
 
+/// How far below nothing the cash may fall by an upgrade, as in the original.
+const UPGRADE_CREDIT: f64 = 500.0;
+
 /// The industry of a game: the boot input and the state that follows from it.
 #[derive(Debug, Clone)]
 pub(super) struct Industry {
@@ -291,6 +294,34 @@ impl Session {
         }
     }
 
+    /// Checks an `UpgradeIndustry` as [`Session::apply`] would: what it costs, 65 % of the
+    /// type's base cost with what events do to it (`0x00426aa0`). 0 in a sandbox.
+    pub fn check_upgrade_industry(&self, works: usize) -> Result<i64, IndustryRefusal> {
+        let industry = self
+            .industry
+            .as_deref()
+            .ok_or(IndustryRefusal::NotInThisGame)?;
+        let one = self
+            .industry(works)
+            .ok_or(IndustryRefusal::UnknownIndustry { works })?;
+        let name = one.label;
+        if one.owned.is_none() {
+            return Err(IndustryRefusal::NotOwned { name });
+        }
+        let kind = industry.rules.get(&one.kind);
+        let Some(cost) = kind.and_then(|kind| kind.upgrade) else {
+            return Err(IndustryRefusal::NoUpgrade { name });
+        };
+        if one.upgraded {
+            return Err(IndustryRefusal::AlreadyUpgraded { name });
+        }
+        let price = dearer(cost, self.industry_dearness());
+        if self.prices.is_some() && price as f64 <= self.player.cash + UPGRADE_CREDIT {
+            return Ok(price);
+        }
+        self.pay_for_industry(name, price)
+    }
+
     /// Checks a `BuildIndustry` as [`Session::apply`] would, without applying it:
     /// what it costs. 0 in a sandbox.
     pub fn check_build_industry(
@@ -474,6 +505,18 @@ impl Session {
         self.player.cash += price;
         self.player.revenue -= loss;
         self.note_line(Line::IndustryProfits, -loss);
+        Ok(())
+    }
+
+    /// Upgrades an industry: what it costs is added to what it stands at in the books.
+    pub(super) fn upgrade_industry(&mut self, works: usize) -> Result<(), IndustryRefusal> {
+        let price = self.check_upgrade_industry(works)? as f64;
+        let (Some(industry), Some(carriage)) = (&mut self.industry, &self.carriage) else {
+            return Err(IndustryRefusal::NotInThisGame);
+        };
+        carriage.freight(self.tick).upgrade(works);
+        *industry.owned.entry(works).or_default() += price;
+        self.player.cash -= price;
         Ok(())
     }
 

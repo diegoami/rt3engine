@@ -525,6 +525,18 @@ pub(crate) fn industry(refusal: &IndustryRefusal) -> Words {
                 String::new(),
             )
         }
+        IndustryRefusal::NoUpgrade { name } => {
+            return (
+                format!("The {} has no upgrade", name.to_lowercase()),
+                String::new(),
+            )
+        }
+        IndustryRefusal::AlreadyUpgraded { name } => {
+            return (
+                format!("The {} has its upgrade already", name.to_lowercase()),
+                String::new(),
+            )
+        }
         IndustryRefusal::UnknownType { .. } => ("No company builds that", "Choose another."),
         IndustryRefusal::NotOffered { name } => {
             return (

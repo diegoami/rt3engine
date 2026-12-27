@@ -130,6 +130,8 @@ pub struct IndustryCard {
     pub deal: Option<String>,
     /// What is asked before it is done.
     pub question: Vec<String>,
+    /// What is asked before it is upgraded; empty where it cannot be, or not be paid.
+    pub upgrade: Vec<String>,
 }
 
 /// The question before something is taken down, or why it stays.

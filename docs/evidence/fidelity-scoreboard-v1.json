@@ -477,7 +477,7 @@
    "entry_points": [
     "crates/engine/src/industry.rs::IndustryRules"
    ],
-   "gap": "the upgrade for money, hotels and post offices are missing",
+   "gap": "hotels, taverns, post offices and customs houses are missing",
    "evidence": "static",
    "refs": [
     "docs/evidence/industry-ownership-v1.md#the-originals",
