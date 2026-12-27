@@ -8,6 +8,7 @@
 mod common;
 use client_core::Tool;
 use common::*;
+use engine::session::StationSize;
 use rt3play::chrome::{Chrome, Closed, Control, Only, Rect};
 use rt3play::skin::Skin;
 use rt3play::{Ground, HostKey, PointerState, Poll, Projection};
@@ -406,9 +407,9 @@ fn closed_controls_and_only_choices_change_nothing() {
         (
             Some(Tool::Station),
             vec![
-                Control::Closed(Closed::LargeStation),
+                Control::Size(StationSize::Large),
                 Control::Closed(Closed::FlexibleHeading),
-                Control::Only(Only::SmallStation),
+                Control::Size(StationSize::Small),
                 Control::Only(Only::LockedHeading),
             ],
         ),

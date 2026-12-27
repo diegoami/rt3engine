@@ -82,17 +82,21 @@ impl Stop {
     }
 }
 
+/// The middle of what a station of a size sells from, in cells. A small one's place counts to
+/// the middle of a quarter of a cell, the others' to the middle of the cell.
+fn middle(at: [f64; 2], size: usize) -> [f64; 2] {
+    let side = CELL_SIDE as f64;
+    at.map(|at| match size {
+        SMALL => (at / side * 2.0).floor() * 0.5 + 0.25,
+        _ => (at / side).floor() + 0.5,
+    })
+}
+
 /// The cells a station of a size sells from.
 fn reach(ground: &Ground, x: f64, z: f64, size: usize) -> Vec<(usize, f32)> {
     let side = CELL_SIDE as f64;
     let reach = REACH[size];
-    // A small one's place counts to the middle of a quarter of a cell, the
-    // others' to the middle of the cell.
-    let middle = |at: f64| match size {
-        SMALL => (at / side * 2.0).floor() * 0.5 + 0.25,
-        _ => (at / side).floor() + 0.5,
-    };
-    let (x, z) = (middle(x), middle(z));
+    let [x, z] = middle([x, z], size);
     let Some(home) = ground.cell_at(x * side, z * side) else {
         return Vec::new();
     };
@@ -287,6 +291,26 @@ impl Freight {
             self.stops.list.remove(index);
             self.close_ways(index);
         }
+    }
+
+    /// Around where and how far a station of a size at a place would sell from, and how many
+    /// houses and other buildings are in the cells of it. All in terrain cells.
+    pub fn reach_of(&self, at: [f64; 2], size: usize) -> ([f64; 2], f64, [usize; 2]) {
+        let side = CELL_SIDE as f64;
+        let cells = reach(&self.map.ground, at[0], at[1], size);
+        let within = |placed: &super::Placed| {
+            let cell = self.map.ground.cell_at(placed.x, placed.z);
+            cell.is_some_and(|cell| cells.iter().any(|(one, _)| *one == cell))
+        };
+        let mut found = [0; 2];
+        for (_, placed) in self.standing().filter(|(_, placed)| within(placed)) {
+            found[usize::from(!self.is_house(placed))] += 1;
+        }
+        (
+            middle(at, size).map(|at| at * side),
+            REACH[size] * side,
+            found,
+        )
     }
 
     /// The cell a station stands in.

@@ -299,8 +299,8 @@ fn eastern_canada_is_clear_to_a_new_player() {
     window.click_control(Control::Answer(1), 200_200);
 
     // What the guide says a line costs is what it then costs, to a tenth: it is a rough sum,
-    // for the player chooses the site. So a tenth more is saved up, or the station may leave
-    // too little for its line. With one small station in towns as wide as the original's
+    // for the player chooses the site. So it says build with a tenth more in hand, or the station
+    // may leave too little for its line. With one small station in towns as wide as the original's
     // (#616) and three towers paid for (#613) that takes more than ten years.
     let sum = |window: &Window| -> Option<f64> {
         let next = window.host.guide().next;
@@ -312,7 +312,11 @@ fn eastern_canada_is_clear_to_a_new_player() {
     let said = loop {
         let session = window.host.session();
         let (months, cash) = (session.month() - begun, session.player().cash);
-        if let Some(said) = sum(&window).filter(|said| cash >= 1.1 * said) {
+        if let Some(said) = sum(&window) {
+            assert!(
+                cash >= 1.09 * said,
+                "a tenth to spare: ${cash:.0} for ${said:.0}"
+            );
             break said;
         }
         let next = window.host.guide().next;

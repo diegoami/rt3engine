@@ -10,9 +10,10 @@ use common::*;
 use engine::freight::{Class, Land, Plan, Settlement, Town, Trait, TOWNS_VERSION};
 use engine::industry::{IndustryRules, IndustryType, BUILT_WORKS_BASE};
 use engine::prices::Prices;
+use engine::session::StationSize;
 use engine::session::{Session, SessionOrder};
 use engine::track::distance;
-use rt3play::chrome::{Control, List, Only, Rect};
+use rt3play::chrome::{Control, List, Rect};
 
 /// The pit by Westville, the first building of the map.
 const PIT: usize = 0;
@@ -484,10 +485,10 @@ fn a_new_industry_is_chosen_from_the_list_and_placed_after_a_question() {
     window.click(at, 1_600);
     assert!(window.chrome.industry_rect().is_none(), "nothing to ask");
     // The small station's button goes back to stations.
-    window.click_control(Control::PlaceStations, 1_700);
+    window.click_control(Control::Size(StationSize::Small), 1_700);
     assert_eq!(window.host.siting(), None);
     settle(&mut window, 1_800);
-    assert!(has(&window, Control::Only(Only::SmallStation)));
+    assert!(has(&window, Control::Size(StationSize::Small)));
 }
 
 #[test]

@@ -94,6 +94,9 @@ film shows the original's own pictures, so it stays out of Git like the recordin
 
 ## Batch and resume
 
+The newest grid is [the campaign of 2026-12-27](experiments-campaign-sizes.md), on *Normal* with the original's
+openings, towers and three sizes of station.
+
 The [pinned vanilla 1.05 campaign results](experiments-campaign.md) cover the
 32 standard freight scenarios and ten paired seeds per controller. The [rival-growth
 follow-up](experiments-campaign-rivals7.md) uses its own pinned source,
