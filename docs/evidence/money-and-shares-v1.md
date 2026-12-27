@@ -45,7 +45,7 @@ map with $100,000 for its player now starts with $1,100,000. Most games are **ha
 | **Salary** of the player: $10,000, then by the performance of the year | corroborated: 15 of 15 exact, the performance too | `0x00428ad0` |
 | A **bonus** now and then for a good performance | inferred: none was paid in those 15 years | `0x00428ad0` |
 | **Interest on cash** each month: the prime rate less 4 points, less for the part above $2, 5, 20 and 500 million, and at least 1 % | corroborated: 3 % at a prime rate of 7 % | `0x004276d0` |
-| **Interest on an overdraft**: prime + (10 − credit) + 2 points | inferred | `0x004276d0` |
+| **Interest on an overdraft**: prime + (10 − credit) + 2 points, a twelfth each month, on its own interest too. [ten years of it below](#a-company-far-below-zero-ten-years) | corroborated 2026-12-27: exact to the dollar over two years | `0x004276d0` |
 | **Interest on bonds** and the **dividend**: a quarter each as March, June, September and December begin | corroborated by one payment of the dividend in *Tutorial 2* before 23 April | `0x004276d0` |
 | **Credit**, 0 to 10, from three years' profit against interest, debt against worth, and the economy | corroborated **in part**: 15 of 15, [with two things chosen](#what-was-chosen-for-credit-and-price) | `0x00425320` |
 | **Price of a share** at a year's end | corroborated **in part**: 14 of 15 within $2, with the same choice. The other company had bought back a fifth of its shares that year, and the pressure of that is not kept. The price as it stands is exact for both companies, with nothing chosen | `0x004248d0`, `0x00424fd0` |
@@ -66,6 +66,19 @@ formulas.
 
 A slip is kept: when the credit for one bond more is asked, that bond is taken *off* the debt when interest is
 weighed, and added when debt is.
+
+### A company far below zero, ten years
+
+*Eastern China* bars both the creditors' winding up and bankruptcy, and says as it begins that the company *"can borrow as much money as you need"*. The original played ten years from a save of its first minute in which the company's cash was set to −$3M in a copy; it had no track and no trains. **Nothing ended it**: it stands, with the same chairman, and the game says nothing of the debt. The one message was the player's own broker's, for the shares fell to $1.
+
+| January | The original | Here, two games from the same save |
+|---|---:|---:|
+| 1954 | −$3,645,223 | **−$3,645,223** in both |
+| 1955 | −$4,460,876 | −$4,482,831, **−$4,460,876** |
+| 1959 | −$10,054,210 | −$10,037,615, −$10,087,310 |
+| 1963 | −$22,875,543 | −$22,950,295, −$22,689,110 |
+
+What differs is how prime moves by chance. *Not shown:* more than ten years, a company with a railway, and the other maps that bar both.
 
 ## The deals
 

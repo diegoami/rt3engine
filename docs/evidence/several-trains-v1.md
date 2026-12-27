@@ -223,6 +223,14 @@ What is left is a day more or less on the way.
 - **Not taken over:** where those aboard would change trains. They pay their fare at the next stop and are gone. Nor how long a train has stood already: it stands again as long as its cars take.
 - One that is not on the way this engine takes to its stop begins at its first, as before, and keeps its goods only if it was bound for the second. One of *Poland*'s three is so.
 - No map has goods in its trains. Those of *Poland*, *Japan Trembles* and *Greenland Growing* that move go on at their speed.
+- **Two of *Poland*'s trains beside the original's**, in terrain cells, from the same first minute. The third is the one that begins at its first stop here.
+
+  | 1993 | Second train, the original | Here | Third train, the original | Here |
+  |---|---|---|---|---|
+  | 10 January | 309.0, 70.5, at its stop | 309.0, 72.3 | 307.7, 173.9 | 307.8, 173.8 |
+  | 1 February | 308.8, 99.6 | 308.8, 99.4 | 291.9, 182.1 | 292.8, 181.0 |
+
+  By then the original's second train had taken four cars at its stop, and ours none: too few travel on such a map here ([express-v1.md](express-v1.md#a-map-that-begins-with-a-railway)). It parts them after that. *Japan Trembles* and *Greenland Growing* were not set beside it.
 - A game that began before goes on as it did (`tools/fixtures/session-trains-6`).
 
 ```sh
