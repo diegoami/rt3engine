@@ -16,7 +16,7 @@ use client_core::view::ViewState;
 use client_core::WorldPoint;
 use gpu3d::{Card, Country, Line, Still};
 use raster2d::Frame;
-use raster3d::{Camera3, Grove, Painted, Planted};
+use raster3d::{Camera3, Grove, Laid, Painted, Planted};
 
 use crate::world::{Cleared, Round, Sight};
 use crate::{overlay, text, SessionHost};
@@ -30,13 +30,13 @@ const TREE_HEIGHT: f64 = 25.0;
 const LEAST_MOVE: f64 = 500.0;
 const LEAST_REACH: f64 = 8000.0;
 
-/// What changes the things that stand still, but for the view.
-pub(crate) type BuiltKey = (
-    (usize, u32),
-    usize,
-    Option<Vec<WorldPoint>>,
-    Vec<Vec<WorldPoint>>,
-);
+/// What changes the things that stand still, but for the view: the orders, the
+/// month and what others built.
+pub(crate) type BuiltKey = (usize, u32, usize);
+
+/// What changes the track beside that: the track being drawn, and what of it a
+/// watcher is not shown yet.
+pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>);
 
 /// The place that things are laid out round.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,6 +48,7 @@ pub(crate) struct Near {
     away: f64,
     step: f64,
     focal: f64,
+    size: (u32, u32),
 }
 
 impl Near {
@@ -61,6 +62,7 @@ impl Near {
             away,
             step,
             focal,
+            size: (camera.width(), camera.height()),
         }
     }
 
@@ -74,9 +76,9 @@ impl Near {
     }
 
     /// The camera that track is laid out for.
-    fn camera(&self, camera: &Camera3) -> Option<Camera3> {
+    fn camera(&self) -> Option<Camera3> {
         let view = ViewState::at(self.middle, self.px_per_cell)?;
-        let camera = Camera3::of(&view, camera.width(), camera.height()).ok()?;
+        let camera = Camera3::of(&view, self.size.0, self.size.1).ok()?;
         let reach = (8.0 * self.away).max(LEAST_REACH) + self.step;
         Some(camera.with_lens(1.0, None).reaching(reach))
     }
@@ -89,8 +91,10 @@ pub(crate) struct World<'a> {
     pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
     pub borders: &'a [[WorldPoint; 2]],
-    /// What stands still, as far as a sight has it, and what it was made of.
+    /// What stands still, as far as a sight has it, and what it was made of: all
+    /// but the track, and the track with its bridges.
     pub still: &'a dyn Fn(Sight) -> (Scene, SceneInput),
+    pub track: &'a dyn Fn(Sight) -> (Scene, SceneInput),
     /// The trains now, on this track.
     pub trains: &'a dyn Fn(&[PlayerPathInput]) -> Scene,
 }
@@ -103,6 +107,7 @@ struct Given {
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
     still: Option<(BuiltKey, Near)>,
+    laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
 }
 
@@ -260,6 +265,7 @@ impl OnCard {
                 map: None,
                 trees: None,
                 still: None,
+                laid: None,
                 track: Vec::new(),
             })),
         }
@@ -269,6 +275,7 @@ impl OnCard {
     pub fn for_another_map(self) -> OnCard {
         if let Some(given) = self.given.borrow_mut().as_mut() {
             (given.map, given.trees, given.still) = (None, None, None);
+            given.laid = None;
         }
         self
     }
@@ -292,12 +299,12 @@ impl OnCard {
     pub fn frame(
         &self,
         world: &World,
-        built: BuiltKey,
+        key: (BuiltKey, LaidKey),
         near: Near,
         camera: &Camera3,
     ) -> Option<Frame> {
         let mut given = self.given.borrow_mut();
-        let drawn = given.as_mut()?.frame(world, built, near, camera);
+        let drawn = given.as_mut()?.frame(world, key, near, camera);
         match drawn {
             Ok(frame) => Some(frame),
             Err(reason) => {
@@ -314,7 +321,7 @@ impl Given {
     fn frame(
         &mut self,
         world: &World,
-        built: BuiltKey,
+        key: (BuiltKey, LaidKey),
         near: Near,
         camera: &Camera3,
     ) -> Result<Frame, String> {
@@ -323,43 +330,49 @@ impl Given {
                 self.card.country(terrain, &(world.country)())?;
             }
             self.map = Some(lines(world));
-            self.still = None;
+            (self.still, self.laid) = (None, None);
         }
-        let now = (built, near);
-        if self.still.as_ref() != Some(&now) {
-            self.stand(world, &now, camera)?;
-            self.still = Some(now);
+        let (built, laid) = key;
+        if self.still != Some((built, near)) {
+            self.stand(world, built, near)?;
+            self.still = Some((built, near));
+        }
+        let now = (built, laid, near);
+        if self.laid.as_ref() != Some(&now) {
+            let (scene, input) = (world.track)(Sight::round(near.round()));
+            let around = near.camera().ok_or("a view without a camera")?;
+            let solids = raster3d::solids(&scene, Laid::Track, world.terrain, &around);
+            self.card.lay(&scene, &solids)?;
+            self.track = input.player_track;
+            self.laid = Some(now);
         }
         let trains = (world.trains)(&self.track);
-        let solids = raster3d::solids(&trains, world.terrain, camera);
+        let solids = raster3d::solids(&trains, Laid::Boxes, world.terrain, camera);
         self.card.draw(camera, &trains, &solids)
     }
 
-    fn stand(
-        &mut self,
-        world: &World,
-        (built, near): &(BuiltKey, Near),
-        camera: &Camera3,
-    ) -> Result<(), String> {
-        let (scene, input) = (world.still)(Sight::round(near.round()));
-        let around = near.camera(camera).ok_or("a view without a camera")?;
-        let solids = raster3d::solids(&scene, world.terrain, &around);
+    fn stand(&mut self, world: &World, built: BuiltKey, near: Near) -> Result<(), String> {
+        let round = near.round();
+        let (scene, input) = (world.still)(Sight::round(round));
+        // Boxes lie the same way for every camera.
+        let solids = match near.camera() {
+            Some(around) => raster3d::solids(&scene, Laid::Boxes, world.terrain, &around),
+            None => Vec::new(),
+        };
         let mut kinds: &[_] = &[];
         let mut trees = Vec::new();
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
-            if self.trees.as_ref().is_none_or(|(key, _)| key != built) {
+            if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
                 let standing = standing(grove, world.ground, &Cleared::of(&input));
-                self.trees = Some((built.clone(), standing));
+                self.trees = Some((built, standing));
             }
             if i64::from(near.px_per_cell) >= raster3d::TREES_FROM {
-                let round = near.round();
                 let shows = |tree: &&Planted| round.scale(foot(tree)) * TREE_HEIGHT >= TREE_PIXELS;
                 let all = self.trees.iter().flat_map(|(_, trees)| trees);
                 trees = all.filter(shows).copied().collect();
             }
         }
-        self.track = input.player_track;
         self.card.stand(&Still {
             scene: &scene,
             solids: &solids,

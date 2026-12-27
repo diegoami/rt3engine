@@ -36,7 +36,7 @@ pub use angles::{DEFAULT_PITCH, DEFAULT_YAW, PITCH_DEGREES, YAW_STEPS};
 pub use grove::{Grove, Planted, TREES_FROM};
 pub use lens::{Sighted, FOCAL_HEIGHTS, NEAR};
 pub use mesh::{
-    BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
+    Laid, BLOCK_PIXELS, BUILDING_HEIGHT, CENTRE_LINE_HALF_WIDTH, CENTRE_LINE_LIFT, DRAP_STEP,
     MAX_BLOCK_CELLS, SKIRT_DEPTH, STATION_HEIGHT, TRACK_LIFT, VEHICLE_HEIGHT, VEHICLE_LIFT,
     VOLUME_SINK,
 };
@@ -347,12 +347,17 @@ pub fn render_over(
     frame
 }
 
-/// The track, the footprints and the trains of a scene that no model stands
+/// The track of a scene, or the footprints and the trains, that no model stands
 /// for, as faces in the world, for a renderer that draws `camera`'s view by
 /// itself. None for a camera without a lens.
-pub fn solids(scene: &Scene, terrain: Option<&TerrainLayer>, camera: &Camera3) -> Vec<Solid> {
+pub fn solids(
+    scene: &Scene,
+    what: Laid,
+    terrain: Option<&TerrainLayer>,
+    camera: &Camera3,
+) -> Vec<Solid> {
     match camera.sighted() {
-        Some(_) => mesh::solids(scene, terrain, camera),
+        Some(_) => mesh::solids(scene, what, terrain, camera),
         None => Vec::new(),
     }
 }

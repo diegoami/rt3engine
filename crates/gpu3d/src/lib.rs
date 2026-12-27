@@ -46,7 +46,7 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-/// What stands still in the world, for [`Card::stand`].
+/// What stands still in the world but for the track, for [`Card::stand`].
 pub struct Still<'a> {
     pub scene: &'a client_core::scene::Scene,
     pub solids: &'a [raster3d::Solid],

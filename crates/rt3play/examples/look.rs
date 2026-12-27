@@ -12,7 +12,8 @@
 //! step>`, the offset in world units. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
-//! a digest are printed and none is written. The pictures show
+//! a digest are printed and none is written; for one that begins with `lay` a
+//! line is being drawn over ground that stands still. The pictures show
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
@@ -21,7 +22,7 @@ use std::time::Instant;
 use client_core::view::ViewState;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
-use rt3play::{store, Projection, SessionHost};
+use rt3play::{store, PointerState, Poll, Projection, SessionHost};
 
 fn main() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -113,7 +114,7 @@ fn main() -> Result<(), String> {
         if on_card {
             host.draw_on(gpu3d::Card::find(gpu3d::Which::Any)?);
         }
-        if name.starts_with("fly") {
+        if name.starts_with("fly") || name.starts_with("lay") {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
@@ -134,9 +135,24 @@ fn main() -> Result<(), String> {
 /// how long the pictures took and one digest of them all.
 fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(), String> {
     let step = 60.0 * 92.0 / f64::from(zoom);
+    let lay = name.starts_with("lay");
+    if lay {
+        host.look_at(from);
+        host.select_tool(client_core::Tool::Track);
+        click(&mut host, [0.4, 0.5]);
+    }
     let (mut times, mut pictures) = (Vec::new(), Vec::new());
     for nth in 1..=40 {
-        host.look_at([from[0] - step * f64::from(nth), from[1] + step / 2.0]);
+        if lay {
+            point(
+                &mut host,
+                [0.42 + 0.003 * f64::from(nth), 0.5],
+                false,
+                1000 + nth,
+            );
+        } else {
+            host.look_at([from[0] - step * f64::from(nth), from[1] + step / 2.0]);
+        }
         let start = Instant::now();
         let frame = host.frame().map_err(|e| format!("{e:?}"))?;
         times.push(start.elapsed().as_secs_f64() * 1000.0);
@@ -149,4 +165,24 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         times[20], times[36], digest[0], digest[1], digest[2], digest[3]
     );
     Ok(())
+}
+
+/// The pointer at a share of the picture's width and height.
+fn point(host: &mut SessionHost, share: [f64; 2], primary: bool, t_ms: u32) {
+    let camera = host.camera().expect("a camera");
+    let sides = [camera.width(), camera.height()].map(f64::from);
+    host.poll(&Poll {
+        pointer: PointerState {
+            position: Some(((share[0] * sides[0]) as f32, (share[1] * sides[1]) as f32)),
+            primary,
+            ..PointerState::default()
+        },
+        keys: Vec::new(),
+        t_ms: u64::from(t_ms),
+    });
+}
+
+fn click(host: &mut SessionHost, share: [f64; 2]) {
+    point(host, share, true, 100);
+    point(host, share, false, 140);
 }

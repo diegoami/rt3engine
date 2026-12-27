@@ -3,7 +3,7 @@
 
 use client_core::scene::{self, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::view::ViewState;
-use raster3d::{ground_at, Camera3};
+use raster3d::{ground_at, Camera3, Laid};
 
 const SIDE: usize = 65;
 
@@ -165,7 +165,7 @@ fn track_is_laid_out_in_the_world() {
         let view = ViewState::at([MIDDLE, MIDDLE], 64).unwrap();
         let camera = Camera3::new(&view, yaw, pitch, 1000, 700).unwrap();
         let camera = camera.with_lens(1.0, Some(&terrain)).reaching(reach);
-        raster3d::solids(&scene, Some(&terrain), &camera)
+        raster3d::solids(&scene, Laid::Track, Some(&terrain), &camera)
     };
     let all = laid(3, 2, 5000.0);
     assert!(all.len() > 200, "{}", all.len());
@@ -180,12 +180,19 @@ fn track_is_laid_out_in_the_world() {
         }
     }
     assert!(high < 100, "{high} corners high up");
+    let boxes = {
+        let view = ViewState::at([MIDDLE, MIDDLE], 64).unwrap();
+        let camera = Camera3::of(&view, 1000, 700).unwrap();
+        let camera = camera.with_lens(1.0, Some(&terrain));
+        raster3d::solids(&scene, Laid::Boxes, Some(&terrain), &camera)
+    };
+    assert!(boxes.is_empty(), "track is no box");
     assert_eq!(all, laid(20, 0, 5000.0));
     // Farther off than the reach nothing is laid.
     let view = ViewState::at([MIDDLE + 2500.0, MIDDLE], 64).unwrap();
     let camera = Camera3::of(&view, 1000, 700).unwrap();
     let camera = camera.with_lens(1.0, Some(&terrain)).reaching(500.0);
-    assert!(raster3d::solids(&scene, Some(&terrain), &camera).is_empty());
+    assert!(raster3d::solids(&scene, Laid::Track, Some(&terrain), &camera).is_empty());
 }
 
 /// A mountain where the eye would be lifts it, and the view with it.

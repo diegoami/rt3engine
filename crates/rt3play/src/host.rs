@@ -669,11 +669,22 @@ impl SessionHost {
             Projection::Planar => None,
         }
         .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
-        self.placed_in(input, sight)
+        let [mut models, towns] = self.buildings(input, sight.as_ref());
+        models.extend(self.bridges(input, sight.as_ref()));
+        models.extend(towns);
+        models
     }
 
-    /// The same as a sight has them.
-    fn placed_in(&self, input: &SceneInput, sight: Option<world::Sight>) -> Vec<ModelInput> {
+    /// The bridges of the tracks that a sight has.
+    fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
+        match (&self.assets, sight) {
+            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The buildings that a sight has, and the dwellings of the towns.
+    fn buildings(&self, input: &SceneInput, sight: Option<&world::Sight>) -> [Vec<ModelInput>; 2] {
         let terrain = self.terrain.as_ref();
         let of_a_save = |id: usize| {
             let site = &self.session.track_site().footprints;
@@ -699,38 +710,25 @@ impl SessionHost {
                     .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();
-        let mut models = Vec::new();
+        let (mut models, mut towns) = (Vec::new(), Vec::new());
         if let Some(assets) = &self.assets {
-            models.extend(world::buildings(
-                &input.footprints,
-                &types,
-                &assets.buildings,
-                terrain,
-                sight.as_ref(),
-            ));
-            if sight.is_some() {
-                models.extend(world::bridges(
-                    &input.player_track,
-                    &assets.bridges,
-                    sight.as_ref(),
-                ));
-            }
+            models = world::buildings(&input.footprints, &types, &assets.buildings, terrain, sight);
         }
-        if let (Some(terrain), Some(sight)) = (terrain, &sight) {
+        if let (Some(terrain), Some(sight)) = (terrain, sight) {
             // No house stands on anybody's track.
             let mut track = self.session.network().paths().to_vec();
             let others = self.session.others().iter().flat_map(|one| &one.lines);
             track.extend(others.map(|line| line.points().to_vec()));
-            models.extend(self.town_houses.stand(
+            towns = self.town_houses.stand(
                 self.session.places(),
                 &input.footprints,
                 &types,
                 &track,
                 terrain,
                 sight,
-            ));
+            );
         }
-        models
+        [models, towns]
     }
 
     /// The view the frame is drawn in.
@@ -3687,13 +3685,20 @@ impl SessionHost {
         }
     }
 
-    /// All that stands still in the scene.
-    fn still_input(&self) -> SceneInput {
+    /// All that stands still in the world, the track a watcher is not shown yet
+    /// among it, but for one that is only being drawn.
+    fn whole_input(&self) -> SceneInput {
         let mut input = standing_input(&self.session, &self.saved);
         let industries = self.industry_footprints().into_iter();
         input
             .footprints
             .extend(industries.map(|(footprint, _)| footprint));
+        input
+    }
+
+    /// All that stands still in the scene.
+    fn still_input(&self) -> SceneInput {
+        let mut input = self.whole_input();
         if !self.unlaid.is_empty() {
             let lines = std::mem::take(&mut input.player_track).into_iter();
             let laid = lines.flat_map(|line| without(line, &self.unlaid));
@@ -3787,20 +3792,25 @@ impl SessionHost {
     fn frame_on_card(&self) -> Option<Frame> {
         let camera = self.camera().ok()?;
         let near = Near::of(self.core.view(), &camera);
-        let key = (
-            (self.session.orders().len(), self.session.month()),
+        let built = (
+            self.session.orders().len(),
+            self.session.month(),
             self.session.changes_by_others(),
-            self.drawn_draft(),
-            self.unlaid.clone(),
         );
+        let laid = (self.drawn_draft(), self.unlaid.clone());
         let terrain = self.terrain.as_ref();
         let country = || {
             let assets = self.assets.as_ref().zip(terrain);
             assets.map_or_else(Default::default, |(all, terrain)| all.country(terrain))
         };
         let still = |sight| {
+            let mut input = self.whole_input();
+            input.models = self.buildings(&input, Some(&sight)).concat();
+            (self.built(&input), input)
+        };
+        let track = |sight| {
             let mut input = self.still_input();
-            input.models = self.placed_in(&input, Some(sight));
+            input.models = self.bridges(&input, Some(&sight));
             (self.built(&input), input)
         };
         let of = on_card::World {
@@ -3810,9 +3820,10 @@ impl SessionHost {
             grove: self.assets.as_ref().and_then(|all| all.grove.as_ref()),
             borders: &self.borders,
             still: &still,
+            track: &track,
             trains: &|track| scene::build_trains(&self.trains_input(track)),
         };
-        self.card.frame(&of, key, near, &camera)
+        self.card.frame(&of, (built, laid), near, &camera)
     }
 
     /// Draws the borders on the ground, under everything that moves.

@@ -107,6 +107,8 @@ pub struct Card {
     kinds: HashMap<*const client_core::scene::Model, (Rc<client_core::scene::Model>, Batch)>,
     land: Option<Land>,
     still: Vec<Batch>,
+    /// The track and its bridges.
+    laid: Vec<Batch>,
     trees: Vec<(*const client_core::scene::Model, Buffer, u32)>,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
@@ -229,6 +231,7 @@ impl Card {
             kinds: HashMap::new(),
             land: None,
             still: Vec::new(),
+            laid: Vec::new(),
             trees: Vec::new(),
             lines: None,
             canvas: None,
@@ -296,6 +299,7 @@ impl Card {
     pub fn country(&mut self, terrain: &TerrainLayer, of: &Country) -> Result<(), String> {
         self.land = None;
         self.still.clear();
+        self.laid.clear();
         self.trees.clear();
         self.lines = None;
         let (rows, cols) = (terrain.rows, terrain.cols);
@@ -375,7 +379,15 @@ impl Card {
         self.groups.len() - 1
     }
 
-    /// What stands still from now on.
+    /// The track from now on: the models of a scene and the faces beside them. It
+    /// is apart from what stands, for it changes with each picture while a line
+    /// is drawn or grows.
+    pub fn lay(&mut self, scene: &Scene, solids: &[Solid]) -> Result<(), String> {
+        self.laid = self.batches(place::things(scene, solids));
+        self.sound()
+    }
+
+    /// What else stands still from now on.
     pub fn stand(&mut self, still: &Still) -> Result<(), String> {
         self.still = self.batches(place::things(still.scene, still.solids));
         let mut feet: Vec<Vec<u8>> = vec![Vec::new(); still.kinds.len()];
@@ -529,7 +541,13 @@ impl Card {
             pass.draw(0..land.walls.1, 0..1);
         }
         pass.set_pipeline(&all.model);
-        for batch in self.still.iter().chain(moving).filter(|one| one.count > 0) {
+        for batch in self
+            .still
+            .iter()
+            .chain(&self.laid)
+            .chain(moving)
+            .filter(|one| one.count > 0)
+        {
             pass.set_bind_group(1, &self.groups[batch.texture], &[]);
             pass.set_vertex_buffer(0, batch.corners.slice(..));
             pass.draw(0..batch.count, 0..1);

@@ -748,11 +748,21 @@ pub(crate) fn draw<'a>(
     draw_items(target, camera, terrain, scene);
 }
 
-/// The track, the footprints and the trains of a scene as faces in the world:
+/// What of a scene is wanted as faces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Laid {
+    /// The track, with its drafts and the bridges no model stands for.
+    Track,
+    /// The footprints and the trains.
+    Boxes,
+}
+
+/// The track, or the footprints and the trains, of a scene as faces in the world:
 /// all that is no model and not the ground, as `camera`, which has a lens, has
 /// it laid out: by its zoom, and by where it looks, but not by its turn.
 pub(crate) fn solids(
     scene: &Scene,
+    what: Laid,
     terrain: Option<&TerrainLayer>,
     camera: &Camera3,
 ) -> Vec<Solid> {
@@ -760,8 +770,11 @@ pub(crate) fn solids(
     let terrain = terrain.unwrap_or(&none);
     let mut target = Target::new(camera.width(), camera.height(), true);
     target.solids = Some(Vec::new());
-    track::draw(&mut target, camera, terrain, block_step(camera), scene);
-    draw_items(&mut target, camera, terrain, scene);
+    match what {
+        // Through a lens no track is a strip, which `draw_items` has.
+        Laid::Track => track::draw(&mut target, camera, terrain, block_step(camera), scene),
+        Laid::Boxes => draw_items(&mut target, camera, terrain, scene),
+    }
     target.solids.unwrap_or_default()
 }
 

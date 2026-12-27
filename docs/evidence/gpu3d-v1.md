@@ -58,7 +58,11 @@ Not done yet: waves, narrow rivers, shadows, smoke, the sky by the hour, worn ea
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
 far as it is 3 pixels large, and again when the view has left that place by half its distance from the ground (500 units at the
-least), or when something is built or a month begins. That takes about 20 ms on the cloud machine, over Shanghai.
+least), or when something is built or a month begins. The track with its bridges is laid out apart from the rest, so that a line being
+drawn, or one that grows before a watcher, costs only itself.
+
+Over Shanghai on the cloud machine, with other work running beside it: buildings and houses 10 ms, track 2 ms, handing over 10 ms. Which trees
+stand is worked out anew only when something is built or a month begins: 33 ms.
 
 ## Checks
 
@@ -78,7 +82,8 @@ Cloud machine with four cores, no graphics card: Mesa's llvmpipe draws, one samp
 | | processor's view | llvmpipe |
 | --- | --- | --- |
 | Shanghai, 32 pixels a cell, 1920 x 1080 | 32 ms | 130 ms, slowest tenth 208 ms |
-| the same, 320 x 200 | not measured | 46 ms, slowest tenth 67 ms |
+| the same, 320 x 200 | not measured | 46 to 52 ms, slowest tenth 66 to 79 ms |
+| a line being drawn there, the view at rest | 25 ms (1920 x 1080) | 24 ms (320 x 200) |
 
-The second row is nearly all work on corners and on laying out, which a card does itself but for the 20 ms above.
+At 320 x 200 nearly all is work on corners, which a real card does itself, and laying out, which it does not.
 **Not known: the time on a real card, and whether it runs on Windows at all.** It type-checks for `x86_64-pc-windows-gnu`.
