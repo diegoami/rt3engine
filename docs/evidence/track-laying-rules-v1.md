@@ -194,6 +194,8 @@ In this engine only the buildings that the map file holds are in the way. The ho
 
 **Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): near Portsmouth our line runs through a house at (208.66, 54.86), and the end at Ayr has two houses, a church and a bakery within one and a half cells, where even the drag straight ahead was refused. That those stand in the original's game too is inferred from its opening, which is drawn here as there. **To be mended** by a rule of its own.
 
+**Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
+
 ## Bridges
 
 **Played 2026-12-26** over a river and two lakes, in 1850 and 1896:
