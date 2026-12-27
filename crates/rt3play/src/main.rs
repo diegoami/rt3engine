@@ -143,7 +143,8 @@ Usage:
   --bot lets the bot play a new game of a scenario of the launcher's list
   while you watch it in the same way. In the launcher, Watch the bot does so
   with the scenario, level and players chosen there. Each game has a number,
-  which the top line shows; --seed with that number plays the same game
+  which the top line and the list of saved games show; --seed with that
+  number, or the number typed on the launcher's screen, plays the same game
   again. It is a kept game like your own, as far as you watched it.
   Take over, in the bar of either, lets you go on with the game yourself
   from where it is. A recording stays as it is: what you play is a new game.
@@ -533,6 +534,25 @@ fn poll_window(window: &Window, clock: &Instant) -> Poll {
     }
 }
 
+/// The figures among the keys, and `None` for one that takes the last figure back.
+fn typed(pressed: &[Key]) -> Vec<Option<u8>> {
+    let figure = |key: &Key| match key {
+        Key::Key0 | Key::NumPad0 => Some(Some(0)),
+        Key::Key1 | Key::NumPad1 => Some(Some(1)),
+        Key::Key2 | Key::NumPad2 => Some(Some(2)),
+        Key::Key3 | Key::NumPad3 => Some(Some(3)),
+        Key::Key4 | Key::NumPad4 => Some(Some(4)),
+        Key::Key5 | Key::NumPad5 => Some(Some(5)),
+        Key::Key6 | Key::NumPad6 => Some(Some(6)),
+        Key::Key7 | Key::NumPad7 => Some(Some(7)),
+        Key::Key8 | Key::NumPad8 => Some(Some(8)),
+        Key::Key9 | Key::NumPad9 => Some(Some(9)),
+        Key::Backspace | Key::Delete => Some(None),
+        _ => None,
+    };
+    pressed.iter().filter_map(figure).collect()
+}
+
 /// The host keys of one poll. The keys pressed since the last poll come
 /// with repeat, as the arrows and the zoom keys want. A switch of the view
 /// is not among them: it is a toggle, read from `switch_view`, which the
@@ -660,6 +680,9 @@ fn launch(mut options: Options) -> Result<(), String> {
         && !launcher.quitting()
         && options.frames.is_none_or(|limit| frames < limit)
     {
+        for figure in typed(&window.get_keys_pressed(KeyRepeat::No)) {
+            launcher.type_number(figure);
+        }
         launcher.route(&poll_window(&window, &clock));
         launcher.begin_early();
         let frame = launcher.draw();
@@ -1192,6 +1215,12 @@ mod tests {
             vec![HostKey::Left, HostKey::Left]
         );
         assert_eq!(host_keys(vec![Key::Z], false, true), vec![HostKey::Undo]);
+    }
+
+    #[test]
+    fn figures_are_typed_in_their_order_and_taken_back() {
+        let keys = [Key::Key4, Key::A, Key::NumPad8, Key::Backspace, Key::Key0];
+        assert_eq!(typed(&keys), [Some(4), Some(8), None, Some(0)]);
     }
 
     #[test]
