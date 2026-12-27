@@ -387,6 +387,8 @@ pub struct Session {
     rivers: Option<Rivers>,
     /// Whether that table is what water is for everybody (`bridges` 2).
     water_by_table: bool,
+    /// Whether plain track lies on no ground that is too steep.
+    steep_ground: bool,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1748,6 +1750,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            steep_ground: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1841,6 +1844,7 @@ impl Session {
             open_water: None,
             rivers: None,
             water_by_table: false,
+            steep_ground: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2555,6 +2559,7 @@ impl Session {
             network: Some(&self.network),
             track_left: self.track_left,
             build_bars: self.bars_now(),
+            steepest: self.steep_ground.then_some(crate::bridge::STEEPEST),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -2741,6 +2746,17 @@ impl Session {
         self.open_water.as_ref()?;
         self.water_by_table = true;
         self.with_rivers(rivers)
+    }
+
+    /// Lets plain track lie on no ground that is steeper than the original lays it on, a boot
+    /// input: in a game with the map's own table of water, before any order, or `None`.
+    pub fn with_steep_ground(mut self) -> Option<Session> {
+        if !self.water_by_table || !self.orders.is_empty() {
+            return None;
+        }
+        self.steep_ground = true;
+        self.boot_digest.take();
+        Some(self)
     }
 
     /// The map's own table of water, in a game where it is what water is for everybody.
@@ -2979,6 +2995,19 @@ impl Session {
     pub fn is_express(&self, cargo: &str) -> bool {
         let carriage = self.carriage.as_ref();
         carriage.is_some_and(|carriage| carriage.is_express(cargo))
+    }
+
+    /// The map of a cargo, given by its name, or of all that lies anywhere: what a load is
+    /// worth and how much lies in every cell. `None` for a cargo the map does not trade and
+    /// in a game without goods.
+    pub fn cargo_map(&self, cargo: Option<&str>) -> Option<crate::freight::Overview> {
+        let freight = self.freight()?;
+        let all = &freight.map().cargo;
+        let index = match cargo {
+            Some(cargo) => Some(all.iter().position(|one| one.name == cargo)?),
+            None => None,
+        };
+        Some(freight.overview(index))
     }
 
     /// What a station at a place would have of a cargo, given by its name, and
@@ -4750,7 +4779,7 @@ impl Session {
                 }
             }
             if let Some(open) = &self.open_water {
-                let version = 1 + u32::from(self.water_by_table);
+                let version = 1 + u32::from(self.water_by_table) + u32::from(self.steep_ground);
                 writeln!(out, "bridges {version} {}", open.canonical()).unwrap();
             }
             if let Some(rivers) = &self.rivers {

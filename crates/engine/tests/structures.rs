@@ -15,7 +15,7 @@ use engine::session::{
 };
 use engine::standing::Train;
 use engine::track::{
-    BuildTrackPath, Join, OpenWater, Refusal as Track, StationRefusal, Stretch, WorldPoint,
+    BuildTrackPath, Join, OpenWater, Refusal as Track, Rivers, StationRefusal, Stretch, WorldPoint,
 };
 use engine::world::World;
 use old_line::*;
@@ -565,4 +565,88 @@ fn a_line_goes_over_another_it_crosses() {
     }
     let laid = before.order_for(across(40.0, 1_200.0), over());
     assert!(matches!(laid, SessionOrder::LayTrack { laying, .. } if laying == over()));
+}
+
+/// [`map`] with the original's bound on the ground under plain track (`bridges` 3).
+fn bound(height: impl Fn(usize, usize) -> f32) -> Session {
+    let dry = Rivers::new(vec![[false; 2]; ROWS * COLS], COLS).expect("a table");
+    map(1870, height)
+        .with_water_by_table(dry)
+        .and_then(Session::with_steep_ground)
+        .expect("before any order")
+}
+
+#[test]
+fn plain_track_lies_on_no_ground_that_is_too_steep() {
+    let hill = |high: f32| {
+        move |col: usize, _| {
+            if (30..=40).contains(&col) {
+                PLAIN + high
+            } else {
+                PLAIN
+            }
+        }
+    };
+    let boot = bound(hill(200.0));
+    let mut session = boot.clone();
+    let before = session.state_digest();
+    let refused = session.apply(SessionOrder::BuildTrackPath(straight()));
+    let Err(Refusal::Track(Track::TooSteep { at, grade })) = refused else {
+        panic!("{refused:?}");
+    };
+    // The first piece that lies partly on the slope of 200 in 92.
+    assert!((1.03..2.2).contains(&grade), "{grade}");
+    assert!((28.0 * CELL..=30.0 * CELL).contains(&at[0]), "{at:?}");
+    assert_eq!(session.state_digest(), before);
+    // A tunnel takes it through, where it is wanted.
+    lay(&mut session, straight(), with(Tunnels::Average));
+    assert_eq!(kinds(&session, 0), [BridgeKind::Tunnel]);
+    replays(&session, boot.clone());
+    // 103 % is the bound: 94 in 92 lies, and 96 does not.
+    let lies = |high: f32| {
+        let mut session = bound(hill(high));
+        session
+            .apply(SessionOrder::BuildTrackPath(straight()))
+            .is_ok()
+    };
+    assert!(lies(94.0) && !lies(96.0));
+    // Without the bound it lies as it did.
+    lay(&mut ridge(200.0), straight(), Laying::default());
+    // The first piece of a line is not asked.
+    let mut session = boot;
+    let down = path(vec![[29.3 * CELL, Z], [20.0 * CELL, Z]]);
+    session
+        .apply(SessionOrder::BuildTrackPath(down))
+        .expect("the first piece is free");
+}
+
+#[test]
+fn the_search_for_a_way_takes_a_slope_aslant_or_leads_round_it() {
+    // A ridge so high, with a level gap in it to the north.
+    let gap = |high: f32| {
+        move |col: usize, row: usize| {
+            let ridge = (30..=40).contains(&col) && !(46..=52).contains(&row);
+            PLAIN + if ridge { high } else { 0.0 }
+        }
+    };
+    let (from, to) = ([11.0 * CELL, 11.0 * CELL], [55.0 * CELL, 11.0 * CELL]);
+    let route = |session: &Session| {
+        let found = engine::route::find_route(&session.track_world(), from, to);
+        found.expect("a way").points
+    };
+    // 110 % straight up and 78 % aslant.
+    let low = bound(gap(101.0));
+    let steep = |points: &[WorldPoint]| engine::bridge::too_steep(points, &low.track_world());
+    assert!(steep(&route(&map(1870, gap(101.0)))).is_some());
+    let aslant = route(&low);
+    assert_eq!(steep(&aslant), None);
+    assert!(aslant.iter().all(|at| at[1] < 20.0 * CELL), "{aslant:?}");
+    // 217 % and 154 %.
+    let high = bound(gap(200.0));
+    let round = route(&high);
+    let through = round
+        .iter()
+        .any(|at| (46.0..=53.0).contains(&(at[1] / CELL)));
+    assert!(through, "{round:?}");
+    assert_eq!(engine::bridge::too_steep(&round, &high.track_world()), None);
 }

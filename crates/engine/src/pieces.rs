@@ -262,6 +262,29 @@ fn asked_across(at: WorldPoint, a: WorldPoint, b: WorldPoint, world: &dyn TrackW
     high + (high - low) * 0.25
 }
 
+/// Whether some part of a short straight stretch is steeper than plain track may lie on. Its
+/// quarters are shorter than a piece, so what passes here passes as it is laid.
+fn is_steep(a: WorldPoint, b: WorldPoint, world: &dyn TrackWorld) -> bool {
+    const PARTS: usize = 4;
+    let Some(most) = world.steepest() else {
+        return false;
+    };
+    let part = distance(a, b) / PARTS as f64;
+    let at = |nth: usize| {
+        let share = nth as f64 / PARTS as f64;
+        height_at(
+            [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share],
+            world,
+        )
+    };
+    let mut before = at(0);
+    (1..=PARTS).any(|nth| {
+        let after = at(nth);
+        let rise = (after - std::mem::replace(&mut before, after)).abs();
+        rise > most * part
+    })
+}
+
 /// About what a short straight stretch on the ground costs, for the search of a
 /// way: its rails are not smoothed.
 pub(crate) fn roughly(
@@ -270,6 +293,9 @@ pub(crate) fn roughly(
     factors: &Factors,
     world: &dyn TrackWorld,
 ) -> f64 {
+    if is_steep(a, b, world) {
+        return f64::INFINITY;
+    }
     let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let [from, between, to] = [a, middle, b].map(|at| asked_across(at, a, b, world));
     let length = distance(a, b);

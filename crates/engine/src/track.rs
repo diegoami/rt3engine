@@ -501,6 +501,11 @@ pub trait TrackWorld {
     fn decks(&self, _points: &[WorldPoint]) -> Vec<Deck> {
         Vec::new()
     }
+    /// The steepest ground plain track may lie on, over the length of a piece; `None` where
+    /// it lies on any.
+    fn steepest(&self) -> Option<f64> {
+        None
+    }
     /// What the scenario keeps the company from building now: track apart from its own only
     /// once it owns some.
     fn build_bars(&self) -> BuildBars {
@@ -557,6 +562,12 @@ pub enum Refusal {
     TooSharp {
         vertex: usize,
         degrees: f64,
+    },
+    /// The ground rises or falls more along one piece at `at` than plain track may lie on:
+    /// `grade` is that over the piece's length.
+    TooSteep {
+        at: WorldPoint,
+        grade: f64,
     },
     TooShort {
         length: f64,
@@ -619,6 +630,7 @@ impl Refusal {
             Refusal::InWater { .. } => "InWater",
             Refusal::CrossesFootprint { .. } => "CrossesFootprint",
             Refusal::TooSharp { .. } => "TooSharp",
+            Refusal::TooSteep { .. } => "TooSteep",
             Refusal::TooShort { .. } => "TooShort",
             Refusal::TooLong { .. } => "TooLong",
             Refusal::SelfOverlap { .. } => "SelfOverlap",
@@ -2212,6 +2224,8 @@ pub struct SessionTrackWorld<'a> {
     pub track_left: Option<usize>,
     /// What the scenario keeps it from building now.
     pub build_bars: BuildBars,
+    /// The steepest ground plain track may lie on, in a game that has a bound.
+    pub steepest: Option<f64>,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -2463,6 +2477,9 @@ impl TrackWorld for SessionTrackWorld<'_> {
     fn build_bars(&self) -> BuildBars {
         self.build_bars
     }
+    fn steepest(&self) -> Option<f64> {
+        self.steepest
+    }
 }
 
 /// The rules a draft must already meet while it is being laid: every rule
@@ -2522,6 +2539,9 @@ fn validate_geometry(
     }
     if length > MAX_TRACK_LENGTH {
         return Err(Refusal::TooLong { length });
+    }
+    if let Some((at, grade)) = crate::bridge::too_steep(points, world) {
+        return Err(Refusal::TooSteep { at, grade });
     }
     let segments = points.len().saturating_sub(1);
     for i in 0..segments {
@@ -2691,6 +2711,7 @@ mod tests {
             network: None,
             track_left: None,
             build_bars: BuildBars::default(),
+            steepest: None,
         };
         check(&world)
     }
@@ -2729,6 +2750,7 @@ mod tests {
                 network: None,
                 track_left: None,
                 build_bars: BuildBars::default(),
+                steepest: None,
             };
             assert!(nan.is_water(at(0.6, 0.2)));
             assert!(!nan.is_water(at(0.2, 0.6)));
