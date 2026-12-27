@@ -43,6 +43,7 @@ mod buyout;
 mod double;
 mod idle;
 mod services;
+mod sight;
 mod works;
 
 use std::cell::RefCell;
@@ -70,6 +71,8 @@ use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
 use engine::schedule::Consist;
 use serde_json::{json, Value};
+use sight::Sight;
+pub(crate) use sight::BOT_VERSION;
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -313,6 +316,8 @@ struct Rows {
 
 struct Player {
     session: Session,
+    /// What it reckons where a person sees nothing; none for one that sees all.
+    sight: Option<Sight>,
     style: Style,
     /// What is on sale this month.
     offers: Vec<Offer>,
@@ -459,7 +464,10 @@ pub fn bot(
 
 pub(crate) enum Planning {
     Scripted,
+    /// By what a person sees in the original's windows: the bot whose wins count.
     Objective,
+    /// The same bot with all the session has, as it was at first; for comparison alone.
+    ObjectiveSeeing,
     Freight,
 }
 
@@ -493,6 +501,9 @@ pub(crate) fn controlled_with_objectives(
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
+    if matches!(planning, Planning::Objective) {
+        player.sight = Some(Sight::new(player.towns.len()));
+    }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = player.run(options);
@@ -717,6 +728,7 @@ impl Player {
         // trains, each as if it ran between the two of its stops that lie furthest apart.
         let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
+            sight: None,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -809,6 +821,7 @@ impl Player {
             // A year's account ends with the year.
             if scripted {
                 self.read_accounts();
+                self.learn();
             }
             self.wait(1);
             if scripted {
@@ -1128,7 +1141,8 @@ impl Player {
 
     fn read_lists(&mut self, town: usize, id: usize) {
         self.towns[town].goods = self.session.goods(id);
-        let headings = self.session.travellers(id).into_iter().filter_map(|one| {
+        self.count_houses(town, id);
+        let headings = self.told_of(id).into_iter().filter_map(|one| {
             Some(Heading {
                 to: self.town(&one.to).filter(|to| *to != town)?,
                 cargo: one.cargo,
@@ -1136,7 +1150,9 @@ impl Player {
                 fare: one.fare,
             })
         });
-        self.towns[town].travellers = headings.collect();
+        let mut headings: Vec<Heading> = headings.collect();
+        headings.extend(self.travellers_by_the_map(town));
+        self.towns[town].travellers = headings;
     }
 
     /// Takes back the last thing built.
@@ -1624,6 +1640,10 @@ impl Player {
         let trip = (key, name.to_string(), age, cars, weight.to_bits());
         let known = self.runs.borrow().get(&trip).copied();
         known.unwrap_or_else(|| {
+            if let Some(run) = self.run_guessed(key, name, cars) {
+                self.runs.borrow_mut().insert(trip, run);
+                return run;
+            }
             let line = key.map(|town| self.towns[town].at);
             let mut lies = self.lies.borrow_mut();
             let lie = lies.entry(key).or_insert_with(|| {
@@ -2122,6 +2142,7 @@ impl Player {
             let left = self.years_left(&goal);
             (goal, left)
         };
+        self.look_at_the_map();
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
@@ -2907,7 +2928,7 @@ fn find_answer<'a>(answers: impl Iterator<Item = &'a [u8]>, preference: &str) ->
 mod tests {
     use super::{
         comes_a_year, controlled_with_objectives, find_answer, goal, haul, held_for,
-        new_map_session, Lot, Options, Planning, Player, Style,
+        new_map_session, Lot, Options, Planning, Player, Sight, Style,
     };
 
     #[test]
@@ -2988,6 +3009,44 @@ mod tests {
         assert!(!player.rest_of(&hops, &chains).is_finite());
         player.visible_objectives = true;
         assert_eq!(player.work_on_line([from, to], 5.0), 0.0);
+    }
+
+    /// Before two places are joined the bot is told of nobody who wants to travel, as in the
+    /// original (#556); it reckons them from the houses and the way.
+    #[test]
+    fn nobody_is_told_of_who_wants_to_travel_where_no_track_leads() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let look = |sight: bool| {
+            let session = new_map_session(&root, "Ireland", 18, 13, true).unwrap();
+            let mut player = Player::new(session, Style::default(), 1846);
+            player.sight = sight.then(|| Sight::new(player.towns.len()));
+            player.look_at_the_sea();
+            let town = (0..player.towns.len())
+                .find(|town| player.build_station(*town, f64::INFINITY))
+                .unwrap();
+            let station = player.towns[town].station.unwrap();
+            (player.told_of(station).len(), player, town)
+        };
+        let (told, _, _) = look(false);
+        assert!(told > 0);
+        let (told, mut player, _) = look(true);
+        assert_eq!(told, 0);
+        player.undo();
+        player.look_round();
+        player.look_at_the_map();
+        let known = player.towns.iter().filter(|town| !town.goods.is_empty());
+        let heads: Vec<_> = known.flat_map(|town| &town.travellers).collect();
+        assert!(!heads.is_empty());
+        assert!(heads.iter().all(|one| one.cargo == "Passengers"));
+        // The same of a fare for a unit of way, whoever it is.
+        for (town, one) in player.towns.iter().enumerate() {
+            for head in &one.travellers {
+                let fare = 6.6 * player.away([town, head.to]);
+                assert!((head.fare - fare).abs() < 1e-6);
+            }
+        }
     }
 
     #[test]
