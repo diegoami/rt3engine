@@ -1570,8 +1570,10 @@ fn nothing_lies_on_the_rows_of_a_list() {
                 let name = format!("{width} x {height}, {list:?}, page {page}, tall {tall}");
                 assert!(chrome.showing().is_list(), "{name}");
                 let rows: Vec<Rect> = chrome.list_rows().iter().map(|(_, rect)| *rect).collect();
+                // The list of industry has the row of its two pages over them.
+                let pages = usize::from(list == Some(List::Industry));
                 assert!(
-                    rows.len() >= if tall { 9 } else { 3 },
+                    rows.len() + pages >= if tall { 9 } else { 3 },
                     "{name}: {}",
                     rows.len()
                 );
@@ -1604,6 +1606,30 @@ fn nothing_lies_on_the_rows_of_a_list() {
                     "{name}"
                 );
             }
+        }
+    }
+}
+
+/// While a game is watched its bar stands over the world: a tall list, its rows and the
+/// button that makes it small again are under the bar, and the button does so (#676).
+#[test]
+fn a_tall_list_stands_under_the_bar_of_a_watched_game() {
+    for (width, height) in SIZES {
+        let mut chrome = Chrome::new(width, height);
+        chrome.set_railway(long_lists(), None);
+        (chrome.list, chrome.expanded) = (Some(List::Industry), true);
+        let alone = chrome.row_places()[0];
+        chrome.set_watching(Some(watch::Watching {
+            line: String::new(),
+            paused: false,
+            by_hand: false,
+        }));
+        let bar = chrome.watch_rect().expect("the bar");
+        let button = chrome.rect_of(Control::Expand(false)).expect("its button");
+        let first = chrome.row_places()[0];
+        assert!(first.y >= alone.y, "{width} x {height}");
+        for (what, rect) in [("button", button), ("row", first)] {
+            assert!(rect.y >= bar.bottom(), "{width} x {height}: the {what}");
         }
     }
 }

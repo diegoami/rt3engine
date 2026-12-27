@@ -263,6 +263,7 @@ impl Chrome {
                 let card = self.railway.works.as_ref();
                 card.is_some_and(|card| card.works == Some(works))
             }
+            Control::OwnWorks(own) => self.own_works == own,
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
             Control::Size(size) => {
@@ -361,10 +362,14 @@ impl Chrome {
             return;
         }
         if let Control::Works(works) = placed.control {
-            let rows = &self.railway.for_sale;
+            let rows = self.works_listed();
             if let Some(one) = rows.iter().find(|one| one.works == works) {
                 self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
             }
+            return;
+        }
+        if let Control::OwnWorks(own) = placed.control {
+            self.draw_works_page(frame, own, r, look);
             return;
         }
         if let Control::Firm(company) = placed.control {
@@ -702,7 +707,7 @@ impl Chrome {
     /// world.
     fn draw_list(&self, frame: &mut Frame) {
         if self.tall() {
-            let room = self.of_place(&places::TALL);
+            let room = self.tall_room();
             let felt = Rect {
                 h: self.pane().y - room.y + self.art(4.0),
                 ..room
@@ -718,13 +723,43 @@ impl Chrome {
         }
         let words = match self.showing() {
             Pane::Industries => self.railway.no_industries.as_deref().unwrap_or_default(),
+            Pane::Market if self.own_works => "You own no industry.",
             Pane::Market => "There is no industry for sale here.",
             Pane::Trains => "You have no train yet. Buy one with the train hammer.",
             _ => "You have no station yet. Build one with the station hammer.",
         };
         if self.listed() == 0 {
-            self.paragraphs(frame, self.pane(), &[(words.to_string(), MUTED)]);
+            let mut room = self.pane();
+            if let Some(pages) = self.works_pages().first() {
+                // Under the row of its two pages.
+                let under = pages.rect.bottom() + self.art(8.0);
+                room = Rect {
+                    y: under,
+                    h: room.bottom() - under,
+                    ..room
+                };
+            }
+            self.paragraphs(frame, room, &[(words.to_string(), MUTED)]);
         }
+    }
+
+    /// One half of the first row of the list of industry: how many one owns, what they are
+    /// worth and earned, or how many are for sale.
+    fn draw_works_page(&self, frame: &mut Frame, own: bool, r: Rect, look: Look) {
+        let mine = &self.railway.own_works;
+        let words = match own {
+            true if mine.count == 0 => ["Yours: none".to_string(), String::new()],
+            true => {
+                let worth = Some(&mine.worth).filter(|worth| !worth.is_empty());
+                let worth = worth.map_or(String::new(), |worth| format!(", {worth}"));
+                [format!("Yours: {}{worth}", mine.count), mine.earned.clone()]
+            }
+            false => {
+                let count = self.railway.for_sale.len();
+                [format!("For sale: {count}"), String::new()]
+            }
+        };
+        self.draw_row(frame, r, look, words);
     }
 
     /// One station of the list: its name, and what it serves and joins.
@@ -1218,6 +1253,10 @@ impl Chrome {
             Pane::Industries => {
                 return line("Build industry", "Click a row, and then the place for it.")
             }
+            Pane::Market if self.own_works => return line(
+                "Your industry",
+                "Worth is what buying it would cost now; a sale brings half of what you paid. Yours have green coins. Click a row to go there.",
+            ),
             Pane::Market => return line(
                 "Industry for sale",
                 "Each has a coin on the map. What you can pay comes first. Click a row to go there.",
