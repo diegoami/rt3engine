@@ -46,3 +46,25 @@ are written down here as tried and left out.
 
 Added while the plays ran, before any was judged: on the fresh seeds all three are shown by the
 sign test, companies saved against lost anew, medals better against worse, and fortunes.
+
+## Seeds 7 to 10
+
+128 games each, `objective`, the 32 maps. Better and worse are against main, game by game, with
+p of the sign test.
+
+| | Main | A | B | A and B |
+| --- | ---: | ---: | ---: | ---: |
+| Gold, silver, bronze | 36, 16, 17 | 40, 20, 22 | 33, 22, 26 | **44, 24, 27** |
+| Points | 157 | 182 | 169 | **207** |
+| Maps with a gold | 15 | 14 | 14 | **19** |
+| Companies lost | 29 | 18 | 13 | **9** |
+| Companies saved, lost anew | | 12, 1 (0.003) | 23, 7 (0.005) | 25, 5 (< 0.001) |
+| Medals better, worse | | 22, 7 (0.008) | 29, 24 (0.58) | 41, 19 (0.006) |
+| Fortunes higher, lower | | 78, 40 (0.001) | 63, 65 (0.93) | 82, 46 (0.002) |
+
+Only both together meet what was declared: A has one map with a gold less, B three golds fewer
+and no more fortunes higher. So **A and B** is played on the fresh seeds.
+
+Declared before that: `objective` decides, as above. `scripted` is played on the same seeds for
+the same tables; the rules go into it too unless there it loses more companies or has fewer
+points.
