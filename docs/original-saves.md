@@ -18,7 +18,7 @@ You go on with the railway, its trains and books, the towns and their goods, the
 
 **Not taken over:**
 
-- goods aboard trains, and passengers on their way;
+- where passengers on their way would change to another train. Those aboard pay their fare at the next stop;
 - how far an upgrade of an industry has come;
 - **a question of the scenario that was open as you saved.** It is not asked again and has no answer. The original does not ask it again either. If you can, answer it there and save once more;
 - **a save of 1.05 played as 1.06: a locomotive that an event put on sale is another one.** *Germantown*'s Firefly becomes the F3. 1.06 itself does the same.

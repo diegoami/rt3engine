@@ -196,6 +196,47 @@ Now it is weighed as it is sent, by what it has aboard: nothing, so the locomoti
 cargo test --release -p rt3ctl --test trains_sent_elsewhere
 ```
 
+## What `trains` 7 takes over
+
+2026-12-27, [#454](https://github.com/diegoami/rt3engine/issues/454). A train that is there as a game begins, in a save of the original or on a map, was put down empty and at rest, and one that stood at a stop as if it still came to it. So **a save made beside a loaded train lost its first trip**. On a line for milk (*Coast to Coast*, [income-of-a-line-v1.md](income-of-a-line-v1.md)) that was some $100,000 of the $596,000 of two years.
+
+**The original's words**, in 82 saves of games with one train, most of them a month apart:
+
+- The train is bound for the stop it **stands** at (`speed 0`, train `+0xcc`) until it leaves; the pieces it has run since its last stop (`+0x39`) are still the whole leg.
+- A car there is empty once it is unloaded, and holds what goes on to the next stop as soon as it is loaded.
+- A car holds its cargo (`+0x38c`, counted from 1), its loads (`+0x398`), what it pays, settled where it was loaded (`+0x39c`), and the part of that it still pays (`+0x3a0`). So the distance and the age are in it.
+
+- **A station remembers** what trains could have taken there ([train-cargo-v1.md](train-cargo-v1.md), *Memory*), in five tables of its record, 53 words each with the cargo counted from 1: the loads asked for (`+0x3e`), what they fetch (`+0x112`), the minute a train last asked (`+0x1e6`), the station one was last sent to (`+0x2ba`) and the minute (`+0x38e`). Without it the price at the makers stayed too low, and with the goods alone the line for milk brought $688,000.
+
+Now a train keeps its goods, its speed and its place at a stop, and a station what it remembers. **The line for milk brings $587,700 from the save with the train in it, and as much with the train bought here** (8 games, two years; the original $582,100 and $602,700). The pay of the first trip after a save:
+
+| Save | Here | The original, in its next saves |
+| --- | ---: | ---: |
+| *Coast to Coast*, November 1899, on its way with milk | $73,637 | $73,637 |
+| March 1900, with cheese | $40,831 | $40,751 |
+| July 1899, at its first station with milk | $112,615 | $112,412 |
+| Another line, April 1895, four cargoes | $34,547 | $34,486 |
+| March 1900, with cheese, another game | $28,418 | $28,251 |
+
+What is left is a day more or less on the way.
+
+- **Not taken over:** where those aboard would change trains. They pay their fare at the next stop and are gone. Nor how long a train has stood already: it stands again as long as its cars take.
+- One that is not on the way this engine takes to its stop begins at its first, as before, and keeps its goods only if it was bound for the second. One of *Poland*'s three is so.
+- No map has goods in its trains. Those of *Poland*, *Japan Trembles* and *Greenland Growing* that move go on at their speed.
+- **Two of *Poland*'s trains beside the original's**, in terrain cells, from the same first minute. The third is the one that begins at its first stop here.
+
+  | 1993 | Second train, the original | Here | Third train, the original | Here |
+  |---|---|---|---|---|
+  | 10 January | 309.0, 70.5, at its stop | 309.0, 72.3 | 307.7, 173.9 | 307.8, 173.8 |
+  | 1 February | 308.8, 99.6 | 308.8, 99.4 | 291.9, 182.1 | 292.8, 181.0 |
+
+  By then the original's second train had taken four cars at its stop, and ours none: too few travel on such a map here ([express-v1.md](express-v1.md#a-map-that-begins-with-a-railway)). It parts them after that. *Japan Trembles* and *Greenland Growing* were not set beside it.
+- A game that began before goes on as it did (`tools/fixtures/session-trains-6`).
+
+```sh
+cargo test --release -p rt3ctl --test trains_taken_over
+```
+
 ## Declared
 
 - Every train has the same priority; the window offers no choice.

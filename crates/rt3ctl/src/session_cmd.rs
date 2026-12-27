@@ -3227,8 +3227,12 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 "previous-year town loads",
             ),
             (
-                true,
+                rules.trains < engine::session::KEEPS_ITS_GOODS,
                 "individual car models, onboard cargo and in-progress stops or service",
+            ),
+            (
+                rules.trains >= engine::session::KEEPS_ITS_GOODS,
+                "individual car models and in-progress service",
             ),
             (true, "express destinations and journeys in progress"),
             (rules.counts.is_none(), "territory access"),

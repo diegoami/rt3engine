@@ -26,8 +26,9 @@ use crate::track::Roads;
 /// billed by the week and one that was put at a stop has nothing to unload, 4 since it brakes
 /// over three pieces of track and not five (#567), 5 since one that is sent elsewhere on its
 /// way weighs what it has left (#634), 6 since one stands at a stop no longer than its work
-/// takes there.
-pub const TRAINS_VERSION: u32 = 6;
+/// takes there, 7 since one that is taken over as the game begins keeps its goods and stands
+/// at the stop it stands at.
+pub const TRAINS_VERSION: u32 = 7;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -38,6 +39,8 @@ const WEIGHED_AGAIN: u32 = 5;
 /// Since this one a train stands at a stop no longer than its work takes there
 /// ([`Session::stand`]).
 const NO_LONGER: u32 = 6;
+/// Since this one a train that is taken over keeps its goods and its place at a stop.
+pub const KEEPS_ITS_GOODS: u32 = 7;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -1193,10 +1196,20 @@ pub(super) const STANDING_DWELL: u64 = DEFAULT_DWELL_TICKS;
 
 /// The trip of a train that stands on the map, at rest where it is: on the leg to the stop
 /// it is bound for. `None` where it is not on that leg, within a cell.
-fn on_its_way(consist: &Consist, route: &Route, train: &crate::standing::Train) -> Option<Train> {
+///
+/// The original's is bound for the stop it stands at until it leaves
+/// (`docs/evidence/several-trains-v1.md`), so where `stands` one that is still within a cell
+/// of that stop is at it.
+fn on_its_way(
+    consist: &Consist,
+    route: &Route,
+    train: &crate::standing::Train,
+    stands: bool,
+) -> Option<Train> {
     let (at, next) = (train.at?, train.next?);
     let (path, schedule) = &route.way;
     // The ring's last stop is the first one again.
+    let bound = next;
     let next = if next == 0 {
         route.offsets.len() - 1
     } else {
@@ -1212,6 +1225,13 @@ fn on_its_way(consist: &Consist, route: &Route, train: &crate::standing::Train) 
     let (gap, along) = legs.map(place).min_by(|a, b| a.0.total_cmp(&b.0))?;
     if gap > WORLD_UNITS_PER_CELL {
         return None;
+    }
+    if stands && train.speed == 0.0 {
+        let end = path.cumulative[route.offsets[next]];
+        if end - along <= WORLD_UNITS_PER_CELL {
+            let stop = path.cumulative[route.offsets[bound]];
+            return Train::starting_at(consist.clone(), schedule.clone(), path.clone(), stop);
+        }
     }
     // One that has hardly left stands at the stop.
     let left = path.cumulative[route.offsets[next - 1]];
@@ -1547,6 +1567,7 @@ impl Session {
                 return lost;
             };
             let put = fleet.unloads_unmoved();
+            let keeps = fleet.version() >= KEEPS_ITS_GOODS;
             let owned = fleet.trains.last_mut().expect("just bought");
             for (stop, cargo) in ids.iter().zip(&train.cargo) {
                 use crate::standing::Cargo;
@@ -1562,8 +1583,11 @@ impl Session {
                     owned.choices.at.insert(*stop, choice);
                 }
             }
-            owned.trip = on_its_way(&owned.consist, &route, train)
-                .or_else(|| self.first_trip(&owned.consist, &route));
+            let found = on_its_way(&owned.consist, &route, train, keeps);
+            // One that is not on its way as this engine lays it begins at its first stop,
+            // and its goods are for another unless it was bound for the second.
+            let goods = found.is_some() || train.next == Some(1);
+            owned.trip = found.or_else(|| self.first_trip(&owned.consist, &route));
             if let (Some(trip), Some(cruise)) =
                 (&mut owned.trip, self.speed_of(&owned.consist.locomotive))
             {
@@ -1571,11 +1595,17 @@ impl Session {
             }
             owned.stops = Some((ids.clone(), STANDING_DWELL));
             owned.route = Some(route);
+            if keeps && goods {
+                self.keep_goods(owned, train);
+            }
             if self.saved_calendar.is_none() {
                 if let Some(carriage) = &self.carriage {
                     carriage.announce(self.tick, &ids, &owned.choices);
                 }
-                self.load_first(owned, put);
+                // One that was taken over can stand at another stop than its first.
+                let stands = owned.trip.as_ref().and_then(|trip| trip.stops.last());
+                let at = stands.filter(|_| keeps).map_or(0, |last| last.stop);
+                self.load_at(owned, at, put);
             }
             if owned.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
                 self.leave_a_stop(owned);
@@ -1585,6 +1615,29 @@ impl Session {
         }
         self.follow_ways(None, ground.stations());
         lost
+    }
+
+    /// Puts what a train that is taken over has in its cars back into them, and lets it
+    /// stand no longer than that takes if it stands at a stop.
+    fn keep_goods(&self, owned: &mut Owned, train: &crate::standing::Train) {
+        let (Some(carriage), Some(trip)) = (&self.carriage, &owned.trip) else {
+            return;
+        };
+        let stops = &trip.schedule.stops;
+        let (last, run) = if trip.dwelling() {
+            (trip.stops.last().map(|one| one.slot), None)
+        } else {
+            let last = trip.schedule_progress().0.checked_sub(1);
+            (last.map(|last| stops[last].station.slot), Some(train.run))
+        };
+        let Some(last) = last else {
+            return;
+        };
+        if let (Some(trip), false) = (&mut owned.trip, run.is_none()) {
+            trip.movement.speed = carriage.a_tick(train.speed).min(trip.movement.cruise);
+        }
+        owned.aboard = carriage.taken_over(self.tick, &train.goods, (last, run));
+        self.stand_at_a_stop(owned, None);
     }
 
     /// Takes over the trains of a company whose railway is the player's now, under the next
@@ -1669,12 +1722,17 @@ impl Session {
     /// Loads a train that begins a trip at its first stop, where it has put down so many
     /// loads, if it came there.
     fn load_first(&mut self, train: &mut Owned, unloaded: Option<f64>) {
+        self.load_at(train, 0, unloaded);
+    }
+
+    /// The same at another of its stops.
+    fn load_at(&mut self, train: &mut Owned, at: usize, unloaded: Option<f64>) {
         let Some(trip) = train.trip.as_ref().filter(|trip| !trip.stops.is_empty()) else {
             return;
         };
         let choices = &train.choices;
         self.with_aboard(&mut train.aboard, |session| {
-            session.load_goods(trip, 0, false, choices)
+            session.load_goods(trip, at, false, choices)
         });
         self.stand_at_a_stop(train, unloaded);
     }

@@ -256,6 +256,18 @@ impl Session {
                 }
             }
         }
+        let keeps = |fleet: &Fleet| fleet.version() >= super::KEEPS_ITS_GOODS;
+        if self.fleet.as_ref().is_some_and(keeps) {
+            if let Some(carriage) = &self.carriage {
+                for held in &own.memories {
+                    let id = |place: usize| ids.get(place).copied().flatten();
+                    let sent = held.sent.and_then(|(to, _)| id(to));
+                    if let Some(station) = id(held.station) {
+                        carriage.remember(self.tick, station, held, sent);
+                    }
+                }
+            }
+        }
         self.without_works = self.own_works(&own.works);
         self.without_way = self.put_trains(&own.trains, &ids);
     }

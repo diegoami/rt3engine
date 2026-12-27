@@ -358,6 +358,71 @@ pub struct Train {
     pub cargo: Vec<Cargo>,
     /// What it stands at in the books.
     pub paid: f64,
+    /// Its speed in miles an hour, 0 for one that does not move.
+    pub speed: f64,
+    /// The pieces of track it has run since its last stop.
+    pub run: f64,
+    /// What its cars hold.
+    pub goods: Vec<Goods>,
+}
+
+impl Train {
+    /// Its line in the digest of what stood as the game began: these fields in these words,
+    /// as every kept game has them. What came later is not among them; a session's own trains
+    /// say how it is used.
+    fn canonical(&self, out: &mut String) {
+        let Train {
+            locomotive,
+            cars,
+            stops,
+            next,
+            bought,
+            water,
+            sand,
+            oil,
+            at,
+            cargo,
+            paid,
+            speed: _,
+            run: _,
+            goods: _,
+        } = self;
+        writeln!(
+            out,
+            "train Train {{ locomotive: {locomotive:?}, cars: {cars}, stops: {stops:?}, \
+             next: {next:?}, bought: {bought}, water: {water:?}, sand: {sand:?}, oil: {oil:?}, \
+             at: {at:?}, cargo: {cargo:?}, paid: {paid:?} }}"
+        )
+        .unwrap();
+    }
+}
+
+/// What a station remembers of a cargo as the game is taken over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Memory {
+    /// Its place among the railway's buildings.
+    pub station: usize,
+    /// The cargo's catalogue name.
+    pub cargo: String,
+    /// Loads trains could have taken, and what they could have sold for.
+    pub draw: f32,
+    pub fetch: f32,
+    /// The minutes since a train last asked for it.
+    pub asked: i64,
+    /// The station a train last took it to, by its place, and the minutes since.
+    pub sent: Option<(usize, i64)>,
+}
+
+/// What a car of a train holds as the game is taken over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Goods {
+    /// The cargo's catalogue name.
+    pub cargo: String,
+    pub loads: f32,
+    /// What it pays, settled as it was loaded.
+    pub value: f32,
+    /// The part of that it still pays.
+    pub kept: f32,
 }
 
 /// What a train takes on at a stop.
@@ -379,6 +444,8 @@ pub struct Railway {
     pub lines: Vec<Line>,
     pub buildings: Vec<Building>,
     pub trains: Vec<Train>,
+    /// What its stations remember. No part of the digest's lines.
+    pub memories: Vec<Memory>,
     /// What track, stations and trains stand at in its books.
     pub track_value: f64,
     pub station_value: f64,
@@ -476,7 +543,7 @@ impl Railway {
             writeln!(out, "building {one:?}").unwrap();
         }
         for one in &self.trains {
-            writeln!(out, "train {one:?}").unwrap();
+            one.canonical(out);
         }
         for one in &self.works {
             writeln!(out, "works {one:?}").unwrap();
@@ -663,6 +730,20 @@ fn railway(
             }
         })
         .collect();
+    let place = |slot: u32| stations.iter().position(|one| one.slot == slot);
+    let memories = stations.iter().enumerate().flat_map(|(station, one)| {
+        one.memories.iter().filter_map(move |held| {
+            Some(Memory {
+                station,
+                cargo: catalogue.cargo(held.cargo)?,
+                draw: held.draw,
+                fetch: held.fetch,
+                asked: held.asked,
+                sent: held.sent.and_then(|(to, since)| Some((place(to)?, since))),
+            })
+        })
+    });
+    let memories = memories.collect();
     let mut trains = Vec::new();
     for train in map.trains.iter().filter(|one| own(one.owner)) {
         let id = train.vehicles.first().map_or("", String::as_str);
@@ -685,6 +766,7 @@ fn railway(
         lines,
         buildings,
         trains,
+        memories,
         track_value: 0.0,
         station_value: 0.0,
         works: (map.works.iter().filter(|one| own(one.owner)))
@@ -736,6 +818,14 @@ fn taken_over(
     const USUAL_CARS: usize = 4;
     let most = train.stops.iter().map(|stop| usize::from(stop.most_cars));
     let units = crate::track::TERRAIN_CELL_UNITS;
+    let goods = train.goods.iter().filter_map(|car| {
+        Some(Goods {
+            cargo: catalogue.cargo(car.cargo)?,
+            loads: car.loads,
+            value: car.value,
+            kept: car.kept,
+        })
+    });
     Train {
         locomotive,
         cars: most.max().unwrap_or(USUAL_CARS).min(MOST_CARS),
@@ -748,6 +838,9 @@ fn taken_over(
         at: train.at.map(|at| at.map(|part| part * units)),
         cargo,
         paid: price,
+        speed: train.speed.max(0.0),
+        run: train.run,
+        goods: goods.collect(),
     }
 }
 

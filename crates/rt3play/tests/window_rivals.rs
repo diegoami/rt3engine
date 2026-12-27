@@ -62,6 +62,9 @@ fn railway() -> Railway {
             oil: 1.0,
             at: None,
             paid: 10_000.0,
+            speed: 0.0,
+            run: 0.0,
+            goods: Vec::new(),
         }],
         ..Railway::default()
     }

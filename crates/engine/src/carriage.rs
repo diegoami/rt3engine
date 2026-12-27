@@ -48,6 +48,8 @@ const LEAST_GAIN: f32 = 1_500.0;
 /// World units a train makes in a minute of the original's clock for each mile
 /// an hour its speed gauge shows, measured between four saves of one trip.
 const UNITS_PER_MPH_MINUTE: f64 = 0.003_83;
+/// A quarter of a day of the original's clock.
+const MINUTES_A_QUARTER: i64 = 360;
 const MINUTES_A_MONTH: f64 = 40_320.0;
 /// A car this full takes no more on.
 const FULL: f32 = 0.9999;
@@ -743,8 +745,12 @@ impl Carriage {
     /// How many units a tick a train runs up to: its locomotive's top speed.
     /// `None` for one the installation does not have.
     pub fn cruise(&self, locomotive: &str) -> Option<f64> {
-        let speed = f64::from(*self.opening.speeds.get(locomotive)?);
-        Some(speed * UNITS_PER_MPH_MINUTE * MINUTES_A_MONTH / f64::from(self.ticks_per_month))
+        Some(self.a_tick(f64::from(*self.opening.speeds.get(locomotive)?)))
+    }
+
+    /// The units a train runs in a tick at so many miles an hour.
+    pub(crate) fn a_tick(&self, speed: f64) -> f64 {
+        speed * UNITS_PER_MPH_MINUTE * MINUTES_A_MONTH / f64::from(self.ticks_per_month)
     }
 
     /// The model as it stands after `tick` ticks.
@@ -1294,6 +1300,59 @@ impl Carriage {
     /// takes back what was there, in a game with several.
     pub fn exchange(&mut self, aboard: &mut Aboard) {
         std::mem::swap(&mut self.aboard, aboard);
+    }
+
+    /// Gives a station what it remembers of a cargo as a game is taken over. `sent` is the id
+    /// of the station one was last taken to.
+    pub(crate) fn remember(
+        &self,
+        tick: u64,
+        id: usize,
+        held: &crate::standing::Memory,
+        sent: Option<usize>,
+    ) {
+        let Some(cargo) = self.carried(held.cargo.as_bytes()) else {
+            return;
+        };
+        let quarters = |minutes: i64| minutes / MINUTES_A_QUARTER;
+        let sent = sent.zip(held.sent.map(|(_, since)| quarters(since)));
+        let asked = quarters(held.asked);
+        self.freight(tick)
+            .remember((id, cargo), (held.draw, held.fetch), asked, sent);
+    }
+
+    /// The goods of a train that is taken over as a game begins: what its cars hold, whether
+    /// it stands at the stop `last` or has run so many pieces of track since. Their value was
+    /// settled where they were loaded, so it is theirs. Who sits in them is not known: they
+    /// pay as they arrive, and those who would go on by another train are gone.
+    pub(crate) fn taken_over(
+        &self,
+        tick: u64,
+        goods: &[crate::standing::Goods],
+        (last, run): (usize, Option<f64>),
+    ) -> Aboard {
+        let cars = goods.iter().filter_map(|car| {
+            Some(Car {
+                cargo: self.carried(car.cargo.as_bytes())?,
+                loads: car.loads,
+                value: car.value,
+                kept: car.kept,
+            })
+        });
+        Aboard {
+            cars: cars.take(MOST_CARS).collect(),
+            day: self.day(tick),
+            from: self.territory(last),
+            town: self.freight(tick).town_of_stop(last),
+            gait: run.and_then(|run| {
+                let run = run * crate::bridge::PIECE;
+                self.speeds.as_ref().map(|_| Gait {
+                    run,
+                    ..Gait::default()
+                })
+            }),
+            ..Aboard::default()
+        }
     }
 
     pub fn take_up(&mut self, tick: u64, aboard: Aboard) {
