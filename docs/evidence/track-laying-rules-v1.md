@@ -162,6 +162,38 @@ unit of height, however it is spread.
   (`0x00498320`).
 - Track leaves or meets an existing end within **0.6 rad (34°)** or not at all.
 
+**This engine's lines bend more sharply than those in the original's maps** (measured 2026-12-27). Its bends have radii of 276 down to 60 units ([ui-track-drag-v1.md](ui-track-drag-v1.md)), which were declared, not read. How far one piece of 33.3 units turns from the last:
+
+| | Joints | Nine in ten up to | 99 in 100 up to | Over 0.11 rad | Over 0.21 rad |
+|---|---:|---:|---:|---:|---:|
+| *Southern Pacific*, the map's own track | 2,041 | 0.100 | 0.100 | 0.1 % | 0 |
+| *Poland* | 1,648 | 0.083 | 0.107 | 0.7 % | 0 |
+| *Japan Trembles* | 1,516 | 0.002 | 0.156 | 2.4 % | 0.4 % |
+| *War Effort* | 6,084 | 0.100 | 0.200 | 4.3 % | 0.8 % |
+| *Greenland Growing* | 5,471 | 0.100 | 0.200 | 7.5 % | 1.0 % |
+| **ours**, *Britain*, a scripted play | 4,476 | 0.215 | 0.384 | 28.0 % | 10.8 % |
+| **ours**, *Italy*, a scripted play | 3,161 | 0.236 | 0.414 | 33.2 % | 13.8 % |
+
+**That is what people drew, not what the original allows.** Read again the same evening (`0x0049d380` to `0x0049eac0`):
+
+- A piece turns by what a circle needs that leaves the end in its direction and meets the target: twice the angle `a` between them, spread over the arc. **0.1 rad is the least, and there is no such most.** For a target `d` cells off that is about 0.724 · sin a / d a piece: at 40°, 0.47 for one cell, 0.23 for two, 0.16 for three.
+- A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
+- From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
+
+So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. Not tried in the running game: any of the three numbers above.
+
+**Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
+
+In this engine only the buildings that the map file holds are in the way. The houses, works and churches that a new game draws were left out, which was declared ([town-change-v1.md](town-change-v1.md)); what that is worth was not known. In *Britain* the track knows of 104 buildings of 942. Counted in three plays of the scripted player, lines of more than four cells with a building's middle within 0.3 cells of the rails:
+
+| | Lines | Through a building | Buildings |
+|---|---:|---:|---:|
+| *Britain* 1 | 35 | 19 | 29 |
+| *Third Republic* 7 | 32 | 17 | 26 |
+| *Italy* 7 | 18 | 11 | 23 |
+
+**Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): near Portsmouth our line runs through a house at (208.66, 54.86), and the end at Ayr has two houses, a church and a bakery within one and a half cells, where even the drag straight ahead was refused. That those stand in the original's game too is inferred from its opening, which is drawn here as there. **To be mended** by a rule of its own.
+
 ## Bridges
 
 **Played 2026-12-26** over a river and two lakes, in 1850 and 1896:

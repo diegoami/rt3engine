@@ -23,8 +23,8 @@ pub const KINDS: [&str; 3] = ["Passengers", "Mail", "Troops"];
 const GROUPS_A_LOAD: f32 = 5.0;
 /// Groups a month for each weight of a building (`0x005f3424`).
 const SENT: [f64; 3] = [0.25, 0.12, 1.3];
-/// Weeks a group waits (`0x005f2adc`).
-const PATIENCE: [u8; 3] = [72, 62, 102];
+/// Weeks a group waits (`0x005f2adc`), of which a month has four.
+pub const PATIENCE: [u8; 3] = [72, 62, 102];
 /// What the way is multiplied by for each (`0x005f2ad0`).
 const WORTH: [f32; 3] = [1.0, 1.3, 0.6];
 /// The usual speed of each kind, of that of the time (`0x00433bd0`).

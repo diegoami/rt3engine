@@ -21,6 +21,15 @@ Read in the program of 1.05, `0x004ac6d0` and `0x004aee44`.
 - **Older games** know no such order and go on to the same digest.
 - *Declared:* the most cars are one number for the whole train here, its cars, and not one for each stop.
 
+## In the window
+
+The original has it on the page of a train's cargo, for the stop the page is about, as a row of cars from 0 to 8 with one pointer for the least and one for the most (capture `48` of [the screens](../ui/README.md)). Here:
+
+- **The same page has the row *Leaves with at least*, 0 to the train's cars, 8 at the most.** The arrows choose the stop, *at every stop* comes first and takes back what single stops were told. A game on `trains` 8 or older has no such row.
+- **The page says that the train may wait for ever**, as soon as a number above 0 is chosen.
+- A train that waits says so in the list and in its pane, with how many loaded cars it has and wants (*Waiting for cars at Bath, 1 of 2*), and on its plate on the map.
+- *Declared:* buttons in place of the two pointers, and no row for the most cars.
+
 ## Declared before the original ran
 
 Written on 2026-12-27, before either game. Two saves of the original, each with one line and one train of four cars that has just been bought: Philadelphia to New York (*Coast to Coast*), and wool to Badajoz, `wl`, both of [income-of-a-line-v1.md](income-of-a-line-v1.md). In each the least number was set to **2** at both stops, two bytes of the save and nothing else. Both are played for 24 months, with a save as each month begins.

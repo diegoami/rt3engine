@@ -37,6 +37,7 @@ pub mod film;
 pub use rt3ctl::goal;
 pub mod host;
 mod landmarks;
+mod lasting;
 pub mod launch;
 mod live;
 pub mod news;

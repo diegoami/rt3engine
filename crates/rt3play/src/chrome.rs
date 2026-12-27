@@ -354,6 +354,8 @@ pub enum Control {
     TakeGoods,
     TakeExpress,
     TakeNamed(usize),
+    /// Lets the train leave with so many cars that hold something at the least.
+    LeaveWith(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -380,6 +382,8 @@ pub enum Control {
     News,
     NewsRow(usize),
     NewsStatus,
+    /// Opens the page of how long things last.
+    Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
     CloseNews,
@@ -486,6 +490,11 @@ impl Control {
             | Control::TakeNamed(_) => {
                 if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
                     let _ = host.choose_cargo(train, station, cargo);
+                }
+            }
+            Control::LeaveWith(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.wait_for_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {
@@ -621,6 +630,7 @@ impl Control {
             Control::News => chrome.read_news(Some(Sheet::List)),
             Control::NewsRow(index) => chrome.read_news(Some(Sheet::Card(index))),
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
+            Control::Lasting => chrome.read_news(Some(Sheet::Lasting)),
             Control::NewsScroll(by) => chrome.scroll_news(by),
             Control::CloseNews => chrome.close_news(),
             Control::Answer(answer) => {
