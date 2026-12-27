@@ -509,6 +509,27 @@ fn search(
     let index =
         |i: i64, j: i64, d: usize| (((j - min_j) as usize * width) + (i - min_i) as usize) * 8 + d;
     let total = width * height * 8;
+    // Whether the last segment can run from a state to the exact point, before the whole
+    // path is judged.
+    let may_end = |i: i64, j: i64, d: usize| {
+        let here = vertex(i, j);
+        distance(here, to) <= 1.5 * ROUTE_STEP
+            && distance(here, to) > 0.0
+            && (i, j) != (0, 0)
+            && last_turn(d, here, to) <= MAX_TURN_DEGREES
+            && runs_on(to, meeting, here)
+            && world.inside_map(to)
+            && !world.is_water(to)
+            && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
+            && !obstacles.crossed(here, to)
+    };
+    // The search ends nowhere else, so where none can it would look at all there is for
+    // nothing: a building or water often stands before one end of a station's track.
+    let around = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j)));
+    let mut around = around.map(|(i, j)| (target.0 + i, target.1 + j));
+    if !around.any(|(i, j)| (0..8).any(|d| may_end(i, j, d))) {
+        return None;
+    }
     let mut best = vec![f64::INFINITY; total];
     let mut parent = vec![usize::MAX; total];
     let mut open = BinaryHeap::new();
@@ -627,15 +648,7 @@ fn search(
         // and the whole path is then judged by the track rules' own
         // geometry check, so the search returns nothing the session would
         // refuse.
-        if distance(here, to) <= 1.5 * ROUTE_STEP
-            && distance(here, to) > 0.0
-            && (i, j) != (0, 0)
-            && last_turn(d, here, to) <= MAX_TURN_DEGREES
-            && runs_on(to, meeting, here)
-            && world.inside_map(to)
-            && !world.is_water(to)
-            && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
-            && !obstacles.crossed(here, to)
+        if may_end(i, j, d)
             && validate_prefix(&path_to(state, &parent, &decode, &vertex, to), world).is_ok()
         {
             finish = Some(state);

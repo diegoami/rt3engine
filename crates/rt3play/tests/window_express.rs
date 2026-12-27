@@ -448,7 +448,11 @@ fn ireland_shows_its_passengers() {
                 .expect("a site");
             order(
                 session,
-                SessionOrder::BuildTracksideStation { at, heading: 0.0 },
+                SessionOrder::BuildTracksideStation {
+                    at,
+                    heading: 0.0,
+                    size: Default::default(),
+                },
             );
         }
         let line = rt3ctl::session_cmd::route_order(session, 1, 2).expect("a way");

@@ -68,7 +68,11 @@ fn session() -> Session {
 }
 
 fn station(at: WorldPoint, heading: f64) -> SessionOrder {
-    SessionOrder::BuildTracksideStation { at, heading }
+    SessionOrder::BuildTracksideStation {
+        at,
+        heading,
+        size: Default::default(),
+    }
 }
 
 fn end(path: usize, end: u8) -> Option<Join> {

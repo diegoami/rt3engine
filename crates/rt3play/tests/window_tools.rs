@@ -171,7 +171,7 @@ fn the_preview_and_the_commit_use_the_same_picked_site() {
     assert_eq!(preview.refusal, None);
     assert_eq!(preview.serves, [towns[0].name.clone()]);
     window.click(pixel, 400);
-    let Some(SessionOrder::BuildTracksideStation { at, heading }) =
+    let Some(SessionOrder::BuildTracksideStation { at, heading, .. }) =
         window.host.orders().first().map(|t| &t.order)
     else {
         panic!("a station was built: {:?}", window.host.orders());

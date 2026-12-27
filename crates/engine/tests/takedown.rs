@@ -241,6 +241,7 @@ fn a_station_goes_and_its_track_stays() {
         path,
         at: [2_300.0, Z],
         flipped: false,
+        size: Default::default(),
     };
     let mut other = session.clone();
     order(&mut other, new);
@@ -331,6 +332,7 @@ fn a_train_with_other_stops_left_goes_to_them() {
         path: 0,
         at: [2_160.0, Z],
         flipped: false,
+        size: Default::default(),
     };
     order(&mut session, spot);
     let middle = session.built_stations().last().unwrap().id;
@@ -372,6 +374,7 @@ fn what_the_player_built_goes_like_the_rest() {
     let trackside = SessionOrder::BuildTracksideStation {
         at: [400.0, 700.0],
         heading: 0.0,
+        size: Default::default(),
     };
     order(&mut session, trackside);
     let lonely = session.built_stations().last().unwrap().id;

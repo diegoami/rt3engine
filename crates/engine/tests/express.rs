@@ -340,6 +340,7 @@ fn line(session: &mut Session) {
         path: 0,
         at: [TOWN_AT[0], ahead[1]],
         flipped: false,
+        size: Default::default(),
     };
     order(session, beside);
 }

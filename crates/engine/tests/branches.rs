@@ -51,6 +51,7 @@ fn stand(path: usize, at: WorldPoint) -> SessionOrder {
         path,
         at,
         flipped: false,
+        size: Default::default(),
     }
 }
 
@@ -209,7 +210,11 @@ fn a_station_keeps_its_own_track_clear() {
     let mut session = session();
     let at = [2000.0, 2000.0];
     session
-        .apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 })
+        .apply(SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        })
         .unwrap();
     let own = session.network().paths()[0].clone();
     let end = own[2];

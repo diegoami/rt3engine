@@ -176,6 +176,7 @@ fn a_load_carried_on_from_a_stop_on_the_way_counts_from_that_stop() {
         path: 0,
         at,
         flipped: false,
+        size: Default::default(),
     };
     order(&mut session, stand);
     train(&mut session, 2, &[MINE, halt, TOWN]);
@@ -242,7 +243,11 @@ fn abroad(price: Option<i64>) -> NoRights {
 }
 
 fn station(at: [f64; 2]) -> SessionOrder {
-    SessionOrder::BuildTracksideStation { at, heading: 0.0 }
+    SessionOrder::BuildTracksideStation {
+        at,
+        heading: 0.0,
+        size: Default::default(),
+    }
 }
 
 fn line(points: Vec<[f64; 2]>) -> SessionOrder {

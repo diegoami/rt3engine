@@ -234,6 +234,7 @@ fn a_built_industry_stands_in_the_way_and_is_not_taken_back_as_a_build() {
         SessionOrder::BuildTracksideStation {
             at: far,
             heading: 0.0,
+            size: Default::default(),
         },
     );
     order(&mut session, SessionOrder::RemoveLastBuild);
@@ -286,6 +287,7 @@ fn every_refusal_says_what_is_wrong() {
         SessionOrder::BuildTracksideStation {
             at: [3000.0, 2800.0],
             heading: 0.0,
+            size: Default::default(),
         },
     );
     let station = refused(&mut session, place([3000.0, 2800.0]));

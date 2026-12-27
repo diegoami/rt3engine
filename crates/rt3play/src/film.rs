@@ -327,6 +327,7 @@ mod tests {
         let station = |x| SessionOrder::BuildTracksideStation {
             at: [x, 0.0],
             heading: 0.0,
+            size: Default::default(),
         };
         let back = SessionOrder::RemoveLastBuild;
         let orders = [

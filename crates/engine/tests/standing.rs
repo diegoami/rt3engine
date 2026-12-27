@@ -165,6 +165,7 @@ fn an_undo_never_reaches_it() {
         path: 0,
         at: [1_310.0, Z],
         flipped: false,
+        size: Default::default(),
     };
     order(&mut session, on_track);
     assert_eq!(session.network().paths()[0].len(), PIECES + 2);
@@ -309,7 +310,12 @@ fn an_electric_locomotive_needs_a_wire_all_the_way() {
     let path = 2;
     order(
         &mut whole,
-        SessionOrder::BuildStationOnTrack { path, at, flipped },
+        SessionOrder::BuildStationOnTrack {
+            path,
+            at,
+            flipped,
+            size: Default::default(),
+        },
     );
     let beyond = SessionOrder::AssignSchedule {
         train: 2,

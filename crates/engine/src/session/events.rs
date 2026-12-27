@@ -894,6 +894,13 @@ impl Session {
         }
     }
 
+    /// A station was made larger for so much more.
+    pub(super) fn note_enlarged(&mut self, id: usize, price: f64) {
+        let usual = self.prices.as_ref().map_or(0.0, |prices| prices.station);
+        let paid = self.station_paid(id, usual);
+        self.note_station(id, paid + price);
+    }
+
     pub(super) fn forget_station(&mut self, id: usize) {
         if let Some(events) = &mut self.events {
             events.paid.remove(&id);

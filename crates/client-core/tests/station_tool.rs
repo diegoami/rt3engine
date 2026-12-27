@@ -111,7 +111,8 @@ fn a_click_in_the_station_tool_drafts_a_build_station_the_session_accepts() {
     assert_eq!(
         session.apply(SessionOrder::BuildTracksideStation {
             at: [1010.0, 1000.0],
-            heading: 0.0
+            heading: 0.0,
+            size: Default::default()
         }),
         Err(Refusal::Station(StationRefusal::OverlapsStation {
             slot: BUILT_STATION_BASE
@@ -225,7 +226,11 @@ fn track_that_joins_a_station_is_drawn_as_one_line_with_the_stations_track() {
     let (a, b) = ([1000.0, 1000.0], [1000.0, 2000.0]);
     for at in [a, b] {
         session
-            .apply(SessionOrder::BuildTracksideStation { at, heading: 0.0 })
+            .apply(SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            })
             .unwrap();
     }
     let saved = client_core::session_scene::SavedTrack::default();

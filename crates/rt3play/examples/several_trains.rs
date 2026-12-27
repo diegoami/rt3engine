@@ -149,7 +149,11 @@ fn main() {
     let mut session = order(SessionOrder::SetHorizon { months: None });
     for (index, city) in cities.iter().enumerate() {
         let at = site(&session, city).expect("a site");
-        session = order(SessionOrder::BuildTracksideStation { at, heading: 0.0 });
+        session = order(SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        });
         if index > 0 {
             session = order(route_order(&session, index, index + 1).expect("a route"));
         }

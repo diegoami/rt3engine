@@ -63,7 +63,11 @@ fn played(dir: &Path, map: &str, towns: [&str; 2], ticks: u64) -> Window {
         let at = site(session, town);
         order(
             session,
-            SessionOrder::BuildTracksideStation { at, heading: 0.0 },
+            SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            },
         );
     }
     let route = route_order(session, 1, 2).expect("a way");

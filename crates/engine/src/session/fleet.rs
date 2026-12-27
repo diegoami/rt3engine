@@ -24,12 +24,16 @@ use crate::track::Roads;
 /// The version of these rules a new game is started with: 2 since a train that
 /// stands at a stop keeps its place when its way is found again (#387), 3 since a train is
 /// billed by the week and one that was put at a stop has nothing to unload, 4 since it brakes
-/// over three pieces of track and not five (#567).
-pub const TRAINS_VERSION: u32 = 4;
+/// over three pieces of track and not five (#567), 5 since one that is sent elsewhere on its
+/// way weighs what it has left (#634).
+pub const TRAINS_VERSION: u32 = 5;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
 const BRAKES_LATE: u32 = 4;
+/// The first version that weighs a train again as it is sent elsewhere. Before, a new one that
+/// had not left a stop had no weight at all, and went at a tenth of its speed.
+const WEIGHED_AGAIN: u32 = 5;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -1610,6 +1614,7 @@ impl Session {
             return;
         };
         let (slack, put) = (fleet.slack(), fleet.unloads_unmoved());
+        let weighed = fleet.version() >= WEIGHED_AGAIN;
         if let Some(index) = fleet.position(id) {
             let train = &mut fleet.trains[index];
             let on = train
@@ -1632,6 +1637,10 @@ impl Session {
                 carriage.announce(self.tick, stops, &train.choices);
             }
             self.load_first(train, put);
+            // Its goods are gone, and it leaves no stop where it would be weighed.
+            if weighed && train.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
+                self.leave_a_stop(train);
+            }
         }
         self.fleet = Some(fleet);
         self.follow_ways(Some(id), ground.stations());

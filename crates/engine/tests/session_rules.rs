@@ -100,7 +100,11 @@ fn book_value_and_cash_are_two_measures() {
         assert_eq!(session.assets().book_value(), 1_000_000.0);
         if build {
             for at in [A, B] {
-                let order = SessionOrder::BuildTracksideStation { at, heading: 0.0 };
+                let order = SessionOrder::BuildTracksideStation {
+                    at,
+                    heading: 0.0,
+                    size: Default::default(),
+                };
                 session.apply(order).expect("built");
             }
             let buy = |name: &str| SessionOrder::BuyTrain {
