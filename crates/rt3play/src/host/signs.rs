@@ -36,7 +36,7 @@ impl SessionHost {
         let per_unit = 1.0 / self.core.view().world_per_px();
         let away = |reach: f64| (AWAY + reach * per_unit).min(MOST_AWAY).round() as i64;
         let pixel = |at: WorldPoint| {
-            let (x, y) = self.screen(at)?;
+            let (x, y) = self.sign_at(at)?;
             Some((x.round() as i64, y.round() as i64))
         };
         let skin = self.skin.as_deref();
@@ -104,7 +104,7 @@ impl SessionHost {
         if hung.is_empty() {
             return None;
         }
-        let (x, y) = self.screen(at)?;
+        let (x, y) = self.sign_at(at)?;
         let (x, y) = (x.round() as i64, y.round() as i64);
         let over = |[left, top, w, h]: [i64; 4]| {
             (left..left + w).contains(&x) && (top..top + h).contains(&y)
