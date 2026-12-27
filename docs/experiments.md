@@ -94,11 +94,34 @@ experiment keeps beside the recording; without that file the bar names the order
 has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. The view goes to each new line,
 and rides beside a train now and then, until you move it; *Go along again* gives it back. Every
 list, sheet and train can be looked at, and nothing can be ordered. At normal speed a month takes
-two seconds, at the fastest an eighth of one.
+two seconds, at the fastest an eighth of one; the game stands still a moment for each new line.
 
 In the launcher, *Watch* beside *Continue* does the same with a game you kept yourself. The game
 is only read, and no other program is needed. At its end the window compares the state it came to
 with the one that was kept, and says so where they differ.
+
+### The bot at play
+
+In the launcher, *Watch the bot* beside *New sandbox* starts a new game of the scenario, level
+and computer players that are chosen there, and the bot plays it while you watch. It plays as
+`--controller objective` does. *Go West!* has rules of its own and is not for it. From the
+command line:
+
+```sh
+target/release/rt3play --bot "Italy" --seed 48213 --size 1024x768
+```
+
+The number is the game's. The top line and the list of saved games show it, and the same number,
+scenario, level and players give the same game. In the launcher, type it: it stands beside
+*Watch the bot*, and a click on it empties it. With none, or without `--seed`, it is a new game
+each time. The bot is usually far
+ahead of the window. Where the window comes up to it, the top line says that it waits for the
+next move. The game is kept with your own as far as you watched it, with the bot's notes beside it
+in a `.diary` file, and can be watched again or continued.
+
+*Take over*, in the bar, lets you go on yourself from where the game is, whether the bot plays it
+or it is a recording. A game of the bot's then goes on without the bot. From a recording a new
+kept game is made, and the recording stays as it was.
 
 ### As a film
 

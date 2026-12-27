@@ -4390,6 +4390,12 @@ impl Progress {
     }
 }
 
+/// The number a kept game's chance is drawn from, by its checkpoint alone; `None` for a file
+/// that is none.
+pub fn seed_of(checkpoint: &Path) -> Option<u64> {
+    Some(load_checkpoint(checkpoint).ok()?.boot.inputs.seed)
+}
+
 /// A kept game as it began, with all it was given, to be watched from there. The pair is
 /// only read.
 pub struct Recording {
@@ -4586,6 +4592,87 @@ impl SessionStore {
         let locks = lock_session(&command)?;
         let (resumed, log, checkpoint) = resume_current(&command, &Progress::default())?;
         SessionStore::keep(command, locks, resumed, log, checkpoint)
+    }
+
+    /// Begins a game of its own from a kept one, as far as `session` was played by its
+    /// orders: a new pair, whose log has those orders. The kept one is only read. `from` and
+    /// `to` are each a checkpoint and its log; what lies at `to` already is not replaced.
+    pub fn branch(
+        from: [PathBuf; 2],
+        to: [PathBuf; 2],
+        session: &Session,
+        path: Option<PathBuf>,
+        choice: Choice,
+    ) -> Result<SessionStore, Refusal> {
+        let job = |[checkpoint, log]: [PathBuf; 2]| Job {
+            command: SessionCommand {
+                checkpoint,
+                log,
+                path: path.clone(),
+                json: false,
+                action: Action::Resume,
+            },
+            choice: choice.clone(),
+        };
+        let (old, new) = (job(from), job(to));
+        guard(&old)?;
+        refuse_links(&new)?;
+        let kept = load_checkpoint(&old.checkpoint)?;
+        old.check_profile(kept.boot.profile.as_ref())?;
+        check_log_binding(&old, &kept)?;
+        let whole = read_log(&old.log)?;
+        let (lines, covered) = lines_of(&kept, &whole)?;
+        let given = session.orders();
+        let same = lines[..covered].iter().zip(given);
+        if given.len() > covered
+            || !same
+                .into_iter()
+                .all(|((_, line), one)| (line.at_tick, &line.order) == (one.at_tick, &one.order))
+        {
+            return Err(Refusal::LogMismatch(
+                "the session was not played by this log's orders".to_string(),
+            ));
+        }
+        let locks = lock_session(&new)?;
+        let mut boot = kept.boot;
+        boot.session_id = new_session_id(&new.checkpoint);
+        boot.log = log_relative_to_checkpoint(&new)?;
+        let failed = |path: &Path, why: WriteFailure| {
+            let (WriteFailure::NotReplaced(error) | WriteFailure::NotDurable(error)) = why;
+            Refusal::Failed(format!("{}: {error}; no game was begun", path.display()))
+        };
+        // The save it was begun from goes with it.
+        if let BootSource::Save {
+            path, beside: true, ..
+        } = &mut boot.source
+        {
+            let copy = new.checkpoint.with_extension("gms");
+            let bytes =
+                fs::read(&*path).map_err(|error| failed(path, WriteFailure::NotReplaced(error)))?;
+            publish_new(&copy, &bytes).map_err(|why| failed(&copy, why))?;
+            *path = copy;
+        }
+        let mut log = log_header(
+            &boot.session_id,
+            boot.profile.as_ref(),
+            boot.computer_players(),
+        );
+        for (raw, _) in &lines[..given.len()] {
+            log.extend_from_slice(raw);
+        }
+        publish_new(&new.log, &log).map_err(|why| failed(&new.log, why))?;
+        let checkpoint = checkpoint_bytes(&boot, session, &log, &hex(&session.state_digest()));
+        publish_new(&new.checkpoint, &checkpoint).map_err(|why| failed(&new.checkpoint, why))?;
+        Ok(SessionStore {
+            boot,
+            file_sha256: digest_hex(&checkpoint),
+            saved_tick: session.tick(),
+            log,
+            command: new,
+            stopped: false,
+            lost_lock: false,
+            _locks: locks,
+        })
     }
 
     /// The store of a pair that was worked out and is locked.

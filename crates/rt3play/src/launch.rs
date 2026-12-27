@@ -36,12 +36,14 @@ use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
 use rt3ctl::boot_cmd::BootInputs;
+use rt3ctl::diary::path_beside;
 use rt3ctl::session_cmd::{
-    map_computer_player_limit, run_as, Action, Choice as Run, Opened, Progress, Refusal,
+    map_computer_player_limit, run_as, seed_of, Action, Choice as Run, Opened, Progress, Refusal,
     SessionCommand, SessionStore, WorkedOut,
 };
 
-use crate::chrome::{Chrome, Rect};
+use crate::chrome::{Chrome, ChromeState, Rect};
+use crate::clock::SessionClock;
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
@@ -204,6 +206,23 @@ const NOTE_FORMAT: &str = "rt3play saved game note 2";
 /// The file beside the saves that remembers the installation's folder.
 pub const REMEMBERED: &str = "installation.txt";
 
+/// A new game of the bot's: what is set for it, and the number its chance is drawn from. The
+/// same setup is the same game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Setup {
+    pub map: &'static str,
+    pub level: Level,
+    pub computer_players: u8,
+    pub seed: u64,
+}
+
+/// Another number for each game, short enough to be told.
+pub fn any_seed() -> u64 {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let now = now.map_or(0, |now| now.as_micros());
+    (now % 99_999) as u64 + 1
+}
+
 /// Where the player's games are kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shelf {
@@ -353,6 +372,8 @@ impl Pair {
 pub struct Game {
     pub pair: Pair,
     pub about: Result<About, String>,
+    /// The number of the bot's game, for one that it began.
+    pub bot: Option<u64>,
 }
 
 impl Shelf {
@@ -446,6 +467,10 @@ impl Shelf {
             .into_iter()
             .map(|pair| Game {
                 about: pair.about(root, self.profile),
+                bot: path_beside(&pair.checkpoint)
+                    .is_file()
+                    .then(|| seed_of(&pair.checkpoint))
+                    .flatten(),
                 pair,
             })
             .collect()
@@ -475,7 +500,7 @@ impl Shelf {
     /// Makes a new game of a map of the installation: with costs, or a
     /// sandbox, where building is free.
     pub fn create(&self, root: &Path, map: &str, costs: bool) -> Result<Pair, String> {
-        self.create_with(root, map, costs, 0, Level::default())
+        self.create_with(root, map, costs, 0, Level::default(), SEED)
     }
 
     fn create_with(
@@ -485,13 +510,14 @@ impl Shelf {
         costs: bool,
         computer_players: u8,
         level: Level,
+        seed: u64,
     ) -> Result<Pair, String> {
         self.make_the_folder()?;
         let pair = self.next_pair(map);
         // The session's own initialization, which refuses to replace a file.
         // It says why it failed on the console only, and its exit code cannot
         // be compared, so the files it leaves tell.
-        let (map, seed) = (map.to_string(), SEED);
+        let map = map.to_string();
         // *Go West!* has fares of its own, and a sandbox no costs: neither has a level.
         let action = match costs && map != SCENARIO {
             true => Action::InitMapOn {
@@ -526,6 +552,78 @@ impl Shelf {
                 self.shown
             ));
         }
+        Ok(pair)
+    }
+
+    /// Makes a new game with costs that the bot plays, and opens it to be watched. It is a
+    /// kept game like any other: it goes as far as it was watched.
+    pub fn let_the_bot_play(
+        &self,
+        root: &Path,
+        setup: Setup,
+        skin: Rc<Skin>,
+        play: Play,
+    ) -> Result<Shown, String> {
+        let Setup {
+            map,
+            level,
+            computer_players,
+            seed,
+        } = setup;
+        if map == SCENARIO {
+            return Err(format!(
+                "The bot does not play {map}: it has rules of its own."
+            ));
+        }
+        let pair = self.create_with(root, map, true, computer_players, level, seed)?;
+        let (mut chrome, mut host) = prepare(
+            pair.checkpoint.clone(),
+            pair.log.clone(),
+            Some(root.to_path_buf()),
+            skin,
+            play,
+        )?;
+        chrome.close_briefing();
+        let watch = watch::live(&mut host, map, seed, pair.checkpoint.clone());
+        Ok(Shown {
+            chrome,
+            host,
+            watch,
+            pair: Some(pair),
+        })
+    }
+
+    /// Hands a watched game to the watcher, as far as it was shown. A game of the bot's goes
+    /// on as it is, without the bot; from a recording a new game is made, and the recording
+    /// stays as it was. Where that fails the game can still be watched.
+    pub fn hand_over(&self, root: &Path, shown: &mut Shown) -> Result<Pair, String> {
+        let host = &mut shown.host;
+        let pair = match (&shown.pair, shown.watch.recording()) {
+            (Some(pair), _) => {
+                shown.watch.keep(host)?;
+                host.hand_over(None);
+                pair.clone()
+            }
+            (None, Some(recording)) => {
+                self.make_the_folder()?;
+                let map = host.session().world().map_name.clone();
+                let pair = self.next_pair(map.trim_end_matches(".gmp"));
+                let store = SessionStore::branch(
+                    recording.clone(),
+                    [pair.checkpoint.clone(), pair.log.clone()],
+                    host.session(),
+                    Some(root.to_path_buf()),
+                    run_of(self.profile),
+                );
+                host.hand_over(Some(store.map_err(|refusal| refusal.to_string())?));
+                pair
+            }
+            (None, None) => return Err("There is no game to take over.".to_string()),
+        };
+        shown.chrome.set_watching(None);
+        shown.chrome.forget_news();
+        // The launcher opens a game without a note to see what it is.
+        let _ = pair.note(shown.host.session());
         Ok(pair)
     }
 
@@ -825,6 +923,10 @@ pub enum Target {
     MoreComputerPlayers,
     /// A new game where building is free.
     Sandbox,
+    /// A new game that the bot plays, to be watched.
+    Bot,
+    /// The number of that game, which is typed: a click empties it.
+    Number,
     /// Continue the chosen game.
     Continue,
     /// Watch it from its first order.
@@ -870,6 +972,10 @@ pub enum Choice {
     Continue(usize),
     /// Watch a game from its first order. It is only read.
     Watch(usize),
+    /// Let the bot play a new game with costs, and watch it.
+    Bot {
+        seed: u64,
+    },
     /// Look into a save of the original.
     Look(usize),
     /// Begin from the one that was looked into.
@@ -883,6 +989,16 @@ pub struct Shown {
     pub chrome: Chrome,
     pub host: SessionHost,
     pub watch: Watch,
+    /// Where a game of the bot's is kept.
+    pub pair: Option<Pair>,
+}
+
+impl Shown {
+    /// One poll of the window that shows it.
+    pub fn poll(&mut self, clock: &mut SessionClock, poll: &Poll, pause: bool) -> ChromeState {
+        let (chrome, host) = (&mut self.chrome, &mut self.host);
+        watch::poll(chrome, host, clock, &mut self.watch, poll, pause)
+    }
 }
 
 /// A game opened for play.
@@ -999,6 +1115,8 @@ pub struct Launcher {
     level: Level,
     /// The game Continue opens.
     chosen: Option<usize>,
+    /// The number typed for the bot's next game; empty for a new one.
+    number: String,
     /// The first game of the list's page.
     first: usize,
     /// The saves of the original, and whether the panel lists them.
@@ -1035,7 +1153,11 @@ const COMPUTER_PLAYERS: [i64; 4] = [388, 128, 140, 28];
 const MORE_COMPUTER_PLAYERS: [i64; 4] = [532, 128, 46, 28];
 const NEW: [i64; 4] = [222, 128, 288, 50];
 const ANOTHER: [i64; 4] = [514, 128, 64, 50];
-const SANDBOX: [i64; 4] = [222, 182, 356, 50];
+const SANDBOX: [i64; 4] = [222, 182, 134, 50];
+const BOT: [i64; 4] = [360, 182, 150, 50];
+const NUMBER: [i64; 4] = [514, 182, 64, 50];
+/// The figures that the number of a game has at most.
+const FIGURES: usize = 6;
 const CONTINUE: [i64; 4] = [222, 236, 288, 50];
 const WATCH: [i64; 4] = [514, 236, 64, 50];
 const LOOK: [i64; 4] = [222, 236, 356, 50];
@@ -1150,6 +1272,7 @@ impl Launcher {
             opening: None,
             working: None,
             shown: None,
+            number: String::new(),
             quitting: false,
             hover: None,
             pressed: None,
@@ -1329,8 +1452,29 @@ impl Launcher {
                 Target::Sandbox,
                 setup(SANDBOX),
                 "New sandbox",
-                format!("{} with free building", offer.map),
+                "Building is free".to_string(),
                 ready,
+            ),
+            placed(
+                Target::Bot,
+                setup(BOT),
+                "Watch the bot",
+                match offer.map {
+                    // Its one train and its own fares are not what the bot knows.
+                    SCENARIO => "in another scenario".to_string(),
+                    _ => "play this scenario".to_string(),
+                },
+                ready && offer.map != SCENARIO,
+            ),
+            placed(
+                Target::Number,
+                setup(NUMBER),
+                match self.number.as_str() {
+                    "" => "any",
+                    number => number,
+                },
+                "game no.".to_string(),
+                ready && offer.map != SCENARIO,
             ),
             match self.of_the_original {
                 false => placed(
@@ -1431,7 +1575,12 @@ impl Launcher {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
                 Ok(about) => (
-                    format!("{}, {}", about.scenario, about.date),
+                    match game.bot {
+                        Some(number) => {
+                            format!("{}, bot {number}, {}", about.scenario, about.date)
+                        }
+                        None => format!("{}, {}", about.scenario, about.date),
+                    },
                     about.outcome.clone(),
                 ),
                 Err(_) => (game.pair.name.clone(), "cannot be opened".to_string()),
@@ -1542,6 +1691,11 @@ impl Launcher {
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
             Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
+            Target::Bot => {
+                let seed = self.number.parse().unwrap_or_else(|_| any_seed());
+                self.opening = Some(Choice::Bot { seed });
+            }
+            Target::Number => self.number.clear(),
             Target::Continue => self.opening = self.chosen.map(Choice::Continue),
             Target::Watch => self.opening = self.chosen.map(Choice::Watch),
             Target::Game(index) => self.chosen = Some(index),
@@ -1661,10 +1815,18 @@ impl Launcher {
             profile: self.profile,
             ..play
         };
-        if let Choice::Watch(index) = choice {
-            match self.show(index, play) {
+        if let Choice::Watch(_) | Choice::Bot { .. } = choice {
+            let shown = match choice {
+                Choice::Bot { seed } => self.show_the_bot(seed, play),
+                Choice::Watch(index) => self.show(index, play),
+                _ => return None,
+            };
+            match shown {
                 Ok(shown) => self.shown = Some(shown),
-                Err(refusal) => self.failure = Some(explain(&refusal)),
+                Err(refusal) => {
+                    self.list();
+                    self.failure = Some(explain(&refusal));
+                }
             }
             return None;
         }
@@ -1678,6 +1840,28 @@ impl Launcher {
                 None
             }
         }
+    }
+
+    /// Figures that are typed on the screen make the number of the bot's next game, and
+    /// `None` takes the last one back.
+    pub fn type_number(&mut self, figure: Option<u8>) {
+        if self.opening.is_some() || self.page.is_some() {
+            return;
+        }
+        match figure {
+            None => {
+                self.number.pop();
+            }
+            Some(figure) if figure <= 9 && self.number.len() < FIGURES => {
+                self.number.push(char::from(b'0' + figure));
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// Where games are kept, and the installation, for a watched game that is taken over.
+    pub fn places(&self) -> Option<(Shelf, PathBuf)> {
+        self.shelf.clone().zip(self.root.clone().ok())
     }
 
     /// The game that was opened to be watched, once.
@@ -1695,7 +1879,20 @@ impl Launcher {
             chrome,
             host,
             watch,
+            pair: None,
         })
+    }
+
+    fn show_the_bot(&self, seed: u64, play: Play) -> Result<Shown, String> {
+        let shelf = self.shelf.as_ref();
+        let shelf = shelf.ok_or("There is no folder for saved games.")?;
+        let setup = Setup {
+            map: OFFERS[self.offer].map,
+            level: self.level,
+            computer_players: self.computer_players,
+            seed,
+        };
+        shelf.let_the_bot_play(&self.root.clone()?, setup, Rc::clone(&self.skin), play)
     }
 
     /// Tries what a game begun from a save would be, and says it on a page of its own.
@@ -1732,6 +1929,7 @@ impl Launcher {
                     costs,
                     if costs { self.computer_players } else { 0 },
                     self.level,
+                    SEED,
                 )?,
             Choice::Continue(index) => self
                 .games
@@ -1748,7 +1946,7 @@ impl Launcher {
                     .ok_or("There is no folder for saved games.")?
                     .take_over(&root, original, look)?
             }
-            Choice::Look(_) | Choice::Edition(_) | Choice::Watch(_) => {
+            Choice::Look(_) | Choice::Edition(_) | Choice::Watch(_) | Choice::Bot { .. } => {
                 return Err("There is no such game.".to_string())
             }
         };
@@ -1807,10 +2005,14 @@ impl Launcher {
             Some(Game {
                 pair,
                 about: Ok(about),
+                bot,
             }) => (
                 format!(
-                    "This game has {} order{} and is kept as {}. Continue opens it paused, as it \
+                    "{}This game has {} order{} and is kept as {}. Continue opens it paused, as it \
                      was saved. A new game never replaces it.",
+                    bot.map_or(String::new(), |number| {
+                        format!("The bot began it, as its game {number}. ")
+                    }),
                     about.orders,
                     if about.orders == 1 { "" } else { "s" },
                     pair.name
@@ -1982,6 +2184,7 @@ impl Launcher {
         let what = match choice {
             Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
+            Choice::Bot { seed } => format!("{}, game {seed} of the bot", OFFERS[self.offer].map),
             Choice::Continue(index) | Choice::Watch(index) => match self.games.get(index) {
                 Some(Game {
                     about: Ok(about), ..
@@ -2017,6 +2220,7 @@ impl Launcher {
                 "Its towns and their trade are being prepared."
             }
             Choice::New { .. } => "Its map is being read.",
+            Choice::Bot { .. } => "Its towns and their trade are being prepared.",
             Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
             Choice::Watch(_) => "It is shown from its beginning.",
@@ -2104,6 +2308,7 @@ impl Launcher {
             | Target::Games
             | Target::Originals
             | Target::Level
+            | Target::Number
             | Target::FewerComputerPlayers
             | Target::MoreComputerPlayers => Face::Body,
             _ => Face::Large,
