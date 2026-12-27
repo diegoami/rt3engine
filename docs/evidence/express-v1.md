@@ -202,8 +202,8 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 ## Declared
 
 - The looks' table is that of version 1.05. Terms and level are those of goods: *Easy*'s 1.37.
-- A train can be told **several cargoes at a stop**, and any car takes the best of them; the original gives each car one. The least and the most cars
-  are not offered.
+- A train can be told **several cargoes at a stop**, and any car takes the best of them; the original gives each car one. The most cars
+  are not offered; the least are, since `trains` 9 ([least-cars-v1.md](least-cars-v1.md)).
 - The pieces of track are counted as the length of all lines over 33 units. Every station the player builds is small; one that a map starts with has its size (#420).
 - Who waits at a station that is taken away stays where it was. Who is aboard a train that is retired or gets new stops is lost with its goods.
 - Between groups that pay the same, who came first boards first.

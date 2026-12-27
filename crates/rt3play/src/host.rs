@@ -485,7 +485,15 @@ fn train_state(train: &TrainStatus) -> String {
     };
     if train.waits_for_cars {
         if let Some(at) = trip.stops.last() {
-            return format!("waiting for cars at {}", at.station);
+            let stops = trip.schedule.stops.iter();
+            let slot = stops.map(|stop| &stop.station);
+            let mut slot = slot.filter(|station| station.label == at.station);
+            let slot = slot.next().map(|station| station.slot);
+            let least = slot
+                .zip(train.least)
+                .map_or(0, |(slot, least)| least.at(slot));
+            let loaded = train.loaded;
+            return format!("waiting for cars at {}, {loaded} of {least}", at.station);
         }
     }
     // Dwelling at the stop it reached last, or on its way to the one after the
@@ -1460,6 +1468,22 @@ impl SessionHost {
             train,
             station,
             cargo,
+        })
+    }
+
+    /// Says with how many cars that hold something a train leaves, all of its stops or one of
+    /// its stations, at the least.
+    pub fn wait_for_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
         })
     }
 
