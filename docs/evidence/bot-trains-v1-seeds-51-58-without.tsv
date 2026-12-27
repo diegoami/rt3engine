@@ -1,0 +1,257 @@
+map	seed	result	personal_net_worth	company_lost_on
+Argentina_Opens_Up	51	loss	595175	December 1891
+Argentina_Opens_Up	52	silver	17249744	
+Argentina_Opens_Up	53	silver	33977578	
+Argentina_Opens_Up	54	gold	33637619	
+Argentina_Opens_Up	55	loss	907763	December 1902
+Argentina_Opens_Up	56	loss	454771	December 1888
+Argentina_Opens_Up	57	bronze	1178230	
+Argentina_Opens_Up	58	bronze	1577213	
+Britain	51	gold	3905443	
+Britain	52	gold	2975098	
+Britain	53	gold	2840377	
+Britain	54	gold	2223653	
+Britain	55	gold	3142566	
+Britain	56	gold	3319557	
+Britain	57	gold	4077593	
+Britain	58	bronze	6084982	
+British_Isles	51	gold	15653735	
+British_Isles	52	gold	16532904	
+British_Isles	53	gold	15670386	
+British_Isles	54	gold	17793004	
+British_Isles	55	gold	15887716	
+British_Isles	56	gold	15606157	
+British_Isles	57	gold	16154123	
+British_Isles	58	gold	16984096	
+California_Island	51	loss	2199857	
+California_Island	52	loss	337281	December 2064
+California_Island	53	loss	4610420	
+California_Island	54	loss	1641166	
+California_Island	55	loss	3646786	
+California_Island	56	bronze	1496294	
+California_Island	57	loss	1487611	
+California_Island	58	loss	3070571	
+Central_Pacific	51	gold	4753696	
+Central_Pacific	52	gold	4864952	
+Central_Pacific	53	gold	2698730	
+Central_Pacific	54	gold	3105011	
+Central_Pacific	55	gold	4675593	
+Central_Pacific	56	gold	3880762	
+Central_Pacific	57	gold	4694480	
+Central_Pacific	58	gold	3172948	
+Chicago_to_New_York	51	gold	4082158	
+Chicago_to_New_York	52	silver	4023791	
+Chicago_to_New_York	53	gold	2919857	
+Chicago_to_New_York	54	silver	1166145	
+Chicago_to_New_York	55	bronze	1566318	
+Chicago_to_New_York	56	gold	3269785	
+Chicago_to_New_York	57	silver	4167328	
+Chicago_to_New_York	58	loss	1652796	
+Coast_to_Coast	51	loss	12111611	
+Coast_to_Coast	52	loss	12317475	
+Coast_to_Coast	53	loss	46071	
+Coast_to_Coast	54	loss	61355	
+Coast_to_Coast	55	loss	4104168	
+Coast_to_Coast	56	loss	10137895	
+Coast_to_Coast	57	loss	12689612	
+Coast_to_Coast	58	loss	10102795	
+Crossing_the_Alps	51	gold	8033673	
+Crossing_the_Alps	52	gold	3778040	
+Crossing_the_Alps	53	gold	9156626	
+Crossing_the_Alps	54	gold	7919338	
+Crossing_the_Alps	55	gold	8324490	
+Crossing_the_Alps	56	gold	5314972	
+Crossing_the_Alps	57	gold	6507566	
+Crossing_the_Alps	58	gold	9199071	
+Dutchlantis	51	bronze	3881152	
+Dutchlantis	52	loss	574698	
+Dutchlantis	53	silver	4353665	
+Dutchlantis	54	silver	7035941	
+Dutchlantis	55	silver	8639921	
+Dutchlantis	56	bronze	4478208	
+Dutchlantis	57	silver	6252401	
+Dutchlantis	58	silver	3520128	
+East_Coast,_USA	51	gold	3631299	
+East_Coast,_USA	52	gold	5219780	
+East_Coast,_USA	53	gold	3643290	
+East_Coast,_USA	54	gold	4352533	
+East_Coast,_USA	55	gold	4024462	
+East_Coast,_USA	56	gold	3775114	
+East_Coast,_USA	57	gold	4917907	
+East_Coast,_USA	58	gold	4172861	
+East_of_Mississippi	51	loss	50142	December 2004
+East_of_Mississippi	52	loss	4620377	
+East_of_Mississippi	53	loss	54313	December 1995
+East_of_Mississippi	54	loss	1503261	
+East_of_Mississippi	55	bronze	4899100	
+East_of_Mississippi	56	bronze	6088579	
+East_of_Mississippi	57	loss	3211180	
+East_of_Mississippi	58	loss	2725356	
+Eastern_Canada	51	loss	778	December 1916
+Eastern_Canada	52	gold	16461375	
+Eastern_Canada	53	gold	14192680	
+Eastern_Canada	54	silver	7181248	
+Eastern_Canada	55	gold	18691981	
+Eastern_Canada	56	gold	11934021	
+Eastern_Canada	57	gold	14207327	
+Eastern_Canada	58	gold	13976395	
+Eastern_China	51	loss	916485	
+Eastern_China	52	loss	821274	
+Eastern_China	53	loss	977507	
+Eastern_China	54	loss	610984	
+Eastern_China	55	loss	333178	
+Eastern_China	56	loss	934578	
+Eastern_China	57	loss	3079374	
+Eastern_China	58	loss	405112	
+Germantown	51	silver	14320460	
+Germantown	52	silver	8207066	
+Germantown	53	gold	11875487	
+Germantown	54	loss	148923	December 1857
+Germantown	55	silver	12151472	
+Germantown	56	gold	8989356	
+Germantown	57	silver	11616216	
+Germantown	58	silver	6194297	
+Germany	51	silver	25111356	
+Germany	52	bronze	50597528	
+Germany	53	bronze	35456958	
+Germany	54	silver	41276293	
+Germany	55	silver	42372399	
+Germany	56	bronze	11044583	
+Germany	57	bronze	23255300	
+Germany	58	bronze	12161660	
+Ireland	51	gold	6076250	
+Ireland	52	gold	5423549	
+Ireland	53	gold	2943149	
+Ireland	54	gold	9923459	
+Ireland	55	gold	9397016	
+Ireland	56	silver	2005728	
+Ireland	57	gold	4929575	
+Ireland	58	gold	4001447	
+Italy	51	silver	3742935	
+Italy	52	gold	4680278	
+Italy	53	gold	4212898	
+Italy	54	loss	2023685	
+Italy	55	silver	3712771	
+Italy	56	gold	4831855	
+Italy	57	gold	5052159	
+Italy	58	bronze	2007353	
+Japan_Trembles	51	loss	2631262	
+Japan_Trembles	52	bronze	2837073	
+Japan_Trembles	53	bronze	2253156	
+Japan_Trembles	54	bronze	3176986	
+Japan_Trembles	55	bronze	1689041	
+Japan_Trembles	56	bronze	2601855	
+Japan_Trembles	57	loss	1718353	
+Japan_Trembles	58	bronze	2808930	
+Louisiana	51	gold	10734685	
+Louisiana	52	gold	6508216	
+Louisiana	53	loss	287869	
+Louisiana	54	loss	1612864	
+Louisiana	55	gold	11177392	
+Louisiana	56	gold	11254152	
+Louisiana	57	gold	13066252	
+Louisiana	58	gold	11091863	
+Mississippi_Valley	51	loss	119802	December 1910
+Mississippi_Valley	52	silver	10929326	
+Mississippi_Valley	53	loss	149388	December 1915
+Mississippi_Valley	54	silver	7474157	
+Mississippi_Valley	55	bronze	8186837	
+Mississippi_Valley	56	silver	8331971	
+Mississippi_Valley	57	silver	14966985	
+Mississippi_Valley	58	loss	111567	December 1910
+New_Beginnings	51	loss	7102743	
+New_Beginnings	52	bronze	6979747	
+New_Beginnings	53	silver	16757419	
+New_Beginnings	54	silver	15606689	
+New_Beginnings	55	silver	20460187	
+New_Beginnings	56	bronze	9305172	
+New_Beginnings	57	loss	4519501	
+New_Beginnings	58	loss	9087640	
+Orient_Express	51	loss	8688188	
+Orient_Express	52	loss	6177	December 1903
+Orient_Express	53	loss	4605585	
+Orient_Express	54	loss	1704110	
+Orient_Express	55	loss	677312	
+Orient_Express	56	loss	206962	December 1893
+Orient_Express	57	loss	2092870	
+Orient_Express	58	loss	4667929	
+Pacific_NW	51	loss	1348224	
+Pacific_NW	52	loss	1268795	
+Pacific_NW	53	loss	11710	December 1942
+Pacific_NW	54	loss	1609471	
+Pacific_NW	55	loss	823	December 1947
+Pacific_NW	56	loss	81030	December 1939
+Pacific_NW	57	loss	41940	December 1935
+Pacific_NW	58	loss	64802	December 1936
+Poland	51	loss	93926	December 1999
+Poland	52	loss	97810	December 1998
+Poland	53	loss	51826	December 2001
+Poland	54	loss	241642	December 2001
+Poland	55	loss	102841	December 2000
+Poland	56	loss	94975	December 1999
+Poland	57	loss	96764	December 1999
+Poland	58	loss	49978	December 2001
+Rhodes_Unfinished	51	silver	9115301	
+Rhodes_Unfinished	52	loss	2097814	
+Rhodes_Unfinished	53	loss	2092287	
+Rhodes_Unfinished	54	loss	2672708	
+Rhodes_Unfinished	55	silver	4950120	
+Rhodes_Unfinished	56	loss	1106682	
+Rhodes_Unfinished	57	loss	4461418	
+Rhodes_Unfinished	58	loss	2863103	
+Russia	51	silver	7204814	
+Russia	52	silver	13152158	
+Russia	53	gold	5636917	
+Russia	54	gold	8352312	
+Russia	55	silver	12563974	
+Russia	56	silver	11286161	
+Russia	57	silver	7998270	
+Russia	58	silver	10600158	
+South_East_Australia	51	bronze	3497510	
+South_East_Australia	52	bronze	345057	
+South_East_Australia	53	bronze	1050366	
+South_East_Australia	54	loss	168443	December 1963
+South_East_Australia	55	silver	1079595	
+South_East_Australia	56	bronze	792655	
+South_East_Australia	57	loss	154550	
+South_East_Australia	58	loss	576496	December 1972
+South_East_USA	51	bronze	5283175	
+South_East_USA	52	loss	5967618	
+South_East_USA	53	gold	5077911	
+South_East_USA	54	silver	7175505	
+South_East_USA	55	gold	5438163	
+South_East_USA	56	gold	4064651	
+South_East_USA	57	gold	5624756	
+South_East_USA	58	loss	3752898	
+Spanish_Mainline	51	gold	1158516	
+Spanish_Mainline	52	loss	1702414	
+Spanish_Mainline	53	loss	380224	
+Spanish_Mainline	54	loss	683971	
+Spanish_Mainline	55	loss	1164243	
+Spanish_Mainline	56	loss	1638354	
+Spanish_Mainline	57	loss	508240	
+Spanish_Mainline	58	loss	1000059	
+Tex-Mex	51	bronze	29485522	
+Tex-Mex	52	bronze	45288797	
+Tex-Mex	53	bronze	25394834	
+Tex-Mex	54	bronze	32393379	
+Tex-Mex	55	loss	206439	December 1998
+Tex-Mex	56	bronze	29841374	
+Tex-Mex	57	bronze	23453066	
+Tex-Mex	58	bronze	20546220	
+Texas_Tea	51	loss	13741584	
+Texas_Tea	52	loss	655611	
+Texas_Tea	53	loss	249696	December 1895
+Texas_Tea	54	loss	58366	December 1893
+Texas_Tea	55	gold	15961375	
+Texas_Tea	56	loss	4654575	
+Texas_Tea	57	loss	9382531	
+Texas_Tea	58	bronze	17307109	
+Third_Republic	51	silver	5872618	
+Third_Republic	52	gold	5027953	
+Third_Republic	53	gold	2922322	
+Third_Republic	54	gold	6225549	
+Third_Republic	55	bronze	3770592	
+Third_Republic	56	gold	5561545	
+Third_Republic	57	gold	5022449	
+Third_Republic	58	gold	5654420	
