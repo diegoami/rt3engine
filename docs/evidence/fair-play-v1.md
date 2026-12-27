@@ -1,0 +1,147 @@
+# What the bot sees and does, and where a person sees it (v1)
+
+2026-12-27, [#556](https://github.com/diegoami/rt3engine/issues/556), its first criterion. Read from the source of `objective`
+(`crates/rt3ctl/src/player.rs`, `player/*.rs`, `goal.rs`), on `main` at 1bc00315 with the mended rights of a line's first town. It takes the place of the audit
+of 820c0f4, which was made before the bot bought mines first, judged trains by their account, and built towers, sheds and larger stations.
+
+**What it compares with** is the window of this project. Where the original shows more or less than that is not looked into here.
+
+**The short of it.** The bot gives all its orders as a person does, through the same checks. It reads **no event to come, no locomotive to come, nothing of the random
+numbers, and nothing of another company that its page does not show**. But three things that weigh in its plans no person can read in the window:
+
+| | What the bot has | What a person has | Fair in its place |
+| --- | --- | --- | --- |
+| 1 | who wants to travel from a town **to every other town**, with loads and fares, before a line is laid | one sum, and the names of three towns | let the window show the list for a station without a line, if the original does; else give the bot the sum and the three names |
+| 2 | the minutes and the fuel of **every locomotive over every line that could be laid** | the speed each can hold, by cars and slope | reckon the time from that table and the length of the line, and the fuel from its own trains' accounts; or show an estimate for a line in the window |
+| 3 | **how the world works in numbers**: that passengers wait 72 weeks, mail 62 and troops 102, that 0.3 of a pile of goods spoils in a year, that upkeep grows by (1 + 0.04 × age)², how long loading takes, what the level pays | nothing of it in the window; it was read from the original's program | what a year brings and costs, learned from its own stations and trains; or a page of help that tells everybody |
+
+What each is worth in play is **not measured**. The third are not calls but numbers in `player.rs` (`comes_a_year`) and in functions it borrows from the engine (`older`, `mean_age`).
+
+**Looking by building.** The bot sees a town's lists by putting a station there, reading and taking it back, at up to every open town in one day. The orders are in its log, a person can give the
+same with the clock stopped, and the money comes back in full, as the original's tutorial says of *Undo*. The cash has to be there for each. So it is **the same right, used more
+patiently than anybody would**: 46 towns on the first day of *Texas Tea*, and again at the end of a year in which nothing was built. It does make the first point heavier, for it is these stations whose travellers are read.
+
+**Finer than shown:** loads are read in full where the window gives a tenth; prices and profits are the same. The bot weighs a cargo from half a load on, so this moves little.
+
+**All at once:** it compares every pair of towns, every industry and every price of an offer in one day. That is patience and not sight, and is not counted against it here.
+
+## Every call
+
+`shown`: a person reads the same in the window. `partly`: something of it, or by a way round. `none`: not at all, or far less. `no sight`: tells nothing of the map or decides nothing.
+A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something of the session that has no row here, or a row has no call.
+
+| Call | What the bot takes from it | Where a person has it | |
+| --- | --- | --- | --- |
+| `apply` | gives every order it plays by | the same orders as the window, checked by the same rules | shown |
+| `asked` | the question a map asks and its answers | the question itself | shown |
+| `assets` | what the company owns, for the yearly record and whether anything was built this year | the company page | shown |
+| `bars` | whether the map forbids buying companies | the company page says so | shown |
+| `books` | its own profit of last year, its debt and the rate of its bonds | the company page | shown |
+| `built_industries` | the works it built itself | the map and the list of works | shown |
+| `built_stations` | its own stations | the list of stations | shown |
+| `can_judge` | whether this engine can judge a medal | the goal pane says which it cannot | shown |
+| `check_build_industry` | whether works can stand at a place | the preview at the pointer, tried place by place | shown |
+| `check_double` | what a second track over a stretch costs | the quote before a second track is laid | shown |
+| `check_take_down` | what taking something down gives and saves | the quote before it is taken down | shown |
+| `check_trackside_station` | whether a station can stand at a place, on a grid of 23 units round a town | the preview at the pointer, tried place by place | shown |
+| `cities_connected` | how many towns are joined | the goal pane, *n of m towns joined* | shown |
+| `clone` | tries several bonds one after another on a copy of the game before a company is bought | the window quotes the next bond alone; a bond cannot be undone | partly |
+| `company_lost` | that the company is lost | the news | shown |
+| `cools_for` | how long no new offer can be made | the bank pane | shown |
+| `date` | the date | the clock | shown |
+| `deals_in_others` | whether shares of others are dealt in | the bank pane | shown |
+| `finished` | whether the game is over | the end | shown |
+| `freight_pays` | the factor of the level between a gain in price and what is paid | the level is chosen by name; its number stands nowhere in the window | partly |
+| `goods` | loads and price of each cargo at a station of its own, also one built to look and taken back | the table of the station, loads to a tenth | shown |
+| `goods_at` | where a cargo of the goal lies, for the window; the player does not call it | the goal pane | shown |
+| `has_events` | which rules the game has | no sight of the map | no sight |
+| `has_express` | which rules the game has | no sight of the map | no sight |
+| `has_freight` | which rules the game has | no sight of the map | no sight |
+| `has_pull` | which rules the game has | no sight of the map | no sight |
+| `has_services` | which rules the game has | no sight of the map | no sight |
+| `has_several_trains` | which rules the game has | no sight of the map | no sight |
+| `hauled` | loads hauled, for the yearly record alone | decides nothing | no sight |
+| `industries` | every industry of the map: place, price, what it makes, profit of the last two years | the list of works for sale and the card of each, with three years | shown |
+| `industries_to_build` | the works on sale to build | the list of works to build | shown |
+| `industry` | one of them | its card | shown |
+| `industry_cost` | what new works cost | the list of works to build | shown |
+| `industry_profit` | for the yearly record alone | decides nothing | no sight |
+| `industry_rules` | whether the map forbids owning or building works | the pane of works says so | shown |
+| `is_express` | for the yearly record alone | decides nothing | no sight |
+| `is_shut` | which way to a medal an answer has closed | the goal pane is made by the same code | shown |
+| `is_wired` | whether a way of its own has a wire | its own track | shown |
+| `last_vote` | how a vote went | the news and the bank pane | shown |
+| `lot_to_buy` | how many shares go at once | the button | shown |
+| `lot_to_buy_of` | the same of another company | the button | shown |
+| `market` | whether locomotives are on sale by the year | which rules the game has; the models to come are not read | no sight |
+| `month` | the month | the clock | shown |
+| `most_dividend` | the most the board allows | the bank pane | shown |
+| `net_worth` | the player's fortune | the bank pane | shown |
+| `network` | how much track it has | the map and the company page | shown |
+| `next_service` | where the next tower or shed for a train belongs | the window proposes the same place | shown |
+| `objective` | the one goal of an older kind of map | the goal pane | shown |
+| `on_sale` | the locomotives on sale today with price, upkeep and top speed; until when they are sold is there and is not read | the list of locomotives | shown |
+| `orders` | how many orders it gave, for its trace | decides nothing | no sight |
+| `outcome` | won, lost or open | the goal pane | shown |
+| `outlook` | for an offer for a company: who is sure to vote for it and how the public may; tried for every price | the same words at the price that is set, price by price | shown |
+| `personal_standings` | whether there are other players | the list of players | shown |
+| `piece_stood` | which of its track was there at the start | the map on the first day | shown |
+| `pieces` | its own track in pieces | the map; the tool that takes track down | shown |
+| `pieces_held` | which piece a station holds | the refusal of that tool | shown |
+| `pieces_in_use` | which of its track no train uses | the ways of its trains, one by one | shown |
+| `places` | the towns and where they are | the map | shown |
+| `player` | its own cash, revenue and costs | the top bar and the company page | shown |
+| `prices` | the price list: locomotives, their upkeep, what a building costs to keep | the panes that sell them | shown |
+| `purse` | the player's own cash and shares | the bank pane | shown |
+| `quote` | what a deal in bonds or shares comes to | the quote before the deal | shown |
+| `railways` | what stood on the map at the start | the map on the first day | shown |
+| `recipe_of` | what works make and take in, and how much a year | the list of works to build and the card | shown |
+| `richest` | for the window; the player does not call it | the goal pane | shown |
+| `rights` | which territories are closed and what the rights cost | the map of territories and the refusal | shown |
+| `rivals` | the other companies: share price, shares, profit of last year | the page of each company | shown |
+| `rules` | the length of a month and of the game | no sight of the map | no sight |
+| `scenario_rules` | the map's medals; where the game is lost is read too and shown nowhere, but `objective` does not use it | the goal pane is made by the same code | shown |
+| `scenario_start` | the year of the start | the clock on the first day | shown |
+| `sensible` | the locomotive that is cheapest to run over a usual line, for its first idea of a train | the window describes the locomotives; the bot weighs all on sale itself afterwards | partly |
+| `service_price` | what a tower or a shed costs | the pane that builds them | shown |
+| `services` | the towers and sheds that stood at the start | the map | shown |
+| `share_price` | the price of its own share | the bank pane | shown |
+| `size_for_town` | the size of station the original's companies would give a town, by its houses | the preview counts the houses a station reaches; the rule for the size stands nowhere | partly |
+| `slopes_over` | slopes and bends over every line between two towns that is not laid | the preview of track shows them for one line at a time, once it has something to start from | partly |
+| `speed` | for the yearly record; the goal pane for a medal | the goal pane | shown |
+| `standing` | how each condition of a medal stands; that of the loss is read by `scripted` alone | the goal pane is made by the same code | shown |
+| `station_places` | which of its stations hang together | the map | shown |
+| `station_price` | what a station of a size costs | the pane that builds them | shown |
+| `step_ticks` | lets time run | the clock | shown |
+| `stood` | whether a station was there at the start | the map on the first day | shown |
+| `takings` | for the yearly record alone | decides nothing | no sight |
+| `territories` | where the territories lie | the map of territories | shown |
+| `tick` | the day | the clock | shown |
+| `track_left` | how much track the map still lets it lay | the pane that lays track | shown |
+| `track_per_unit` | about what level track costs | the preview of track gives the price of a stretch | shown |
+| `track_pieces` | miles of its track | the goal pane and the company page | shown |
+| `track_world` | water and land, and whether bridges over open water can be built this year | the map; the preview refuses | shown |
+| `trains` | its own trains: age, account of the year, whether they wait | the list of trains and the sheet of each | shown |
+| `trains_leave_at_once` | which rules the game has | no sight of the map | no sight |
+| `travellers` | at a station, **also one built to look at a town and taken back**, who waits for every town: loads and fare of each | for a town that a line of its own leads to: the same. For all others the window gives **one sum of loads and the names of the three towns** most go to, no fare and no amounts | **none** |
+| `trip_receipts` | what each trip brought; in games since `trains` 6 it decides nothing | the last trip and the account of the train | shown |
+| `usual_cars` | what a car of goods weighs on the average | behind the table of speeds of a locomotive, not named there | partly |
+| `with_prices` | for research, another price of track; refused in games with the prices of the original | not used by `objective` | no sight |
+| `work_at_a_stop` | the minutes a train stands to load and unload | nowhere; seen by watching a train | **none** |
+| `world` | land and water | the map | shown |
+| `worth_by_piece` | what each piece of its track stands at and costs to keep | the quote of the tool that takes it down, piece by piece | shown |
+| `would_run` | **the minutes and the fuel of every locomotive on sale, with 4, 6 and 8 cars, five years old, over every line between two towns** that is laid or not | a table for each locomotive: the speed it can hold with 2, 4, 6 and 8 cars on the level and on slopes. No time, no speeding up, no fuel | **none** |
+| `yearly_upkeep` | what the railway costs to keep in a year | the company page | shown |
+
+76 shown, 6 partly, 3 none, 15 no sight.
+
+## Functions that are handed the whole game
+
+| Function | What for |
+| --- | --- |
+| `first_train` | the first idea of a train; see `sensible` |
+| `goal` | the goal pane is made by the same function |
+| `regions` | the territories by name and place, on the map |
+| `route_order` | the way of a new line; the window's shortcut for a route lays it by the same function |
+| `taken_over` | its own stations and trains |
+| `told` | the diary at the end; decides nothing |
