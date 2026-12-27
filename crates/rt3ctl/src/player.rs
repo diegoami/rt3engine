@@ -563,12 +563,6 @@ fn haul(lots: &[Lot<'_>], there: impl Fn(&Lot<'_>) -> f64, before: f64, cars: f6
     value
 }
 
-fn zz(form: char) -> bool {
-    static FORM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    let form_ = FORM.get_or_init(|| std::env::var("FORM").unwrap_or_default());
-    form_.contains(form)
-}
-
 /// The goods at one place that are worth more at another.
 fn lots<'a>(from: &'a [Goods], to: &[Goods]) -> Vec<Lot<'a>> {
     let there: BTreeMap<&str, i32> = to
@@ -1225,7 +1219,8 @@ impl Player {
 
     /// Reads what came in for each train and what was paid for it since the last reading, from
     /// the account the window shows of it. Its receipts come with the end of a round, which
-    /// can take more than a year, and the money at every stop.
+    /// can take more than a year, and the money at every stop. What comes in at the tick in
+    /// which a year ends is not seen.
     fn read_accounts(&mut self) {
         let now = self.session.tick();
         for train in self.session.trains() {
@@ -1245,7 +1240,7 @@ impl Player {
 
     /// What came in for a train in the last year and what was paid for it, by its account.
     fn accounted(&self, service: &Service) -> Option<(f64, f64)> {
-        if !self.session.has_pull() || !zz('A') {
+        if !self.session.has_pull() {
             return None;
         }
         let now = self.session.tick();
@@ -1300,20 +1295,8 @@ impl Player {
     /// What it left of that, once its keep and its fuel are paid: an old locomotive takes a
     /// lot. What a train brought where every one costs the same to keep.
     fn left_over(&self, service: &Service) -> f64 {
-        if let Some((came, paid)) = self.accounted(service) {
-            return came - paid;
-        }
-        let trains = self.session.trains();
-        let train = trains.iter().find(|one| one.id == service.train);
-        let keeps = train.and_then(|train| {
-            let (name, age) = (&train.consist.locomotive, self.year() - train.haul?.bought);
-            let upkeep = self.session.prices()?.locomotive(name)?.upkeep;
-            let length = self.away(service.ends) * 1.3;
-            let cars = train.consist.car_count();
-            let (minutes, fuel) = self.goes(service.ends, length, name, age, cars);
-            Some(upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes)
-        });
-        self.brought(service) - keeps.unwrap_or(0.0)
+        let account = self.accounted(service);
+        account.map_or_else(|| self.brought(service), |(came, paid)| came - paid)
     }
 
     // ---- weighing --------------------------------------------------------
@@ -1366,13 +1349,13 @@ impl Player {
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
         let beside = self.services.iter().filter(same).count() as i32;
         let lasting = 0.5 * 0.6_f64.powi(beside);
+        let waits = &waits;
         let prices = self.session.prices().expect("a game with costs");
         let fixed = self.fixed(ends, joined);
         // The locomotive that should bring most, a tenth of its price a year, and how many
         // cars it does so with.
         // What the game's level multiplies a gain by.
         let pays = self.session.freight_pays();
-        let waits = &waits;
         let of = |(place, cars): (usize, usize)| {
             let [(there, loads_there), (back, loads_back)] =
                 [0, 1].map(|end| load(waits[end].clone(), cars, asked));
@@ -1380,7 +1363,7 @@ impl Player {
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
             offers.map(move |(engine, _)| {
                 let (trips, costs) = self.trips_by(ends, length, engine, (place, cars));
-                let gains = if self.session.has_pull() && zz('B') {
+                let gains = if self.session.has_pull() {
                     let [first, later] = self.brings(ends, waits, cars, trips);
                     // Over the years a locomotive is kept.
                     (first + later * f64::from(YEARS_KEPT - 1)) / f64::from(YEARS_KEPT)
@@ -2844,9 +2827,53 @@ fn find_answer<'a>(answers: impl Iterator<Item = &'a [u8]>, preference: &str) ->
 #[cfg(test)]
 mod tests {
     use super::{
-        controlled_with_objectives, find_answer, goal, held_for, new_map_session, Options,
-        Planning, Player, Style,
+        comes_a_year, controlled_with_objectives, find_answer, goal, haul, held_for,
+        new_map_session, Lot, Options, Planning, Player, Style,
     };
+
+    #[test]
+    fn a_pile_is_there_once_and_what_comes_is_there_each_year() {
+        let lot = |cargo, gain, loads| Lot {
+            cargo,
+            gain,
+            loads,
+            a_year: comes_a_year(cargo, loads),
+        };
+        let lots = [lot("Milk", 10.0, 10.0), lot("Passengers", 20.0, 6.0)];
+        assert_eq!(lots[0].a_year, 3.0);
+        assert_eq!(lots[1].a_year, 4.0);
+        // The dearest first, as far as the cars go.
+        let first = |lot: &Lot| lot.loads + lot.a_year;
+        assert_eq!(haul(&lots, first, 0.0, 12.0), 10.0 * 20.0 + 2.0 * 10.0);
+        assert_eq!(haul(&lots, |lot| lot.a_year, 0.0, 12.0), 80.0 + 30.0);
+        // A train that came before takes its part first, and leaves nothing of the later years.
+        assert_eq!(haul(&lots, first, 12.0, 12.0), 11.0 * 10.0);
+        assert_eq!(haul(&lots, |lot| lot.a_year, 12.0, 12.0), 0.0);
+    }
+
+    /// The script knows what the account of a train says at a month's end, though the train has
+    /// not finished a round.
+    #[test]
+    fn a_train_is_judged_by_its_account() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let session = new_map_session(&root, "British Isles", 11, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1830);
+        player.run(Options::default());
+        let mut without_a_round = 0;
+        for service in &player.services {
+            let mut trains = player.session.trains().into_iter();
+            let train = trains.find(|one| one.id == service.train).unwrap();
+            let of = train.operating.unwrap();
+            assert_eq!(service.stood, (of.revenue, of.fuel + of.upkeep));
+            let came: f64 = service.account.iter().map(|one| one.1).sum();
+            let rounds: f64 = service.earned.iter().map(|one| one.1).sum();
+            assert!(came + 1e-6 >= rounds);
+            without_a_round += usize::from(came > 0.0 && service.earned.is_empty());
+        }
+        assert!(without_a_round > 0);
+    }
 
     #[test]
     fn objective_planning_uses_no_private_loss_deadline() {
@@ -2902,13 +2929,13 @@ mod tests {
         let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
             return;
         };
-        // On the towns of seed 13 (#616) it weighs no other route against the one it builds.
-        let boot = new_map_session(&root, "Ireland", 18, 14, true).unwrap();
+        // A start on which it weighs one route against another and sells a bond.
+        let boot = new_map_session(&root, "Ireland", 18, 16, true).unwrap();
         let play = |trace| {
             controlled_with_objectives(
                 boot.clone(),
                 "Ireland",
-                14,
+                16,
                 &Style::default(),
                 Options {
                     trace,
