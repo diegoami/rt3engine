@@ -41,7 +41,9 @@ impl SessionHost {
         };
         let skin = self.skin.as_deref();
         let near = self.core.view().zoom_level() > ZoomLevel::Overview;
-        for station in self.session.built_stations().iter().filter(|_| near) {
+        // From near, one who watches sees the train alone, and no name over it.
+        let plates = near && self.near.is_none();
+        for station in self.session.built_stations().iter().filter(|_| plates) {
             let named = (Names::Station, station.label.as_str());
             let plate = pixel(station.at)
                 .and_then(|at| Plate::of(frame, skin, named, at, away(STATION_REACH), &taken));
@@ -53,8 +55,9 @@ impl SessionHost {
         // The train the window is on has its name, the others their number.
         let shown = self.player_train();
         let own = self.train_ends().into_iter();
+        let own = own.filter(|(id, _)| self.near.is_none_or(|one| one == Some(*id)));
         for (id, [head, back]) in own.filter(|(id, _)| rivals_train(*id).is_none()) {
-            let words = if Some(id) == shown {
+            let words = if Some(id) == shown || self.near.is_some() {
                 format!("Train {id}")
             } else {
                 id.to_string()

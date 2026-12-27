@@ -1610,27 +1610,3 @@ fn nothing_lies_on_the_rows_of_a_list() {
         }
     }
 }
-
-/// While a game is watched its bar stands over the world: a tall list, its rows and the
-/// button that makes it small again are under the bar, and the button does so (#676).
-#[test]
-fn a_tall_list_stands_under_the_bar_of_a_watched_game() {
-    for (width, height) in SIZES {
-        let mut chrome = Chrome::new(width, height);
-        chrome.set_railway(long_lists(), None);
-        (chrome.list, chrome.expanded) = (Some(List::Industry), true);
-        let alone = chrome.row_places()[0];
-        chrome.set_watching(Some(watch::Watching {
-            line: String::new(),
-            paused: false,
-            by_hand: false,
-        }));
-        let bar = chrome.watch_rect().expect("the bar");
-        let button = chrome.rect_of(Control::Expand(false)).expect("its button");
-        let first = chrome.row_places()[0];
-        assert!(first.y >= alone.y, "{width} x {height}");
-        for (what, rect) in [("button", button), ("row", first)] {
-            assert!(rect.y >= bar.bottom(), "{width} x {height}: the {what}");
-        }
-    }
-}

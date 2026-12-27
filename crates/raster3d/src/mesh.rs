@@ -22,7 +22,8 @@ use client_core::scene::{
 use raster2d::palette;
 use raster2d::Rgb;
 
-use crate::raster::{level, shaded, Target};
+use crate::painted::{Painted, Sheet, EDGE};
+use crate::raster::{level, shaded, sunlit, Target};
 use crate::{track, Camera3, Textured, Vertex};
 
 /// The top of the track — the rails at the close zooms, the strip at the
@@ -361,16 +362,34 @@ pub(crate) fn visible(terrain: &TerrainLayer, camera: &Camera3) -> (f64, f64, f6
 /// A wall of the map's edge from `p` to `q` along the border, from the
 /// ground down to `base`. The border is walked as the loop over the whole
 /// map is, so the wall is seen from outside the map.
-fn skirt_wall(target: &mut Target, camera: &Camera3, p: Point, q: Point, base: i64) {
+fn skirt_wall(target: &mut Target, camera: &Camera3, [p, q]: [Point; 2], base: i64, colour: Rgb) {
     quad(
         target,
         camera,
         [[p[0], base, p[2]], [q[0], base, q[2]], q, p],
-        SKIRT,
+        colour,
     );
 }
 
-fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
+/// Draws a triangle of the painted ground, its corners each with their place on
+/// the sheet.
+fn painted(target: &mut Target, camera: &Camera3, corners: [(Point, [i64; 2]); 3], sheet: &Sheet) {
+    let corners = corners.map(|(point, [u, v])| Textured {
+        vertex: camera.project(point),
+        u,
+        v,
+    });
+    if turned(corners[0].vertex, corners[1].vertex, corners[2].vertex) {
+        target.painted(corners, sheet);
+    }
+}
+
+fn draw_terrain(
+    target: &mut Target,
+    camera: &Camera3,
+    terrain: &TerrainLayer,
+    ground: Option<&Painted>,
+) {
     let (rows, cols) = (terrain.rows, terrain.cols);
     if rows < 2
         || cols < 2
@@ -380,6 +399,7 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
         return;
     }
     let step = block_step(camera);
+    let sheet = ground.map(|ground| ground.sheet(camera.px_per_cell()));
     let row_lines = lines(rows, step);
     let col_lines = lines(cols, step);
     let (x_low, x_high, z_low, z_high) = visible(terrain, camera);
@@ -401,6 +421,13 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
                 continue;
             }
             let (a, b, e, d) = (point(c0, r0), point(c1, r0), point(c1, r1), point(c0, r1));
+            if let Some(sheet) = &sheet {
+                let [a, b, e, d] = [(a, c0, r0), (b, c1, r0), (e, c1, r1), (d, c0, r1)]
+                    .map(|(point, col, row)| (point, sheet.place(row, col)));
+                painted(target, camera, [a, b, e], sheet);
+                painted(target, camera, [a, e, d], sheet);
+                continue;
+            }
             // The sampler's two triangles: (r, c)–(r, c+1)–(r+1, c+1) and
             // (r, c)–(r+1, c+1)–(r+1, c), water as the 2D view draws them.
             let wet = terrain.wet_over([r0, r1], [c0, c1]);
@@ -417,6 +444,7 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
         }
     }
     // The map's edge walls, on the same lines.
+    let edge = if ground.is_some() { EDGE } else { SKIRT };
     let lowest = terrain.heights.iter().copied().min().unwrap_or(0) - SKIRT_DEPTH * H;
     let height_at = |col: usize, row: usize| terrain.heights[row * cols + col];
     if z_low <= 0.0 {
@@ -425,9 +453,12 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
             skirt_wall(
                 target,
                 camera,
-                [c0 as i64 * CELL, height_at(c0, 0), 0],
-                [c1 as i64 * CELL, height_at(c1, 0), 0],
+                [
+                    [c0 as i64 * CELL, height_at(c0, 0), 0],
+                    [c1 as i64 * CELL, height_at(c1, 0), 0],
+                ],
                 lowest,
+                edge,
             );
         }
     }
@@ -438,9 +469,12 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
             skirt_wall(
                 target,
                 camera,
-                [east, height_at(cols - 1, r0), r0 as i64 * CELL],
-                [east, height_at(cols - 1, r1), r1 as i64 * CELL],
+                [
+                    [east, height_at(cols - 1, r0), r0 as i64 * CELL],
+                    [east, height_at(cols - 1, r1), r1 as i64 * CELL],
+                ],
                 lowest,
+                edge,
             );
         }
     }
@@ -451,9 +485,12 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
             skirt_wall(
                 target,
                 camera,
-                [c1 as i64 * CELL, height_at(c1, rows - 1), north],
-                [c0 as i64 * CELL, height_at(c0, rows - 1), north],
+                [
+                    [c1 as i64 * CELL, height_at(c1, rows - 1), north],
+                    [c0 as i64 * CELL, height_at(c0, rows - 1), north],
+                ],
                 lowest,
+                edge,
             );
         }
     }
@@ -463,9 +500,12 @@ fn draw_terrain(target: &mut Target, camera: &Camera3, terrain: &TerrainLayer) {
             skirt_wall(
                 target,
                 camera,
-                [0, height_at(0, r1), r1 as i64 * CELL],
-                [0, height_at(0, r0), r0 as i64 * CELL],
+                [
+                    [0, height_at(0, r1), r1 as i64 * CELL],
+                    [0, height_at(0, r0), r0 as i64 * CELL],
+                ],
                 lowest,
+                edge,
             );
         }
     }
@@ -647,7 +687,12 @@ fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &
         .collect();
     for (face, uv) in model.faces.iter().zip(&model.uv) {
         let corners = face.map(|corner| positions[corner as usize]);
-        let shade = level(outward(corners[0], corners[1], corners[2]));
+        let normal = outward(corners[0], corners[1], corners[2]);
+        let shade = if target.sun {
+            sunlit(normal)
+        } else {
+            level(normal)
+        };
         target.textured(
             std::array::from_fn(|side| Textured {
                 vertex: projected[face[side] as usize],
@@ -662,11 +707,12 @@ fn draw_model(target: &mut Target, camera: &Camera3, model: &Model, positions: &
 
 /// Draws the scene: the terrain and its edge walls, then the items in the
 /// scene's order, each a solid against the depth buffer. A scene without a
-/// terrain has its items on height zero.
-pub(crate) fn draw(target: &mut Target, scene: &Scene, camera: &Camera3) {
+/// terrain has its items on height zero. With a painted ground of the
+/// terrain's size the terrain is drawn from it.
+pub(crate) fn draw(target: &mut Target, scene: &Scene, camera: &Camera3, ground: Option<&Painted>) {
     let none = no_terrain();
     let terrain = scene.terrain.as_ref().unwrap_or(&none);
-    draw_terrain(target, camera, terrain);
+    draw_terrain(target, camera, terrain, ground);
     track::draw(target, camera, terrain, block_step(camera), scene);
     draw_items(target, camera, terrain, scene);
 }

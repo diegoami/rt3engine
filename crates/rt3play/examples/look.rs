@@ -1,0 +1,115 @@
+//! Draws one map of the installation, or a saved game of the original, from several places without a window, to
+//! be held beside pictures of the original
+//! (`docs/evidence/picture-differences-v1.md`).
+//!
+//! ```sh
+//! cargo run --release -p rt3play --example look -- <map | save.gms> <width>x<height> <folder> <view>...
+//! ```
+//!
+//! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
+//! step>`, the offset in world units. Each is
+//! written to `<folder>/<name>.png` and its time is printed. The pictures show
+//! the original's art: they are private and are never committed.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use client_core::view::ViewState;
+use rt3ctl::boot_cmd::BootInputs;
+use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::{store, Projection};
+
+fn main() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [map, size, folder, views @ ..] = args.as_slice() else {
+        return Err("look <map | save.gms> <width>x<height> <folder> <view>...".into());
+    };
+    let home = PathBuf::from(std::env::var_os("RT3_HOME").ok_or("RT3_HOME is not set")?);
+    let (width, height) = size.split_once('x').ok_or("a size is <width>x<height>")?;
+    let number = |text: &str| text.parse::<u32>().map_err(|e| format!("{text}: {e}"));
+    let (width, height) = (number(width)?, number(height)?);
+    let folder = PathBuf::from(folder);
+    let kept = folder.join("session");
+    let _ = std::fs::remove_dir_all(&kept);
+    std::fs::create_dir_all(&kept).map_err(|e| e.to_string())?;
+    let (checkpoint, log) = (kept.join("session.json"), kept.join("orders.jsonl"));
+    let made = run(SessionCommand {
+        checkpoint: checkpoint.clone(),
+        log: log.clone(),
+        path: Some(home.clone()),
+        json: false,
+        action: if map.ends_with(".gms") {
+            Action::ImportSave {
+                save: PathBuf::from(map),
+                inputs: BootInputs {
+                    months: 12,
+                    seed: 7,
+                    stations: Vec::new(),
+                    saved_consist: false,
+                    saved_route: false,
+                    saved_position: false,
+                },
+            }
+        } else {
+            Action::InitMap {
+                map: map.clone(),
+                months: 12,
+                seed: 7,
+                costs: true,
+                computer_players: 0,
+            }
+        },
+    });
+    if made != std::process::ExitCode::SUCCESS {
+        return Err(format!("no session of {map}"));
+    }
+    for view in views {
+        let (name, rest) = view.split_once('=').ok_or("a view is <name>=...")?;
+        let parts: Vec<&str> = rest.split(',').collect();
+        let [town, zoom, yaw, pitch] = parts[..] else {
+            return Err(format!("{view}: town, pixels a cell, yaw step, pitch step"));
+        };
+        let host = store::open(
+            checkpoint.clone(),
+            log.clone(),
+            Some(home.clone()),
+            |_| ViewState::new([0.0, 0.0], 1),
+            width,
+            height,
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        let (town, off) = town.split_once('+').unwrap_or((town, "0:0"));
+        let (east, north) = off.split_once(':').ok_or("an offset is <x>:<z>")?;
+        let units = |text: &str| text.parse::<f64>().map_err(|e| format!("{text}: {e}"));
+        let place = host
+            .session()
+            .places()
+            .iter()
+            .find(|place| place.name.eq_ignore_ascii_case(town))
+            .ok_or_else(|| format!("no town {town}"))?;
+        let centre = [place.at[0] + units(east)?, place.at[1] + units(north)?];
+        let mut at = ViewState::at(centre, number(zoom)?).ok_or("no such zoom")?;
+        at.turn(
+            number(yaw)? as i32 - i32::from(at.yaw()),
+            number(pitch)? as i32 - i32::from(at.pitch()),
+        );
+        drop(host);
+        let host = store::open(
+            checkpoint.clone(),
+            log.clone(),
+            Some(home.clone()),
+            move |_| at,
+            width,
+            height,
+        )
+        .map_err(|e| format!("{e:?}"))?
+        .with_projection(Projection::ThreeD);
+        let start = Instant::now();
+        let frame = host.frame().map_err(|e| format!("{e:?}"))?;
+        let took = start.elapsed().as_secs_f64() * 1000.0;
+        let file = folder.join(format!("{name}.png"));
+        std::fs::write(&file, raster2d::png(&frame)).map_err(|e| e.to_string())?;
+        println!("{name}: {took:.1} ms, at {:.0}:{:.0}", centre[0], centre[1]);
+    }
+    Ok(())
+}

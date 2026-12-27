@@ -226,6 +226,12 @@ pub struct SessionHost {
     width: u32,
     height: u32,
     projection: Projection,
+    /// How much larger the picture is drawn than the view's zoom.
+    lens: f64,
+    /// Track that is there and is not shown yet to one who watches; and from near the train
+    /// that alone has its name, if any.
+    unlaid: Vec<Vec<WorldPoint>>,
+    near: Option<Option<usize>>,
     /// The session's terrain as the scene draws it, for the 3D view's ray
     /// cast. A session's terrain does not change, so it is read once.
     terrain: Option<TerrainLayer>,
@@ -342,7 +348,13 @@ struct Behind {
 
 /// All that changes what stands still: the view, the orders, the month (which
 /// bridges there are), and the track being drawn.
-type BehindKey = (ViewState, (usize, u32), usize, Option<Vec<WorldPoint>>);
+type BehindKey = (
+    ViewState,
+    (usize, u32),
+    usize,
+    Option<Vec<WorldPoint>>,
+    Vec<Vec<WorldPoint>>,
+);
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
 /// changes it.
@@ -539,6 +551,9 @@ impl SessionHost {
             width,
             height,
             projection: Projection::Planar,
+            lens: 1.0,
+            unlaid: Vec::new(),
+            near: None,
             terrain,
             assets: None,
             skin: None,
@@ -644,6 +659,11 @@ impl SessionHost {
             Projection::Planar => None,
         }
         .map(|camera| world::Sight::new(camera, self.core.view().px_per_cell()));
+        let of_a_save = |id: usize| {
+            let site = &self.session.track_site().footprints;
+            site.iter()
+                .any(|one| one.slot == id && !STATIONS.contains(&one.building_type.as_str()))
+        };
         let types: HashMap<usize, &str> = self
             .session
             .track_site()
@@ -655,10 +675,11 @@ impl SessionHost {
                     .into_iter()
                     .map(|(footprint, model)| (footprint.slot, model)),
             )
-            // What the player built is drawn by its size.
+            // What the player built is drawn by its size; a station of a save has
+            // a type of its own.
             .chain(
                 (self.session.built_stations().iter())
-                    .filter(|station| station.size > 0)
+                    .filter(|station| station.size > 0 && !of_a_save(station.id))
                     .map(|station| (station.id, STATIONS[station.size])),
             )
             .collect();
@@ -2507,6 +2528,59 @@ impl SessionHost {
         self.inspected = None;
     }
 
+    /// The size of the world's picture from now on.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if (self.width, self.height) != (width, height) {
+            (self.width, self.height) = (width, height);
+            self.behind.replace(None);
+            self.outline_key = None;
+        }
+    }
+
+    pub(crate) fn wide(&self) -> f64 {
+        f64::from(self.width)
+    }
+
+    /// Moves the view over a point at any zoom, in powers of two of a cell's pixels: the
+    /// picture of the next zoom that shows as much is drawn larger.
+    pub(crate) fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+        let levels = [
+            (8.0, ZoomLevel::Street),
+            (7.0, ZoomLevel::Detail),
+            (6.0, ZoomLevel::Close),
+            (5.0, ZoomLevel::Game),
+        ];
+        let level = levels.into_iter().find(|(from, _)| *from <= zoom + 1e-6);
+        let (from, level) = level.unwrap_or((3.0, ZoomLevel::Region));
+        self.look_closely(at, level);
+        self.lens = (zoom - from).exp2().max(1.0);
+    }
+
+    /// The ground in the middle of the picture.
+    pub(crate) fn middle(&self) -> WorldPoint {
+        self.ground()
+            .map_or_else(|_| self.view().centre(), |ground| ground.centre())
+    }
+
+    /// The view's zoom, as [`SessionHost::look_from`] takes it.
+    pub(crate) fn zoom(&self) -> f64 {
+        f64::from(self.view().px_per_cell()).log2() + self.lens.log2()
+    }
+
+    /// How much larger the picture is drawn than its zoom says, while the view flies.
+    pub fn lens(&self) -> f64 {
+        self.lens
+    }
+
+    /// Leaves track out of the picture, and the names of all but one train and the towns.
+    pub(crate) fn leave_out(&mut self, unlaid: Vec<Vec<WorldPoint>>, near: Option<Option<usize>>) {
+        (self.unlaid, self.near) = (unlaid, near);
+    }
+
+    pub(crate) fn drop_lens(&mut self) {
+        self.lens = 1.0;
+    }
+
     /// Moves the view over a point at a zoom.
     pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
         for _ in 0..8 {
@@ -3483,6 +3557,11 @@ impl SessionHost {
         input
             .footprints
             .extend(industries.map(|(footprint, _)| footprint));
+        if !self.unlaid.is_empty() {
+            let lines = std::mem::take(&mut input.player_track).into_iter();
+            let laid = lines.flat_map(|line| without(line, &self.unlaid));
+            input.player_track = laid.collect();
+        }
         if let Some(points) = self.drawn_draft() {
             if points.len() >= 2 {
                 input.draft_track.push(draft_input(
@@ -3528,12 +3607,20 @@ impl SessionHost {
             (self.session.orders().len(), self.session.month()),
             self.session.changes_by_others(),
             self.drawn_draft(),
+            self.unlaid.clone(),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let input = self.still_input();
             let scene = scene::build(&input);
-            let mut backdrop = raster3d::backdrop(&scene, &camera);
+            let ground = self.assets.as_ref().and_then(|all| all.ground.as_ref());
+            let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
+            let grove = self.assets.as_ref().and_then(|all| all.grove.as_ref());
+            if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
+                let cleared = world::Cleared::of(&input);
+                let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
+                backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+            }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
                 key,
@@ -3714,8 +3801,73 @@ impl SessionHost {
         }
         self.draw_signs(&mut frame, taken);
         self.draw_previews(&mut frame);
+        if self.lens > 1.0 + 1e-6 {
+            frame = larger(&frame, self.lens);
+        }
         Ok(frame)
     }
+}
+
+/// The parts of a line that are not among the ways left out.
+fn without(line: PlayerPathInput, unlaid: &[Vec<WorldPoint>]) -> Vec<PlayerPathInput> {
+    let parts = crate::shots::laid(&line.points, unlaid);
+    if parts == [[0, line.points.len() - 1]] {
+        return vec![line];
+    }
+    let part = |[a, b]: [usize; 2]| {
+        let from = crate::shots::length(&line.points[..=a]);
+        let to = from + crate::shots::length(&line.points[a..=b]);
+        let raised = line.raised.iter().filter(|raised| {
+            let ends = [raised.points.first(), raised.points.last()];
+            let within = |end: Option<&engine::bridge::RailPoint>| {
+                end.is_some_and(|end| (from - 0.1..=to + 0.1).contains(&end.along))
+            };
+            ends.into_iter().all(within)
+        });
+        PlayerPathInput {
+            path: line.path,
+            points: line.points[a..=b].to_vec(),
+            grades: match line.grades.is_empty() {
+                true => Vec::new(),
+                false => line.grades[a..b].to_vec(),
+            },
+            raised: raised
+                .map(|raised| {
+                    let mut raised = raised.clone();
+                    for point in &mut raised.points {
+                        point.along -= from;
+                    }
+                    raised
+                })
+                .collect(),
+            double: line
+                .double
+                .iter()
+                .map(|double| double.map(|at| at.clamp(from, to) - from))
+                .filter(|[a, b]| b > a)
+                .collect(),
+        }
+    };
+    parts.into_iter().map(part).collect()
+}
+
+/// The middle of a frame, so many times as large.
+fn larger(frame: &Frame, by: f64) -> Frame {
+    let from = |size: u32| -> Vec<usize> {
+        let middle = f64::from(size) / 2.0;
+        let at = |to: u32| middle + (f64::from(to) + 0.5 - middle) / by;
+        (0..size).map(|to| at(to) as usize).collect()
+    };
+    let (columns, rows) = (from(frame.width), from(frame.height));
+    let mut large = Frame::new(frame.width, frame.height, [0; 3]);
+    let wide = frame.width as usize * 4;
+    for (to, row) in large.rgba.chunks_exact_mut(wide).zip(rows) {
+        let row = &frame.rgba[row * wide..(row + 1) * wide];
+        for (to, column) in to.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
+            to.copy_from_slice(&row[column * 4..column * 4 + 4]);
+        }
+    }
+    large
 }
 
 /// How many buildings are near enough to a station for their passengers and mail.

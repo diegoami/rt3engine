@@ -47,6 +47,9 @@ const CHOSEN_EDGE: Rgb = [226, 232, 206];
 const GAME: &str = "GameWindow.imb";
 const MAIN_LEFT: usize = 0;
 const MAIN_RIGHT: usize = 1;
+/// The columns of the right body that are laid again in a wide window: plain felt between
+/// its frames, as shares of its width.
+const FELT_COLUMNS: [f64; 2] = [0.25, 0.8];
 const CLOSE_TAB: usize = 130;
 const ARROW_UP: usize = 50;
 const ARROW_DOWN: usize = 52;
@@ -85,6 +88,30 @@ fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
             }
         }
     }
+}
+
+/// A dark ground for words on the world.
+pub(super) fn shade(frame: &mut Frame, rect: Rect) {
+    wash(frame, rect, [16, 10, 8], 176);
+}
+
+/// The rows of a part of the frame, to be put back over what is drawn there.
+fn keep(frame: &Frame, r: Rect) -> Vec<Vec<u8>> {
+    let row = |y: i64| frame.rgba[span(frame, r, y)].to_vec();
+    (r.y..r.bottom()).map(row).collect()
+}
+
+fn put_back(frame: &mut Frame, r: Rect, rows: &[Vec<u8>]) {
+    for (y, row) in (r.y..).zip(rows) {
+        let at = span(frame, r, y);
+        frame.rgba[at].copy_from_slice(row);
+    }
+}
+
+fn span(frame: &Frame, r: Rect, y: i64) -> std::ops::Range<usize> {
+    let wide = i64::from(frame.width);
+    let at = |x: i64| ((y * wide + x.clamp(0, wide)) * 4) as usize;
+    at(r.x)..at(r.right())
 }
 
 /// Darkens a button that can be clicked all the same.
@@ -151,7 +178,9 @@ impl Chrome {
                 self.centred(frame, Face::Body, &words, self.of_place(place), FIGURE);
             }
         }
-        self.draw_pane(frame, state);
+        if !self.folds() {
+            self.draw_pane(frame, state);
+        }
         for placed in self
             .bar()
             .into_iter()
@@ -160,7 +189,6 @@ impl Chrome {
             .chain(self.industry_button())
         {
             self.draw_control(frame, &placed, state);
-            self.draw_caption(frame, &placed);
         }
         // The chosen tool's edge, over the neighbours' pictures.
         if let Some(tool) = self
@@ -201,6 +229,7 @@ impl Chrome {
         }
         self.draw_watching(frame, state);
         self.draw_sheets(frame, state);
+        self.draw_tip(frame, state);
     }
 
     /// Words in the middle of a rectangle, on one line.
@@ -220,13 +249,23 @@ impl Chrome {
         text::rect(frame, 0, v.y - 1, w, 1, WOOD_EDGE);
         text::rect(frame, 0, v.bottom(), w, h - v.bottom(), WOOD);
         let right = self.board.place([0.425, 0.6867, 0.0, 0.0]);
+        let folds = self.folds();
+        let from = folds.then(|| v.bottom());
         let left = self.board.place([0.0, 0.5833, 0.0, 0.0]);
-        let drawn = self.skin.image(
+        // The left body has the first of the pane's frame on it.
+        let pane = folds.then(|| {
+            let [x, y, w, _] = self.board.place([0.391, 0.6, 0.04, 0.0]);
+            let h = v.bottom() - y;
+            (Rect { x, y, w, h }, keep(frame, Rect { x, y, w, h }))
+        });
+        let drawn = self.skin.wide(
             frame,
             &self.board,
             (GAME, MAIN_RIGHT),
             (right[0], right[1]),
-            None,
+            self.beyond(),
+            FELT_COLUMNS,
+            from,
         ) && self.skin.image(
             frame,
             &self.board,
@@ -234,12 +273,18 @@ impl Chrome {
             (left[0], left[1]),
             None,
         );
+        if let Some((rect, under)) = pane {
+            put_back(frame, rect, &under);
+        }
         if !drawn {
-            for place in &places::SOLID {
+            let bodies = places::SOLID.len() - usize::from(folds);
+            for place in &places::SOLID[..bodies] {
                 fill(frame, self.of_place(place), WOOD);
             }
-            fill(frame, self.pane(), FELT);
-            edge(frame, self.pane(), WOOD_EDGE);
+            if !folds {
+                fill(frame, self.pane(), FELT);
+                edge(frame, self.pane(), WOOD_EDGE);
+            }
             fill(frame, self.of_place(&places::RADAR), GLASS);
             fill(frame, self.of_place(&places::DATE), GLASS);
             fill(frame, self.of_place(&places::CASH), GLASS);
@@ -335,8 +380,8 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, ink);
             return;
         }
-        if let Control::FindGoal(_) = placed.control {
-            // The objective's pane writes the row.
+        if matches!(placed.control, Control::FindGoal(_) | Control::Fold(false)) {
+            // The objective's pane writes the row, and the line of it itself.
             return;
         }
         if let Control::Station(id) = placed.control {
@@ -438,28 +483,47 @@ impl Chrome {
         self.draw_state(frame, placed, look);
     }
 
-    /// The name of a button with a picture alone, along its lower edge, until it has
-    /// been used. Without the art the button has its label.
-    fn draw_caption(&self, frame: &mut Frame, placed: &Placed) {
-        let words = places::caption(placed.control);
-        let Some(words) = words.filter(|_| self.skin.installed()) else {
+    /// What the picture under the pointer is and does, beside it.
+    fn draw_tip(&self, frame: &mut Frame, state: &ChromeState) {
+        let Some(rect) = self.tip_rect(state) else {
             return;
         };
-        if self.used.contains(&placed.control) {
-            return;
+        wash(frame, rect, [16, 10, 8], 216);
+        edge(frame, rect, BRASS);
+        let (pad, line) = (self.art(10.0), self.skin.line(&self.board, Face::Body));
+        for (index, (words, ink)) in self.tip_lines(state).iter().enumerate() {
+            let at = (rect.x + pad, rect.y + pad + index as i64 * line);
+            let limit = rect.right();
+            self.skin
+                .write(frame, &self.board, Face::Body, words, at, *ink, limit);
         }
-        let r = placed.rect;
-        let line = self.skin.line(&self.board, Face::Small);
-        let w =
-            r.w.max(self.skin.width(&self.board, Face::Small, words) + 2);
-        let band = Rect {
-            x: r.x - (w - r.w) / 2,
-            y: r.bottom() - line,
+    }
+
+    fn tip_lines(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let ((title, _), (words, _)) = self.help_text(state);
+        let room = self.art(480.0);
+        let words = self.skin.wrap(&self.board, Face::Body, &words, room);
+        let words = words.into_iter().map(|line| (line, INK));
+        std::iter::once((title, NOTE)).chain(words).collect()
+    }
+
+    /// Where that stands: over the control, or under one at the top, and whole in the window.
+    pub fn tip_rect(&self, state: &ChromeState) -> Option<Rect> {
+        let (control, _) = self.rested.filter(|_| self.tip)?;
+        let of = self.rect_of(control)?;
+        let lines = self.tip_lines(state);
+        let widths = lines.iter();
+        let widths = widths.map(|(line, _)| self.skin.width(&self.board, Face::Body, line));
+        let (pad, gap) = (self.art(10.0), self.art(8.0));
+        let w = widths.max()? + 2 * pad;
+        let h = lines.len() as i64 * self.skin.line(&self.board, Face::Body) + 2 * pad;
+        let over = of.y - gap - h;
+        Some(Rect {
+            x: (of.x + (of.w - w) / 2).clamp(0, (i64::from(self.width) - w).max(0)),
+            y: if over >= 0 { over } else { of.bottom() + gap },
             w,
-            h: line,
-        };
-        wash(frame, band, DARK, 200);
-        self.centred(frame, Face::Small, words, band, NOTE);
+            h,
+        })
     }
 
     fn game_control(&self, frame: &mut Frame, id: u16, r: Rect, down: bool) -> bool {
@@ -565,9 +629,12 @@ impl Chrome {
     /// camera's buttons.
     fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
         let bar = self.bar();
+        let own = |placed: &&Placed| matches!(placed.control, Control::Focus(_));
+        let watching = self.watch_buttons();
         let left = bar
             .iter()
-            .filter(|placed| matches!(placed.control, Control::Focus(_)))
+            .filter(own)
+            .chain(&watching)
             .map(|placed| placed.rect.right())
             .max()
             .unwrap_or(0)
@@ -694,12 +761,14 @@ impl Chrome {
         if self.skin.installed() {
             let help = self.of_place(&places::HELP);
             let right = self.board.place([0.425, 0.6867, 1.0, 1.0]);
-            self.skin.strip(
+            self.skin.wide(
                 frame,
                 &self.board,
                 (GAME, MAIN_RIGHT),
                 (right[0], right[1]),
-                help.y - self.art(6.0),
+                self.beyond(),
+                FELT_COLUMNS,
+                Some(help.y - self.art(6.0)),
             );
         }
     }
@@ -708,7 +777,7 @@ impl Chrome {
     /// world.
     fn draw_list(&self, frame: &mut Frame) {
         if self.tall() {
-            let room = self.tall_room();
+            let room = self.of_place(&places::TALL);
             let felt = Rect {
                 h: self.pane().y - room.y + self.art(4.0),
                 ..room
@@ -1149,8 +1218,13 @@ impl Chrome {
     /// The help strip: what the pointer is over, else what the last action
     /// came to, else what the tool or the file menu says.
     fn draw_help(&self, frame: &mut Frame, state: &ChromeState) {
-        let (title, words) = self.help_text(state);
         let strip = self.of_place(&places::HELP);
+        let quiet = self.hover.is_none_or(|over| over == Control::Fold(false));
+        if self.folds() && quiet {
+            self.draw_asked(frame, state, strip);
+            return;
+        }
+        let (title, words) = self.help_text(state);
         let step = self.skin.line(&self.board, Face::Body);
         let step = step.min(strip.h / 2);
         for (index, (line, ink)) in [title, words].into_iter().enumerate() {
@@ -1160,6 +1234,47 @@ impl Chrome {
                 ..strip
             };
             self.centred(frame, Face::Body, &line, row, ink);
+        }
+    }
+
+    /// What is asked for on one line: the scenario, and each condition with its lamp, as many
+    /// as there is room for.
+    fn draw_asked(&self, frame: &mut Frame, state: &ChromeState, strip: Rect) {
+        let face = Face::Body;
+        let (lamp, gap) = (self.art(30.0), self.art(26.0));
+        let wide = |words: &str| self.skin.width(&self.board, face, words);
+        let name = state.scenario.clone().unwrap_or_default();
+        let mut steps: Vec<(String, bool)> = state.steps.clone();
+        if steps.is_empty() {
+            steps.extend(state.objective.iter().map(|words| (words.clone(), false)));
+        }
+        let of = |step: &(String, bool)| gap + lamp + wide(&step.0);
+        let all = |steps: &[(String, bool)]| wide(&name) + steps.iter().map(of).sum::<i64>();
+        while steps.len() > 1 && all(&steps) > strip.w {
+            // What is done can be left out first.
+            let done = steps.iter().rposition(|(_, done)| *done);
+            steps.remove(done.unwrap_or(steps.len() - 1));
+        }
+        let line = self.skin.line(&self.board, face);
+        let (mut x, y) = (
+            strip.x + ((strip.w - all(&steps)) / 2).max(0),
+            strip.y + (strip.h - line) / 2,
+        );
+        let over = self.hover == Some(Control::Fold(false));
+        let write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb| {
+            let limit = strip.right();
+            self.skin
+                .write(frame, &self.board, face, words, (x, y), ink, limit);
+        };
+        write(frame, &name, x, NOTE);
+        x += wide(&name);
+        for (words, done) in &steps {
+            x += gap;
+            self.lamp(frame, x + lamp / 2 - self.art(4.0), y + line / 2, *done);
+            x += lamp;
+            let ink = if over || *done { INK } else { HELP_INK };
+            write(frame, words, x, ink);
+            x += wide(words);
         }
     }
 
@@ -1405,7 +1520,7 @@ impl Chrome {
         };
         let v = self.viewport;
         let row = Rect {
-            y: v.y + (v.h / 5).max(self.watch_rect().map_or(0, |bar| bar.h)),
+            y: v.y + v.h / 5,
             h: self.skin.line(&self.board, Face::Large),
             ..v
         };

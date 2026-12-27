@@ -27,6 +27,8 @@
 use client_core::scene::{Texture, TextureLevel, TEXTURE_FIXED_PER_UNIT};
 use raster2d::{Frame, Rgb, SUB};
 
+use crate::painted::Sheet;
+
 /// The largest subpixel coordinate the rasteriser works with (2⁴⁰, as in
 /// `raster2d`); a projection beyond it is clamped.
 pub const COORDINATE_LIMIT: i64 = 1 << 40;
@@ -69,6 +71,25 @@ pub(crate) fn level(normal: [i128; 3]) -> i128 {
     (AMBIENT + DIFFUSE * cosine).round() as i128
 }
 
+/// The light on models that stand on a map's painted ground: from the south
+/// west, as the sun of the original goes through the south, so that the walls
+/// the view looks at are in it. Declared, as the parts of 32 are.
+pub(crate) const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
+const SUN_AMBIENT: f64 = 18.0;
+const SUN_DIFFUSE: f64 = 16.0;
+
+/// [`level`] under that light.
+pub(crate) fn sunlit(normal: [i128; 3]) -> i128 {
+    let normal = normal.map(|part| part as f64);
+    let length = |of: [f64; 3]| of.iter().map(|part| part * part).sum::<f64>().sqrt();
+    let toward: f64 = normal.iter().zip(SUN).map(|(part, sun)| part * sun).sum();
+    let size = length(normal) * length(SUN);
+    let cosine = if size > 0.0 { toward / size } else { 1.0 };
+    (SUN_AMBIENT + SUN_DIFFUSE * cosine.max(0.0))
+        .round()
+        .min(32.0) as i128
+}
+
 /// `base` brought to a `level` of 32.
 fn shade(base: Rgb, level: i128) -> Rgb {
     base.map(|channel| ((i128::from(channel) * level) / 32) as u8)
@@ -87,6 +108,8 @@ pub(crate) struct Target<'a> {
     /// Leaves every other pixel as it is, so that what is drawn is seen
     /// through.
     pub sieve: bool,
+    /// Whether models stand in the light of [`sunlit`].
+    pub sun: bool,
 }
 
 /// Whether a pixel falls through the sieve.
@@ -346,6 +369,97 @@ impl Target<'_> {
         }
     }
 
+    /// Draws one triangle of the painted ground: clipped and depth-tested as a
+    /// flat one, each sample in the colour of its place on the sheet
+    /// ([`Sheet::colour`]), which the corners carry as their coordinates.
+    pub fn painted(&mut self, corners: [Textured; 3], sheet: &Sheet) {
+        let meet = |a: &Textured, b: &Textured, axis: usize, limit: i64| {
+            let crossing = Crossing::between(coordinate(a, axis), coordinate(b, axis), limit);
+            Textured {
+                vertex: cross(a.vertex, b.vertex, axis, limit),
+                u: crossing.value(a.u, b.u),
+                v: crossing.value(a.v, b.v),
+            }
+        };
+        let (width, height) = (self.frame.width, self.frame.height);
+        let poly = clip(corners, coordinate, meet, width, height);
+        for index in 1..poly.len().saturating_sub(1) {
+            self.paint([poly[0], poly[index], poly[index + 1]], sheet);
+        }
+    }
+
+    /// Fills one painted triangle that lies within the clip rectangle. The
+    /// depth and the place are carried in fixed point; a sliver whose
+    /// gradients do not fit is left to its neighbours' shared edges as one
+    /// colour.
+    fn paint(&mut self, corners: [Textured; 3], sheet: &Sheet) {
+        let [a, b, c] = corners.map(|corner| corner.vertex);
+        let area = edge(a, b, c.sx, c.sy);
+        if area >= 0 {
+            return;
+        }
+        let range = |values: [i64; 3], count: u32| {
+            let [low, high] = [values.into_iter().min(), values.into_iter().max()];
+            let (low, high) = (low.unwrap_or(0), high.unwrap_or(0));
+            let first = ceil_div(low - SUB / 2, SUB).max(0);
+            let last = (high - SUB / 2).div_euclid(SUB).min(i64::from(count) - 1);
+            (first, last)
+        };
+        let (x_first, x_last) = range([a.sx, b.sx, c.sx], self.frame.width);
+        let (y_first, y_last) = range([a.sy, b.sy, c.sy], self.frame.height);
+        if x_first > x_last || y_first > y_last {
+            return;
+        }
+        let functions = [(b, c), (c, a), (a, b)];
+        let (px, py) = (x_first * SUB + SUB / 2, y_first * SUB + SUB / 2);
+        let start = functions.map(|(p, q)| edge(p, q, px, py));
+        let steps = functions.map(|(p, q)| (-(q.sy - p.sy) * SUB, (q.sx - p.sx) * SUB));
+        // Any value a corner has is carried as its depth is.
+        let carried = |value: fn(&Textured) -> i64| {
+            let corners = corners.map(|corner| Vertex {
+                depth: value(&corner),
+                ..corner.vertex
+            });
+            gradient(corners, area, start, y_last - y_first)
+        };
+        let all = (
+            carried(|corner| corner.vertex.depth),
+            carried(|corner| corner.u),
+            carried(|corner| corner.v),
+        );
+        let (Some(depth), Some(u), Some(v)) = all else {
+            let colour = sheet.colour(corners[0].u, corners[0].v);
+            self.fill([a, b, c], [colour[0], colour[1], colour[2]]);
+            return;
+        };
+        let mut row = start;
+        let mut values = [depth[2], u[2], v[2]];
+        for y in y_first..=y_last {
+            let [mut e0, mut e1, mut e2] = row;
+            let [mut deep, mut across, mut up] = values;
+            let first = (y * i64::from(self.frame.width) + x_first) as usize;
+            for index in first..first + (x_last - x_first + 1) as usize {
+                if e0 <= 0 && e1 <= 0 && e2 <= 0 && deep < self.depth[index] {
+                    self.depth[index] = deep;
+                    let colour = sheet.colour(across >> GRAD_BITS, up >> GRAD_BITS);
+                    self.frame.rgba[index * 4..index * 4 + 4].copy_from_slice(&colour);
+                }
+                deep += depth[0];
+                across += u[0];
+                up += v[0];
+                e0 += steps[0].0;
+                e1 += steps[1].0;
+                e2 += steps[2].0;
+            }
+            for (value, (_, dy)) in row.iter_mut().zip(steps) {
+                *value += dy;
+            }
+            for (value, step) in values.iter_mut().zip([depth[1], u[1], v[1]]) {
+                *value += step;
+            }
+        }
+    }
+
     /// Fills one textured triangle that lies within the clip rectangle.
     /// The depth and the two coordinates of a sample are exact: each is the
     /// quotient of the edge functions' weighted sum by the triangle's area,
@@ -579,6 +693,7 @@ mod tests {
         let mut depth = vec![i64::MAX; (width * height) as usize];
         body(&mut Target {
             sieve: false,
+            sun: false,
             frame: &mut frame,
             depth: &mut depth,
         });
@@ -594,6 +709,15 @@ mod tests {
             sy: sy * SUB,
             depth: 0,
         }
+    }
+
+    /// The view looks north: the walls it sees are the ones in the sun.
+    #[test]
+    fn a_wall_seen_from_the_south_is_in_the_sun() {
+        let [south, north, roof] = [[0, 0, -5], [0, 0, 5], [0, 5, 0]].map(sunlit);
+        assert!(south >= 26 && roof >= 26, "{south} {roof}");
+        assert_eq!(north, 18, "the other side has the light without direction");
+        assert!((level([0, 0, -5])) < south, "brighter than the plain light");
     }
 
     /// A front face: a triangle with its corners as the terrain's are

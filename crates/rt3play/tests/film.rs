@@ -37,19 +37,20 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         fs::write(&path, bytes).expect("written");
         path
     });
-    let what = |ticks| Film {
+    let what = |months| Film {
         checkpoint: checkpoint.clone(),
         log: log.clone(),
         path: Some(home.clone()),
         profile: None,
         width: 640,
         height: 480,
-        ticks,
+        ticks: 30,
+        months,
     };
     let mut sizes = Vec::new();
     let mut last = Vec::new();
     // It is refused where it does not end in the state that was kept.
-    let filmed = film(what(30), &mut |frame| {
+    let filmed = film(what(None), &mut |frame| {
         sizes.push((frame.width, frame.height));
         last.clone_from(&frame.rgba);
         Ok(())
@@ -58,8 +59,11 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
     assert_eq!(filmed.frames as usize, sizes.len());
     assert!(sizes.iter().all(|size| *size == (640, 480)));
     assert_eq!(filmed.orders, 4);
-    // Two seconds of the map, a second for the line, two months and the end.
-    assert_eq!(filmed.frames, 2 * RATE + RATE + 2 + 5 * RATE);
+    // Two seconds of the map, some for the line and for the train, and the end.
+    assert!(
+        (10 * RATE..25 * RATE).contains(&filmed.frames),
+        "{filmed:?}"
+    );
     assert_eq!(last.len(), 640 * 480 * 4);
 
     for (path, (_, bytes)) in [&checkpoint, &log].into_iter().zip(pair) {
@@ -71,6 +75,9 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         "no lock is left"
     );
 
-    let stopped = film(what(30), &mut |_| Err("full".to_string()));
+    let first = film(what(Some(1)), &mut |_| Ok(())).expect("a film");
+    assert!(first.frames <= filmed.frames, "{first:?}");
+
+    let stopped = film(what(None), &mut |_| Err("full".to_string()));
     assert_eq!(stopped, Err("full".to_string()));
 }

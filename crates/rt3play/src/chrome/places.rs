@@ -219,6 +219,15 @@ pub(super) const STOPS: Place = Place {
     rect: [0.381, 0.482, 0.261, 0.17],
 };
 
+/// What grows with a window that is wider than its board, and what keeps to its right end.
+pub(super) const GROW: [(&str, u16); 4] = [
+    (PANE.window, PANE.id),
+    (TALL.window, TALL.id),
+    (HELP.window, HELP.id),
+    ("Game", 2075),
+];
+pub(super) const AT_THE_END: [(&str, u16); 2] = [("StationList", 25005), ("StationList", 25006)];
+
 /// The parts of the lower strip that take the pointer, besides its
 /// controls: the original's own hit areas (`Game.win`, 2071 to 2075).
 pub(super) const SOLID: [Place; 5] = [
@@ -359,7 +368,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
             MapMove::West => place("TrainBuy", 10303, [0.3763, 0.4167, 0.0137, 0.0433]),
         },
         // The pane's own close tab.
-        Control::Tool(Tool::Select) => {
+        Control::Tool(Tool::Select) | Control::Fold(true) => {
             place("StationDetail", 46009, [0.4194, 0.6708, 0.0188, 0.0258])
         }
         _ => None,
@@ -448,6 +457,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Dispatch => "Dispatch",
         Control::FocusTrain => "Find train",
         Control::Follow => "Follow",
+        Control::Fold(folds) => match folds {
+            true => "X",
+            false => "",
+        },
         Control::Watch(Viewing::Pause) => "Pause",
         Control::Watch(Viewing::Slower) => "Slower",
         Control::Watch(Viewing::Faster) => "Faster",
@@ -566,36 +579,44 @@ pub(super) fn label(control: Control) -> &'static str {
     }
 }
 
-/// The name on a button that has a picture alone, until it has been used (#416).
-pub(super) fn caption(control: Control) -> Option<&'static str> {
-    Some(match control {
-        Control::Tool(Tool::Track) => "Track",
-        Control::Tool(Tool::Station) => "Station",
-        Control::Tool(Tool::Train) => "Train",
-        Control::Closed(Closed::Companies) | Control::List(List::Companies) => "Firms",
-        Control::List(List::Stations) => "Stations",
-        Control::List(List::Trains) => "Trains",
-        Control::Closed(Closed::CompanyDetail) | Control::Bank(BankPage::Company) => "Money",
-        Control::Closed(Closed::Stock) | Control::Bank(BankPage::Exchange) => "Shares",
-        Control::Closed(Closed::Overview) => "World",
-        Control::File => "File",
-        Control::Closed(Closed::Ledger) | Control::Ledger => "Books",
-        Control::Size(StationSize::Small) => "Small",
-        Control::Size(StationSize::Medium) => "Medium",
-        Control::Size(StationSize::Large) => "Large",
-        Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => "Water",
-        Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => "Repairs",
-        Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
-        Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
-        Control::LayDouble => "Double",
-        Control::TakeDown => "Remove",
-        Control::Closed(Closed::WoodenBridge) | Control::Bridge(BridgeChoice::Wood) => "Wood",
-        Control::Closed(Closed::StoneBridge) | Control::Bridge(BridgeChoice::Stone) => "Stone",
-        Control::Bridge(BridgeChoice::Steel) => "Steel",
-        Control::Undo => "Undo",
-        Control::SortTrains(true) => "Sort",
-        _ => return None,
-    })
+/// Whether a control is a picture, or a sign, that does not say what it does. It is told
+/// beside the pointer.
+pub(super) fn is_picture(control: Control) -> bool {
+    matches!(
+        control,
+        Control::Tool(_)
+            | Control::Closed(
+                Closed::Companies
+                    | Closed::CompanyDetail
+                    | Closed::Stock
+                    | Closed::Overview
+                    | Closed::Ledger
+                    | Closed::WoodenBridge
+                    | Closed::StoneBridge
+                    | Closed::ServiceTower
+                    | Closed::Maintenance
+                    | Closed::OtherBuilding
+            )
+            | Control::List(List::Companies | List::Stations | List::Trains)
+            | Control::Bank(BankPage::Company | BankPage::Exchange)
+            | Control::File
+            | Control::Ledger
+            | Control::Clock { .. }
+            | Control::Speed(_)
+            | Control::Camera(_)
+            | Control::View(_)
+            | Control::Size(_)
+            | Control::Serve(_)
+            | Control::OtherBuildings
+            | Control::Only(Only::SingleTrack)
+            | Control::LayTrack
+            | Control::LayDouble
+            | Control::TakeDown
+            | Control::Bridge(_)
+            | Control::Undo
+            | Control::SortTrains(true)
+            | Control::Expand(_)
+    )
 }
 
 /// What a control does here: its name, and what a click does. With an
@@ -603,6 +624,14 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
 pub(super) fn help(control: Control) -> (&'static str, &'static str) {
     const NOT_YET: &str = "Not in this version.";
     match control {
+        Control::Fold(true) => (
+            "Fold this pane",
+            "One line of what is asked for stays, and the world has the room.",
+        ),
+        Control::Fold(false) => (
+            "What is asked for",
+            "Click to open the pane with the objective, the industries and the news.",
+        ),
         Control::Tool(Tool::Select) => (
             "Close this pane",
             "Go back to the objective. What is built stays. (F1)",

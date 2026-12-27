@@ -74,6 +74,8 @@ const BRIEFING_NEXT: &str =
     "Click a town's name above the map to find it, then build a station beside it.";
 /// How long a banner stays, in milliseconds (declared).
 const BANNER_MS: u64 = 1_500;
+/// How long the pointer rests on a picture before it is told what it is.
+const REST_MS: u64 = 350;
 /// How long one stays that tells of something new in the world (declared).
 const NEWS_MS: u64 = 6_000;
 /// The menu's and the sheets' sizes in pixels of the 1600-wide art.
@@ -389,6 +391,8 @@ pub enum Control {
     Only(Only),
     /// A watcher's own: how the game is shown (#653).
     Watch(Viewing),
+    /// Folds the objective's pane to one line while a game is watched, or opens it.
+    Fold(bool),
 }
 
 impl Control {
@@ -409,9 +413,6 @@ impl Control {
             chrome.unsaved = false;
         }
         chrome.retiring = false;
-        if places::caption(self).is_some() && !chrome.used.contains(&self) {
-            chrome.used.push(self);
-        }
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
         let asks = std::mem::take(&mut chrome.dealing);
@@ -724,6 +725,7 @@ impl Control {
             Control::FocusTrain => {
                 let _ = host.focus_train();
             }
+            Control::Fold(folds) => chrome.unfolded = !folds,
             // What a watcher does is the watching's.
             Control::Closed(_) | Control::Only(_) | Control::Watch(_) => {}
         }
@@ -960,8 +962,8 @@ pub struct Shown {
     news: DeskShown,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
-    used: usize,
-    watching: Option<Watching>,
+    tip: bool,
+    watching: (Option<Watching>, bool),
 }
 
 /// The window's controls, laid out for one window size.
@@ -976,6 +978,8 @@ pub struct Chrome {
     /// Which conditions of the goal have places to show.
     findable: Vec<bool>,
     overview: Option<Overview>,
+    /// The borders of the map's territories.
+    borders: Vec<[WorldPoint; 2]>,
     /// Whether the briefing is shown.
     briefing: bool,
     /// The scenario asks for something, with or without towns.
@@ -1054,11 +1058,15 @@ pub struct Chrome {
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
     bank: bank::BankDesk,
-    /// The buttons with a picture alone that were clicked since the window opened: the
-    /// others have their name on them (#416).
-    used: Vec<Control>,
+    /// The picture the pointer rests on, since when, and whether for long enough to be told
+    /// what it is.
+    rested: Option<(Control, u64)>,
+    tip: bool,
     /// The bar of a window that watches.
     watching: Option<Watching>,
+    /// Whether one who watches has the objective's pane open. Else the strip is one line of
+    /// what is asked for, and the world has its room.
+    unfolded: bool,
 }
 
 impl Chrome {
@@ -1066,6 +1074,53 @@ impl Chrome {
     /// original has lettering for.
     pub const MIN_WIDTH: u32 = 640;
     pub const MIN_HEIGHT: u32 = 480;
+
+    /// The size a window's picture has: at least [`Chrome::MIN_WIDTH`] by
+    /// [`Chrome::MIN_HEIGHT`], and no side longer than can be drawn.
+    pub fn fitting(width: u32, height: u32) -> (u32, u32) {
+        let most = client_core::scenario::MAX_FRAME_SIDE;
+        (
+            width.clamp(Chrome::MIN_WIDTH, most),
+            height.clamp(Chrome::MIN_HEIGHT, most),
+        )
+    }
+
+    /// Lays the controls out for a window of another size. All that is open stays open.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if (width, height) == self.size() {
+            return;
+        }
+        let fresh = Chrome::new(width, height);
+        (self.width, self.height) = (width, height);
+        (self.board, self.viewport) = (fresh.board, fresh.viewport);
+        self.lay_out();
+        self.skin.forget_sizes();
+        let terrain = self.terrain.clone();
+        self.overview = terrain.and_then(|terrain| self.picture(&terrain));
+        let borders = std::mem::take(&mut self.borders);
+        self.show_borders(&borders);
+    }
+
+    /// Whether the pane is folded to one line of the objective.
+    pub fn folds(&self) -> bool {
+        self.watching.is_some() && !self.unfolded && self.showing() == Pane::Objective
+    }
+
+    /// Gives the world the room that the lower strip leaves it.
+    pub(crate) fn lay_out(&mut self) {
+        let board = &self.board;
+        let end = match self.folds() {
+            true => self.of_place(&places::HELP).y - self.art(6.0),
+            false => (board.y + WORLD_END * board.h).round() as i64,
+        };
+        self.viewport.h = (end - self.viewport.y).max(1);
+    }
+
+    /// How much wider the window is than its 4:3 board. The lower strip fills it: the pane
+    /// and the help grow.
+    fn beyond(&self) -> i64 {
+        i64::from(self.width) - self.board.w.round() as i64
+    }
 
     /// The controls of a window of `width` × `height` pixels, drawn
     /// plainly. The world's view is the viewport: the window between the
@@ -1090,6 +1145,7 @@ impl Chrome {
             towns: Vec::new(),
             findable: Vec::new(),
             overview: None,
+            borders: Vec::new(),
             briefing: false,
             asked: false,
             file: false,
@@ -1127,8 +1183,10 @@ impl Chrome {
             desk: news::Desk::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
-            used: Vec::new(),
+            rested: None,
+            tip: false,
             watching: None,
+            unfolded: false,
         }
     }
 
@@ -1161,6 +1219,7 @@ impl Chrome {
     /// Draws the borders of the map's territories on the radar, after
     /// [`Chrome::show_map`].
     pub fn show_borders(&mut self, borders: &[[WorldPoint; 2]]) {
+        self.borders = borders.to_vec();
         let Some(mut overview) = self.overview.take() else {
             return;
         };
@@ -1228,7 +1287,13 @@ impl Chrome {
     /// installation's own rectangle, else the declared one.
     fn of_place(&self, place: &places::Place) -> Rect {
         let rect = self.skin.rect(place.window, place.id).unwrap_or(place.rect);
-        Rect::of(self.board.place(rect))
+        let mut rect = Rect::of(self.board.place(rect));
+        if places::GROW.contains(&(place.window, place.id)) {
+            rect.w += self.beyond();
+        } else if places::AT_THE_END.contains(&(place.window, place.id)) {
+            rect.x += self.beyond();
+        }
+        rect
     }
 
     /// The window's size in pixels.
@@ -1262,33 +1327,11 @@ impl Chrome {
         }
         rect.x += corner.0;
         rect.y += corner.1;
-        if control == Control::Expand(false) {
-            // It stands at the upper edge of the tall list.
-            rect.y += self.tall_room().y - self.of_place(&places::TALL).y;
-        }
         Some(Placed {
             control,
             rect,
             label: places::label(control).to_string(),
         })
-    }
-
-    /// Where a list at its full height stands: as in the original, and under the bar of a game
-    /// that is watched.
-    fn tall_room(&self) -> Rect {
-        let room = self.of_place(&places::TALL);
-        let Some(bar) = self.watch_rect().filter(|bar| bar.bottom() > room.y) else {
-            return room;
-        };
-        // The tab of its button stands over the edge, and under the bar too.
-        let button = places::original(Control::Expand(false));
-        let over = button.map_or(0, |place| room.y - self.of_place(&place).y);
-        let top = bar.bottom() + over + self.art(6.0);
-        Rect {
-            y: top,
-            h: room.bottom() - top,
-            ..room
-        }
     }
 
     /// The controls of the guide bar: the objective's towns at the left,
@@ -1300,7 +1343,9 @@ impl Chrome {
         let h = v.y - 2 * y;
         let mut placed = Vec::new();
         let mut x = pad;
-        for (index, town) in self.towns.iter().enumerate() {
+        // One who watches has buttons of their own there, and finds the towns by the goal.
+        let towns = self.towns.iter().filter(|_| self.watching.is_none());
+        for (index, town) in towns.enumerate() {
             // The mark of a served town stands before the name.
             let w = self.skin.width(&self.board, Face::Body, &town.name) + h + pad;
             placed.push(Placed {
@@ -1501,13 +1546,13 @@ impl Chrome {
         let solid = !self.viewport.contains(x, y)
             || places::SOLID
                 .iter()
+                .take(places::SOLID.len() - usize::from(self.folds()))
                 .any(|place| self.of_place(place).contains(x, y))
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
-            || (self.tall() && self.tall_room().contains(x, y))
+            || (self.tall() && self.of_place(&places::TALL).contains(x, y))
             || self.cargo_rect().is_some_and(|sheet| sheet.contains(x, y))
-            || self.wanted_rect().is_some_and(|note| note.contains(x, y))
-            || self.watch_rect().is_some_and(|bar| bar.contains(x, y));
+            || self.wanted_rect().is_some_and(|note| note.contains(x, y));
         solid.then_some(Region::Solid)
     }
 
@@ -1523,7 +1568,9 @@ impl Chrome {
 
     /// The tab of the pane's close button, over the world's lower edge.
     fn close_tab(&self) -> Option<Rect> {
-        if matches!(self.showing(), Pane::Objective | Pane::Draft) {
+        let pane = self.showing();
+        let folds = pane == Pane::Objective && self.watching.is_some() && self.unfolded;
+        if matches!(pane, Pane::Objective | Pane::Draft) && !folds {
             return None;
         }
         let button = self.bound(Control::Tool(Tool::Select), (0, 0))?.rect;
@@ -1672,7 +1719,11 @@ impl Chrome {
     fn row_places(&self) -> Vec<Rect> {
         let pane = self.pane();
         let tab = self.close_tab().filter(|_| self.tall());
-        let room = if self.tall() { self.tall_room() } else { pane };
+        let room = if self.tall() {
+            self.of_place(&places::TALL)
+        } else {
+            pane
+        };
         let line = self.skin.line(&self.board, Face::Body);
         let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
         let mut rect = Rect {
@@ -1748,6 +1799,11 @@ impl Chrome {
         if self.banner.as_ref().is_some_and(|(_, end)| now_ms >= *end) {
             self.banner = None;
         }
+        let over = self.hover.filter(|control| places::is_picture(*control));
+        let since = self.rested.filter(|(control, _)| Some(*control) == over);
+        self.rested = over.map(|control| since.unwrap_or((control, now_ms)));
+        let rests = |(_, since): (Control, u64)| now_ms >= since + REST_MS;
+        self.tip = self.rested.is_some_and(rests);
     }
 
     /// The banner over the world, while there is one.
@@ -1778,8 +1834,8 @@ impl Chrome {
             news: self.news_shown(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
-            used: self.used.len(),
-            watching: self.watching.clone(),
+            tip: self.tip,
+            watching: (self.watching.clone(), self.unfolded),
         }
     }
 
@@ -2203,7 +2259,13 @@ impl Chrome {
                 }
             }
             Tool::Train => across(0.415, 0.70),
-            Tool::Select => across(0.415, 0.985),
+            Tool::Select => {
+                let words = across(0.415, 0.985);
+                Rect {
+                    w: words.w + self.beyond(),
+                    ..words
+                }
+            }
         }
     }
 
@@ -2320,7 +2382,22 @@ impl Chrome {
             Pane::Draft => Vec::new(),
             // The conditions with places to find, and the rights for sale at the
             // foot of the objective.
+            Pane::Objective if self.folds() => {
+                let film = self.watching.as_ref().is_some_and(|one| one.film);
+                let line = Placed {
+                    control: Control::Fold(false),
+                    rect: self.of_place(&places::HELP),
+                    label: String::new(),
+                };
+                if film {
+                    Vec::new()
+                } else {
+                    vec![line]
+                }
+            }
             Pane::Objective => {
+                let folds = self.bound(Control::Fold(true), (0, 0));
+                let folds = folds.filter(|_| self.watching.is_some());
                 let pane = self.pane();
                 let (w, h) = (self.art(150.0), self.art(44.0));
                 let rights = (!self.railway.rights.is_empty()).then_some(Control::Rights);
@@ -2339,6 +2416,7 @@ impl Chrome {
                     label: places::label(control).to_string(),
                 })
                 .chain(self.goal_controls())
+                .chain(folds)
                 .collect()
             }
             list @ (Pane::Stations
