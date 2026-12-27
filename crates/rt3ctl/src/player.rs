@@ -2985,7 +2985,17 @@ mod tests {
         let mut player = Player::new(session, Style::default(), 1905);
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;
-        assert_eq!(player.years_left(&goal), 31.0);
+        // The window says "Bronze from 1930".
+        assert_eq!(player.years_left(&goal), 26.0);
+
+        // Here the scenario is lost as 1956 begins, which only the map's rules say: the window
+        // says "Bronze from 1956".
+        let session = new_map_session(&root, "Pacific NW", 1200, 8, true).unwrap();
+        let goal = super::goal(&session).unwrap();
+        let mut player = Player::new(session, Style::default(), 1930);
+        assert_eq!(player.years_left(&goal), 26.0);
+        player.visible_objectives = true;
+        assert_eq!(player.years_left(&goal), 27.0);
     }
 
     #[test]

@@ -37,7 +37,8 @@ research example can inspect hidden cash effects and uses the scripted planner's
 loss-trigger fallback.
 Use `--controller objective` for competitive play. It uses the medal dates in
 the objective pane and plans through the 30th year after the starting year when
-the pane supplies no date. The session determines when the scenario ends. The default
+the pane supplies no date. Where the medal it goes for names none and another does, that
+one's year counts, for the scenario is decided then. The session determines when it ends. The default
 `scripted` policy preserves the historical baseline for comparisons.
 
 | Observation | Player equivalent |
