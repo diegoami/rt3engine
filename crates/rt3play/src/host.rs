@@ -62,6 +62,7 @@ use engine::track::{
 use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
+use rt3ctl::session_cmd::SessionStore;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -73,6 +74,7 @@ use crate::railway::{
     BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
 };
 use crate::skin::Skin;
+use crate::store::StoreSink;
 use crate::{
     assets::{Assets, VehicleModel, STATIONS},
     chrome::{Activity, Camera, ChromeState, Files, Guide, Town},
@@ -597,6 +599,18 @@ impl SessionHost {
     }
 
     /// Opens in the given view instead of the 2D view.
+    /// Hands a game that was watched to the player: from here on it is kept in `sink`, or
+    /// where it was, and what the map asks is the player's to answer.
+    pub(crate) fn hand_over(&mut self, sink: Option<SessionStore>) {
+        if let Some(store) = sink {
+            let sink = StoreSink::new(store).with_assets(self.assets.clone());
+            self.sink = Some(Box::new(sink));
+        }
+        self.following = false;
+        self.between = 1.0;
+        self.news_read();
+    }
+
     pub fn with_projection(mut self, projection: Projection) -> SessionHost {
         self.projection = projection;
         self
@@ -1709,11 +1723,19 @@ impl SessionHost {
         Ok(())
     }
 
-    /// Carries out an order that comes from a recording and not from the player's hand, and
-    /// keeps it nowhere.
+    /// Carries out an order that comes from a recording or from the bot and not from the
+    /// player's hand. It is kept where the game is kept, and a recording is not.
     pub(crate) fn show_order(&mut self, order: SessionOrder) -> Result<(), String> {
-        let refused = |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
-        self.session.apply(order).map_err(refused)?;
+        if self.sink.is_some() {
+            self.apply(order).map_err(|why| match why {
+                ActionError::NotSaved(why) => format!("The game cannot be kept: {why}"),
+                why => format!("an order of the bot's is refused: {why:?}"),
+            })?;
+        } else {
+            let refused =
+                |refusal: SessionRefusal| format!("a recorded order is refused: {refusal:?}");
+            self.session.apply(order).map_err(refused)?;
+        }
         self.core.adopt_session(&self.session);
         self.news_read();
         self.read_industries();

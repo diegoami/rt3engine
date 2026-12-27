@@ -10,13 +10,14 @@ use std::rc::Rc;
 use client_core::view::ZoomLevel;
 use engine::session::TimedOrder;
 use engine::track::{distance, WorldPoint};
-use rt3ctl::diary::{self, Entry};
+use rt3ctl::diary::{self, Diary, Entry};
 use rt3ctl::session_cmd::Recording;
 
 use crate::chrome::{Chrome, ChromeState, Control, Viewing, Watching};
 use crate::clock::{SessionClock, Speed};
 use crate::film::{caption, stage, taken_back};
 use crate::launch::{run_of, Play};
+use crate::live::Feed;
 use crate::skin::Skin;
 use crate::store::Drawn;
 use crate::{window, HostKey, Poll, SessionHost};
@@ -25,9 +26,10 @@ use crate::{window, HostKey, Poll, SessionHost};
 pub const TICK_MS: u64 = 64;
 /// How long the map is seen before the first order.
 const OPENING_MS: u64 = 2_000;
-/// How long the game stands still for a new line, and how long words stay before lesser
-/// ones take their place.
-const SEE_MS: u64 = 1_000;
+/// How long the game stands still for the first line and for every other, and how long words
+/// stay before lesser ones take their place.
+const FIRST_MS: u64 = 3_000;
+const SEE_MS: u64 = 1_500;
 const READ_MS: u64 = 1_500;
 /// From one ride beside a train to the next, a ride, and a tick on it.
 const BETWEEN_RIDES_MS: u64 = 12_000;
@@ -65,13 +67,25 @@ struct Ride {
 /// A game that is watched: its orders, and how far it is shown.
 #[derive(Debug)]
 pub struct Watch {
+    /// Who plays, as the window names it.
+    name: String,
+    /// The bot, while it still plays.
+    feed: Option<Feed>,
+    /// What it wrote, and the game it is kept beside.
+    written: Diary,
+    kept: Option<PathBuf>,
+    /// The recording that is shown, its checkpoint and its log.
+    shown: Option<[PathBuf; 2]>,
+    /// The watcher wants to play it now.
+    wants_it: bool,
     orders: Vec<TimedOrder>,
     /// The orders that were tries, and what took them back: nothing is said of them.
     tries: BTreeSet<usize>,
     diary: Vec<Entry>,
-    /// Where the game ends, and its state there.
-    end: u64,
-    digest: [u8; 32],
+    /// The tick up to which the orders are known, and the game's state there if it ends
+    /// with it.
+    known: u64,
+    end: Option<[u8; 32]>,
     /// The next order, and the next entry of the diary.
     next: usize,
     told: usize,
@@ -81,6 +95,8 @@ pub struct Watch {
     still: u64,
     line: String,
     said: Option<u64>,
+    /// The lines that were shown so far.
+    lines: usize,
     /// Where the view goes, and whether the player has it in hand.
     wanted: WorldPoint,
     by_hand: bool,
@@ -99,6 +115,7 @@ pub fn open(
     play: Play,
 ) -> Result<(Chrome, SessionHost, Watch), String> {
     let diary = diary::beside(&checkpoint);
+    let shown = Some([checkpoint.clone(), log.clone()]);
     let kept = Recording::begin(checkpoint, log, path, run_of(play.profile))
         .map_err(|refusal| refusal.to_string())?;
     let drawn = Drawn {
@@ -111,25 +128,64 @@ pub fn open(
     let wanted = host.view().centre();
     host.look_closely(wanted, ZoomLevel::Region);
     let watch = Watch {
-        tries: taken_back(&kept.orders),
+        name: "a kept game".to_string(),
+        shown,
         orders: kept.orders,
         diary,
-        end: kept.end,
-        digest: kept.digest,
-        next: 0,
-        told: 0,
-        last: None,
-        still: 0,
-        line: "The game begins.".to_string(),
-        said: None,
-        wanted: host.view().centre(),
-        by_hand: false,
-        ride: None,
-        rode: 0,
-        over: false,
-        failure: None,
+        known: kept.end,
+        end: Some(kept.digest),
+        ..Watch::from(host.view().centre())
+    };
+    let watch = Watch {
+        tries: taken_back(&watch.orders),
+        ..watch
     };
     Ok((chrome, host, watch))
+}
+
+/// Lets the bot play a new game that was just made and is open in the window, which keeps it
+/// as it goes on. `checkpoint` is the game's own.
+pub(crate) fn live(host: &mut SessionHost, map: &str, seed: u64, checkpoint: PathBuf) -> Watch {
+    let wanted = host.view().centre();
+    host.look_closely(wanted, ZoomLevel::Region);
+    Watch {
+        name: format!("the bot, game {seed}"),
+        feed: Some(Feed::of(host.session().clone(), map, seed)),
+        kept: Some(checkpoint),
+        ..Watch::from(host.view().centre())
+    }
+}
+
+impl Watch {
+    /// Nothing is played yet, and the view is at `wanted`.
+    fn from(wanted: WorldPoint) -> Watch {
+        Watch {
+            name: String::new(),
+            feed: None,
+            written: Diary::default(),
+            kept: None,
+            shown: None,
+            wants_it: false,
+            orders: Vec::new(),
+            tries: BTreeSet::new(),
+            diary: Vec::new(),
+            known: 0,
+            end: None,
+            next: 0,
+            told: 0,
+            last: None,
+            still: 0,
+            line: "The game begins.".to_string(),
+            said: None,
+            lines: 0,
+            wanted,
+            by_hand: false,
+            ride: None,
+            rode: 0,
+            over: false,
+            failure: None,
+        }
+    }
 }
 
 /// One poll of a window that watches, as [`window::poll`] is one of a window that plays.
@@ -162,6 +218,7 @@ pub fn poll(
             Control::Watch(Viewing::Slower) => change(clock, -1, poll.t_ms),
             Control::Watch(Viewing::Faster) => change(clock, 1, poll.t_ms),
             Control::Watch(Viewing::Along) => given_back = true,
+            Control::Watch(Viewing::TakeOver) => watch.wants_it = true,
             _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
             _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
         }
@@ -179,6 +236,7 @@ pub fn poll(
         watch.ride = None;
     }
     chrome.tick(poll.t_ms);
+    watch.listen();
     let between = watch.go_on(host, clock, poll.t_ms);
     host.set_between(between);
     if watch.by_hand {
@@ -188,6 +246,7 @@ pub fn poll(
     let pace = match (watch.over, clock.paused()) {
         (true, _) => "it is over",
         (_, true) => "paused",
+        _ if watch.waits(host) => "waiting for its next move",
         _ => {
             PACES[SPEEDS
                 .iter()
@@ -202,9 +261,17 @@ pub fn poll(
     }));
     let mut state = window::tell(chrome, host, clock);
     // What to do next is not for one who watches.
-    state.guide.next = format!("You are watching: {pace}");
+    state.guide.next = format!("You are watching {}: {pace}", watch.name);
     state.message = None;
     state
+}
+
+/// The middle between two towns, by their names.
+fn between(ends: &[String; 2], host: &SessionHost) -> Option<WorldPoint> {
+    let places = host.session().places();
+    let at = |name: &String| Some(places.iter().find(|place| &place.name == name)?.at);
+    let (a, b) = (at(&ends[0])?, at(&ends[1])?);
+    Some([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
 }
 
 /// The next speed, slower or faster, and the clock runs.
@@ -284,6 +351,55 @@ impl Watch {
         self.by_hand
     }
 
+    /// Hears what the bot did since.
+    fn listen(&mut self) {
+        let Some(feed) = &self.feed else {
+            return;
+        };
+        match feed.take() {
+            Err(why) => (self.failure, self.feed) = (Some(why), None),
+            Ok(all) => {
+                for told in all {
+                    self.orders.extend(told.orders);
+                    self.diary.extend(told.diary.entries());
+                    self.written.append(told.diary);
+                    self.known = told.known;
+                    self.end = told.end;
+                    self.tries = taken_back(&self.orders);
+                }
+                if self.end.is_some() {
+                    self.feed = None;
+                }
+            }
+        }
+    }
+
+    /// Whether the window has come up to the bot.
+    fn waits(&self, host: &SessionHost) -> bool {
+        self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known
+    }
+
+    /// Whether the watcher asked to take the game over, once.
+    pub fn asks_for_it(&mut self) -> bool {
+        std::mem::take(&mut self.wants_it)
+    }
+
+    /// The recording that is shown, for a game of its own from there.
+    pub(crate) fn recording(&self) -> Option<&[PathBuf; 2]> {
+        self.shown.as_ref()
+    }
+
+    /// Keeps a game of the bot's as far as it was shown, with what the bot wrote of it. A
+    /// recording is left as it is.
+    pub fn keep(&mut self, host: &mut SessionHost) -> Result<(), String> {
+        let Some(checkpoint) = &self.kept else {
+            return Ok(());
+        };
+        host.save()?;
+        let diary = self.written.save(checkpoint, host.orders().len());
+        diary.map_err(|error| format!("the bot's notes: {error}"))
+    }
+
     fn words(&self) -> String {
         self.failure.clone().unwrap_or_else(|| self.line.clone())
     }
@@ -343,7 +459,7 @@ impl Watch {
         speed: Speed,
         now: u64,
     ) -> Result<(), String> {
-        let last = (host.session().tick() + ticks).min(self.end);
+        let last = (host.session().tick() + ticks).min(self.known);
         loop {
             while let Some(one) = self.orders.get(self.next) {
                 let tick = host.session().tick();
@@ -364,10 +480,11 @@ impl Watch {
                 return Err("The game stops here: it cannot be shown further.".to_string());
             }
         }
-        if host.session().tick() >= self.end && self.next == self.orders.len() {
+        let shown = host.session().tick() >= self.known && self.next == self.orders.len();
+        if let Some(digest) = self.end.filter(|_| shown && !self.over) {
             self.over = true;
             self.line = format!("The game is over: {}.", host.session().outcome().describe());
-            if host.session().state_digest() != self.digest {
+            if host.session().state_digest() != digest {
                 let words = "The game ends here, but not as it was kept: it was played by other \
                              rules.";
                 return Err(words.to_string());
@@ -388,18 +505,23 @@ impl Watch {
             .flatten();
         host.show_order(order)?;
         self.next += 1;
+        let place = shown.as_ref().and_then(|caption| caption.at);
         if let Some(caption) = shown {
-            self.wanted = caption.at.unwrap_or(self.wanted);
             let built = caption.held > 0;
+            if built {
+                self.wanted = place.unwrap_or(self.wanted);
+            }
             if self.diary.is_empty() {
-                self.say(format!("{}.", caption.words), built, now);
+                self.say(format!("{}.", caption.words), built, place, now);
             }
             if built && self.ride.is_none() {
+                let long = if self.lines == 0 { FIRST_MS } else { SEE_MS };
+                self.lines += 1;
                 self.still = now
                     + match speed {
                         Speed::VeryFast => 0,
-                        Speed::Fast => SEE_MS / 2,
-                        _ => SEE_MS,
+                        Speed::Fast => long / 2,
+                        _ => long,
                     };
             }
         }
@@ -407,18 +529,21 @@ impl Watch {
             if entry.after > self.next {
                 break;
             }
+            let of_line = entry.ends.as_ref().and_then(|ends| between(ends, host));
             let (words, weighty) = (entry.words.clone(), entry.weighty);
             self.told += 1;
-            self.say(words, weighty, now);
+            self.say(words, weighty, of_line.or(place), now);
         }
         Ok(())
     }
 
-    /// Says what was done, unless it is a small thing and the last words are still read.
-    fn say(&mut self, words: String, weighty: bool, now: u64) {
+    /// Says what was done and goes where it was, unless it is a small thing and the last
+    /// words are still read.
+    fn say(&mut self, words: String, weighty: bool, place: Option<WorldPoint>, now: u64) {
         let read = self.said.is_none_or(|said| now >= said + READ_MS);
         if weighty || read {
             self.line = words;
+            self.wanted = place.unwrap_or(self.wanted);
             self.said = weighty.then_some(now).or(self.said);
         }
     }

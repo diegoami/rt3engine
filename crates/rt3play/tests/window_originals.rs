@@ -298,6 +298,26 @@ fn a_game_begins_from_a_save_of_the_original_which_stays_as_it_is() {
         "{:?}",
         launcher.words().0
     );
+
+    // Watched and taken over, it is a new game with a copy of the save of its own.
+    let mut launcher = ground.launcher(VANILLA, None);
+    click(&mut launcher, Target::Watch);
+    assert!(launcher.open(play(VANILLA)).is_none());
+    let mut shown = launcher.take_shown().expect("it is shown");
+    let (shelf, home) = launcher.places().expect("a folder and an installation");
+    let mine = shelf.hand_over(&home, &mut shown).expect("a new game");
+    assert_eq!(mine.name, "british-isles-002");
+    drop(shown);
+    for ending in ["gms", "json", "orders.jsonl", "note"] {
+        fs::remove_file(shelf.dir().join(format!("british-isles-001.{ending}"))).expect("gone");
+    }
+    let mut launcher = ground.launcher(VANILLA, None);
+    assert_eq!(launcher.games().len(), 1);
+    click(&mut launcher, Target::Continue);
+    let again = launcher
+        .open(play(VANILLA))
+        .expect("it needs no other game");
+    assert_eq!(again.pair, mine);
 }
 
 #[test]

@@ -37,6 +37,11 @@ impl StoreSink {
             assets: None,
         }
     }
+
+    /// The same with the models its host draws with already.
+    pub(crate) fn with_assets(self, assets: Option<Rc<Assets>>) -> StoreSink {
+        StoreSink { assets, ..self }
+    }
 }
 
 impl OrderSink for StoreSink {

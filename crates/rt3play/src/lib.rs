@@ -38,6 +38,7 @@ pub use rt3ctl::goal;
 pub mod host;
 mod landmarks;
 pub mod launch;
+mod live;
 pub mod news;
 pub mod originals;
 mod overlay;

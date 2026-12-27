@@ -242,6 +242,7 @@ fn controllers_cannot_change_the_horizon_or_bypass_refusals() {
             ordinary: false,
             research_choices: false,
             trace: true,
+            told: None,
         },
     )
     .unwrap();

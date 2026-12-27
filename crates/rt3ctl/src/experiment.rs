@@ -226,6 +226,7 @@ impl Job<'_> {
             } else {
                 None
             },
+            told: None,
         };
         let clock = Instant::now();
         let play = player::controlled_with_objectives(
