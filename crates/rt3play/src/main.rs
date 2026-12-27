@@ -23,7 +23,10 @@ use rt3play::{
     chrome::Chrome,
     clock::SessionClock,
     draw_in, edition, film, ground,
-    launch::{prepare, run_of, Launcher, Pair, Play, Search, Shelf, Shown, Started, Target},
+    launch::{
+        any_seed, prepare, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown, Started, Target,
+        OFFERS,
+    },
     pixels,
     skin::Skin,
     view_for,
@@ -41,6 +44,7 @@ Usage:
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
+  rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <recording's folder | kept game's .json> [--profile <id>] [--path <install-root>]
            [--tick-ms <n>] [--2d] [--boxes] [--size <width>x<height>] [--scale <n>]
            [--screenshot <output.png>] [--frames <n>]
@@ -138,6 +142,11 @@ Usage:
   along again gives it back. You can open every list and sheet, but give no
   order. The game is only read, and needs no ffmpeg. On Windows:
     rt3play.exe --watch C:\\games\\win --path C:\\games\\RT3
+  --bot lets the bot play a new game of a scenario of the launcher's list
+  while you watch it in the same way. In the launcher, Watch the bot does so
+  with the scenario, level and players chosen there. Each game has a number,
+  which the top line shows; --seed with that number plays the same game
+  again. It is a kept game like your own, as far as you watched it.
   --film <output.mp4> with --checkpoint and --log opens no window: it plays
   the kept game again from its first order, with the view on what is built,
   and gives the pictures to the program ffmpeg, which has to be installed.
@@ -172,6 +181,9 @@ struct Options {
     film_ticks: u64,
     /// The recording to watch: its folder, or a kept game's checkpoint.
     watch: Option<PathBuf>,
+    /// The scenario the bot is to play, and the number of the game.
+    bot: Option<String>,
+    seed: Option<u64>,
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, String> {
@@ -196,6 +208,8 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         film: None,
         film_ticks: 3,
         watch: None,
+        bot: None,
+        seed: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -232,6 +246,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--bot" => options.bot = Some(value.clone()),
+            "--seed" => {
+                options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?)
+            }
             "--watch" => options.watch = Some(PathBuf::from(value)),
             "--film" => options.film = Some(PathBuf::from(value)),
             "--film-ticks" => {
@@ -269,13 +287,19 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     if options.film.is_some() && options.checkpoint.is_none() {
         return Err("--film is of a kept game: name its --checkpoint and --log".to_string());
     }
-    if options.watch.is_some()
+    if options.seed.is_some() && options.bot.is_none() {
+        return Err("--seed is the number of a game of --bot".to_string());
+    }
+    if options.watch.is_some() && options.bot.is_some() {
+        return Err("--watch is of a kept game, --bot of a new one".to_string());
+    }
+    if (options.watch.is_some() || options.bot.is_some())
         && (options.demo
             || options.scenario.is_some()
             || options.checkpoint.is_some()
             || options.save.is_some())
     {
-        return Err("--watch is of one game, and names it itself".to_string());
+        return Err("--watch and --bot are of one game, and name it themselves".to_string());
     }
     if options.save.is_some()
         && (options.demo || options.scenario.is_some() || options.checkpoint.is_some())
@@ -325,6 +349,8 @@ fn host_key(key: Key) -> HostKey {
 fn run(options: Options) -> Result<(), String> {
     if let Some(output) = options.film.clone() {
         film(options, &output)
+    } else if let Some(map) = options.bot.clone() {
+        bot(options, &map)
     } else if let Some(game) = options.watch.clone() {
         watch(options, &game)
     } else if options.checkpoint.is_some() {
@@ -654,12 +680,7 @@ fn launch(mut options: Options) -> Result<(), String> {
             let started = launcher.go_on_opening(how);
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
-                let Shown {
-                    chrome,
-                    host,
-                    watch,
-                } = shown;
-                return watch_in(&mut window, chrome, host, watch, &options);
+                return watch_in(&mut window, shown, &options);
             }
             if let Some(started) = started {
                 options.frames = options.frames.map(|limit| limit - frames);
@@ -711,17 +732,50 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
     let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
     let (checkpoint, log) = pair_of(game);
     let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, how)?;
-    watch_in(&mut window, chrome, host, watch, &options)
+    let shown = Shown {
+        chrome,
+        host,
+        watch,
+        pair: None,
+    };
+    watch_in(&mut window, shown, &options)
 }
 
-/// Shows a watched game in the window until it is closed. Nothing is kept.
-fn watch_in(
-    window: &mut Window,
-    mut chrome: Chrome,
-    mut host: SessionHost,
-    mut watch: Watch,
-    options: &Options,
-) -> Result<(), String> {
+/// Lets the bot play a scenario by its name, and shows it.
+fn bot(options: Options, map: &str) -> Result<(), String> {
+    let how = how(&options)?;
+    let offer = OFFERS
+        .iter()
+        .find(|offer| offer.map.eq_ignore_ascii_case(map))
+        .ok_or_else(|| format!("--bot: there is no scenario {map:?} in the launcher's list"))?;
+    let root = root_of(&options, how.profile)?.ok_or("--bot needs --path or RT3_HOME")?;
+    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+    let shelf = shelf.ok_or("There is no folder for saved games. Set RT3_SAVES to one.")?;
+    let mut window = open_window(&options, how.width, how.height)?;
+    let blank = raster2d::Frame::new(how.width, how.height, [64, 38, 26]);
+    present(&mut window, &pixels(&blank), how.width, how.height)?;
+    let skin = Rc::new(Skin::of(Some(&root), options.boxes));
+    let setup = Setup {
+        map: offer.map,
+        level: Default::default(),
+        computer_players: 0,
+        seed: options.seed.unwrap_or_else(any_seed),
+    };
+    println!("the bot plays {}, --seed {}", setup.map, setup.seed);
+    let shelf = shelf.of(how.profile);
+    let shown = shelf.let_the_bot_play(&root, setup, skin, how)?;
+    watch_in(&mut window, shown, &options)
+}
+
+/// Shows a watched game in the window until it is closed. A game of the bot's is kept as far
+/// as it was shown, and nothing of another.
+fn watch_in(window: &mut Window, shown: Shown, options: &Options) -> Result<(), String> {
+    let Shown {
+        mut chrome,
+        mut host,
+        mut watch,
+        pair,
+    } = shown;
     let (width, height) = chrome.size();
     let edition = edition::name(options.profile.unwrap_or_default());
     let clock = Instant::now();
@@ -760,15 +814,37 @@ fn watch_in(
         if watch.over() && !told {
             println!("watched to its end: {}", held(&host));
             told = true;
+            keep_watched(&mut watch, &mut host, pair.as_ref())?;
         }
         present(window, &buffer, width, height)?;
         shown += 1;
+    }
+    if !told {
+        keep_watched(&mut watch, &mut host, pair.as_ref())?;
     }
     println!("frames {shown} {}", held(&host));
     match watch.failure() {
         Some(why) => Err(why.to_string()),
         None => Ok(()),
     }
+}
+
+fn keep_watched(
+    watch: &mut Watch,
+    host: &mut SessionHost,
+    pair: Option<&Pair>,
+) -> Result<(), String> {
+    watch
+        .keep(host)
+        .map_err(|error| format!("not saved: {error}"))?;
+    if let Some(pair) = pair {
+        println!("kept as {}", pair.name);
+        // The launcher opens a game without a note to see what it is.
+        if let Err(error) = pair.note(host.session()) {
+            eprintln!("rt3play: no note beside the saved game: {error}");
+        }
+    }
+    Ok(())
 }
 
 /// Plays a session kept in a checkpoint and log pair.
@@ -976,6 +1052,11 @@ mod tests {
         assert_eq!(watch(&["--watch", "win"]), Ok(Some(PathBuf::from("win"))));
         assert!(watch(&["--watch"]).is_err());
         assert!(watch(&["--watch", "win", "--demo"]).is_err());
+        assert!(watch(&["--watch", "win", "--bot", "Italy"]).is_err());
+        assert!(watch(&["--seed", "3"]).is_err());
+        let bot = parse(&args(&["--bot", "Italy", "--seed", "3"]));
+        let bot = bot.expect("parses").expect("options");
+        assert_eq!((bot.bot.as_deref(), bot.seed), (Some("Italy"), Some(3)));
         assert!(watch(&["--watch", "win", "--checkpoint", "c", "--log", "l"]).is_err());
         let pair = |game: &str| pair_of(Path::new(game));
         assert_eq!(
