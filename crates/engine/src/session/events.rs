@@ -721,6 +721,7 @@ impl Session {
             let at = [x * CELL_UNITS, z * CELL_UNITS];
             let world = SessionTrackWorld {
                 rights: None,
+                covered: None,
                 ..self.track_world()
             };
             if check_site(&world, &self.network, (at, 0.0), half, &[]).is_err() {
@@ -819,6 +820,7 @@ impl Session {
         if let (Some(events), Some(carriage)) = (&self.events, &self.carriage) {
             carriage.set_outside(self.tick, events.economy.state, &events.standing);
         }
+        self.cover_ground();
     }
 
     /// The economy takes a step up or down, or none (`0x00434aa0`), and the player

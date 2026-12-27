@@ -69,6 +69,7 @@ mod standing;
 mod straight;
 mod takedown;
 mod towns;
+use towns::Obstacles;
 mod ways;
 
 use confiscate::Aside;
@@ -389,6 +390,8 @@ pub struct Session {
     water_by_table: bool,
     /// Whether plain track lies on no ground that is too steep.
     steep_ground: bool,
+    /// The ground of the buildings the game drew, where it is in the way of track.
+    obstacles: Option<Obstacles>,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1751,6 +1754,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             steep_ground: false,
+            obstacles: None,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1845,6 +1849,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             steep_ground: false,
+            obstacles: None,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2560,6 +2565,7 @@ impl Session {
             track_left: self.track_left,
             build_bars: self.bars_now(),
             steepest: self.steep_ground.then_some(crate::bridge::STEEPEST),
+            covered: self.obstacles.as_ref().map(|one| &*one.covered),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -4812,6 +4818,9 @@ impl Session {
             }
             if self.has_express() {
                 writeln!(out, "express {EXPRESS_VERSION}").unwrap();
+            }
+            if self.obstacles.is_some() {
+                writeln!(out, "obstacles {}", crate::freight::OBSTACLES_VERSION).unwrap();
             }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();

@@ -85,7 +85,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 36] = [
+const BOOT_FIELDS: [&str; 37] = [
     LEVEL,
     COUNTS,
     "save",
@@ -109,6 +109,7 @@ const BOOT_FIELDS: [&str; 36] = [
     "standing",
     "track_limit",
     "build_bars",
+    "obstacles",
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
@@ -1053,6 +1054,7 @@ enum BootSource {
         standing: bool,
         track_limit: bool,
         build_bars: bool,
+        obstacles: bool,
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
@@ -1357,6 +1359,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             standing,
             track_limit,
             build_bars,
+            obstacles,
             rivals,
             computer_players,
             towns,
@@ -1429,6 +1432,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map bars nothing, and where it was not heeded.
             if *build_bars {
                 value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
+            }
+            // Absent where track ran through the buildings a game drew.
+            if *obstacles {
+                value["boot"]["obstacles"] = json!(engine::freight::OBSTACLES_VERSION);
             }
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
@@ -1892,6 +1899,8 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::BUILD_BARS_VERSION),
                 )?
                 .is_some(),
+                obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
+                    .is_some(),
                 rivals,
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
@@ -3176,6 +3185,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             standing,
             track_limit,
             build_bars,
+            obstacles,
             rivals,
             computer_players,
             towns,
@@ -3206,6 +3216,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 standing: *standing,
                 track_limit: *track_limit,
                 build_bars: *build_bars,
+                obstacles: *obstacles,
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
@@ -3779,6 +3790,7 @@ fn new_map_game(
             build_bars: whole
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
+            obstacles: whole,
             // A sandbox has no companies with money.
             rivals,
             computer_players,

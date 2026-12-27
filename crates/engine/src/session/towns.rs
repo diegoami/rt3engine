@@ -2,9 +2,10 @@
 //! place or a building that the freight's model does not ([`crate::freight::Wider`]).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use super::*;
-use crate::freight::{Wider, CELL_UNITS, TOWNS_VERSION};
+use crate::freight::{Bodies, Covered, Wider, CELL_UNITS, TOWNS_VERSION};
 use crate::industry::check_site;
 use crate::site::rectangle;
 use crate::track::{crossed_owner, distance, polygons_overlap, segment_crosses_polygon};
@@ -12,7 +13,49 @@ use crate::track::{crossed_owner, distance, polygons_overlap, segment_crosses_po
 /// How far around a new building no track may lie (`0x00494240`), beside its own ground.
 const CLEAR_OF_TRACK: f64 = CELL_UNITS;
 
+/// The buildings that a game drew, as they are in the way of what is built.
+#[derive(Debug, Clone)]
+pub(super) struct Obstacles {
+    bodies: Arc<Bodies>,
+    pub covered: Arc<Covered>,
+}
+
 impl Session {
+    /// Puts the buildings a game drew in the way of track, stations and works, as those of
+    /// the map are, a boot input: in a game with goods, before any order, or `None`.
+    pub fn with_obstacles(mut self, bodies: Bodies) -> Option<Session> {
+        if !self.orders.is_empty() || self.carriage.is_none() {
+            return None;
+        }
+        self.obstacles = Some(Obstacles {
+            covered: Arc::new(Covered::none(&bodies)),
+            bodies: Arc::new(bodies),
+        });
+        self.cover_ground();
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// Whether the buildings a game drew are in the way.
+    pub fn has_obstacles(&self) -> bool {
+        self.obstacles.is_some()
+    }
+
+    /// Looks again at what the buildings cover. What the player built has its own ground.
+    pub(super) fn cover_ground(&mut self) {
+        let (Some(obstacles), Some(carriage)) = (&self.obstacles, &self.carriage) else {
+            return;
+        };
+        let built = self.built_industries();
+        let known = |building| built.iter().any(|one| one.works == building);
+        let covered = obstacles
+            .bodies
+            .covered(&carriage.freight(self.tick), known);
+        if let Some(obstacles) = &mut self.obstacles {
+            obstacles.covered = Arc::new(covered);
+        }
+    }
+
     /// Lets the map's towns gain and lose buildings by the rules of a version, a boot
     /// input: in a game with the map's freight, before any order, or `None`.
     pub fn with_towns_of(mut self, version: u32) -> Option<Session> {
@@ -77,6 +120,7 @@ impl Session {
             .collect();
         let world = SessionTrackWorld {
             rights: None,
+            covered: None,
             ..self.track_world()
         };
         let clear = |kind: usize, at: [f64; 2]| {

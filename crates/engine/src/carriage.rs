@@ -182,6 +182,8 @@ pub struct Opening {
     pub looks: BTreeMap<String, u32>,
     /// The names of the towns.
     pub names: BTreeMap<u16, String>,
+    /// What the kinds of its buildings cover.
+    pub bodies: Option<freight::Bodies>,
 }
 
 /// How a map's freight is to open for a new game.
@@ -351,7 +353,9 @@ impl Opening {
             };
             engines.iter().map(named)
         };
+        let bodies = Some(loaded.bodies());
         Opening {
+            bodies,
             regions: (towns.iter().filter(|town| town.region))
                 .map(|town| town.id)
                 .collect(),

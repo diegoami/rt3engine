@@ -166,6 +166,7 @@ pub fn ore() -> Opening {
     let mut freight = Freight::new(map, 5, 1).expect("freight");
     freight.warm_up();
     Opening {
+        bodies: None,
         freight,
         owners,
         regions: BTreeSet::new(),

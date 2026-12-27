@@ -35,8 +35,9 @@ use crate::laying::{Crossing, Deck, Laying};
 use crate::pieces::{self, Factors};
 use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
-    distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
-    SnapTarget, TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
+    distance, is_built_over, segment_crosses_polygon, steepest_grade, turn_degrees,
+    validate_prefix, Footprint, SnapTarget, TrackWorld, WorldPoint, MAX_TURN_DEGREES,
+    TERRAIN_CELL_UNITS,
 };
 
 /// Declared: the distance between lattice vertices, in world units.
@@ -394,6 +395,15 @@ impl TrackWorld for Open<'_> {
     fn footprints(&self) -> Vec<Footprint> {
         self.0.footprints()
     }
+    fn building_at(&self, at: WorldPoint) -> Option<(usize, &str)> {
+        self.0.building_at(at)
+    }
+    fn has_obstacles(&self) -> bool {
+        self.0.has_obstacles()
+    }
+    fn steepest(&self) -> Option<f64> {
+        self.0.steepest()
+    }
     fn bridge_year(&self) -> Option<u32> {
         self.0.bridge_year()
     }
@@ -493,6 +503,8 @@ fn search(
         })
     };
     let obstacles = Obstacles::new(world.footprints());
+    let in_the_way =
+        |a: WorldPoint, b: WorldPoint| obstacles.crossed(a, b) || is_built_over(a, b, world);
     let vertex = |i: i64, j: i64| {
         [
             from[0] + i as f64 * ROUTE_STEP,
@@ -521,7 +533,7 @@ fn search(
             && world.inside_map(to)
             && !world.is_water(to)
             && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
-            && !obstacles.crossed(here, to)
+            && !in_the_way(here, to)
     };
     // The search ends nowhere else, so where none can it would look at all there is for
     // nothing: a building or water often stands before one end of a station's track.
@@ -569,7 +581,7 @@ fn search(
         if !world.inside_map(next)
             || world.is_water(next)
             || world.is_water(middle)
-            || obstacles.crossed(here, next)
+            || in_the_way(here, next)
         {
             return WET;
         }
@@ -614,7 +626,7 @@ fn search(
         // Step by step: a long slanting segment's box holds many footprints.
         let blocked = |k| {
             let (a, b) = (there(k), there(k + 1));
-            obstacles.crossed(a, b) || closed(world, a, b)
+            in_the_way(a, b) || closed(world, a, b)
         };
         if (0..far).any(blocked) {
             return None;

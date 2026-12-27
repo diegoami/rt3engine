@@ -1,0 +1,108 @@
+//! The ground that the buildings of a game stand on, as track and stations meet it
+//! (`docs/evidence/track-laying-rules-v1.md`, *Buildings stop track*). The original keeps a
+//! mark for each quarter of a terrain cell that a building's body covers (`+0x2139` of the
+//! map), and asks it at both edges of each piece of track (`0x0049ed16`).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rt3_kit::quarters::{Quarters, QUARTERS};
+
+use super::opening::Body;
+use super::{Freight, Loaded, CELL_UNITS};
+
+/// By this version of the rule buildings that a game drew stand in the way of track.
+pub const OBSTACLES_VERSION: u32 = 1;
+
+/// Half the width of a piece of track, in world units (the corners of the maps' pieces).
+pub const HALF_TRACK: f64 = crate::bridge::PIECE / 2.0;
+
+/// What each kind of building covers, by its size.
+#[derive(Debug, Clone)]
+pub struct Bodies {
+    /// The names of the kinds, by their index.
+    names: Arc<[String]>,
+    /// How many buildings the map or the save brought, whose ground is known otherwise.
+    first: usize,
+    /// Quarters across and down the map.
+    side: [usize; 2],
+    of: BTreeMap<(usize, u32), Arc<Body>>,
+}
+
+impl Loaded {
+    /// What the buildings of a game on this map cover: of the types of a kind and a size the
+    /// first, for which of them a building was drawn as is not kept.
+    pub fn bodies(&self) -> Bodies {
+        let mut of = BTreeMap::new();
+        for (model, body) in self.settlement.models.iter().zip(&self.plot.bodies) {
+            let same = of.entry((model.kind, model.size));
+            same.or_insert_with(|| Arc::clone(body));
+        }
+        let side = [self.land.cols, self.land.rows].map(|cells| cells * QUARTERS);
+        let names = self.map.kinds.iter().map(|kind| kind.name.clone());
+        Bodies {
+            names: names.collect(),
+            first: self.map.buildings.len(),
+            side,
+            of,
+        }
+    }
+}
+
+/// The quarters that buildings cover now, and whose they are.
+#[derive(Debug, Clone)]
+pub struct Covered {
+    marks: Quarters,
+    /// By quarter: the building's place in the list and its kind.
+    whose: BTreeMap<(i32, i32), (usize, usize)>,
+    names: Arc<[String]>,
+}
+
+fn quarter(at: [f64; 2]) -> (i32, i32) {
+    let [x, z] = at.map(|at| (at / CELL_UNITS * QUARTERS as f64).floor() as i32);
+    (x, z)
+}
+
+impl Covered {
+    /// No building at all.
+    pub fn none(bodies: &Bodies) -> Covered {
+        let [cols, rows] = bodies.side;
+        Covered {
+            marks: Quarters::none(cols, rows),
+            whose: BTreeMap::new(),
+            names: Arc::clone(&bodies.names),
+        }
+    }
+
+    /// The building on whose ground a place of the world lies, by its place in the list,
+    /// and what it is.
+    pub fn at(&self, at: [f64; 2]) -> Option<(usize, &str)> {
+        let (x, z) = quarter(at);
+        if !self.marks.at(x, z) {
+            return None;
+        }
+        let (building, kind) = *self.whose.get(&(x, z))?;
+        Some((building, &self.names[kind]))
+    }
+}
+
+impl Bodies {
+    /// What the buildings cover that a game drew and that stand now, but for those that are
+    /// `known` to be in the way otherwise. Declared: each stands unturned, as it is drawn.
+    pub fn covered(&self, freight: &Freight, known: impl Fn(usize) -> bool) -> Covered {
+        let mut all = Covered::none(self);
+        let drawn = freight
+            .standing()
+            .skip_while(|(index, _)| *index < self.first);
+        for (index, placed) in drawn.filter(|(index, _)| !known(*index)) {
+            let Some(body) = self.of.get(&(placed.kind, placed.size)) else {
+                continue;
+            };
+            for (x, z) in body.unturned([placed.x, placed.z]) {
+                all.marks.set(x, z);
+                all.whose.entry((x, z)).or_insert((index, placed.kind));
+            }
+        }
+        all
+    }
+}

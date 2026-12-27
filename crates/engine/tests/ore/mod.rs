@@ -36,6 +36,7 @@ pub fn opening(mines: f64) -> Opening {
 pub fn opened(freight: Freight) -> Opening {
     let cells = freight.map().ground.cells();
     Opening {
+        bodies: None,
         freight,
         owners: (0..cells).map(|cell| (cell % 15 / 5) as u16 + 1).collect(),
         regions: BTreeSet::from([2]),

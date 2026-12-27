@@ -803,6 +803,8 @@ pub(crate) struct MapGame {
     pub standing: bool,
     pub track_limit: bool,
     pub build_bars: bool,
+    /// Whether the buildings the game draws are in the way.
+    pub obstacles: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -844,6 +846,7 @@ pub(crate) fn start_map_session(
         standing,
         track_limit,
         build_bars,
+        obstacles,
         rivals,
         computer_players,
         towns,
@@ -922,6 +925,8 @@ pub(crate) fn start_map_session(
         })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let bodies = freight.as_ref().filter(|_| obstacles);
+    let bodies = bodies.and_then(|opening| opening.bodies.clone());
     let territories = territories
         .then(|| {
             map_territories(bytes).ok_or_else(|| {
@@ -1061,6 +1066,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match build_bars {
             true => session.with_build_bars(rt3_kit::trade::build_bars(bytes)?),
+            false => Some(session),
+        })
+        .and_then(|session| match obstacles {
+            true => session.with_obstacles(bodies?),
             false => Some(session),
         })
         .and_then(|session| match money {

@@ -628,6 +628,7 @@ fn anothers_railway_is_told_from_the_players() {
     };
     let cells = map.ground.cells();
     let opening = engine::carriage::Opening {
+        bodies: None,
         freight: Freight::new(map, 1, 1).expect("freight"),
         owners: vec![1; cells],
         regions: Default::default(),
