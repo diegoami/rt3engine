@@ -938,6 +938,34 @@ fn on_the_card_the_wheel_has_the_originals_range() {
     assert_eq!(host.card_failure(), None);
 }
 
+/// A flight may go to any zoom between the ends, whichever draws, and has the
+/// place it goes to in the middle.
+#[test]
+fn a_view_from_a_zoom_is_that_zoom_as_far_as_it_goes() {
+    let mut plain = host_3d(game_view());
+    let on_card = host_on_card(game_view());
+    plain.look_from([1500.0, 1700.0], 1.0);
+    let [_, far] = plain.zoom_ends();
+    assert_eq!(far, 3.0);
+    assert_eq!((plain.view().px_per_cell(), plain.lens()), (8, 1.0));
+    let Some(mut host) = on_card else { return };
+    let [near, far] = host.zoom_ends();
+    assert!((-0.5..1.0).contains(&far) && near > 9.0, "{near} to {far}");
+    for (asked, given) in [
+        (5.5, 5.5),
+        (2.0, 2.0),
+        (-3.0, far),
+        (20.0, near),
+        (3.0, 3.0),
+    ] {
+        let place = [1500.0, 1700.0];
+        host.look_from(place, asked);
+        let scale = host.camera().unwrap().scale() * 92.0;
+        assert!((scale.log2() - given).abs() < 1e-6, "{asked}: {scale}");
+        assert_eq!(host.view().centre(), place);
+    }
+}
+
 /// The overview's outline ends short of the horizon, which has no end.
 #[test]
 fn on_the_card_the_outline_stays_near_the_view() {

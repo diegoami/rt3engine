@@ -1375,9 +1375,7 @@ impl SessionHost {
     /// far as the original's goes, and keeps the ground at `anchor` on its pixel.
     fn zoom_through_lens(&mut self, steps: i32, anchor: WorldPoint) {
         let kept = self.kept_by(anchor);
-        let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
-        let [most, least] = raster3d::DISTANCES
-            .map(|away| (focal / away * client_core::scene::CELL_UNITS as f64).log2());
+        let [most, least] = self.zoom_ends();
         let wanted = self.zoom() + f64::from(steps) * raster3d::WHEEL_STEP.log2();
         self.set_zoom(wanted.clamp(least, most), anchor);
         let world = self.session.track_world_for(self.laid_as);
@@ -2727,7 +2725,13 @@ impl SessionHost {
 
     /// Moves the view over a point at any zoom, in powers of two of a cell's pixels: the
     /// picture of the next zoom that shows as much is drawn larger.
-    pub(crate) fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+    pub fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+        if self.in_perspective() {
+            let [near, far] = self.zoom_ends();
+            self.set_zoom(zoom.clamp(far, near), at);
+            self.look_at_ground(at);
+            return;
+        }
         let levels = [
             (8.0, ZoomLevel::Street),
             (7.0, ZoomLevel::Detail),
@@ -2738,6 +2742,17 @@ impl SessionHost {
         let (from, level) = level.unwrap_or((3.0, ZoomLevel::Region));
         self.look_closely(at, level);
         self.lens = (zoom - from).exp2().max(1.0);
+    }
+
+    /// The nearest and the farthest zoom of [`SessionHost::look_from`]: in
+    /// perspective those of the original's camera, for a world of this height.
+    pub fn zoom_ends(&self) -> [f64; 2] {
+        if !self.in_perspective() {
+            return [10.0, 3.0];
+        }
+        let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
+        let cell = client_core::scene::CELL_UNITS as f64;
+        raster3d::DISTANCES.map(|away| (focal / away * cell).log2())
     }
 
     /// The ground in the middle of the picture.
