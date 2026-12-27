@@ -3783,7 +3783,7 @@ fn larger(frame: &Frame, by: f64) -> Frame {
     let wide = frame.width as usize * 4;
     for (to, row) in large.rgba.chunks_exact_mut(wide).zip(rows) {
         let row = &frame.rgba[row * wide..(row + 1) * wide];
-        for (to, column) in to.chunks_exact_mut(4).zip(&columns) {
+        for (to, column) in to.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
             to.copy_from_slice(&row[column * 4..column * 4 + 4]);
         }
     }
