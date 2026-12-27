@@ -307,3 +307,27 @@ without D. It goes on if it has no fewer points, no more companies lost and no f
 better in more games than worse, below 0.05; companies lost not more; fortunes higher in more games than lower, below
 0.05; games won in gold and maps with a gold not fewer. *Texas Tea*, *California Island*, *South East USA* and
 *Pacific NW* are shown by themselves beside the sum.
+
+## Result for the place of a train: left out
+
+Seeds 7 to 10, 128 pairs, 65 of them the same game to the last digest.
+
+| | Main | With P | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Points | 207 | 205 | more | **missed** |
+| Companies lost | 11 | 11 | not more | holds |
+| Maps with a gold | 18 | 17 | not fewer | **missed** |
+| Fortunes higher, lower | | 30, 33 | more higher | **missed** |
+
+Medals better in 1 game and worse in 4; the middle fortune $5.41M and $5.45M. **Left out; no fresh seeds
+are spent on it.** To choose by what a place brings and not by the return for a dollar makes no difference
+that shows. Whether 60 is the right number of trains is another question, and still open.
+
+## *Poland*, for later
+
+The map gives the player a railway that loses: $467K, three trains bought in 1973, some $940K a year of costs
+for $172K taken in. Track C read the original's own books of January and February 1993: train maintenance is
+$236K a year there and $257K here, so **the engine is right in the main**, against what was
+suspected here from the map's books of the years before ($85K to $105K). The railway has to be saved, and the
+script cannot: it spends $150K on five towers in the first month, keeps the trains that lose, and finds no line
+over its threshold among 997.
