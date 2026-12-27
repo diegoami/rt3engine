@@ -27,6 +27,8 @@
 use client_core::scene::{Texture, TextureLevel, TEXTURE_FIXED_PER_UNIT};
 use raster2d::{Frame, Rgb, SUB};
 
+use crate::painted::Sheet;
+
 /// The largest subpixel coordinate the rasteriser works with (2⁴⁰, as in
 /// `raster2d`); a projection beyond it is clamped.
 pub const COORDINATE_LIMIT: i64 = 1 << 40;
@@ -343,6 +345,97 @@ impl Target<'_> {
         );
         for index in 1..poly.len().saturating_sub(1) {
             self.cover([poly[0], poly[index], poly[index + 1]], image, shade);
+        }
+    }
+
+    /// Draws one triangle of the painted ground: clipped and depth-tested as a
+    /// flat one, each sample in the colour of its place on the sheet
+    /// ([`Sheet::colour`]), which the corners carry as their coordinates.
+    pub fn painted(&mut self, corners: [Textured; 3], sheet: &Sheet) {
+        let meet = |a: &Textured, b: &Textured, axis: usize, limit: i64| {
+            let crossing = Crossing::between(coordinate(a, axis), coordinate(b, axis), limit);
+            Textured {
+                vertex: cross(a.vertex, b.vertex, axis, limit),
+                u: crossing.value(a.u, b.u),
+                v: crossing.value(a.v, b.v),
+            }
+        };
+        let (width, height) = (self.frame.width, self.frame.height);
+        let poly = clip(corners, coordinate, meet, width, height);
+        for index in 1..poly.len().saturating_sub(1) {
+            self.paint([poly[0], poly[index], poly[index + 1]], sheet);
+        }
+    }
+
+    /// Fills one painted triangle that lies within the clip rectangle. The
+    /// depth and the place are carried in fixed point; a sliver whose
+    /// gradients do not fit is left to its neighbours' shared edges as one
+    /// colour.
+    fn paint(&mut self, corners: [Textured; 3], sheet: &Sheet) {
+        let [a, b, c] = corners.map(|corner| corner.vertex);
+        let area = edge(a, b, c.sx, c.sy);
+        if area >= 0 {
+            return;
+        }
+        let range = |values: [i64; 3], count: u32| {
+            let [low, high] = [values.into_iter().min(), values.into_iter().max()];
+            let (low, high) = (low.unwrap_or(0), high.unwrap_or(0));
+            let first = ceil_div(low - SUB / 2, SUB).max(0);
+            let last = (high - SUB / 2).div_euclid(SUB).min(i64::from(count) - 1);
+            (first, last)
+        };
+        let (x_first, x_last) = range([a.sx, b.sx, c.sx], self.frame.width);
+        let (y_first, y_last) = range([a.sy, b.sy, c.sy], self.frame.height);
+        if x_first > x_last || y_first > y_last {
+            return;
+        }
+        let functions = [(b, c), (c, a), (a, b)];
+        let (px, py) = (x_first * SUB + SUB / 2, y_first * SUB + SUB / 2);
+        let start = functions.map(|(p, q)| edge(p, q, px, py));
+        let steps = functions.map(|(p, q)| (-(q.sy - p.sy) * SUB, (q.sx - p.sx) * SUB));
+        // Any value a corner has is carried as its depth is.
+        let carried = |value: fn(&Textured) -> i64| {
+            let corners = corners.map(|corner| Vertex {
+                depth: value(&corner),
+                ..corner.vertex
+            });
+            gradient(corners, area, start, y_last - y_first)
+        };
+        let all = (
+            carried(|corner| corner.vertex.depth),
+            carried(|corner| corner.u),
+            carried(|corner| corner.v),
+        );
+        let (Some(depth), Some(u), Some(v)) = all else {
+            let colour = sheet.colour(corners[0].u, corners[0].v);
+            self.fill([a, b, c], [colour[0], colour[1], colour[2]]);
+            return;
+        };
+        let mut row = start;
+        let mut values = [depth[2], u[2], v[2]];
+        for y in y_first..=y_last {
+            let [mut e0, mut e1, mut e2] = row;
+            let [mut deep, mut across, mut up] = values;
+            let first = (y * i64::from(self.frame.width) + x_first) as usize;
+            for index in first..first + (x_last - x_first + 1) as usize {
+                if e0 <= 0 && e1 <= 0 && e2 <= 0 && deep < self.depth[index] {
+                    self.depth[index] = deep;
+                    let colour = sheet.colour(across >> GRAD_BITS, up >> GRAD_BITS);
+                    self.frame.rgba[index * 4..index * 4 + 4].copy_from_slice(&colour);
+                }
+                deep += depth[0];
+                across += u[0];
+                up += v[0];
+                e0 += steps[0].0;
+                e1 += steps[1].0;
+                e2 += steps[2].0;
+            }
+            for (value, (_, dy)) in row.iter_mut().zip(steps) {
+                *value += dy;
+            }
+            for (value, step) in values.iter_mut().zip([depth[1], u[1], v[1]]) {
+                *value += step;
+            }
         }
     }
 

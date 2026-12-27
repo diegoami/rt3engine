@@ -47,6 +47,9 @@ const CHOSEN_EDGE: Rgb = [226, 232, 206];
 const GAME: &str = "GameWindow.imb";
 const MAIN_LEFT: usize = 0;
 const MAIN_RIGHT: usize = 1;
+/// The columns of the right body that are laid again in a wide window: plain felt between
+/// its frames, as shares of its width.
+const FELT_COLUMNS: [f64; 2] = [0.25, 0.8];
 const CLOSE_TAB: usize = 130;
 const ARROW_UP: usize = 50;
 const ARROW_DOWN: usize = 52;
@@ -85,6 +88,11 @@ fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
             }
         }
     }
+}
+
+/// A dark ground for words on the world.
+pub(super) fn shade(frame: &mut Frame, rect: Rect) {
+    wash(frame, rect, [16, 10, 8], 176);
 }
 
 /// Darkens a button that can be clicked all the same.
@@ -159,7 +167,6 @@ impl Chrome {
             .chain(self.activity_controls())
         {
             self.draw_control(frame, &placed, state);
-            self.draw_caption(frame, &placed);
         }
         // The chosen tool's edge, over the neighbours' pictures.
         if let Some(tool) = self
@@ -200,6 +207,7 @@ impl Chrome {
         }
         self.draw_watching(frame, state);
         self.draw_sheets(frame, state);
+        self.draw_tip(frame, state);
     }
 
     /// Words in the middle of a rectangle, on one line.
@@ -220,11 +228,13 @@ impl Chrome {
         text::rect(frame, 0, v.bottom(), w, h - v.bottom(), WOOD);
         let right = self.board.place([0.425, 0.6867, 0.0, 0.0]);
         let left = self.board.place([0.0, 0.5833, 0.0, 0.0]);
-        let drawn = self.skin.image(
+        let drawn = self.skin.wide(
             frame,
             &self.board,
             (GAME, MAIN_RIGHT),
             (right[0], right[1]),
+            self.beyond(),
+            FELT_COLUMNS,
             None,
         ) && self.skin.image(
             frame,
@@ -432,28 +442,47 @@ impl Chrome {
         self.draw_state(frame, placed, look);
     }
 
-    /// The name of a button with a picture alone, along its lower edge, until it has
-    /// been used. Without the art the button has its label.
-    fn draw_caption(&self, frame: &mut Frame, placed: &Placed) {
-        let words = places::caption(placed.control);
-        let Some(words) = words.filter(|_| self.skin.installed()) else {
+    /// What the picture under the pointer is and does, beside it.
+    fn draw_tip(&self, frame: &mut Frame, state: &ChromeState) {
+        let Some(rect) = self.tip_rect(state) else {
             return;
         };
-        if self.used.contains(&placed.control) {
-            return;
+        wash(frame, rect, [16, 10, 8], 216);
+        edge(frame, rect, BRASS);
+        let (pad, line) = (self.art(10.0), self.skin.line(&self.board, Face::Body));
+        for (index, (words, ink)) in self.tip_lines(state).iter().enumerate() {
+            let at = (rect.x + pad, rect.y + pad + index as i64 * line);
+            let limit = rect.right();
+            self.skin
+                .write(frame, &self.board, Face::Body, words, at, *ink, limit);
         }
-        let r = placed.rect;
-        let line = self.skin.line(&self.board, Face::Small);
-        let w =
-            r.w.max(self.skin.width(&self.board, Face::Small, words) + 2);
-        let band = Rect {
-            x: r.x - (w - r.w) / 2,
-            y: r.bottom() - line,
+    }
+
+    fn tip_lines(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let ((title, _), (words, _)) = self.help_text(state);
+        let room = self.art(480.0);
+        let words = self.skin.wrap(&self.board, Face::Body, &words, room);
+        let words = words.into_iter().map(|line| (line, INK));
+        std::iter::once((title, NOTE)).chain(words).collect()
+    }
+
+    /// Where that stands: over the control, or under one at the top, and whole in the window.
+    pub fn tip_rect(&self, state: &ChromeState) -> Option<Rect> {
+        let (control, _) = self.rested.filter(|_| self.tip)?;
+        let of = self.rect_of(control)?;
+        let lines = self.tip_lines(state);
+        let widths = lines.iter();
+        let widths = widths.map(|(line, _)| self.skin.width(&self.board, Face::Body, line));
+        let (pad, gap) = (self.art(10.0), self.art(8.0));
+        let w = widths.max()? + 2 * pad;
+        let h = lines.len() as i64 * self.skin.line(&self.board, Face::Body) + 2 * pad;
+        let over = of.y - gap - h;
+        Some(Rect {
+            x: (of.x + (of.w - w) / 2).clamp(0, (i64::from(self.width) - w).max(0)),
+            y: if over >= 0 { over } else { of.bottom() + gap },
             w,
-            h: line,
-        };
-        wash(frame, band, DARK, 200);
-        self.centred(frame, Face::Small, words, band, NOTE);
+            h,
+        })
     }
 
     fn game_control(&self, frame: &mut Frame, id: u16, r: Rect, down: bool) -> bool {
@@ -559,9 +588,12 @@ impl Chrome {
     /// camera's buttons.
     fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
         let bar = self.bar();
+        let own = |placed: &&Placed| matches!(placed.control, Control::Focus(_));
+        let watching = self.watch_buttons();
         let left = bar
             .iter()
-            .filter(|placed| matches!(placed.control, Control::Focus(_)))
+            .filter(own)
+            .chain(&watching)
             .map(|placed| placed.rect.right())
             .max()
             .unwrap_or(0)
@@ -688,12 +720,14 @@ impl Chrome {
         if self.skin.installed() {
             let help = self.of_place(&places::HELP);
             let right = self.board.place([0.425, 0.6867, 1.0, 1.0]);
-            self.skin.strip(
+            self.skin.wide(
                 frame,
                 &self.board,
                 (GAME, MAIN_RIGHT),
                 (right[0], right[1]),
-                help.y - self.art(6.0),
+                self.beyond(),
+                FELT_COLUMNS,
+                Some(help.y - self.art(6.0)),
             );
         }
     }
@@ -1365,7 +1399,7 @@ impl Chrome {
         };
         let v = self.viewport;
         let row = Rect {
-            y: v.y + (v.h / 5).max(self.watch_rect().map_or(0, |bar| bar.h)),
+            y: v.y + (v.h / 5).max(self.watch_rect().map_or(0, |told| told.bottom() - v.y)),
             h: self.skin.line(&self.board, Face::Large),
             ..v
         };

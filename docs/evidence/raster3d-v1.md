@@ -111,6 +111,7 @@ first.
 
 | Element | How it is drawn |
 |---|---|
+| terrain with a map's painted ground (2026-12-27) | the same triangles, coloured from the picture: [ground-picture-v1.md](ground-picture-v1.md) |
 | terrain | two triangles a cell on the decoded sampler's diagonal, `(r, c)–(r, c+1)–(r+1, c+1)` and `(r, c)–(r+1, c+1)–(r+1, c)`, at the corners' heights; a triangle with a water corner is water, flat in colour, as the 2D view draws it |
 | terrain mesh at far zooms | blocks of 2, 4 or 8 cells, so a block is at least 16 px on a side (`BLOCK_PIXELS`, `MAX_BLOCK_CELLS`): one cell from the Game zoom in, 2 at Region, 8 at Overview. Only blocks whose ground rectangle meets the frame's are visited |
 | the map's edge | a wall from the ground down to 60 units under the lowest point (`SKIRT_DEPTH`), seen from outside the map only |

@@ -95,7 +95,7 @@ them is in [playing-1.06.md](playing-1.06.md). It reads
 | Ghidra | 12.2 at `~/tools/ghidra_12.2_PUBLIC`; run headless via the wrapper `~/tools/bin/ghidra-headless` (sets `JAVA_HOME`) |
 | Ghidra, cloud session | the zip is on Drive (`ghidra_12.2_PUBLIC_20261016.zip`, sha256 recorded in `artifacts.json`); `bash tools/cloud-setup.sh ghidra` pulls/unpacks it and the projects, or unpack into `.cache/` and `python3 tools/artifacts.py pull ghidra/rt3engine`; JDK 25 from apt (`openjdk-25-jdk-headless`); then `sh tools/ghidra/headless.sh Decomp.java <address>` prints the decompiled function (works on a copy of the project; see the script for two quirks). Community image project: `.cache/ghidra/rt3-106c` (`RT3-106c.exe`) |
 | JDK | Ghidra 12.2 requires JDK **25**: `~/tools/jdk-25.0.5.1+2` (wrapper sets it; JDK 21 at `~/tools/jdk-21.0.13.1+2` is spare) |
-| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (DXVK x32 d3d8/d3d9 on lavapipe, binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). Take the capture lock below before any oracle boot. On the WSL host (2026-12-24) Wine 10 in WoW64 mode boots all three roots with no DLL override (`RT3_DLL_OVERRIDES=`) on Wine's own D3D8 over llvmpipe; each profile is staged with its own prefix by `tools/oracle/profiles.py`. Cloud restore: `bash tools/cloud-setup.sh wine` restores the prefix files; Wine and the display packages are added by hand (*The original in a cloud container*, below) |
+| Wine | 9.0 (`wine-9.0`, Ubuntu package). The oracle runs on a copy of the installation at `C:\RT3` in the prefix `~/tools/wine-rt3`; the GOG install stays untouched. Launcher `tools/oracle/launch.sh` (binkw32 disabled, Wine virtual desktop, GLX-capable Xvfb under a renamed binary). It asks for a native d3d8 and d3d9; the prefix kept on Drive was thought to have DXVK's and has Wine's own, byte for byte those of Ubuntu's Wine 9.0 (2026-12-27). Take the capture lock below before any oracle boot. On the WSL host (2026-12-24) Wine 10 in WoW64 mode boots all three roots with no DLL override (`RT3_DLL_OVERRIDES=`) on Wine's own D3D8 over llvmpipe; each profile is staged with its own prefix by `tools/oracle/profiles.py`. Cloud restore: `bash tools/cloud-setup.sh wine` restores the prefix files; Wine and the display packages are added by hand (*The original in a cloud container*, below) |
 | Python | 3.12.3 (helper scripts only; stdlib) |
 
 Installations live in `~/tools` (user-space; `sudo apt` requires the owner).
@@ -193,6 +193,11 @@ apt-get install -y --no-install-recommends wine wine64 wine32:i386 \
   `env -u TMPDIR -u NoDefaultCurrentDirectoryInExePath`. Measured in
   [research-runs-v1.md](evidence/research-runs-v1.md), *What the cloud
   container needed*.
+
+- **The ground of the 3D view is white** unless the word at byte 196 of the staged copy's `Data/Configuration/engine.cfg` is
+  set from 1 to 0 before the start: with 1 the program goes without its shaders. Bytes 4 and 8 are the picture's width and
+  height. Both in the staged copy only, never in the installation
+  ([picture-differences-v1.md](evidence/picture-differences-v1.md)).
 
 A boot is claimed from its run log and frame, never from files alone.
 Native Windows play is still verified on the owner's host.

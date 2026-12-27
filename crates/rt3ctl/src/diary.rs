@@ -9,6 +9,13 @@ use serde_json::Value;
 /// The name of the diary beside a recording's `session.json`.
 pub const FILE: &str = "decisions.json";
 
+/// What a line of the diary is of, where one can go and look at it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    Line,
+    Industry,
+}
+
 /// A thing the player did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -20,6 +27,7 @@ pub struct Entry {
     pub weighty: bool,
     /// The two towns of the line it is about.
     pub ends: Option<[String; 2]>,
+    pub about: Option<About>,
 }
 
 /// A diary as it was written.
@@ -117,10 +125,18 @@ pub fn entries(written: &[Value]) -> Vec<Entry> {
                 words,
                 weighty,
                 ends: ends(note),
+                about: about(note),
             });
         }
     }
     entries
+}
+
+fn about(note: &str) -> Option<About> {
+    if note.starts_with("laid ") && !note.starts_with("laid a second track") {
+        return Some(About::Line);
+    }
+    note.starts_with("bought a ").then_some(About::Industry)
 }
 
 /// The towns of a note of a line or of a train on it.
@@ -323,5 +339,11 @@ mod tests {
         assert_eq!((entries[0].tick, entries[0].after), (30, 4));
         assert!(entries[0].weighty);
         assert_eq!(entries[1].words, "Another train from Oslo to Voss.");
+        assert_eq!(
+            [entries[0].about, entries[1].about],
+            [Some(About::Line), None]
+        );
+        assert_eq!(about("bought a iron mine for $140K"), Some(About::Industry));
+        assert_eq!(about("bought the rights in Britain"), None);
     }
 }
