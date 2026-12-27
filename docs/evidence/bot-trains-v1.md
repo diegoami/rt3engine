@@ -468,3 +468,19 @@ It stops short: *Britain* comes to 10 and 11 mph from 8 and 9, of 12 asked; *Ger
 in two games, 24 to 17 and 21 to 18 mph, with a fortune of $2.7M for $21.9M and $3.9M for $12.6M. Why it falls short is not
 measured. One thing that would do it: only trains bought where the speed is in reach are fast ones, the others are chosen as
 before, and the medal asks for the average of all.
+
+## Result for the first line's money: left out
+
+Seeds 7 to 10, 128 pairs, `trains` 8, 43 of them the same game.
+
+| | Main | With K | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Points | 203 | 207 | no fewer | holds |
+| Companies lost | 13 | 10 | not more | holds |
+| Maps with a gold | 20 | 18 | no fewer | **missed** |
+| Gold, silver, bronze | 48, 23, 13 | 49, 20, 20 | | |
+
+Medals better in 12 games and worse in 13, fortunes higher in 44 and lower in 41. **Left out; seeds 71 to 78 are not played.** It
+mends what it was made for, *Texas Tea* 3 points to 9 and 3 companies lost to none, and *Pacific NW* loses 1 for 3; *California Island* goes 3 to 0,
+*Argentina Opens Up* 8 to 2, *South East Australia* 8 to 5. Three rules now have tried a line before a mine (D, Z and K) and none was
+better on the whole: which of the two is right first is a matter of the map, and what tells them apart is not found.
