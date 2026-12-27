@@ -316,7 +316,7 @@ fn a_shared_file_is_watched_and_nothing_is_left_of_it() {
     // Another installation: its maps are not those the game was played on.
     let other = folder.0.join("other");
     fs::create_dir_all(other.join("maps")).expect("a folder");
-    let refused = open(&other).err().expect("no such map");
+    let refused = open(&other).expect_err("no such map");
     assert!(
         refused.contains("Your installation does not have this game's map"),
         "{refused}"
@@ -328,7 +328,7 @@ fn a_shared_file_is_watched_and_nothing_is_left_of_it() {
         .and_then(|rest| rest.split('"').next());
     let map = format!("{}.gmp", name.expect("a map"));
     fs::write(other.join("maps").join(map), b"another map").expect("written");
-    let refused = open(&other).err().expect("another map");
+    let refused = open(&other).expect_err("another map");
     assert!(
         refused.contains("Your installation has other maps"),
         "{refused}"
