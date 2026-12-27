@@ -233,7 +233,7 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
     let Some(mut card) = card() else { return };
     let mut terrain = level(0);
     // Wet: the four cells south west of the middle.
-    for (row, col) in [(12, 12), (12, 13), (13, 12), (13, 13)] {
+    for (row, col) in [(14, 14), (14, 15), (15, 14), (15, 15)] {
         terrain.water[row * SIDE + col] = true;
     }
     // The north half red, the south half white.
@@ -255,9 +255,9 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
         at(&frame, x, y)
     };
     let north = seen(MIDDLE, MIDDLE + 200.0);
-    let south = seen(MIDDLE + 200.0, MIDDLE - 200.0);
+    let south = seen(MIDDLE + 120.0, MIDDLE - 120.0);
     let cell = CELL_UNITS as f64;
-    let wet = seen(13.0 * cell, 13.0 * cell);
+    let wet = seen(15.0 * cell, 15.0 * cell);
     assert!(north[0] > 100 && north[1] < 60, "{north:?}");
     assert!(near(south, [south[0]; 3], 2) && south[0] > 150, "{south:?}");
     assert!(wet[2] > wet[0] + 15 && wet[0] < 100, "{wet:?}");

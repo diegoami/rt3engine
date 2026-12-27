@@ -1405,7 +1405,7 @@ impl SessionHost {
             (3.0, ZoomLevel::Region),
         ];
         let level = levels.into_iter().find(|(from, _)| *from <= zoom + 1e-6);
-        self.to_level(
+        self.bring_to(
             level.map_or(ZoomLevel::Overview, |(_, level)| level),
             anchor,
         );
@@ -1413,7 +1413,7 @@ impl SessionHost {
     }
 
     /// Brings the view state to a level of the zoom.
-    fn to_level(&mut self, level: ZoomLevel, anchor_world: WorldPoint) {
+    fn bring_to(&mut self, level: ZoomLevel, anchor_world: WorldPoint) {
         let world = self.session.track_world_for(self.laid_as);
         for _ in 0..8 {
             let now = self.core.view().zoom_level();
@@ -2780,7 +2780,7 @@ impl SessionHost {
 
     /// Moves the view over a point at a zoom.
     pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
-        self.to_level(zoom, at);
+        self.bring_to(zoom, at);
         self.lens = 1.0;
         self.look_at_ground(at);
     }
