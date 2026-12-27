@@ -2686,7 +2686,17 @@ impl Player {
             None
         });
         if let Some(plan) = best {
+            let first = self.session.orders().len() + 1;
             let done = self.carry_out(plan, Some(cargo), |_| true);
+            if self.trace {
+                self.decisions.push(json!({
+                    "tick": self.session.tick(),
+                    "first_seq": first,
+                    "after_seq": self.session.orders().len(),
+                    "line": plan.ends.map(|n| &self.towns[n].name),
+                    "asked": cargo,
+                }));
+            }
             if let Some((train, _)) = least.filter(|_| done) {
                 self.retire(train);
             }
@@ -2821,7 +2831,21 @@ impl Player {
             return false;
         };
         let first = self.session.orders().len() + 1;
+        let told = self.diary.len();
         let done = self.carry_out(plan, None, in_time);
+        if self.trace && !done && self.diary.len() > told {
+            // The line is laid, but no train went on it yet: why it was laid is told all the same.
+            self.decisions.push(json!({
+                "tick": self.session.tick(),
+                "first_seq": first,
+                "after_seq": self.session.orders().len(),
+                "line": plan.ends.map(|n| &self.towns[n].name),
+                "expected_net": plan.net,
+                "estimated_cost": plan.cost,
+                "forecast_alternative":
+                    alternative.as_ref().map(|plan| self.route_forecast(plan)),
+            }));
+        }
         if done && self.trace {
             let mut decision = json!({
                 "date": self.session.date().map(|date| date.to_string()),
