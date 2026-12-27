@@ -6,14 +6,15 @@ use std::iter::once;
 
 use super::builders::{Parts, Planned};
 use super::Session;
+use crate::bridge::PIECE;
 use crate::builders::stub_reach;
 use crate::laying::{BridgeChoice, Laying, Tunnels};
 use crate::route::Lines;
 use crate::straight::{self, Bend, End, Stub};
 use crate::territory::piece_middles;
 use crate::track::{
-    distance, path_length, station_polygon, station_track, BuildTrackPath, Footprint, Join,
-    Provenance, TrackWorld, WorldPoint, MOST_ON_TRACK, STATION_TRACK_OFFSET, STATION_TYPE,
+    distance, path_length, station_polygon, station_track, BuildTrackPath, Contact, Footprint,
+    Join, Provenance, TrackWorld, WorldPoint, MOST_ON_TRACK, STATION_TRACK_OFFSET, STATION_TYPE,
     TERRAIN_CELL_UNITS as CELL,
 };
 
@@ -33,6 +34,11 @@ const MOST_LEVELLED: f64 = 40.0;
 /// lie at least, in cells along either axis (`0x004046a0`).
 const LEAVES: usize = 3;
 const LEAVES_APART: f64 = 6.0;
+/// So far from every town's marker lies a piece that a line may leave from, in cells
+/// (`0x005cfdd4`, a square).
+const CLEAR_OF_TOWNS: f64 = 6.4;
+/// An end is at a town within this part of the town's reach (`0x005c8640`).
+const STUB_AT_AN_END: f64 = 0.8;
 /// Of two places on a railway its free end is taken where the squares of the ways, in
 /// cells, are so near: this times the end's less that.
 const END_COUNTS: [f64; 2] = [0.94, 15.0];
@@ -153,11 +159,16 @@ impl Session {
     }
 
     /// Where the railway that station `id` is on may be left for a town, best first.
+    /// An end at a town is no way out since `rivals` 11: it has no ways, and takes the turn of
+    /// a place that would have some.
     fn leaves_for(&self, id: usize, town: WorldPoint) -> Vec<Place> {
+        let rivals = self.rivals.as_ref();
+        let by_the_piece = rivals.is_some_and(|rivals| rivals.start.searches_in_order());
         let ends = self.line_ends(id).into_iter();
         let mut all: Vec<(f64, Place)> = ends
             .map(|(at, join, out)| {
-                let ways = vec![out];
+                let shut = by_the_piece && self.is_at_a_town(at);
+                let ways = if shut { Vec::new() } else { vec![out] };
                 let cells = (distance(at, town) / CELL).powi(2);
                 (
                     cells * END_COUNTS[0] - END_COUNTS[1],
@@ -171,6 +182,17 @@ impl Session {
         let lines = chain.into_iter().flat_map(|chain| chain.lines);
         for path in lines.flat_map(|line| line.paths) {
             if self.network.station_of(path).is_some() {
+                continue;
+            }
+            if by_the_piece {
+                for at in self.pieces_to_leave(path) {
+                    let contact = Contact::Path { path, segment: 0 };
+                    if let Some((at, join)) = self.network.branch_at(contact, at) {
+                        let ways = self.network.branch_ways(path, at).to_vec();
+                        let cells = (distance(at, town) / CELL).powi(2);
+                        all.push((cells, Place { at, join, ways }));
+                    }
+                }
                 continue;
             }
             let near = self.network.branch_nearest(once(path), town);
@@ -198,6 +220,68 @@ impl Session {
         taken
     }
 
+    /// Whether a free end lies so near a town that the original sends the line back from it,
+    /// where it goes round in a circle and does not arrive (`0x00402cb0`).
+    fn is_at_a_town(&self, end: WorldPoint) -> bool {
+        (0..self.places.len()).any(|town| {
+            let away = distance(self.places[town].at, end) / CELL;
+            away < STUB_AT_AN_END * 9.4
+                && away < STUB_AT_AN_END * stub_reach(self.houses_of(town).1)
+        })
+    }
+
+    /// Whether a later line cannot end in a town because another company has a station with
+    /// track there: the original goes on from that track and does not arrive (`0x004046a0`).
+    /// Declared: never, where it might by luck.
+    fn is_anothers(&self, town: usize) -> bool {
+        let rivals = self.rivals.as_ref();
+        let guest = self.guest.as_deref();
+        let there = guest.and_then(|guest| guest.served.get(town));
+        rivals.is_some_and(|rivals| rivals.start.searches_in_order())
+            && there.is_some_and(|served| served.stations > 0)
+    }
+
+    /// The middles of the pieces of a path that a new line may leave from (`0x0048e3f0`):
+    /// far enough from every town, and with no branch, bridge or tunnel in or beside them.
+    fn pieces_to_leave(&self, path: usize) -> Vec<WorldPoint> {
+        let network = &self.network;
+        let points = &network.paths()[path];
+        let ground = network.on_the_ground(path);
+        let world = self.track_world();
+        let ends = crate::bridge::vertex_distances(points);
+        let whole = ends[ends.len() - 1];
+        let all = network.paths().iter().zip(network.joins());
+        let branches = all.flat_map(|(other, joins)| {
+            let own = |join: &Option<Join>| *join == Some(Join::Branch { path });
+            let first = other.first().filter(|_| own(&joins[0]));
+            first
+                .into_iter()
+                .chain(other.last().filter(|_| own(&joins[1])))
+        });
+        let branches: Vec<WorldPoint> = branches.copied().collect();
+        let sound = |along: f64| {
+            let along = along.clamp(0.0, whole);
+            let at = crate::bridge::point_at(points, &ends, along);
+            let segment = ends
+                .partition_point(|end| *end <= along)
+                .clamp(1, ends.len() - 1)
+                - 1;
+            let stands = ground.as_ref().is_none_or(|ground| ground[segment]);
+            stands && !world.is_water(at) && !world.is_river(at)
+        };
+        let count = (whole / PIECE) as usize;
+        let middles = (0..count).map(|piece| (piece as f64 + 0.5) * PIECE);
+        middles
+            .filter(|along| [-PIECE, 0.0, PIECE].iter().all(|by| sound(along + by)))
+            .map(|along| crate::bridge::point_at(points, &ends, along))
+            .filter(|at| {
+                let mut towns = self.places.iter();
+                let free = towns.all(|town| distance(town.at, *at) >= CLEAR_OF_TOWNS * CELL);
+                free && branches.iter().all(|one| distance(*one, *at) > 1.5 * PIECE)
+            })
+            .collect()
+    }
+
     /// Plans a line as [`Session::try_a_line`] does, by the original's own way.
     pub(super) fn try_a_straight_line(
         &mut self,
@@ -211,9 +295,13 @@ impl Session {
             return self.lay_between(Err(stubs[0]), stubs[1], towns);
         };
         let town = *towns.first()?;
+        if self.is_anothers(town) {
+            return None;
+        }
         let leaves = self.leaves_for(id, marker(town));
         let (network, prints) = (self.network.clone(), self.live_site.footprints.len());
-        leaves.into_iter().find_map(|place| {
+        let open = leaves.into_iter().filter(|place| !place.ways.is_empty());
+        open.into_iter().find_map(|place| {
             let stub = self.stub_of(town, place.at);
             let line = self.lay_between(Ok(place), stub, towns);
             self.live_site.footprints.truncate(prints);

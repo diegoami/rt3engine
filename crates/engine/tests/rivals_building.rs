@@ -409,9 +409,14 @@ fn a_chairman_founds_a_company_and_opens_a_line() {
     assert!(one.books.line(Line::FreightRevenue, 1).unwrap() > 0.0);
 }
 
+/// By the rules before the eleventh it went on from its own end to the next town in the row.
 #[test]
 fn it_extends_its_railway_to_the_next_town() {
-    let mut session = game();
+    let country = Country {
+        version: Some(engine::rivals::SERVED_VERSION),
+        ..Country::default()
+    };
+    let mut session = begun(jay(), country);
     founded(&mut session);
     let before = only(&session).miles;
     session.step_ticks(6 * YEAR);
@@ -431,6 +436,44 @@ fn it_extends_its_railway_to_the_next_town() {
     assert!(network >= 2 * opened.len());
     // No more often than once in half a year, as the usual character does.
     assert!(opened.len() <= 12);
+}
+
+/// Since the eleventh rules a line leaves from the open country between its towns: to one
+/// that lies beside the line, and to none that lies behind its end.
+#[test]
+fn it_extends_its_railway_from_the_country_beside_a_line() {
+    let beside = ("Eddy", [33.0, 52.0]);
+    let country = Country {
+        more: Some(beside),
+        ..Country::default()
+    };
+    let mut session = begun(jay(), country);
+    session.step_ticks(8 * YEAR);
+    let news = told(&session);
+    let opened: Vec<[usize; 2]> = (news.iter())
+        .filter_map(|(news, _)| match news {
+            CompanyNews::Opened { towns, .. } => Some(*towns),
+            _ => None,
+        })
+        .collect();
+    assert!(!opened.is_empty(), "{news:?}");
+    // Every later line has an end in the country, clear of all towns.
+    let towns: Vec<WorldPoint> = session.places().iter().map(|town| town.at).collect();
+    let clear = |end: WorldPoint| {
+        let mut all = towns.iter();
+        all.all(|town| (end[0] - town[0]).hypot(end[1] - town[1]) >= 6.4 * 92.0)
+    };
+    let from_the_country = (session.others().iter())
+        .flat_map(|one| &one.lines)
+        .filter(|line| {
+            let points = line.points();
+            clear(points[0]) || clear(points[points.len() - 1])
+        })
+        .count();
+    assert!(
+        from_the_country >= opened.len(),
+        "{from_the_country} {news:?}"
+    );
 }
 
 /// A map can keep chairmen from founding, from a second company, and everybody from laying
