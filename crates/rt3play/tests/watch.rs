@@ -10,8 +10,9 @@ use std::rc::Rc;
 use client_core::Tool;
 use rt3play::chrome::{Chrome, Control, List, Viewing};
 use rt3play::clock::{SessionClock, Speed};
-use rt3play::launch::Play;
+use rt3play::launch::{Play, Setup, Shelf, Shown, OFFERS};
 use rt3play::skin::Skin;
+use rt3play::store;
 use rt3play::watch::{self, Watch, TICK_MS};
 use rt3play::{HostKey, PointerState, Poll, Projection, SessionHost};
 
@@ -20,6 +21,16 @@ struct Temp(PathBuf);
 impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn play(art: bool) -> Play {
+    Play {
+        width: 1024,
+        height: 768,
+        projection: Projection::ThreeD,
+        boxes: !art,
+        profile: Default::default(),
     }
 }
 
@@ -34,13 +45,7 @@ struct Seat {
 
 impl Seat {
     fn at(checkpoint: &Path, log: &Path, home: &Path, art: bool) -> Seat {
-        let play = Play {
-            width: 1024,
-            height: 768,
-            projection: Projection::ThreeD,
-            boxes: !art,
-            profile: Default::default(),
-        };
+        let play = play(art);
         let skin = Rc::new(Skin::of(Some(home), !art));
         let (checkpoint, log) = (checkpoint.to_path_buf(), log.to_path_buf());
         let opened = watch::open(checkpoint, log, Some(home.to_path_buf()), skin, play);
@@ -269,6 +274,178 @@ fn a_watcher_pauses_and_changes_the_speed() {
     assert_eq!(seat.clock.speed(), Speed::VeryFast);
     seat.click(Control::Watch(Viewing::Slower));
     assert_eq!(seat.clock.speed(), Speed::Fast);
+}
+
+/// Taken over in the middle: a recording is played on as a game of its own, by hand.
+#[test]
+fn a_recording_is_taken_over_as_a_new_game_and_stays_as_it_was() {
+    let Some((folder, [checkpoint, log], home)) = kept("over") else {
+        return;
+    };
+    let shelf = Shelf::new(folder.0.join("saves"), "the folder".to_string());
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    while seat.host.orders().len() < 2 {
+        seat.wait(1);
+    }
+    assert!(!seat.watch.asks_for_it());
+    seat.click(Control::Watch(Viewing::TakeOver));
+    assert!(seat.watch.asks_for_it());
+    assert!(!seat.watch.asks_for_it(), "once");
+    let (orders, digest) = (
+        seat.host.orders().to_vec(),
+        seat.host.session().state_digest(),
+    );
+    assert!(!seat.watch.over(), "in the middle");
+    let Seat {
+        chrome,
+        host,
+        watch,
+        ..
+    } = seat;
+    let mut shown = Shown {
+        chrome,
+        host,
+        watch,
+        pair: None,
+    };
+    let pair = shelf.hand_over(&home, &mut shown).expect("a new game");
+    let Shown {
+        mut chrome,
+        mut host,
+        ..
+    } = shown;
+    assert_eq!(host.session().state_digest(), digest);
+    assert!(chrome.watching().is_none());
+
+    // It is the player's: an order is given in the window, and it is kept.
+    let mut clock = SessionClock::new(500, true);
+    let mut poll = |chrome: &mut Chrome, host: &mut SessionHost, keys: Vec<HostKey>| {
+        let poll = Poll {
+            keys,
+            ..Poll::default()
+        };
+        rt3play::window::poll(chrome, host, &mut clock, &poll, &mut |_| false)
+    };
+    poll(&mut chrome, &mut host, vec![HostKey::Tool(Tool::Station)]);
+    assert_eq!(host.core().tool(), Tool::Station);
+    host.advance(3);
+    let before = host.orders().len();
+    host.undo().expect("the last build is taken back");
+    assert_eq!(host.orders().len(), before + 1);
+    host.save().expect("kept");
+    let mine = host.session().state_digest();
+    drop(host);
+    let view = rt3play::window::opening_view;
+    let files = (pair.checkpoint.clone(), pair.log.clone());
+    let again = store::open_declared(files.0, files.1, Some(home.clone()), view, 640, 480);
+    let again = again.expect("it opens");
+    assert_eq!(again.session().state_digest(), mine);
+    assert_eq!(again.orders()[..orders.len()], orders[..]);
+    for (name, bytes) in PAIR {
+        assert_eq!(fs::read(folder.0.join(name)).expect("it"), bytes);
+    }
+}
+
+/// The bot plays while it is watched, to the very state it comes to alone, and what was
+/// watched is a kept game.
+fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping");
+        return;
+    };
+    let name = format!("rt3play-live-{}-{seed}", std::process::id());
+    let folder = Temp(std::env::temp_dir().join(name));
+    let shelf = Shelf::new(folder.0.clone(), "the folder".to_string());
+    let setup = Setup {
+        map,
+        level: Default::default(),
+        computer_players: 0,
+        seed,
+    };
+    let skin = Rc::new(Skin::plain());
+    let shown = shelf.let_the_bot_play(&home, setup, skin, play(false));
+    let Shown {
+        chrome,
+        host,
+        watch,
+        pair,
+    } = shown.expect("a game of the bot's");
+    let pair = pair.expect("it is kept");
+    let start = host.session().clone();
+    let mut seat = Seat {
+        chrome,
+        host,
+        clock: SessionClock::new(TICK_MS, false),
+        watch,
+        now: 1_000,
+    };
+    seat.clock.run(Speed::VeryFast, seat.now);
+    let until = |host: &SessionHost| months.is_some_and(|last| host.session().month() >= last);
+    while !seat.watch.over() && !until(&seat.host) {
+        let before = seat.host.session().tick();
+        seat.wait(1);
+        assert_eq!(seat.watch.failure(), None);
+        if seat.host.session().tick() == before {
+            // The window has come up to the bot, or shows a new line.
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+    if months.is_some() {
+        // Taken over, the same game goes on without the bot.
+        let mut shown = Shown {
+            chrome: seat.chrome,
+            host: seat.host,
+            watch: seat.watch,
+            pair: Some(pair.clone()),
+        };
+        let mine = shelf.hand_over(&home, &mut shown).expect("it is mine");
+        assert_eq!(mine, pair);
+        (seat.chrome, seat.host, seat.watch) = (shown.chrome, shown.host, shown.watch);
+    }
+    seat.watch.keep(&mut seat.host).expect("kept");
+    let watched = seat.host.session().state_digest();
+    let orders = seat.host.orders().to_vec();
+    assert!(!orders.is_empty(), "the bot builds");
+    drop(seat);
+
+    // The same start without a window.
+    let last = months.unwrap_or(u32::MAX);
+    let mut listen =
+        |session: &engine::session::Session, _: &rt3ctl::diary::Diary| session.month() <= last;
+    let (alone, _) = rt3ctl::player::bot(start, map, seed, &mut listen).expect("it plays");
+    assert_eq!(orders[..], alone.orders()[..orders.len()]);
+    if months.is_none() {
+        assert_eq!(watched, alone.state_digest());
+        assert_eq!(orders.len(), alone.orders().len());
+    }
+
+    // It is there again, and can be watched again with what the bot wrote.
+    let (checkpoint, log) = (pair.checkpoint.clone(), pair.log.clone());
+    assert!(!rt3ctl::diary::beside(&checkpoint).is_empty());
+    let view = rt3play::window::opening_view;
+    let (files, root) = ((checkpoint.clone(), log.clone()), Some(home.clone()));
+    let again = store::open_declared(files.0, files.1, root, view, 640, 480);
+    assert_eq!(again.expect("it opens").session().state_digest(), watched);
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    seat.wait(1);
+    assert_eq!(seat.watch.failure(), None);
+    assert_eq!(shelf.games(None).len(), 1, "the diary is no game");
+}
+
+#[test]
+fn the_bot_is_watched_and_the_window_closed_in_the_middle() {
+    the_bot_plays("Italy", 11, Some(8));
+}
+
+/// A whole game, where `RT3_WATCH_BOT` names a scenario of the launcher's list.
+#[test]
+fn a_whole_game_of_the_bots_ends_as_it_does_alone() {
+    let Ok(map) = std::env::var("RT3_WATCH_BOT") else {
+        eprintln!("RT3_WATCH_BOT unset; skipping");
+        return;
+    };
+    let offer = OFFERS.iter().find(|offer| offer.map == map);
+    the_bot_plays(offer.expect("a scenario").map, 12, None);
 }
 
 /// A whole game of the bot's, with its diary, where one is named.

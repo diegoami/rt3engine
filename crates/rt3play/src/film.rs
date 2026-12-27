@@ -293,6 +293,10 @@ pub(crate) fn caption(order: &SessionOrder, session: &Session) -> Option<Caption
         let (at, held) = (None, 0);
         Some(Caption { words, at, held })
     };
+    let there = |at: WorldPoint, words: String| {
+        let (at, held) = (Some(at), 0);
+        Some(Caption { words, at, held })
+    };
     match order {
         SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
             let (from, to) = (*path.points.first()?, *path.points.last()?);
@@ -306,21 +310,23 @@ pub(crate) fn caption(order: &SessionOrder, session: &Session) -> Option<Caption
             Some(Caption { words, at, held })
         }
         SessionOrder::BuildIndustry { kind, at, .. } => {
-            said(format!("A new {kind} near {}", town(*at)))
+            there(*at, format!("A new {kind} near {}", town(*at)))
         }
         SessionOrder::BuyIndustry { works } => {
             let industries = session.industries();
             let one = industries.iter().find(|one| one.works == *works)?;
-            said(format!("Buys the {} near {}", one.label, town(one.at)))
+            let words = format!("Buys the {} near {}", one.label, town(one.at));
+            there(one.at, words)
         }
         SessionOrder::BuyTrain { locomotive, cars } => said(format!(
             "Buys a train: {} with {} cars",
             locomotive.trim_end_matches(" Loco"),
             cars.len()
         )),
-        SessionOrder::BuildService { serves, at, .. } => {
-            said(format!("A service {} near {}", serves.name(), town(*at)))
-        }
+        SessionOrder::BuildService { serves, at, .. } => there(
+            *at,
+            format!("A service {} near {}", serves.name(), town(*at)),
+        ),
         SessionOrder::BuyAccess { .. } => said("Buys the right to build in a territory".into()),
         SessionOrder::Deal(Deal::IssueBond) => said("Borrows money with a bond".into()),
         SessionOrder::Deal(Deal::OfferMerger { .. }) => {
