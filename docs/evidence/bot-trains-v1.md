@@ -247,3 +247,19 @@ which a train that comes empty does not stand to unload; if that is not on `main
 4. *Britain* has more golds than without.
 
 If any is missed, the rule is left out for good.
+
+### What keeps *Germany*'s trains slow
+
+Its gold lacks speed alone: 20 mph for freight, and 13 to 16 were reached with the rule. Read
+from its trains at each month's end, seeds 7 to 10, with the rule, 48,639 looks; nothing was tried.
+
+- **They seldom come up to speed.** A train that moves could reach 43 mph where it is, by its
+  weight, the slope and the bends, and goes 17. In 82 % of the looks it is below 0.8 of what it
+  could reach. From rest to that takes 32 days with a *Duke*, *Crampton* or *S3*, 27 with a *Stirling*.
+- **Each stop on the way begins that again.** Under way they stand 10 % of the time for another
+  train and 13 % for water, sand or oil. A run without a stop is forecast at 31 to 37 mph on lines
+  over 6,000 units; with the stops it is 13 to 14, on 12,000 as on 7,000.
+- Not weight: 4 cars and 8 go alike, 18 and 18 mph with the *S3*, 15 and 15 with the *Duke*. Not
+  breakdowns, 1 %. Bends take 18 % of what could be reached, which is seldom reached.
+- By locomotive, under way: *Class P8* 15.0 mph, *S3* 14.7, *Stirling* 13.1, *Duke* 11.2,
+  *Fairlie* 7.1. **None on sale comes to 20** on the lines as they are; fewer stops would have to.
