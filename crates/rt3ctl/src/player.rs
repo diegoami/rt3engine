@@ -41,6 +41,7 @@
 mod bank;
 mod buyout;
 mod double;
+mod ends;
 mod idle;
 mod services;
 mod works;
@@ -216,6 +217,8 @@ struct Town {
     station: Option<usize>,
     /// No station can stand here.
     shut: bool,
+    /// An end of a line between works, and no town.
+    works: bool,
     /// The territory whose rights it takes, and their price.
     closed: Option<(i32, f64)>,
 }
@@ -619,6 +622,7 @@ impl Player {
             travellers: Vec::new(),
             station: None,
             shut: false,
+            works: false,
             closed: None,
         };
         let places = session.places().iter();
@@ -991,7 +995,11 @@ impl Player {
             true => self.session.size_for_town(self.towns[town].at),
             false => None,
         };
-        let most = most.unwrap_or_default();
+        // Makers lie some cells about their middle.
+        let most = match self.towns[town].works {
+            true => StationSize::Medium,
+            false => most.unwrap_or_default(),
+        };
         let can = |size: &StationSize| {
             let price = self.session.station_price(*size).unwrap_or(0.0);
             *size <= most && price <= spare.min(self.session.player().cash)
@@ -1054,9 +1062,53 @@ impl Player {
         done
     }
 
+    /// Adds the ends of the best lines between works to the places it knows, where it has the
+    /// rights: once, and when it has got others.
+    fn look_for_ends(&mut self) {
+        let most = std::env::var("ENDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        if most == 0 || !self.session.has_services() {
+            return;
+        }
+        if std::env::var_os("REPORT").is_some() {
+            for one in ends::pairs(&self.session, most) {
+                let cell = |at: [f64; 2]| at.map(|x| (x / TERRAIN_CELL_UNITS) as i32);
+                eprintln!(
+                    "PAIR {} x{} {:?} to {:?} worth {:.0}",
+                    one.cargo,
+                    one.makers,
+                    cell(one.from),
+                    cell(one.to),
+                    one.worth
+                );
+            }
+        }
+        let known: Vec<[f64; 2]> = self.towns.iter().map(|town| town.at).collect();
+        for (name, at) in ends::ends(&self.session, &known, most) {
+            self.towns.push(Town {
+                name,
+                at,
+                goods: Vec::new(),
+                travellers: Vec::new(),
+                station: None,
+                shut: false,
+                works: true,
+                closed: None,
+            });
+        }
+        if !self.lands.is_empty() {
+            self.look_at_the_sea();
+        }
+    }
+
     /// Looks at the goods of every town that is open: a station is built, its
     /// list read, and the station taken back.
     fn look_round(&mut self) {
+        if self.held.is_empty() || self.held != self.access() {
+            self.look_for_ends();
+        }
         for town in 0..self.towns.len() {
             if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
                 continue;
@@ -1919,6 +1971,53 @@ impl Player {
     /// One month's decisions.
     fn manage(&mut self, ordinary: bool) {
         self.look_at_engines();
+        if std::env::var_os("REPORT").is_some() && self.session.month() == 0 {
+            self.look_at_engines();
+            let chains = self.chains();
+            let mut all: Vec<Plan> = self.plans(f64::INFINITY, None, None);
+            all.sort_by(|a, b| b.net.total_cmp(&a.net));
+            for plan in all
+                .iter()
+                .filter(|plan| plan.ends.iter().any(|end| self.towns[*end].works))
+                .take(12)
+            {
+                let lots = [
+                    self.lots(plan.ends, &chains),
+                    self.lots([plan.ends[1], plan.ends[0]], &chains),
+                ];
+                eprintln!(
+                    "WPLAN {:?} cost {:.0} net {:.0} cars {} {:?}",
+                    plan.ends.map(|end| self.towns[end].name.clone()),
+                    plan.cost,
+                    plan.net,
+                    plan.cars,
+                    lots
+                );
+            }
+            for plan in all.iter().take(5) {
+                eprintln!(
+                    "BEST {:?} cost {:.0} net {:.0}",
+                    plan.ends.map(|end| self.towns[end].name.clone()),
+                    plan.cost,
+                    plan.net
+                );
+            }
+            for town in self.towns.iter().filter(|town| town.works) {
+                eprintln!(
+                    "PLACE {} shut {} closed {:?} at {:?} list {} goods {:?}",
+                    town.name,
+                    town.shut,
+                    town.closed,
+                    town.at.map(|x| (x / TERRAIN_CELL_UNITS) as i32),
+                    town.goods.len(),
+                    town.goods
+                        .iter()
+                        .filter(|one| one.loads > 0.3)
+                        .map(|one| format!("{} {:.1} at {}", one.cargo, one.loads, one.price))
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
         self.serve_the_trains();
         self.note_who_waits();
         self.look_at_stations();
