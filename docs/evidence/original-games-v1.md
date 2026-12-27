@@ -1,6 +1,6 @@
 # The original's games behind the comparisons of 2026-12-26 and 27
 
-The saves are private: nothing of them is in Git. **They are not on Drive either, and stood in one temporary container.** This page says which there were, so that they can be made again.
+The saves are private: nothing of them is in Git. **On 2026-12-27 they were not on Drive either, and stood in one temporary container:** 418 saves in 57 folders, 2.3 GB packed. This page says which there were, so that they can be made again.
 
 ## Beginnings
 
