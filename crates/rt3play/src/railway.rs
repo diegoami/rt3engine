@@ -107,6 +107,18 @@ pub struct WorksRow {
     pub about: String,
 }
 
+/// The company's own industries, as the list shows them: what they come to, and each, the
+/// one that earned most last year first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnWorks {
+    /// How many there are, also while the list is not open.
+    pub count: usize,
+    /// What all of them are worth, and what they earned this year and last.
+    pub worth: String,
+    pub earned: String,
+    pub rows: Vec<WorksRow>,
+}
+
 /// An industry looked at, or the question about a new one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IndustryCard {
@@ -325,6 +337,7 @@ pub struct Railway {
     /// Whether it can buy industry, and what is for sale, while that is listed.
     pub market: bool,
     pub for_sale: Vec<WorksRow>,
+    pub own_works: OwnWorks,
     /// The types it can build, or why there is none; the industry looked at; and
     /// the question about the place of a new one.
     pub industries: Vec<IndustryRow>,

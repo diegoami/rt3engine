@@ -99,6 +99,8 @@ pub enum HostKey {
     TiltUp,
     /// Switches between the 2D and the 3D view: the host's, not an event.
     ToggleView,
+    /// Opens the list of industry (`I`): the controls', not an event.
+    Industry,
     /// Turns the Station tool's heading by this many steps (milestone 10,
     /// claim C5): the core's `turn_station`, not an event.
     TurnStation(i32),
@@ -627,6 +629,7 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         | HostKey::Tool(_)
         | HostKey::RouteObjective
         | HostKey::ToggleView
+        | HostKey::Industry
         | HostKey::TurnStation(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),

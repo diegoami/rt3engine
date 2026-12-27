@@ -271,16 +271,23 @@ fn a_watched_game_goes_on_in_a_window_of_any_size() {
             (v.w, v.h)
         );
         assert_eq!(v.w, i64::from(size.0));
-        // The strip and its pane reach to the window's end.
+        // The strip and its pane reach to the window's end, folded or not.
+        let line = seat.chrome.rect_of(Control::Fold(false)).expect("a line");
+        assert!(line.right() > v.w * 95 / 100, "{size:?}: {line:?}");
         let state = seat.host.chrome_state(false);
         let frame = seat.chrome.compose(&world, &state);
         assert_eq!((frame.width, frame.height), size);
+        seat.click(Control::Fold(false));
+        assert!(seat.chrome.viewport().h < v.h, "the pane takes room");
         let pane = seat.chrome.rect_of(Control::News).expect("a button");
         assert!(pane.right() > v.w * 95 / 100, "{size:?}: {pane:?}");
         for (control, rect) in seat.chrome.controls() {
             let inside = rect.x >= 0 && rect.right() <= v.w && rect.bottom() <= size.1 as i64;
             assert!(inside, "{size:?} {control:?} {rect:?}");
         }
+        seat.click(Control::Fold(true));
+        assert_eq!(seat.chrome.viewport(), v);
+        assert_eq!(seat.chrome.rect_of(Control::News), None);
     }
     seat.finish();
 }

@@ -30,7 +30,8 @@ The words at bytes 4 and 8 are the picture's width and height; 1024 × 768 was u
 | 11 | Smoke from chimneys and engines | None |
 | 12 | Town names in white with stars, growing with nearness and fading with distance | Small boxed letters, coin signs over industries |
 
-The first is gone since, and the fourth in part: [ground-picture-v1.md](ground-picture-v1.md).
+Since then: the first and the ninth are gone, the third and the fourth in part ([ground-picture-v1.md](ground-picture-v1.md)), and the fifth is gone but
+for shadows ([woods-v1.md](woods-v1.md)).
 
 In the pair of the train, our view of the save shows *Gloucester*'s station as a plain box and no train. **Found and mended:** a game begun
 from a save has each of its stations under a new number, and the view drew the save's mark for it as a second building, without a type. The box

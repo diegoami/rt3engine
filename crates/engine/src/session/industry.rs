@@ -190,6 +190,19 @@ impl Session {
         )
     }
 
+    /// What an industry of the company's would cost now if it were for sale; `None` for one it
+    /// does not own or that nobody can buy.
+    pub fn industry_worth(&self, works: usize) -> Option<i64> {
+        let industry = self.industry.as_deref()?;
+        let freight = self.freight()?;
+        industry.owned.get(&works)?;
+        let kind = freight.map().buildings.get(works)?.kind;
+        let one = industry.rules.get(&freight.map().kinds.get(kind)?.name)?;
+        let (books, upgraded) = (*freight.books(works)?, freight.is_upgraded(works));
+        let dear = self.industry_dearness();
+        (one.can_buy).then(|| price(&freight, one, &books, upgraded, dear))
+    }
+
     /// What events multiply the price of an industry by, bought or built.
     fn industry_dearness(&self) -> f64 {
         self.dearness("industry-buy-build-cost")

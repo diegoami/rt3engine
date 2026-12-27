@@ -99,14 +99,18 @@ rt3play.exe --watch C:\games\win --path C:\games\RT3
 The view goes to everything the bot does, near enough to see it. It goes along each new line from
 one end to the other, to each new station, to each farm, mine or factory it buys, with its price and what it made last year, and to a railway
 it takes over. It rides beside a train that was just bought as it leaves. The game stands still
-meanwhile, or goes slowly while a train is ridden beside. A line over the map says what it is and
-why. That comes from `decisions.json`, which an experiment keeps beside the recording; without
+meanwhile, or goes slowly while a train is ridden beside. A line grows as the view goes along it.
+Large words under the middle of the map say what it is and why. That comes from `decisions.json`, which an experiment keeps beside the recording; without
 that file the orders alone are named.
 
 Of several things on one day the weightiest come first: a railway, a line, an industry, a station, a
 train. At most four are shown, small ones are only named, and what was built and taken back at once
 is left out. At *fast* two are shown, and at the fastest speed a line now and then. While nothing is
-built the view goes along with one train and another.
+built the view goes along with one train and another; while there is no train either, the game goes
+four times as fast.
+
+The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
+the industries and the news; its cross folds it again.
 
 The bar at the top has *Pause*, *Slower* and *Faster*, and the `P` key pauses too. Move the map, and
 the view stays with you; *Go along again* gives it back. Every list, sheet and train can be looked

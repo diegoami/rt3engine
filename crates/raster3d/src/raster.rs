@@ -71,6 +71,25 @@ pub(crate) fn level(normal: [i128; 3]) -> i128 {
     (AMBIENT + DIFFUSE * cosine).round() as i128
 }
 
+/// The light on models that stand on a map's painted ground: from the south
+/// west, as the sun of the original goes through the south, so that the walls
+/// the view looks at are in it. Declared, as the parts of 32 are.
+pub(crate) const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
+const SUN_AMBIENT: f64 = 18.0;
+const SUN_DIFFUSE: f64 = 16.0;
+
+/// [`level`] under that light.
+pub(crate) fn sunlit(normal: [i128; 3]) -> i128 {
+    let normal = normal.map(|part| part as f64);
+    let length = |of: [f64; 3]| of.iter().map(|part| part * part).sum::<f64>().sqrt();
+    let toward: f64 = normal.iter().zip(SUN).map(|(part, sun)| part * sun).sum();
+    let size = length(normal) * length(SUN);
+    let cosine = if size > 0.0 { toward / size } else { 1.0 };
+    (SUN_AMBIENT + SUN_DIFFUSE * cosine.max(0.0))
+        .round()
+        .min(32.0) as i128
+}
+
 /// `base` brought to a `level` of 32.
 fn shade(base: Rgb, level: i128) -> Rgb {
     base.map(|channel| ((i128::from(channel) * level) / 32) as u8)
@@ -89,6 +108,8 @@ pub(crate) struct Target<'a> {
     /// Leaves every other pixel as it is, so that what is drawn is seen
     /// through.
     pub sieve: bool,
+    /// Whether models stand in the light of [`sunlit`].
+    pub sun: bool,
 }
 
 /// Whether a pixel falls through the sieve.
@@ -672,6 +693,7 @@ mod tests {
         let mut depth = vec![i64::MAX; (width * height) as usize];
         body(&mut Target {
             sieve: false,
+            sun: false,
             frame: &mut frame,
             depth: &mut depth,
         });
@@ -687,6 +709,15 @@ mod tests {
             sy: sy * SUB,
             depth: 0,
         }
+    }
+
+    /// The view looks north: the walls it sees are the ones in the sun.
+    #[test]
+    fn a_wall_seen_from_the_south_is_in_the_sun() {
+        let [south, north, roof] = [[0, 0, -5], [0, 0, 5], [0, 5, 0]].map(sunlit);
+        assert!(south >= 26 && roof >= 26, "{south} {roof}");
+        assert_eq!(north, 18, "the other side has the light without direction");
+        assert!((level([0, 0, -5])) < south, "brighter than the plain light");
     }
 
     /// A front face: a triangle with its corners as the terrain's are
