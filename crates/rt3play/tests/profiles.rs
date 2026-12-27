@@ -211,6 +211,7 @@ fn a_click_where_quit_was_starts_no_game() {
         screen.rect_of(Target::Win(0)).is_none(),
         "no game lies here"
     );
+    assert_eq!(screen.renderer(), None, "nor is it changed who draws");
     let quit = screen.rect_of(Target::Quit).expect("Quit is there too");
     click_at(&mut screen, quit.centre());
     assert!(screen.quitting());
