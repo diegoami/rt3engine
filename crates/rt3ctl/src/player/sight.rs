@@ -12,8 +12,9 @@ use super::{distance, Heading, Player, MINUTES_A_YEAR};
 use std::collections::BTreeMap;
 
 /// The version of the bot that `objective` plays, for the record of its games: 1 read all the
-/// session has, and is played as `objective-1` for comparison.
-pub(crate) const BOT_VERSION: u32 = 2;
+/// session has, and is played as `objective-1` for comparison. 2 knows what a person does, and
+/// 3 has the goal's true date too, and puts money by for it only as that comes near.
+pub(crate) const BOT_VERSION: u32 = 3;
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
