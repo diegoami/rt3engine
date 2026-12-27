@@ -760,7 +760,7 @@ impl SessionHost {
     /// The 3D view's camera over the view state, turned as it says.
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
         let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
-        Ok(match self.card.draws() {
+        Ok(match self.in_perspective() {
             true => camera.with_lens(self.lens, self.terrain.as_ref()),
             false => camera,
         })

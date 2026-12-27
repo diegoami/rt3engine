@@ -890,6 +890,21 @@ fn without_its_card_the_view_is_the_processors_again() {
     assert_eq!(camera.sighted(), None, "picking goes by the same camera");
 }
 
+/// The overview's outline ends short of the horizon, which has no end.
+#[test]
+fn on_the_card_the_outline_stays_near_the_view() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    key(&mut host, HostKey::TiltDown, 0);
+    key(&mut host, HostKey::TiltDown, 20);
+    let outline = host.view_outline();
+    let far = |at: &WorldPoint| off(*at, host.view().centre());
+    let farthest = outline.iter().map(far).fold(0.0, f64::max);
+    assert_eq!(outline.len(), 64);
+    assert!((1_000.0..4_000.0).contains(&farthest), "{farthest}");
+}
+
 /// The 2D view is the processor's with a card too, and the 3D view comes back.
 #[test]
 fn a_card_changes_nothing_in_the_2d_view() {
@@ -901,6 +916,7 @@ fn a_card_changes_nothing_in_the_2d_view() {
     let mut flat = host_3d(game_view());
     flat.toggle_view();
     assert!(host.frame().unwrap() == flat.frame().unwrap());
+    assert_eq!(host.view_outline(), flat.view_outline());
     host.toggle_view();
     assert!(host.frame().unwrap() == seen);
 }
