@@ -230,3 +230,20 @@ and on *Tex-Mex* the script pays for speed that does not suffice.
 
 *British Isles*, *Louisiana*, *Italy*, *Texas Tea*, *Germantown* and *Poland*, whose goals name no
 speed, end with the same digest and the same number of orders with and without it (seed 61).
+
+The seeds were played on `trains` 7 though the orchestrator had asked to hold them for `trains` 8:
+the message lay unread when they were begun. The result stands as it is.
+
+### The second and last attempt, declared before it is played
+
+By the orchestrator's decision, as for the rules above: the same rule, `objective`, the five maps,
+seeds 111 to 126, 80 pairs, once, nothing pooled with the seeds before. Both sides on `trains` 8, by
+which a train that comes empty does not stand to unload; if that is not on `main` by 13:00 UTC of
+2026-12-27, on `main` as it is.
+
+1. Medals better in more games than worse, one-sided p below 0.025.
+2. Companies lost: not more.
+3. Games won in gold: not fewer.
+4. *Britain* has more golds than without.
+
+If any is missed, the rule is left out for good.
