@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
-use crate::session_cmd::{ImportedRules, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE};
+use crate::session_cmd::{ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE};
 use crate::sim_cmd::file_label;
 
 /// Declared ticks per simulated month, as in the M5–M7 runs.
@@ -584,6 +584,8 @@ pub(crate) fn import_session(
     };
     let driven = (state >= ECONOMY_SINCE).then(|| rt3_kit::trade::economy_driven(bytes));
     let driven = driven.flatten().unwrap_or_default();
+    let bars = (state >= BARS_SINCE).then(|| rt3_kit::trade::build_bars(bytes));
+    let bars = bars.flatten().unwrap_or_default();
     Session::from_map(world, u32::from(calendar.start.year), rules)
         .and_then(|session| session.with_saved_calendar(calendar))
         .and_then(|session| session.with_saved_economy(driven))
@@ -634,6 +636,7 @@ pub(crate) fn import_session(
             Some((rules, before)) => session.with_rules_of_the_save(rules, before),
             None => Some(session),
         })
+        .and_then(|session| session.with_build_bars(bars))
         .ok_or_else(|| fail("could not restore the saved state"))
 }
 
@@ -794,6 +797,7 @@ pub(crate) struct MapGame {
     pub services: Option<u32>,
     pub standing: bool,
     pub track_limit: bool,
+    pub build_bars: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -834,6 +838,7 @@ pub(crate) fn start_map_session(
         services,
         standing,
         track_limit,
+        build_bars,
         rivals,
         computer_players,
         towns,
@@ -1042,6 +1047,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match track_limit {
             true => session.with_track_limit(),
+            false => Some(session),
+        })
+        .and_then(|session| match build_bars {
+            true => session.with_build_bars(rt3_kit::trade::build_bars(bytes)?),
             false => Some(session),
         })
         .and_then(|session| match money {

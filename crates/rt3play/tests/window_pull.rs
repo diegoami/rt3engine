@@ -326,13 +326,13 @@ fn dump(window: &mut Window, name: &str) {
     }
 }
 
-/// *Crossing the Alps* with the original's art: a line over a slope is drafted, priced and
-/// laid, a locomotive is chosen by what it pulls, and its train says what slows it.
+/// *Crossing the Alps* with the original's art, as a sandbox, where two stations may stand
+/// apart: a line over a slope is drafted and laid, a locomotive is chosen by what it pulls, and its train says what slows it.
 #[test]
 fn a_line_over_the_alps_says_what_its_grade_means() {
     let dir = Dir::new("alps");
     let size = (WIDTH, HEIGHT);
-    let Some(mut window) = Installed::open_map(&dir.0, "Crossing the Alps", size, true) else {
+    let Some(mut window) = Installed::open_map(&dir.0, "Crossing the Alps", size, false) else {
         eprintln!("RT3_HOME unset; skipping the line over the Alps");
         return;
     };

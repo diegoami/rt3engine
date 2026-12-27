@@ -189,6 +189,7 @@ pub fn check_service(
     flipped: bool,
     taken: &[WorldPoint],
 ) -> Result<(WorldPoint, f64), StationRefusal> {
+    crate::track::allows_stations(world)?;
     if !at.iter().all(|value| value.is_finite()) {
         return Err(StationRefusal::BadPlacement);
     }

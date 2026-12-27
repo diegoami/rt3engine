@@ -26,6 +26,12 @@ const BARS_BUYING_AT: usize = 0x4ac3;
 /// Another: companies lay only as many pieces of track as its events let them
 /// (`RT3.lng` 2576, read at `0x004240a0`).
 const LIMITS_TRACK_AT: usize = 0x4aaf;
+/// Another: all track of a company after its first piece joins its own (`RT3.lng` 2575, read
+/// at `0x00495660` and `0x0040ef10`).
+const JOINS_TRACK_AT: usize = 0x4aab;
+const BARS_TRAINS_AT: usize = 0x4aa3;
+const BARS_TRACK_AT: usize = 0x4aa7;
+const BARS_STATIONS_AT: usize = 0x4ab3;
 const ECONOMY_DRIVE_AT: usize = 0x31;
 const ECONOMY_FELT_AT: usize = 0x3d;
 const TRADE_LABEL_AT: usize = 0xfe7;
@@ -115,6 +121,34 @@ pub fn limits_track(bytes: &[u8]) -> Option<bool> {
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     Some(u32_at(object, LIMITS_TRACK_AT)? != 0)
+}
+
+/// What a scenario keeps the player's company from building.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BuildBars {
+    /// All track joins what the company owns, but for its first.
+    pub apart: bool,
+    /// It lays no track (`0x00433aa0`).
+    pub track: bool,
+    /// It puts up no station, tower or shed (`0x00434e20`).
+    pub stations: bool,
+    /// It buys no trains (`0x00433b00`).
+    pub trains: bool,
+}
+
+/// What the scenario keeps the player's company from building. `None` for a map or a save of
+/// another version.
+pub fn build_bars(bytes: &[u8]) -> Option<BuildBars> {
+    crate::formats::meaning(bytes)?;
+    scenario_payload(bytes)?;
+    let object = &bytes[SCENARIO_FRAME_AT..];
+    let barred = |at: usize| Some(u32_at(object, at)? != 0);
+    Some(BuildBars {
+        apart: barred(JOINS_TRACK_AT)?,
+        track: barred(BARS_TRACK_AT)?,
+        stations: barred(BARS_STATIONS_AT)?,
+        trains: barred(BARS_TRAINS_AT)?,
+    })
 }
 
 /// Reads the scenario's trade from a map or a save of version 9701, or `None`
