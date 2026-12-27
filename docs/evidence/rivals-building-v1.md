@@ -1043,3 +1043,25 @@ That is most likely a slip of the original's, and it makes most looks end with n
 **What came of both: 1 and 2 are refuted again.** 56 and 57 of 128 lay a later line; after 120 months the middle on 1620 is 20 trains and on 314 19 (10 to 40 and 12 to 33), where the original has 14 and 13: seven of 32 have no more than 14 on 1620, and four no more than 13 on 314. So the original lies higher among ours than before, by the choice of the place and the town, and the number of companies that build is as it was. 4 holds nearly: 13.5.
 
 **Where the two part now,** by the looks of *Mount Pleasant & Saginaw* in five new games: until 1856 its books read as the original's do, one bond of $500,000, 20,000 shares, $350,000 to $480,000 lying idle and no line at look after look. Between 1856 and 1859 it has $440,000 to $710,000 at some look, or a rating that lends it as much, and builds. The original's company put $740,000 into industry in those years and had $63,000 to $224,000 at each New Year. Whether that is a rule or luck, eight companies of the original cannot say.
+
+### Watched: why a later line fails
+
+2026-12-27, vanilla 1.05, under the debugger as [the first lines were](rival-line-refused-v1.md), with three more places watched: `0x004046a0`, `0x00404b1b`, `0x00406747`.
+
+**Three games of ten years are at hand now,** *Germantown*, *Normal*: g1 and `r2` on opening 314, `r1` on 1620. Trains of others in January 1860: 13, 13 and 14. Of twelve companies two lay a later line: *Madison & Dubuque* to *Rockford* in 1859 (g1), and *Saginaw & Mount Pleasant* to *Lansing* in 1852 (`r2`). By `rivals` 11 as it stands, asked in the state of each January save: 67 of the 80 company-years of g1 and `r1` have not the money; the lines of 1859 and 1852 are chosen, the second to the very town. **One company is wrong:** *Chicago Northern* in `r1` would build from *Rockford* to *Madison* in each year from 1857 on, and never does. Its record has *Madison* and *Dubuque* as failed at the look of 1858.
+
+**That look was watched,** from the save of January 1858. Each town is tried from three places, and all six tries fail:
+
+- **In a town that has a station with track, whose ever, the company lays no stub and builds no station of its own.** It takes the track that is there for the end of its line (`0x00420280`, and the piece at `+8` of what that gives). *Madison* has *Madison & Dubuque*'s, whose free end lies half a cell from the marker. The new track goes on from that end, in its direction, turns a circle to come back, and does not arrive.
+- **From its own free end at a station it fares no better.** An end within 0.8 of the reach of a town gets a stub first, which is sent back along the line that it ends: from 251.9 to 259.5 at *Rockford*, a circle again.
+
+So lines leave from the open country: the two that were laid leave 13 and 18 cells from the nearest town, and none of them from an end.
+
+**Built as this, declared:** a later line to a town that another company serves cannot be laid, and neither can one from a free end within 0.8 of a town's reach; such an end is one of the three places all the same. In the original one of these could come out by luck; none is seen.
+
+**Declared before it was built,** 32 games on each opening:
+
+1. Of 128 companies at most 32 lay a later line in ten years, on 314 and on 1620 (2 of 12 in the original).
+2. The middle after 120 months is 16 trains or fewer on both, and the original's 13, 13 and 14 lie within the middle 80 %.
+3. From g1's save of January 1851 there are 9 to 13 trains after nine years.
+4. In the state of `r1`'s saves no company builds; in g1's *Madison & Dubuque* still does in 1859, and in `r2`'s *Saginaw & Mount Pleasant* to *Lansing* in 1851 or 1852.
