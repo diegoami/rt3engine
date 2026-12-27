@@ -646,7 +646,6 @@ fn the_view_rides_beside_a_new_train_as_it_leaves() {
     let name = format!("rt3play-watch-{}-ride", std::process::id());
     let folder = Temp(std::env::temp_dir().join(name));
     let shelf = Shelf::new(folder.0.clone(), "the folder".to_string());
-    // The bot begins with two lines and three trains there.
     let setup = Setup {
         map: "Britain",
         level: Default::default(),
@@ -685,8 +684,11 @@ fn the_view_rides_beside_a_new_train_as_it_leaves() {
     assert_ne!(first.0, last.0, "the view goes with the train");
     let ticks = last.1 - first.1;
     assert!(ticks < 60 * 16 / TICK_MS, "{ticks} ticks in a second");
-    let place = |part: &str| said.iter().position(|line| line.contains(part));
-    let [line, bought, leaves] = ["A new line from ", "Buys ", " leaves "].map(place);
+    // Whatever else it buys, its train is told after the line it is for, and then leaves.
+    let place = |is: &dyn Fn(&str) -> bool| said.iter().position(|line| is(line));
+    let line = place(&|line| line.starts_with("A new line from "));
+    let bought = place(&|line| line.starts_with("Buys ") && line.contains(" train"));
+    let leaves = place(&|line| line.contains(" leaves "));
     assert!(
         line.is_some() && line < bought && bought < leaves,
         "{said:?}"
