@@ -200,6 +200,10 @@ pub enum StationRefusal {
     NoRights(NoRights),
     /// The scenario lets the company lay fewer pieces than the station's own track takes.
     NoTrackLeft { needed: usize, left: usize },
+    /// The company has no such station to make larger.
+    NoSuchStation { station: usize },
+    /// A station is made larger, and never smaller or as it is.
+    NotLarger,
     /// The company cannot pay for it. Only in a game with costs.
     TooExpensive(Shortfall),
 }
@@ -222,6 +226,8 @@ impl StationRefusal {
             StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::NoRights(_) => "StationNoRights",
             StationRefusal::NoTrackLeft { .. } => "StationNoTrackLeft",
+            StationRefusal::NoSuchStation { .. } => "StationNoSuchStation",
+            StationRefusal::NotLarger => "StationNotLarger",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
         }
     }

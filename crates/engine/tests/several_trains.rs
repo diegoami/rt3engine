@@ -385,6 +385,7 @@ fn a_station_a_train_calls_at_cannot_be_taken_back() {
         path: 0,
         at: [1700.0, 1500.0],
         flipped: false,
+        size: Default::default(),
     };
     let id = buy(&mut session, "Quick", 1);
     send(&mut session, id, &[MINE, TOWN], 2);

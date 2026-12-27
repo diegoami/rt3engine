@@ -996,6 +996,11 @@ impl Carriage {
         }
     }
 
+    /// A station is larger now, and reaches as far as its size does.
+    pub fn enlarge_station(&self, tick: u64, id: usize, size: usize) {
+        self.freight(tick).enlarge_stop(id, size);
+    }
+
     /// Takes back a station as if it had not been built.
     pub fn close_station(&mut self, tick: u64, id: usize) {
         self.freight(tick).close_stop(id);

@@ -326,7 +326,11 @@ fn order(session: &mut Session, order: SessionOrder) {
 fn station(session: &mut Session, at: WorldPoint) -> usize {
     order(
         session,
-        SessionOrder::BuildTracksideStation { at, heading: 0.0 },
+        SessionOrder::BuildTracksideStation {
+            at,
+            heading: 0.0,
+            size: Default::default(),
+        },
     );
     session.built_stations().last().expect("built").id
 }
@@ -926,6 +930,7 @@ fn a_line_costs_a_rival_by_its_parts_and_the_player_once() {
             SessionOrder::BuildTracksideStation {
                 at: end.at,
                 heading: end.heading,
+                size: Default::default(),
             },
         );
     }

@@ -451,6 +451,7 @@ fn building_running_and_rights_cost_what_events_say() {
         SessionOrder::BuildTracksideStation {
             at: [1700.0, 2300.0],
             heading: 0.0,
+            size: Default::default(),
         },
     );
     assert_eq!(session.assets().stations, 135_000.0);

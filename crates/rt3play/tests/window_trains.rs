@@ -346,3 +346,74 @@ fn a_game_with_one_train_moves_as_smoothly_and_keeps_its_pane() {
         before = after;
     }
 }
+
+/// A person who sends a new train to two stations and then thinks better of it, all by mouse:
+/// it goes to the other one first, at its own speed (#634).
+#[test]
+fn a_new_train_whose_stops_are_changed_goes_at_its_own_speed() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the train whose stops are changed");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-changed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    use engine::session::SessionOrder;
+    let files = ["session.json", "orders.jsonl"].map(|name| dir.join(name));
+    let [checkpoint, log] = files.clone();
+    let _ = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+        checkpoint,
+        log,
+        path: Some(home),
+        json: false,
+        action: rt3ctl::session_cmd::Action::InitMap {
+            map: "Louisiana".to_string(),
+            months: 600,
+            seed: 7,
+            costs: true,
+            computer_players: 0,
+        },
+    });
+    {
+        let [checkpoint, log] = files;
+        let opened = rt3ctl::session_cmd::SessionStore::open(checkpoint, log, None);
+        let mut opened = opened.map_err(|why| why.to_string()).expect("opens");
+        let mut order = |session: &mut Session, order: SessionOrder| {
+            session.apply(order.clone()).expect("applied");
+            let kept = opened.store.commit(session, &order);
+            kept.map_err(|why| why.to_string()).expect("kept");
+        };
+        // Beaumont and Houston.
+        for at in [
+            [19471.611328125, 4822.07958984375],
+            [15149.087890625, 3328.453369140625],
+        ] {
+            let build = SessionOrder::BuildTracksideStation {
+                at,
+                heading: 0.0,
+                size: Default::default(),
+            };
+            order(&mut opened.session, build);
+        }
+        let way = rt3ctl::session_cmd::route_order(&opened.session, 1, 2).expect("a way");
+        order(&mut opened.session, way);
+    }
+    let mut window = Installed::resume(&dir, 800, 600).expect("the installation");
+    buy(&mut window, &[0, 1], 1_000);
+    let train = window.host.player_train().expect("a train");
+    window.click_control(Control::AllTrains, 2_000);
+    window.click_control(Control::Train(train), 2_100);
+    window.click_control(Control::PickTrain, 2_200);
+    settle(&mut window, 2_250);
+    send(&mut window, &[1, 0], 2_300);
+    assert_eq!(ids(&window), [train], "the same train");
+    let mut fastest = 0.0_f64;
+    for _ in 0..40 {
+        window.host.advance(1);
+        let pace = window.host.session().pace(train).expect("a train");
+        fastest = fastest.max(pace.speed);
+    }
+    assert!(fastest > 20.0, "{fastest}");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

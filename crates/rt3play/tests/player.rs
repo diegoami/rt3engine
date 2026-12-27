@@ -101,7 +101,7 @@ fn scenarios_end_as_the_record_says() {
         return;
     };
     let window = Style::default();
-    let canada = play(&home, "Eastern Canada", 10, &window).expect("a play");
+    let canada = play(&home, "Eastern Canada", 7, &window).expect("a play");
     let gold = |outcome| {
         matches!(
             outcome,
@@ -116,10 +116,11 @@ fn scenarios_end_as_the_record_says() {
     // it was won in October 1896, with 9 second tracks and 7 works; on *Normal* (#577) it takes
     // four years more: until August 1900 while the script reckoned freight a fifth too high (#594).
     // Its lakes and rivers were land to the track until #613: with them bridged, or gone
-    // round, it was December 1904. Since its towns are drawn as the original's (#616) and its
-    // trains need towers and sheds, a small station finds half of what it did, and the script
-    // builds no other: of the seeds 7 to 14 this one alone gets a medal, and none gold.
-    assert_eq!(canada.outcome.describe(), "silver in December 1918");
+    // round, it was December 1904. On towns drawn as the original's (#616) and with towers and
+    // sheds to build, none of 16 seeds won gold with small stations alone; with stations by
+    // the size of a town 15 do.
+    assert!(gold(canada.outcome), "{}", canada.outcome.describe());
+    assert_eq!(canada.outcome.describe(), "gold in April 1913");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -139,9 +140,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 4);
+    assert_eq!(second.count(), 5);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 9);
+    assert_eq!(canada.session.industries_owned(), 23);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -154,11 +155,10 @@ fn scenarios_end_as_the_record_says() {
     assert!(deals(|deal| matches!(deal, Deal::BuyShares(_))) >= 1);
     assert_eq!(deals(|deal| matches!(deal, Deal::IssueShares)), 0);
     assert!(canada.session.purse().expect("a purse").cash >= 0);
-    // Passengers and mail paid most of it (#399), then half; and near a third since a small
-    // station has so few houses near it (#616).
+    // Passengers and mail paid most of it (#399).
     let last = canada.years.last().expect("a year");
-    assert!(last.express > 0.25 * last.revenue, "{last:?}");
-    let boot = new_map_session(&home, "Eastern Canada", 1_200, 10, true).expect("a start");
+    assert!(last.express > 0.5 * last.revenue, "{last:?}");
+    let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
     assert_eq!(again.state_digest(), canada.session.state_digest());
@@ -170,17 +170,13 @@ fn scenarios_end_as_the_record_says() {
     assert!(coast.session.industry_profit(false) > Some(1_000_000.0));
 
     // Its map limits how much track is laid (#427): no more, and none beside another.
-    // With towns as the original's and towers to build most seeds win gold, 9 and 10 silver.
-    let central = play(&home, "Central Pacific", 12, &window).expect("a play");
-    assert_eq!(central.outcome.describe(), "gold in May 1872");
+    let central = play(&home, "Central Pacific", 7, &window).expect("a play");
+    // Lost or silver on the towns of #616 while all stations were small.
+    assert_eq!(central.outcome.describe(), "gold in September 1874");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
     assert!(!central.orders().iter().any(second));
-    // The towers bought just before its last stretch made that too dear. It is laid when there
-    // is money for it again; it stood still for two years before, and was lost.
-    let dear = play(&home, "Central Pacific", 7, &window).expect("a play");
-    assert_eq!(dear.outcome.describe(), "gold in December 1875");
     // It keeps back what the goal's line takes and the map will not give in time. This one
     // was lost with $11M in hand and too little track left for the last stretch.
     let other = play(&home, "Central Pacific", 8, &window).expect("a play");

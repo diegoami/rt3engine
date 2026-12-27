@@ -389,6 +389,7 @@ fn replays_with_rivals(begin: &dyn Fn() -> Session) {
     let track = SessionOrder::BuildTracksideStation {
         at: [1_100.0, 1_900.0],
         heading: 0.0,
+        size: Default::default(),
     };
     order(&mut session, track);
     session.step_ticks(YEAR);

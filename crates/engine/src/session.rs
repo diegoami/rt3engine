@@ -503,8 +503,48 @@ pub struct BuiltStation {
     /// The places served: those within [`STATION_CATCHMENT`] of the centre,
     /// nearest first.
     pub serves: Vec<String>,
-    /// 0 small, as all that are built, 1 medium, 2 large. A larger one reaches further.
+    /// 0 small, 1 medium, 2 large. A larger one reaches further.
     pub size: usize,
+}
+
+/// How large a station is: what it costs and how far it reaches, and nothing else
+/// (`docs/evidence/station-sizes-v1.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StationSize {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+impl StationSize {
+    pub const ALL: [StationSize; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn name(self) -> &'static str {
+        ["small", "medium", "large"][self.index()]
+    }
+
+    pub fn named(name: &str) -> Option<StationSize> {
+        Self::ALL.into_iter().find(|size| size.name() == name)
+    }
+
+    /// What the original's companies give a town, by the sizes of its houses added up
+    /// (`0x00401000`).
+    pub fn for_houses(houses: u32) -> StationSize {
+        Self::ALL[crate::builders::station_size(houses)]
+    }
+
+    /// The end of an order's text: nothing for a small one, as before there were others.
+    fn after(self) -> String {
+        match self {
+            StationSize::Small => String::new(),
+            _ => format!(" {}", self.name()),
+        }
+    }
 }
 
 /// A medal (milestone 10, claim C7).
@@ -1112,7 +1152,15 @@ pub enum SessionOrder {
     /// the building ([`crate::track::station_track`]), as the original's
     /// stations have. The player's track joins either end of it, and
     /// `RemoveLastBuild` takes the station back while nothing was built since.
-    BuildTracksideStation { at: WorldPoint, heading: f64 },
+    /// A larger one than small reaches further and costs more.
+    BuildTracksideStation {
+        at: WorldPoint,
+        heading: f64,
+        size: StationSize,
+    },
+    /// Makes a station of the company's larger, at the full price of the size it gets
+    /// (`0x0040dc40`). It stays where it is, and an undo does not make it smaller again.
+    EnlargeStation { station: usize, size: StationSize },
     /// Builds a station beside track that is there: at the point `at` of path
     /// `path`, the `path`-th built, where its trains will stop. The building
     /// stands on one side of the line or, `flipped`, on the other. The line
@@ -1121,6 +1169,7 @@ pub enum SessionOrder {
         path: usize,
         at: WorldPoint,
         flipped: bool,
+        size: StationSize,
     },
 }
 
@@ -1190,9 +1239,15 @@ impl SessionOrder {
                 let kind = escape(kind);
                 format!("build-industry {kind} {} {} {heading}", at[0], at[1])
             }
-            SessionOrder::BuildStationOnTrack { path, at, flipped } => {
+            SessionOrder::BuildStationOnTrack {
+                path,
+                at,
+                flipped,
+                size,
+            } => {
+                let size = size.after();
                 format!(
-                    "build-station-on-track {path} {} {} {flipped}",
+                    "build-station-on-track {path} {} {} {flipped}{size}",
                     at[0], at[1]
                 )
             }
@@ -1205,8 +1260,15 @@ impl SessionOrder {
                 let name = serves.name();
                 format!("build-service {name} {path} {} {} {flipped}", at[0], at[1])
             }
-            SessionOrder::BuildTracksideStation { at, heading } => {
-                format!("build-trackside-station {} {} {}", at[0], at[1], heading)
+            SessionOrder::EnlargeStation { station, size } => {
+                format!("enlarge-station {station} {}", size.name())
+            }
+            SessionOrder::BuildTracksideStation { at, heading, size } => {
+                let size = size.after();
+                format!(
+                    "build-trackside-station {} {} {heading}{size}",
+                    at[0], at[1]
+                )
             }
             SessionOrder::BuildStation { at, heading } => {
                 format!("build-station {} {} {}", at[0], at[1], heading)
@@ -3811,14 +3873,20 @@ impl Session {
                     });
                 }
             }
-            SessionOrder::BuildStationOnTrack { path, at, flipped } => {
+            SessionOrder::BuildStationOnTrack {
+                path,
+                at,
+                flipped,
+                size,
+            } => {
                 let (centre, heading) = self
                     .check_station_on_track(path, at, flipped)
                     .map_err(Refusal::Station)?;
-                let id = self.build_station(centre, heading, 0);
+                let price = self.price_of_larger(size).map_err(Refusal::Station)?;
+                let id = self.build_station(centre, heading, size.index());
                 self.network.record_stand(id, path, at);
                 self.trains_run_on();
-                self.pay_for_station(id, None);
+                self.pay_for_station(id, price);
             }
             SessionOrder::BuildService {
                 serves,
@@ -3829,8 +3897,12 @@ impl Session {
                 self.build_service(serves, (path, at), flipped)
                     .map_err(Refusal::Station)?;
             }
-            SessionOrder::BuildTracksideStation { at, heading } => {
-                self.build_trackside(at, heading)
+            SessionOrder::BuildTracksideStation { at, heading, size } => {
+                self.build_trackside(at, heading, size)
+                    .map_err(Refusal::Station)?;
+            }
+            SessionOrder::EnlargeStation { station, size } => {
+                self.enlarge_station(station, size)
                     .map_err(Refusal::Station)?;
             }
             SessionOrder::BuyAccess { territory } => {
@@ -3962,8 +4034,72 @@ impl Session {
     }
 
     /// Builds a station with its own track where one may stand, and pays for it.
-    fn build_trackside(&mut self, at: WorldPoint, heading: f64) -> Result<(), StationRefusal> {
-        self.build_trackside_of(at, heading, None)
+    fn build_trackside(
+        &mut self,
+        at: WorldPoint,
+        heading: f64,
+        size: StationSize,
+    ) -> Result<(), StationRefusal> {
+        self.check_trackside_station(at, heading)?;
+        let price = self.price_of_larger(size)?;
+        let id = self.build_station(at, heading, size.index());
+        self.network.record_station(id, at, heading);
+        self.pay_for_station(id, price);
+        Ok(())
+    }
+
+    /// What a station of a size costs now; `None` in a sandbox.
+    pub fn station_price(&self, size: StationSize) -> Option<f64> {
+        let small = self.station_cost()?;
+        Some(match size {
+            StationSize::Small => small,
+            _ => (self.price_of_size(size.index()) + 1e-6).trunc(),
+        })
+    }
+
+    /// The size of station the original's companies give the town with its marker there, by
+    /// its houses; `None` where no town stands or the map has no freight.
+    pub fn size_for_town(&self, at: WorldPoint) -> Option<StationSize> {
+        let at = at.map(|part| part / crate::freight::CELL_UNITS);
+        let (houses, _) = self.freight()?.town_houses(at)?;
+        Some(StationSize::for_houses(houses))
+    }
+
+    /// The price of a medium or a large station the company can pay for. A small one's is
+    /// asked with its place.
+    fn price_of_larger(&self, size: StationSize) -> Result<Option<f64>, StationRefusal> {
+        let price = self.station_price(size);
+        let price = price.filter(|_| size != StationSize::Small);
+        if let Some(price) = price {
+            afford(price, self.player.cash).map_err(StationRefusal::TooExpensive)?;
+        }
+        Ok(price)
+    }
+
+    /// Checks a [`SessionOrder::EnlargeStation`] as [`Session::apply`] would, without
+    /// applying it. Declared: the ground around it is not asked, since a larger station
+    /// stands in the way as a small one does here.
+    pub fn check_enlarge(&self, station: usize, size: StationSize) -> Result<(), StationRefusal> {
+        let there = self.stations.iter().find(|one| one.id == station);
+        let there = there.ok_or(StationRefusal::NoSuchStation { station })?;
+        if size.index() <= there.size {
+            return Err(StationRefusal::NotLarger);
+        }
+        self.price_of_larger(size).map(|_| ())
+    }
+
+    fn enlarge_station(&mut self, station: usize, size: StationSize) -> Result<(), StationRefusal> {
+        self.check_enlarge(station, size)?;
+        let price = self.station_price(size).unwrap_or(0.0);
+        if let Some(there) = self.stations.iter_mut().find(|one| one.id == station) {
+            there.size = size.index();
+        }
+        if let Some(carriage) = &self.carriage {
+            carriage.enlarge_station(self.tick, station, size.index());
+        }
+        self.note_enlarged(station, price);
+        self.player.cash -= price;
+        Ok(())
     }
 
     /// [`Session::build_trackside`] of a size, for a company that chooses one: it costs what

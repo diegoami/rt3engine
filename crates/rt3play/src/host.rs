@@ -3009,6 +3009,9 @@ impl SessionHost {
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
             SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
+            SessionOrder::EnlargeStation { size, .. } => {
+                format!("made a station {}", size.name())
+            }
             SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
             SessionOrder::BuildService { serves, .. } => match serves {
                 Serves::Tower => "built a service tower".to_string(),

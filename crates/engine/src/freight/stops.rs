@@ -9,7 +9,7 @@ use super::{Freight, FreightError, MAX_PRICE, PRICE_UNIT, QUARTERS_A_MONTH};
 /// How far from its centre the cells of a small, a medium and a large station
 /// may be, in cells (`0x0047f320`).
 const REACH: [f64; 3] = [1.25, 2.0, 3.0];
-/// The one size that is built.
+/// The size of a station that names none.
 const SMALL: usize = 0;
 /// Loads a station must have of a cargo before a train looks at it.
 pub const LEAST_LOADS: f32 = 0.5;
@@ -257,8 +257,7 @@ impl Freight {
         self.open_stop_of(id, [x, z], SMALL)
     }
 
-    /// [`Freight::open_stop`] of a size: 0 small, 1 medium, 2 large. Nobody builds
-    /// the larger ones yet; some maps start with them.
+    /// [`Freight::open_stop`] of a size: 0 small, 1 medium, 2 large.
     pub fn open_stop_of(
         &mut self,
         id: usize,
@@ -271,6 +270,16 @@ impl Freight {
         self.stops.list.push(stop);
         self.open_ways();
         Ok(())
+    }
+
+    /// Gives a station the reach of another size. It remembers what it did.
+    pub fn enlarge_stop(&mut self, id: usize, size: usize) {
+        let ground = &self.map.ground;
+        if let Some(stop) = self.stops.list.iter_mut().find(|stop| stop.id == id) {
+            stop.size = size.min(2);
+            stop.cells = reach(ground, stop.x, stop.z, stop.size);
+        }
+        self.survey_express();
     }
 
     pub fn close_stop(&mut self, id: usize) {
