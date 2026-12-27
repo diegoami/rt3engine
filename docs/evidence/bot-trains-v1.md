@@ -238,8 +238,9 @@ the message lay unread when they were begun. The result stands as it is.
 
 By the orchestrator's decision, as for the rules above: the same rule, `objective`, the five maps,
 seeds 111 to 126, 80 pairs, once, nothing pooled with the seeds before. Both sides on `trains` 8, by
-which a train that comes empty does not stand to unload; if that is not on `main` by 13:00 UTC of
-2026-12-27, on `main` as it is.
+which a train that comes empty does not stand to unload, nor any creep the last half piece to a
+tower. *Changed on 2026-12-27 at 12:00 UTC, before any of these games:* it waits for `trains` 8
+however long that takes; before, it was to be played on `main` as it was at 13:00.
 
 1. Medals better in more games than worse, one-sided p below 0.025.
 2. Companies lost: not more.
@@ -263,6 +264,11 @@ from its trains at each month's end, seeds 7 to 10, with the rule, 48,639 looks;
   breakdowns, 1 %. Bends take 18 % of what could be reached, which is seldom reached.
 - By locomotive, under way: *Class P8* 15.0 mph, *S3* 14.7, *Stirling* 13.1, *Duke* 11.2,
   *Fairlie* 7.1. **None on sale comes to 20** on the lines as they are; fewer stops would have to.
+
+Track C measured the same day by day in the original since: a stop at a tower takes 9.5 days there too and
+begins from rest, and coming up to speed is alike to the day. But a train of ours crept the last half
+piece at 1 mph, 2.8 days lost at each tower and 2 to 3 at a station with nothing to do. `trains` 8 mends
+that; the figures above are of `trains` 7.
 
 ## A place for a train, declared before any play
 
