@@ -270,6 +270,19 @@ begins from rest, and coming up to speed is alike to the day. But a train of our
 piece at 1 mph, 2.8 days lost at each tower and 2 to 3 at a station with nothing to do. `trains` 8 mends
 that; the figures above are of `trains` 7.
 
+**The mean speed the medals read, measured by Track C** in the original and in the engine with `trains` 8, in mph, as it stands after the first and
+the second January:
+
+| Line | Original | Ours |
+| --- | --- | --- |
+| *Philadelphia* to *New York* | 7.8, 16.8 | 7.8, 16.2 |
+| Milk | 25.1, 21.5 | 24.8, 21.2 |
+| *Albacete* to *Valencia* | 18.9, 18.3 | 16.6, 18.6 |
+| Wool | 18.8, 20.0 | 19.4, 18.2 |
+
+Seven of the eight are within a tenth, one is 12 % low. So the engine's speeds are not what keeps a medal for speed away; the trains
+the script buys and the lines it runs them on are. These are four lines of a young company; a railway of sixty trains that wait for each other was not compared.
+
 ## A place for a train, declared before any play
 
 The script looks after 60 trains at the most, a number of its own and not of the game
