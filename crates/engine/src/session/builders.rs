@@ -21,9 +21,10 @@ use super::rivals::{CompanyNews, Newcomer, Rival};
 use super::{BuiltStation, Session};
 use crate::bridge::PIECE;
 use crate::builders::{
-    charged, first_lines, has_room, next_towns, services, station_size, stub_reach, until_the_next,
-    worth, Budget, Means, Served, Town, Traits, ALL_FIRST_LINES, ALL_NEXT_LINES, ENOUGH_FOR_NOW,
-    FIRST_LINES, FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES, NOWHERE, NO_TOWN, PASSED_OVER,
+    charged, first_lines, has_room, next_towns, pick, services, station_size, stub_reach,
+    until_the_next, weighed_towns, worth, Budget, Means, Served, Town, Traits, ALL_FIRST_LINES,
+    ALL_NEXT_LINES, ENOUGH_FOR_NOW, FIRST_LINES, FOUNDERS_CASH, MONTH, MOST_COMPANIES, NEXT_LINES,
+    NOWHERE, NO_TOWN, PASSED_OVER,
 };
 use crate::freight::CELL_UNITS;
 use crate::laying::Laying;
@@ -882,10 +883,21 @@ impl Session {
         let cells = |at: WorldPoint| at.map(|part| part / CELL_UNITS);
         let at: Vec<[f64; 2]> = stations.iter().map(|(_, at)| cells(*at)).collect();
         let towns = self.towns_for_a_line();
-        let next = next_towns(&towns, &at, &mut self.guest.as_mut()?.draws);
-        let (new, old): (Vec<_>, Vec<_>) =
-            (next.into_iter()).partition(|one| !passed.contains(&one.place));
-        let next = if new.is_empty() { old } else { new };
+        let rivals = self.rivals.as_ref();
+        let in_order = rivals.is_some_and(|all| all.start.searches_in_order());
+        let draws = &mut self.guest.as_mut()?.draws;
+        let next = match in_order {
+            true => weighed_towns(&towns, &at, draws),
+            false => {
+                let next = next_towns(&towns, &at, draws).into_iter();
+                let (new, old): (Vec<_>, Vec<_>) =
+                    next.partition(|one| !passed.contains(&one.place));
+                match new.is_empty() {
+                    true => old,
+                    false => new,
+                }
+            }
+        };
         let mut failed: Vec<usize> = Vec::new();
         let mut best: Option<(f64, (usize, usize), f64, Planned)> = None;
         let rivals = self.rivals.as_ref();
@@ -894,14 +906,23 @@ impl Session {
             false => NEXT_LINES,
         };
         let (mut tried, mut found) = (0, 0);
-        for town in &next {
-            let Some(most) = budget.most(town) else {
+        let mut by_the_way = next.iter();
+        let mut gone_to: Vec<usize> = Vec::new();
+        while found < enough && tried < tries {
+            let town = match in_order {
+                true => pick(&next, &gone_to, &passed),
+                false => by_the_way.next().copied(),
+            };
+            let Some(town) = town else {
+                break;
+            };
+            gone_to.push(town.place);
+            // One that is not worth a line is a try too, where the original's way is gone.
+            tried += usize::from(in_order);
+            let Some(most) = budget.most(&town) else {
                 continue;
             };
-            if tried == tries || found == enough {
-                break;
-            }
-            tried += 1;
+            tried += usize::from(!in_order);
             let there = self.places[town.place].at;
             let near = stations.iter().min_by(|a, b| {
                 let order = distance(a.1, there).total_cmp(&distance(b.1, there));

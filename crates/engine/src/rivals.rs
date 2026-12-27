@@ -36,7 +36,10 @@ pub const RIVERS_VERSION: u32 = 9;
 /// A rival's sheds and towers stand along its line and serve its trains, which start
 /// quicker and use less than a person's.
 pub const SERVED_VERSION: u32 = 10;
-pub const RIVALS_VERSION: u32 = SERVED_VERSION;
+/// A company looks for the town of a later line as the original does, which ends its search
+/// at a town that it tried before.
+pub const SEARCH_VERSION: u32 = 11;
+pub const RIVALS_VERSION: u32 = SEARCH_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -426,6 +429,10 @@ impl Rivals {
 
     pub(crate) fn buys_industry(&self) -> bool {
         self.version >= INDUSTRY_VERSION
+    }
+
+    pub(crate) fn searches_in_order(&self) -> bool {
+        self.version >= SEARCH_VERSION
     }
 
     /// Whether a company tries as many towns and pairs of them as the original does.

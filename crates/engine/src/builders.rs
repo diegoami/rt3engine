@@ -234,9 +234,45 @@ pub(crate) struct Next {
     pub rate: f64,
 }
 
-/// The towns a company weighs for its next line, best first (`0x00406050`), by how far each is
-/// from the nearest of its stations.
+/// The town a company tries next for a later line, of those in the order of the map's list
+/// (`0x004064c0`). The original sets what a town is worth against what the best so far is
+/// worth *by the way*, and where one that would be better was `tried` in this look, or
+/// `failed` in the last, it looks no farther. Only if it has none then it goes through them
+/// again without minding the last look.
+pub(crate) fn pick(towns: &[Next], tried: &[usize], failed: &[usize]) -> Option<Next> {
+    let through = |failed: &[usize]| {
+        let mut best: Option<Next> = None;
+        for town in towns {
+            if town.worth <= best.map_or(0.0, |best| best.rate) {
+                continue;
+            }
+            if tried.contains(&town.place) || failed.contains(&town.place) {
+                break;
+            }
+            best = Some(*town);
+        }
+        best
+    };
+    through(failed).or_else(|| through(&[]))
+}
+
+/// The towns a company weighs for its next line, best first, by how far each is from the
+/// nearest of its stations.
 pub(crate) fn next_towns(
+    towns: &[Town],
+    stations: &[[f64; 2]],
+    draws: &mut SplitMix64,
+) -> Vec<Next> {
+    let mut found = weighed_towns(towns, stations, draws);
+    found.sort_by(|a, b| {
+        let order = b.rate.total_cmp(&a.rate);
+        order.then_with(|| a.place.cmp(&b.place))
+    });
+    found
+}
+
+/// The same in the order they are given in (`0x00406050`).
+pub(crate) fn weighed_towns(
     towns: &[Town],
     stations: &[[f64; 2]],
     draws: &mut SplitMix64,
@@ -264,10 +300,6 @@ pub(crate) fn next_towns(
             });
         }
     }
-    found.sort_by(|a, b| {
-        let order = b.rate.total_cmp(&a.rate);
-        order.then_with(|| a.place.cmp(&b.place))
-    });
     found
 }
 
@@ -492,6 +524,34 @@ mod tests {
         assert!((found[0].rate - rate).abs() < 1e-6);
         // 70 cells: five sevenths of what it is worth nearer.
         assert!(found[1].worth < 400_000.0 * 1.2 * 5.0 / 7.0 + 1.0);
+    }
+
+    /// The towns stand in the list's order, and a town's place is its number.
+    #[test]
+    fn the_original_ends_its_search_at_a_town_it_has_tried() {
+        let one = |place, worth, rate| Next { place, worth, rate };
+        // The second is the best by the way. The third is worth more than that says of the
+        // second, and takes its place; the fourth is not worth that.
+        let towns = [
+            one(0, 300.0, 200.0),
+            one(1, 500.0, 400.0),
+            one(2, 450.0, 100.0),
+            one(3, 90.0, 80.0),
+        ];
+        let at = |tried: &[usize], failed: &[usize]| pick(&towns, tried, failed).map(|t| t.place);
+        assert_eq!(at(&[], &[]), Some(2));
+        // At the third the search ends now, with what stands before it.
+        assert_eq!(at(&[2], &[]), Some(1));
+        assert_eq!(at(&[2, 1], &[]), Some(0));
+        // At the first at once, whatever comes after it.
+        assert_eq!(at(&[2, 1, 0], &[]), None);
+        assert_eq!(at(&[0], &[]), None);
+        // One that failed in the last look ends it too, but not the second time through.
+        assert_eq!(at(&[], &[1]), Some(0));
+        assert_eq!(at(&[], &[0]), Some(2));
+        assert_eq!(at(&[2], &[0]), Some(1));
+        // One that would not be better ends nothing.
+        assert_eq!(at(&[3], &[]), Some(2));
     }
 
     #[test]
