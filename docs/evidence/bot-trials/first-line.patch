@@ -1,0 +1,31 @@
+--- a/crates/rt3ctl/src/player/works.rs
++++ b/crates/rt3ctl/src/player/works.rs
+@@ -49,6 +49,20 @@
+         self.buy_best(goal, left, (least, most), |one| one.trade.unaided)
+     }
+ 
++    /// What stays in hand for the first line, while the railway has no train: the price of the one
++    /// that returns most for a dollar, of those that the money pays for and that bring anything,
++    /// whether or not it is good enough to be laid today.
++    fn first_line(&self) -> f64 {
++        if !self.services.is_empty() || !self.session.trains_leave_at_once() {
++            return 0.0;
++        }
++        let plans = self.plans(self.spare(), None, None).into_iter();
++        let brings = plans.filter(|plan| !plan.joined && plan.net > 0.0);
++        let best =
++            brings.max_by(|a, b| a.return_per_dollar().total_cmp(&b.return_per_dollar()));
++        best.map_or(0.0, |plan| plan.cost)
++    }
++
+     /// Buys the industry that earns the largest part of its price a year, of those that
+     /// `fits` takes, if that is no less than the least and it costs no more than the most.
+     fn buy_best(
+@@ -58,6 +72,7 @@
+         (least, most): (f64, f64),
+         fits: impl Fn(&IndustryView) -> bool,
+     ) -> bool {
++        let most = most.min(self.spare() - self.first_line());
+         let cash = goal
+             .wants
+             .iter()

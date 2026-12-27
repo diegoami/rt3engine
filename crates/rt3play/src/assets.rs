@@ -26,7 +26,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use client_core::scene::{to_fixed, Model, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
+use client_core::scene::{
+    to_fixed, Model, TerrainLayer, Texture, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
+};
+use engine::world::World;
+use raster3d::Painted;
 use rt3_kit::dds;
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
@@ -258,6 +262,24 @@ pub fn merged(meshes: &[Mesh], texture: impl Into<Rc<Texture>>) -> Option<Model>
     Model::new(positions, corners, uv, texture)
 }
 
+/// The painted ground of a session's map, from the installation's file of its
+/// name, for the terrain as it is drawn. `None` where the installation has no
+/// such map or it holds no picture.
+pub fn ground(root: &Path, world: &World, terrain: &TerrainLayer) -> Option<Painted> {
+    let file = root.join("maps").join(format!("{}.gmp", world.map_name));
+    let bytes = std::fs::read(file).ok()?;
+    let picture = rt3_kit::ground::picture(&bytes)?;
+    let (rows, cols) = (terrain.rows, terrain.cols);
+    // The table has a row and a column more than the terrain.
+    let rivers = rt3_kit::cellstate::read(&bytes, &world.terrain).map(|state| {
+        (0..rows * cols)
+            .map(|at| state.is_flagged(at / cols * (cols + 1) + at % cols) == Some(true))
+            .collect()
+    });
+    let rivers: Vec<bool> = rivers.unwrap_or_default();
+    Painted::new(picture.side, &picture.rgba, terrain, &rivers)
+}
+
 /// The original's models a session's 3D view draws.
 pub struct Assets {
     archives: Archives,
@@ -272,6 +294,8 @@ pub struct Assets {
     pub buildings: BuildingModels,
     /// The models of bridges for a single track.
     pub bridges: BridgeModels,
+    /// The map's painted ground ([`ground`]), where one was read.
+    pub ground: Option<Painted>,
 }
 
 impl Assets {
@@ -330,6 +354,7 @@ impl Assets {
         Some(Assets {
             archives,
             bridges,
+            ground: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station),

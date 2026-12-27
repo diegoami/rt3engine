@@ -1,0 +1,57 @@
+--- a/crates/rt3ctl/src/player/bank.rs
++++ b/crates/rt3ctl/src/player/bank.rs
+@@ -27,7 +27,7 @@
+ use engine::session::SessionOrder;
+ use rt3_kit::companies::{Line, BOND};
+ 
+-use super::{best_investment, Player};
++use super::{best_investment, Plan, Player};
+ use crate::goal::{Goal, Want, What};
+ 
+ /// How many times its interest a bond should bring, and the company earn that owes it.
+@@ -70,6 +70,7 @@
+         let with = have + (bond.sum - bond.fee) as f64;
+         let (best, alternative) = best_investment(
+             self.plans(with, None, None).into_iter(),
++            Plan::return_per_dollar,
+             self.trace && self.visible_objectives,
+         );
+         let Some(plan) = best else {
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -266,14 +266,20 @@
+     fn return_per_dollar(&self) -> f64 {
+         self.net / self.cost
+     }
++
++    /// What it brings in a year, less the part of all it costs that a year uses up.
++    fn for_a_place(&self) -> f64 {
++        self.net - self.cost / f64::from(YEARS_KEPT)
++    }
+ }
+ 
+ /// Capture the best unchosen plan using the same ordering as the selection.
+ fn best_investment(
+     plans: impl Iterator<Item = Plan>,
++    worth: fn(&Plan) -> f64,
+     record_alternative: bool,
+ ) -> (Option<Plan>, Option<Plan>) {
+-    let compare = |a: &Plan, b: &Plan| a.return_per_dollar().total_cmp(&b.return_per_dollar());
++    let compare = |a: &Plan, b: &Plan| worth(a).total_cmp(&worth(b));
+     let mut alternative = None;
+     let best = plans.max_by(|a, b| {
+         let ordering = compare(a, b);
+@@ -2717,8 +2723,11 @@
+         let room = self.track_length() / 1_500.0;
+         let plans = self.plans(most, None, None).into_iter().filter(in_time);
+         let plans = plans.filter(|plan| !plan.joined || trains < room);
+-        let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
+-        let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
++        // Then a place is what is short, and not money.
++        let plans = plans.filter(|plan| !full || plan.for_a_place() > 2.5 * least_brought);
++        let worth = if full { Plan::for_a_place } else { Plan::return_per_dollar };
++        let record = self.trace && self.visible_objectives;
++        let (best, alternative) = best_investment(plans, worth, record);
+         let line = best.as_ref().map_or(0.0, Plan::return_per_dollar);
+         if self.buy_what_beats(line, goal, left, most) {
+             return true;

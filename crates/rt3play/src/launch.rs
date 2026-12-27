@@ -994,11 +994,23 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// Draws it in a window of another size from now on.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        resize(&mut self.chrome, &mut self.host, (width, height));
+    }
+
     /// One poll of the window that shows it.
     pub fn poll(&mut self, clock: &mut SessionClock, poll: &Poll, pause: bool) -> ChromeState {
         let (chrome, host) = (&mut self.chrome, &mut self.host);
         watch::poll(chrome, host, clock, &mut self.watch, poll, pause)
     }
+}
+
+/// Draws a game in a window of another size from now on.
+pub fn resize(chrome: &mut Chrome, host: &mut SessionHost, (width, height): (u32, u32)) {
+    chrome.resize(width, height);
+    let viewport = chrome.viewport();
+    host.resize(viewport.w as u32, viewport.h as u32);
 }
 
 /// A game opened for play.
@@ -1234,6 +1246,15 @@ impl Launcher {
     /// The profile the screen shows.
     pub fn profile(&self) -> Profile {
         self.profile
+    }
+
+    /// Lays the screen out for a window of another size.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if (self.width, self.height) != (width, height) {
+            (self.width, self.height) = (width, height);
+            self.board = Board::of(width, height);
+            self.skin.forget_sizes();
+        }
     }
 
     /// The screen for the player's games of vanilla in `shelf`, or for no directory at

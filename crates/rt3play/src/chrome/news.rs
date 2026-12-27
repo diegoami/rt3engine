@@ -409,7 +409,7 @@ impl Chrome {
         let w = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
         let note = Rect {
             x: v.x + pad,
-            y: v.y + pad + self.watch_rect().map_or(0, |bar| bar.h),
+            y: self.watch_rect().map_or(v.y, |told| told.bottom()) + pad,
             w: w.max().unwrap_or(0) + 2 * pad,
             h: lines.len() as i64 * step + 2 * pad,
         };

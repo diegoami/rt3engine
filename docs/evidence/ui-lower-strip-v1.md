@@ -35,9 +35,14 @@ the rest to the world above and leaves the strip's right end plain.
 - **Buy and Dispatch are two orders.** The original buys with the route. The
   window says that a bought train stays bought, and closing it drops only the
   drafted stops.
-- **Names on the pictures** (#416): each button of the strip and of the station's and the track's
-  panes has its name along its lower edge until it is used. The original names one only under
-  the pointer.
+- **A name beside the pointer**: where it rests on a picture for a third of a second, the name and
+  what it does stand beside it, and in the line at the bottom at once. The pictures have no words
+  on them, as in the original. (Until 2026-12-27 they had their names on them until they were
+  used, #416; the owner found it too much text.)
+- **A wide window**: the original's board is 4:3. In a wider window the pane and the help line
+  grow to its end, by laying plain columns of the art again. Up to 1,200 pixels high the art is
+  drawn at the size of the window; above it at its own size, and from 1,800 and 2,400 on half
+  as large again and twice as large, so that it stays sharp.
 - **Plates and coins** over the world (#416): the names of the player's stations and trains, and a
   coin on each industry for sale. The original's captures name towns alone; one recorded
   frame has a mark over a station that is looked at.

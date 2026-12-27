@@ -14,7 +14,8 @@
 //!
 //! **Sizes.** The art is drawn for a screen 1600 pixels wide. A [`Board`]
 //! is the 4:3 area of the window the interface occupies, and an image is
-//! drawn at the board's width over 1600.
+//! drawn at the board's width over 1600: at its own size at most, and in a
+//! window that is much larger half as large again or twice as large.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -65,6 +66,9 @@ impl Board {
     pub fn of(width: u32, height: u32) -> Board {
         let (width, height) = (f64::from(width), f64::from(height));
         let w = width.min(height * 4.0 / 3.0);
+        // Larger than it was drawn the art stays sharp in steps alone.
+        let steps = [2.0, 1.5, 1.0].map(|step| step * ART_WIDTH);
+        let w = steps.into_iter().find(|step| *step <= w).unwrap_or(w);
         let h = w * 3.0 / 4.0;
         Board {
             x: 0.0,
@@ -199,11 +203,46 @@ impl Picture {
         }
     }
 
+    /// The picture `more` pixels wider: its columns between two are laid again, forth and back.
+    fn widened(&self, more: i64, [a, b]: [i64; 2]) -> Picture {
+        let w = i64::from(self.w);
+        // So many times back from the second column and forth to it again, which joins at
+        // either end.
+        let times = (more + 2 * (b - a).max(1) - 1) / (2 * (b - a).max(1));
+        let part = more as f64 / (2 * times.max(1)) as f64;
+        let column = |x: i64| match x {
+            x if x < b => x,
+            x if x >= b + more => x - more,
+            x => {
+                let on = ((x - b) as f64 + 0.5) % (2.0 * part);
+                let back = if on < part { on } else { 2.0 * part - on };
+                (b - 1 - back as i64).max(a)
+            }
+        };
+        let columns: Vec<usize> = (0..w + more).map(|x| column(x) as usize * 4).collect();
+        let mut rgba = Vec::with_capacity(columns.len() * self.h as usize * 4);
+        for row in self.rgba.chunks_exact(self.w as usize * 4) {
+            for at in &columns {
+                rgba.extend_from_slice(&row[*at..*at + 4]);
+            }
+        }
+        Picture {
+            w: columns.len() as u32,
+            h: self.h,
+            rgba,
+        }
+    }
+
     /// Draws the picture over the frame at `(x, y)`; `tint` replaces its
     /// colours by one colour times them.
     fn over(&self, frame: &mut Frame, x: i64, y: i64, tint: Option<Rgb>) {
+        self.over_from(frame, x, y, 0, tint);
+    }
+
+    /// The same without its first rows.
+    fn over_from(&self, frame: &mut Frame, x: i64, y: i64, skip: i64, tint: Option<Rgb>) {
         let (width, height) = (i64::from(frame.width), i64::from(frame.height));
-        for row in 0..i64::from(self.h) {
+        for row in skip..i64::from(self.h) {
             let to_y = y + row;
             if !(0..height).contains(&to_y) {
                 continue;
@@ -239,6 +278,8 @@ struct Font {
     bag: ImageBag,
     texture: Rc<Picture>,
     glyphs: RefCell<HashMap<u8, Rc<Picture>>>,
+    /// How much larger than it is the lettering is drawn.
+    scale: f64,
 }
 
 /// A cell of the glyph sheet as the font's texture has it.
@@ -252,7 +293,7 @@ impl Font {
         self.bag
             .images
             .get(usize::from(code(letter)))
-            .map_or(0.0, |image| f64::from(image.numbers[2]))
+            .map_or(0.0, |image| f64::from(image.numbers[2]) * self.scale)
     }
 
     fn glyph(&self, letter: char) -> Option<Rc<Picture>> {
@@ -267,16 +308,16 @@ impl Font {
             .numbers
             .map(f64::from);
         let (w, h) = (w.ceil(), h.ceil());
-        let glyph = Rc::new(self.texture.part([x, y, w, h], w as u32, h as u32));
+        let [to_w, to_h] = [w, h].map(|size| (size * self.scale).round() as u32);
+        let glyph = Rc::new(self.texture.part([x, y, w, h], to_w, to_h));
         self.glyphs.borrow_mut().insert(code, Rc::clone(&glyph));
         Some(glyph)
     }
 
     fn height(&self) -> i64 {
-        self.bag
-            .images
-            .get(usize::from(b'A'))
-            .map_or(0, |image| image.numbers[3].ceil() as i64)
+        self.bag.images.get(usize::from(b'A')).map_or(0, |image| {
+            (image.numbers[3] as f64 * self.scale).ceil() as i64
+        })
     }
 }
 
@@ -298,7 +339,12 @@ struct Art {
     levels: Made<String, Picture>,
     drawn: Made<Drawn, Picture>,
     fonts: Made<(Face, u32), Font>,
+    /// The last picture that was made wider, and what it was made of.
+    widened: RefCell<Option<(Widened, Rc<Picture>)>>,
 }
+
+/// A picture drawn at a size, how much wider it was made, and the columns between which.
+type Widened = (Drawn, i64, [i64; 2]);
 
 /// The window's art, or none.
 #[derive(Default)]
@@ -384,6 +430,7 @@ impl Skin {
                 levels: RefCell::default(),
                 drawn: RefCell::default(),
                 fonts: RefCell::default(),
+                widened: RefCell::default(),
             }),
         })
     }
@@ -481,29 +528,52 @@ impl Skin {
         true
     }
 
-    /// Draws again the part of an image at `(x, y)` that lies at or under
-    /// the window's row `from`: a body's lower edge over what stands on it.
-    pub fn strip(
+    /// Draws an image at `(x, y)` that is `more` pixels wider than it is: what lies between two
+    /// shares of its width is laid again and again, every other time mirrored so that it joins.
+    /// Nothing over the window's row `from` is drawn, where one is given: a body's lower edge
+    /// over what stands on it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn wide(
         &self,
         frame: &mut Frame,
         board: &Board,
         (bag, index): (&str, usize),
         (x, y): (i64, i64),
-        from: i64,
-    ) {
-        let Some((w, h)) = self.size(board, bag, index) else {
-            return;
+        more: i64,
+        between: [f64; 2],
+        from: Option<i64>,
+    ) -> bool {
+        let (Some((w, h)), Some(art)) = (self.size(board, bag, index), &self.art) else {
+            return false;
         };
-        let Some(picture) = self.picture(bag, index, w as u32, h as u32) else {
-            return;
+        let columns = between.map(|share| (share * w as f64).round() as i64);
+        let key = ((bag.to_string(), index, w as u32, h as u32), more, columns);
+        let found = art.widened.borrow().as_ref().and_then(|(made, picture)| {
+            let same = *made == key;
+            same.then(|| Rc::clone(picture))
+        });
+        let wide = match found {
+            Some(picture) => picture,
+            None => {
+                let Some(picture) = self.picture(bag, index, w as u32, h as u32) else {
+                    return false;
+                };
+                let made = Rc::new(picture.widened(more, columns));
+                *art.widened.borrow_mut() = Some((key, Rc::clone(&made)));
+                made
+            }
         };
-        let skip = (from - y).clamp(0, h);
-        let part = Picture {
-            w: picture.w,
-            h: (h - skip) as u32,
-            rgba: picture.rgba[(skip * w * 4) as usize..].to_vec(),
-        };
-        part.over(frame, x, y + skip, None);
+        let skip = from.map_or(0, |from| (from - y).clamp(0, h));
+        wide.over_from(frame, x, y, skip, None);
+        true
+    }
+
+    /// Forgets what was drawn at the sizes of a window that has another one now.
+    pub fn forget_sizes(&self) {
+        if let Some(art) = &self.art {
+            art.drawn.borrow_mut().clear();
+            *art.widened.borrow_mut() = None;
+        }
     }
 
     /// Draws a control at its place: its *Down* image while `down`, else
@@ -577,7 +647,10 @@ impl Skin {
             .rev()
             .find(|width| f64::from(*width) <= board.w + 0.5)
             .unwrap_or(FONT_WIDTHS[0]);
-        if let Some(font) = art.fonts.borrow().get(&(face, wide)) {
+        // The largest is made larger with the art.
+        let scale = (board.w / ART_WIDTH).max(1.0);
+        let key = (face, (f64::from(wide) * scale) as u32);
+        if let Some(font) = art.fonts.borrow().get(&key) {
             return font.clone();
         }
         let font = art
@@ -595,9 +668,10 @@ impl Skin {
                     texture: art.level(&format!("{}_a.dds", bag.texture))?,
                     bag: bag.clone(),
                     glyphs: RefCell::default(),
+                    scale,
                 }))
             });
-        art.fonts.borrow_mut().insert((face, wide), font.clone());
+        art.fonts.borrow_mut().insert(key, font.clone());
         font
     }
 
@@ -713,6 +787,9 @@ mod tests {
         assert_eq!(baseline.scale(), 0.5);
         let wide = Board::of(1600, 900);
         assert_eq!(wide.place([0.0, 0.0, 1.0, 1.0]), [0, 0, 1200, 900]);
+        // The art is not drawn a little larger than it is.
+        assert_eq!(Board::of(2560, 1440).w, 1600.0);
+        assert_eq!(Board::of(3840, 2160).w, 2400.0);
         let tall = Board::of(800, 1000);
         assert_eq!(tall.place([0.0, 0.0, 1.0, 1.0]), [0, 400, 800, 600]);
     }
@@ -733,6 +810,26 @@ mod tests {
         let beyond = picture.part([1.0, 0.0, 2.0, 1.0], 2, 1);
         assert_eq!(beyond.rgba[3], 0);
         assert_eq!(beyond.rgba[7], 0);
+    }
+
+    #[test]
+    fn a_wider_picture_keeps_its_ends_and_its_middle_goes_forth_and_back() {
+        let shade = |value: u8| [value, value, value, 255];
+        let picture = Picture {
+            w: 5,
+            h: 1,
+            rgba: [1, 2, 3, 4, 5].map(shade).concat(),
+        };
+        let shades = |more| -> Vec<u8> {
+            let wide = picture.widened(more, [1, 4]);
+            wide.rgba.chunks(4).map(|texel| texel[0]).collect()
+        };
+        assert_eq!(shades(4), [1, 2, 3, 4, 4, 3, 3, 4, 5]);
+        assert_eq!(
+            shades(12),
+            [1, 2, 3, 4, 4, 3, 2, 2, 3, 4, 4, 3, 2, 2, 3, 4, 5]
+        );
+        assert_eq!(picture.widened(0, [1, 4]), picture);
     }
 
     #[test]
