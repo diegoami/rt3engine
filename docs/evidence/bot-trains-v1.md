@@ -356,3 +356,19 @@ cash of the day. On *Texas Tea*, seed 102, *Dallas* to *Fort Worth* costs $595K 
 with $1.1M in hand: that is the price and the receipts of the larger stations, and right as far as it goes. In July, with $68K, it
 says $295K and 0.47, for the same $172K: the price of small stations with the receipts of larger ones. **So a
 poor company sees its lines too good.** What small stations would bring is never asked.
+
+## The size of a station in the plan, declared before any play
+
+**The rule Z.** Where a town has no station yet, the survey reads the lists of each size, from a small one up to the
+one a town of so many houses should have, as far as the cash pays for it. A new line is reckoned for each pair of
+sizes that was read and can still be paid for, each with the price and the lists of its own; the pair that returns most for
+a dollar is the plan, and the line is laid with those sizes, or smaller ones where the money falls short.
+Stations that stand are left as they are.
+
+It may well lose: with small stations alone the script won 29 of 64 games in gold and with larger ones 61
+([station-sizes-v1.md](station-sizes-v1.md)), and what a larger station brings to later lines is in no plan.
+
+**Choosing:** `objective`, the 32 maps, seeds 7 to 10, 128 pairs, `main` at a2c775a9 (`trains` 8) with and without
+Z. It goes on if it has no fewer points, no more companies lost and no fewer maps with a gold. **Last word:** seeds
+71 to 78, 256 pairs, once, by the four conditions that were set for the double count. *Texas Tea* and *California
+Island* are shown by themselves.
