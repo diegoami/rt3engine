@@ -1,9 +1,10 @@
 //! A window that watches (#653): the watcher's own buttons in the bar at the top, and under
-//! it, on the world, what was just done and why.
+//! the middle of the world, what was just done and why.
 
 use raster2d::Frame;
 
 use super::paint::{self, NOTE};
+use super::places;
 use super::{Chrome, ChromeState, Control, Placed, Rect};
 use crate::news::News;
 use crate::skin::Face;
@@ -34,12 +35,13 @@ pub struct Watching {
 }
 
 /// The most lines the words have.
-const LINES: usize = 2;
+const LINES: usize = 3;
 
 impl Chrome {
     /// Shows the bar of a watcher, or takes it away.
     pub fn set_watching(&mut self, watching: Option<Watching>) {
         self.watching = watching;
+        self.lay_out();
     }
 
     pub fn watching(&self) -> Option<&Watching> {
@@ -54,26 +56,46 @@ impl Chrome {
         self.pass_all_news();
     }
 
-    /// What was just done, as many lines as it takes, and where that stands.
-    fn just_done(&self) -> Option<(Vec<String>, Rect)> {
+    /// What was just done, large, and why under it; and where that stands: under the middle of
+    /// the world, and beside the lower strip's bodies.
+    fn just_done(&self) -> Option<(Vec<(Face, String)>, Rect)> {
         // The sheet of the outcome says it too.
         let watching = self.watching.as_ref().filter(|_| !self.result_open());
-        let line = &watching?.line;
-        let v = self.viewport;
-        let (pad, step) = (self.art(12.0), self.skin.line(&self.board, Face::Body));
-        let room = v.w * 4 / 5;
-        let mut words = self.skin.wrap(&self.board, Face::Body, line, room);
-        words.truncate(LINES);
-        let widths = words.iter();
-        let widths = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
-        let w = widths.max()? + 4 * pad;
-        let rect = Rect {
-            x: v.x + (v.w - w) / 2,
-            y: v.y + pad,
-            w,
-            h: words.len() as i64 * step + pad,
+        let line = Some(watching?.line.as_str()).filter(|line| !line.is_empty())?;
+        let (what, why) = match line.split_once(". ") {
+            Some((what, why)) => (what.to_string(), why),
+            None => (line.trim_end_matches('.').to_string(), ""),
         };
-        Some((words, rect))
+        let v = self.viewport;
+        let pad = self.art(14.0);
+        let bodies = self.of_place(&places::SOLID[3]);
+        let free = v.right() - bodies.right();
+        let room = free - 4 * pad;
+        let wide = |face, words: &str| self.skin.width(&self.board, face, words);
+        let mut lines = match wide(Face::Large, &what) <= room {
+            true => vec![(Face::Large, what)],
+            false => {
+                let lines = self.skin.wrap(&self.board, Face::Body, &what, room);
+                lines.into_iter().map(|line| (Face::Body, line)).collect()
+            }
+        };
+        let why = self.skin.wrap(&self.board, Face::Body, why, room);
+        lines.extend(why.into_iter().map(|line| (Face::Body, line)));
+        lines.truncate(LINES);
+        let w = lines.iter().map(|(face, line)| wide(*face, line)).max()? + 2 * pad;
+        let high = lines
+            .iter()
+            .map(|(face, _)| self.skin.line(&self.board, *face))
+            .sum::<i64>();
+        let h = high + pad;
+        let y = (v.y + v.h * 7 / 10).min(v.bottom() - h - pad);
+        // In the middle, unless a body stands there.
+        let middle = v.x + (v.w - w) / 2;
+        let x = match middle < bodies.right() + pad {
+            true => bodies.right() + (free - w) / 2,
+            false => middle,
+        };
+        Some((lines, Rect { x, y, w, h }))
     }
 
     /// Where it stands, while there is something.
@@ -120,14 +142,13 @@ impl Chrome {
             return;
         };
         paint::shade(frame, rect);
-        let step = self.skin.line(&self.board, Face::Body);
-        for (index, words) in words.iter().enumerate() {
-            let row = Rect {
-                y: rect.y + self.art(6.0) + index as i64 * step,
-                h: step,
-                ..rect
-            };
-            self.centred(frame, Face::Body, words, row, NOTE);
+        let mut y = rect.y + self.art(7.0);
+        for (index, (face, words)) in words.iter().enumerate() {
+            let h = self.skin.line(&self.board, *face);
+            let row = Rect { y, h, ..rect };
+            let ink = if index == 0 { NOTE } else { paint::INK };
+            self.centred(frame, *face, words, row, ink);
+            y += h;
         }
     }
 }

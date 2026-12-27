@@ -368,7 +368,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
             MapMove::West => place("TrainBuy", 10303, [0.3763, 0.4167, 0.0137, 0.0433]),
         },
         // The pane's own close tab.
-        Control::Tool(Tool::Select) => {
+        Control::Tool(Tool::Select) | Control::Fold(true) => {
             place("StationDetail", 46009, [0.4194, 0.6708, 0.0188, 0.0258])
         }
         _ => None,
@@ -457,6 +457,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Dispatch => "Dispatch",
         Control::FocusTrain => "Find train",
         Control::Follow => "Follow",
+        Control::Fold(folds) => match folds {
+            true => "X",
+            false => "",
+        },
         Control::Watch(Viewing::Pause) => "Pause",
         Control::Watch(Viewing::Slower) => "Slower",
         Control::Watch(Viewing::Faster) => "Faster",
@@ -619,6 +623,14 @@ pub(super) fn is_picture(control: Control) -> bool {
 pub(super) fn help(control: Control) -> (&'static str, &'static str) {
     const NOT_YET: &str = "Not in this version.";
     match control {
+        Control::Fold(true) => (
+            "Fold this pane",
+            "One line of what is asked for stays, and the world has the room.",
+        ),
+        Control::Fold(false) => (
+            "What is asked for",
+            "Click to open the pane with the objective, the industries and the news.",
+        ),
         Control::Tool(Tool::Select) => (
             "Close this pane",
             "Go back to the objective. What is built stays. (F1)",

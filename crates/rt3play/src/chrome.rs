@@ -390,6 +390,8 @@ pub enum Control {
     Only(Only),
     /// A watcher's own: how the game is shown (#653).
     Watch(Viewing),
+    /// Folds the objective's pane to one line while a game is watched, or opens it.
+    Fold(bool),
 }
 
 impl Control {
@@ -719,6 +721,7 @@ impl Control {
             Control::FocusTrain => {
                 let _ = host.focus_train();
             }
+            Control::Fold(folds) => chrome.unfolded = !folds,
             // What a watcher does is the watching's.
             Control::Closed(_) | Control::Only(_) | Control::Watch(_) => {}
         }
@@ -956,7 +959,7 @@ pub struct Shown {
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
     tip: bool,
-    watching: Option<Watching>,
+    watching: (Option<Watching>, bool),
 }
 
 /// The window's controls, laid out for one window size.
@@ -1055,6 +1058,9 @@ pub struct Chrome {
     tip: bool,
     /// The bar of a window that watches.
     watching: Option<Watching>,
+    /// Whether one who watches has the objective's pane open. Else the strip is one line of
+    /// what is asked for, and the world has its room.
+    unfolded: bool,
 }
 
 impl Chrome {
@@ -1081,11 +1087,27 @@ impl Chrome {
         let fresh = Chrome::new(width, height);
         (self.width, self.height) = (width, height);
         (self.board, self.viewport) = (fresh.board, fresh.viewport);
+        self.lay_out();
         self.skin.forget_sizes();
         let terrain = self.terrain.clone();
         self.overview = terrain.and_then(|terrain| self.picture(&terrain));
         let borders = std::mem::take(&mut self.borders);
         self.show_borders(&borders);
+    }
+
+    /// Whether the pane is folded to one line of the objective.
+    pub fn folds(&self) -> bool {
+        self.watching.is_some() && !self.unfolded && self.showing() == Pane::Objective
+    }
+
+    /// Gives the world the room that the lower strip leaves it.
+    pub(crate) fn lay_out(&mut self) {
+        let board = &self.board;
+        let end = match self.folds() {
+            true => self.of_place(&places::HELP).y - self.art(6.0),
+            false => (board.y + WORLD_END * board.h).round() as i64,
+        };
+        self.viewport.h = (end - self.viewport.y).max(1);
     }
 
     /// How much wider the window is than its 4:3 board. The lower strip fills it: the pane
@@ -1157,6 +1179,7 @@ impl Chrome {
             rested: None,
             tip: false,
             watching: None,
+            unfolded: false,
         }
     }
 
@@ -1515,6 +1538,7 @@ impl Chrome {
         let solid = !self.viewport.contains(x, y)
             || places::SOLID
                 .iter()
+                .take(places::SOLID.len() - usize::from(self.folds()))
                 .any(|place| self.of_place(place).contains(x, y))
             || self.close_tab().is_some_and(|tab| tab.contains(x, y))
             || self.expand_tab().is_some_and(|tab| tab.contains(x, y))
@@ -1536,7 +1560,9 @@ impl Chrome {
 
     /// The tab of the pane's close button, over the world's lower edge.
     fn close_tab(&self) -> Option<Rect> {
-        if matches!(self.showing(), Pane::Objective | Pane::Draft) {
+        let pane = self.showing();
+        let folds = pane == Pane::Objective && self.watching.is_some() && self.unfolded;
+        if matches!(pane, Pane::Objective | Pane::Draft) && !folds {
             return None;
         }
         let button = self.bound(Control::Tool(Tool::Select), (0, 0))?.rect;
@@ -1737,7 +1763,7 @@ impl Chrome {
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
             tip: self.tip,
-            watching: self.watching.clone(),
+            watching: (self.watching.clone(), self.unfolded),
         }
     }
 
@@ -2284,7 +2310,18 @@ impl Chrome {
             Pane::Draft => Vec::new(),
             // The conditions with places to find, and the rights for sale at the
             // foot of the objective.
+            Pane::Objective if self.folds() => {
+                let film = self.watching.as_ref().is_some_and(|one| one.film);
+                let line = Placed {
+                    control: Control::Fold(false),
+                    rect: self.of_place(&places::HELP),
+                    label: String::new(),
+                };
+                Some(line).filter(|_| !film).into_iter().collect()
+            }
             Pane::Objective => {
+                let folds = self.bound(Control::Fold(true), (0, 0));
+                let folds = folds.filter(|_| self.watching.is_some());
                 let pane = self.pane();
                 let (w, h) = (self.art(150.0), self.art(44.0));
                 let rights = (!self.railway.rights.is_empty()).then_some(Control::Rights);
@@ -2303,6 +2340,7 @@ impl Chrome {
                     label: places::label(control).to_string(),
                 })
                 .chain(self.goal_controls())
+                .chain(folds)
                 .collect()
             }
             list @ (Pane::Stations

@@ -305,6 +305,51 @@ pub(crate) fn along(way: &[WorldPoint], share: f64) -> WorldPoint {
     way.last().copied().unwrap_or_default()
 }
 
+/// What is left of a way after a share of it.
+pub(crate) fn rest(way: &[WorldPoint], share: f64) -> Option<Vec<WorldPoint>> {
+    let mut done = length(way) * share.clamp(0.0, 1.0);
+    for (index, pair) in way.windows(2).enumerate() {
+        let step = distance(pair[0], pair[1]);
+        if step > done {
+            let mut rest = vec![along(pair, done / step)];
+            rest.extend_from_slice(&way[index + 1..]);
+            return Some(rest);
+        }
+        done -= step;
+    }
+    None
+}
+
+/// The parts of a line, from which point to which, that are not among the ways left out.
+pub(crate) fn laid(line: &[WorldPoint], unlaid: &[Vec<WorldPoint>]) -> Vec<[usize; 2]> {
+    // Two points of one path are this near where they are the same.
+    const SAME: f64 = 3.0;
+    let on = |at: WorldPoint, [a, b]: [WorldPoint; 2]| {
+        let way = [b[0] - a[0], b[1] - a[1]];
+        let long = way[0] * way[0] + way[1] * way[1];
+        let part = ((at[0] - a[0]) * way[0] + (at[1] - a[1]) * way[1]) / long.max(1e-9);
+        let part = part.clamp(0.0, 1.0);
+        distance(at, [a[0] + way[0] * part, a[1] + way[1] * part]) < SAME
+    };
+    let out = |pair: &[WorldPoint]| {
+        let middle = [0, 1].map(|axis| (pair[0][axis] + pair[1][axis]) / 2.0);
+        unlaid
+            .iter()
+            .any(|way| way.windows(2).any(|step| on(middle, [step[0], step[1]])))
+    };
+    let mut parts: Vec<[usize; 2]> = Vec::new();
+    for (index, pair) in line.windows(2).enumerate() {
+        if out(pair) {
+            continue;
+        }
+        match parts.last_mut() {
+            Some(last) if last[1] == index => last[1] = index + 1,
+            _ => parts.push([index, index + 1]),
+        }
+    }
+    parts
+}
+
 /// How near the view is to a line it goes along: near enough to see the track, and far enough
 /// not to run.
 pub(crate) fn zoom_along(way: &[WorldPoint], wide: f64) -> f64 {
@@ -414,6 +459,19 @@ mod tests {
         assert_eq!(along(&way, 0.5), [10.0, 10.0]);
         assert_eq!(along(&way, 1.0), [10.0, 30.0]);
         assert_eq!(along(&[], 0.5), [0.0, 0.0]);
+        assert_eq!(rest(&way, 0.0), Some(way.to_vec()));
+        assert_eq!(rest(&way, 0.5), Some(vec![[10.0, 10.0], [10.0, 30.0]]));
+        assert_eq!(rest(&way, 1.0), None);
+        // A line that runs on both ways keeps its ends.
+        let line = [
+            [-50.0, 0.0],
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 30.0],
+            [10.0, 90.0],
+        ];
+        assert_eq!(laid(&line, &[]), [[0, 4]]);
+        assert_eq!(laid(&line, &[way.to_vec()]), [[0, 1], [3, 4]]);
         let long = [[0.0, 0.0], [500.0 * CELL_WORLD_UNITS, 0.0]];
         assert_eq!(zoom_along(&long, 1_000.0), AROUND);
         assert_eq!(zoom_along(&way, 1_000.0), NEAR);
