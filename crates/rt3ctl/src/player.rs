@@ -2111,7 +2111,9 @@ impl Player {
     /// from a year on can still be had after it, until the scenario is lost.
     fn years_left(&self, goal: &Goal) -> f64 {
         let end = if self.visible_objectives {
-            goal.first_year.or(goal.last_year)
+            // The best medal may name no year, and others do: then it is decided as well.
+            let decided = goal.decided.filter(|decided| *decided >= self.year());
+            goal.first_year.or(goal.last_year).or(decided)
         } else {
             let first = goal.first_year.filter(|first| self.year() < *first);
             let last = first.or(goal.last_year);
