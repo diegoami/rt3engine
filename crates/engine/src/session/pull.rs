@@ -276,10 +276,16 @@ impl Session {
     /// What events do to the trains of each power now.
     fn outsides(&self) -> [Outside; 3] {
         let year = self.year();
+        // The computer's trains, since they stop at towers of their own.
+        let guest = self.guest.as_ref();
+        let eased = guest.is_some_and(|guest| guest.served_apart);
+        let quicker = if eased { pull::QUICKER } else { 1.0 };
         ["steam", "diesel", "electric"].map(|kind| {
             let Some(events) = &self.events else {
                 return Outside {
                     kept: self.kept_at(),
+                    acceleration: quicker,
+                    eased,
                     ..Outside::of_year(year)
                 };
             };
@@ -290,7 +296,8 @@ impl Session {
                 year,
                 power: both("power"),
                 speed: both("speed"),
-                acceleration: both("acceleration"),
+                acceleration: both("acceleration") * quicker,
+                eased,
                 water: of("water-use"),
                 sand: of("sand-use"),
                 oil: of("oil-use"),

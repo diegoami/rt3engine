@@ -47,6 +47,10 @@ const SAND: f64 = 0.011 * 1.12;
 /// Minutes to fill up with water and sand, and with oil (`0x004b10d0`).
 const FILL_WATER: f64 = 14_400.0;
 const FILL_OIL: f64 = 18_720.0;
+/// What the computer's trains use of what they have less than half of (`0x004afa10`), and
+/// how much quicker they gather speed (`0x004b0310`).
+const EASED: f64 = 0.4;
+pub const QUICKER: f64 = 1.3;
 /// A train looks for a tower or a shed below so much.
 pub const LOW: f64 = 0.6;
 /// Minutes it stands at one before and after it is filled up.
@@ -272,6 +276,8 @@ pub struct Outside {
     pub fuel: f64,
     /// What the bill for fuel is multiplied by, by the level of difficulty.
     pub kept: f64,
+    /// Whether its trains use less of what they have less than half of, as the computer's do.
+    pub eased: bool,
 }
 
 impl Outside {
@@ -288,6 +294,7 @@ impl Outside {
             reliability: 0,
             fuel: 0.0,
             kept: 1.0,
+            eased: false,
         }
     }
 }
@@ -758,7 +765,15 @@ impl Haul {
     ) {
         for piece in way.index(from)..way.index(to) {
             let slope = way.pieces[piece + 1].slope.abs();
-            let used = |full: f64, part: f64| (full - part).max(0.0);
+            let eased = puller.outside.eased;
+            let used = |full: f64, part: f64| {
+                let part = if eased && full < 0.5 {
+                    EASED * part
+                } else {
+                    part
+                };
+                (full - part).max(0.0)
+            };
             if puller.engine.power == Power::Steam {
                 self.water = used(self.water, WATER * puller.outside.water);
             }

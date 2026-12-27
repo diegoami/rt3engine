@@ -20,7 +20,7 @@ pub mod train;
 pub mod view;
 
 use engine::laying::Laying;
-use engine::session::{Refusal, Session, SessionOrder, BUILT_STATION_BASE};
+use engine::session::{Refusal, Session, SessionOrder, StationSize, BUILT_STATION_BASE};
 use engine::track::{
     check_station_on_track, check_trackside_station, distance, station_on_track, Network,
     StationRefusal, TrackSpot, STATION_TRACK_OFFSET,
@@ -73,11 +73,13 @@ pub enum OrderDraft {
     BuildStation {
         at: WorldPoint,
         heading: f64,
+        size: StationSize,
     },
     BuildStationOnTrack {
         path: usize,
         at: WorldPoint,
         flipped: bool,
+        size: StationSize,
     },
 }
 
@@ -133,18 +135,21 @@ impl OrderDraft {
                 dwell_ticks: *dwell_ticks,
             },
             OrderDraft::RemoveLastBuild => SessionOrder::RemoveLastBuild,
-            OrderDraft::BuildStationOnTrack { path, at, flipped } => {
-                SessionOrder::BuildStationOnTrack {
-                    path: *path,
-                    at: *at,
-                    flipped: *flipped,
-                    size: Default::default(),
-                }
-            }
-            OrderDraft::BuildStation { at, heading } => SessionOrder::BuildTracksideStation {
+            OrderDraft::BuildStationOnTrack {
+                path,
+                at,
+                flipped,
+                size,
+            } => SessionOrder::BuildStationOnTrack {
+                path: *path,
+                at: *at,
+                flipped: *flipped,
+                size: *size,
+            },
+            OrderDraft::BuildStation { at, heading, size } => SessionOrder::BuildTracksideStation {
                 at: *at,
                 heading: *heading,
-                size: Default::default(),
+                size: *size,
             },
         }
     }
@@ -174,6 +179,7 @@ pub struct ClientCore {
     /// The Station tool's heading, in steps of
     /// [`STATION_HEADING_STEP_DEGREES`].
     station_step: u8,
+    station_size: StationSize,
     /// The id the session gives the next station.
     next_station: usize,
 }
@@ -190,6 +196,7 @@ impl ClientCore {
             orders: Vec::new(),
             last_refusal: None,
             station_step: 0,
+            station_size: StationSize::Small,
             next_station: BUILT_STATION_BASE,
         }
     }
@@ -198,6 +205,15 @@ impl ClientCore {
     /// `(cos h, -sin h)`, so heading 0 puts the track axis along world +x.
     pub fn station_heading(&self) -> f64 {
         f64::from(self.station_step) * STATION_HEADING_STEP_DEGREES.to_radians()
+    }
+
+    /// The size of station the Station tool builds.
+    pub fn station_size(&self) -> StationSize {
+        self.station_size
+    }
+
+    pub fn set_station_size(&mut self, size: StationSize) {
+        self.station_size = size;
     }
 
     /// The heading's step, 0 to 7.
@@ -506,13 +522,18 @@ impl ClientCore {
                         path: spot.path,
                         at: spot.at,
                         flipped,
+                        size: self.station_size,
                     });
                     Outcome::Station { at, heading }
                 }
                 Ok(()) => {
                     self.track.record_station(self.next_station, at, heading);
                     self.next_station += 1;
-                    self.emit(OrderDraft::BuildStation { at, heading });
+                    self.emit(OrderDraft::BuildStation {
+                        at,
+                        heading,
+                        size: self.station_size,
+                    });
                     Outcome::Station { at, heading }
                 }
                 Err(refusal) => {

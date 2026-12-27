@@ -219,6 +219,7 @@ pub(crate) fn host_of(
         )
         // What the player builds beside the track.
         .chain(engine::services::Serves::ALL.map(|one| one.building_type().to_string()))
+        .chain(crate::assets::STATIONS.map(str::to_string))
         .collect();
     // No installation, or one without the models: the declared geometry.
     let assets = drawn.root.and_then(|root| Assets::load(&root, &models));

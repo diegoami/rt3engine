@@ -3,6 +3,7 @@
 
 use super::paint::{INK, NOTE, REFUSED};
 use super::*;
+use engine::session::StationSize;
 use raster2d::Frame;
 
 const TRACK: Control = Control::Tool(Tool::Track);
@@ -532,8 +533,15 @@ fn a_closed_control_explains_itself_and_every_control_has_help() {
     }
     let mut chrome = mapped();
     chrome.set_tool(Tool::Station);
-    let (_, words) = help(&mut chrome, Control::Only(Only::SmallStation));
-    assert!(words.contains("in this version"), "{words}");
+    // Each size of station says who comes to it.
+    for size in StationSize::ALL {
+        let (title, words) = help(&mut chrome, Control::Size(size));
+        assert!(title.contains(size.name()), "{title}");
+        assert!(
+            words.to_lowercase().contains("passengers and mail"),
+            "{words}"
+        );
+    }
     // The dimming: a closed control's face is darker than an open one's.
     chrome.route(&Poll::default());
     let frame = shown(&chrome, &scenario());
@@ -1023,7 +1031,7 @@ fn the_tools_pane_shows_the_selected_tool_and_takes_its_own_clicks() {
     let station = [
         Control::TurnStation(-1),
         Control::TurnStation(1),
-        Control::Only(Only::SmallStation),
+        Control::Size(StationSize::Small),
     ];
     let track = [
         Control::Commit,

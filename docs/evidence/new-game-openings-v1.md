@@ -142,7 +142,7 @@ There are about as many buildings as before. **But a station at the marker gets 
 | Mean of all towns, before | 19.4, 19.5 | 19.9, 19.9 | 19.9, 20.1 |
 | Mean of all towns, since | **9.2, 10.4** | 14.7, 15.9 | **19.2, 19.8** |
 
-Before, a small station at the marker had 97 % of what a large one had, so size meant nothing. Since, it has 48 %, and at the best place 53 %. **A person's stations are all small in the engine**, and so are the scripted player's; the other companies build medium and large ones (`rivals` 7), and the original sells the person all three. So what wants mending first is the choice of size, and then the place. That this alone gives back the medals was not tried. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
+Before, a small station at the marker had 97 % of what a large one had, so size meant nothing. Since, it has 48 %, and at the best place 53 %. **A person's stations were all small in the engine**, and so were the scripted player's; the other companies build medium and large ones (`rivals` 7), and the original sells the person all three. So the choice of size was mended first, and it alone gave back the medals ([station-sizes-v1.md](station-sizes-v1.md)): both can build all three now. The plays on record that the launcher shows ([scenario-plays-v1.md](scenario-plays-v1.md)) are of games before this.
 
 **The other companies** have somewhat fewer trains on *Germantown*, and on the towns of the original's own game as many as before. The mean of 32 games (`rivals` 9, bridges 2) after so many months in which the player does nothing, least and most in brackets:
 

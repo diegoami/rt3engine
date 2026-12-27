@@ -9,6 +9,7 @@
 use client_core::Tool;
 use engine::laying::BridgeChoice;
 use engine::services::Serves;
+use engine::session::StationSize;
 
 use super::{Control, List, MapMove};
 use crate::clock::Speed;
@@ -28,8 +29,6 @@ pub enum Closed {
     Resign,
     WoodenBridge,
     StoneBridge,
-    MediumStation,
-    LargeStation,
     ServiceTower,
     Maintenance,
     OtherBuilding,
@@ -42,7 +41,6 @@ pub enum Closed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Only {
     SingleTrack,
-    SmallStation,
     LockedHeading,
 }
 
@@ -78,9 +76,9 @@ pub(super) const STRIP: [Control; 17] = [
 ];
 
 pub(super) const STATION: [Control; 9] = [
-    Control::Only(Only::SmallStation),
-    Control::Closed(Closed::MediumStation),
-    Control::Closed(Closed::LargeStation),
+    Control::Size(StationSize::Small),
+    Control::Size(StationSize::Medium),
+    Control::Size(StationSize::Large),
     Control::Closed(Closed::ServiceTower),
     Control::Closed(Closed::Maintenance),
     Control::Closed(Closed::OtherBuilding),
@@ -323,9 +321,9 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Closed(Closed::Resign) => file(7006, 0, 2),
         Control::Quit => file(7007, 1, 2),
         Control::CloseFile => place("FileOpt", 7008, [0.1312, 0.3525, 0.08, 0.0617]),
-        Control::Only(Only::SmallStation) | Control::PlaceStations => size(27004, 0, 0),
-        Control::Closed(Closed::MediumStation) => size(27005, 0, 1),
-        Control::Closed(Closed::LargeStation) => size(27006, 0, 2),
+        Control::Size(StationSize::Small) => size(27004, 0, 0),
+        Control::Size(StationSize::Medium) => size(27005, 0, 1),
+        Control::Size(StationSize::Large) => size(27006, 0, 2),
         Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => size(27007, 1, 0),
         Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => size(27008, 1, 1),
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => size(27009, 1, 2),
@@ -385,8 +383,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Resign => "Resign",
             Closed::WoodenBridge => "Wood",
             Closed::StoneBridge => "Stone",
-            Closed::MediumStation => "Medium",
-            Closed::LargeStation => "Large",
             Closed::ServiceTower => "Tower",
             Closed::Maintenance => "Shed",
             Closed::OtherBuilding => "Other",
@@ -404,7 +400,6 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Tunnels | Control::Overpasses => "",
         Control::SecondNow => "Lay it",
         Control::TakeDown => "Bulldoze",
-        Control::Only(Only::SmallStation) => "Small",
         Control::Only(Only::LockedHeading) => "Locked",
         Control::Clock { paused: true } => "||",
         Control::Clock { paused: false } => ">",
@@ -463,7 +458,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::OtherBuildings => "Other",
         Control::Serve(Serves::Tower) => "Tower",
         Control::Serve(Serves::Shed) => "Shed",
-        Control::PlaceStations => "Small",
+        Control::Size(StationSize::Small) => "Small",
+        Control::Size(StationSize::Medium) => "Medium",
+        Control::Size(StationSize::Large) => "Large",
+        Control::Enlarge(..) => "Enlarge",
         Control::AllTrains => "All trains",
         Control::SortTrains(_)
         | Control::ShowTrains
@@ -576,9 +574,9 @@ pub(super) fn caption(control: Control) -> Option<&'static str> {
         Control::Closed(Closed::Overview) => "World",
         Control::File => "File",
         Control::Closed(Closed::Ledger) | Control::Ledger => "Books",
-        Control::Only(Only::SmallStation) | Control::PlaceStations => "Small",
-        Control::Closed(Closed::MediumStation) => "Medium",
-        Control::Closed(Closed::LargeStation) => "Large",
+        Control::Size(StationSize::Small) => "Small",
+        Control::Size(StationSize::Medium) => "Medium",
+        Control::Size(StationSize::Large) => "Large",
         Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => "Water",
         Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => "Repairs",
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => "Factory",
@@ -626,8 +624,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Resign => "Resign",
                 Closed::WoodenBridge => "Wooden bridges",
                 Closed::StoneBridge => "Stone bridges",
-                Closed::MediumStation => "Medium station",
-                Closed::LargeStation => "Large station",
                 Closed::ServiceTower => "Service tower",
                 Closed::Maintenance => "Maintenance facility",
                 Closed::OtherBuilding => "Other buildings",
@@ -637,9 +633,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             match closed {
                 Closed::WoodenBridge | Closed::StoneBridge => {
                     "Not in this railway: its track lies on the water, as when it was begun."
-                }
-                Closed::MediumStation | Closed::LargeStation => {
-                    "Not in this version: every station has one size."
                 }
                 Closed::FlexibleHeading => {
                     "Not in this version: a station stands as the dial shows."
@@ -693,9 +686,21 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::TakeNow => ("Take down", "Do what is asked. No undo brings it back."),
         Control::LeaveTake => ("Not now", "Take nothing down."),
-        Control::Only(Only::SmallStation) => (
+        Control::Size(StationSize::Small) => (
             "Place a small station",
-            "The one size in this version. It serves towns inside the ring.",
+            "Best by farms and mines. Passengers and mail come only from inside the ring.",
+        ),
+        Control::Size(StationSize::Medium) => (
+            "Place a medium station",
+            "For a town. It takes passengers and mail from farther than a small one.",
+        ),
+        Control::Size(StationSize::Large) => (
+            "Place a large station",
+            "For a city. It takes passengers and mail from farthest.",
+        ),
+        Control::Enlarge(..) => (
+            "Make it larger",
+            "You pay the full price of the new size. Nothing comes back for the old one.",
         ),
         Control::Only(Only::LockedHeading) => (
             "Locked",
@@ -857,7 +862,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Place a maintenance facility",
             "It gives oil to trains that run low. Without it they break down far more often.",
         ),
-        Control::PlaceStations => ("Place a small station", "Go back to building stations."),
         Control::Deal => ("Go on", "You are asked once more before anything is paid."),
         Control::DealNow => ("Do it", "It is done at once."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),

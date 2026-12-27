@@ -54,6 +54,8 @@ const BRIDGE_TEXTURE: &str = "Infrastructure";
 /// The station drawn for a station whose saved building type has no record
 /// of its own.
 pub const DEFAULT_STATION: &str = "ClpbrdStationSml";
+/// The types of the player's stations by size.
+pub const STATIONS: [&str; 3] = [DEFAULT_STATION, "ClpbrdStationMed", "ClpbrdStationLrg"];
 
 /// The model of one vehicle type, as the host places it.
 #[derive(Debug, Clone, PartialEq)]

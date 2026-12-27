@@ -507,6 +507,16 @@ pub struct BuiltStation {
     pub size: usize,
 }
 
+/// What a station sells from: a ring on the map, and the buildings in the cells within it,
+/// which are the ones it takes passengers and mail from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StationReach {
+    pub middle: WorldPoint,
+    pub radius: f64,
+    pub houses: usize,
+    pub others: usize,
+}
+
 /// How large a station is: what it costs and how far it reaches, and nothing else
 /// (`docs/evidence/station-sizes-v1.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -4063,6 +4073,25 @@ impl Session {
         let at = at.map(|part| part / crate::freight::CELL_UNITS);
         let (houses, _) = self.freight()?.town_houses(at)?;
         Some(StationSize::for_houses(houses))
+    }
+
+    /// What a station of a size would sell from at a place; `None` in a game without freight.
+    pub fn station_reach(&self, at: WorldPoint, size: StationSize) -> Option<StationReach> {
+        let units = crate::freight::CELL_UNITS;
+        let freight = self.freight()?;
+        let (middle, radius, [houses, others]) =
+            freight.reach_of(at.map(|part| part / units), size.index());
+        Some(StationReach {
+            middle: middle.map(|part| part * units),
+            radius: radius * units,
+            houses,
+            others,
+        })
+    }
+
+    /// Checks whether a station of a size can be paid for, wherever it is.
+    pub fn check_station_price(&self, size: StationSize) -> Result<(), StationRefusal> {
+        self.price_of_larger(size).map(|_| ())
     }
 
     /// The price of a medium or a large station the company can pay for. A small one's is

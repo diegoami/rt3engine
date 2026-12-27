@@ -33,7 +33,10 @@ pub const PARTS_VERSION: u32 = 7;
 pub const STRAIGHT_VERSION: u32 = 8;
 /// Rivers above sea level are water to a rival's line, by the map's own table.
 pub const RIVERS_VERSION: u32 = 9;
-pub const RIVALS_VERSION: u32 = RIVERS_VERSION;
+/// A rival's sheds and towers stand along its line and serve its trains, which start
+/// quicker and use less than a person's.
+pub const SERVED_VERSION: u32 = 10;
+pub const RIVALS_VERSION: u32 = SERVED_VERSION;
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -443,6 +446,10 @@ impl Rivals {
 
     pub(crate) fn lays_straight(&self) -> bool {
         self.version >= STRAIGHT_VERSION
+    }
+
+    pub(crate) fn are_served(&self) -> bool {
+        self.version >= SERVED_VERSION
     }
 
     pub(crate) fn pays_by_parts(&self) -> bool {

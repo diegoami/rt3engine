@@ -55,8 +55,12 @@ const FELT_SHEET: usize = 65;
 /// The blank button of the file menu, down and up, which carries this
 /// client's own words.
 const BLANK: (&str, usize, usize) = ("FileOpt.imb", 1, 2);
-/// The picture of the station this version builds.
-const STATION_PICTURE: &str = "2DClpbrdStationSml.imb";
+/// The pictures of the stations this version builds, by size.
+const STATION_PICTURES: [&str; 3] = [
+    "2DClpbrdStationSml.imb",
+    "2DClpbrdStationMed.imb",
+    "2DClpbrdStationLrg.imb",
+];
 /// How far the station's picture shows, `[x, y, w, h]` of the board: the
 /// opening of the pane's art.
 const PANE_CORNER: [f64; 4] = [0.3994, 0.6967, 0.0, 0.0];
@@ -176,7 +180,11 @@ impl Chrome {
             );
         }
         self.draw_cargo(frame);
-        for placed in self.table_buttons() {
+        for placed in self
+            .table_buttons()
+            .into_iter()
+            .chain(self.enlarge_buttons())
+        {
             self.draw_control(frame, &placed, state);
         }
         self.draw_wanted(frame, state);
@@ -256,6 +264,10 @@ impl Chrome {
             }
             Control::Train(id) => self.railway.owned == Some(id),
             Control::OtherBuildings => self.railway.siting,
+            Control::Size(size) => {
+                let other = self.railway.siting || self.railway.placing.is_some();
+                self.railway.station_size == size && !other
+            }
             Control::Serve(serves) => self.railway.placing == Some(serves),
             Control::TakeDown => self.railway.taking,
             Control::LayDouble => self.railway.laying.double && !self.railway.taking,
@@ -289,7 +301,7 @@ impl Chrome {
                 control,
                 Control::Only(_)
                     | Control::OtherBuildings
-                    | Control::PlaceStations
+                    | Control::Size(_)
                     | Control::Serve(_)
                     | Control::LayTrack
                     | Control::TakeDown
@@ -299,8 +311,6 @@ impl Chrome {
                         Closed::FlexibleHeading
                             | Closed::WoodenBridge
                             | Closed::StoneBridge
-                            | Closed::MediumStation
-                            | Closed::LargeStation
                             | Closed::ServiceTower
                             | Closed::Maintenance
                             | Closed::OtherBuilding
@@ -472,6 +482,7 @@ impl Chrome {
                 && matches!(
                     placed.control,
                     Control::OtherBuildings
+                        | Control::Size(_)
                         | Control::Serve(_)
                         | Control::TakeDown
                         | Control::LayDouble
@@ -607,7 +618,7 @@ impl Chrome {
                     self.skin.image(
                         frame,
                         &self.board,
-                        (STATION_PICTURE, 0),
+                        (STATION_PICTURES[self.railway.station_size.index()], 0),
                         (picture.x, picture.y),
                         Some((picture.w, picture.h)),
                     );
@@ -823,7 +834,8 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body).max(1);
         let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
         // Under the guide bar, and clear of the middle of the view.
-        let high = (room.y - self.viewport.y) * 3 / 5;
+        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let high = (room.y - self.viewport.y) * 3 / 5 - buttons;
         let lines = (high / line - 1).max(2) as usize;
         let foot: Vec<String> = foot.into_iter().take(lines / 2).collect();
         (sheet.rows.len().min(lines - foot.len()), foot)
@@ -840,7 +852,8 @@ impl Chrome {
         let sheet = self.cargo_sheet()?;
         let (rows, foot) = self.cargo_words(sheet);
         let line = self.skin.line(&self.board, Face::Body);
-        let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0);
+        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0) + buttons;
         let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
         let pane = self.pane();
         Some(Rect {

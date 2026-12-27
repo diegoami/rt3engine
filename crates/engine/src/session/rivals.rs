@@ -188,7 +188,7 @@ pub(super) struct Seat {
     money: Option<Box<Money>>,
     standing: Option<Arc<Railways>>,
     /// Nobody but the player buys companies, so it is `None` but while the player's is here.
-    grown: Option<Arc<Railway>>,
+    pub grown: Option<Arc<Railway>>,
     access: Vec<bool>,
     industry: Option<Box<Industry>>,
     counts: Counts,
@@ -218,6 +218,8 @@ pub(super) struct Guest {
     pub draws: SplitMix64,
     /// What it means to build, in a game where rivals do.
     pub plans: Option<Lines>,
+    /// Whether its trains are served at its own towers and sheds, and not at its stations.
+    pub served_apart: bool,
     /// The railways of all others and the player's own, and who serves the towns, while it
     /// looks for a line.
     pub around: Vec<Railway>,
@@ -228,6 +230,10 @@ impl Guest {
     /// The railways that are not its own, while it looks for a line.
     pub fn others(&self) -> &[Railway] {
         &self.around
+    }
+
+    pub fn id(&self) -> u32 {
+        self.id
     }
 
     /// How far its stations' ids are from the player's.
@@ -828,6 +834,7 @@ impl Session {
                 bars: start.map.bars,
                 draws: SplitMix64::new(seed ^ DRAWS),
                 plans: start.build().then(|| Lines::of(character)),
+                served_apart: self.serviced && start.are_served(),
                 around: Vec::new(),
                 served: Vec::new(),
             })),
