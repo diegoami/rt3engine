@@ -23,7 +23,7 @@ So a person learns that people want to travel, and how many over the whole map, 
 
 | Where | What it tells |
 |---|---|
-| **The map of a cargo,** from the first day and without a company's line | The price by colour, red, yellow and green, a mark where it is dearest, boxes where loads lie. **And in numbers under the pointer, at any place: the price there and how much lies there,** for instance meat at Milan $276,000 and 0.7 loads |
+| **The map of a cargo,** from the first day and without a company's line | The price by colour, red, yellow and green, boxes where loads lie, a red triangle over a building that makes it and a green one over a building that wants it ([cargo-map-v1.md](cargo-map-v1.md)). **And in numbers under the pointer, at any place: the price there and how much lies there,** for instance meat at Milan $276,000 and 0.7 loads |
 | **A station's sheet, without a line** | Every cargo: the loads in reach and the price of one, of what is offered and of what is not. There is no list of what is wanted: the price says it |
 | **The pointer on a cargo there** | The company's other stations with their price. With one station, none |
 | **A station as a preview** | Nothing of goods; but the map of a cargo can be looked at first |

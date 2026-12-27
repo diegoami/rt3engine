@@ -824,3 +824,28 @@ fn by_the_rules_of_1_06_one_cargo_by_name_is_taken_at_a_loss() {
         );
     }
 }
+
+/// The map of a cargo (#684, `docs/evidence/cargo-map-v1.md`) says of a place what a station
+/// there has, marks who makes it, and changes nothing.
+#[test]
+fn the_map_of_a_cargo_shows_its_price_and_where_it_lies() {
+    let session = travelling(60.0, 60.0);
+    let before = digest(&session);
+    let map = session.cargo_map(Some("Ore")).expect("ore is traded");
+    let at = MINE_AT.map(|part| part / 92.0);
+    let mine = map.cell_at(at[0], at[1]).expect("on the map");
+    let goods = session.goods_at(MINE_AT, "Ore").expect("a price");
+    assert_eq!(map.prices[mine], goods.price);
+    assert!(map.loads[mine] > 0.0 && f64::from(map.loads[mine]) <= goods.loads + 1e-6);
+    assert_eq!(map.makes, [mine]);
+    let dearest = map.dearest.expect("a dry cell");
+    assert!(map.share(dearest) >= map.share(mine));
+    assert!(map.prices.iter().all(|price| *price <= map.prices[dearest]));
+    // People have no price, and all cargo is what lies there together.
+    let people = session.cargo_map(Some("Passengers")).expect("they travel");
+    assert!(people.prices.is_empty() && people.dearest.is_none());
+    let all = session.cargo_map(None).expect("a game with goods");
+    assert!(all.loads[mine] >= map.loads[mine] && all.share(mine).is_none());
+    assert!(session.cargo_map(Some("Spice")).is_none());
+    assert_eq!(digest(&session), before);
+}
