@@ -9,7 +9,7 @@ executable, base `0x00400000`. **No original game was run**, so how many lines r
 
 ## Do they grow too fast? (#538, 2026-12-27)
 
-**There is no rule to change.** Begun from a railway of the original, the engine's companies do with their money what the original's do: 13.0 trains after nine years more, where it has 13, and each year between within a train and a half of it. A new game of the engine has 21 on average (8 to 38), 23 on the towns of the original's one ten-year game. The surplus comes in the first two years, by who gets to a second line, and small luck there is large after ten years. One game of the original cannot say whether 21 is too many. The books of both by year, what was refuted and what is open: [below](#where-the-rivals-money-goes-by-year-538).
+**They did, and the rule is found** (written later the same day; this place said for some hours that there was no rule to change). Begun from g1's railways the engine's companies come out as the original's, 13.0 trains for 13 after nine years more. But those are too poor to come to the gate where it goes wrong. A second ten years of the original, on opening 1620, has 14 trains where the engine has 12 to 44, the middle 25: and **none of its four companies lays a second line**, where 61 of the engine's 128 do, with one at least in each of 32 games. How the original looks for the town of a later line was read again, in the machine code: [below](#how-the-original-looks-for-a-later-line-rivals-11).
 
 ## What the original does
 
@@ -1011,3 +1011,21 @@ In $1,000 over the nine years, original and engine: running costs 4,003 and 4,06
 ### A fault of continued saves, found with it
 
 **Towns grow too little in a game begun from a save of the original.** The scenario record has the density of the map twice: at `+0xbe2` as the map gave it, and at `+0xbde` as it is now. The importer reads the first. In g1 the second is 1.09273 at the start, which is 1.03³, 1.12551 a year later, and 1.42576 and 1.46141 at the last two New Years: 3 % a year, and 2.5 % from the eleventh on. That is the rule of [town-change-v1.md](town-change-v1.md), seen now over ten years. After ten years from g1's first save there are 1,269 buildings (1,232 to 1,315 in 16 games) where new games have 1,359 and the original 1,398. With the right field there are 1,357. Four maps differ in the two fields as they are shipped (*War Effort*, *California Island*, *Rhodes Unfinished*, *Poland*); which one a new game takes is not read, so new games stay as they are. **Mended with `save_state` 2** ([save-state-import-v1.md](save-state-import-v1.md)); games kept before go on as they were.
+
+## How the original looks for a later line (`rivals` 11)
+
+2026-12-27. Read in `0x00406050`, the choice at `0x004064c0` to `0x004065a0` in the machine code and not only decompiled. Until `rivals` 10 the engine took the towns by what they are worth by the way, best first. **The original does not:**
+
+- It goes through the towns in the order of the map's list and keeps the one so far best. But it sets a town's **worth** against the best one's worth **by the way** (`+0x350` of the stack against `+0x990`), which is always less from 17 cells on. So a town farther down the list takes the place of a better one, however far it lies.
+- **At a town that was tried already in this look, or that failed in the last one, the going through ends,** where that town would have been the best so far (`je 0x406598`, `je 0x406594`: out of the loop, and not to its next turn). What stands farther down the list is not looked at. If nothing was found so, it goes through once more without minding those of the last look.
+- A town for which a line may cost no more than $500,000 is tried too, in this sense.
+- So up to ten times, or until two lines can be laid.
+
+That is most likely a slip of the original's, and it makes most looks end with nothing: twelve looks were seen in g1, g2 and k1 and no line, two of them with over $400,000.
+
+**Declared before it was built,** *Germantown*, *Normal*, 32 games on each opening, `rivals` 11 beside 10:
+
+1. Of 128 companies fewer than 32 lay a later line in ten years on 1620, and on 314 (61 and 58 with `rivals` 10; 0 and 1 of four in the original).
+2. After 120 months the middle on 1620 is 18 trains or fewer (25 now), and the original's 14 lies above the lowest tenth.
+3. The game of the original that runs now, whose opening is not known here yet, ends within the middle 90 % of the engine's.
+4. From g1's save of January 1851 there are 9 to 13 trains after nine years (13.0 now).
