@@ -298,6 +298,18 @@ fn station_input(station: &StationMark) -> FootprintInput {
     }
 }
 
+/// Whether a building of the site is that saved station: by its slot, or, in a
+/// game begun from a save, where the station has a number of the session's own,
+/// by its place.
+fn stands_as(footprint: &engine::track::Footprint, station: &StationMark) -> bool {
+    footprint.slot == station.slot
+        || engine::site::is_station(&footprint.building_type)
+            && footprint_input(footprint).is_some_and(|input| {
+                let [x, z] = [0, 1].map(|axis| input.centre[axis] - station.centre[axis]);
+                x.hypot(z) < 1.0
+            })
+}
+
 /// Read the site's declared rectangle as centre, heading and half extents.
 fn footprint_input(footprint: &engine::track::Footprint) -> Option<FootprintInput> {
     let [a, b, c, d] = footprint.polygon.as_slice() else {
@@ -764,11 +776,7 @@ pub fn ground_input(session: &Session, saved: &SavedTrack) -> SceneInput {
                 saved
                     .stations()
                     .iter()
-                    .filter(|station| {
-                        !footprints
-                            .iter()
-                            .any(|footprint| footprint.slot == station.slot)
-                    })
+                    .filter(|station| !footprints.iter().any(|one| stands_as(one, station)))
                     .map(station_input),
             )
             .collect(),
@@ -820,5 +828,24 @@ mod tests {
         let mut footprint = site_footprint([0.0, 0.0], 0.0, [10.0, 10.0]);
         footprint.polygon.pop();
         assert_eq!(footprint_input(&footprint), None);
+    }
+
+    /// A game begun from a save has the save's station under a number of its own.
+    /// It is one building, not two.
+    #[test]
+    fn a_saved_station_with_a_new_number_is_the_same_station() {
+        let mark = StationMark {
+            slot: 532,
+            building_type: "VictorianStationMed".to_string(),
+            centre: [1500.0, 2500.0],
+            heading: 0.7,
+            half_extent: [30.0, 92.0],
+        };
+        let mut station = site_footprint([1500.0, 2500.0], 0.7, [30.0, 92.0]);
+        assert!(!stands_as(&station, &mark), "a mine is no station");
+        station.building_type = "VictorianStationMed".to_string();
+        assert!(stands_as(&station, &mark));
+        let elsewhere = site_footprint([1500.0, 2700.0], 0.7, [30.0, 92.0]);
+        assert!(!stands_as(&elsewhere, &mark));
     }
 }
