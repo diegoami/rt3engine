@@ -120,6 +120,15 @@ unit of height, however it is spread.
   has (`0x004951f0`, called at `0x0049f0e9`). The first piece, bridges and
   tunnels are exempt. Measured: 2 of 16,914 ordinary and ramp pieces have a rail steeper
   than that, both on *Greenland Growing*.
+  **In the engine since `bridges` 3** (2026-12-27): a line with such a piece is refused as a
+  whole, `TooSteep`, where the original stops before it. The piece after a bridge, a ramp or
+  a tunnel is exempt too, as there. The search for a way takes a slope aslant or leads round
+  it. Before, nothing was refused for its slope: of the lines that the scripted player laid,
+  4 of 31 and 2 of 31 on *Crossing the Alps* were too steep in two plays that won gold, up
+  to 325 %; 5 of 63 on *Mexico*, 1 of 36 on *Italy*, none on four other maps.
+  **A tunnel of itself** (*Average*, over 36 % into a hill of 175 or more) is bored where the
+  player's setting asks for it, as the window's does from the start. The scripted player
+  orders none, which the original's *Never* allows as well.
 - A service tower on existing track needs a displayed grade of at most 5.5 %
   (`0x004197e0`). *Corrected 2026-12-26: this said any station*
   ([service-buildings-v1.md](service-buildings-v1.md)).

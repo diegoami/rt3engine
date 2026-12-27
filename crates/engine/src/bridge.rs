@@ -15,11 +15,17 @@ use crate::prices::Funds;
 use crate::track::{distance, path_length, Refusal, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS};
 
 /// The version of these rules a game starts with.
-pub const BRIDGES_VERSION: u32 = TABLE_VERSION;
+pub const BRIDGES_VERSION: u32 = STEEP_VERSION;
 /// In a game of the first version water is a height of 0. Since the second it is what the
 /// map's own table says (`0x00449980`), so lakes and rivers above the sea are water too
 /// (#613).
 pub const TABLE_VERSION: u32 = 2;
+/// Since the third plain track lies on no ground that is steeper than [`STEEPEST`].
+pub const STEEP_VERSION: u32 = 3;
+
+/// The steepest ground the original lays a plain piece on, from its one end to the other:
+/// the tangent of 0.8 (`0x004951f0`, called at `0x0049f0e9`).
+pub const STEEPEST: f64 = 1.029_638_557_050_364;
 
 /// The length of the original's piece of track.
 pub const PIECE: f64 = 33.3;
@@ -345,6 +351,52 @@ struct Deck {
     height: f64,
     /// How far the ramp at either end falls a unit.
     falls: [f64; 2],
+}
+
+/// The first place where a path would lie on ground that is too steep for it, and how steep
+/// that is. The original asks as it lays each piece after the first, but not for one that is
+/// off the ground nor for the one after that, and stops where it is.
+pub fn too_steep(points: &[WorldPoint], world: &dyn TrackWorld) -> Option<(WorldPoint, f64)> {
+    let most = world.steepest()?;
+    if points.len() < 2 {
+        return None;
+    }
+    let ends = vertex_distances(points);
+    let length = ends[ends.len() - 1];
+    let count = (length / PIECE).ceil();
+    if !(count >= 2.0 && count.is_finite()) {
+        return None;
+    }
+    let piece = length / count;
+    let at = |nth: usize| point_at(points, &ends, nth as f64 * piece);
+    let height = |nth: usize| {
+        let height = world.height(at(nth));
+        if height.is_nan() {
+            0.0
+        } else {
+            height
+        }
+    };
+    let mut before = height(1);
+    let mut steep = Vec::new();
+    for nth in 1..count as usize {
+        let after = height(nth + 1);
+        let grade = (after - before).abs() / piece;
+        if grade > most {
+            steep.push((nth, grade));
+        }
+        before = after;
+    }
+    if steep.is_empty() {
+        return None;
+    }
+    // What carries the path is looked for only where it matters.
+    let carried = raised(points, world);
+    let (nth, grade) = steep.into_iter().find(|(nth, _)| {
+        let (from, to) = ((nth - 1) as f64 * piece, (nth + 1) as f64 * piece);
+        !carried.iter().any(|one| one.to() > from && one.from() < to)
+    })?;
+    Some((at(nth), grade))
 }
 
 /// The stretches of a path that do not lie on the ground, in its order: bridges with

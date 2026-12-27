@@ -550,6 +550,7 @@ pub(crate) fn import_session(
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
     let by_table = bridges >= engine::bridge::TABLE_VERSION;
+    let steep = bridges >= engine::bridge::STEEP_VERSION;
     let by_rivers = by_table || of_rivals >= engine::rivals::RIVERS_VERSION;
     let rivers = by_rivers.then(|| rivers(bytes, &world.terrain)).flatten();
     let market = load_market(source, bytes, &world.terrain).map_err(|why| fail(&why))?;
@@ -595,6 +596,10 @@ pub(crate) fn import_session(
             Some(rivers) if by_table => session.with_water_by_table(rivers),
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
+        })
+        .and_then(|session| match steep {
+            true => session.with_steep_ground(),
+            false => Some(session),
         })
         .and_then(|session| session.with_freight(freight))
         .and_then(|session| session.with_freight_of(of_freight))
@@ -889,6 +894,7 @@ pub(crate) fn start_map_session(
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
     let by_table = bridges.is_some_and(|version| version >= engine::bridge::TABLE_VERSION);
+    let steep = bridges.is_some_and(|version| version >= engine::bridge::STEEP_VERSION);
     let open = bridges.map(|_| {
         let cells = open_water(bytes, &world.terrain);
         cells.unwrap_or_else(engine::track::OpenWater::everywhere)
@@ -998,6 +1004,10 @@ pub(crate) fn start_map_session(
             Some(rivers) if by_table => session.with_water_by_table(rivers),
             Some(rivers) => session.with_rivers(rivers),
             None => Some(session),
+        })
+        .and_then(|session| match steep {
+            true => session.with_steep_ground(),
+            false => Some(session),
         })
         .and_then(|session| match freight {
             Some(freight) => session

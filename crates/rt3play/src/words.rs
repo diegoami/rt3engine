@@ -174,6 +174,10 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
             "Go round it, or cancel.",
         ),
         TrackRefusal::TooSharp { .. } => ("The turn is too sharp", "Widen the turn, or cancel."),
+        TrackRefusal::TooSteep { .. } => (
+            "The ground is too steep there",
+            "Lead the line round the slope, or set Tunnels so that it bores one.",
+        ),
         TrackRefusal::TooShort { .. } => ("The path is too short", "Add a point farther on."),
         TrackRefusal::TooLong { .. } => ("The stretch is too long", "Add a point nearer."),
         TrackRefusal::SelfOverlap { .. } => ("The path crosses itself", AGAIN),
