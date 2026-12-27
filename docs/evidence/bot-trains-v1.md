@@ -554,3 +554,27 @@ Coast* begin a line in a closed territory too. In the last the right cannot be h
 **What was tried of this before** ([experiments-tried.md](../experiments-tried.md)): laying the goal's line hop by hop sooner, for all goals alike, came out
 even in its last word (7 better, 7 worse; 21 and 12 over all its 256 pairs, p 0.16). To reckon the beginning back from the date for the goods a goal asks was named there and never measured.
 """
+
+## Result for ninety trains: sixty stays
+
+Seeds 7 to 10, 128 pairs, `trains` 8, 60 of them the same game.
+
+| | 60 | 90 | Asked | |
+| --- | ---: | ---: | --- | --- |
+| Points | 203 | 207 | no fewer | holds |
+| Companies lost | 13 | 13 | not more | holds |
+| Maps with a gold | 20 | 20 | no fewer | holds |
+| Fortunes higher, lower | | 30, 37 | more higher | **missed** |
+
+Medals better in 3 games and worse in 3: the points are *Chicago to New York* alone, 5 to 11. **Left out; seeds 71 to 78 are not
+played.** The number of trains does not hold the script back.
+
+## The rights where a line begins: a fault mended, declared before any play
+
+The rights of the town where a line for the goal begins are in its price now (`rest_of`), and a line whose first rights nobody
+sells is not saved for. Its test: `the_rights_where_a_line_begins_are_in_its_price`.
+
+**The bar, as for a mended fault:** `objective`, on `main` with money 4, freight 5 and the verdict on Track B's date in it, with
+and without the change. *Orient Express*, *Crossing the Alps*, *New Beginnings* and *Coast to Coast*, seeds 7 to 10, 16 pairs: medals worse
+in at most two games more than better, and at most one company more lost. The other 28 maps are played both ways with seed 7 and have to
+end with the same digest. No fresh seeds.
