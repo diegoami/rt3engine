@@ -28,3 +28,5 @@ Written on 2026-12-27, before either game. Two saves of the original, each with 
 - **Refuted, if** in any save a train that has left a stop since it was bought is between its stops with fewer than 2 cars that hold something.
 - **Refuted, if** a train that stands with fewer than 2 leaves in the end without them: there is no limit of time.
 - **The engine, by the same saves, two games each:** the train stands and waits for 80 % to 87 % of the time at *Philadelphia* and for 62 % on `wl`. Without the number it hardly leaves with two cars there: 12 to 16 departures in two years, 1 with more than one car; with it 4 or 5.
+
+**And before two more games of `wl`** (after the first, in which a clothing mill at the far stop was torn down in the sixth month): if both mills stand to the end, the train leaves in the months 3, 4, 12, 14 and 21 or 22, as in 60 of 60 games here, in some a sixth time in month 23; and freight brings $156,900 to $234,200, in 57 of 60 more than $187,000.
