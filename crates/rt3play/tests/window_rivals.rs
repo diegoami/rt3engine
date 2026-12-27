@@ -804,7 +804,8 @@ fn a_company_that_is_founded_is_told_of_and_shown() {
         let line = lines
             .max_by_key(|line| line.points().len())
             .expect("a line");
-        line.points()[line.points().len() / 2]
+        // Away from its shed and tower, which are near the middle.
+        line.points()[line.points().len() / 4]
     };
     window.host.look_at(middle);
     settle(&mut window, t_ms + 400);
