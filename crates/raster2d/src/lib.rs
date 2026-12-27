@@ -181,10 +181,7 @@ impl Frame {
     /// A frame filled with `colour`.
     pub fn new(width: u32, height: u32, colour: Rgb) -> Frame {
         let pixels = width as usize * height as usize;
-        let mut rgba = Vec::with_capacity(pixels * 4);
-        for _ in 0..pixels {
-            rgba.extend_from_slice(&[colour[0], colour[1], colour[2], 255]);
-        }
+        let rgba = [colour[0], colour[1], colour[2], 255].repeat(pixels);
         Frame {
             width,
             height,

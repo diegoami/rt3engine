@@ -1177,11 +1177,19 @@ pub fn build(input: &SceneInput) -> Scene {
     items.extend(input.footprints.iter().map(footprint));
     items.extend(trains(input));
     items.sort_by(|a, b| a.key().cmp(&b.key()).then_with(|| a.cmp(b)));
+    // As many as the terrain has vertices, or none.
+    let whole = terrain
+        .as_ref()
+        .is_some_and(|one| one.heights.len() == input.tints.len());
     Scene {
         terrain,
         items,
         aside: input.aside.clone(),
-        tints: input.tints.clone(),
+        tints: if whole {
+            input.tints.clone()
+        } else {
+            Vec::new()
+        },
     }
 }
 
