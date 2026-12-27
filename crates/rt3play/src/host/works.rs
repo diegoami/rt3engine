@@ -14,7 +14,7 @@ use raster2d::Frame;
 use super::{money, spoken, ActionError, SessionHost};
 use crate::chrome::Activity;
 use crate::landmarks::Coin;
-use crate::railway::{IndustryCard, IndustryRow, WorksRow};
+use crate::railway::{IndustryCard, IndustryRow, OwnWorks, WorksRow};
 use crate::{overlay, words, Ground};
 use client_core::view::ZoomLevel;
 use rt3_kit::typed::plain_name;
@@ -50,6 +50,8 @@ pub(super) struct Dealing {
     read_for: Option<usize>,
     /// Whether the list of what is for sale is open in the window.
     listing: bool,
+    /// Whether its page of the company's own is the one that shows.
+    own: bool,
     /// The industries the company can buy or has bought, as they were last read.
     trade: RefCell<Shelf>,
 }
@@ -61,6 +63,8 @@ type ShelfKey = (usize, u32, i64);
 struct Shelf {
     read: Option<ShelfKey>,
     own: Vec<(usize, WorldPoint)>,
+    /// The rows of those, by what they earned last year, and what they come to.
+    owned: OwnWorks,
     /// For sale: what can be paid first, then what earned most for its price.
     works: Vec<Offered>,
 }
@@ -104,6 +108,14 @@ fn result(profit: f64) -> String {
         format!("lost {}", money(-profit))
     } else {
         format!("earned {}", money(profit))
+    }
+}
+
+/// The results of this year so far and of last year, in a sentence without its stop.
+fn accounts([now, last]: [f64; 2]) -> String {
+    match (now < 0.0) == (last < 0.0) {
+        true => format!("{} this year, {} last", result(now), money(last.abs())),
+        false => format!("{} this year, {} last", result(now), result(last)),
     }
 }
 
@@ -310,6 +322,11 @@ impl SessionHost {
         Ok(())
     }
 
+    /// Whether there is a list of industry: something can be bought, or is owned.
+    pub(super) fn lists_industry(&self) -> bool {
+        self.sells_industry() || self.session.industries_owned() > 0
+    }
+
     /// Whether the company can buy industry in this game.
     pub(super) fn sells_industry(&self) -> bool {
         let rules = self.session.industry_rules();
@@ -320,6 +337,11 @@ impl SessionHost {
     /// for the window only then.
     pub fn read_market(&mut self, open: bool) {
         self.dealing.listing = open;
+    }
+
+    /// Tells the host which page of it shows: the company's own, or what is for sale.
+    pub fn show_own_works(&mut self, own: bool) {
+        self.dealing.own = own;
     }
 
     /// Reads what is for sale again when something of it can have changed.
@@ -337,15 +359,21 @@ impl SessionHost {
             read: Some(key),
             ..Shelf::default()
         };
-        if !self.sells_industry() {
+        if !self.lists_industry() {
             return;
         }
         let paid = self.session.prices().is_some();
         let year = self.session.date().map_or(0, |date| date.year as i32);
         let mut sold: Vec<(f64, Offered)> = Vec::new();
+        let mut owned: Vec<IndustryView> = Vec::new();
+        let sells = self.sells_industry();
         for one in self.session.industries() {
             if one.owned.is_some() {
                 shelf.own.push((one.works, one.at));
+                owned.push(one);
+                continue;
+            }
+            if !sells {
                 continue;
             }
             let Some(price) = one.price else {
@@ -388,6 +416,65 @@ impl SessionHost {
             first.then(b.total_cmp(a)).then(one.works.cmp(&other.works))
         });
         shelf.works = sold.into_iter().map(|(_, offered)| offered).collect();
+        shelf.owned = self.owned_rows(owned, year);
+    }
+
+    /// What the company's own industries are, are worth and earned, the one that earned most
+    /// last year first.
+    fn owned_rows(&self, mut owned: Vec<IndustryView>, year: i32) -> OwnWorks {
+        owned.sort_by(|a, b| {
+            let earned = |one: &IndustryView| [one.last_year(), one.books.profit(0)];
+            let ([a_last, a_now], [b_last, b_now]) = (earned(a), earned(b));
+            let first = b_last.total_cmp(&a_last).then(b_now.total_cmp(&a_now));
+            first.then(a.works.cmp(&b.works))
+        });
+        // What buying it would cost now; what was paid where nobody could buy it.
+        let worth = |one: &IndustryView| {
+            let price = self.session.industry_worth(one.works);
+            price.map_or(one.owned, |price| Some(price as f64))
+        };
+        let paid = self.session.prices().is_some();
+        let row = |one: &IndustryView| WorksRow {
+            works: one.works,
+            name: match worth(one).filter(|_| paid) {
+                Some(worth) => {
+                    let place = self.near(one.at);
+                    format!("{}{place}: worth {}", one.label, money(worth))
+                }
+                None => format!("{}{}", one.label, self.near(one.at)),
+            },
+            about: if year > one.books.built {
+                accounts([one.books.profit(0), one.last_year()])
+            } else {
+                format!("New: {} this year", result(one.books.profit(0)))
+            },
+        };
+        let sum = |of: &dyn Fn(&IndustryView) -> f64| owned.iter().map(of).sum::<f64>();
+        OwnWorks {
+            count: owned.len(),
+            worth: match paid {
+                true => format!("worth {}", money(sum(&|one| worth(one).unwrap_or(0.0)))),
+                false => String::new(),
+            },
+            earned: accounts([
+                sum(&|one| one.books.profit(0)),
+                sum(&IndustryView::last_year),
+            ]),
+            rows: owned.iter().map(row).collect(),
+        }
+    }
+
+    /// The company's own industries: how many, and their rows while the list is open.
+    pub(super) fn own_works(&self) -> OwnWorks {
+        let count = self.session.industries_owned();
+        if !self.dealing.listing {
+            return OwnWorks {
+                count,
+                ..OwnWorks::default()
+            };
+        }
+        self.read_shelf();
+        self.dealing.trade.borrow().owned.clone()
     }
 
     /// The rows of the list of what is for sale.
@@ -400,14 +487,17 @@ impl SessionHost {
         shelf.works.iter().map(|one| one.row.clone()).collect()
     }
 
-    /// Where those are, for the radar, while the list is open.
+    /// Where those of the page that is open are, for the radar.
     pub(super) fn works_marks(&self) -> Vec<WorldPoint> {
         if !self.dealing.listing {
             return Vec::new();
         }
         self.read_shelf();
         let shelf = self.dealing.trade.borrow();
-        shelf.works.iter().map(|one| one.at).collect()
+        match self.dealing.own {
+            true => shelf.own.iter().map(|(_, at)| *at).collect(),
+            false => shelf.works.iter().map(|one| one.at).collect(),
+        }
     }
 
     /// The coins over the world: the company's own, and then what is for sale in the
@@ -564,8 +654,12 @@ impl SessionHost {
             ..IndustryCard::default()
         };
         if let Some(paid) = one.owned {
+            let worth = self.session.industry_worth(one.works);
+            let worth = worth.map_or(String::new(), |worth| {
+                format!(", and it is worth {} now", money(worth as f64))
+            });
             lines.push(match self.session.prices() {
-                Some(_) => format!("It is yours. You paid {}.", money(paid)),
+                Some(_) => format!("It is yours. You paid {}{worth}.", money(paid)),
                 None => "It is yours.".to_string(),
             });
             let price = self.session.check_sell_industry(one.works).unwrap_or(0) as f64;
