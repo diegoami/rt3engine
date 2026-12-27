@@ -484,3 +484,15 @@ Medals better in 12 games and worse in 13, fortunes higher in 44 and lower in 41
 mends what it was made for, *Texas Tea* 3 points to 9 and 3 companies lost to none, and *Pacific NW* loses 1 for 3; *California Island* goes 3 to 0,
 *Argentina Opens Up* 8 to 2, *South East Australia* 8 to 5. Three rules now have tried a line before a mine (D, Z and K) and none was
 better on the whole: which of the two is right first is a matter of the map, and what tells them apart is not found.
+
+## Ninety trains for sixty, declared before any play
+
+`MOST_TRAINS`, 60, is the script's own number: *the most trains one person looks after*. Nothing measured speaks for it.
+**The change M:** 90, the one other number that was named before; no third is tried on these seeds. What hangs on it goes with
+it: a train for the goal may still go a third over it, and the look round at a year's end stops when it is reached.
+
+**Choosing:** `objective`, the 32 maps, seeds 7 to 10, 128 pairs, a2c775a9 with 60 and with `--trains 90`. It goes on if it has no
+fewer points, no more companies lost, no fewer maps with a gold, and more fortunes higher than lower. **The last word**
+is on seeds 71 to 78, 256 pairs, once, on `main` as it is then: medals better in more games than worse, one-sided p below 0.05;
+companies lost not more by over one in a hundred games; fortunes higher in more games than lower, below 0.05; games won
+in gold and maps with a gold not fewer.
