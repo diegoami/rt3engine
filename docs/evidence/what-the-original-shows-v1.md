@@ -2,7 +2,7 @@
 
 2026-12-27. Asked for because the scripted player reads who wants to go where and with what fare, and the minutes and the fuel of every locomotive over lines that are not laid. Whether that is fair depends on what a person sees in the original.
 
-**Looked at in the running original 1.05,** in games held on the first days of 1877 (*Crossing the Alps*, a station alone, and later with a line and a train) and of March 1993 (*Poland*, whose company has six stations and three trains), and read in its language file and manual. The pictures are private. Claim level: seen, unless *read* is said.
+**Looked at in the running original 1.05,** in games held in January and May of 1877 (*Crossing the Alps*, without a station, with one alone, and with a line and a train) and of March 1993 (*Poland*, whose company has six stations and three trains), and read in its language file and manual. The pictures are private. Claim level: seen, unless *read* is said.
 
 ## Passengers and mail
 
@@ -16,6 +16,18 @@
 | **The overview of a cargo** | On the map, what can be delivered. In words two sums for the whole map: in *Poland* 8 loads of passengers can be delivered with the stations and track there are, and **475 more are not shown, for want of a way to where they want to go** |
 
 So a person learns that people want to travel, and how many over the whole map, but **not where to, until a railway joins both places.** The tutorial says as much: each has a goal of its own, and more of them travel the larger the network is (*read*).
+
+## Goods
+
+**All of it is told before any line stands,** at every place of the map.
+
+| Where | What it tells |
+|---|---|
+| **The map of a cargo,** from the first day and without a company's line | The price by colour, red, yellow and green, a mark where it is dearest, boxes where loads lie. **And in numbers under the pointer, at any place: the price there and how much lies there,** for instance meat at Milan $276,000 and 0.7 loads |
+| **A station's sheet, without a line** | Every cargo: the loads in reach and the price of one, of what is offered and of what is not. There is no list of what is wanted: the price says it |
+| **The pointer on a cargo there** | The company's other stations with their price. With one station, none |
+| **A station as a preview** | Nothing of goods; but the map of a cargo can be looked at first |
+| **The same map for passengers and mail** | "0.0", with the remark that the pay hangs on the way and the speed, until a railway joins two places |
 
 ## A locomotive, a line and a train
 
