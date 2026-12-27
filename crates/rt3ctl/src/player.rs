@@ -304,6 +304,11 @@ struct Rows {
     lines: HashMap<[usize; 2], Vec<Option<(f64, f64)>>>,
 }
 
+/// Whether a trial's rule is on.
+fn trial(name: &str) -> bool {
+    std::env::var_os("BOT_TRIAL").is_some_and(|on| on.to_string_lossy().contains(name))
+}
+
 struct Player {
     session: Session,
     style: Style,
@@ -356,6 +361,8 @@ struct Player {
     /// The works it built, the cargo of the goal each is for, and since when; and
     /// the towns with no room for more.
     works: Vec<(usize, String, u64)>,
+    /// Works that stand idle for want of what they take in, and are brought it.
+    woken: BTreeSet<usize>,
     full: BTreeSet<usize>,
     /// The towns whose works make for the goal, and the territory it counts in.
     kept: BTreeMap<usize, i32>,
@@ -707,6 +714,7 @@ impl Player {
             seen: [0; 2],
             stood_at: 0.0,
             works: Vec::new(),
+            woken: BTreeSet::new(),
             full: BTreeSet::new(),
             kept: BTreeMap::new(),
             lies: RefCell::default(),
@@ -2573,7 +2581,7 @@ impl Player {
         let mut keep = 0.0;
         if self.session.month() > 24 {
             let asked = (count - now) as f64 / (left - 1.0).max(1.0);
-            keep = self.build_for_the_goal(cargo, at, asked - rate, left);
+            keep = self.build_for_the_goal(cargo, at, asked - rate, left, false);
         }
         // Past what one person looks after, a train for the goal takes the place of
         // the one that brings least.

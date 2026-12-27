@@ -173,12 +173,21 @@ impl Player {
         at: Option<(Way, i32)>,
         short: f64,
         left: f64,
+        for_works: bool,
     ) -> f64 {
         let Some(rules) = self.session.industry_rules() else {
             return 0.0;
         };
         if rules.bars_building || short <= 0.0 {
             return 0.0;
+        }
+        let one_at_a_time = super::trial("R");
+        // What works are to take in is not drawn away by others.
+        let for_works = for_works && one_at_a_time;
+        if one_at_a_time && !for_works {
+            if let Some((works, town)) = self.idle_maker(cargo, at) {
+                return self.wake(works, town, short, left);
+            }
         }
         // While there is time, what earns comes between two works for the goal.
         let tick = self.session.tick();
@@ -203,7 +212,7 @@ impl Player {
         for (name, label, cost) in types {
             let recipe = self.session.recipe_of(&name);
             let makes = recipe.makes.iter().any(|one| one == cargo);
-            let takes = recipe.ways.iter().flatten().any(|one| one == cargo);
+            let takes = !for_works && recipe.ways.iter().flatten().any(|one| one == cargo);
             if !makes && !takes {
                 continue;
             }
@@ -242,7 +251,7 @@ impl Player {
             let first = wanting.iter().find(|input| makers(input)).cloned();
             let first = first.filter(|input| input != cargo);
             return first.map_or(0.0, |input| {
-                self.build_for_the_goal(&input, None, short, left)
+                self.build_for_the_goal(&input, None, short, left, true)
             });
         };
         if cost > self.spare() {
@@ -323,6 +332,8 @@ impl Player {
             return;
         }
         let mut factories: Vec<_> = self.works.iter().map(|(works, _, _)| *works).collect();
+        let others: Vec<_> = factories.clone();
+        factories.extend(self.woken.iter().filter(|works| !others.contains(works)));
         if self.feed_existing_factories {
             let cargo: Vec<_> = goal
                 .wants
@@ -400,6 +411,79 @@ impl Player {
         let near = |at: [f64; 2]| distance(at, self.towns[town].at) < 700.0;
         let built = self.session.built_industries().iter();
         built.filter(|one| near(one.at)).count()
+    }
+
+    /// Works by a station of the company that make a cargo for the goal and are not half busy:
+    /// they sold less than half of what they can make in their last full year, or had none
+    /// yet. With the town whose station it is.
+    fn idle_maker(&self, cargo: &str, at: Option<(Way, i32)>) -> Option<(usize, usize)> {
+        let all = self.session.industries().into_iter();
+        let mut makers = all.filter(|one| one.trade.makes.iter().any(|made| made == cargo));
+        makers.find_map(|one| {
+            let mut towns = 0..self.towns.len();
+            let town = towns.find(|town| {
+                let place = &self.towns[*town];
+                place.station.is_some()
+                    && distance(place.at, one.at) < 700.0
+                    && self.on_the_way(*town, at)
+            })?;
+            let price = self.session.goods_at(one.at, cargo)?.price;
+            let made = f64::from(one.books.revenue[1]) / f64::from(price.max(1));
+            let shown = self.year() - one.books.built > 1;
+            (!shown || made < 0.5 * one.trade.capacity).then_some((one.works, town))
+        })
+    }
+
+    /// Gets idle works what they lack before others of their kind are built: by the company's
+    /// trains where it lies on its track; else by the rights where it is made nearby, if they
+    /// cost less than a mill; else by a mill. The dollars to save for it.
+    fn wake(&mut self, works: usize, town: usize, short: f64, left: f64) -> f64 {
+        self.woken.insert(works);
+        let Some(one) = self.session.industry(works) else {
+            return 0.0;
+        };
+        let chains = self.chains();
+        let lies = |town: usize, name: &str| {
+            let goods = self.towns[town].goods.iter();
+            goods
+                .filter(|one| one.cargo == name)
+                .map(|one| one.loads)
+                .sum::<f64>()
+        };
+        let lacks = |name: &&String| lies(town, name) < 1.0;
+        let hauled = |name: &&String| {
+            (0..self.towns.len()).any(|other| {
+                other != town && chains[other] == chains[town] && lies(other, name) > 1.0
+            })
+        };
+        let wants = one.trade.ways.iter().flatten();
+        let Some(input) = wants.filter(lacks).find(|name| !hauled(name)).cloned() else {
+            return 0.0;
+        };
+        let types = self.session.industries_to_build().into_iter();
+        let mills = types.filter(|one| self.session.recipe_of(&one.name).makes.contains(&input));
+        let mill = mills
+            .map(|one| self.session.industry_cost(one) as f64)
+            .fold(f64::INFINITY, f64::min);
+        const NEAR: f64 = 60.0 * TERRAIN_CELL_UNITS;
+        let here = self.towns[town].at;
+        let all = self.session.industries().into_iter();
+        let shut = all
+            .filter(|one| one.trade.makes.contains(&input) && distance(one.at, here) < NEAR)
+            .filter_map(|one| self.session.rights()?.lacking(one.at));
+        let rights = shut
+            .filter_map(|none| Some((none.price? as f64, none.territory)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match rights {
+            Some((price, territory)) if price < mill => {
+                if price > self.spare() {
+                    return price;
+                }
+                self.buy_right(territory);
+                0.0
+            }
+            _ => self.build_for_the_goal(&input, None, short, left, true),
+        }
     }
 
     /// How good a town is to make a cargo in, where it is on track to a place the
