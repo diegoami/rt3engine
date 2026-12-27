@@ -1185,8 +1185,7 @@ const LOOK: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
 const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
-/// Quit stood alone in the middle before the other came beside it (#458), and
-/// still lies under where its middle was.
+/// Quit, the recorded games and the version share the row that Quit once had alone.
 const QUIT: [i64; 4] = [222, 542, 84, 44];
 const WINS: [i64; 4] = [310, 542, 108, 44];
 /// The first row of the page of recorded games.
