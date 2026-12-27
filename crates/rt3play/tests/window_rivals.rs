@@ -54,6 +54,7 @@ fn railway() -> Railway {
             locomotive: "Planet Loco".to_string(),
             cars: 3,
             cargo: vec![Cargo::Any; 2],
+            least: vec![0; 2],
             stops: vec![0, 1],
             next: None,
             bought: 1_836,

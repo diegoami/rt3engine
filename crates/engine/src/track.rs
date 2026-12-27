@@ -8,6 +8,7 @@
 //! drafts paths against the same rules, and the session re-validates every
 //! [`BuildTrackPath`] it applies, so a replayed log is checked again.
 
+use rt3_kit::trade::BuildBars;
 use std::sync::Arc;
 
 use rt3_kit::terrain::HeightGrid;
@@ -200,6 +201,11 @@ pub enum StationRefusal {
     NoRights(NoRights),
     /// The scenario lets the company lay fewer pieces than the station's own track takes.
     NoTrackLeft { needed: usize, left: usize },
+    /// The scenario wants all track to join what the company owns, and a station off its
+    /// track brings track that does not.
+    MustJoin,
+    /// The scenario lets nobody build stations.
+    Barred,
     /// The company has no such station to make larger.
     NoSuchStation { station: usize },
     /// A station is made larger, and never smaller or as it is.
@@ -226,6 +232,8 @@ impl StationRefusal {
             StationRefusal::TrackRaised => "StationTrackRaised",
             StationRefusal::NoRights(_) => "StationNoRights",
             StationRefusal::NoTrackLeft { .. } => "StationNoTrackLeft",
+            StationRefusal::MustJoin => "StationMustJoin",
+            StationRefusal::Barred => "StationBarred",
             StationRefusal::NoSuchStation { .. } => "StationNoSuchStation",
             StationRefusal::NotLarger => "StationNotLarger",
             StationRefusal::TooExpensive(_) => "StationTooExpensive",
@@ -252,8 +260,20 @@ pub fn check_station(
     at: WorldPoint,
     heading: f64,
 ) -> Result<(), StationRefusal> {
+    allows_stations(world)?;
     check_site(world, at, heading, &station_points(at, heading), &[])?;
+    if world.build_bars().apart {
+        return Err(StationRefusal::MustJoin);
+    }
     pay_station(world)
+}
+
+/// The first rule of a station and of what serves trains.
+pub(crate) fn allows_stations(world: &dyn TrackWorld) -> Result<(), StationRefusal> {
+    match world.build_bars().stations {
+        true => Err(StationRefusal::Barred),
+        false => Ok(()),
+    }
 }
 
 /// The last rule of a station: a site is judged before its price.
@@ -274,6 +294,7 @@ pub fn check_trackside_station(
     at: WorldPoint,
     heading: f64,
 ) -> Result<(), StationRefusal> {
+    allows_stations(world)?;
     let track = station_track(at, heading);
     check_site(world, at, heading, &track, &track)?;
     let polygon = station_polygon(at, heading);
@@ -282,6 +303,9 @@ pub fn check_trackside_station(
     };
     if let Some(path) = network.crossed_on_the_surface(across) {
         return Err(StationRefusal::OverlapsTrack { path });
+    }
+    if world.build_bars().apart {
+        return Err(StationRefusal::MustJoin);
     }
     let needed = pieces_of(&track);
     if let Some(left) = world.track_left().filter(|left| *left < needed) {
@@ -477,6 +501,11 @@ pub trait TrackWorld {
     fn decks(&self, _points: &[WorldPoint]) -> Vec<Deck> {
         Vec::new()
     }
+    /// What the scenario keeps the company from building now: track apart from its own only
+    /// once it owns some.
+    fn build_bars(&self) -> BuildBars {
+        BuildBars::default()
+    }
     /// How many pieces of track the company may still lay, a double one twice; `None` where
     /// the scenario does not limit it.
     fn track_left(&self) -> Option<usize> {
@@ -558,6 +587,8 @@ pub enum Refusal {
     BridgeNotYet {
         since: u32,
     },
+    /// The scenario lets nobody lay track.
+    Barred,
     /// The scenario lets the company lay fewer pieces than the path takes.
     NoTrackLeft {
         needed: usize,
@@ -598,6 +629,7 @@ impl Refusal {
             Refusal::OpenWater { .. } => "OpenWater",
             Refusal::BridgeNotYet { .. } => "BridgeNotYet",
             Refusal::NoTrackLeft { .. } => "NoTrackLeft",
+            Refusal::Barred => "TrackBarred",
             Refusal::OthersTrack { .. } => "OthersTrack",
             Refusal::NoRights(_) => "NoRights",
             Refusal::JoinMismatch { .. } => "JoinMismatch",
@@ -768,6 +800,7 @@ pub fn check_station_on_track(
     at: WorldPoint,
     flipped: bool,
 ) -> Result<(WorldPoint, f64), StationRefusal> {
+    allows_stations(world)?;
     // Of a line that stood on the map the places off the ground are left out of those a
     // station is offered.
     let on_line = |points: &Vec<WorldPoint>| nearest_segment(points, at).1 <= CONTACT_TOLERANCE;
@@ -1482,6 +1515,9 @@ impl Network {
         ends: [End; 2],
         world: &dyn TrackWorld,
     ) -> Result<(), Refusal> {
+        if world.build_bars().track {
+            return Err(Refusal::Barred);
+        }
         if points.len() < 2 {
             return Err(Refusal::TooShort { length: 0.0 });
         }
@@ -2174,6 +2210,8 @@ pub struct SessionTrackWorld<'a> {
     pub network: Option<&'a Network>,
     /// The pieces the scenario still lets the company lay.
     pub track_left: Option<usize>,
+    /// What the scenario keeps it from building now.
+    pub build_bars: BuildBars,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -2422,6 +2460,9 @@ impl TrackWorld for SessionTrackWorld<'_> {
     fn track_left(&self) -> Option<usize> {
         self.track_left
     }
+    fn build_bars(&self) -> BuildBars {
+        self.build_bars
+    }
 }
 
 /// The rules a draft must already meet while it is being laid: every rule
@@ -2649,6 +2690,7 @@ mod tests {
             laying: Laying::default(),
             network: None,
             track_left: None,
+            build_bars: BuildBars::default(),
         };
         check(&world)
     }
@@ -2686,6 +2728,7 @@ mod tests {
                 laying: Laying::default(),
                 network: None,
                 track_left: None,
+                build_bars: BuildBars::default(),
             };
             assert!(nan.is_water(at(0.6, 0.2)));
             assert!(!nan.is_water(at(0.2, 0.6)));
