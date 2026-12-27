@@ -481,11 +481,6 @@ impl Aboard {
         self.cars.is_empty()
     }
 
-    /// How many cars it has, each with something in it.
-    pub fn car_count(&self) -> usize {
-        self.cars.len()
-    }
-
     /// Its state in a line's words, for the session's digest.
     pub fn canonical(&self) -> String {
         let mut out = format!("day {}", self.day);
@@ -1435,11 +1430,6 @@ impl Carriage {
             (aboard.day..day).fold(f64::from(car.value * car.kept), |worth, _| worth * keeps)
         };
         aboard.cars.iter().map(car).sum()
-    }
-
-    /// How many cars of the train at hand have something in them.
-    pub fn car_count(&self) -> usize {
-        self.aboard.car_count()
     }
 
     /// The cargo of each car of a train.

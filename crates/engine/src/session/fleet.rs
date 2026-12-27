@@ -16,7 +16,6 @@ use std::cell::{OnceCell, RefCell};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
-use crate::carriage::MOST_CARS;
 use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
 use crate::services::Supply;
@@ -29,9 +28,8 @@ use crate::track::Roads;
 /// way weighs what it has left (#634), 6 since one stands at a stop no longer than its work
 /// takes there, 7 since one that is taken over as the game begins keeps its goods and stands
 /// at the stop it stands at, 8 since one that comes in empty takes no time to unload, and one
-/// that is low stands at a tower as it comes onto its piece of track, 9 since one can be
-/// told how many cars it leaves a stop with at the least.
-pub const TRAINS_VERSION: u32 = 9;
+/// that is low stands at a tower as it comes onto its piece of track.
+pub const TRAINS_VERSION: u32 = 8;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -47,8 +45,6 @@ pub const KEEPS_ITS_GOODS: u32 = 7;
 /// Since this one a train that put nothing down takes no time for it (`0x004ae0cc`), and
 /// one that comes to a tower or a shed for what it lacks stands before the middle of its piece.
 const EMPTIES_GO_ON: u32 = 8;
-/// Since this one a train can be told to wait for cars (`SessionOrder::WaitForCars`).
-const WAITS_FOR_CARS: u32 = 9;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
@@ -86,27 +82,6 @@ pub enum CargoRefusal {
     NotTraded {
         cargo: String,
     },
-    /// In this game trains leave with what they have.
-    NoWaiting,
-    /// The train is to wait for more cars than it takes.
-    TooFewCars {
-        cars: usize,
-    },
-}
-
-/// How many cars a train leaves its stops with at the least, and single stations. None at
-/// first.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LeastCars {
-    pub all: usize,
-    pub at: BTreeMap<usize, usize>,
-}
-
-impl LeastCars {
-    /// How many it waits for at a station.
-    pub fn at(&self, station: usize) -> usize {
-        self.at.get(&station).copied().unwrap_or(self.all)
-    }
 }
 
 impl CargoRefusal {
@@ -118,8 +93,6 @@ impl CargoRefusal {
             CargoRefusal::NoStop { .. } => "NoStop",
             CargoRefusal::NothingNamed => "NothingNamed",
             CargoRefusal::NotTraded { .. } => "NotTraded",
-            CargoRefusal::NoWaiting => "NoWaiting",
-            CargoRefusal::TooFewCars { .. } => "TooFewCars",
         }
     }
 }
@@ -374,8 +347,6 @@ pub(super) struct Owned {
     aboard: Aboard,
     /// What it takes on.
     choices: CargoChoices,
-    /// How many cars it waits for.
-    least: LeastCars,
     /// What its last trip brought.
     last: Option<TripReceipt>,
     /// A reporting account rebuilt during replay, outside the state digest.
@@ -426,12 +397,6 @@ pub struct TrainStatus<'a> {
     pub waiting: bool,
     /// What it takes on.
     pub choices: Option<&'a CargoChoices>,
-    /// How many cars it waits for, in a game where it can be told to.
-    pub least: Option<&'a LeastCars>,
-    /// How many of its cars have something in them.
-    pub loaded: usize,
-    /// It stands at a stop with fewer of those than it leaves with.
-    pub waits_for_cars: bool,
     /// What its last trip brought.
     pub last: Option<&'a TripReceipt>,
     /// The current year's operating account, where the fleet tracks it.
@@ -550,8 +515,7 @@ fn touch(a: &[Span], b: &[Span]) -> bool {
 }
 
 impl Owned {
-    /// `waits` says whether it can be told to wait for cars.
-    fn status(&self, waits: bool) -> TrainStatus<'_> {
+    fn status(&self) -> TrainStatus<'_> {
         TrainStatus {
             id: self.id,
             consist: &self.consist,
@@ -561,30 +525,10 @@ impl Owned {
             moved: self.moved,
             waiting: self.state == State::Waiting,
             choices: Some(&self.choices),
-            least: waits.then_some(&self.least),
-            loaded: self.aboard.car_count(),
-            waits_for_cars: self.lacks_cars(),
             last: self.last.as_ref(),
             operating: Some(self.operating),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
-    }
-
-    /// How many cars it has to have before it leaves the stop where it stands: what it was
-    /// told, and one for another company's at its first (rule D of
-    /// `docs/evidence/rules-106-v1.md`). `None` where it stands at no stop.
-    fn leaves_with(&self) -> Option<usize> {
-        let trip = self.trip.as_ref().filter(|trip| trip.dwelling())?;
-        let (next, _) = trip.schedule_progress();
-        let here = trip.schedule.stops.get(next.checked_sub(1)?)?;
-        let told = self.least.at(here.station.slot);
-        Some(told.max(usize::from(self.waits && next == 1)))
-    }
-
-    /// Whether it stands at a stop with fewer cars than it leaves with (`0x004ac977`).
-    fn lacks_cars(&self) -> bool {
-        self.leaves_with()
-            .is_some_and(|least| self.aboard.car_count() < least)
     }
 
     fn broken(&self) -> bool {
@@ -750,9 +694,7 @@ impl Fleet {
     }
 
     pub(super) fn statuses(&self) -> Vec<TrainStatus<'_>> {
-        let waits = self.version >= WAITS_FOR_CARS;
-        let trains = self.trains.iter();
-        trains.map(|train| train.status(waits)).collect()
+        self.trains.iter().map(Owned::status).collect()
     }
 
     pub(super) fn aboard(&self, id: usize) -> Option<&Aboard> {
@@ -1370,9 +1312,6 @@ impl Session {
                 moved: self.moved[0],
                 waiting: false,
                 choices: None,
-                least: None,
-                loaded: self.carriage.as_ref().map_or(0, |one| one.car_count()),
-                waits_for_cars: false,
                 last: self.receipts.last(),
                 operating: None,
                 haul: None,
@@ -1449,53 +1388,6 @@ impl Session {
         known.map_err(|cargo| CargoRefusal::NotTraded { cargo })
     }
 
-    /// Checks a `WaitForCars` as [`Session::apply`] would, without applying it.
-    pub fn check_least(
-        &self,
-        train: usize,
-        station: Option<usize>,
-        cars: usize,
-    ) -> Result<(), CargoRefusal> {
-        let waits = |fleet: &&Fleet| fleet.version() >= WAITS_FOR_CARS;
-        let fleet = self.fleet.as_ref().filter(waits);
-        let fleet = fleet.filter(|_| self.carriage.is_some());
-        let fleet = fleet.ok_or(CargoRefusal::NoWaiting)?;
-        let index = fleet.position(train);
-        let owned = &fleet.trains[index.ok_or(CargoRefusal::UnknownTrain { train })?];
-        if let Some(station) = station {
-            let stops = owned.stops.as_ref();
-            if !stops.is_some_and(|(stops, _)| stops.contains(&station)) {
-                return Err(CargoRefusal::NoStop { station });
-            }
-        }
-        let room = owned.consist.car_count().min(MOST_CARS);
-        if cars > room {
-            return Err(CargoRefusal::TooFewCars { cars: room });
-        }
-        Ok(())
-    }
-
-    pub(super) fn wait_for(&mut self, id: usize, station: Option<usize>, cars: usize) {
-        let Some(fleet) = &mut self.fleet else {
-            return;
-        };
-        let Some(index) = fleet.position(id) else {
-            return;
-        };
-        let least = &mut fleet.trains[index].least;
-        match station {
-            Some(station) => {
-                least.at.insert(station, cars);
-            }
-            None => {
-                *least = LeastCars {
-                    all: cars,
-                    ..LeastCars::default()
-                }
-            }
-        }
-    }
-
     pub(super) fn choose_cargo(&mut self, id: usize, station: Option<usize>, choice: CargoChoice) {
         let Some(fleet) = &mut self.fleet else {
             return;
@@ -1533,7 +1425,7 @@ impl Session {
     pub(super) fn newest(&self) -> Option<(TrainStatus<'_>, &Option<Train>)> {
         let fleet = self.fleet.as_ref()?;
         let train = &fleet.trains[fleet.position(self.player_train_id)?];
-        Some((train.status(fleet.version() >= WAITS_FOR_CARS), &train.trip))
+        Some((train.status(), &train.trip))
     }
 
     /// The way of a train through `stops`, by the rules of the game.
@@ -1635,7 +1527,6 @@ impl Session {
                 moved: 0.0,
                 aboard: Aboard::default(),
                 choices: CargoChoices::default(),
-                least: LeastCars::default(),
                 last: None,
                 operating: TrainOperating::default(),
                 waits: false,
@@ -1688,7 +1579,6 @@ impl Session {
             };
             let put = fleet.unloads_unmoved();
             let keeps = fleet.version() >= KEEPS_ITS_GOODS;
-            let waits = fleet.version() >= WAITS_FOR_CARS;
             let owned = fleet.trains.last_mut().expect("just bought");
             for (stop, cargo) in ids.iter().zip(&train.cargo) {
                 use crate::standing::Cargo;
@@ -1703,15 +1593,6 @@ impl Session {
                 if let Some(choice) = known {
                     owned.choices.at.insert(*stop, choice);
                 }
-            }
-            if waits {
-                let room = owned.consist.car_count().min(MOST_CARS);
-                let told = ids
-                    .iter()
-                    .zip(&train.least)
-                    .filter(|(_, least)| **least > 0);
-                let told = told.map(|(stop, least)| (*stop, (*least).min(room)));
-                owned.least.at.extend(told);
             }
             let found = on_its_way(&owned.consist, &route, train, keeps);
             // One that is not on its way as this engine lays it begins at its first stop,
@@ -1826,8 +1707,6 @@ impl Session {
             train.stops = Some((stops.to_vec(), dwell));
             train.route = Some(route);
             // A station that is left out takes its own choice with it.
-            let kept = |station: &usize, _: &mut usize| stops.contains(station);
-            train.least.at.retain(kept);
             train
                 .choices
                 .at
@@ -1876,7 +1755,6 @@ impl Session {
     /// Lets a train that has come to a stop stand there as long as the work takes, in a
     /// game where locomotives differ in pull.
     fn stand_at_a_stop(&self, train: &mut Owned, unloaded: Option<f64>) {
-        let lacks = train.lacks_cars();
         let (Some(pulled), Some(trip)) = (&mut train.pulled, &mut train.trip) else {
             return;
         };
@@ -1887,7 +1765,7 @@ impl Session {
         let cars = cars.map_or(0, |carriage| carriage.cars_of(&train.aboard).count());
         let told = trip.schedule_progress().1;
         // One of another company that begins its way is only then told to wait for a car.
-        let stays = train.waits || self.guests_wait() && trip.stops.len() == 1 || lacks;
+        let stays = train.waits || self.guests_wait() && trip.stops.len() == 1;
         match self.stand(&mut pulled.haul, unloaded, cars, told) {
             0 if !stays => {
                 trip.go_on();
@@ -1913,27 +1791,23 @@ impl Session {
         }
     }
 
-    /// A train that would leave a stop now with fewer cars than it is to have looks again for
-    /// cargo, as the original does all the while it stands there, for as long as it takes
-    /// (`0x004aee44`, `0x004ac6d0`). It stands on, or as long as the cars it found take.
-    fn wait_for_cars(&mut self, train: &mut Owned, put: Option<f64>) {
-        let leaves = |trip: &&Train| trip.schedule_progress().1 == 1;
-        let Some(trip) = train.trip.as_ref().filter(leaves) else {
+    /// A train that would leave its first stop now without a car, and waits for one, looks
+    /// again for cargo, as the original does all the while it stands there (`0x004aee44`,
+    /// `0x004ac6d0`). It stands on, or as long as the car it found takes.
+    fn wait_for_a_car(&mut self, train: &mut Owned, put: Option<f64>) {
+        let leaves = |trip: &&Train| trip.schedule_progress() == (1, 1);
+        let Some(trip) = train.trip.as_ref().filter(leaves).filter(|_| train.waits) else {
             return;
         };
-        if !train.lacks_cars() {
+        if !train.aboard.is_empty() {
             return;
         }
-        let had = train.aboard.car_count();
-        let (choices, at) = (&train.choices, trip.schedule_progress().0 - 1);
+        let choices = &train.choices;
         self.with_aboard(&mut train.aboard, |session| {
-            session.load_goods(trip, at, true, choices)
+            session.load_goods(trip, 0, true, choices)
         });
-        let has = train.aboard.car_count();
-        if had == 0 && has > 0 {
+        if !train.aboard.is_empty() {
             self.stand_at_a_stop(train, put);
-        } else if let Some(trip) = train.trip.as_mut().filter(|_| has > had) {
-            trip.stand_for(self.ticks_for_more(had, has).max(2));
         } else if let Some(trip) = &mut train.trip {
             // This tick, and then it looks again.
             trip.stand_for(2);
@@ -1963,7 +1837,7 @@ impl Session {
             .collect();
         let put = fleet.unloads_unmoved();
         for train in &mut fleet.trains {
-            self.wait_for_cars(train, put);
+            self.wait_for_a_car(train, put);
         }
         let (carriage, tick) = (self.carriage.as_deref(), self.tick);
         let rule = self.rule();
@@ -2032,7 +1906,6 @@ impl Session {
                     train.stops = Some((stops, STANDING_DWELL));
                     train.route = Some(route);
                     train.choices = CargoChoices::default();
-                    train.least = LeastCars::default();
                 }
             }
             // It begins again at once, where it stands.
@@ -2286,7 +2159,6 @@ impl Session {
             (train.state, train.moved) = (State::Standing, 0.0);
             train.aboard = Aboard::default();
             train.choices.at.clear();
-            train.least.at.clear();
             self.fleet = Some(fleet);
             return Fate::Waits;
         };
@@ -2436,12 +2308,6 @@ impl Fleet {
                 write!(out, " takes {}", choice_text(&train.choices.all)).unwrap();
                 for (station, choice) in &train.choices.at {
                     write!(out, " at {station} {}", choice_text(choice)).unwrap();
-                }
-            }
-            if train.least != LeastCars::default() {
-                write!(out, " least {}", train.least.all).unwrap();
-                for (station, cars) in &train.least.at {
-                    write!(out, " at {station} {cars}").unwrap();
                 }
             }
             if priced {

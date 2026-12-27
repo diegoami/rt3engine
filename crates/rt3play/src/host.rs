@@ -471,11 +471,6 @@ fn train_state(train: &TrainStatus) -> String {
     let Some(trip) = train.trip else {
         return end();
     };
-    if train.waits_for_cars {
-        if let Some(at) = trip.stops.last() {
-            return format!("waiting for cars at {}", at.station);
-        }
-    }
     // Dwelling at the stop it reached last, or on its way to the one after the
     // stops it has reached.
     match trip.stops.last() {
@@ -3098,9 +3093,6 @@ impl SessionHost {
                 Serves::Shed => "built a maintenance shed".to_string(),
             },
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
-            SessionOrder::WaitForCars { train, .. } => {
-                format!("set how many cars train {train} waits for")
-            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),

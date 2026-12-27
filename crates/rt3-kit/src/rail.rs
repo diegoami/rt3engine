@@ -202,12 +202,12 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
 }
 
 /// What a train is told to take on at each of its stops, in the order of [`train_routes`]:
-/// the least and the most cars, and which cargo. An entry holds eight choices for single cars at `+0x01`,
-/// used where bit 6 of `+0x28` is set and then with the least cars of `+0x21`, the least and the most cars at `+0x22` and `+0x23`,
+/// the most cars, and which cargo. An entry holds eight choices for single cars at `+0x01`,
+/// used where bit 6 of `+0x28` is set, the least and the most cars at `+0x22` and `+0x23`,
 /// and the one choice for all of them at `+0x24` (`0x004ac6d0`).
 pub fn train_stop_settings(
     collection: &FixedBlobCollection,
-) -> Option<Vec<Vec<(u8, u8, crate::standing::Choice)>>> {
+) -> Option<Vec<Vec<(u8, crate::standing::Choice)>>> {
     use crate::standing::Choice;
     let mut trailer = collection.trailer.as_slice();
     let mut trains = Vec::with_capacity(collection.records.len());
@@ -225,8 +225,7 @@ pub fn train_stop_settings(
                 0x386 => Choice::Express,
                 one => Choice::One(one),
             };
-            let least = entry[if cargo == Choice::ByCar { 0x21 } else { 0x22 }];
-            Some((least, entry[0x23], cargo))
+            Some((entry[0x23], cargo))
         };
         trains.push(stops.iter().map(stop).collect::<Option<_>>()?);
     }

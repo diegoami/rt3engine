@@ -356,8 +356,6 @@ pub struct Train {
     pub at: Option<WorldPoint>,
     /// What it takes on, one for each stop.
     pub cargo: Vec<Cargo>,
-    /// With how many cars it leaves at the least, one for each stop.
-    pub least: Vec<usize>,
     /// What it stands at in the books.
     pub paid: f64,
     /// Its speed in miles an hour, 0 for one that does not move.
@@ -385,7 +383,6 @@ impl Train {
             at,
             cargo,
             paid,
-            least: _,
             speed: _,
             run: _,
             goods: _,
@@ -788,7 +785,6 @@ fn taken_over(
 ) -> Train {
     let mut stops = Vec::new();
     let mut cargo = Vec::new();
-    let mut least = Vec::new();
     let mut next = None;
     for (index, stop) in train.stops.iter().enumerate() {
         let found = stop
@@ -802,7 +798,6 @@ fn taken_over(
             next = Some(stops.len());
         }
         stops.push(found);
-        least.push(usize::from(stop.least_cars));
         cargo.push(match stop.cargo {
             kit::Choice::Any => Cargo::Any,
             kit::Choice::Freight => Cargo::Goods,
@@ -816,7 +811,6 @@ fn taken_over(
     }
     if stops.len() < 2 {
         (stops, cargo, next) = (Vec::new(), Vec::new(), None);
-        least.clear();
     }
     /// The original's trains have eight cars at most.
     const MOST_CARS: usize = 8;
@@ -843,7 +837,6 @@ fn taken_over(
         oil: train.oil.clamp(0.0, 1.0),
         at: train.at.map(|at| at.map(|part| part * units)),
         cargo,
-        least,
         paid: price,
         speed: train.speed.max(0.0),
         run: train.run,
