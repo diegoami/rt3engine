@@ -26,3 +26,24 @@ six of the maps, and *Crossing the Alps* and *Germantown* without the rule.
 **Stopped and begun again, 2026-12-27, 20:21.** 27 games of the new bot on the ten maps were played when Track C found a second rule of the original that this project did not hold: no plain track where the ground along
 a piece is steeper than 0.8 rad. It comes with the same change, and lines in the mountains go otherwise under it. So the games of the new bot begin again on the engine with both rules, and those 27 decide nothing. They were
 looked at: 26 points, against 20 of `main`'s bot in the same games, nobody lost. The games of `main`'s bot stand, for nothing changes in them. The condition for the other maps stays as it is; none of their games had been played.
+
+**Measured on** Track C's 2ceb902c with the bot of b35c0793 and the switch. The first ten games ran on the program as it was then. The others ran on the same with one question asked more cheaply (whether the company owns track, which was
+counted anew for every pair of towns): four games played on both end with the same digest, and *Crossing the Alps* takes 19 seconds for 357.
+
+## What the old bot owed to building in order to look
+
+`scripted` reads who wants to travel off the lists of stations, also of those it built to look and took back ([fair-play-v1.md](fair-play-v1.md)). Where the map binds track together that cannot be done, by anybody, so there every kind of the bot reckons travellers from the
+houses and the way, as `objective` does everywhere. Twelve starts each, seeds 7 to 18, `scripted`, `rt3ctl experiment run`, before (`main` at 5369a82e) and after ([table](bot-trials/2026-12-27-joined-scripted-seeds-7-18.tsv)):
+
+| | Gold | Silver | Bronze | None |
+| --- | ---: | ---: | ---: | ---: |
+| *Central Pacific*, before | 8 | 3 | 0 | 1 |
+| *Central Pacific*, after | **1** | 7 | 0 | 4 |
+| *Rhodes Unfinished*, before | 0 | 4 | 0 | 8 |
+| *Rhodes Unfinished*, after | 0 | 0 | 1 | 11 |
+
+The two rules of the map come in here as well, and are not told apart from the lost sight. But it is sight that shows on the first day of *Central Pacific*, seed 11, before anything is owned: the same bot, building the same way, puts the best line's yearly gain at $63,000
+with the lists and at $28,000 without. It then buys industry and lays no line in the whole game. The bot whose wins count never had those lists since its version 2, so this is no loss of its own; it belongs beside the figures of [bot-blinkers-v1.md](bot-blinkers-v1.md).
+
+**Recorded plays that end otherwise since** (`crates/rt3play/tests/player.rs`, changed with the orchestrator's leave): *Central Pacific* seed 8, silver for gold. *War Effort* is no longer asked for hauled meat, for the map bars trains, stations and track, but that nothing of the kind is ordered.
+The test of a medal that is given from a year on moves from *Rhodes Unfinished* seed 13, lost now though it buys on, to seed 12, a silver of June 1932 with twenty trains bought in the last five years. That file begins its games otherwise than `experiment run` does, so a seed can end otherwise there.

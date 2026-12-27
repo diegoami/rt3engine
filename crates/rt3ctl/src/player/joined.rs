@@ -16,12 +16,15 @@ type Site = ([f64; 2], f64);
 impl Player {
     /// Whether it has track that new track must begin at.
     fn must_join(&self) -> bool {
-        self.binds && self.session.track_pieces(None) > 0
+        // To count the track is slow, and this is asked of every pair of towns.
+        let owns =
+            || !self.session.built_stations().is_empty() || self.session.track_pieces(None) > 0;
+        self.binds && owns()
     }
 
     /// Whether a line between two towns can begin at track of its own, where it must.
     pub(super) fn joins_its_own(&self, ends: [usize; 2]) -> bool {
-        !self.must_join() || ends.iter().any(|town| self.towns[*town].station.is_some())
+        ends.iter().any(|town| self.towns[*town].station.is_some()) || !self.must_join()
     }
 
     /// Whether the map lets it build what a line between two towns takes: track, and stations
