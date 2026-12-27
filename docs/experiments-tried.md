@@ -95,7 +95,7 @@ Both were played on top of the script's newer rules for industry and trains (mai
 | both | 11 to 14 | 90 to 93 | 22 to 23 | 5 to 3 | 8, 5 | 62 to 67 % |
 | **begin in time, the last word** | 35 to 42 | 209 to 214 | 50 to 54 | 9 to 10 | **11, 7** | 65 to 71 % |
 
-**Left out.** On the 112 fresh pairs the sign test gives 0.48, one company more is lost, and *New Beginnings* and *Rhodes Unfinished* play otherwise, as their lines need rights. It does bring more of the asked goods, in 22 games against 9 (0.03), and wins *Dutchlantis* golds; but *Eastern China* loses two golds, and *Japan Trembles*, which it was drawn from, is better in three games and worse in three. Goods delivered are not medals.
+**Left out.** On the 112 fresh pairs the sign test gives 0.48, one company more is lost, and *New Beginnings* and *Rhodes Unfinished* play otherwise, as their lines need rights. It does bring more of the asked goods, in 22 games against 9 (0.03), and *Dutchlantis* goes from one gold to four; but *Eastern China* loses two golds and wins one, and *Japan Trembles*, which it was drawn from, is better in three games and worse in three. Goods delivered are not medals.
 
 A third was looked at and dropped: to make an input only where everything else the goal's works take lies at a station with track to another. In *Chicago to New York* it stopped none of the tire factories.
 
