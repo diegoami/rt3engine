@@ -355,6 +355,8 @@ pub struct SessionHost {
     cargo_maps: u64,
     /// Another overview that is open, as it was worked out.
     overlook: Option<overlook::Open>,
+    /// How many overviews were worked out.
+    overlooked: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -731,6 +733,7 @@ impl SessionHost {
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             overlook: None,
+            overlooked: 0,
             bank: (None, None),
             companies: false,
             borders,
@@ -5148,7 +5151,12 @@ impl SessionHost {
             self.session.changes_by_others(),
         );
         let lays = self.core.tool() == Tool::Track;
-        let laid = (self.drawn_draft(), self.unlaid.clone(), lays);
+        let laid = (
+            self.drawn_draft(),
+            self.unlaid.clone(),
+            lays,
+            self.overlook_turn(),
+        );
         let terrain = self.terrain.as_ref();
         let country = || {
             let assets = self.assets.as_ref().zip(terrain);
@@ -5156,7 +5164,14 @@ impl SessionHost {
         };
         let things = |models: &[ModelInput], aside: &[usize]| {
             let of = |one: &ModelInput| match one.beside {
-                scene::Beside::Train { id } => gpu3d::Thing::of(one, aside.contains(&id)),
+                scene::Beside::Train { id } => gpu3d::Thing {
+                    tint: self.colour_of_train(id),
+                    ..gpu3d::Thing::of(one, aside.contains(&id))
+                },
+                scene::Beside::Footprint { .. } => gpu3d::Thing {
+                    tint: self.colour_of_place(one.at),
+                    ..gpu3d::Thing::of(one, false)
+                },
                 _ => gpu3d::Thing::of(one, false),
             };
             models.iter().map(of).collect::<Vec<_>>()
@@ -5164,7 +5179,16 @@ impl SessionHost {
         let still = |sight| {
             let mut input = self.whole_input();
             let whole = input.clone();
-            let models = self.buildings(&input, Some(&sight)).concat();
+            let [mut models, towns] = self.buildings(&input, Some(&sight));
+            // An overview has no dwellings.
+            match self.overlook_turn() {
+                0 => models.extend(towns),
+                _ => {
+                    let dwelling =
+                        |slot: usize| (engine::track::DRAWN_BASE..BUILT_WORKS_BASE).contains(&slot);
+                    input.footprints.retain(|one| !dwelling(one.slot));
+                }
+            }
             let slots: std::collections::HashSet<usize> = (models.iter())
                 .filter_map(|one| match one.beside {
                     scene::Beside::Footprint { slot } => Some(slot),
@@ -5181,7 +5205,8 @@ impl SessionHost {
                 one.is_some_and(|one| one.upgraded)
             };
             let about = known.map(|known| world::About::of(&models, known, &upgraded));
-            let about = about.unwrap_or_default();
+            let mut about = about.unwrap_or_default();
+            about.tint(&|at| self.colour_of_place(at));
             let mut things = things(&models, &input.aside);
             things.extend(about.things);
             on_card::Made {
@@ -5225,7 +5250,13 @@ impl SessionHost {
                 rest: (raised.collect(), wires),
             }
         };
-        let tints = || self.wired_at();
+        let tints = || -> on_card::Tinted<'_> {
+            if let Some(tints) = self.track_overlooked() {
+                return tints;
+            }
+            let wired = self.wired_at();
+            Box::new(move |part| Some(world::tint(part, &wired)))
+        };
         let trains = |track: &[PlayerPathInput], sight| {
             let mut input = self.trains_on(track, Some(&sight));
             let models = std::mem::take(&mut input.models);
@@ -5271,7 +5302,9 @@ impl SessionHost {
                     .collect()
             })
         };
-        let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+        let plain = self.overlook_turn();
+        let natural = self.assets.as_ref();
+        let natural = natural.filter(|_| self.cargo_map.is_none() && plain == 0);
         let of = on_card::World {
             terrain,
             levelled: &self.levelled.corners,
@@ -5289,7 +5322,8 @@ impl SessionHost {
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
-            tints: lays.then_some(&tints),
+            tints: (lays || plain != 0).then_some(&tints),
+            plain,
             track: &track,
             worn: &worn,
             trains: &trains,
