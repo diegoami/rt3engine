@@ -493,6 +493,7 @@ fn read_bytes(
     // A variant of Port and Warehouse stands in the one type of its family.
     let mut models = Vec::new();
     let (mut model_bodies, mut model_names) = (Vec::new(), Vec::new());
+    let mut model_crops = Vec::new();
     for (model, body) in types.iter().zip(&bodies) {
         let family = model
             .behavior()
@@ -505,6 +506,7 @@ fn read_bytes(
             if own || slot {
                 model_bodies.push(body.clone());
                 model_names.push(model.names[2].trim_end_matches('\0').to_string());
+                model_crops.push(model.crop.clone());
                 models.push(Model {
                     kind: index,
                     size: model.size,
@@ -582,6 +584,7 @@ fn read_bytes(
             taken,
             bodies: model_bodies,
             names: model_names,
+            crops: model_crops,
             standing: stand,
         },
         growth,
