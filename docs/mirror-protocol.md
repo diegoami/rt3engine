@@ -75,6 +75,8 @@ Every order has
 | `double-track` | `stretches`: each a list of places along track that is there | Lay a second track beside these |
 | `hang-wire` | `stretches` | Make this track electric |
 | `build-service` | `what`: `tower` (water and sand) or `shed` (oil), `on_track`, `side` | Put a service tower or a maintenance facility beside the line here |
+| `take-down-track` | `stretches`, as above | Take this track down: no train uses it |
+| `take-down-station`, `take-down-service` | `station`, or `building` with `at` and `kind` | Take this station, tower or shed down |
 | `take-down-building` | `building` | Bulldoze this house: the next order needs its ground |
 
 **An end** in `ends` is one of `"free"`, `{"station": {…}}`, `{"track": [x, z]}` for a place on the company's own line, or `{"track_of": {company}, "at": [x, z]}`. **That it joins is what matters**, more than the way between. `bridge` is the one to choose where a bridge is needed at all.

@@ -539,7 +539,9 @@ impl Teller {
                         }
                     }
                 }
-                SessionOrder::DoubleTrack { stretches } | SessionOrder::Electrify { stretches } => {
+                SessionOrder::DoubleTrack { stretches }
+                | SessionOrder::Electrify { stretches }
+                | SessionOrder::TakeDownTrack { stretches } => {
                     let pieces = self.session.pieces();
                     let along = stretches.iter().map(|one| places(&pieces.line(*one)));
                     set("stretches", along.collect());
@@ -612,6 +614,17 @@ impl Teller {
                     needs.extend(self.trains.get(train));
                 }
                 SessionOrder::RetireTrain { train } => set("train", self.train(*train)),
+                SessionOrder::TakeDownStation { station: id } => {
+                    if let Some(named) = station(&self.session, *id) {
+                        set("station", named);
+                    }
+                }
+                SessionOrder::TakeDownService { building } => {
+                    let own = self.session.own_standing();
+                    if let Some(one) = own.and_then(|own| own.buildings.get(*building)) {
+                        set("building", json!({"at": place(one.at), "kind": one.name}));
+                    }
+                }
                 SessionOrder::BuyIndustry { works } | SessionOrder::SellIndustry { works } => {
                     set("industry", self.industry(*works));
                     needs.extend(self.works.get(works));
@@ -1402,5 +1415,33 @@ mod tests {
         assert!((worth(&again) / worth(&played) - 1.0).abs() < 0.05);
         let told = years(&again.books().unwrap(), 1836, 1835);
         assert_eq!(told.lines().count(), 2, "{told}");
+    }
+
+    /// What the bot gives up of a railway has its words too, and can be left out by them.
+    #[test]
+    fn what_is_taken_down_has_a_word() {
+        let stretches = vec![engine::track::Stretch {
+            path: 0,
+            from: 0,
+            to: 1,
+        }];
+        let orders = [
+            (SessionOrder::TakeDownTrack { stretches }, "take-down-track"),
+            (
+                SessionOrder::TakeDownStation { station: 1 },
+                "take-down-station",
+            ),
+            (
+                SessionOrder::TakeDownService { building: 1 },
+                "take-down-service",
+            ),
+            (
+                SessionOrder::TakeDownBuilding { building: 1 },
+                "take-down-building",
+            ),
+        ];
+        for (order, kind) in orders {
+            assert_eq!(word(&order), Some(kind));
+        }
     }
 }

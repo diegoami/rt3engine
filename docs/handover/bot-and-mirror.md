@@ -8,7 +8,7 @@
 
 | Claim | Where | How sure |
 | --- | --- | --- |
-| Version 8 of the bot wins a medal in 80 of 136 games (34 maps, seeds 331 to 334, 161 points) | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | measured, **in rt3engine alone**, with the openings of before `main` 9e8d0caa |
+| Version 8 of the bot wins a medal in 80 of 136 games (34 maps, seeds 331 to 334, 161 points), and in 47 of 50 on the five maps for level 2 | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | measured, **in rt3engine alone**; the 136 with the openings of before `main` 9e8d0caa, the 50 with those since |
 | Its versions 5, 6 and 8 each did no harm by the guard | [bot-trials](../evidence/bot-trials/README.md) | measured, in rt3engine alone |
 | Version 7 (a city's bonus off the line's cost) is out | [bot-bonus-v1.md](../evidence/bot-bonus-v1.md) | missed its guard |
 | **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged.** It is what `claude/track-a-gameplay` plays |
@@ -43,7 +43,7 @@ tools/bot-mirrored.sh HASH PART OUT LIST.txt
 tools/bot-judge.py part-1.tsv part-2.tsv part-3.tsv --games docs/evidence/bot-trials/LIST.txt [--results FOLDER_OF_JSON]
 
 # the mirror (docs/mirror-protocol.md)
-rt3ctl mirror next  --save turn.gms --memory bot.json [--answers last.answers.jsonl] --without double-track,hang-wire,take-down-building > orders.jsonl
+rt3ctl mirror next  --save turn.gms --memory bot.json [--answers last.answers.jsonl] --without double-track,hang-wire,take-down-building,take-down-track,take-down-station,take-down-service > orders.jsonl
 rt3ctl mirror check --save next.gms --orders orders.jsonl --answers answers.jsonl
 rt3ctl mirror list  --save start.gms --months 36 --seed 0 > list.jsonl      # what the bot does, as one list
 rt3ctl mirror play  --save start.gms --orders list.jsonl --years 5 --seed 0 --answers a.jsonl > years.jsonl
@@ -66,12 +66,12 @@ ADAPTER
 | --- | --- | --- |
 | Mirror, first round | 4f1009c0, `mirrored-games.txt`, seeds 331 to 334 | whole and judged: **missed**. Drive `2026-12-28-mirrored/` |
 | Memory: 34 maps, seed 302, with and without `--anew` | first round with 21e55edc: 33 of 34 the same; mended since | with the mended memory: *Chicago to New York* and 5 other maps, all 6 the same. **28 maps left.** Drive `2026-12-28-memory/` |
-| **Version 9** | old 224ae8c1433167a47e1f200f23ca4d8a4d1968db, new 331293f44f4e174b87a2c46e0cccf82ea4339c0e, `look-games.txt`, seeds 351 to 354 | part 1 not begun. Parts 2 and 3: LOOKSTATE |
+| **Version 9** | old 224ae8c1433167a47e1f200f23ca4d8a4d1968db, new 331293f44f4e174b87a2c46e0cccf82ea4339c0e, `look-games.txt`, seeds 351 to 354 | **not begun:** no part has a game. All three are to be played |
 | Mirror, second round | 8ad19a90733a2612c9d728f918c4a35ca1703135, `mirrored-again-games.txt`, seeds 361 to 364 | not begun |
-| The fifty for level 2 | `main` 9e8d0caab21decd8fa391cb7f852a917c3489a0f, version 8, seeds 341 to 350 on *Ireland*, *South East USA*, *Louisiana*, *Third Republic*, *Argentina Opens Up* | FIFTYSTATE |
-| Level 1 | version 8 at 224ae8c1, ten starts each of *South East USA*, *Germantown*, *Ireland* | LEVELSTATE |
+| The fifty for level 2 | `main` 9e8d0caab21decd8fa391cb7f852a917c3489a0f, version 8, seeds 341 to 350 on *Ireland*, *South East USA*, *Louisiana*, *Third Republic*, *Argentina Opens Up* | whole: **47 medals, 44 of them gold** ([the table](../evidence/bot-against-lab-v1.md#our-side-of-it-played)). Drive `2026-12-28-level2-ours/`. Check game *South East USA* 301 on that `main`: gold, digest `24a63257…47c0`, the same on two machines |
+| Level 1 | version 8 at 224ae8c1, ten starts each of *South East USA*, *Germantown*, *Ireland* | not begun: no start was made, no list. Drive `mirror-2026-12-28/` has what the rehearsals left |
 
-All folders are under `rt3drive:rt3engine/experiments/trials/`. **Nobody has looked at version 9's games or the fifty.** Look at none before all parts are whole.
+All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial before all of its parts are whole.
 
 **Seeds that something was played or looked at with:** 1 to 78, 101 to 138, 141 to 156, 211 to 258, 301 to 364, and 401 to 412 (*South East USA* alone). **Begin new trials at 421.** A seed that gave an idea never judges it.
 
@@ -100,4 +100,6 @@ All folders are under `rt3drive:rt3engine/experiments/trials/`. **Nobody has loo
 - **A question that is open on the first day** has to be answered before the first orders.
 - **A guess about a cause is worth a measurement.** Three of this session's were wrong: that saves tell a train's speed badly; that goods grow otherwise in our engine than in the original; that a first turn on *South East USA* would lay a line.
 - **The software card for films** needs Mesa's 64-bit Vulkan driver (`mesa-vulkan-drivers`); it draws one minute of film in seven to eight.
+- **Track may need more room beside houses in the original than here:** a line into Venice (free end at `[16842, 1564]`, *Crossing the Alps*, October 1885) stopped 5.5 cells short there, and a station at Paragould (`[6383, 65038]`, *South East USA*) was refused as too close to a building. Seen by Track E, not measured: a question for the engine.
+- **What the original did not have on sale:** two *Baldwin 0-6-0* that the bot ordered in June 1845. Whether our date for it is wrong was not looked into.
 - **No original bytes in git:** saves, films, pictures with the game's art. Drive, private.

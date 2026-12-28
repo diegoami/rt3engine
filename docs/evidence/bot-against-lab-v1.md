@@ -56,6 +56,20 @@ One game there is some 240 to 360 turns, each with a save, a taking over, orders
 - **Alike** is said of stage A if at least eight of the ten have a medal, and the median year of the medal on at least four of the five maps lies within the years our ten games have. **Not alike** if five or fewer have one. Between them it cannot be told, and stage B follows: twenty more, on the same maps.
 - **What ten games can say at the best:** if all ten won, the bot wins there in at least three of four games on these maps (95 %). They cannot say that it wins as *often* as here, nor anything of the maps it wins half of the time, nor that one version of the bot is better there than another. **The rounds between versions rest on 150 pairs each, and that cannot be repeated there.**
 
+### Our side of it, played
+
+2026-12-28, version 8 on `main` 9e8d0caa, whose fresh games begin as the original's do; seeds 341 to 350, ten games a map, played by Track D and looked at when all fifty were whole. On Drive under `experiments/trials/2026-12-28-level2-ours/`. **47 of 50 have a medal, 44 gold; no company was lost.** In this engine alone.
+
+| Map | Gold / silver / bronze / none | The medal's year: first, middle, last | Median fortune |
+| --- | ---: | --- | ---: |
+| *Argentina Opens Up* | 10 / 0 / 0 / 0 | 1900, 1902, 1907 | $24.5M |
+| *Ireland* | 10 / 0 / 0 / 0 | 1890 in all | $5.2M |
+| *Louisiana* | 10 / 0 / 0 / 0 | 1894, 1896, 1898 | $9.4M |
+| *Third Republic* | 10 / 0 / 0 / 0 | 1884, 1887, 1891 | $4.0M |
+| *South East USA* | 4 / 2 / 1 / 3 | 1846, 1849, 1850 | $1.8M |
+
+*South East USA* is no sure map: three of ten have none, and in six the first train came after seven years or later. It stays among the five, for it was named before; a game without a medal there says less than on the other four.
+
 ## 1.05 and 1.06
 
 The first plan held the Lab beside our games by the rules of the community patch 1.06, and asked for a round of ours under them. **That is taken out, before any game of it.** By Track E, who can look into the fork: the program OpenRT3 was rebuilt from is the one we call 1.05, by its build date, and most of the fork's own tests agree with it; the 1.06 that players use was patched later, in 936 places. So all sides play by 1.05. `mirror next` can take saves of 1.06, should it be wanted.
