@@ -43,6 +43,8 @@ pub struct Country {
     pub picture: Option<(usize, Vec<u8>)>,
     /// Which cells are a river's, each at the vertex it begins at.
     pub rivers: Vec<bool>,
+    /// The cells where the map has no waves, in the same way.
+    pub calm: Vec<bool>,
     /// What the ground is made finer with near the eye.
     pub grain: Option<Rc<Texture>>,
     pub clouds: Option<Rc<Texture>>,

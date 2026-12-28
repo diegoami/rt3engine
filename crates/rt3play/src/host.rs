@@ -376,6 +376,7 @@ pub struct SessionHost {
     /// The clock that smoke goes by.
     wind: on_card::Wind,
     glow: on_card::Glow,
+    trees_aside: bool,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -395,7 +396,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
-    u64,
+    (u64, bool),
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -683,6 +684,7 @@ impl SessionHost {
             now_ms: 0,
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),
+            trees_aside: false,
         };
         host.glow.spell = host.spell();
         host.news_read();
@@ -4119,7 +4121,7 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
-            self.cargo_turn(),
+            (self.cargo_turn(), self.hides_trees()),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
@@ -4130,7 +4132,7 @@ impl SessionHost {
             let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
             let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = assets.and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| self.grove(all));
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -4153,6 +4155,21 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// Lets trees be gone while track is laid, or stand always.
+    pub fn set_trees_aside(&mut self, aside: bool) {
+        self.trees_aside = aside;
+    }
+
+    /// Whether the trees are out of the way now: with the Track tool, where that is wanted.
+    fn hides_trees(&self) -> bool {
+        self.trees_aside && self.core.tool() == Tool::Track
+    }
+
+    /// The trees that are seen.
+    fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
+        assets.grove.as_ref().filter(|_| !self.hides_trees())
     }
 
     /// The fields of the farms that stand. None yet: the engine draws their shapes when a
@@ -4318,7 +4335,7 @@ impl SessionHost {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
-            grove: natural.and_then(|all| all.grove.as_ref()),
+            grove: natural.and_then(|all| self.grove(all)),
             crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
