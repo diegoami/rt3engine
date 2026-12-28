@@ -366,6 +366,8 @@ pub struct SessionHost {
     corner_room: i64,
     /// How the view leans beyond its steps ([`SessionHost::lean`]).
     lean: [f64; 2],
+    /// The buildings that can stand before what the view goes to.
+    solids: RefCell<Option<clearing::Solids>>,
     /// Where the window's own words stand over the world.
     captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
@@ -677,6 +679,7 @@ impl SessionHost {
             corner_room: 0,
             captions: Vec::new(),
             lean: [0.0; 2],
+            solids: RefCell::default(),
             now_ms: 0,
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),

@@ -44,6 +44,8 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `bars` | whether the map forbids buying companies | the company page says so | shown |  |
 | `books` | its own profit of last year, its debt and the rate of its bonds | the company page | shown |  |
 | `build_bars` | whether the map binds the company's track together | the track tool says so when a line begins elsewhere | shown | the briefing; the preview of a station does nothing at a click, and the track tool says *Track MUST connect to your existing track.* |
+| `building_at` | what stands at a place, and what it costs to take it down | the bulldozer's words where the pointer is | shown | the same |
+| `building_ground` | what kind of building it is | the same words | shown | the same |
 | `built_industries` | the works it built itself | the map and the list of works | shown |  |
 | `built_stations` | its own stations | the list of stations | shown |  |
 | `can_judge` | whether this engine can judge a medal | the goal pane says which it cannot | shown |  |
@@ -66,6 +68,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `has_events` | which rules the game has | no sight of the map | no sight |  |
 | `has_express` | which rules the game has | no sight of the map | no sight |  |
 | `has_freight` | which rules the game has | no sight of the map | no sight |  |
+| `has_obstacles` | whether houses stand in the way of track in this game | the preview of track goes round them | shown | the same |
 | `has_pull` | which rules the game has | no sight of the map | no sight |  |
 | `has_services` | which rules the game has | no sight of the map | no sight |  |
 | `has_several_trains` | which rules the game has | no sight of the map | no sight |  |
@@ -83,6 +86,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `lot_to_buy` | how many shares go at once | the button | shown |  |
 | `lot_to_buy_of` | the same of another company | the button | shown |  |
 | `market` | whether locomotives are on sale by the year | which rules the game has; the models to come are not read | no sight |  |
+| `may_take_down` | whether a house may be taken down, and for how much | the quote before it is taken down | shown | the same |
 | `month` | the month | the clock | shown |  |
 | `most_dividend` | the most the board allows | the bank pane | shown |  |
 | `net_worth` | the player's fortune | the bank pane | shown |  |
@@ -128,6 +132,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `takings` | for the yearly record alone | decides nothing | no sight |  |
 | `territories` | where the territories lie | the map of territories | shown |  |
 | `tick` | the day | the clock | shown |  |
+| `track_cost_for` | what the track of a way that was found would cost, before anything is built | the preview of track gives the price of a stretch | shown | the preview of track |
 | `track_left` | how much track the map still lets it lay | the pane that lays track | shown |  |
 | `track_per_unit` | about what level track costs | the preview of track gives the price of a stretch | shown |  |
 | `track_pieces` | miles of its track | the goal pane and the company page | shown |  |
@@ -137,6 +142,8 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `travellers` | `objective`: those whom track of its own takes where they want to go, as the sheet of the station does. `objective-1` and `scripted`: at a station, **also one built to look at a town and taken back**, who waits for every town: loads and fare of each | for a town that a line of its own leads to: the same. For all others the window gives **one sum of loads and the names of the three towns** most go to, no fare and no amounts | **none** | **until a railway joins both places nothing**, a sum over the whole map apart; then the other stations by name, the mean profit of a load to each and how many would go |
 | `trip_receipts` | what each trip brought; in games since `trains` 6 it decides nothing by itself | the last trip and the account of the train | shown | **nothing per trip and no travel time**; `objective` learns the speed of its trains from it once a year, as somebody can who watches them with the calendar |
 | `usual_cars` | what a car of goods weighs on the average | behind the table of speeds of a locomotive, not named there | partly |  |
+| `way_between_by` | the way between two stations of its own | the preview of track from one to the other | shown | the preview of track |
+| `way_between_stretches` | the way between the places of two stations that are not there yet | a station is put down as a preview and track drawn from its end; both at once has no preview, so somebody builds one and takes it back | partly | the same |
 | `way_to_stretch` | the way of a line from its own track to the place of a station that is not there yet | the preview of track from its own end to the pointer | shown | the preview of track |
 | `with_prices` | for research, another price of track; refused in games with the prices of the original | not used by `objective` | no sight |  |
 | `work_at_a_stop` | the minutes a train stands to load and unload | nowhere; seen by watching a train | **none** | nowhere |
@@ -148,12 +155,23 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 
 78 shown, 6 partly, 3 none, 15 no sight.
 
+## Where the bot looks on a copy
+
+Where a town has no place left for a station but where houses stand, the bot tries on a copy of
+the game what somebody asks with the pointer before they pay: whether there is a place once a
+house is gone, whether the draft of the line goes through, and what both cost
+(`lay_where_houses_go`). **No day passes on the copy**, so it cannot say what time brings; the bot
+stops if one did, and a test holds the date. It keeps the copy only where the line is laid, and
+then the game holds the same orders as if they had been given there.
+
 ## Functions that are handed the whole game
 
 | Function | What for |
 | --- | --- |
 | `first_train` | the first idea of a train; see `sensible` |
 | `goal` | the goal pane is made by the same function |
+| `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
+| `prices` | what the ways between several places for a station would cost; see `way_between_stretches` |
 | `regions` | the territories by name and place, on the map |
 | `route_order` | the way of a new line; the shortcut of the window for a route lays it by the same function |
 | `taken_over` | its own stations and trains |
