@@ -545,6 +545,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::CloseBank => "Close",
         Control::Log => "Log",
         Control::Panels => "Hide",
+        Control::Menu(_) => "Menu",
         // The panel writes them itself.
         Control::LogTopic(_) | Control::LogRow(_) | Control::LogScroll(_) => "",
         Control::LeaveAsking => "Not now",
@@ -938,6 +939,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Panels => (
             "Put the panels away",
             "The world alone shows. The same brings them back. (Tab)",
+        ),
+        Control::Menu(_) => (
+            "The menu",
+            "Options, all shortcuts, and the ways out. The game waits. (Esc)",
         ),
         Control::LogTopic(_) => ("Show or hide", "Shows or hides what is of this kind."),
         Control::LogRow(_) => ("Go there", "The view goes to where it was."),

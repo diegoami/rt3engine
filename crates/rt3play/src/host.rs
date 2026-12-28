@@ -1278,6 +1278,12 @@ impl SessionHost {
         }
     }
 
+    /// Whether something is being drawn that `Esc` gives up.
+    pub fn drafts(&self) -> bool {
+        let track = self.core.track().draft().is_some();
+        track || self.grab.is_some() || self.taking.holds()
+    }
+
     /// Whether a drag is laying track now.
     pub fn laying(&self) -> bool {
         self.grab

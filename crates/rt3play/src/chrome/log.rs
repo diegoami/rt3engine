@@ -8,6 +8,7 @@ use raster2d::Frame;
 
 use super::*;
 use crate::log::{Log, Topic};
+use crate::options::Lines;
 
 /// How many of the latest stand in the corner, for how long, and how long they fade.
 const LATEST: usize = 7;
@@ -73,6 +74,7 @@ struct Row {
 impl Chrome {
     /// Tells the chrome what happened so far.
     pub fn set_log(&mut self, log: Rc<RefCell<Log>>, now_ms: u64) {
+        let lines = self.options().lines;
         let book = &mut self.book;
         if !Rc::ptr_eq(&book.log, &log) {
             (book.seen, book.first) = (None, 0);
@@ -91,7 +93,12 @@ impl Chrome {
                 // Whoever reads what is over keeps their place.
                 book.first += 1;
             }
-            if !event.quiet {
+            let told = match lines {
+                Lines::All => true,
+                Lines::WithoutArrivals => event.topic != Topic::Arrivals,
+                Lines::None => false,
+            };
+            if told && !event.quiet {
                 book.latest.push_back((index, now_ms));
             }
             if book.latest.len() > LATEST {
