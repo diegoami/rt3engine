@@ -71,7 +71,9 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
-| Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
+| Smoke, steam, water, ore | puffs over the chimneys of buildings and engines, sparks, spouts of water, and coal and ore that fall, by the original's own kinds and its own law; see below | places, colours, sizes, paces, lives, numbers, density and pictures: the original's files, by the rules of its program. Lightness of grey smoke: by eye. What is built on to a building later has none yet |
+| Mishaps | a locomotive that crashed burns at three places under black smoke, and one that broke down smokes and steams at its middle, while its chimney is cold; see below | kinds and law: the original's. Places and size: by a picture of a crash in the original |
+| Service towers | the arm swings over the track while a train is served there, and water runs from its three spouts; see below | the arm's quarter turn, the spouts and the water: the original's files. How fast it swings (1.5 seconds) and which tower serves a train (the nearest within 200 units of its head): declared |
 | Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place: [`daylight-v1.md`](daylight-v1.md). All sizes are declared. Hills and track throw none |
 | Track | from 20 pixels a cell on, the original's own sheet (`TrackTexture`): a bank of gravel, sleepers on it and rails on those, on the ground through every bend; and its own buffer stop at an end that meets nothing (`TrackCapST_Cap`, for two tracks `TrackCapDT_Cap`, with the sheet of the bridges). The colours of grades and of owners show from afar, and on what is being laid | the bank's section: that model has it, level to 11.88 units on either side, down 2.15 to 15.38, and into the ground to 19.25. The scale of the sheet: its rails set 6 units apart as the wheels are, and the bank's 38.5 units across half of it. Held beside the original at Gloucester. The bank's top lies 1.4 units over the ground, and the rails 2, where the trains' wheels are: declared, and lower than the original's |
 | Ramps to bridges | gravel on top, and steep walls: courses of stone from the sheet where the bank is over 8 units high, and gravel where it is lower. A pier of stone (`BallastCapST_Cap`, `BallastCapDT_Cap`) at both ends of a bridge of wood, steel or stone | held beside the original at Warsaw on *Poland*, 2026-12-28. The walls' slope: the section of the original's end of track. From what height on there are stones: by eye. The piers: what the original saves with such bridges ([`track-structures-v1.md`](track-structures-v1.md)) |
@@ -194,16 +196,30 @@ The places that the map's maker built on have it in the map's picture already, a
 
 ### Smoke
 
-`Data/Other/emitters.dat` has 175 kinds of smoke, steam, fire and dust, each with a name, a particle's name, a colour at first and at last, sizes and a number that says
-how it rises, which is below nought for water, ore and coal (`rt3_kit::emitters`). The archive of models has a place for each chimney, named for the model and the kind:
-`TextileMill_BsmokeLiteGreyE1.3dp` holds one point, 36, -14, 65. Held beside the original: the mill's plume at Qingdao is about 42 units high over a chimney of 65,
-and a small engine's at Gloucester about 20. Both are 2.17 times one number of the kind (how it rises) by another (taken for how soon it is gone); three kinds where that
-other number is nearly nought have a chimney's. It is taken to go up at least twice as far as a puff is wide at its end, for the largest engines' would be a ball otherwise.
-What the other numbers of a kind mean is not known.
+`Data/Other/emitters.dat` has 175 kinds of smoke, steam, fire, dust, water and ore (`rt3_kit::emitters`). The archive of models has a place for each chimney, named for the
+model and the kind: `TextileMill_BsmokeLiteGreyE1.3dp` holds one point, 36, -14, 65. The law of what comes out there was read in the program on 2026-12-28
+(`0x00474e20`, `0x004749d0`, `0x00555780`, `0x00555e50`, `0x005662a0`) and took the place of heights and paces by eye:
+
+- a kind says how many seconds a puff lives, and how many there are from one puff to the next;
+- a puff sets out across, along and up at speeds of its own, each with some chance, and its size and colour go from a first to a last;
+- some go over to another speed from a share of their life on, some gather speed, and some are pulled down by 3.3 units a second in each second;
+- they show wholly but for the last tenth of their life or, by the kind, the last three tenths; or come slowly, or come and go;
+- a kind's ways turn with its building where it says so.
+
+It gives 48 units for the mill's plume at Qingdao, which was measured as about 42 before the law was known, for a puff thins out before its end.
+The pictures of puffs lie on one sheet, by `Data/Other/Particles.dat`. That iron ore is the red one of its two pictures of ore and bauxite the pale one is a guess by their colours.
+A card draws no more than 64 puffs for one place. Sparks keep the pace they had. A train's smoke comes at the same rate however fast the game runs.
+
+**A crash** (`0x0045cc90`, `0x004752d0`) lets out steam, *FlamespoutB* and *Crash_SmokeA* at three places along the locomotive, and **a breakdown** (`0x0045cf40`) *BrokenDown_Smoke*
+and *BrokenDown_Steam* at one. How large they are goes by the size of the model. In a picture of the original's crash on *China* the three fires stood 37 hundredths of the
+locomotive's length before and behind its middle, and that place and the size are taken from it. A breakdown was not held beside the original.
+
+**The service tower**: `ServiceTower_Anim1.3dp` is the arm, and `ServiceTower_Anim.3dp` turns it by 90 degrees. `Servicetower_Anim2`, `3` and `4#water.3dp` hold a point each, which lie
+under its three spouts once it is turned (`0x0040ef10`, `0x00475650`). Looked at in a game of ours, *Italy*, at two towers; not held beside the original.
 
 The engine at Gloucester (`line.gms`, 2026-12-28, the game at its slowest) let out puff after puff while it stood at the end of its track, and they rose from where they were let out.
 Here a puff stays behind in the same way, by the engine's speed in the last quarter of a second or so, and a trail is no longer than 150 units. The original's trail at full speed was
-not looked at, nor whether its smoke goes faster in a faster game; here it does not. Electric engines have sparks in the original, and none here.
+not looked at, nor whether its smoke goes faster in a faster game; here it does not.
 
 Smoke has a clock of its own, which stands while the game does, as in the original.
 

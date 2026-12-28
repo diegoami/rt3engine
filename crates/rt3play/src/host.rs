@@ -5243,15 +5243,21 @@ impl SessionHost {
                     _ => None,
                 })
                 .collect();
+            let mishaps = self.mishaps();
             let smoke = models.iter().filter_map(|one| {
                 let scene::Beside::Train { id } = one.beside else {
                     return None;
                 };
+                if mishaps.contains_key(&id) {
+                    // Nothing comes from its chimney.
+                    return None;
+                }
                 let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
                 let all = world::smoke_over(one, &vehicle.chimneys);
                 Some(all.into_iter().map(move |smoke| (id, smoke)))
             });
-            let smoke = smoke.flatten().collect();
+            let mut smoke: on_card::TrainSmoke = smoke.flatten().collect();
+            smoke.extend(self.smoke_of_mishaps(&models, &mishaps));
             let lamps = models.iter().filter_map(|one| {
                 let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
                 Some(world::lamps_on(one, &vehicle.lamps))
@@ -5302,6 +5308,10 @@ impl SessionHost {
             track: &track,
             worn: &worn,
             trains: &trains,
+            served: &|| match plain {
+                0 => self.towers_that_serve(),
+                _ => Vec::new(),
+            },
             when: (self.session.tick(), self.between.to_bits()),
         };
         self.card.frame(&of, (built, laid), near, &camera)
