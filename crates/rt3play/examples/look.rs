@@ -14,7 +14,8 @@
 //! What is recorded is a folder with `session.json` and `orders.jsonl`; it is only read.
 //!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
-//! step>`, the offset in world units. Each is
+//! step>`, the offset in world units. For a town may stand `@<industry>`, for the first of
+//! its kind, or `@<industry>!` for the first that is upgraded. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
 //! a digest are printed and none is written; for one that begins with `lay` a line is
@@ -106,13 +107,23 @@ fn main() -> Result<(), String> {
         let (town, off) = town.split_once('+').unwrap_or((town, "0:0"));
         let (east, north) = off.split_once(':').ok_or("an offset is <x>:<z>")?;
         let units = |text: &str| text.parse::<f64>().map_err(|e| format!("{text}: {e}"));
-        let place = host
-            .session()
-            .places()
-            .iter()
-            .find(|place| place.name.eq_ignore_ascii_case(town))
-            .ok_or_else(|| format!("no town {town}"))?;
-        let centre = [place.at[0] + units(east)?, place.at[1] + units(north)?];
+        let near = match town.strip_prefix('@') {
+            Some(kind) => {
+                let upgraded = kind.ends_with('!');
+                let kind = kind.trim_end_matches('!');
+                let all = host.session().industries();
+                let mut all = all.iter().filter(|one| one.upgraded == upgraded);
+                let found = all.find(|one| one.kind.eq_ignore_ascii_case(kind));
+                found.map(|one| one.at)
+            }
+            None => {
+                let mut all = host.session().places().iter();
+                let found = all.find(|place| place.name.eq_ignore_ascii_case(town));
+                found.map(|place| place.at)
+            }
+        };
+        let near = near.ok_or_else(|| format!("no {town}"))?;
+        let centre = [near[0] + units(east)?, near[1] + units(north)?];
         let (zoom, wheel) = zoom.split_once('*').unwrap_or((zoom, "0"));
         let mut at = ViewState::at(centre, number(zoom)?).ok_or("no such zoom")?;
         at.turn(

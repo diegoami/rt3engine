@@ -30,6 +30,8 @@ pub struct Emitter {
     /// How it rises: below nought for water, ore and coal, which fall, and the greater the
     /// larger a building's smoke is. In what unit is not known.
     pub rise: f32,
+    /// Milliseconds between two times, for what is there now and then: 9,958 for a spark.
+    pub rest: f32,
 }
 
 fn word(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
@@ -60,7 +62,8 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Emitter>> {
                     .map(f32::from_le_bytes)
                     .filter(|value| value.is_finite())
             };
-            let colour = |at| word(record, at).map(|[r, g, b, _]| [r, g, b]);
+            // Blue comes first: so water is a pale blue there and bauxite reddish.
+            let colour = |at| word(record, at).map(|[b, g, r, _]| [r, g, b]);
             Some(Emitter {
                 name: text(4),
                 particle: text(68),
@@ -70,17 +73,19 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Emitter>> {
                 fading: real(168)?,
                 dense: real(180)?,
                 rise: real(164)?,
+                rest: real(192)?,
             })
         })
         .collect()
 }
 
-/// The kind that an entry of the archive of models is a place of, for the model of this
-/// name: `None` for one of another model, of what is built on later, or of no kind.
-pub fn kind_of<'a>(kinds: &'a [Emitter], model: &str, entry: &str) -> Option<&'a Emitter> {
+/// The kind that an entry of the archive of models is a place of, where the entry is named
+/// so and then for the kind: `TextileMill_` for a mill, and `TextileMill_Upgrade1` for what
+/// is built on to it later. `None` for any other entry.
+pub fn kind_of<'a>(kinds: &'a [Emitter], before: &str, entry: &str) -> Option<&'a Emitter> {
     let entry = entry.to_ascii_lowercase();
-    let rest = entry.strip_prefix(&model.to_ascii_lowercase())?;
-    let place = rest.strip_prefix('_')?.strip_suffix(".3dp")?;
+    let rest = entry.strip_prefix(&before.to_ascii_lowercase())?;
+    let place = rest.strip_suffix(".3dp")?;
     let kind = place.trim_end_matches(|letter: char| letter.is_ascii_digit());
     kinds.iter().find(|one| one.name.eq_ignore_ascii_case(kind))
 }
@@ -134,7 +139,7 @@ mod tests {
             (first.name.as_str(), first.particle.as_str()),
             ("BsmokeLiteGreyE", "smoke")
         );
-        assert_eq!(first.colours, [[1, 2, 3], [4, 5, 6]]);
+        assert_eq!(first.colours, [[3, 2, 1], [6, 5, 4]]);
         assert_eq!((first.sizes, first.rise), ([4.0, 8.0], 2.9));
         assert_eq!((first.rate, first.fading, first.dense), (16.5, 0.15, 0.8));
         assert_eq!(read(&bytes[..bytes.len() - 1]), None);
@@ -147,7 +152,7 @@ mod tests {
     #[test]
     fn a_place_is_of_its_model_and_its_kind_alone() {
         let kinds = read(&file(&["BsmokeLiteGreyE", "BsteamA"])).expect("two kinds");
-        let of = |entry| kind_of(&kinds, "TextileMill", entry).map(|one| one.name.as_str());
+        let of = |entry| kind_of(&kinds, "TextileMill_", entry).map(|one| one.name.as_str());
         assert_eq!(
             of("TextileMill_BsmokeLiteGreyE1.3dp"),
             Some("BsmokeLiteGreyE")
@@ -161,6 +166,12 @@ mod tests {
         ] {
             assert_eq!(of(other), None, "{other}");
         }
+        let later = kind_of(
+            &kinds,
+            "TextileMill_Upgrade1",
+            "TextileMill_Upgrade1BsteamA1.3dp",
+        );
+        assert_eq!(later, Some(&kinds[1]));
     }
 
     #[test]
@@ -195,6 +206,10 @@ mod tests {
             .map(|one| of(&format!("BsmokeWhite{one}")).sizes[1])
             .collect();
         assert!(sizes.windows(2).all(|two| two[0] >= two[1]), "{sizes:?}");
+        // Red comes first here: ore is reddish and water is not.
+        let [ore, water] = ["BBauxiteA", "WaterfountainA"].map(|name| of(name).colours[0]);
+        assert!(ore[0] > ore[2] && water[0] < water[2], "{ore:?} {water:?}");
+        assert!(of("TsparksA").rest > 9000.0);
         // Smoke and steam rise; ore and coal fall.
         for one in &kinds {
             match one.particle.as_str() {

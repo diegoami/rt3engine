@@ -34,6 +34,7 @@ use raster3d::{Grove, Painted, Planted};
 use rt3_kit::cellstate::CellState;
 use rt3_kit::dds;
 use rt3_kit::emitters::{self, Emitter};
+use rt3_kit::motions::{self, Motion};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Chunk, Face, Light, Mesh};
@@ -42,7 +43,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels, Chimney, Sown};
+use crate::world::{self, BridgeModels, BuildingModels, Chimney, Fittings, Sown};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -189,33 +190,31 @@ impl Archives {
         three_dp::read(&bytes).ok()
     }
 
-    /// The lamps of a model, those on its first truck too, which are the headlights.
-    fn lamps(&self, model: &str) -> Vec<Light> {
-        let named = |part: &str| {
-            let of = |nth: usize| self.model(&format!("{model}_{part}Light{nth}.3dp"));
-            (1..).map_while(of).collect::<Vec<_>>()
-        };
-        let all = [named(""), named("Truck1")].concat();
+    /// The lamps that are named so, numbered from 1.
+    fn lamps(&self, before: &str) -> Vec<Light> {
+        let of = |nth: usize| self.model(&format!("{before}Light{nth}.3dp"));
+        let all = (1..).map_while(of);
         let light = |chunk: Chunk| match chunk {
             Chunk::Light(light) => Some(light),
             Chunk::Mesh(_) => None,
         };
-        all.into_iter()
-            .flat_map(|model| model.chunks)
+        all.flat_map(|model| model.chunks)
             .filter_map(light)
             .collect()
     }
 
-    /// Where a model smokes or steams, for those of `kinds` that do. What is built on later
-    /// is left out, as its walls are.
-    fn chimneys(&self, model: &str, kinds: &[Emitter]) -> Vec<Chimney> {
+    /// Where what is named so smokes, steams or sparks, for those of `kinds` that do.
+    fn chimneys(&self, before: &str, kinds: &[Emitter]) -> Vec<Chimney> {
         let mut found: Vec<(&str, Chimney)> = Vec::new();
         for (archive, _) in &self.models {
             for entry in archive.entries() {
-                let Some(kind) = emitters::kind_of(kinds, model, &entry.name) else {
+                let Some(kind) = emitters::kind_of(kinds, before, &entry.name) else {
                     continue;
                 };
-                let rises = ["smoke", "steam"].contains(&kind.particle.as_str()) && kind.rise > 0.0;
+                let rises = match kind.particle.as_str() {
+                    "smoke" | "steam" => kind.rise > 0.0,
+                    particle => particle == "sparkle",
+                };
                 let known = found
                     .iter()
                     .any(|(name, _)| name.eq_ignore_ascii_case(&entry.name));
@@ -227,6 +226,54 @@ impl Archives {
             }
         }
         found.into_iter().map(|(_, chimney)| chimney).collect()
+    }
+
+    /// How the parts of a building move.
+    fn motions(&self, model: &str) -> Vec<Motion> {
+        let name = format!("{model}_anim.3dp").to_ascii_lowercase();
+        let mut archives = self.models.iter();
+        let entry = archives.find_map(|(archive, index)| Some((archive, *index.get(&name)?)));
+        let read = |(archive, index): (&Pk4Archive, usize)| {
+            motions::read(&archive.read(&archive.entries()[index]).ok()?)
+        };
+        entry.and_then(read).unwrap_or_default()
+    }
+
+    /// What the original has about a building: its own for `built` of nothing, or about
+    /// what is built on to it, `Upgrade1`.
+    fn fittings(
+        &self,
+        model: &str,
+        built: &str,
+        texture: &Rc<Texture>,
+        kinds: &[Emitter],
+    ) -> Fittings {
+        let before = format!("{model}_{built}");
+        let motions = self.motions(model);
+        let part = |nth: usize| {
+            let name = format!("{before}Anim{nth}.3dp");
+            let read = self.model(&name)?;
+            let mesh = read.meshes().next()?.clone();
+            let own = motions::part(&name);
+            let steps: Vec<Motion> = (motions.iter().copied())
+                .filter(|step| step.part == own)
+                .collect();
+            let model = merged(&[mesh], Rc::clone(texture)).map(Rc::new)?;
+            Some((model, world::motion(&steps, read.origin)))
+        };
+        let later = || {
+            let name = format!("{model}_Upgrade1");
+            let mesh = self.first_mesh(&format!("{name}.3dp"))?;
+            let walls = merged(&[mesh], Rc::clone(texture)).map(Rc::new)?;
+            let about = self.fittings(model, "Upgrade1", texture, kinds);
+            Some((walls, Box::new(about)))
+        };
+        Fittings {
+            chimneys: self.chimneys(&before, kinds),
+            lamps: self.lamps(&before),
+            parts: (1..).map_while(part).collect(),
+            later: built.is_empty().then(later).flatten(),
+        }
     }
 
     /// The first mesh of a model of the model archive, the one that is
@@ -429,6 +476,8 @@ pub struct Assets {
     /// The map's file, and the installation, which the graphics card's ground is
     /// read from when there is one.
     pub map: Vec<u8>,
+    /// Its names of rivers, seas and mountains.
+    pub labels: Vec<rt3_kit::labels::Label>,
     root: PathBuf,
 }
 
@@ -459,7 +508,7 @@ impl Assets {
         let kinds = std::fs::read(root.join("Data").join("Other").join("emitters.dat")).ok();
         let kinds = kinds.and_then(|bytes| emitters::read(&bytes));
         let kinds = kinds.unwrap_or_default();
-        let (mut chimneys, mut lamps) = (Vec::new(), Vec::new());
+        let mut fittings = Vec::new();
         let mut model_of = |building_type: &str| {
             // A marker carries the third name of its type's record; the
             // display name stands in for a type named by that alone.
@@ -475,12 +524,9 @@ impl Assets {
                 .entry(record.names[4].to_ascii_lowercase())
                 .or_insert_with(|| archives.dress(&record.names[4]).map(Rc::new))
                 .clone()?;
-            let model = merged(&[mesh], texture).map(Rc::new)?;
-            let smokes = archives.chimneys(&record.names[2], &kinds);
-            if !smokes.is_empty() {
-                chimneys.push((Rc::clone(&model), smokes));
-            }
-            lamps.push((Rc::clone(&model), archives.lamps(&record.names[2])));
+            let model = merged(&[mesh], Rc::clone(&texture)).map(Rc::new)?;
+            let about = archives.fittings(&record.names[2], "", &texture, &kinds);
+            fittings.push((Rc::clone(&model), about));
             Some(model)
         };
         let named: BTreeSet<String> = buildings
@@ -508,10 +554,9 @@ impl Assets {
             asked: RefCell::default(),
             kinds,
             vehicles: RefCell::new(HashMap::new()),
-            buildings: BuildingModels::new(models, station)
-                .with_chimneys(chimneys)
-                .with_lamps(lamps),
+            buildings: BuildingModels::new(models, station).with_fittings(fittings),
             map: Vec::new(),
+            labels: Vec::new(),
             root: root.to_path_buf(),
         })
     }
@@ -691,8 +736,11 @@ impl Assets {
             lowest,
             couplers,
             tender: None,
-            chimneys: self.archives.chimneys(id, &self.kinds),
-            lamps: self.archives.lamps(id),
+            chimneys: self.archives.chimneys(&format!("{id}_"), &self.kinds),
+            // Those on the first truck are the headlights.
+            lamps: ["", "Truck1"]
+                .map(|on| self.archives.lamps(&format!("{id}_{on}")))
+                .concat(),
         };
         // Turned about, as its vertices are.
         for light in &mut own.lamps {
@@ -935,5 +983,36 @@ mod tests {
     #[test]
     fn without_an_installation_there_are_no_assets() {
         assert!(Assets::load(Path::new("no-such-installation"), &[]).is_none());
+    }
+
+    #[test]
+    fn the_originals_buildings_have_parts_that_move_and_what_is_built_on() {
+        let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping the parts of buildings");
+            return;
+        };
+        let named = ["Oil Well", "Port", "Steel Mill", "Textile Mill"].map(String::from);
+        let assets = Assets::load(&home, &named).expect("the installation");
+        let of = |name: &str| {
+            let model = assets
+                .buildings
+                .of(client_core::scene::BuildingKind::Building, name);
+            let known = model.and_then(|model| assets.buildings.fittings(model));
+            known.unwrap_or_else(|| panic!("nothing about {name}"))
+        };
+        let moving = |of: &Fittings| of.parts.iter().filter(|(_, how)| how.is_some()).count();
+        // A pump that goes up and down, birds that go round, and cranes that go in turn.
+        let pump = of("Oil Well").parts[0].1.expect("it pumps");
+        assert!(pump.back && pump.shift == [0.0, 0.0, 6.0] && pump.turn == [0.0; 3]);
+        let birds = of("Port").parts[0].1.expect("they fly");
+        assert!(!birds.back && (birds.going - 9.0).abs() < 0.01 && birds.hub[2] > 200.0);
+        let mill = of("Steel Mill");
+        assert!(!mill.parts.is_empty() && moving(mill) == 0);
+        for name in ["Port", "Steel Mill", "Textile Mill"] {
+            let (walls, later) = of(name).later.as_ref().expect("more walls");
+            assert!(!walls.faces.is_empty() && later.later.is_none());
+            assert!(!later.chimneys.is_empty(), "{name} smokes more");
+        }
+        assert!(of("Oil Well").later.is_none());
     }
 }

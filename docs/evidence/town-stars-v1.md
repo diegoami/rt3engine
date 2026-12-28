@@ -25,8 +25,18 @@ The program was not read for any of it.
 
 ## How they are drawn
 
-`CityStars.imb` has 30 images for each of the five stars, from 7 dots wide to 36, the next beginning 41 on; the first of a star is a sliver of it. So 61 is the 74th image, 2.48 stars wide. Under a large name they are drawn at 0.85 of their own
-size on the interface's board and under a small one at 0.405: measured on two pictures. The original goes evenly from one to the other with the distance.
+`CityStars.imb` has 30 images for each of the five stars, from 7 dots wide to 36, the next beginning 41 on; the first of a star is a sliver of it. So 61 is the 74th image, 2.48 stars wide. Under a name of the smallest size they are drawn at 0.405 of their
+own size on the interface's board, and they grow with the name.
+
+**A name grows with its nearness**, evenly, by the root of the distance: it is √(4096 ÷ d) times the smallest, which is the original's face of 22, and never smaller. Measured on *Britain* from ten distances, 2026-12-28; the distance is reckoned from where London stands beside
+Guildford in each picture.
+
+| Distance of Guildford | 1,097 | 1,825 | 2,584 | 3,484 | 4,448 | 5,466 to 15,473 |
+|---|---|---|---|---|---|---|
+| Its name's width there, of 1,024 | 110 | 86 | 73 | 64 | 56 | 59 |
+| By the rule | 111 | 86 | 73 | 62 | 58 | 58 |
+
+Until then ours had two sizes, the smaller a sixth too large. *Ours alone:* a town of the objective is never smaller than 1.25 times the smallest, and names do not cover each other. How a name grows pale toward the horizon is by eye still.
 
 Where a town has stars, they take the place of our small square mark. A town with nothing in it, a game without freight and the flat view keep the mark.
 

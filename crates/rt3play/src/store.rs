@@ -243,6 +243,7 @@ pub(crate) fn host_of(
         if let Some(bytes) = map_file(&root, world) {
             assets.ground = (host.terrain()).and_then(|terrain| ground(&bytes, terrain));
             assets.plant(&root, &bytes);
+            assets.labels = rt3_kit::labels::read(&bytes);
             assets.map = bytes;
         }
         Some(assets)

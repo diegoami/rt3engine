@@ -126,6 +126,9 @@ struct Pipelines {
     sky: RenderPipeline,
     ground: RenderPipeline,
     model: RenderPipeline,
+    /// A part of a model that moves, and its shadow.
+    part: RenderPipeline,
+    part_shade: RenderPipeline,
     tree: RenderPipeline,
     line: RenderPipeline,
     surf: RenderPipeline,
@@ -170,6 +173,7 @@ pub struct Card {
     laid: Stood,
     moving: Stood,
     trees: Feet,
+    parts: Feet,
     smoke: Option<(Buffer, u32)>,
     /// The strips of the track.
     strips: Option<(Buffer, u32)>,
@@ -349,6 +353,7 @@ impl Card {
             laid: Stood::default(),
             moving: Stood::default(),
             trees: Feet::default(),
+            parts: Feet::default(),
             lines: None,
             smoke: None,
             trails: None,
@@ -427,7 +432,8 @@ impl Card {
     pub fn country(&mut self, terrain: &TerrainLayer, of: &Country) -> Result<(), String> {
         self.land = None;
         (self.still, self.laid) = (Stood::default(), Stood::default());
-        (self.moving, self.trees) = (Stood::default(), Feet::default());
+        self.moving = Stood::default();
+        (self.trees, self.parts) = (Feet::default(), Feet::default());
         (self.lines, self.smoke, self.trails) = (None, None, None);
         self.strips = None;
         self.lamps = [None, None];
@@ -553,11 +559,11 @@ impl Card {
         filled(&self.device, &self.queue, bytes, usage)
     }
 
-    /// Puts feet on the card, into `old` where there is room.
-    fn feet(&self, by_model: Vec<(*const Model, Vec<u8>)>, old: Option<Buffer>) -> Feet {
+    /// Puts feet on the card, each of so many bytes, into `old` where there is room.
+    fn feet(&self, by_model: Vec<(*const Model, Vec<u8>)>, each: u64, old: Option<Buffer>) -> Feet {
         let mut bytes = Vec::new();
         let mut models = Vec::new();
-        let number = |bytes: &Vec<u8>| (bytes.len() as u64 / place::FOOT_BYTES) as u32;
+        let number = |bytes: &Vec<u8>| (bytes.len() as u64 / each) as u32;
         for (model, feet) in by_model {
             let from = number(&bytes);
             bytes.extend(feet);
@@ -571,7 +577,7 @@ impl Card {
             }
             // With room for some more: trains come and go.
             None => {
-                let room = (bytes.len() as u64 * 3 / 2).max(place::FOOT_BYTES);
+                let room = (bytes.len() as u64 * 3 / 2).max(each);
                 let made = buffer(&self.device, room.next_multiple_of(4), BufferUsages::VERTEX);
                 self.queue.write_buffer(&made, 0, &bytes);
                 made
@@ -612,7 +618,7 @@ impl Card {
         }
         let faces = place::faces(solids);
         Stood {
-            feet: self.feet(by_model, old.feet.buffer),
+            feet: self.feet(by_model, place::FOOT_BYTES, old.feet.buffer),
             faces: (faces.count() > 0).then(|| Batch {
                 texture: 0,
                 corners: self.filled(&faces.bytes, BufferUsages::VERTEX),
@@ -671,7 +677,17 @@ impl Card {
             .filter(|(_, feet)| !feet.is_empty())
             .filter_map(|(kind, feet)| Some((self.shape(kind.as_ref()?), feet)))
             .collect();
-        self.trees = self.feet(by_model, None);
+        self.trees = self.feet(by_model, place::FOOT_BYTES, None);
+        let mut by_model: Vec<(*const Model, Vec<u8>)> = Vec::new();
+        for part in still.parts {
+            let key = self.shape(&part.thing.model);
+            let bytes = place::part(part);
+            match by_model.iter_mut().find(|(model, _)| *model == key) {
+                Some((_, feet)) => feet.extend(bytes),
+                None => by_model.push((key, bytes)),
+            }
+        }
+        self.parts = self.feet(by_model, place::PART_BYTES, None);
         let lines = still.lines.iter().flat_map(|line| {
             let [red, green, blue] = line.colour.map(|part| f64::from(part) / 255.0);
             let share = f64::from(line.share) / 256.0;
@@ -851,6 +867,8 @@ impl Card {
             self.models(&mut pass, &stood.feet);
         }
         self.models(&mut pass, &self.trees);
+        pass.set_pipeline(&self.pipelines.part_shade);
+        self.models(&mut pass, &self.parts);
     }
 
     /// Whether the ground has a map's colours, which are seen in a plain light at any hour.
@@ -955,6 +973,8 @@ impl Card {
             self.faces(&mut pass, stood);
             self.models(&mut pass, &stood.feet);
         }
+        pass.set_pipeline(&all.part);
+        self.models(&mut pass, &self.parts);
         // When the trees begin and end, on a card that can say so within a pass.
         let within = self.clock.as_ref().filter(|(times, ..)| times.count() == 6);
         if let Some((times, ..)) = within {
@@ -1338,6 +1358,14 @@ fn pipelines(
         rows(place::CORNER_BYTES, Step::Vertex, &corner[..]),
         rows(place::FOOT_BYTES, Step::Instance, &foot[..]),
     ];
+    let motion = wgpu::vertex_attr_array![
+        4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x3,
+        9 => Float32x3
+    ];
+    let parts = [
+        rows(place::CORNER_BYTES, Step::Vertex, &corner[..]),
+        rows(place::PART_BYTES, Step::Instance, &motion[..]),
+    ];
     let lines = [rows(28, Step::Vertex, &end[..])];
     let puff = wgpu::vertex_attr_array![
         0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
@@ -1438,33 +1466,35 @@ fn pipelines(
         adds: false,
         one_sided: false,
     };
-    let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: None,
-        layout: Some(&sun_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("shade_of"),
-            compilation_options: Default::default(),
-            buffers: &things,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("shade_cut"),
-            compilation_options: Default::default(),
-            targets: &[],
-        }),
-        primitive: Default::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Greater),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let shade = |entry, rows: &[Option<wgpu::VertexBufferLayout>]| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&sun_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                buffers: rows,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("shade_cut"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
     Pipelines {
         lamp: make(How {
             names: ["lamp_at", "lamp"],
@@ -1494,7 +1524,8 @@ fn pipelines(
             rows: &puffs,
             ..on_water("puff")
         }),
-        shade,
+        shade: shade("shade_of", &things),
+        part_shade: shade("part_shade", &parts),
         sky: make(How {
             names: ["all_over", "sky"],
             rows: &[],
@@ -1508,6 +1539,11 @@ fn pipelines(
         }),
         ground: make(solid("ground", false)),
         model: make(solid("model", true)),
+        part: make(How {
+            names: ["part", "model"],
+            rows: &parts,
+            ..solid("model", true)
+        }),
         // A leaf has one side in its model, and is seen from both: all of the corn's face north.
         tree: make(How {
             one_sided: false,
