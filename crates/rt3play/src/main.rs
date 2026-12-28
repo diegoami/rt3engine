@@ -286,6 +286,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
             options.frame_times = true;
             continue;
         }
+        if arg == "--no-panels" {
+            options.no_panels = true;
+            continue;
+        }
         if arg == "--boxes" {
             options.boxes = true;
             continue;
@@ -308,7 +312,6 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
-            "--no-panels" => options.no_panels = true,
             "--renderer" => options.renderer = Some(value.parse()?),
             "--bot" => options.bot = Some(value.clone()),
             "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
@@ -1207,6 +1210,21 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn a_film_is_made_without_the_panels() {
+        for args in [
+            ["--no-panels", "--film", "a.mp4"],
+            ["--film", "a.mp4", "--no-panels"],
+        ] {
+            let args = ["--checkpoint", "a.json", "--log", "a.jsonl"]
+                .into_iter()
+                .chain(args);
+            let args: Vec<String> = args.map(str::to_string).collect();
+            let options = parse(&args).expect("understood").expect("no help");
+            assert!(options.no_panels && options.film == Some(PathBuf::from("a.mp4")));
+        }
     }
 
     #[test]
