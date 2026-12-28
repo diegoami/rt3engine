@@ -95,7 +95,7 @@ pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
-pub use ways::{Look, NoWay};
+pub use ways::{Look, NoWay, OverOthers};
 
 use crate::laying::Laying;
 use crate::standing::Railways;

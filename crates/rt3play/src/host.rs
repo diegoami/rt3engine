@@ -1764,13 +1764,87 @@ impl SessionHost {
             ..self.laid_as
         };
         let look = engine::session::Look::Cheapest;
-        match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
+        let stations = self.session.built_stations();
+        let ends = [stations[from - 1].id, stations[to - 1].id];
+        if self.joined_over_others(&self.session, ends) {
+            let words = "These stations are joined already, over the track of another company";
+            self.route_notice = Some(words.to_string());
+            return;
+        }
+        let found = rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look);
+        // One's own line first: another's gets its part of every trip for ever.
+        let own = found.as_ref().map(|order| {
+            let mut tried = self.session.clone();
+            tried.apply(order.clone())
+        });
+        let own = match own {
+            Ok(Ok(())) => None,
+            Ok(Err(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => Some(format!(
+                "A line of your own costs {}. ",
+                money(short.cost as f64)
+            )),
+            _ => Some(String::new()),
+        };
+        if let Some(own) = own {
+            if self.lay_over_others(ends, laying, &own) {
+                return;
+            }
+        }
+        match found {
             Ok(order) => {
                 let round = self.goes_round(&order, from, to);
                 self.lay_found(order, round);
             }
             Err(error) => self.route_notice = Some(error),
         }
+    }
+
+    /// Whether two stations hang together, but not over the company's own track alone.
+    fn joined_over_others(&self, session: &Session, ends: [usize; 2]) -> bool {
+        let parts = session.station_parts();
+        let part = |id: usize| parts.iter().find(|one| one.0 == id).map(|one| one.1);
+        let places = session.station_places();
+        let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
+        let [a, b] = ends;
+        part(a).is_some() && part(a) == part(b) && chain(a) != chain(b)
+    }
+
+    /// Joins two stations over another company's line, where the company can pay for that.
+    fn lay_over_others(
+        &mut self,
+        ends: [usize; 2],
+        laying: engine::laying::Laying,
+        own: &str,
+    ) -> bool {
+        let Some(over) = self.session.way_over_others(ends, laying) else {
+            return false;
+        };
+        let mut tried = self.session.clone();
+        let mut orders = Vec::new();
+        for path in over.paths {
+            let order = tried.order_for(path, laying);
+            if tried.apply(order.clone()).is_err() {
+                return false;
+            }
+            orders.push(order);
+        }
+        if !self.joined_over_others(&tried, ends) {
+            return false;
+        }
+        for order in orders {
+            if self.apply(order).is_err() {
+                break;
+            }
+        }
+        self.core.adopt_session(&self.session);
+        let whose = self.company_called(over.company);
+        self.route_notice = Some(format!(
+            "Route laid over the track of the {}, for {}. {own}It gets a part \
+             of each trip",
+            whose.as_deref().unwrap_or("other company"),
+            money(over.cost)
+        ));
+        true
     }
 
     /// Whether a way between two stations is far longer than a straight line.
