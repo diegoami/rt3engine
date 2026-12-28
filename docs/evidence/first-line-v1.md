@@ -24,7 +24,7 @@ What is bought is bought on the first day, and nothing after it. The change of t
 | **The first factory of the list**, no line | 16 / 16 | $314K / $236K | 16 / 13 | $118K / $106K |
 | Factories for all the money, no line | 17 / 16 | $698K / $435K | 17 / 14 | $252K / $158K |
 
-- **None of it has paid for itself after three years** but a factory on some maps. These are the sums that come in, without the price.
+- **Little of it has paid for itself after three years:** a factory on some maps, and of the lines to the nearest town the one in *British Isles* with large stations. These are the sums that come in, without the price.
 - **Why the size of a station matters:** a car leaves with half a load at the least, or with three groups of travellers (`0x0047f910`, [train-cargo-v1.md](train-cargo-v1.md)). A small station has less than that of most things, and the train goes on empty. Between two small stations at Rome and Naples it called twelve times in three years with seed 9 and loaded nothing; between two large ones, seed 7, it brought 12, 10 and 14 loads a year. Medium is what the window offers first.
 - The nearest town is the best of the eight on about a third of the maps, and nothing seen beforehand told which would be.
 
