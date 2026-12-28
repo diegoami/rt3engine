@@ -193,7 +193,7 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         click(&mut host, [0.4, 0.5]);
     }
     let (mut times, mut pictures) = (Vec::new(), Vec::new());
-    let mut parts = [const { Vec::new() }; 5];
+    let mut parts = [const { Vec::new() }; 7];
     for nth in 1..=40 {
         if name.ends_with("run") {
             host.advance(1);
@@ -217,19 +217,30 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         times.push(took.as_secs_f64() * 1000.0);
         let (laid, card) = host.card_parts();
         let known = laid + card.told + card.waited + card.copied;
-        let each = [laid, card.told, card.waited, card.copied, took - known];
+        let of_card = [card.shadows, card.trees].map(Option::unwrap_or_default);
+        let each = [
+            laid,
+            card.told,
+            card.waited,
+            card.copied,
+            took - known,
+            of_card[0],
+            of_card[1],
+        ];
         for (all, one) in parts.iter_mut().zip(each) {
             all.push(one.as_secs_f64() * 1000.0);
         }
         pictures.extend(rt3_kit::save::sha256(&frame.rgba));
     }
     times.sort_by(f64::total_cmp);
-    let [laid, told, waited, copied, names] = parts.map(|mut all| {
+    let slowest = parts[0].iter().copied().fold(0.0, f64::max);
+    let [laid, told, waited, copied, names, shadows, trees] = parts.map(|mut all| {
         all.sort_by(f64::total_cmp);
         all[20]
     });
     println!(
-        "{name}: lay out {laid:.1}, tell {told:.1}, wait {waited:.1}, copy {copied:.1}, names {names:.1}"
+        "{name}: lay out {laid:.1} (once {slowest:.1}), tell {told:.1}, \
+         wait {waited:.1} (shadows {shadows:.1}, trees {trees:.1}), copy {copied:.1}, names {names:.1}"
     );
     let digest = rt3_kit::save::sha256(&pictures);
     println!(

@@ -39,6 +39,8 @@ struct View {
 // The water's as in raster3d, at noon.
 const SEA = vec3f(0.192, 0.271, 0.376);
 const RIVER = vec3f(0.278, 0.373, 0.282);
+// Trees are this much lighter than their pictures; by eye beside the original.
+const TREE_LIGHT = 1.28;
 // The paint's flags, as in lib.rs.
 const BAKED = 1u;
 const SIEVE = 2u;
@@ -235,7 +237,7 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
   let texel = textureSample(tex, smooth_, in.uv);
   let alpha = cut(texel.a, fwidth(texel.a));
   if (alpha < 0.1) { discard; }
-  return vec4f(hazy(texel.rgb * view.lights.x, in.world), alpha);
+  return vec4f(hazy(min(texel.rgb * TREE_LIGHT, vec3f(1.0)) * view.lights.x, in.world), alpha);
 }
 
 // Track, from the original's sheet: gravel in its lower right quarter, and strips of

@@ -20,14 +20,15 @@ renderer and its golden pictures are as they were.
 `F9` shows and hides two lines in the upper right of the world, for example
 
     NVIDIA GeForce RTX 3060 (Dx12)  1920x780  world 6.1 ms  picture 11.4 ms  longest 14.0 ms
-    lay out 0.4  tell 0.3  wait 4.2 (card 2.1)  copy 0.8  names 0.4  panels 4.9  show 0.9
+    lay out 0.4  tell 0.3  wait 4.2 (card 2.1, shadows 0.4, trees 0.3)  copy 0.8  names 0.4  panels 4.9  show 0.9
 
 (the figures here are made up). First who draws: the card and the way to it, or `processor`. Then the size of the world's
 picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Each figure is the middle one of the last 60
 pictures, and *longest* is the longest of them. 33 ms are 30 pictures a second.
 
 The second line is where the time goes: *lay out*, the processor working out what stands and what moves; *tell*, giving it to the card; *wait*, until the
-picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none); *copy*, taking the picture out; *names* and signs over it; the *panels*; and
+picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none), and of that the *shadows* and the *trees*, where the card can tell them apart. The
+shadows of the trees are with the shadows, and the sea is with neither, for it is drawn in one go with the ground. Software draws all at the end, and its figure for the trees says nothing; *copy*, taking the picture out; *names* and signs over it; the *panels*; and
 *show*, putting it on the screen.
 
 A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
@@ -67,7 +68,7 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell. Half of its colour is the sky that it mirrors, with faint clouds, and half its own; a faint unrest from the original's `OCEAN101` | table: the map. The mirror: measured at Qingdao and Shanghai at *Ultra High*, 2026-12-28; half and half fits every angle, from (124, 133, 137) at 15 degrees to (46, 92, 119) at 65. The rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
-| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
+| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
@@ -82,7 +83,7 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: rain; trees as far out as at *Ultra High*, and the crops round farms; of the track the original's wires for electric engines, and tunnels.
+Not done yet: rain; the crops round farms; of the track the original's wires for electric engines, and tunnels.
 
 ### Worn earth
 
@@ -117,7 +118,7 @@ while the date and the smoke of a chimney stood still (three pictures, 2 and 3 s
 second, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
-far as it is 3 pixels large, and again when the view has left that place by half its distance from the ground (500 units at the
+far as it is 3 pixels large, trees as far as 1.5, and again when the view has left that place by half its distance from the ground (500 units at the
 least), or when something is built or a month begins. The track with its bridges is laid out apart from the rest, so that a line being
 drawn, or one that grows before a watcher, costs only itself.
 
@@ -137,6 +138,14 @@ game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures 
 
 The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
 second line of *F9* will tell, *wait* and *card* above all.
+
+### Trees farther out
+
+Trees go as far as they are 1.5 pixels high since 2026-12-28, and went to 3 before. In software that costs a tenth more for a picture: 214 and 250 ms over Warsaw on *Poland*, 143 and 159 over Shanghai on *Eastern China*
+(1024 x 768, the middle of 40 pictures while the view moves). Laying them out anew takes 32 ms at Warsaw as before, once in a while. What it is on a real card *F9* will tell.
+
+Until now the whole band that the map marks as a river was bare. A stream is drawn narrower than its band, and in the original's pictures of Shanghai trees stand close along both banks and none in the water.
+So a tree is left out only within 45 units of a stream's middle, which is as wide as the stream is drawn: declared.
 
 ## Checks
 

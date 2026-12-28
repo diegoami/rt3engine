@@ -6,7 +6,7 @@
 //! it, and again when the view has left that place, or when something is built.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use client_core::scene::{
@@ -16,7 +16,7 @@ use client_core::view::ViewState;
 use client_core::WorldPoint;
 use gpu3d::{Card, Country, Line, Still};
 use raster2d::{Frame, Rgb};
-use raster3d::{Camera3, Grove, Laid, Painted, Planted};
+use raster3d::{Camera3, Grove, Laid, Planted};
 
 use crate::assets::TrackArt;
 use crate::world::{self, Cleared, Round, Sight};
@@ -24,7 +24,7 @@ use crate::{overlay, text, SessionHost};
 
 /// Trees are drawn as far off as they are so many pixels high, and what is
 /// this high is one.
-const TREE_PIXELS: f64 = 3.0;
+const TREE_PIXELS: f64 = 1.5;
 const TREE_HEIGHT: f64 = 25.0;
 /// The least the view moves before things are laid out again, and the least far
 /// that track is laid out, in world units.
@@ -226,7 +226,6 @@ pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
-    pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
@@ -278,6 +277,8 @@ struct Given {
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
     still: Option<(BuiltKey, u64, Near)>,
+    /// The squares that are in a stream.
+    wet: HashSet<[i64; 2]>,
     /// Where the earth is worn, for all that is built.
     worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
     trails: Trails,
@@ -354,13 +355,23 @@ impl Times {
             sorted(&whole).last().copied().unwrap_or(0.0),
         );
         if card.is_some() {
-            let works = match self.taken.iter().any(|parts| parts.card.card.is_some()) {
-                true => format!(
-                    "{:.1}",
-                    middle(&|parts| parts.card.card.unwrap_or_default())
-                ),
-                false => "?".to_string(),
+            // What a card cannot say is no part of the line.
+            let known = |name: &str, of: &dyn Fn(&gpu3d::Spent) -> Option<Duration>| {
+                let any = self.taken.iter().any(|parts| of(&parts.card).is_some());
+                any.then(|| {
+                    let time = middle(&|parts| of(&parts.card).unwrap_or_default());
+                    format!("{name}{time:.1}")
+                })
             };
+            let works = [
+                known("", &|spent| spent.card),
+                known("shadows ", &|spent| spent.shadows),
+                known("trees ", &|spent| spent.trees),
+            ];
+            let mut works = works.into_iter().flatten().collect::<Vec<_>>().join(", ");
+            if works.is_empty() {
+                works.push('?');
+            }
             lines += &format!(
                 "lay out {:.1}  tell {:.1}  wait {:.1} (card {works})  copy {:.1}  names {:.1}",
                 middle(&|parts| parts.laid),
@@ -474,6 +485,7 @@ impl OnCard {
                 track: Vec::new(),
                 moved: None,
                 worn: None,
+                wet: HashSet::new(),
                 trails: Trails::default(),
             })),
         }
@@ -550,7 +562,9 @@ impl Given {
     ) -> Result<Frame, String> {
         if self.map.is_none() {
             if let Some(terrain) = world.terrain {
-                self.card.country(terrain, &(world.country)())?;
+                let country = (world.country)();
+                self.wet = in_stream(&gpu3d::course(terrain, &country.rivers));
+                self.card.country(terrain, &country)?;
             }
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
@@ -628,7 +642,7 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, world.ground, &Cleared::of(&made.rest.built));
+                let standing = standing(grove, &self.wet, &Cleared::of(&made.rest.built));
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -670,10 +684,35 @@ fn size(model: &client_core::scene::Model) -> (f64, f64) {
 }
 
 /// The trees that nothing has been built in place of, and that stand in no water.
-fn standing(grove: &Grove, ground: Option<&Painted>, cleared: &Cleared) -> Vec<Planted> {
+/// No tree stands so near to the middle of a stream, in world units, which goes by squares.
+const IN_STREAM: f64 = 45.0;
+const SQUARE: f64 = 15.0;
+
+fn square(at: WorldPoint) -> [i64; 2] {
+    at.map(|part| (part / SQUARE).floor() as i64)
+}
+
+/// The squares that are in a stream which runs through these points.
+fn in_stream(course: &[WorldPoint]) -> HashSet<[i64; 2]> {
+    let reach = (IN_STREAM / SQUARE).ceil() as i64;
+    let about = |at: &WorldPoint| {
+        let (at, [x, z]) = (*at, square(*at));
+        let all =
+            (-reach..=reach).flat_map(move |by| (-reach..=reach).map(move |on| [x + on, z + by]));
+        all.filter(move |here| {
+            let middle = here.map(|part| (part as f64 + 0.5) * SQUARE);
+            (middle[0] - at[0]).hypot(middle[1] - at[1]) < IN_STREAM
+        })
+    };
+    course.iter().flat_map(about).collect()
+}
+
+/// The trees that stand: the map says which are gone at water, but for some where a stream
+/// is drawn.
+fn standing(grove: &Grove, wet: &HashSet<[i64; 2]>, cleared: &Cleared) -> Vec<Planted> {
     let stands = |tree: &&Planted| {
         let at = foot(tree);
-        !ground.is_some_and(|ground| ground.wet_at(at)) && !cleared.has(at)
+        !wet.contains(&square(at)) && !cleared.has(at)
     };
     grove.trees().filter(stands).copied().collect()
 }
@@ -809,5 +848,33 @@ mod tests {
         // Very fast is not longer than the longest, and put elsewhere is no trail.
         assert_eq!(drift(1000.0, 7.0), [-LONGEST_TRAIL, 0.0]);
         assert_eq!(drift(9000.0, 8.0), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_stream_is_as_wide_as_it_is_drawn() {
+        let wet = in_stream(&[[1000.0, 2000.0], [1030.0, 2000.0]]);
+        let has = |x: f64, z: f64| wet.contains(&square([x, z]));
+        assert!(has(1000.0, 2000.0) && has(1015.0, 2030.0) && has(1030.0, 1965.0));
+        assert!(!has(1015.0, 2070.0) && !has(1015.0, 1930.0) && !has(930.0, 2000.0));
+        assert!(in_stream(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_line_tells_of_what_the_card_can_say() {
+        let ms = |ms| Some(Duration::from_millis(ms));
+        let mut spent = gpu3d::Spent::default();
+        let line = |spent: gpu3d::Spent| {
+            let mut times = Times::default();
+            times.add(Parts {
+                card: spent,
+                ..Parts::default()
+            });
+            times.lines(Some("A card"), (100, 50))
+        };
+        assert!(line(spent).contains("(card ?)"), "{}", line(spent));
+        spent.card = ms(5);
+        assert!(line(spent).contains("(card 5.0)"), "{}", line(spent));
+        (spent.shadows, spent.trees) = (ms(1), ms(2));
+        assert!(line(spent).contains("(card 5.0, shadows 1.0, trees 2.0)"));
     }
 }

@@ -25,7 +25,7 @@ const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// The bytes of a row that is read back come in multiples of this.
 const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 /// The bytes of the card's two times of a picture.
-const TIMES: u64 = 16;
+const TIMES: u64 = 48;
 /// The sea's clock begins again after so many seconds: all that moves in it does so in
 /// whole parts of them.
 const CLOCK: f64 = 720.0;
@@ -232,7 +232,10 @@ impl Card {
 
     fn open(adapter: &wgpu::Adapter, name: String, samples: Option<u32>) -> Result<Card, String> {
         let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
-        let clock = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        let mut clock = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        if !clock.is_empty() {
+            clock |= adapter.features() & wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES;
+        }
         let wanted = wgpu::DeviceDescriptor {
             required_features: clock,
             required_limits: limits,
@@ -299,11 +302,15 @@ impl Card {
             BufferUsages::VERTEX,
         );
         let white = picture(&device, &queue, COLOUR, (1, 1), &[&[255; 4]]);
+        let count = match clock.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES) {
+            true => 6,
+            false => 4,
+        };
         let clock = (!clock.is_empty()).then(|| {
             let times = device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: None,
                 ty: wgpu::QueryType::Timestamp,
-                count: 2,
+                count,
             });
             let kept = device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
@@ -777,9 +784,10 @@ impl Card {
             extent,
         );
         if let Some((times, kept, _)) = &self.clock {
-            work.resolve_query_set(times, 0..2, kept, 0);
+            work.resolve_query_set(times, 0..times.count(), kept, 0);
             let after = u64::from(canvas.row) * u64::from(size.1);
-            work.copy_buffer_to_buffer(kept, 0, &canvas.back, after, TIMES);
+            let long = u64::from(times.count()) * 8;
+            work.copy_buffer_to_buffer(kept, 0, &canvas.back, after, long);
         }
         self.queue.submit([work.finish()]);
         let told = began.elapsed();
@@ -792,17 +800,14 @@ impl Card {
         frame
     }
 
-    /// Has the card write down when a pass begins, or ends.
-    fn at_time(
-        &self,
-        begin: Option<u32>,
-        end: Option<u32>,
-    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+    /// Has the card write down when a pass begins and ends: the shadows' in the first two
+    /// places, the picture's in the next two.
+    fn at_time(&self, begin: u32) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let (times, ..) = self.clock.as_ref()?;
         Some(wgpu::RenderPassTimestampWrites {
             query_set: times,
-            beginning_of_pass_write_index: begin,
-            end_of_pass_write_index: end,
+            beginning_of_pass_write_index: Some(begin),
+            end_of_pass_write_index: Some(begin + 1),
         })
     }
 
@@ -818,7 +823,7 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.at_time(Some(0), None),
+            timestamp_writes: self.at_time(0),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.sun_group, &[]);
@@ -877,7 +882,7 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.at_time(None, Some(1)),
+            timestamp_writes: self.at_time(2),
             ..Default::default()
         });
         let all = &self.pipelines;
@@ -922,8 +927,16 @@ impl Card {
             self.faces(&mut pass, stood);
             self.models(&mut pass, &stood.feet);
         }
+        // When the trees begin and end, on a card that can say so within a pass.
+        let within = self.clock.as_ref().filter(|(times, ..)| times.count() == 6);
+        if let Some((times, ..)) = within {
+            pass.write_timestamp(times, 4);
+        }
         pass.set_pipeline(&all.tree);
         self.models(&mut pass, &self.trees);
+        if let Some((times, ..)) = within {
+            pass.write_timestamp(times, 5);
+        }
         if let Some((lines, count)) = &self.lines {
             pass.set_pipeline(&all.line);
             pass.set_vertex_buffer(0, lines.slice(..));
@@ -966,7 +979,7 @@ impl Card {
         (result.ok_or("no answer from the card")?).map_err(|error| error.to_string())?;
         let waited = began.elapsed();
         let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-        let mut card = None;
+        let (mut card, mut shadows, mut trees) = (None, None, None);
         {
             let seen = whole
                 .get_mapped_range()
@@ -974,13 +987,16 @@ impl Card {
             for row in seen.chunks(canvas.row as usize).take(height as usize) {
                 rgba.extend_from_slice(&row[..width as usize * 4]);
             }
-            if let Some((_, _, step)) = &self.clock {
+            if let Some((times, _, step)) = &self.clock {
+                let count = times.count() as usize;
                 let after = canvas.row as usize * height as usize;
-                let times = seen[after..].as_chunks::<8>().0;
-                if let [from, to] = times[..] {
-                    let steps = u64::from_le_bytes(to).saturating_sub(u64::from_le_bytes(from));
-                    card = Some(Duration::from_nanos((steps as f64 * step) as u64));
-                }
+                let times = &seen[after..].as_chunks::<8>().0[..count];
+                let between = |from: usize, to: usize| {
+                    let [from, to] = [times.get(from)?, times.get(to)?];
+                    let steps = u64::from_le_bytes(*to).saturating_sub(u64::from_le_bytes(*from));
+                    Some(Duration::from_nanos((steps as f64 * step) as u64))
+                };
+                (card, shadows, trees) = (between(0, 3), between(0, 1), between(4, 5));
             }
         }
         canvas.back.unmap();
@@ -993,6 +1009,8 @@ impl Card {
             told: Duration::ZERO,
             waited,
             card,
+            shadows,
+            trees,
             copied: began.elapsed() - waited,
         };
         Ok((frame, spent))
