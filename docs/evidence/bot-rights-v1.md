@@ -42,3 +42,23 @@ None of this comes from the houses in the way: the bot before bought no train in
 If the first holds and the second does not, rule 1 is taken out for the lines that pay for themselves, and stays for those of the goal; that is another version, and is measured again on other seeds.
 
 **Seen before this was written,** while it was made: seeds 7 to 10 of *California Island* (bronze, silver, silver, silver with the three rules), 7 to 9 of *State of Germany*, 7 to 9 of *Southern Pacific* and two of *Central Pacific*, some on forms that were left out. Of the ten other maps one game was played with it, to try the runner: *Italy* seed 8, silver with both versions. Four games of the test, seeds 211 and 212 of *California Island*, were begun too early and stopped after seconds; what they had written was deleted unread.
+
+## What came of it
+
+208 games, 2026-12-28 ([table](bot-trials/2026-12-28-rights-seeds-211-218.tsv)), version 5 of b0d3e9a0 and version 6 of ab494610, one machine.
+
+| | Gold, silver, bronze | Points | Lost | Better, worse |
+| --- | ---: | ---: | ---: | --- |
+| Three maps, 24 pairs: version 5 | 0, 1, 1 | 3 | 0 | |
+| version 6 | 0, 2, 6 | **10** | 0 | 6, 1 |
+| Ten maps, 80 pairs: version 5 | 18, 14, 17 | 99 | 10 | |
+| version 6 | 19, 11, 19 | **98** | 10 | 2, 3 |
+
+**The first condition holds.** All of it is *California Island*: a medal in all eight games, against two. *State of Germany* and *Southern Pacific* are lost in every game with both.
+**The second is missed,** by one point and by one game: "nothing worse" was asked. Medals changed on *Italy* and *New Beginnings* alone. As small as that is, it is what was written down.
+
+## The second form
+
+As said above for this case: **a line that has only to pay for itself buys no right any more; a line of the goal's does.** The other two rules stay, and it still looks at every town.
+
+*Written before any of its games was played:* the same two conditions, the same 13 maps, against version 5 again, seeds 221 to 228, which nothing was played on. If one of the two is missed again, rule 1 goes altogether, and what is offered for a line and the last station are put to a test without it.

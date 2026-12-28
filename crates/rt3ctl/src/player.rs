@@ -1775,7 +1775,13 @@ impl Player {
             && !self.apart.contains(&key)
     }
 
-    /// Whether the company has the rights at both, or can buy them with the line.
+    /// Whether the company has the rights at both. For a line that has only to pay for itself it
+    /// buys none (`docs/evidence/bot-rights-v1.md`).
+    fn has_rights(&self, ends: [usize; 2]) -> bool {
+        ends.iter().all(|town| self.towns[*town].closed.is_none())
+    }
+
+    /// Whether the company has the rights at both, or can buy them with a line of the goal's.
     fn allowed(&self, ends: [usize; 2]) -> bool {
         let able = |right: &(i32, f64)| self.visible_objectives && right.1.is_finite();
         let mut closed = ends.iter().filter_map(|town| self.towns[*town].closed);
@@ -1814,7 +1820,7 @@ impl Player {
             for b in a + 1..count {
                 let away = distance(self.towns[a].at, self.towns[b].at);
                 if !self.open([a, b])
-                    || !self.allowed([a, b])
+                    || !self.has_rights([a, b])
                     || !(1_000.0..farthest).contains(&away)
                 {
                     continue;
