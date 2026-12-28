@@ -135,6 +135,12 @@ impl Player {
     /// track, the places are those that the cheapest way leads between.
     pub(super) fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         self.short_of_money = false;
+        if self
+            .shuns
+            .line(ends.map(|town| self.towns[town].name.as_str()))
+        {
+            return None;
+        }
         // An event may have taken a station away since the line was planned.
         let there = self.session.built_stations();
         let lost = |town: &usize| {

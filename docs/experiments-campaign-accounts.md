@@ -1,5 +1,7 @@
 # The campaign of 27 December, second: mines before lines, and trains judged by their account
 
+*These are games of rt3engine. No game of this bot was played in the original or in OpenRT3 yet: [what was checked where](evidence/bot-against-lab-v1.md#our-claims-and-where-they-were-checked).*
+
 Source `81b6df21c16af73377a9c1dcb98319721308ce6b`, `objective` (it sees what a person sees), 32 freight scenarios, seeds 101 to 110, which no rule was chosen by, *Normal*, vanilla 1.05. All 320 starts are accounted for, none crashed. 56 minutes on four workers, the recordings with it.
 
 Boot: `bridges` 2, `events` 3, `freight` 4, `level` 1, `money` 3, `opening` 1, `rivals` 11, `rules` 11, `services` 1, `towns` 2, `trains` 7.
