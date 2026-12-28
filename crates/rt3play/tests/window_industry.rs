@@ -97,6 +97,7 @@ fn wants_nothing(seed: u64) -> Plan {
             economy: 2,
             density: 0.0,
             year: 1840,
+            campaign: false,
         },
         sizes: vec![100.0],
         growth: [0.0; 5],
