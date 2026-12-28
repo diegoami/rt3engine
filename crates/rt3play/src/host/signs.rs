@@ -4,23 +4,43 @@
 //! frame: nothing of them is in the scene, is picked or is saved, and what they name
 //! keeps its size.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
-use client_core::scene;
+use client_core::scene::{self, FootprintInput, ModelInput};
 use client_core::session_scene::{rivals_train, rivals_train_id, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
+use engine::pull::Haul;
 use engine::session::{Outcome, TrainStatus};
 use raster2d::Frame;
 
-use super::SessionHost;
+use super::{distance, world, SessionHost};
 use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
+use crate::on_card::{BuiltKey, TrainSmoke};
 use crate::sounds::around::{Site, Weather};
 use crate::sounds::nature::{Land, Place};
 use crate::sounds::speech::{Moment, Story};
 use crate::sounds::trains::{Listener, Running, Trouble};
+
+/// Beyond the numbers of trains: of what a wrecked one lets out.
+const MISHAP: usize = 1 << 40;
+/// The place of a service tower, and its water.
+type Pouring = (WorldPoint, Vec<gpu3d::Smoke>);
+/// All of them, and as of when.
+pub(super) type Towers = (Option<BuiltKey>, Vec<Pouring>);
+/// A train is served at the tower that is so near to its head, in world units.
+const AT_A_TOWER: f64 = 200.0;
+const TOWER: &str = "ServiceTower";
+
+fn trouble_of(status: &TrainStatus) -> Option<Trouble> {
+    let trouble = status.haul?.trouble?;
+    Some(match trouble.crash {
+        true => Trouble::Crashed,
+        false => Trouble::BrokenDown,
+    })
+}
 
 /// How far a plate is from what it names, in pixels, besides what that covers: about
 /// so many world units of a station and of a train.
@@ -160,6 +180,96 @@ impl SessionHost {
         kept.1.clone()
     }
 
+    /// The trains that broke down or crashed, by the numbers they are drawn with.
+    pub(super) fn mishaps(&self) -> HashMap<usize, Trouble> {
+        let own = self.session.trains();
+        let others = self.session.rivals_trains();
+        let own = own.iter().map(|status| (status.id, status));
+        let others =
+            (others.iter()).map(|(company, status)| (rivals_train_id(*company, status.id), status));
+        let trouble = |(id, status): (usize, &TrainStatus)| Some((id, trouble_of(status)?));
+        own.chain(others).filter_map(trouble).collect()
+    }
+
+    /// What their locomotives let out: the first model of each train.
+    pub(super) fn smoke_of_mishaps(
+        &self,
+        models: &[ModelInput],
+        mishaps: &HashMap<usize, Trouble>,
+    ) -> TrainSmoke {
+        let Some(assets) = self.assets.as_ref().filter(|_| !mishaps.is_empty()) else {
+            return Vec::new();
+        };
+        let mut seen = HashSet::new();
+        let mut all = Vec::new();
+        for one in models {
+            let scene::Beside::Train { id } = one.beside else {
+                continue;
+            };
+            let Some(trouble) = mishaps.get(&id).filter(|_| seen.insert(id)) else {
+                continue;
+            };
+            let smoke = world::mishap_on(one, &assets.kinds, *trouble == Trouble::Crashed);
+            // It is no trail of the chimney's.
+            all.extend(smoke.into_iter().map(|smoke| (MISHAP + id, smoke)));
+        }
+        all
+    }
+
+    /// The service towers at which trains stand now, and the water of each. What towers there
+    /// are is asked once for `built`, as the card has it.
+    pub(super) fn towers_that_serve(&self, built: BuiltKey) -> Vec<Pouring> {
+        let trains = self.session.trains();
+        let is_served = |id: usize| {
+            let mut own = trains.iter().filter(|one| one.id == id);
+            own.any(|one| one.haul.is_some_and(Haul::is_served))
+        };
+        if !trains
+            .iter()
+            .any(|one| one.haul.is_some_and(Haul::is_served))
+        {
+            return Vec::new();
+        }
+        let mut kept = self.towers.borrow_mut();
+        if kept.0 != Some(built) {
+            *kept = (Some(built), self.towers());
+        }
+        let towers = &kept.1;
+        let nearest = |(id, [head, _]): (usize, [WorldPoint; 2])| {
+            let away = |nth: &usize| distance(towers[*nth].0, head);
+            let near = (0..towers.len()).filter(|nth| is_served(id) && away(nth) < AT_A_TOWER);
+            near.min_by(|a, b| away(a).total_cmp(&away(b)))
+        };
+        let serving: BTreeSet<usize> = (self.train_ends().into_iter())
+            .filter_map(nearest)
+            .collect();
+        serving.into_iter().map(|nth| towers[nth].clone()).collect()
+    }
+
+    /// All service towers, each with its water.
+    fn towers(&self) -> Vec<Pouring> {
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let types = self.building_types();
+        let (models, terrain) = (&assets.buildings, self.terrain.as_ref());
+        let mut towers = self.whole_input().footprints;
+        towers.retain(|one| {
+            let kind = types.get(&one.slot).copied().unwrap_or_default();
+            kind.replace(' ', "").eq_ignore_ascii_case(TOWER)
+        });
+        let water = |tower: FootprintInput| {
+            let at = tower.centre;
+            let drawn = world::buildings(&[tower], &types, models, terrain, None);
+            let of = |one: &ModelInput| {
+                let fittings = models.fittings(&one.model);
+                world::smoke_over(one, fittings.map_or(&[], |fittings| &fittings.pours))
+            };
+            (at, drawn.iter().flat_map(of).collect())
+        };
+        towers.into_iter().map(water).collect()
+    }
+
     /// The trains as they are heard, those of other companies too.
     pub fn running(&self) -> Vec<Running> {
         let ends: HashMap<usize, [WorldPoint; 2]> = self.train_ends().into_iter().collect();
@@ -177,7 +287,6 @@ impl SessionHost {
                 (None, Some(movement)) => (movement.speed, movement.cruise),
                 (None, None) => (0.0, 0.0),
             };
-            let trouble = status.haul.and_then(|haul| haul.trouble);
             Some(Running {
                 id,
                 locomotive: status.consist.locomotive.clone(),
@@ -185,10 +294,7 @@ impl SessionHost {
                 speed,
                 top,
                 at_stop: status.work.is_some(),
-                trouble: trouble.map(|trouble| match trouble.crash {
-                    true => Trouble::Crashed,
-                    false => Trouble::BrokenDown,
-                }),
+                trouble: trouble_of(status),
             })
         };
         let own = self.session.trains();

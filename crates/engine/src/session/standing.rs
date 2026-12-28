@@ -114,7 +114,11 @@ impl Session {
 
     /// The id of the company's first station.
     pub(super) fn first_station(&self) -> usize {
-        BUILT_STATION_BASE + self.guest.as_ref().map_or(0, |guest| guest.stations_from())
+        let numbers = self
+            .guest
+            .as_ref()
+            .map_or(self.numbers, |guest| guest.numbers);
+        BUILT_STATION_BASE + numbers * super::rivals::STATION_IDS
     }
 
     /// The pieces of the railway the company started with, by kind, with the second tracks

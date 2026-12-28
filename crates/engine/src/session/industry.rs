@@ -104,6 +104,17 @@ impl Power {
         }
     }
 
+    /// The player runs a company now that was another's, and left theirs to nobody.
+    pub(super) fn change_places(&mut self, taken: u32, left: u32) {
+        let own = self.made.remove(&Some(0));
+        if let Some(theirs) = self.made.remove(&Some(taken)) {
+            self.made.insert(Some(0), theirs);
+        }
+        if let Some(own) = own {
+            self.made.insert(Some(left), own);
+        }
+    }
+
     pub(super) fn write(&self, out: &mut String) {
         for (whose, [year, before]) in &self.made {
             let whose = whose.map_or(-1, i64::from);
@@ -667,7 +678,7 @@ impl Session {
     }
 
     /// Counts the electricity of the week, where the rules ask for it.
-    fn take_power(&mut self) {
+    pub(super) fn take_power(&mut self) {
         if !self.counts_power() {
             return;
         }

@@ -28,6 +28,7 @@ const BULLDOZER_AT: usize = 0x4adf;
 /// for doing badly (`0x00428ad0`).
 const MERGING_AT: usize = 0x4adb;
 const DISMISSAL_AT: usize = 0x4ac7;
+const TAKEOVER_AT: usize = 0x4acf;
 
 /// The deals a map bars, and the bulldozer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,6 +50,9 @@ pub struct Bars {
     pub merging: bool,
     /// The player's company is not wound up by its creditors, nor the player dismissed.
     pub dismissal: bool,
+    /// Nobody becomes chairman of a company that another runs. No part of an opening's text:
+    /// it bears on an order alone that no game had before.
+    pub takeover: bool,
 }
 
 /// How the player of a new game starts.
@@ -87,6 +91,7 @@ pub fn read(bytes: &[u8]) -> Option<Start> {
             bulldozer: barred(BULLDOZER_AT)?,
             merging: barred(MERGING_AT)?,
             dismissal: barred(DISMISSAL_AT)?,
+            takeover: barred(TAKEOVER_AT)?,
         },
     })
 }

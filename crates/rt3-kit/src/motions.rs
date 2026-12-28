@@ -155,6 +155,14 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Motion>> {
     records.chunks(RECORD).map(record).collect()
 }
 
+/// How far a part is turned, in degrees across, along and up, once it has begun to move for a
+/// reason of the game's: the arm of a service tower when a train stands there.
+pub fn swings(steps: &[Motion], part: u32) -> Option<[f32; 3]> {
+    let mut own = steps.iter().filter(|step| step.part == part);
+    let one = own.next().filter(|step| !step.is_alone())?;
+    own.next().is_none().then_some(one.turns)
+}
+
 /// All that moves on a building.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Works {
@@ -450,6 +458,17 @@ mod tests {
         );
         assert!(all[1].is_alone() && all[1].goes_back() && all[1].rest == 20);
         assert!(!all[2].is_alone());
+    }
+
+    #[test]
+    fn an_arm_that_waits_swings_as_far_as_its_only_step() {
+        let mut arm = step(3, WAITS, 0.0);
+        arm.turns = [0.0, 0.0, -90.0];
+        assert_eq!(swings(&[arm], 3), Some([0.0, 0.0, -90.0]));
+        assert_eq!(swings(&[arm], 4), None);
+        assert_eq!(swings(&[arm, arm], 3), None, "a cycle is no swing");
+        arm.flags = 0;
+        assert_eq!(swings(&[arm], 3), None, "it goes on by itself");
     }
 
     #[test]

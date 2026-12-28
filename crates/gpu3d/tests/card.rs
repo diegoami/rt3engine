@@ -190,15 +190,12 @@ fn a_spark_flashes_now_and_then() {
     card.country(&terrain, &meadow([20, 40, 20])).unwrap();
     let spark = Smoke {
         at: [MIDDLE, 20.0, MIDDLE],
-        tall: 1.0,
         sizes: [8.0, 4.0],
         colours: [[255, 0, 0], [255, 0, 0]],
-        dense: 1.0,
-        picture: Puff::Spark,
+        picture: Puff::Spark(1.0),
         life: 10.0,
-        puffs: 1,
-        drift: [0.0; 2],
         own: 0.3,
+        ..Smoke::default()
     };
     about(&mut card, &[spark]);
     let fixed = [MIDDLE, 20.0, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
@@ -225,22 +222,21 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
         card.country(&terrain, &meadow([20, 40, 20])).unwrap();
         let smoke = Smoke {
             at: [MIDDLE, 20.0, MIDDLE],
-            tall: 60.0,
+            speed: [0.0, 15.0, 0.0],
             sizes: [6.0, 12.0],
             colours: [[255, 0, 0], [255, 0, 0]],
             dense: 0.8,
-            picture: Puff::Smoke,
             life: 4.0,
             puffs: 20,
-            drift: [0.0; 2],
             own: 0.3,
+            ..Smoke::default()
         };
         about(&mut card, &[smoke]);
         let place = |height: f64| {
             let fixed = [MIDDLE, height, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
             camera.pixel(fixed)
         };
-        let (foot, top) = (place(20.0), place(20.0 + 60.0 + 6.0));
+        let (foot, top) = (place(20.0), place(20.0 + 60.0 + 12.0));
         let reds = |frame: &Frame| -> Vec<(f64, f64)> {
             let all = (0..HIGH).flat_map(|y| (0..WIDE).map(move |x| (f64::from(x), f64::from(y))));
             let red = |[r, g, _]: Rgb| r > g.saturating_add(40);

@@ -1433,7 +1433,8 @@ fn pipelines(
     ];
     let lines = [rows(28, Step::Vertex, &end[..])];
     let puff = wgpu::vertex_attr_array![
-        0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
+        0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+        5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4
     ];
     let lamp = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
     let lamps = [rows(air::LAMP_BYTES, Step::Instance, &lamp[..])];

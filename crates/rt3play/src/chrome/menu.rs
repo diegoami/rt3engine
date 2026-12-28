@@ -15,6 +15,8 @@ pub enum MenuPage {
     Options,
     Sound,
     Shortcuts,
+    /// The question whether to give up a game of the campaign.
+    Resign,
 }
 
 /// What its buttons do.
@@ -30,6 +32,10 @@ pub enum MenuDo {
     Load,
     /// Leaves the game for the start screen, or the program.
     Leave,
+    /// Gives up a game of the campaign, and goes back to its page.
+    Resign,
+    /// Goes back there from one that has ended.
+    Campaign,
     Quit,
     Drawer,
     Times,
@@ -75,6 +81,10 @@ pub(super) struct Menu {
     sound: Told,
     wish: Option<Wish>,
     leaves: bool,
+    /// Whether the game is of the campaign, and then whether it has ended.
+    campaign: Option<bool>,
+    /// The player left it for the campaign, and whether they gave it up.
+    left: Option<bool>,
 }
 
 /// Everything of it that changes what is drawn.
@@ -146,6 +156,21 @@ impl Chrome {
         self.menu.leaves
     }
 
+    /// Tells the menu whether the game is of the campaign, and then whether it has ended.
+    pub fn tell_campaign(&mut self, ended: Option<bool>) {
+        self.menu.campaign = ended;
+    }
+
+    /// Whether the player left the game for the campaign, and then whether they gave it up.
+    pub fn leaves_for_the_campaign(&self) -> Option<bool> {
+        self.menu.left
+    }
+
+    /// Whether the end of the game can lead back to the campaign.
+    pub(super) fn leads_back(&self) -> bool {
+        self.menu.campaign == Some(true) && self.watching.is_none()
+    }
+
     pub(super) fn do_in_menu(
         &mut self,
         what: MenuDo,
@@ -175,9 +200,11 @@ impl Chrome {
                 self.menu.page = None;
                 Control::Name(Named::State).apply(host, clock, self, now_ms);
             }
-            MenuDo::Load | MenuDo::Leave | MenuDo::Quit => {
+            MenuDo::Load | MenuDo::Leave | MenuDo::Resign | MenuDo::Campaign | MenuDo::Quit => {
                 Control::Quit.apply(host, clock, self, now_ms);
                 self.menu.leaves = self.quitting() && what != MenuDo::Quit;
+                let back = self.menu.leaves && matches!(what, MenuDo::Resign | MenuDo::Campaign);
+                self.menu.left = back.then_some(what == MenuDo::Resign);
                 if !self.quitting() {
                     // It could not be kept, which the message bar says.
                     self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
@@ -417,6 +444,14 @@ impl Chrome {
         }
     }
 
+    /// What is said before a game of the campaign is given up.
+    fn words_of_resigning(&self) -> [&'static str; 2] {
+        [
+            "The campaign counts it as lost, until you do better.",
+            "The game itself is kept, and you can go on with it.",
+        ]
+    }
+
     fn row_height(&self) -> i64 {
         self.skin.line(&self.board, Face::Body) + self.art(14.0)
     }
@@ -427,6 +462,7 @@ impl Chrome {
             MenuPage::Options => "Options",
             MenuPage::Sound => "Sound",
             MenuPage::Shortcuts => "Shortcuts",
+            MenuPage::Resign => "Resign this scenario?",
         }
     }
 
@@ -442,6 +478,13 @@ impl Chrome {
             (MenuDo::Leave, "Leave to the start screen"),
             (MenuDo::Quit, "Quit"),
         ];
+        if let Some(ended) = self.menu.campaign.filter(|_| self.watching.is_none()) {
+            let back = match ended {
+                true => (MenuDo::Campaign, "Back to the campaign"),
+                false => (MenuDo::Show(MenuPage::Resign), "Resign this scenario"),
+            };
+            entries.insert(entries.len() - 1, back);
+        }
         // A game that is watched is not the watcher's to save.
         let of_player = [MenuDo::Save, MenuDo::SaveAs, MenuDo::Load];
         entries.retain(|(what, _)| self.watching.is_none() || !of_player.contains(what));
@@ -455,6 +498,7 @@ impl Chrome {
             MenuPage::Main => (560.0, self.entries().len()),
             MenuPage::Options | MenuPage::Sound => (1_080.0, self.settings_of(page).len() + 1),
             MenuPage::Shortcuts => (1_060.0, 0),
+            MenuPage::Resign => (760.0, self.words_of_resigning().len() + 1),
         };
         let step = self.skin.line(&self.board, Face::Body);
         let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
@@ -532,6 +576,27 @@ impl Chrome {
                 }
             }
             MenuPage::Shortcuts => y = menu.bottom() - self.art(20.0) - h,
+            MenuPage::Resign => {
+                y += self.words_of_resigning().len() as i64 * (h + gap);
+                let each = (wide.w - gap) / 2;
+                let answers = [
+                    (MenuDo::Resign, "Resign"),
+                    (MenuDo::Show(MenuPage::Main), "Back"),
+                ];
+                for (place, (what, words)) in answers.into_iter().enumerate() {
+                    placed.push(Placed {
+                        control: Control::Menu(what),
+                        rect: Rect {
+                            x: wide.x + place as i64 * (each + gap),
+                            y,
+                            w: each,
+                            h,
+                        },
+                        label: words.to_string(),
+                    });
+                }
+                return placed;
+            }
         }
         let back = self.art(240.0);
         placed.push(Placed {
@@ -577,6 +642,12 @@ impl Chrome {
         };
         match page {
             MenuPage::Main => {}
+            MenuPage::Resign => {
+                for words in self.words_of_resigning() {
+                    write(words, menu.x + pad, y + (h - step) / 2, paint::INK);
+                    y += h + gap;
+                }
+            }
             MenuPage::Options | MenuPage::Sound => {
                 for (words, _) in self.settings_of(page) {
                     write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);

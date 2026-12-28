@@ -606,6 +606,12 @@ impl Session {
         if let Action::Confiscate(what) = action {
             return self.seizes(what, beside);
         }
+        if matches!(
+            action,
+            Action::HumanControl | Action::DeactivateCompany | Action::DeactivatePlayer
+        ) {
+            return self.has_seats();
+        }
         has(action)
             && match action {
                 Action::CompanyTrackPiecesBuildable => self.track_left.is_some(),
@@ -675,6 +681,8 @@ impl Session {
                 if let (Some(site), Some(name)) = (sites.next(), name) {
                     self.put_up(&String::from_utf8_lossy(name), site);
                 }
+            } else if change.action == Action::HumanControl {
+                self.take_seat(change.subject);
             } else if let Action::Destroy(what) = change.action {
                 self.destroy(what, change.subject);
             } else if matches!(change.action, Action::Confiscate(_))

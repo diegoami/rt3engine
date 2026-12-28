@@ -16,7 +16,7 @@
 | `+0x4abf`, `+0x4ac3` | no industry built, none bought | *Eastern China* and the same two | held |
 | `+0x4ac7` | the chairman is not dismissed | seven | held |
 | `+0x4acb` | the chairman may not resign | eleven | nobody can resign here |
-| `+0x4acf` | nobody takes over another's chair | five | nobody can here, but by a merger |
+| `+0x4acf` | nobody takes over another's chair | five | held |
 | `+0x4ad3`, `+0x4ad7` | no company founded; no second one | six; 21 | held for others; the player has theirs from the start |
 | `+0x4adb` | no mergers | six | held |
 | `+0x4adf` | no bulldozer | *War Effort* | held |

@@ -207,3 +207,15 @@ cargo run --release -p rt3ctl --example opening_number -- "$RT3_HOME/maps/German
 ```
 
 names the number a save was opened from, and by how much it beats the next. A year's end changes sizes, so it takes saves of a game's first year.
+
+## What it does to the rivals
+
+*Germantown*, the starts 7 to 38 on each of two openings, ten years, 128 companies of others on each; the original's three games of ten years are g1, `r2` (314) and `r1` (1620) of [rivals-building-v1.md](rivals-building-v1.md).
+
+| Opening | Companies with a later line, `opening` 1 | `opening` 2 | Original | Trains of others, the middle, `opening` 1 | `opening` 2 | Original |
+|---|---:|---:|---:|---:|---:|---:|
+| 314 | 18 | 6 | 2 of 8 | 11 | 10 | 13, 13 |
+| 1620 | 3 | 23 | 0 of 4 | 10 | 14 | 14 |
+| both | 21 of 256 | 29 of 256 | 2 of 12 | | | |
+
+**A later line has not become rarer; it moved from one opening to the other.** Three games of the original are too few to say which share is right.
