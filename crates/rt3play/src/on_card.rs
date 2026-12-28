@@ -490,9 +490,10 @@ fn lines(world: &World) -> Vec<Line> {
 }
 
 /// Writes lines in the upper right corner of the world.
-pub(crate) fn write_corner(frame: &mut Frame, lines: &str) {
-    let scale = if frame.height >= 900 { 2 } else { 1 };
-    let right = i64::from(frame.width);
+pub(crate) fn write_corner(frame: &mut Frame, lines: &str, room: i64) {
+    // The width is the same with the panels and without them.
+    let scale = if frame.width >= 2400 { 2 } else { 1 };
+    let right = i64::from(frame.width) - room;
     let wide = lines.lines().map(|line| text::width(line, scale));
     let wide = wide.max().unwrap_or(0);
     let (x, y) = ((right - wide - 8 * scale).max(0), 4 * scale);

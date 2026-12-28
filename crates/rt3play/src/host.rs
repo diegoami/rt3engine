@@ -360,6 +360,8 @@ pub struct SessionHost {
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
     corner: Option<String>,
+    /// What the panels need to the right of it.
+    corner_room: i64,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
 }
@@ -650,6 +652,7 @@ impl SessionHost {
             ends: RefCell::default(),
             card: OnCard::default(),
             corner: None,
+            corner_room: 0,
             now_ms: 0,
         };
         host.news_read();
@@ -846,6 +849,11 @@ impl SessionHost {
             true => self.now_ms / 100,
             false => 0,
         }
+    }
+
+    /// Keeps so many pixels free to the right of the lines in the corner.
+    pub fn set_corner_room(&mut self, room: i64) {
+        self.corner_room = room;
     }
 
     /// Writes lines into the world's upper right corner, or none.
@@ -4302,7 +4310,7 @@ impl SessionHost {
             frame = larger(&frame, self.lens);
         }
         if let Some(line) = &self.corner {
-            on_card::write_corner(&mut frame, line);
+            on_card::write_corner(&mut frame, line, self.corner_room);
         }
         Ok(frame)
     }

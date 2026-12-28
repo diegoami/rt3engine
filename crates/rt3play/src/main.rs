@@ -11,12 +11,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Instant;
 
 use client_core::scenario;
 use client_core::scene;
 use client_core::Tool;
-use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
+use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
 use rt3play::{
     apply_to_view,
@@ -25,15 +26,16 @@ use rt3play::{
     draw_in,
     drawing::{Drawing, Remembered, Renderer},
     edition, film, ground,
-    keys::{self, Act},
+    keys::Act,
     launch::{
         any_seed, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown,
         Started, Target, OFFERS,
     },
     options::Kept as KeptOptions,
     pixels,
+    screen::{self, Pixels, Screen},
     skin::Skin,
-    view_for, watch, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
+    view_for, watch, window, HostKey, Poll, Projection, SessionHost, Translator,
 };
 
 const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view on a key
@@ -472,98 +474,28 @@ const SMALL: (u32, u32) = (800, 600);
 /// many times over, which leaves room for the window's own frame.
 const SHAPE: (usize, usize) = (160, 100);
 
-/// The program's window, which can be made any size.
-struct Screen {
-    window: Window,
-    /// Pixels of the window for one of a picture's.
-    scale: usize,
-    /// How long it took to show the last picture, and when that was.
-    shown: Duration,
-    last: Instant,
+/// Opens the program's window, which can be made any size, and plays in it.
+fn in_window<T: Send>(
+    options: &Options,
+    game: impl FnOnce(&mut Screen) -> Result<T, String> + Send,
+) -> Result<T, String> {
+    let title = "rt3play — rt3engine";
+    screen::run(title, options.size, SHAPE, options.scale, game)?
 }
 
-/// From one showing to the next.
-const PACE: Duration = Duration::from_micros(16_667);
+/// Something to see while a map and its art are read.
+fn wait(screen: &mut Screen) -> Result<(), String> {
+    let size = screen.size();
+    let blank = raster2d::Frame::new(size.0, size.1, [64, 38, 26]);
+    screen.present(&Arc::new(pixels(&blank)), size)
+}
 
-impl Screen {
-    fn open(options: &Options) -> Result<Screen, String> {
-        let (size, scale) = match options.size {
-            Some((width, height)) => ((width as usize, height as usize), options.scale),
-            None => (SHAPE, Scale::FitScreen),
-        };
-        let how = WindowOptions {
-            scale,
-            resize: true,
-            ..WindowOptions::default()
-        };
-        let mut window = Window::new("rt3play — rt3engine", size.0, size.1, how)
-            .map_err(|error| format!("open the window: {error}"))?;
-        // The pace is kept in `present`, that the showing itself can be measured.
-        window.set_target_fps(0);
-        // `--scale` holds for every size the window has.
-        let scale = match options.scale {
-            Scale::X2 => 2,
-            Scale::X4 => 4,
-            Scale::X8 => 8,
-            Scale::X16 => 16,
-            Scale::X32 => 32,
-            _ => 1,
-        };
-        Ok(Screen {
-            window,
-            scale,
-            shown: Duration::ZERO,
-            last: Instant::now(),
-        })
-    }
-
-    /// The size a picture is drawn at to fill the window as it is now. In a window that is
-    /// smaller than the controls need, the picture is shown smaller than it is.
-    fn size(&self) -> (u32, u32) {
-        let (width, height) = self.window.get_size();
-        let side = |side: usize| u32::try_from(side / self.scale).unwrap_or(u32::MAX);
-        Chrome::fitting(side(width), side(height))
-    }
-
-    /// The pointer, the keys and the clock as the window reports them now, for a picture of
-    /// this size.
-    fn poll(&self, clock: &Instant, size: (u32, u32)) -> Poll {
-        let (width, height) = self.window.get_size();
-        let at = |at: f32, window: usize, picture: u32| at * picture as f32 / window.max(1) as f32;
-        let mut poll = poll_window(&self.window, clock);
-        poll.pointer.position = self
-            .window
-            .get_unscaled_mouse_pos(MouseMode::Discard)
-            .map(|(x, y)| (at(x, width, size.0), at(y, height, size.1)));
-        poll
-    }
-
-    fn present(&mut self, buffer: &[u32], (width, height): (u32, u32)) -> Result<(), String> {
-        let began = Instant::now();
-        let done = self
-            .window
-            .update_with_buffer(buffer, width as usize, height as usize)
-            .map_err(|error| format!("show the frame: {error}"));
-        self.shown = began.elapsed();
-        std::thread::sleep(PACE.saturating_sub(self.last.elapsed()));
-        self.last = Instant::now();
-        done
-    }
-
-    /// The step of the sea that the window shows, after `last`. For the sea alone a window
-    /// that is not in front draws nothing.
-    fn sea(&mut self, host: &SessionHost, last: u64) -> u64 {
-        match self.window.is_active() {
-            true => host.sea(),
-            false => last,
-        }
-    }
-
-    /// Something to see while a map and its art are read.
-    fn wait(&mut self) -> Result<(), String> {
-        let size = self.size();
-        let blank = raster2d::Frame::new(size.0, size.1, [64, 38, 26]);
-        self.present(&pixels(&blank), size)
+/// The step of the sea that the window shows, after `last`. For the sea alone a window
+/// that is not in front draws nothing.
+fn sea(screen: &Screen, host: &SessionHost, last: u64) -> u64 {
+    match screen.is_active() {
+        true => host.sea(),
+        false => last,
     }
 }
 
@@ -593,85 +525,66 @@ fn show(options: Options) -> Result<(), String> {
             .map_err(|error| format!("read {}: {error}", path.display()))?,
         None => raster2d::C4_SCENARIO.to_string(),
     };
-    let scenario = scenario::parse(&text).map_err(|error| format!("scenario refused: {error}"))?;
-    let scene = scene::build(&scenario.input);
-    let mut view = view_for(&scenario.view).map_err(|error| error.to_string())?;
+    let read = || scenario::parse(&text).map_err(|error| format!("scenario refused: {error}"));
+    // One that is refused opens no window. The game's thread reads its own.
+    read()?;
     let mut projection = options.projection;
     let size = options.size.unwrap_or(SMALL);
     let (width, height) = size;
-    let mut screen = Screen::open(&Options {
+    let sized = Options {
         size: Some(size),
         ..options.clone()
-    })?;
-
-    let clock = Instant::now();
-    let mut translator = Translator::new();
-    let mut frame =
-        draw_in(&scene, &view, projection, width, height).map_err(|error| error.to_string())?;
-    let mut buffer = pixels(&frame);
-    let mut shown = 0u64;
-    let mut screenshot = options.screenshot.clone();
-    while screen.window.is_open() && options.frames.is_none_or(|frames| shown < frames) {
-        let poll = screen.poll(&clock, size);
-        let switched = poll.keys.contains(&HostKey::ToggleView);
-        let ground = ground(projection, &view, scene.terrain.as_ref(), width, height)
-            .map_err(|error| error.to_string())?;
-        let keys = Poll {
-            pointer: poll.pointer,
-            keys: poll
-                .keys
-                .iter()
-                .copied()
-                .filter(|key| *key != HostKey::ToggleView)
-                .collect(),
-            t_ms: poll.t_ms,
-        };
-        let before = view;
-        for event in translator.poll_on(&ground, &keys) {
-            apply_to_view(&mut view, &event);
-        }
-        if switched {
-            projection = match projection {
-                Projection::Planar => Projection::ThreeD,
-                Projection::ThreeD => Projection::Planar,
-            };
-        }
-        if view != before || switched {
-            frame = draw_in(&scene, &view, projection, width, height)
-                .map_err(|error| error.to_string())?;
-            buffer = pixels(&frame);
-        }
-        screen.present(&buffer, size)?;
-        shown += 1;
-        if let Some(path) = screenshot.take() {
-            write_screenshot(&path, &frame)?;
-        }
-    }
-    println!("frames {shown}");
-    Ok(())
-}
-
-/// The pointer's buttons, the keys and the clock as the window reports them now.
-fn poll_window(window: &Window, clock: &Instant) -> Poll {
-    let ctrl = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
-    let pressed = |repeat| window.get_keys_pressed(repeat);
-    let acts = keys::acts(&pressed(KeyRepeat::Yes), &pressed(KeyRepeat::No), ctrl);
-    let host = |act| match act {
-        Act::Host(key) => Some(key),
-        _ => None,
     };
-    let keys = acts.into_iter().filter_map(host).collect();
-    Poll {
-        pointer: PointerState {
-            position: None,
-            primary: window.get_mouse_down(MouseButton::Left),
-            middle: window.get_mouse_down(MouseButton::Middle),
-            secondary: window.get_mouse_down(MouseButton::Right),
-            wheel: window.get_scroll_wheel().map_or(0.0, |(_, y)| y),
-        },
-        keys,
-        t_ms: clock.elapsed().as_millis() as u64,
-    }
+    in_window(&sized, |screen| {
+        let scenario = read()?;
+        let scene = scene::build(&scenario.input);
+        let mut view = view_for(&scenario.view).map_err(|error| error.to_string())?;
+        let clock = Instant::now();
+        let mut translator = Translator::new();
+        let mut frame =
+            draw_in(&scene, &view, projection, width, height).map_err(|error| error.to_string())?;
+        let mut buffer = Arc::new(pixels(&frame));
+        let mut shown = 0u64;
+        let mut screenshot = options.screenshot.clone();
+        while screen.is_open() && options.frames.is_none_or(|frames| shown < frames) {
+            let poll = screen.poll(&clock, size);
+            let switched = poll.keys.contains(&HostKey::ToggleView);
+            let ground = ground(projection, &view, scene.terrain.as_ref(), width, height)
+                .map_err(|error| error.to_string())?;
+            let keys = Poll {
+                pointer: poll.pointer,
+                keys: poll
+                    .keys
+                    .iter()
+                    .copied()
+                    .filter(|key| *key != HostKey::ToggleView)
+                    .collect(),
+                t_ms: poll.t_ms,
+            };
+            let before = view;
+            for event in translator.poll_on(&ground, &keys) {
+                apply_to_view(&mut view, &event);
+            }
+            if switched {
+                projection = match projection {
+                    Projection::Planar => Projection::ThreeD,
+                    Projection::ThreeD => Projection::Planar,
+                };
+            }
+            if view != before || switched {
+                frame = draw_in(&scene, &view, projection, width, height)
+                    .map_err(|error| error.to_string())?;
+                buffer = Arc::new(pixels(&frame));
+            }
+            screen.present(&buffer, size)?;
+            shown += 1;
+            if let Some(path) = screenshot.take() {
+                write_screenshot(&path, &frame)?;
+            }
+        }
+        println!("frames {shown}");
+        Ok(())
+    })
 }
 
 /// The figures among the keys, and `None` for one that takes the last figure back.
@@ -693,17 +606,12 @@ fn typed(pressed: &[Key]) -> Vec<Option<u8>> {
     pressed.iter().filter_map(figure).collect()
 }
 
-/// What the keys that do no more than once a press were pressed for.
-fn asked(window: &Window) -> Vec<Act> {
-    keys::acts(&[], &window.get_keys_pressed(KeyRepeat::No), false)
-}
-
 /// The keys for train actions, saving and pausing.
 /// Returns whether the player pressed the clock's pause key.
-fn buttons(window: &Window, host: &mut SessionHost) -> bool {
+fn buttons(asked: &[Act], host: &mut SessionHost) -> bool {
     let mut pauses = false;
-    for act in asked(window) {
-        match act {
+    for act in asked {
+        match *act {
             Act::Pause => pauses = true,
             Act::Save => match host.save() {
                 Ok(()) => println!("saved at tick {}", host.session().tick()),
@@ -734,14 +642,13 @@ fn buttons(window: &Window, host: &mut SessionHost) -> bool {
 /// Does what the keys and the menu ask of the window itself, tells the menu how that stands,
 /// and remembers what was set.
 fn settle(
-    window: &Window,
+    acts: &[Act],
     (chrome, host): (&mut Chrome, &mut SessionHost),
     drawing: &mut Drawing,
     (speed, kept): (Speed, &mut KeptOptions),
     now_ms: u64,
 ) {
     let wish = chrome.take_wish();
-    let acts = asked(window);
     if acts.contains(&Act::Times) || wish == Some(Wish::Times) {
         drawing.toggle_times(host);
     }
@@ -801,8 +708,7 @@ enum Ended {
 /// leaves the program and not only a game. `--frames` counts the launcher's frames and the
 /// game's together.
 fn launch(options: Options) -> Result<(), String> {
-    let mut screen = Screen::open(&options)?;
-    start_screen(&mut screen, options)
+    in_window(&options.clone(), |screen| start_screen(screen, options))
 }
 
 /// The start screen after a game that was opened without it, where the player asks for it.
@@ -832,7 +738,7 @@ fn start_screen(screen: &mut Screen, mut options: Options) -> Result<(), String>
 fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, String> {
     let how = how(options)?;
     // Reading the art and the saved games takes a moment.
-    screen.wait()?;
+    wait(screen)?;
     let mut size = screen.size();
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
     let search = Search {
@@ -856,22 +762,23 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
 
     let clock = Instant::now();
     let mut drawn: Vec<u8> = Vec::new();
-    let mut buffer = Vec::new();
+    let mut buffer = Pixels::default();
     let mut frames = 0u64;
-    while screen.window.is_open()
+    while screen.is_open()
         && !launcher.quitting()
         && options.frames.is_none_or(|limit| frames < limit)
     {
-        for figure in typed(&screen.window.get_keys_pressed(KeyRepeat::No)) {
-            launcher.type_number(figure);
-        }
         size = screen.size();
         launcher.resize(size.0, size.1);
-        launcher.route(&screen.poll(&clock, size));
+        let poll = screen.poll(&clock, size);
+        for figure in typed(screen.fresh()) {
+            launcher.type_number(figure);
+        }
+        launcher.route(&poll);
         launcher.begin_early();
         let frame = launcher.draw();
         if frame.rgba != drawn || buffer.len() * 4 != frame.rgba.len() {
-            buffer = pixels(&frame);
+            buffer = Arc::new(pixels(&frame));
             if let Some(path) = options.screenshot.take() {
                 write_screenshot(&path, &frame)?;
             }
@@ -918,21 +825,22 @@ fn root_of(options: &Options, profile: Profile) -> Result<Option<PathBuf>, Strin
 fn watch(options: Options, game: &Path) -> Result<(), String> {
     let how = how(&options)?;
     let root = root_of(&options, how.profile)?;
-    let mut screen = Screen::open(&options)?;
-    // The map and the art take a moment.
-    screen.wait()?;
-    let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
-    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
-    let places = shelf.map(|all| all.of(how.profile)).zip(root.clone());
-    let (chrome, host, watch) = watch::open_any(game, root, skin, within(how, &screen))?;
-    let shown = Shown {
-        chrome,
-        host,
-        watch,
-        pair: None,
-    };
-    let ended = watch_in(&mut screen, shown, places, &options)?;
-    after(&mut screen, options, ended)
+    in_window(&options.clone(), |screen| {
+        // The map and the art take a moment.
+        wait(screen)?;
+        let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
+        let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+        let places = shelf.map(|all| all.of(how.profile)).zip(root.clone());
+        let (chrome, host, watch) = watch::open_any(game, root, skin, within(how, screen))?;
+        let shown = Shown {
+            chrome,
+            host,
+            watch,
+            pair: None,
+        };
+        let ended = watch_in(screen, shown, places, &options)?;
+        after(screen, options, ended)
+    })
 }
 
 /// Lets the bot play a scenario by its name, and shows it.
@@ -945,20 +853,21 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
     let root = root_of(&options, how.profile)?.ok_or("--bot needs --path or RT3_HOME")?;
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
     let shelf = shelf.ok_or("There is no folder for saved games. Set RT3_SAVES to one.")?;
-    let mut screen = Screen::open(&options)?;
-    screen.wait()?;
-    let skin = Rc::new(Skin::of(Some(&root), options.boxes));
-    let setup = Setup {
-        map: offer.map,
-        level: Default::default(),
-        computer_players: 0,
-        seed: options.seed.unwrap_or_else(any_seed),
-    };
-    println!("the bot plays {}, --seed {}", setup.map, setup.seed);
-    let shelf = shelf.of(how.profile);
-    let shown = shelf.let_the_bot_play(&root, setup, skin, within(how, &screen))?;
-    let ended = watch_in(&mut screen, shown, Some((shelf, root)), &options)?;
-    after(&mut screen, options, ended)
+    in_window(&options.clone(), |screen| {
+        wait(screen)?;
+        let skin = Rc::new(Skin::of(Some(&root), options.boxes));
+        let setup = Setup {
+            map: offer.map,
+            level: Default::default(),
+            computer_players: 0,
+            seed: options.seed.unwrap_or_else(any_seed),
+        };
+        println!("the bot plays {}, --seed {}", setup.map, setup.seed);
+        let shelf = shelf.of(how.profile);
+        let shown = shelf.let_the_bot_play(&root, setup, skin, within(how, screen))?;
+        let ended = watch_in(screen, shown, Some((shelf, root)), &options)?;
+        after(screen, options, ended)
+    })
 }
 
 /// Shows a watched game in the window until it is closed, or taken over: then it is played
@@ -982,17 +891,17 @@ fn watch_in(
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     pace.run(set.speed, 0);
     let mut screenshot = options.screenshot.clone();
-    let (mut shown, mut drawn, mut buffer) = (0u64, None, Vec::new());
+    let (mut shown, mut drawn, mut buffer) = (0u64, None, Pixels::default());
     let (mut title, mut told) = (String::new(), false);
     let mut sea = 0;
-    while screen.window.is_open()
+    while screen.is_open()
         && !game.chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
     {
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
-        let pause = asked(&screen.window).contains(&Act::Pause);
+        let pause = screen.asked().contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
             let handed = places
@@ -1015,14 +924,15 @@ fn watch_in(
             }
         }
         settle(
-            &screen.window,
+            &screen.asked(),
             (&mut game.chrome, &mut game.host),
             &mut drawing,
             (pace.speed(), &mut kept),
             poll.t_ms,
         );
+        game.host.set_corner_room(game.chrome.corner_room());
         let host = &game.host;
-        sea = screen.sea(host, sea);
+        sea = self::sea(screen, host, sea);
         let now = (
             (*host.view(), size, host.lens(), drawing.shown(host)),
             host.projection(),
@@ -1036,8 +946,8 @@ fn watch_in(
             let world = host.frame().map_err(|error| error.to_string())?;
             let world_done = Instant::now();
             let frame = game.chrome.compose(&world, &state);
-            buffer = pixels(&frame);
-            if let Some(words) = drawing.drawn(&mut game.host, began, world_done, screen.shown) {
+            buffer = Arc::new(pixels(&frame));
+            if let Some(words) = drawing.drawn(&mut game.host, began, world_done, screen.shown()) {
                 game.chrome.announce_news(&words, poll.t_ms);
             }
             if let Some(path) = screenshot.take() {
@@ -1047,7 +957,7 @@ fn watch_in(
         }
         let words = format!("rt3play — watching | {} | {edition}", game.host.status());
         if words != title {
-            screen.window.set_title(&words);
+            screen.set_title(&words);
             title = words;
         }
         if game.watch.over() && !told {
@@ -1098,13 +1008,14 @@ fn play(options: Options) -> Result<(), String> {
         .ok_or("--checkpoint and --log go together")?;
     let how = how(&options)?;
     let root = root_of(&options, how.profile)?;
-    let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
-    let mut screen = Screen::open(&options)?;
-    screen.wait()?;
-    let how = within(how, &screen);
-    let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
-    let ended = play_in(&mut screen, chrome, host, None, &options)?;
-    after(&mut screen, options, ended)
+    in_window(&options.clone(), |screen| {
+        wait(screen)?;
+        let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
+        let how = within(how, screen);
+        let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
+        let ended = play_in(screen, chrome, host, None, &options)?;
+        after(screen, options, ended)
+    })
 }
 
 /// Plays an open session in the window until it is closed or quit, and
@@ -1153,17 +1064,18 @@ fn play_in(
     session_clock.set_paused(paused, 0);
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
-    let mut buffer = Vec::new();
+    let mut buffer = Pixels::default();
     let mut drawn = None;
     let mut sea = 0;
     let mut title = String::new();
-    while screen.window.is_open()
+    while screen.is_open()
         && !chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
     {
         let size = screen.size();
         resize(&mut chrome, &mut host, size);
         let poll = screen.poll(&clock, size);
+        let asked = screen.asked();
         // One poll of the window, as the window tests and the journey test
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the
@@ -1173,7 +1085,7 @@ fn play_in(
             &mut host,
             &mut session_clock,
             &poll,
-            &mut |host| buttons(&screen.window, host),
+            &mut |host| buttons(&asked, host),
         );
         let now = (host.orders().len(), host.kept().clone());
         if now != noted {
@@ -1184,14 +1096,14 @@ fn play_in(
         // projection, the session's tick, the trains between two ticks, the
         // orders, the pointer's rubber band, and what the controls show.
         settle(
-            &screen.window,
+            &screen.asked(),
             (&mut chrome, &mut host),
             &mut drawing,
             (session_clock.speed(), &mut kept),
             poll.t_ms,
         );
         let chrome_shown = chrome.shown();
-        sea = screen.sea(&host, sea);
+        sea = self::sea(screen, &host, sea);
         let shown_state = (
             (*host.view(), size, host.lens(), drawing.shown(&host)),
             host.projection(),
@@ -1203,12 +1115,13 @@ fn play_in(
             chrome_shown,
         );
         if drawn.as_ref() != Some(&shown_state) {
+            host.set_corner_room(chrome.corner_room());
             let began = Instant::now();
             let world = host.frame().map_err(|error| error.to_string())?;
             let world_done = Instant::now();
             let frame = chrome.compose(&world, &state);
-            buffer = pixels(&frame);
-            if let Some(words) = drawing.drawn(&mut host, began, world_done, screen.shown) {
+            buffer = Arc::new(pixels(&frame));
+            if let Some(words) = drawing.drawn(&mut host, began, world_done, screen.shown()) {
                 chrome.announce_news(&words, poll.t_ms);
             }
             if let Some(path) = screenshot.take() {
@@ -1231,9 +1144,7 @@ fn play_in(
             open = Some(now_open);
         }
         if status != title {
-            screen
-                .window
-                .set_title(&format!("rt3play — {status} | {edition}"));
+            screen.set_title(&format!("rt3play — {status} | {edition}"));
             title = status;
         }
         screen.present(&buffer, size)?;
