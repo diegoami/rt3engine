@@ -8,6 +8,13 @@ use common::*;
 use rt3play::chrome::Control;
 use rt3play::sounds::effects::{Button, Ear, Effect};
 
+/// One that has seen the window as it is.
+fn ear_of(window: &Window) -> Ear {
+    let mut ear = Ear::default();
+    hear(&mut ear, window);
+    ear
+}
+
 fn hear(ear: &mut Ear, window: &Window) -> Vec<Effect> {
     let clock = (window.clock.paused(), window.clock.speed());
     let heard = ear.hear(&window.chrome, &window.host, clock);
@@ -64,6 +71,11 @@ fn the_money_of_a_train_rings() {
     }
     window.click_control(Control::Dispatch, 1_500);
     hear(&mut ear, &window);
+    let trains = window.host.running();
+    assert_eq!(trains.len(), 1, "it is heard where it is");
+    let ear = window.host.listener();
+    assert!(ear.hears(trains[0].at)[0] > 0.0, "{ear:?} {trains:?}");
+    let mut ear = ear_of(&window);
     // It runs until something was brought.
     for _ in 0..2_000 {
         window.host.advance(1);

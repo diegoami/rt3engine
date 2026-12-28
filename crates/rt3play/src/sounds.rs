@@ -13,8 +13,10 @@ use sound::device::{Loudspeaker, Status};
 use sound::{mix, Clip, Desk, Play, Voice};
 
 use self::effects::Heard;
+use self::trains::{Listener, Running, Voices, Yard};
 
 pub mod effects;
+pub mod trains;
 
 /// How loud the original has its music at full: 0.24 of what is set (`0x00531d30`), and 0.32
 /// of that (`0x00557d90`). In the running game 0.0758 was measured.
@@ -112,6 +114,10 @@ pub struct Sounds {
     /// The short sounds, by their names in small letters.
     short: HashMap<String, Arc<Clip>>,
     short_come: Option<Receiver<HashMap<String, Arc<Clip>>>>,
+    types: HashMap<String, Voices>,
+    yard: Yard,
+    /// The chugs that sound, by the train, and which file each has.
+    chugs: HashMap<usize, (Voice, trains::Sounding)>,
     silenced: bool,
     in_game: bool,
     /// The piece fades, for another to follow.
@@ -148,6 +154,9 @@ impl Sounds {
             playing: None,
             short: HashMap::new(),
             short_come: None,
+            types: HashMap::new(),
+            yard: Yard::default(),
+            chugs: HashMap::new(),
             silenced: false,
             in_game: false,
             fades: false,
@@ -165,6 +174,7 @@ impl Sounds {
         };
         self.root = Some(root.to_path_buf());
         self.read_short(root);
+        self.types = trains::read(root);
         let all = std::fs::read_dir(root.join("Data").join("Music"));
         let all = all
             .into_iter()
@@ -195,6 +205,7 @@ impl Sounds {
     pub fn in_game(&mut self, is: bool) {
         if std::mem::replace(&mut self.in_game, is) != is {
             (self.ready, self.reading) = (None, None);
+            self.no_trains();
             if let Some(playing) = &self.playing {
                 self.desk.fade(playing.voice, FADES);
                 self.fades = true;
@@ -214,6 +225,65 @@ impl Sounds {
                 let _ = gives.send(all.collect());
             });
         self.short_come = made.ok().map(|_| comes);
+    }
+
+    fn no_trains(&mut self) {
+        for (_, (voice, _)) in self.chugs.drain() {
+            self.desk.end(voice);
+        }
+    }
+
+    /// Lets the trains of a game be heard where the view is, so loud in percent of the
+    /// original's at full.
+    pub fn trains(&mut self, trains: &[Running], ear: &Listener, percent: u32) {
+        let heard = self.yard.hear(trains, ear, &self.types);
+        if !matches!(self.speaker.status(), Status::Plays(_)) || percent == 0 {
+            return self.no_trains();
+        }
+        let share = percent.min(100) as f32 / 100.0;
+        let play = |one: &trains::Sounding, again: bool| Play {
+            loud: one.loud.map(|ear| ear * share),
+            speed: one.speed,
+            again,
+            ..Play::default()
+        };
+        let gone = |train: &usize| !heard.chugs.iter().any(|(id, _)| id == train);
+        let gone: Vec<usize> = self.chugs.keys().copied().filter(gone).collect();
+        for train in gone {
+            if let Some((voice, _)) = self.chugs.remove(&train) {
+                self.desk.end(voice);
+            }
+        }
+        for (train, now) in &heard.chugs {
+            let known = self.chugs.get(train).copied();
+            let same =
+                known.filter(|(voice, was)| was.file == now.file && self.desk.sounds(*voice));
+            match same {
+                // The mixer is told of what one could hear.
+                Some((_, was)) if was.is_like(now) => {}
+                Some((voice, _)) => {
+                    self.desk.change(voice, play(now, true));
+                    self.chugs.insert(*train, (voice, *now));
+                }
+                None => {
+                    if let Some((voice, _)) = known {
+                        self.desk.end(voice);
+                    }
+                    let clip = self.short.get(now.file);
+                    match clip.and_then(|clip| self.desk.begin(clip, play(now, true))) {
+                        Some(voice) => self.chugs.insert(*train, (voice, *now)),
+                        None => self.chugs.remove(train),
+                    };
+                }
+            }
+        }
+        if !self.silenced {
+            for one in &heard.whistles {
+                if let Some(clip) = self.short.get(one.file) {
+                    self.desk.begin(clip, play(one, false));
+                }
+            }
+        }
     }
 
     /// Begins short sounds, so loud in percent of the original's at full.

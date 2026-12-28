@@ -15,7 +15,7 @@ use crate::clock::Speed;
 use crate::SessionHost;
 
 /// The archives under `Data/Sound` that are read.
-pub const ARCHIVES: [&str; 1] = ["RT3SoundInterface.PK4"];
+pub const ARCHIVES: [&str; 2] = ["RT3SoundInterface.PK4", "RT3SoundTrains.PK4"];
 
 /// One train's money rings once for so many dollars (`0x004adf30`), at most ten times, and so
 /// many seconds after each other (`0x004a7070`).
@@ -95,8 +95,8 @@ impl Effect {
             // A line sounds once.
             Effect::Down(Row) => (1.0, "selectlarge"),
             Effect::Up(Row) => (0.0, "selectlarge"),
-            // It has the same for both.
-            Effect::Down(Small) | Effect::Up(Small) => (0.45, "butsmallrectdown"),
+            // It has the same for both. The table says 0.45, and 1.07 was measured of one.
+            Effect::Down(Small) | Effect::Up(Small) => (1.0, "butsmallrectdown"),
             Effect::Time => (1.0, "game_time"),
             // 0.25 in the table, and two of them together were heard.
             Effect::Track => (0.5, "laytrack3"),
