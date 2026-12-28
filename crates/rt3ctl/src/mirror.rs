@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use engine::money::Deal;
-use engine::session::{Session, SessionOrder, StationSize};
+use engine::session::{Session, SessionOrder, StationSize, TimedOrder};
 use engine::track::{distance, station_track, Join, WorldPoint};
 use rt3_kit::calendar::{self, Date};
 use rt3_kit::rail::{TrackLayout, TrackState};
@@ -15,8 +15,8 @@ use rt3_kit::standing::Standing;
 use serde_json::{json, Map, Value};
 
 use crate::diary;
-use crate::player::shunned::{word, Shunned};
-use crate::player::{self, Listener, Options, Planning, Style};
+use crate::player::shunned::{undone, word, Shunned};
+use crate::player::{self, mirrored};
 
 /// The version of the protocol.
 const VERSION: u32 = 1;
@@ -38,7 +38,6 @@ const AT_STATION: f64 = 1.0;
 pub struct Next {
     pub path: Option<PathBuf>,
     pub save: PathBuf,
-    pub months: u32,
     pub memory: Option<PathBuf>,
     pub answers: Option<PathBuf>,
     /// Kinds of order that the other side cannot do, by their words.
@@ -60,7 +59,7 @@ pub enum Command {
 }
 
 pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, String> {
-    const HOW: &str = "mirror next --save FILE [--months N] [--memory FILE] [--answers FILE] \
+    const HOW: &str = "mirror next --save FILE [--memory FILE] [--answers FILE] \
                        [--without KIND,KIND] [--path DIR] | mirror check --save FILE --orders FILE [--answers FILE]";
     let mut args = args;
     let which = args.next().map(String::as_str);
@@ -68,7 +67,6 @@ pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, Stri
     while let Some(name) = args.next() {
         let known = [
             "--save",
-            "--months",
             "--memory",
             "--answers",
             "--path",
@@ -89,12 +87,6 @@ pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, Stri
         Some("next") if !named.contains_key("--orders") => Ok(Command::Next(Next {
             path: file("--path"),
             save,
-            months: match named.get("--months") {
-                None => 1,
-                Some(months) => (months.parse().ok())
-                    .filter(|months| (1..=12).contains(months))
-                    .ok_or("mirror next: --months is 1 to 12")?,
-            },
             memory: file("--memory"),
             answers: file("--answers"),
             without: match named.get("--without") {
@@ -103,7 +95,7 @@ pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, Stri
             },
         })),
         Some("check")
-            if !["--months", "--memory", "--without", "--path"]
+            if !["--memory", "--without", "--path"]
                 .iter()
                 .any(|one| named.contains_key(one)) =>
         {
@@ -148,6 +140,8 @@ fn months_of(date: &Value) -> Option<u32> {
 struct Memory {
     refused: Vec<(Shunned, Option<u32>)>,
     orders: Vec<Value>,
+    /// All the bot knows (`player/kept.rs`), and the turn it is of.
+    bot: Option<Value>,
 }
 
 impl Memory {
@@ -172,6 +166,7 @@ impl Memory {
         Ok(Memory {
             refused: refused.collect::<Option<_>>().ok_or_else(broken)?,
             orders: kept["orders"].as_array().ok_or_else(broken)?.clone(),
+            bot: Some(kept["bot"].clone()).filter(|bot| !bot.is_null()),
         })
     }
 
@@ -190,8 +185,9 @@ impl Memory {
             "mirror_memory": VERSION,
             "refused": refused.collect::<Vec<_>>(),
             "orders": self.orders,
+            "bot": self.bot,
         });
-        let text = format!("{kept:#}\n");
+        let text = format!("{kept}\n");
         std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
@@ -666,32 +662,6 @@ fn sorted(mut needs: Vec<usize>) -> Vec<usize> {
     needs
 }
 
-/// The builds that were taken back again, with what took them back.
-fn undone(orders: &[engine::session::TimedOrder]) -> Vec<bool> {
-    let mut stays = vec![true; orders.len()];
-    let mut standing = Vec::new();
-    for (index, one) in orders.iter().enumerate() {
-        match one.order {
-            SessionOrder::BuildTrackPath(_)
-            | SessionOrder::LayTrack { .. }
-            | SessionOrder::DoubleTrack { .. }
-            | SessionOrder::Electrify { .. }
-            | SessionOrder::BuildStation { .. }
-            | SessionOrder::BuildTracksideStation { .. }
-            | SessionOrder::BuildStationOnTrack { .. }
-            | SessionOrder::BuildService { .. } => standing.push(index),
-            SessionOrder::RemoveLastBuild => {
-                stays[index] = false;
-                if let Some(built) = standing.pop() {
-                    stays[built] = false;
-                }
-            }
-            _ => {}
-        }
-    }
-    stays
-}
-
 /// The text of the orders of the next months, and what the bot remembers after them.
 fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, String> {
     let bytes = std::fs::read(&command.save)
@@ -709,28 +679,20 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
     let without = command.without.iter().cloned().map(Shunned::Kind);
     let refused = memory.refused.iter().map(|(one, _)| one.clone());
     let shunned = refused.chain(without).collect();
-    let mut left = command.months;
-    let mut told = |_: &Session, _: &[Value]| {
-        left -= 1;
-        left > 0
-    };
-    let told: Listener = &mut told;
-    let options = Options {
-        trace: true,
-        told: Some(told),
-        shunned,
-        ..Options::default()
-    };
-    let played = player::controlled_with_objectives(
-        start.clone(),
-        &map,
-        SEED,
-        &Style::default(),
-        options,
-        Planning::Objective,
-        None,
-    )?;
+    // The game goes on to the last day of a month: of this one, or of the next where it is
+    // nearly over.
+    let day = u64::from(now.minutes) % MONTH / DAY;
+    let months = if day < 14 { 1 } else { 2 };
+    let until = (u64::from(now.minutes) / MONTH + months) * MONTH - DAY;
+    let played = mirrored::turn(start.clone(), memory.bot.as_ref(), shunned);
+    let mut played = played.ok_or("the memory is of another game, or of another bot")?;
     let cash = start.player().cash.round() as i64;
+    let known = start.orders().len();
+    let given = played.session.orders()[known..].to_vec();
+    let copy = &mut played.session;
+    let minute = copy.calendar_minute().unwrap_or(until);
+    let ticks = u64::from(copy.rules().ticks_per_month);
+    mirrored::run_on(copy, until.saturating_sub(minute) * ticks / MONTH);
     let copy = &played.session;
     let expects = json!({
         "cash": copy.player().cash.round() as i64,
@@ -738,14 +700,12 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
         "trains": copy.trains().len(),
         "industries": copy.industries_owned(),
     });
-    let told = translate(start, copy, &played.decisions, u64::from(now.minutes))?;
+    let told = translate(start, &given, &played.decisions, u64::from(now.minutes))?;
     let company = rt3_kit::standing::read(&bytes).and_then(|standing| {
         let id = standing.player?;
         let own = standing.companies.iter().find(|one| one.id == id)?;
         Some(json!({"id": id, "name": own.name}))
     });
-    let until = now.current.checked_add_months(command.months);
-    let until = until.ok_or("the date is past the calendar's end")?;
     let first = json!({
         "mirror": VERSION,
         "map": map,
@@ -754,12 +714,13 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
         "bot": player::BOT_VERSION,
         "company": company,
         "date": date_json(now.current),
-        "until": date_json(until),
+        "until": date_of(until),
         "cash": cash,
         "orders": told.len(),
         "expects": expects,
     });
     memory.orders = told;
+    memory.bot = Some(played.kept);
     let all = std::iter::once(&first).chain(&memory.orders);
     Ok(all.map(|line| format!("{line}\n")).collect())
 }
@@ -767,12 +728,11 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
 /// The orders of a game that went on from `start` in the protocol's words, as far as they stand.
 fn translate(
     start: Session,
-    played: &Session,
+    orders: &[TimedOrder],
     decisions: &[Value],
     began: u64,
 ) -> Result<Vec<Value>, String> {
     let known = start.orders().len();
-    let orders = &played.orders()[known..];
     let written = diary::entries(decisions);
     let stays = undone(orders);
     let mut teller = Teller {
@@ -1099,23 +1059,9 @@ mod tests {
         };
         let map = "South East USA";
         let start = crate::session_cmd::new_map_session(&root, map, 1_200, 301, true).unwrap();
-        let mut months = 2;
-        let mut told = |_: &Session, _: &[Value]| {
-            months -= 1;
-            months > 0
-        };
-        let options = Options {
-            trace: true,
-            told: Some(&mut told),
-            ..Options::default()
-        };
-        let style = Style::default();
-        let how = Planning::Objective;
-        let play = |options| {
-            player::controlled_with_objectives(start.clone(), map, 301, &style, options, how, None)
-        };
-        let played = play(options).unwrap();
-        let orders = translate(start.clone(), &played.session, &played.decisions, 0).unwrap();
+        let played = mirrored::turn(start.clone(), None, Vec::new()).unwrap();
+        let orders =
+            translate(start.clone(), played.session.orders(), &played.decisions, 0).unwrap();
         let first = |what: &str| orders.iter().find(|one| one["do"] == what).unwrap();
         let (station, line, train) = (
             first("build-station"),
@@ -1137,6 +1083,15 @@ mod tests {
         assert_eq!(count("build-station"), now.built_stations().len());
         assert_eq!(count("buy-train"), now.trains().len());
         assert_eq!(count("buy-industry"), now.industries_owned());
+        // The next turn knows its trains, and nothing of another map.
+        let kept = &played.kept;
+        let mut later = now.clone();
+        mirrored::run_on(&mut later, 29);
+        let next = mirrored::turn(later, Some(kept), Vec::new()).unwrap();
+        assert_eq!(next.kept["trains"][0]["since"], kept["trains"][0]["since"]);
+        assert_eq!(next.kept["months"], 1);
+        let other = crate::session_cmd::new_map_session(&root, "Ireland", 1_200, 7, true);
+        assert!(mirrored::turn(other.unwrap(), Some(kept), Vec::new()).is_none());
         let spent: i64 = orders.iter().map(|one| one["cost"].as_i64().unwrap()).sum();
         assert!(spent > 0);
     }
@@ -1194,7 +1149,6 @@ mod tests {
         let next = |without: &str| Next {
             path: None,
             save: save.clone(),
-            months: 1,
             memory: None,
             answers: None,
             without: vec![without.to_string()],

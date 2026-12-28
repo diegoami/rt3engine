@@ -44,6 +44,7 @@ mod double;
 mod idle;
 mod joined;
 pub(crate) mod kept;
+pub(crate) mod mirrored;
 mod places;
 mod services;
 pub mod shunned;
@@ -119,6 +120,9 @@ pub struct Options<'a> {
     pub shunned: Vec<shunned::Shunned>,
     /// The bot is made anew each month from what it wrote down: a trial of that.
     pub anew: bool,
+    /// It plays by the mirror: it thinks on a copy of the game as it stands on the last day of
+    /// each month, as a save would have it, and its orders are carried over (`mirrored.rs`).
+    pub mirrored: bool,
 }
 
 /// Looks on while a game is played, and changes nothing of it.
@@ -330,6 +334,8 @@ struct Player {
     session: Session,
     /// What went before this session, where the game goes on from one save to the next.
     past: kept::Past,
+    /// The session is of a save, which tells nothing of single trips.
+    of_a_save: bool,
     /// What it reckons where a person sees nothing; none for one that sees all.
     sight: Option<Sight>,
     style: Style,
@@ -541,7 +547,10 @@ pub(crate) fn controlled_with_objectives(
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
     player.preferred_answer = preferred_answer.map(str::to_owned);
-    let (years, steps) = player.run(options);
+    let (years, steps) = match options.mirrored {
+        true => player.run_mirrored(),
+        false => player.run(options),
+    };
     Ok(Play {
         map: map.to_string(),
         seed,
@@ -750,6 +759,14 @@ fn taken_over(session: &Session, towns: &mut [Town], known: &BTreeSet<usize>) ->
     services.collect()
 }
 
+/// The trips that a session tells of; none for one of a save.
+fn told_of_trips(session: &Session, of_a_save: bool) -> &[engine::session::TripReceipt] {
+    match of_a_save {
+        true => &[],
+        false => session.trip_receipts(),
+    }
+}
+
 impl Player {
     fn new(session: Session, style: Style, start: i32) -> Player {
         let town = |name: &str, at| Town {
@@ -772,6 +789,7 @@ impl Player {
         let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
             past: kept::Past::default(),
+            of_a_save: false,
             sight: None,
             binds: session.build_bars().apart,
             looks_further: session.has_obstacles(),
@@ -915,7 +933,10 @@ impl Player {
     fn begin_anew(&mut self) {
         let kept = serde_json::from_str(&self.keep().to_string()).expect("it was just written");
         let again = Player::again(self.session.clone(), self.style.clone(), &kept);
-        let mut again = again.expect("its own memory");
+        self.become_it(again.expect("its own memory"));
+    }
+
+    fn become_it(&mut self, mut again: Player) {
         again.trace = self.trace;
         again.visible_only = self.visible_only;
         again.visible_objectives = self.visible_objectives;
@@ -1384,6 +1405,11 @@ impl Player {
         Some(year.fold((0.0, 0.0), |sum, one| (sum.0 + one.1, sum.1 + one.2)))
     }
 
+    /// What it is told of the trips of its trains.
+    fn receipts(&self) -> &[engine::session::TripReceipt] {
+        told_of_trips(&self.session, self.of_a_save)
+    }
+
     fn read_receipts(&mut self) {
         // A train that crashed is gone.
         let there: BTreeSet<usize> = self.session.trains().iter().map(|one| one.id).collect();
@@ -1394,7 +1420,7 @@ impl Player {
         for one in lost {
             self.note(format!("train {} crashed", one.train));
         }
-        for trip in self.session.trip_receipts() {
+        for trip in told_of_trips(&self.session, self.of_a_save) {
             if trip.trip <= self.trips_seen {
                 continue;
             }
@@ -1413,7 +1439,7 @@ impl Player {
         let trains = self.session.trains();
         self.seen[0] += trains.iter().filter(|train| train.waiting).count() as u64;
         self.seen[1] += trains.len() as u64;
-        let last = self.session.trip_receipts().last();
+        let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
     }
 

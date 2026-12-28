@@ -2,7 +2,7 @@
 
 2026-12-28, [#737](https://github.com/diegoami/rt3engine/issues/737). **Written before any game of it was played.** The owner, on what the mirror is for: *"the main purpose of that is to double check that the AI that we run on RT3engine works similarly in openrt3_lab, so that we do not make wrong claims."*
 
-So this is a test of our claims. *There* is the other game: the original 1.05 first, since the way across is tried on it, and OpenRT3_Lab after it. *Here* is this engine. The way across is [the mirror](../mirror-protocol.md).
+So this is a test of our claims. *There* is the other game: the original 1.05 first, since the way across is tried on it, and OpenRT3_Lab after it. *Here* is this engine, from the `main` that has `opening` 2 on: since then a fresh game here begins building for building as one of the original, and every medal rate measured before is of another opening. The way across is [the mirror](../mirror-protocol.md).
 
 **What it cannot do:** the Lab is not the original either. Where ours and the Lab's differ, one of the two may be right, or none. A claim about *Railroad Tycoon 3* is checked in the original; a claim about how the bot does in the Lab, in the Lab. The table at the end keeps the two apart.
 
@@ -85,9 +85,9 @@ The third keeps two things apart: a bot that hopes too much, which it does here 
 | The way across, one turn in the original | begun |
 | A list of orders carried out **here** from a file, by places, with any seed | not there; the same reader of the protocol on our side |
 | Revenue, loads and costs by year from a save, in one table with ours | the reader has them (`companies.rs`); the table is not there |
-| What makes two runs there differ | asked |
+| What makes two runs there differ | in the original the chance goes on from where the program stands, not from the save; its start can be set by a number from outside, so ten draws are ten numbers. To be tried over years |
 | Saves of 1.06 in `mirror next` | not there |
-| What the bot remembers of its trains from one turn to the next | not there. **Without it the bot of the mirror is not the bot of our claims:** it never judges a train. Level 2 waits for it. Its test needs no other game: the bot played here through the mirror, month by month, has to win what it wins without |
+| What the bot remembers from one turn to the next | there. **Level 2 waits for its trial:** the bot played here through the mirror, month by month, has to win what it wins without ([bot-mirrored-v1.md](bot-mirrored-v1.md)) |
 
 ## Our claims, and where they were checked
 

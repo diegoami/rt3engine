@@ -19,6 +19,8 @@ const VERSION: u32 = 1;
 /// A thing is the one that was meant within two cells of its place: another game may have put it
 /// beside the spot that was asked for.
 const SAME: f64 = 184.0;
+/// The minutes of a month.
+const MONTH: u64 = 40_320;
 
 /// What went before the session.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -189,7 +191,9 @@ impl Player {
             "bot": super::BOT_VERSION,
             "ticks": self.now(),
             "months": self.month(),
+            "minute": self.session.calendar_minute(),
             "start": self.start,
+            "year": self.year(),
             "sight": self.sight.as_ref().map(|sight| sight.keep(exact)),
             "place": self.place.iter().collect::<Vec<_>>(),
             "laid": self.laid.map(exact),
@@ -230,11 +234,19 @@ impl Player {
         if towns.len() != bot.towns.len() || !bot.towns.iter().zip(towns).all(same) {
             return None;
         }
+        // What has passed since is told by the calendar: a session of another save begins anew
+        // to count.
+        let then = kept["minute"].as_u64().zip(bot.session.calendar_minute());
+        let (ticks, months) = then.map_or((0, 0), |(then, now)| {
+            let ticks = u64::from(bot.session.rules().ticks_per_month);
+            let whole = (now / MONTH).saturating_sub(then / MONTH);
+            (now.saturating_sub(then) * ticks / MONTH, whole)
+        });
+        let ticks = kept["ticks"].as_u64()? + ticks;
+        let months = u32::try_from(kept["months"].as_u64()? + months).ok()?;
         bot.past = Past {
-            ticks: kept["ticks"].as_u64()?.saturating_sub(bot.session.tick()),
-            months: u32::try_from(kept["months"].as_u64()?)
-                .ok()?
-                .saturating_sub(bot.session.month()),
+            ticks: ticks.saturating_sub(bot.session.tick()),
+            months: months.saturating_sub(bot.session.month()),
         };
         let stations = stations(&bot.session);
         let find =
@@ -321,7 +333,7 @@ impl Player {
         bot.goods = list(&kept["goods"], sum)?.into_iter().collect();
         // Another session counts its trips from the beginning.
         let trips = kept["trips"].as_u64()?;
-        let last = bot.session.trip_receipts().last().map_or(0, |one| one.trip);
+        let last = bot.receipts().last().map_or(0, |one| one.trip);
         bot.trips_seen = if last >= trips { trips } else { 0 };
         Some(bot)
     }

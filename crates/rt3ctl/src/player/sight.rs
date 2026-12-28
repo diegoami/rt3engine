@@ -242,7 +242,7 @@ impl Player {
             .collect();
         let now = self.now();
         let (mut way, mut by_table) = (0.0, 0.0);
-        let trips = self.session.trip_receipts().iter();
+        let trips = self.receipts().iter();
         for trip in trips.filter(|one| self.past.ticks + one.arrived_tick + 360 > now) {
             if let Some(speed) = speeds.get(&trip.train) {
                 let ticks = trip.elapsed_ticks.saturating_sub(trip.dwell_ticks) as f64;
@@ -252,6 +252,17 @@ impl Player {
         }
         if way > 0.0 && by_table > 0.0 {
             sight.part_of_speed = way / by_table;
+        }
+        // A save has no trips, and of each train its mean speed, stops and all.
+        if self.of_a_save {
+            let paces = trains.iter().filter_map(|one| {
+                let pace = one.mean_speed.filter(|pace| *pace > 0.0)?;
+                Some((pace, *speeds.get(&one.id)?))
+            });
+            let (paces, tables) = paces.fold((0.0, 0.0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
+            if tables > 0.0 {
+                sight.part_of_speed = paces / tables;
+            }
         }
         let books = self.session.books().filter(|_| !trains.is_empty());
         let fuel = books.and_then(|books| books.line(Line::Fuel, 0));

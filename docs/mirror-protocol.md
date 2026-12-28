@@ -6,7 +6,7 @@ Written from this engine's own orders and from the original's saves alone. Whoev
 
 ## A turn
 
-1. The other game stands still (paused, no question open, no window) and is saved: `turn-1.gms`.
+1. The other game stands still (paused, no question open, no window) and is saved: `turn-1.gms`. The first save is of the first day, **every later one best of a month's last day** (the 28th): the bot reads its trains' accounts before a year closes them, and gives its orders for the month that begins. A day or two off does no harm.
 2. `rt3ctl mirror next --save turn-1.gms --memory bot.json [--answers turn-0.answers.jsonl] > turn-1.orders.jsonl`
 3. The adapter carries the orders out one after another, **while the game still stands**, and writes `turn-1.answers.jsonl`, one line for each.
 4. The game runs to the date in the first line's `until`, stands still, and is saved: `turn-2.gms`.
@@ -147,7 +147,7 @@ What happened without an order is a line with `order` 0 and `event`: `{"order":0
 
 **What is refused is not asked again.** The bot's memory keeps it: the same station, line, building or purchase is left alone for a year of the game, and what was refused for `money` for three months. A place that was refused is taken for ground where nothing can stand. A kind of order that was refused with `adapter` is never given again; and `--without double-track,hang-wire,take-down-building` says so beforehand. A train that was refused is not kept: it is asked for again if it is still wanted.
 
-**Not remembered yet:** how long the bot has watched a train, and what it hoped of it. After each save it takes the trains over as if they were new, so it does not judge one that brings too little. That does not matter in one turn, and has to be mended before a whole game.
+**All else that the bot knows is in the memory too:** its towns, its trains with their accounts, what it learned and what it tried in vain. It finds its trains again by their order, locomotive and stops. [Whether it plays so as it does without](evidence/bot-mirrored-v1.md) is tried here.
 
 ## The check
 

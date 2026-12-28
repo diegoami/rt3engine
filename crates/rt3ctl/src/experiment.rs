@@ -70,6 +70,8 @@ struct Config {
     keep: Option<usize>,
     /// The bot is made anew each month from what it wrote down.
     anew: bool,
+    /// It plays by the mirror, a month at a time from the last day of the month before.
+    mirrored: bool,
 }
 fn positive<T: std::str::FromStr + Default + PartialEq>(s: &str) -> Result<T, String> {
     s.parse()
@@ -144,6 +146,7 @@ impl Config {
                 "--repeat" if mode == "bench" => cfg.repeats = positive(value()?)?,
                 "--record" => cfg.record = true,
                 "--anew" => cfg.anew = true,
+                "--mirrored" => cfg.mirrored = true,
                 _ => return Err(format!("unknown experiment option {k}")),
             }
         }
@@ -214,6 +217,9 @@ impl Job<'_> {
         if cfg.anew {
             identity["anew"] = json!(true);
         }
+        if cfg.mirrored {
+            identity["mirrored"] = json!(true);
+        }
         Ok(identity)
     }
     fn play(&self, map: &str, seed: u64, trace: bool) -> Result<(Play, Value), String> {
@@ -250,6 +256,7 @@ impl Job<'_> {
             },
             shunned: Vec::new(),
             anew: cfg.anew,
+            mirrored: cfg.mirrored,
             told: None,
         };
         let clock = Instant::now();
