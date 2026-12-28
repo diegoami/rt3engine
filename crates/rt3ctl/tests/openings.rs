@@ -128,14 +128,31 @@ fn towns_open_with_the_buildings_of_the_originals() {
         // Corrected by the program itself (`named-maps-v1.md`). After those it draws stand
         // four barracks more.
         ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 1071),
-        // Those that part: a port, and standing track.
-        ("British Isles", "new-games/n1/start.gms", 314, 513, 105),
+        // Drawn otherwise by the first version: at a port.
+        ("British Isles", "new-games/n1/start.gms", 314, 513, 513),
+        ("Italy", "start-saves/st-Italy-10.gms", 1199, 636, 636),
+        ("Italy", "start-saves/st-Italy-12.gms", 1963, 666, 666),
+        ("Italy", "start-saves/st-Italy-15.gms", 3109, 640, 640),
+        ("Italy", "start-saves/st-Italy-19.gms", 1275, 643, 643),
+        ("Italy", "start-saves/st-Italy-20.gms", 1657, 637, 637),
+        ("Italy", "start-saves/st-Italy-6.gms", 3033, 650, 650),
+        ("Germany", "start-saves/st-Germany-1.gms", 4485, 1877, 1877),
+        ("Germany", "start-saves/st-Germany-2.gms", 4867, 1889, 1889),
+        ("Germany", "start-saves/st-Germany-3.gms", 1887, 1850, 1850),
+        (
+            "South East USA",
+            "start-saves/st-South_East_USA-1.gms",
+            4485,
+            1016,
+            1016,
+        ),
+        // One that parts, by standing track.
         (
             "East Coast, USA",
             "seats/seat-east-start.gms",
             207,
             403,
-            177,
+            184,
         ),
     ] {
         let Some(path) = there(&runs, save) else {

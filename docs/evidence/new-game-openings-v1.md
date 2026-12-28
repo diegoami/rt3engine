@@ -100,12 +100,33 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 ### Where it parts
 
 - ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine has the correction since `rules` 11** ([named-maps-v1.md](named-maps-v1.md)), and the 1,071 agree from the map's own file.
-- ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. Waved through, all 513 agree. **Not explained.**
+- ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. **Explained since,** [below](#the-second-version-ports).
 - ***East Coast, USA***: the one map tried with track and stations on it. **Not explained.**
+
+## The second version: ports
+
+2026-12-28. A comparison of money in *Italy* led here: of three starts of the original one had other towns than ours. **All that parted did so at a port,** for two things that the first version did not have. Both were read in the program.
+
+- **How the ground is asked** (`0x00419b6e` to `0x00419f8b`). The original goes through the parts of a building in four passes: first those that ask nothing, then land, water, and free ground. It marks quarters of a cell, each once in a pass. A quarter that a part touches which asks nothing is not looked at again, and one with land in it is asked for land in the later passes too. **Behind a part that marks a new quarter the next one is passed over.** So a port can stand where a single part of its land would be in the water.
+- **A port needs both** (`0x0041a740`): of the eight coarse cells around its own one at least is water and one at least is not.
+
+**The test.** The first was found by two starts, and then 38 fresh ones of seven maps came that had no part in it. For 26 of them the number is known, by the sizes of all towns:
+
+| Fresh starts | Whole by version 1 | With the first rule | With both |
+|---|---:|---:|---:|
+| *Italy*, 20 | 14 | 16 | 20 |
+| *Germany*, 3 | 0 | 1 | 3 |
+| *South East USA*, 3 | 2 | 3 | 3 |
+
+The second rule was looked for because six of them still parted, so these are no test of it. The starts at hand before stay whole, 11 of 11, and *British Isles* from 314 is whole now, 513 of 513. *East Coast, USA* parts at the 185th building instead of the 178th.
+
+**Not explained:** twelve starts of *Britain*, *Crossing the Alps*, *Germantown* and *Orient Express*. Their towns differ from the map's by whole parts of a hundred, as they should, but no number gives them, nor for one of them any of the 4,294,967,296 states of the generator. They were begun with a number put in from outside, which may be what they do not have in common with a player's game.
+
+**In the engine** `opening: 2`, for new games. Kept ones open as they did.
 
 ## In the engine
 
-New games have `opening: 1` in their boot since #616. The number comes from the game's seed and may be any of the 4,901; `--opening <number>` names one, for tests and measurements, and is kept as `opening_number`. To take 314 or 1620 alone would copy our script and not a player. Games kept before open as they did, by the engine's own draws; so do *Go West!* and imported saves, which draw no towns.
+New games have `opening: 1` in their boot since #616, and `opening: 2` since 2026-12-28. The number comes from the game's seed and may be any of the 4,901; `--opening <number>` names one, for tests and measurements, and is kept as `opening_number`. To take 314 or 1620 alone would copy our script and not a player. Games kept before open as they did, by the engine's own draws; so do *Go West!* and imported saves, which draw no towns.
 
 - **Declared:** the ground that the original makes even is so only while the towns are drawn. The engine's map keeps the heights of the file.
 - **Sine and cosine** are the engine's own (`crates/engine/src/exact.rs`), so that a game draws the same towns on every platform. In single precision they are those of the machine this was tested on, for every whole degree, each of the 1,001 angles of a farm, and 500,000 more.
