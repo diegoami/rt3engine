@@ -96,6 +96,13 @@ impl Pair {
     }
 }
 
+/// Takes the rules out of a new game's boot that came together with shared track (#711).
+fn before_shared_track(boot: &mut serde_json::Map<String, Value>) {
+    for rule in ["shared_track", "city_bonus", "weather"] {
+        boot.remove(rule);
+    }
+}
+
 /// Makes a new game's boot one of the version before the towns changed (#494). It had the
 /// trains' second rules: their upkeep came with the month (#567). It had no level of
 /// difficulty (#577).
@@ -110,6 +117,7 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     boot.remove("build_bars");
     // Its track ran through the buildings it drew.
     boot.remove("obstacles");
+    before_shared_track(boot);
     // And what stood upgraded on its map did not.
     boot.remove("map_upgrades");
     // Its towns were drawn by the engine's own generator (#616).
@@ -2015,6 +2023,7 @@ fn a_game_made_before_sizes_changed_keeps_them_and_its_digests() {
         members.remove("level");
         members.remove("opening");
         members.remove("obstacles");
+        before_shared_track(members);
         members.insert("rules".to_string(), json!(9));
         members.insert("events".to_string(), json!(1));
         members.insert("money".to_string(), json!(2));

@@ -33,7 +33,7 @@ Every save has its spell, behind the scenario's own clock (`+0x51` to `+0x61`): 
 | Days, and the parts of 28 and 72 % | all 80 as the table says |
 | **The hour of the next spell**, from the end of the one before, in two saves of one game | **25 of 25 within their hours**, reckoned with the uneven clock |
 
-Not seen in play: that a train is slower in it. The two places in the program are plain, and the original's own help says it (`RT3.lng` 2172).
+**Seen in play: a train is slower in it, by just that.** One save of a train under way (Philadelphia to New York, 21 January 1829) was played on twice, once as it was and once with its spell moved to that day at strength 255. Over the same 6.7 days the train gained 0.534 miles an hour a day in clear weather and 0.427 in the storm, **0.80** of it: it gathers speed toward what it can reach, and that is what the storm lowers. (Eight saves each, `wxcalm` and `wxstorm`.)
 
 ## As built
 

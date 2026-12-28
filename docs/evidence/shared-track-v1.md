@@ -56,7 +56,7 @@ From the save of the trial above, with two joints to *Indianapolis & Lafayette* 
 |---|---|---|
 | **The player buys it** | Every piece, station and train of it is the player's; the two joints are ordinary track of the player's own. Nothing is taken up | seen: 745 pieces became 871, joints between companies 2 became 0. Read (`0x00427e20`) |
 | **It is ruined** | It is *(Liquidated)*, and its trains are gone. **Its track and stations stand, under its number, and both joints hold** | seen: given $20,000,000 of debt in a copy of the save, it was wound up within four years; 126 pieces, 4 stations, 0 trains, 2 joints. Read (`0x00426d60`) |
-| **Is its share still taken then?** | Yes: the share goes to the books of a company that is no more, and the guest does not have it | read (`0x004abf00` asks whether there is such a company, not whether it is active); not seen |
+| **Is its share still taken then?** | Yes: the share goes to the books of a company that is no more, and the guest does not have it | **seen**: *Madison & Dubuque*, given $20,000,000 of debts, was wound up in 1863 and its trains were gone; the player's train ran on over its line. From January to May 1864 its *misc. revenue* grew by $67,225 and its cash by the same $67,225. Its books are not turned over with the year any more, so that the line keeps growing. Read (`0x004abf00`) |
 | **It takes its own piece up** | No case. Track is taken up by a person, by an event of the map, and where a station is set or goes. A computer's company only takes back what it has just laid and could not finish | read: the callers of what removes a piece, as far as they were found |
 
 So a joint ends in three ways: the player takes it up, an event destroys track on either side, or both sides become one company's.

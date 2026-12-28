@@ -28,6 +28,34 @@
 
 Three in the seven years to 1872, where the rule expects 1.2; one run is too few to tell more. The sums are within 1 to 3. *Germantown* (576 wide) had two open after ten years, $100,000 each, at sizes 29 and 18.
 
+## What it comes to in play
+
+Measured on 2026-12-28 with all four rules that new games got together (`shared_track` 1, `rivals` 12, `city_bonus` 1, `weather` 1): the bot (`objective`, version 5, which knows nothing of the offers) on ten maps with other companies, seeds 231 to 234, each game beside the same one without the four.
+
+**It is worth less than was thought.** In 40 games, 912 years in all, 27 offers were made, $5,000,000 together. **Five were paid, $800,000, all to the player,** and none of them in the first nine years. No other company got any: they lay one line in their first year and few after it, and an offer goes to a city that nobody has joined.
+
+| Map | Offers in four games | Paid | Medals with the four rules | Without |
+|---|---|---|---|---|
+| *Britain* | 6 | 1 | 3 bronze, 1 lost | 2 bronze, 2 lost |
+| *Germantown* | 6 | 1 | 3 silver, 1 bronze | the same |
+| *Central Pacific* | 5 | 2 | 1 gold, 3 silver | 2 gold, 1 silver, 1 lost |
+| *Third Republic* | 4 | 0 | 4 gold | 4 gold |
+| *Texas Tea* | 2 | 1 | 2 gold, 2 lost | the same |
+| *Southern Pacific* | 2 | 0 | 4 lost | the same |
+| *Orient Express* | 2 | 0 | 4 lost | the same |
+| *Mississippi Valley* | 0 | 0 | 1 silver, 1 bronze, 2 lost | 1 silver, 3 lost |
+| *Poland*, *East of Mississippi* | 0: after 1910 there are none | 0 | 8 lost | the same |
+
+Of the 40 pairs 3 end better with the four rules, 1 worse (gold to silver), and 36 with the same medal or none. A player who goes for such cities will get more of it.
+
+**The other companies' miles** beside the original's, both without anything done by a player:
+
+| | Original, one game | Here, four starts with the four rules | Mean | Without them |
+|---|---|---|---|---|
+| *Germantown*, 5 years | 315 | 345, 372, 354, 398 | 367 | 390 |
+| *Germantown*, 10 years | 386 | 409, 372, 469, 398 | 412 | 434 |
+| *Southern Pacific*, 4 years | 1,230 | 1,140, 1,268, 1,152, 1,207 | 1,192 | 1,227 |
+
 ## As built
 
 `engine/src/session/bonus.rs`, field `city_bonus` 1 in a game's record.
