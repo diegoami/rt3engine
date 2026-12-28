@@ -976,14 +976,14 @@ fn it_rains_near_by_and_lightning_strikes() {
                 .filter(|(a, b)| b[0] > a[0].saturating_add(1) && b[0] >= least)
                 .count()
         };
-        let rain = wet(64, 20.0, 60);
+        let rain = wet(64, 16.0, 60);
         assert!(rain > 20, "{rain} dots of rain");
-        let white = [20.0, 14.1].map(|seconds| wet(64, seconds, 240));
+        let white = [16.0, 14.1].map(|seconds| wet(64, seconds, 240));
         assert!(white[0] == 0 && white[1] > 20, "lightning: {white:?}");
-        assert_eq!(wet(4, 14.1, 0), 0, "from far out");
+        assert_eq!(wet(1, 14.1, 0), 0, "from far out");
         card.lit(storm);
         let camera = camera(&terrain, 64, 0, 1);
-        let [one, next] = [20.0, 20.1].map(|at| card.draw(&camera, at).unwrap());
+        let [one, next] = [16.0, 16.1].map(|at| card.draw(&camera, at).unwrap());
         assert!(one != next, "it falls");
     }
 }
