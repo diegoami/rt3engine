@@ -241,6 +241,7 @@ fn button(control: Control) -> Button {
         | Control::LogRow(_)
         | Control::Engine(_)
         | Control::Focus(_)
+        | Control::FindNext
         | Control::PickIndustry(_) => Button::Row,
         _ => Button::Small,
     }

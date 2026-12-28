@@ -720,24 +720,7 @@ impl Chrome {
     /// What to do next, in the guide bar between the towns and the
     /// camera's buttons.
     fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
-        let bar = self.bar();
-        let own = |placed: &&Placed| matches!(placed.control, Control::Focus(_));
-        let watching = self.watch_buttons();
-        let left = bar
-            .iter()
-            .filter(own)
-            .chain(&watching)
-            .map(|placed| placed.rect.right())
-            .max()
-            .unwrap_or(0)
-            + self.art(20.0);
-        let right = bar
-            .iter()
-            .filter(|placed| !matches!(placed.control, Control::Focus(_)))
-            .map(|placed| placed.rect.x)
-            .min()
-            .unwrap_or(left)
-            - self.art(12.0);
+        let [left, right] = self.room_for_next();
         let line = self.skin.line(&self.board, Face::Body);
         // What to do meanwhile is said where there is room for all of it.
         let next = &state.guide.next;
@@ -755,6 +738,16 @@ impl Chrome {
             NOTE,
             right,
         );
+        if let Some(placed) = self.next_words() {
+            // They can be clicked, and say so as a link does.
+            let lit = self.hover == Some(Control::FindNext);
+            let under = Rect {
+                y: (self.viewport.y + line) / 2 - self.art(1.0),
+                h: self.art(if lit { 3.0 } else { 1.0 }).max(1),
+                ..placed.rect
+            };
+            fill(frame, under, NOTE);
+        }
     }
 
     /// The pane: the objective, or the selected tool's.
@@ -1507,6 +1500,9 @@ impl Chrome {
                 if let Some(town) = self.towns.get(index) {
                     return line(&format!("Find {}", town.name), words);
                 }
+            }
+            if let (Control::FindNext, Some(town)) = (control, &self.next_town) {
+                return line(&format!("Find {town}"), words);
             }
             // The original's own name for what is the original's.
             // Its train window has one button for Buy, and none for what it is here once

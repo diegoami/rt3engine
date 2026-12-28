@@ -2880,6 +2880,7 @@ impl SessionHost {
             // One is at work and another waits for its stops.
             let Guide { served, joined, .. } = self.guide_to(train, running);
             return Guide {
+                town: None,
                 served,
                 joined,
                 train,
@@ -3024,6 +3025,7 @@ impl SessionHost {
             (None, _) => "Your line is open. Run the clock and follow your train.".to_string(),
         };
         Guide {
+            town: None,
             served,
             joined,
             train,
@@ -3897,20 +3899,16 @@ impl SessionHost {
     /// becomes the town, at the play zoom. `false`, and nothing changes,
     /// when the session has no such town. Nothing but the view changes.
     pub fn focus_town(&mut self, index: usize) -> bool {
-        let Some(goal) = self.goal() else {
-            return false;
-        };
-        let Some(at) = goal
-            .pair
-            .get(index)
-            .and_then(|name| {
-                self.session
-                    .places()
-                    .iter()
-                    .find(|place| &place.name == name)
-            })
-            .map(|place| place.at)
-        else {
+        let goal = self.goal();
+        let name = goal.as_ref().and_then(|goal| goal.pair.get(index));
+        name.is_some_and(|name| self.find_town(name))
+    }
+
+    /// Moves the view to a town by its name; `false` where there is none.
+    pub fn find_town(&mut self, name: &str) -> bool {
+        let mut places = self.session.places().iter();
+        let place = places.find(|place| place.name == name);
+        let Some(at) = place.map(|place| place.at) else {
             return false;
         };
         self.following = false;
@@ -4753,6 +4751,7 @@ impl SessionHost {
         {
             guide.next = "Next: start the clock (the yellow lamp).".to_string();
         }
+        guide.town = self.town_named_in(&guide.next);
         ChromeState {
             tool: self.core.tool(),
             projection: self.projection,
