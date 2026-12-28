@@ -533,6 +533,7 @@ impl Log {
             | SessionOrder::ChooseCargo { .. }
             | SessionOrder::WaitForCars { .. }
             | SessionOrder::TakeCars { .. }
+            | SessionOrder::AddCars { .. }
             | SessionOrder::SetHorizon { .. } => return,
         };
         self.add(session, topic, words, at, of);

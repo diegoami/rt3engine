@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
-use engine::carriage::{Opening, SavedTowns, Wanted};
+use engine::carriage::{Extras, Opening, SavedTowns, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
 use engine::level::Level;
@@ -33,8 +33,8 @@ use serde_json::{json, Value};
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
-    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
-    SHARED_SINCE, UPGRADES_SINCE,
+    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
+    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -550,8 +550,16 @@ pub(crate) fn import_session(
     // There may be none at all, as on *Eastern China*.
     let rivals = engine::rivals::Rivals::of_version(rivals, of_rivals);
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
-    let railways = engine::standing::read(bytes, &rail_catalogue)
+    let mut railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
+    if state < EXTRAS_SINCE {
+        let all = railways.own.iter_mut().chain(&mut railways.others);
+        let trains = all.flat_map(|railway| &mut railway.trains);
+        trains.for_each(|train| {
+            train.extras.clear();
+            train.along = Extras::default();
+        });
+    }
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
     let by_table = bridges >= engine::bridge::TABLE_VERSION;

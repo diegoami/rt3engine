@@ -58,6 +58,7 @@ fn game() -> Session {
         cols: 40,
     };
     let stock = Stock {
+        extras: Default::default(),
         engines: kinds.map(engine).into(),
         cars: vec![Car {
             kind: "BOX".to_string(),

@@ -48,7 +48,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
-use engine::carriage::{CargoChoice, Goods, MOST_CARS};
+use engine::carriage::{CargoChoice, Extras, Goods, MOST_CARS};
 use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
 use engine::market;
 use engine::money::Deal;
@@ -317,8 +317,9 @@ pub struct SessionHost {
     goal: RefCell<Option<ReadGoal>>,
     /// What the radar shows of everybody's railways, and what it was read for.
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
-    /// The company's track as lines, by how many orders there were, where it has a wire.
-    wired: RefCell<Option<(usize, Vec<engine::standing::Line>)>>,
+    /// The company's track as lines, by how many orders and how many pieces of track there
+    /// were, where it has a wire.
+    wired: RefCell<Option<([usize; 2], Vec<engine::standing::Line>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
@@ -812,14 +813,16 @@ impl SessionHost {
         let Some(assets) = &self.assets else {
             return Default::default();
         };
-        let orders = self.session.orders().len();
+        // What an event takes away is no order.
+        let pieces = self.session.track_pieces(None);
+        let now = [self.session.orders().len(), pieces];
         let known = self.wired.borrow().as_ref().map(|(at, _)| *at);
-        if known != Some(orders) {
+        if known != Some(now) {
             let lines = match self.session.has_wire() {
                 true => self.session.own_lines(),
                 false => Vec::new(),
             };
-            *self.wired.borrow_mut() = Some((orders, lines));
+            *self.wired.borrow_mut() = Some((now, lines));
         }
         let own = self.wired.borrow();
         let own = own.iter().flat_map(|(_, lines)| lines);
@@ -2056,6 +2059,18 @@ impl SessionHost {
                     cars,
                 })?;
             }
+            let all = (told.extra.all != usual.extra.all).then_some((None, told.extra.all));
+            let at = told.extra.at.into_iter();
+            for (station, extras) in all
+                .into_iter()
+                .chain(at.map(|(station, extras)| (Some(station), extras)))
+            {
+                self.apply(SessionOrder::AddCars {
+                    train,
+                    station,
+                    extras,
+                })?;
+            }
         }
         if let (Some(told), Some(usual)) = (least, usual.1) {
             let all = (told.all != usual.all).then_some((None, told.all));
@@ -2170,6 +2185,22 @@ impl SessionHost {
             train,
             station,
             cars,
+        })
+    }
+
+    /// Says which cars that carry nothing a train leaves with, all of its stops or one of its
+    /// stations.
+    pub fn add_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        extras: Extras,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::AddCars {
+            train,
+            station,
+            extras,
         })
     }
 
@@ -4226,6 +4257,9 @@ impl SessionHost {
             }
             SessionOrder::TakeCars { train, .. } => {
                 format!("set how many cars train {train} takes")
+            }
+            SessionOrder::AddCars { train, .. } => {
+                format!("set the caboose and the dining car of train {train}")
             }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),

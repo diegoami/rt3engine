@@ -23,8 +23,8 @@ use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
 use crate::carriage::{
-    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Goods, Leg, Opening, Takings, Traffic,
-    Travellers, EXPRESS_VERSION,
+    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Extras, Goods, Leg, Opening, Takings,
+    Traffic, Travellers, EXPRESS_VERSION,
 };
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
@@ -1197,6 +1197,14 @@ pub enum SessionOrder {
         station: Option<usize>,
         cars: usize,
     },
+    /// Says with which cars that carry nothing a train leaves its stops, or one of its
+    /// stations: a caboose and a dining car. Each takes the place of a loaded one. It holds
+    /// from its next loading on.
+    AddCars {
+        train: usize,
+        station: Option<usize>,
+        extras: Extras,
+    },
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
@@ -1351,6 +1359,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("take-cars {train} {station} {cars}")
+            }
+            SessionOrder::AddCars {
+                train,
+                station,
+                extras,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("add-cars {train} {station} {}", extras.text())
             }
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
@@ -1589,7 +1605,7 @@ pub enum Refusal {
     Double(DoubleRefusal),
     /// No wire was hung, for the named reason.
     Wire(WireRefusal),
-    /// `ChooseCargo`, `WaitForCars` or `TakeCars` was refused, for the named reason.
+    /// `ChooseCargo`, `WaitForCars`, `TakeCars` or `AddCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -3363,9 +3379,10 @@ impl Session {
         let leg = Leg {
             from,
             to,
-            cars: choices.most.at(from, train.consist.car_count()),
+            cars: choices.cars_at(from, train.consist.car_count()),
             locomotive: &train.consist.locomotive,
             choice: choices.at(from),
+            extras: choices.extra.at(from),
         };
         if leaving {
             carriage.top_up(self.tick, year, leg);
@@ -4343,6 +4360,15 @@ impl Session {
                 self.check_most(train, station, cars)
                     .map_err(Refusal::Cargo)?;
                 self.take_cars(train, station, cars);
+            }
+            SessionOrder::AddCars {
+                train,
+                station,
+                extras,
+            } => {
+                // The same trains can be told so, and the same of their stops.
+                self.check_most(train, station, 0).map_err(Refusal::Cargo)?;
+                self.add_cars(train, station, extras);
             }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();

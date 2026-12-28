@@ -594,6 +594,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeAny => "Any cargo",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
+        Control::Caboose => "Caboose",
+        Control::DiningCar => "Dining car",
         Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
@@ -1106,6 +1108,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LeaveWith(_) => (
             "Waits for cars",
             "It stands until so many cars hold something, for ever if no more comes.",
+        ),
+        Control::Caboose => (
+            "Caboose",
+            "The train breaks down half as often. It takes the place of a loaded car.",
+        ),
+        Control::DiningCar => (
+            "Dining car",
+            "Passengers pay a fifth more on this train. It takes the place of a loaded car.",
         ),
         Control::TakeAtMost(0) => (
             "Takes nothing",

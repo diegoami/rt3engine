@@ -6,6 +6,7 @@ mod common;
 use client_core::session_scene::drawn_trains;
 use client_core::Tool;
 use common::*;
+use engine::carriage::Extras;
 use engine::session::Session;
 use rt3play::chrome::{Control, List};
 use rt3play::clock::Speed;
@@ -431,6 +432,17 @@ fn a_train_is_copied_and_gets_another_locomotive() {
         let stops = window.host.session().stops_of(id);
         stops.map(|(stops, dwell)| (stops.to_vec(), dwell))
     };
+    let caboose = Extras {
+        caboose: true,
+        dining: false,
+    };
+    let both = Extras {
+        dining: true,
+        ..caboose
+    };
+    let first = stops(&window, 1).expect("stops").0[0];
+    window.host.add_cars(1, None, caboose).expect("a caboose");
+    window.host.add_cars(1, Some(first), both).expect("a diner");
     window.click_control(Control::Copy, 3_200);
     settle(&mut window, 3_250);
     let orders = window.host.orders().len();
@@ -444,6 +456,16 @@ fn a_train_is_copied_and_gets_another_locomotive() {
     assert_eq!(ids(&window), [1, 2, 3]);
     assert!(stops(&window, 1).is_some());
     assert_eq!(stops(&window, 3), stops(&window, 1));
+    let trains = window.host.session().trains();
+    let extra = |id| {
+        let train = trains.iter().find(|train| train.id == id);
+        train
+            .and_then(|train| train.choices)
+            .map(|told| &told.extra)
+    };
+    let told = extra(3).expect("it was told");
+    assert_eq!((told.all, told.at(first)), (caboose, both));
+    assert_eq!(extra(3), extra(1));
     assert_eq!(window.host.player_train(), Some(3));
 
     window.click_control(Control::Replace, 3_600);
