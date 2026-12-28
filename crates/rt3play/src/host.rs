@@ -4270,7 +4270,6 @@ impl SessionHost {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
-            ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),

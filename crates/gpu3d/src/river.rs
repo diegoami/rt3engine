@@ -244,25 +244,44 @@ fn smooth(line: &[Spot]) -> Vec<Spot> {
     rounded(&line)
 }
 
+/// The points of a stream, `STEP` apart. Where it meets others it runs on a little.
+fn points(line: &[Spot], free: [bool; 2]) -> Vec<Spot> {
+    let mut points = spaced(line, STEP);
+    for is_free in free.into_iter().rev() {
+        let last = points.len() - 1;
+        if let (false, Some(before)) = (is_free, last.checked_sub(1)) {
+            let (from, end) = (points[before], points[last]);
+            let by = [end[0] - from[0], end[1] - from[1]];
+            let long = by[0].hypot(by[1]).max(1e-9);
+            let on =
+                |nth: usize| [0, 1].map(|axis| end[axis] + by[axis] / long * STEP * nth as f64);
+            points.extend((1..=RUN_ON).map(on));
+        }
+        points.reverse();
+    }
+    points
+}
+
+/// Where the streams of a map's rivers run: points along their middles, no farther apart than
+/// a third of a stream's width.
+pub fn course(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<Spot> {
+    if terrain.rows < 2 || terrain.cols < 2 {
+        return Vec::new();
+    }
+    let streams = streams(terrain, &on_land(terrain, rivers));
+    streams
+        .iter()
+        .flat_map(|(line, free)| points(line, *free))
+        .collect()
+}
+
 /// The streams, corners of seven numbers by threes: the place, where it is on the stream's
 /// art (across, and along in pieces), nothing, and how much of it shows: less where it
 /// ends.
 pub fn ribbons(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
     let mut out = Vec::new();
     for (line, free) in streams(terrain, rivers) {
-        let mut points = spaced(&line, STEP);
-        for is_free in free.into_iter().rev() {
-            let last = points.len() - 1;
-            if let (false, Some(before)) = (is_free, last.checked_sub(1)) {
-                let (from, end) = (points[before], points[last]);
-                let by = [end[0] - from[0], end[1] - from[1]];
-                let long = by[0].hypot(by[1]).max(1e-9);
-                let on =
-                    |nth: usize| [0, 1].map(|axis| end[axis] + by[axis] / long * STEP * nth as f64);
-                points.extend((1..=RUN_ON).map(on));
-            }
-            points.reverse();
-        }
+        let points = points(&line, free);
         let last = points.len() - 1;
         // A source begins slowly; an arm of a fork is whole up to it.
         let faint = free.map(|free| if free { 4.0 } else { 2.0 });
@@ -406,5 +425,12 @@ mod tests {
         assert!(ribbons(&terrain, &rivers).is_empty());
         assert!(ribbons(&terrain, &[]).is_empty());
         assert!(on_land(&terrain, &[]).is_empty());
+        assert!(course(&terrain, &rivers).is_empty());
+        let (terrain, rivers) = country(band);
+        let all = course(&terrain, &rivers);
+        assert!(all
+            .iter()
+            .all(|[x, _]| (x - 30.0 * CELL).abs() < 0.8 * CELL));
+        assert!(all.len() > 80, "{}", all.len());
     }
 }
