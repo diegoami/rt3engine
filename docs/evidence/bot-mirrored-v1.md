@@ -38,3 +38,27 @@ The saves themselves are not tried by this: what a taking over loses, no game of
 2. **Its memory:** the same 34 maps with seed 302, straight and made anew: 34 same digests.
 
 If 1 fails, the mirrored bot is not the bot of our claims, and no game in another program is set against them until it is mended or the difference is told with every result.
+
+## What came out: missed
+
+2026-12-28, 272 games ([table](bot-trials/2026-12-28-mirrored-seeds-331-334.tsv)), two machines, version 8 at 4f1009c0.
+
+| 136 pairs | Straight | By the mirror | Condition |
+| --- | ---: | ---: | --- |
+| Medals better / worse | – | 14 / 19 | two more worse are allowed, there are five: **missed** |
+| Points | 161 | 160, 0.6 % fewer | 3 %: holds |
+| Companies lost | 7 | 11 | one more is allowed, there are four: **missed** |
+| Games with a medal | 80 | 79 | not judged |
+
+**So the bot of the mirror, as it was, is not shown to be the bot of our claims.** It is no proof that it plays worse (19 against 14 comes by chance in every second such trial), and it was to be shown that it does not. No game in another program is set against our medals with it.
+
+The six games in which one of the two lost its company have nothing in common that was seen. By the mirror there are fewer trains: 9.5 on the average after ten years, for 10.2.
+
+## The second round
+
+Two faults were found and mended while those games ran, both before anybody looked at them:
+
+- **the memory had two gaps** (above);
+- **the orders were given a day too early.** The bot reckons with the first of the month, when the money of the month that ends is in. The game here got its orders on the last day before, and refused some for want of cash; so did the original, for an industry of $370,000. Now the game goes on to the day of the orders first, here and in the protocol.
+
+*Written before any of its games was played.* The same 34 maps with seeds 361 to 364, which nothing was played on, version 8 on `main` 9e8d0caa with both mends, straight and by the mirror, and **the same condition word for word.** If it misses again the mirror stays a tool for single months and for level 1, where no bot thinks, and level 2 is not begun with it.
