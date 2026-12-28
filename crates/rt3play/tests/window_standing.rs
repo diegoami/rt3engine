@@ -718,11 +718,9 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
     }
     let rival = session.rivals()[0].name.to_string();
     for town in ["Northampton", "Leeds"] {
-        let places = session.places().iter();
-        let at = places
-            .filter(|place| place.name == town)
-            .map(|place| place.at);
-        let at = at.expect("the town");
+        let mut places = session.places().iter();
+        let place = places.find(|place| place.name == town);
+        let at = place.expect("the town").at;
         let built = (0..400).find_map(|nth| {
             let (far, way) = (
                 f64::from(nth / 12) * 20.0,
