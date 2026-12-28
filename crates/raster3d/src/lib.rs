@@ -82,6 +82,8 @@ pub struct Camera3 {
     cos_yaw: i64,
     sin_pitch: i64,
     cos_pitch: i64,
+    /// So many degrees steeper than a lens would look down by itself.
+    raise: f64,
     /// In perspective, where there is one ([`Camera3::with_lens`]).
     lens: Option<lens::Lens>,
 }
@@ -119,6 +121,7 @@ impl Camera3 {
             cos_yaw,
             sin_pitch,
             cos_pitch,
+            raise: 0.0,
             lens: None,
         })
     }
