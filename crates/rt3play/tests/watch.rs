@@ -319,6 +319,39 @@ fn the_view_goes_near_to_what_is_built() {
     assert!(lenses > 10, "it comes near by and by: {lenses}");
 }
 
+/// The corner does not run ahead of the view: a line stands there once it is told of, and
+/// everything that the corner is for has stood in it, in its order.
+#[test]
+fn the_corner_waits_for_the_view() {
+    let Some((_folder, [checkpoint, log], home)) = kept("corner") else {
+        return;
+    };
+    let mut seat = Seat::at(&checkpoint, &log, &home, false);
+    let track = "Track from Green Bay to Sheboygan";
+    let (mut stood, mut held): (Vec<String>, usize) = (Vec::new(), 0);
+    while !seat.watch.over() {
+        seat.wait(1);
+        let fresh = seat.chrome.latest().into_iter();
+        let fresh: Vec<String> = fresh.filter(|words| !stood.contains(words)).collect();
+        if fresh.iter().any(|words| words == track) {
+            let told = seat.chrome.watching().expect("a bar").line.clone();
+            assert!(told.starts_with(track), "the view is on {told:?}");
+        }
+        stood.extend(fresh);
+        let log = seat.host.log();
+        let built = log.borrow().events().iter().any(|one| one.words == track);
+        held += usize::from(built && !stood.iter().any(|words| words == track));
+    }
+    assert!(held > 20, "it waited: {held}");
+    let all = [
+        "A station at Green Bay",
+        "A station at Sheboygan",
+        track,
+        "New locomotive: Firefly 2-2-2 for $70K",
+    ];
+    assert_eq!(stood, all, "nothing is lost");
+}
+
 #[test]
 fn a_watcher_pauses_and_changes_the_speed() {
     let Some((_folder, [checkpoint, log], home)) = kept("speed") else {

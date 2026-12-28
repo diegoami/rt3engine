@@ -302,7 +302,10 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
     // Borrowed once: two borrows in the value below would both last to its end.
     let (fresh, text) = {
         let mut heard = heard.borrow_mut();
-        (std::mem::take(&mut heard.fresh), std::mem::take(&mut heard.text))
+        (
+            std::mem::take(&mut heard.fresh),
+            std::mem::take(&mut heard.text),
+        )
     };
     Input {
         at: window

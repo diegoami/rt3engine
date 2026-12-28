@@ -225,6 +225,8 @@ pub struct Found {
     pub outcome: Option<String>,
     /// The content it was played with, by its profile's name.
     pub profile: Option<String>,
+    /// The digests of its orders and of the state it ends with: two with the same are one game.
+    pub digests: Option<[String; 2]>,
 }
 
 impl Found {
@@ -247,6 +249,7 @@ impl Found {
             let part = |name: &str| serde_json::from_str::<Value>(file[name].as_str()?).ok();
             (part("session")?, part("result"))
         };
+        let digest = |name: &str| session[name].as_str().map(str::to_string);
         let outcome = result.as_ref().and_then(|result| {
             let words = result["finish"]["scenario"].as_str()?;
             Some(words.to_string())
@@ -259,12 +262,16 @@ impl Found {
                 .filter(|_| result.is_some()),
             outcome,
             profile: session["profile"]["id"].as_str().map(str::to_string),
+            digests: digest("log_sha256")
+                .zip(digest("state_sha256"))
+                .map(Into::into),
         })
     }
 }
 
 /// The recorded games in some places and in each one's folder [`LAB`], wins first. In a place
-/// itself they lie at once or one folder down, in the other as deep as four.
+/// itself they lie at once or one folder down, in the other as deep as four. A game that lies
+/// there twice, as a file and as its folder, is one.
 pub fn find(places: &[PathBuf]) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -312,7 +319,15 @@ pub fn find(places: &[PathBuf]) -> Vec<Found> {
     };
     found.sort_by(|a, b| {
         let by = rank(a).cmp(&rank(b)).then_with(|| a.map.cmp(&b.map));
-        by.then_with(|| (a.seed, &a.path).cmp(&(b.seed, &b.path)))
+        // A file before the folder it was made of.
+        let place = |one: &Found| (one.seed, one.path.is_dir());
+        by.then_with(|| place(a).cmp(&place(b)))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    let mut games = std::collections::BTreeSet::new();
+    found.retain(|one| match &one.digests {
+        Some(digests) => games.insert((one.map.clone(), digests.clone())),
+        None => true,
     });
     found
 }
@@ -464,6 +479,12 @@ mod tests {
     fn recorded_games_are_found_where_they_lie_wins_first() {
         let files = game().unpack(&std::env::temp_dir()).expect("a folder");
         let place = files.folder.join("place");
+        // Two with the same orders and the same end are one game: these end otherwise.
+        let ends_with = |figure: &str| {
+            let mut session: Value = serde_json::from_str(SESSION).expect("a session");
+            session["state_sha256"] = json!(figure.repeat(64));
+            session.to_string()
+        };
         let lab = place.join(LAB).join("wins").join("more");
         let folder = lab.join("a-recording");
         std::fs::create_dir_all(&folder).unwrap();
@@ -473,6 +494,7 @@ mod tests {
             ..game()
         };
         let lost = Shared {
+            session: ends_with("1"),
             result: Some(r#"{"finish":{"scenario":"lost in May 1890"}}"#.to_string()),
             ..game()
         };
@@ -480,7 +502,7 @@ mod tests {
         std::fs::write(lab.join("win.rt3game"), win.to_bytes()).unwrap();
         std::fs::write(lab.join("not.rt3game"), "nothing").unwrap();
         std::fs::write(place.join("deep/down/far.rt3game"), win.to_bytes()).unwrap();
-        std::fs::write(folder.join("session.json"), SESSION).unwrap();
+        std::fs::write(folder.join("session.json"), ends_with("2")).unwrap();
         assert_eq!(find(std::slice::from_ref(&place)).len(), 2, "no orders");
         std::fs::write(folder.join("orders.jsonl"), ORDERS).unwrap();
         // The same place twice is looked at once.
@@ -494,6 +516,11 @@ mod tests {
         assert_eq!(found[0].outcome.as_deref(), Some("gold in May 1890"));
         assert_eq!((found[0].seed, found[1].seed), (Some(100), None));
         assert_eq!(find(&[place.join("nowhere")]), []);
+        // The folder that the file was made of is no other game, and the file stands for both.
+        std::fs::write(folder.join("session.json"), SESSION).unwrap();
+        let found = find(std::slice::from_ref(&place));
+        let names = found.iter().map(|one| one.path.file_name().unwrap());
+        assert_eq!(names.collect::<Vec<_>>(), ["win.rt3game", "lost.rt3game"]);
     }
 
     #[test]

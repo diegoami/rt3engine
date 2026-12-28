@@ -136,6 +136,7 @@ pub fn poll(
     host.read_log();
     let state = tell(chrome, host, clock);
     chrome.set_log(host.log(), poll.t_ms);
+    host.set_captions(chrome.captions());
     (routed, state)
 }
 

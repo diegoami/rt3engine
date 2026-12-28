@@ -58,6 +58,8 @@ enum Of {
     Bond,
     /// The map's news, by its place in the session's. Its words come from the window's cards.
     News(usize),
+    /// A train that stands for a month.
+    Breakdown,
     Other,
 }
 
@@ -86,6 +88,16 @@ impl Event {
             let (month, year) = words.split_once(' ').unwrap_or((&words, ""));
             format!("{} {year}", &month[..3.min(month.len())])
         })
+    }
+
+    /// How many orders were given by then.
+    pub(crate) fn after(&self) -> usize {
+        self.after
+    }
+
+    /// Whether a train broke down, which is over in a month.
+    pub(crate) fn breakdown(&self) -> bool {
+        self.of == Of::Breakdown
     }
 
     /// The place of the map's news it is, among the session's.
@@ -227,7 +239,8 @@ impl Log {
             let at = place_of_train(session, one.train);
             let words = words::mishap(one);
             let words = words.trim_end_matches('.');
-            self.add(session, Topic::Trains, words, at, Of::Other);
+            let of = if one.crash { Of::Other } else { Of::Breakdown };
+            self.add(session, Topic::Trains, words, at, of);
             let last = self.events.last_mut().expect("just added");
             last.tick = one.tick;
             last.date = date_of(session, one.tick);
@@ -533,12 +546,15 @@ impl Log {
     /// Gives an event the reason that the bot wrote down for it.
     pub fn explain(&mut self, entry: &Entry, session: &Session) {
         let bond = entry.words.starts_with("Borrows ");
+        // Another train on a line that is there.
+        let train = entry.about.is_none() && entry.ends.is_some();
         let is = |event: &Event| match entry.about {
+            None if train => matches!(event.of, Of::Bought(..)),
             Some(About::Line) => matches!(event.of, Of::Line(_)),
             Some(About::Industry) => event.of == Of::Industry,
             None => bond && event.of == Of::Bond,
         };
-        if entry.about.is_none() && !bond {
+        if entry.about.is_none() && !bond && !train {
             return;
         }
         // They stand in the order of their ticks.
@@ -555,6 +571,8 @@ impl Log {
             let one = event.words.trim_start_matches("The ");
             let one = one.split(" is bought").next().unwrap_or_default();
             event.why.push_str(&shots::next_best(one, next, session));
+        } else if train {
+            event.why = split(&entry.words).1;
         } else if entry.about != Some(About::Industry) {
             (event.words, event.why) = split(&entry.words);
         }

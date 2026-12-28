@@ -383,3 +383,31 @@ fn eastern_canada_is_clear_to_a_new_player() {
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Words that the window shows over the world stand on a dark strip, and the names and signs
+/// of the world give way under it, to come back when it goes.
+#[test]
+fn names_give_way_under_a_caption() {
+    let mut window = Window::opened();
+    window.click_control(Control::Start, 10);
+    window.click_control(Control::Focus(0), 20);
+    settle(&mut window, 30);
+    let bare = window.host.frame().expect("the world");
+    let words = "A caption of some length. ".repeat(6);
+    window.chrome.announce_news(&words, 200);
+    settle(&mut window, 300);
+    let v = window.chrome.viewport();
+    let strip = window.chrome.banner_rect().expect("a caption");
+    assert!(strip.x >= v.x && strip.right() <= v.right(), "{strip:?}");
+    let own = [strip.x - v.x, strip.y - v.y, strip.w, strip.h];
+    assert_eq!(window.chrome.captions(), [own]);
+    // The town in the middle of the view has its name until words stand there.
+    let middle = [v.w / 4, v.h / 4, v.w / 2, v.h / 2];
+    window.host.set_captions(vec![middle]);
+    let without = window.host.frame().expect("the world");
+    let pixels = bare.rgba.chunks(4).zip(without.rgba.chunks(4));
+    let gone = pixels.filter(|(before, after)| before != after).count();
+    assert!(gone > 40, "{gone}");
+    window.host.set_captions(Vec::new());
+    assert_eq!(bare.rgba, window.host.frame().expect("the world").rgba);
+}
