@@ -150,6 +150,16 @@ Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
   - **The wire** is a ribbon that stands over the middle of the track, with the picture for it on the original's sheet of track: the wire at its foot and the one it hangs from at its top, with eight droppers in a piece. Its height is measured on a line that was laid near Guildford in the original, 2026-12-28: the upper one goes where the masts' arms end, at 32.4,
     and the lower one is 5.2 below. It is not seen from far, and until that day this page said that there was none.
   - *Declared:* a player's pieces are counted from the line's end, for they have no numbers here; a mast is left out only on bridges and in tunnels. On the card only.
+- **With the Track tool in hand** track is tinted, as in the original (`0x0048b660`, `0x0048a7f0`, `0x0051dfc0`; seen running by Cardiff, 2026-12-28). The sheet is multiplied by the tint and not lit.
+  - **What is being drawn** is track at once, on its bank and with its buffers, each piece in the colour of its grade: dark green when level, bright green from 0.8 % as shown to the player, yellow at 3 %, no green from 5.2 %, dark red at 6 % and beyond ([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)). The window's note goes by the same scale: *level* below 0.8 %, *gentle* below 3 %, *steep* below 6 %, *very steep* from there on, with the speed that the next train would keep up it. So do the three colours of the plain views and the grades in the window of the locomotives.
+  - **What stands** is blue, others' is pink:
+
+    | | single | double | electric | electric, double |
+    |---|---|---|---|---|
+    | the player's | `00005f` | `202888` | `5f5fdf` | `7f7fff` |
+    | others' | `df6f6f` | `ef7f7f` | `ffbfbf` | `ffcfcf` |
+  - Measured beside it: level draft 49 for 55 of green, laid track 27 to 35 for 31 to 37 of blue.
+  - *Declared:* the map's own track counts as others'. A bridge being drawn has a sketch for its frame; whether the original has its model there already was not looked at. The original's setting that keeps the tint on with every tool is not there. On the card only.
 
 ### The shore
 
@@ -159,6 +169,17 @@ whole at 0.95. That is by eye; the program was not read for it. Rivers keep thei
 
 Waves break along the line where the water is plain to see, and none where the map's table of cells has the bit `0x10` in its third byte ([`terrain-cell-state-v1.md`](terrain-cell-state-v1.md)). Those blocks of 3 by 3 cells lie at bays and
 the mouths of rivers, and there the original has no surf: seen at the Severn's mouth, at the Solent and by the Wash.
+
+### The ground under buildings
+
+A model stands on the ground at the middle of its building, and that ground is made flat (`level.rs`, 2026-12-28). Before that, ours stood on the lowest ground under it, and a large works on a slope was half in the hill.
+
+- **Read** in `0x00415020`, `0x00418610` and `0x004159e0`, and **held against** the original's save of the first day of *British Isles* 1.05 beside its map: 530 buildings, and 869 corners of the ground that the original had changed.
+- **How high a building stands:** of 295 in towns on ground that is not level, 216 are within 1 unit of the ground at their middle, and of 81 in the country 69. Over the lowest ground under them they are 9 to 10 units in the middle case, and 30 or more in a tenth.
+- **Which corners become flat:** those that the building's body, by its type's grid, touches. That is right for 93 % of the corners about houses in towns, 93 % about works in the country and 79 % about works in towns. Farms with a field have all corners of their cells flat, 61 of 77.
+- **How high they become:** a field as its middle corner (10 of 10); what else is in the country as the first corner of its cells, the south-west one here (66 of 85); in towns half way between the lowest and the highest corner (90 of 136). A neighbour's flat ground goes first.
+- *Declared:* what is of the country is told by its model's name, farms, mines, logging camps and oil wells; stations are taken as buildings of a town. What stands in the water changes nothing. What is gone leaves its ground flat until the window is opened again. The original's own slopes about such ground (it lets some corners differ by a little) are not there.
+- **For the picture only.** The game's own ground, by which trains climb and track is priced, stays as the map has it.
 
 ### Worn earth
 

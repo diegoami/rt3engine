@@ -135,7 +135,7 @@ elsewhere. Which of the two it is was not shown. Nothing was changed for it.
 
 ### In the window
 
-- **Before the purchase**, for the locomotive that is chosen: miles an hour with 2, 4, 6 and 8 cars of goods of the year, level and 2, 5 and 15 % uphill (true percents, as the track tool's), that its keep grows, and how often
+- **Before the purchase**, for the locomotive that is chosen: miles an hour with 2, 4, 6 and 8 cars of goods of the year, level and 2, 4 and 6 % uphill (as the original shows grades and as the track tool does; true percents until 2026-12-28), that its keep grows, and how often
   it breaks down.
 - **Two buttons give the train 1 to 8 cars**, the original's largest number. The original has that choice for each stop.
 - **A train's pane** says *22 of 60 miles an hour: it gathers speed, and it climbs*, or what else holds it: its cars, a bend, a bridge, no water, a stop for water, a breakdown. A banner tells of breakdowns and crashes.

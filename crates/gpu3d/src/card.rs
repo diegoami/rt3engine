@@ -532,6 +532,32 @@ impl Card {
         self.sound()
     }
 
+    /// The ground after some of its corners have another height; the terrain is that which
+    /// the card has, but for them.
+    pub fn raise(&mut self, terrain: &TerrainLayer, corners: &[usize]) -> Result<(), String> {
+        let Some(land) = &self.land else {
+            return Ok(());
+        };
+        let (rows, cols) = (terrain.rows, terrain.cols);
+        if land.cells != (cols as u32 - 1, rows as u32 - 1) {
+            return Ok(());
+        }
+        // Those beside it are lit by it.
+        let beside = |at: usize, all: usize| at.saturating_sub(1)..(at + 2).min(all);
+        let near = corners.iter().flat_map(|at| {
+            let (row, col) = (at / cols, at % cols);
+            beside(row, rows).flat_map(move |row| beside(col, cols).map(move |col| (row, col)))
+        });
+        let near: std::collections::BTreeSet<_> = near.collect();
+        for (row, col) in near {
+            let mut one = place::Corners::default();
+            place::corner(&mut one, terrain, row, col);
+            let at = (row * cols + col) as u64 * place::CORNER_BYTES;
+            self.queue.write_buffer(&land.corners, at, &one.bytes);
+        }
+        self.sound()
+    }
+
     /// Colours the ground in place of its picture, or gives it back: a colour for
     /// each cell at the vertex it begins at, as the scene's `tints` are. None
     /// are the picture again, and so are too few.
