@@ -203,7 +203,9 @@ impl Log {
     fn read_what_came(&mut self, session: &Session) {
         let (all, new) = session.arrivals_after(self.arrivals);
         if all > self.arrivals {
-            for station in session.built_stations() {
+            let theirs = session.stations_of_others().into_iter();
+            let theirs = theirs.map(|(_, station, _)| station);
+            for station in session.built_stations().iter().chain(theirs) {
                 let known = self.stations.get(&station.id);
                 if known.is_none_or(|(name, _)| !station.label.starts_with(name.as_str())) {
                     let name = station.label.trim_end_matches(" Station").to_string();

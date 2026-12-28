@@ -32,7 +32,7 @@ const CARS_ROW: f64 = 38.0;
 
 const TRACK: Rgb = [250, 244, 214];
 /// Another company's.
-const OTHERS: Rgb = [96, 72, 48];
+const OTHERS: Rgb = [236, 128, 96];
 const MARK: Rgb = [250, 250, 246];
 const CHOSEN: Rgb = [196, 226, 150];
 
@@ -449,7 +449,11 @@ impl Chrome {
                 (format!("{reason}. {remedy}"), paint::NOTE)
             }
             (Some((reason, remedy)), _) => (format!("{reason}. {remedy}"), paint::REFUSED),
-            (None, true) => ("Ready: click Dispatch.".to_string(), paint::KEPT),
+            (None, true) => match &railway.shared {
+                Some((words, true)) => (words.clone(), paint::REFUSED),
+                Some((words, false)) => (format!("Ready. {words}"), paint::NOTE),
+                None => ("Ready: click Dispatch.".to_string(), paint::KEPT),
+            },
             (None, false) => (
                 "Then click its stops on the map, in order.".to_string(),
                 paint::INK,
@@ -490,7 +494,11 @@ impl Chrome {
                 .draft
                 .iter()
                 .enumerate()
-                .map(|(index, id)| (format!("{}) {}", index + 1, railway.name(*id)), paint::INK))
+                .map(|(index, id)| {
+                    let theirs = railway.owner(*id).map_or("", |_| " (not yours)");
+                    let words = format!("{}) {}{theirs}", index + 1, railway.name(*id));
+                    (words, paint::INK)
+                })
                 .collect()
         };
         // The last rows show when there are more than fit.

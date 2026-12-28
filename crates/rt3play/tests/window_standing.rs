@@ -476,3 +476,131 @@ fn war_effort_is_won_by_mouse() {
     let outcome = window.host.session().outcome().describe();
     assert_eq!(outcome, "gold in August 1948");
 }
+
+/// Over a rival's line in the installed *Britain*: whose a station is stands beside it, the
+/// train window says before a train is sent how much of a trip is theirs, and that one between
+/// two of their stations brings nothing; and so it comes.
+#[test]
+fn the_train_window_says_what_another_companys_track_takes() {
+    use engine::track::{distance, BuildTrackPath, Join};
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping what another's track takes");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    let mut session = made.expect("a new game");
+    let step = |session: &mut Session| {
+        if let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+        session.step();
+    };
+    while session.rivals().is_empty() {
+        step(&mut session);
+    }
+    // A station of one's own with a straight line into the middle of theirs.
+    let rival = session.rivals()[0].id;
+    let mut theirs: Vec<usize> = session.rivals()[0]
+        .stations
+        .iter()
+        .map(|one| one.id)
+        .collect();
+    let line = session.others().iter().find(|one| one.company == rival);
+    let points = line.expect("its line").lines[0].points().to_vec();
+    let onto = points[points.len() / 2];
+    // The one farther from there first: more of the way to it is theirs.
+    let far = |id: &usize| distance(session.any_station(*id).expect("it stands").at, onto);
+    theirs.sort_by(|a, b| far(b).total_cmp(&far(a)));
+    let joined = (0..72).flat_map(|turn| (6..14).map(move |far| (turn, far)));
+    let joined = joined.into_iter().find_map(|(turn, far)| {
+        let angle = f64::from(turn) * std::f64::consts::TAU / 72.0;
+        let away = f64::from(far) * 92.0;
+        let at = [onto[0] + away * angle.cos(), onto[1] + away * angle.sin()];
+        let mut tried = session.clone();
+        let station = SessionOrder::BuildTracksideStation {
+            at,
+            heading: -angle,
+            size: Default::default(),
+        };
+        tried.apply(station).ok()?;
+        let own = tried.built_stations().last()?.id;
+        let ends = tried.line_ends(own).into_iter();
+        let near = |at: [f64; 2]| distance(at, onto);
+        let (end, join, _) = ends.min_by(|a, b| near(a.0).total_cmp(&near(b.0)))?;
+        let path = BuildTrackPath {
+            points: vec![end, onto],
+            joins: [Some(join), Some(Join::Another { company: rival })],
+        };
+        tried.apply(SessionOrder::BuildTrackPath(path)).ok()?;
+        Some((tried, own))
+    });
+    let (mut session, own) = joined.expect("a way in");
+    let train = SessionOrder::BuyTrain {
+        locomotive: "Adler  2-2-2 Loco".to_string(),
+        cars: vec!["Boxcar".to_string(); 2],
+    };
+    session.apply(train).expect("a train");
+    let id = session.trains()[0].id;
+    let both = session.share_of_others(id, &theirs).expect("a way");
+    assert!(both.iter().all(|part| *part > 0.995), "{both:?}");
+    let some = session
+        .share_of_others(id, &[own, theirs[0]])
+        .expect("a way");
+    assert!(
+        some.iter().all(|part| (0.05..0.95).contains(part)),
+        "{some:?}"
+    );
+
+    let mut window = over(session.clone());
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    window.click_control(Control::Tool(Tool::Train), 100);
+    settle(&mut window, 150);
+    let railway = window.host.railway();
+    assert_eq!(railway.owner(own), None);
+    assert!(railway
+        .owner(theirs[0])
+        .expect("an owner")
+        .ends_with("Railway"));
+    assert!(!railway.name(theirs[0]).starts_with("Station "));
+    let mut told = |stops: [usize; 2], t_ms: u64| {
+        for stop in stops {
+            window.click_control(Control::AddStop(stop), t_ms);
+            settle(&mut window, t_ms + 20);
+        }
+        let shared = window.host.railway().shared.expect("it is told");
+        window.click_control(Control::ClearStops, t_ms + 50);
+        settle(&mut window, t_ms + 70);
+        shared
+    };
+    let (words, nothing) = told([theirs[0], theirs[1]], 200);
+    assert!(nothing && words.contains("and you nothing"), "{words}");
+    let (words, nothing) = told([own, theirs[0]], 400);
+    assert!(
+        !nothing && words.contains("% of what a trip brings"),
+        "{words}"
+    );
+
+    // It is as it says: what is told is what is paid.
+    let order = SessionOrder::AssignSchedule {
+        train: id,
+        stops: vec![own, theirs[0]],
+        dwell_ticks: 1,
+    };
+    session.apply(order).expect("sent");
+    let paid = loop {
+        step(&mut session);
+        let trains = session.trains();
+        let last = trains[0].last.map(|trip| (trip.fare, trip.others));
+        if let Some((fare, others)) = last.filter(|(fare, _)| *fare > 0.0) {
+            break others / (fare + others);
+        }
+        assert!(session.month() < 60, "a trip that brings something");
+    };
+    assert!(
+        some.iter().any(|part| (part - paid).abs() < 0.02),
+        "{some:?}: {paid}"
+    );
+}

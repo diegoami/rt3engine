@@ -416,6 +416,17 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
     }
 }
 
+/// What may be done with another company's line.
+pub(crate) fn joining(session: &Session) -> &'static str {
+    match session.shares_track() {
+        true => {
+            "You can lay track into its line and run over it, to its stations too. It then gets \
+             the part of what your trains bring that its track is of their way."
+        }
+        false => "You can lay track across its line, but not join it.",
+    }
+}
+
 /// What the board, the bank or the broker did (declared wording; the original has a
 /// dialog for each of these).
 fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
@@ -619,9 +630,9 @@ fn of_company(date: String, news: CompanyNews, session: &Session, runs: Who) -> 
                 true => format!("The {} has no line yet.", named(company)),
                 false => format!(
                     "The {} opens its first line, from {from} to {to}. Its trains take goods, \
-                     passengers and mail from the towns it serves, as yours do. You can lay track \
-                     across its line, but not join it.",
-                    named(company)
+                     passengers and mail from the towns it serves, as yours do. {}",
+                    named(company),
+                    joining(session)
                 ),
             };
             (

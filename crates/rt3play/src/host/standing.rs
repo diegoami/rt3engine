@@ -182,9 +182,15 @@ pub(crate) fn takeover(session: &Session) -> Option<Card> {
             }
             false => "In this version nobody runs them, and no train of theirs moves.",
         };
-        others.push(format!(
-            "{run} You can lay track across theirs, but not join it or build a station on it."
-        ));
+        others.push(match session.shares_track() {
+            true => format!(
+                "{run} {} You can build no station on it.",
+                crate::news::joining(session)
+            ),
+            false => format!(
+                "{run} You can lay track across theirs, but not join it or build a station on it."
+            ),
+        });
         words.push(others.join(" "));
     }
     Some(Card {

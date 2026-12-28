@@ -460,7 +460,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
-        End::Join(Join::Another { .. }) => "a branch off another company's track",
+        End::Join(Join::Another { .. }) => "another company's track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -2567,7 +2567,8 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let parts = self.session.station_parts();
+        // Those of a company whose track is joined are as good to go to.
+        let parts = self.session.stops();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
@@ -2578,7 +2579,7 @@ impl SessionHost {
             .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
             0 => return self.two_towns(),
-            1 => return self.second_town(),
+            1 if !line => return self.second_town(),
             _ if !line && self.too_far() => {
                 "Next: these stations are too far apart for your money. Build a nearer one."
             }
@@ -2656,8 +2657,65 @@ impl SessionHost {
             .chain(bridges)
             .chain(grade)
             .chain(shore)
+            .chain(
+                self.joined_at_pointer()
+                    .map(|name| format!("into the track of the {name}")),
+            )
             .collect();
         (!parts.is_empty()).then(|| capital(&parts.join(", ")))
+    }
+
+    /// The name of another company, by its number.
+    fn company_called(&self, company: u32) -> Option<String> {
+        let others = self.session.others().iter();
+        let mut others = others.filter(|one| one.company == company);
+        others.next().map(|one| one.name.clone())
+    }
+
+    /// The company whose line the track tool would join where the pointer is.
+    fn joined_at_pointer(&self) -> Option<String> {
+        match self.track_preview()?.end {
+            End::Join(Join::Another { company }) => self.company_called(company),
+            _ => None,
+        }
+    }
+
+    /// What the stops that are chosen will cost where the way leads over another company's
+    /// line, and whether a whole trip between two of them brings nothing.
+    fn shared_way(&self) -> Option<(String, bool)> {
+        let tool = self.core.train();
+        let parts = self.session.share_of_others(tool.picked()?, tool.stops())?;
+        let whole = |part: &f64| *part > 0.995;
+        let most = parts.iter().copied().fold(0.0, f64::max);
+        if most < 0.005 {
+            return None;
+        }
+        if parts.iter().all(whole) {
+            let words = "All of this way is another company's track: it gets all that the train \
+                         brings, and you nothing. Add a stop on your own track.";
+            return Some((words.to_string(), true));
+        }
+        if let Some(at) = parts.iter().position(whole) {
+            let stops = tool.stops();
+            let name = |at: usize| short_label(&self.station_label(stops[at % stops.len()]));
+            let (from, to) = (name(at), name(at + 1));
+            let words = format!(
+                "From {from} to {to} all is another company's track: what that trip brings goes \
+                 to it, and you get nothing."
+            );
+            return Some((words, true));
+        }
+        let least = parts.iter().copied().fold(1.0, f64::min);
+        let [least, most] = [least, most].map(|part| (part * 100.0).round() as i64);
+        let part = match least == most {
+            true => format!("{most}%"),
+            false => format!("{least}% to {most}%"),
+        };
+        let words = format!(
+            "{part} of what a trip brings goes to the company whose track it uses. Its trains go \
+             first there."
+        );
+        Some((words, false))
     }
 
     /// Whether water keeps the drag from the pointer: it would end at the shore.
@@ -2736,6 +2794,7 @@ impl SessionHost {
                 serves: station.serves.clone(),
                 joined: joined(station.id),
                 size: station.size,
+                owner: None,
                 loads: self.station_loads(station.id),
                 goods: self.station_goods(station.id),
             })
@@ -2818,7 +2877,12 @@ impl SessionHost {
                     size: station.size,
                     ..StationView::default()
                 };
-                theirs.map(|(_, station, _)| view(station)).collect()
+                let of = |owner: u32| self.company_called(owner);
+                let named = theirs.map(|(owner, station, _)| StationView {
+                    owner: of(owner),
+                    ..view(station)
+                });
+                named.collect()
             },
             others: {
                 let lines = session.others().iter().flat_map(|one| &one.lines);
@@ -2858,6 +2922,7 @@ impl SessionHost {
             }),
             drafting: tool.picked().is_some(),
             draft: tool.stops().to_vec(),
+            shared: self.shared_way(),
             blocked,
             route,
             status: self.roster(),
@@ -4051,6 +4116,13 @@ impl SessionHost {
                             "Pointer on {}",
                             end_name(preview.end, self.session.network())
                         ));
+                        if let Some(name) = self.joined_at_pointer() {
+                            lines.pop();
+                            lines.push(format!(
+                                "Into the track of the {name}: you may. It gets a part of what \
+                                 each trip over it brings."
+                            ));
+                        }
                         if let Some((percent, band)) = preview.grade {
                             lines.push(format!("Grade {percent:.1}%, {}", steepness(band)));
                         }
