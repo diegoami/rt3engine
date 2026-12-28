@@ -185,6 +185,9 @@ pub(super) fn take_words(card: &TakeCard) -> Vec<(String, Rgb)> {
         .collect()
 }
 
+/// Conditions of a medal that the objective's pane has room for.
+const ROOM_FOR_STEPS: usize = 8;
+
 impl Chrome {
     /// The window's frame: the world's frame in the viewport, with the
     /// controls around it and the sheets over it.
@@ -1269,6 +1272,12 @@ impl Chrome {
         } else {
             steps = state.steps.clone();
         }
+        // Four rows have room over the buttons. A click on one finds it by its place.
+        if steps.len() > ROOM_FOR_STEPS {
+            let more = steps.split_off(ROOM_FOR_STEPS - 1);
+            let words = format!("and {} more", more.len());
+            steps.push((words, more.iter().all(|(_, done)| *done)));
+        }
         let indent = self.art(36.0);
         // A long list stands in two columns.
         let columns = if steps.len() > 4 { 2 } else { 1 };
@@ -1975,9 +1984,18 @@ impl Chrome {
         let dates = |medal: &String| medal.split([',', ':']).next().map(str::to_string);
         let others: Vec<String> = state.medals.iter().skip(1).filter_map(dates).collect();
         state.medals.truncate(1);
-        state
-            .medals
-            .push(format!("{}, for less", others.join(", ")));
+        if !others.is_empty() {
+            let words = format!("{}, for less", others.join(", "));
+            state.medals.push(words);
+        }
+        let words = self.briefing_with(&state, false, false);
+        if self.spare(page, &words) >= 0 {
+            return words;
+        }
+        // One map asks for loads to nine countries: the pane beside lists them.
+        if let Some(date) = state.medals.first().and_then(dates) {
+            state.medals[0] = format!("{date}, for all that the pane below lists");
+        }
         self.briefing_with(&state, false, false)
     }
 

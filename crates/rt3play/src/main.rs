@@ -36,7 +36,7 @@ use rt3play::{
     pixels,
     screen::{self, Pixels, Screen},
     skin::Skin,
-    sounds::Sounds,
+    sounds::{effects::Ear, Sounds},
     view_for, watch, window, HostKey, Poll, Projection, SessionHost, Translator,
 };
 
@@ -663,10 +663,10 @@ fn sound_keys(acts: &[Act], sounds: &mut Sounds) -> Option<String> {
 /// and remembers what was set.
 fn settle(
     acts: &[Act],
-    sounds: &mut Sounds,
+    (sounds, ear): (&mut Sounds, &mut Ear),
     (chrome, host): (&mut Chrome, &mut SessionHost),
     drawing: &mut Drawing,
-    (speed, kept): (Speed, &mut KeptOptions),
+    (clock, kept): ((bool, Speed), &mut KeptOptions),
     now_ms: u64,
 ) {
     let wish = chrome.take_wish();
@@ -677,6 +677,13 @@ fn settle(
         let words = drawing.change(host);
         chrome.announce_news(&words, now_ms);
     }
+    let heard = ear.hear(chrome, host, clock);
+    sounds.play(&heard, chrome.options().sounds);
+    sounds.sites(host.sites_key(), || host.sites());
+    let percent = chrome.options().sounds;
+    let (trains, weather) = (host.running(), host.weather_heard());
+    sounds.world(&trains, weather, &host.listener(), now_ms, percent);
+    sounds.tell(&host.story(), chrome.options().speech);
     let sound = sound_keys(acts, sounds);
     if let Some(Wish::Silence) = wish {
         sounds.silence();
@@ -690,7 +697,7 @@ fn settle(
     }
     chrome.tell_sound(sounds.told());
     let [times, _, card] = drawing.shown(host);
-    chrome.tell_menu(card, times, speed);
+    chrome.tell_menu(card, times, clock.1);
     let set = chrome.options();
     host.set_light(set.noon, set.night, set.weather);
     host.set_trees_aside(set.trees_aside);
@@ -935,6 +942,7 @@ fn watch_in(
     game.chrome.put_away(options.no_panels, 0);
     screen.sounds.from(game.host.installation());
     screen.sounds.in_game(true);
+    let mut ear = Ear::default();
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     pace.run(set.speed, 0);
@@ -981,10 +989,10 @@ fn watch_in(
         }
         settle(
             &screen.asked(),
-            &mut screen.sounds,
+            (&mut screen.sounds, &mut ear),
             (&mut game.chrome, &mut game.host),
             &mut drawing,
-            (pace.speed(), &mut kept),
+            ((pace.paused(), pace.speed()), &mut kept),
             poll.t_ms,
         );
         game.host.set_corner_room(game.chrome.corner_room());
@@ -1118,6 +1126,7 @@ fn play_in(
     chrome.put_away(options.no_panels, 0);
     screen.sounds.from(host.installation());
     screen.sounds.in_game(true);
+    let mut ear = Ear::default();
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1177,10 +1186,10 @@ fn play_in(
         // orders, the pointer's rubber band, and what the controls show.
         settle(
             &screen.asked(),
-            &mut screen.sounds,
+            (&mut screen.sounds, &mut ear),
             (&mut chrome, &mut host),
             &mut drawing,
-            (session_clock.speed(), &mut kept),
+            ((session_clock.paused(), session_clock.speed()), &mut kept),
             poll.t_ms,
         );
         let chrome_shown = chrome.shown();

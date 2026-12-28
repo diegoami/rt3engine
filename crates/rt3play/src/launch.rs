@@ -103,6 +103,9 @@ impl Offer {
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
+                _ if self.map == GOLD_OR_NOTHING => {
+                    "By the map's own fault only gold is given".to_string()
+                }
                 _ if self.map == BY_ORDERS => "No building: give trains their orders".to_string(),
                 _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
                 "" => "Our test player won no medal here".to_string(),
@@ -130,7 +133,7 @@ const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 34] = [
+pub const OFFERS: [Offer; 38] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_SILVER),
@@ -165,7 +168,15 @@ pub const OFFERS: [Offer; 34] = [
     asks_for_own_money("New Beginnings", EVERY, WON_SILVER),
     asks_for_own_money("Poland", GOLD, None),
     offer(BY_ORDERS, "", None),
+    offer("Mexico", "", None),
+    asks_for_others("Southern Pacific", EVERY, None),
+    offer(GOLD_OR_NOTHING, "", None),
+    offer("France", "", None),
 ];
+
+/// Its silver, its bronze and its loss ask for the year the game *began* and never come, in
+/// the original either (`docs/evidence/named-maps-v1.md`).
+pub const GOLD_OR_NOTHING: &str = "Alternate USA";
 
 const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>) -> Offer {
     Offer {

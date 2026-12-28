@@ -46,6 +46,7 @@ mod joined;
 mod places;
 mod services;
 mod sight;
+mod wire;
 mod works;
 
 use std::cell::RefCell;
@@ -124,6 +125,8 @@ const DWELL: u64 = 5;
 const MONTHS: u32 = 1_200;
 /// The years before a goal's date in which it is worked on with all there is.
 const NEAR: f64 = 8.9;
+/// The age from which a locomotive may be replaced by a better one.
+const RENEWED: i32 = 8;
 
 /// The most trains one person looks after, declared.
 pub const MOST_TRAINS: usize = 60;
@@ -1537,7 +1540,7 @@ impl Player {
         let [Some(a), Some(b)] = ends.map(|town| self.towns[town].station) else {
             return false;
         };
-        // What stood keeps its wire, and nothing else has one.
+        // What has a wire keeps it; it is asked again when more is hung.
         let mut known = self.wires.borrow_mut();
         *known
             .entry(ends)
@@ -2211,6 +2214,7 @@ impl Player {
             grew = true;
         }
         self.lay_second_tracks(left, saving);
+        self.hang_the_wire(left, saving);
         let idle = !grew && self.session.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
         self.buy_votes(&goal);
@@ -2796,28 +2800,18 @@ impl Player {
                 continue;
             };
             let (age, cars) = (year - haul.bought, train.consist.car_count());
-            if age < 8 {
+            if age < RENEWED {
                 continue;
             }
             let name = train.consist.locomotive.clone();
-            let prices = self.session.prices().expect("a game with costs");
-            let upkeep = prices.locomotive(&name).map_or(0.0, |one| one.upkeep);
-            let length = self.away(service.ends) * 1.3;
-            let (minutes, fuel) = self.goes(service.ends, length, &name, age, cars);
-            let kept = upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes;
-            let brought = self.brought(&service);
-            let saves = |offer: &Offer| {
-                let (trips, costs) = self.trips(service.ends, length, offer, cars);
-                let quicker = trips * minutes / MINUTES_A_YEAR - 1.0;
-                // What more trips would bring runs short, and fewer bring so much less.
-                let trade = brought * quicker * if quicker > 0.0 { 0.5 } else { 1.0 };
-                kept - costs + trade - offer.price / 7.0
+            let best = {
+                let saves = self.saves_with(&service, &name, age, cars);
+                let offers = self.offers.iter().enumerate();
+                offers
+                    .filter(|(_, offer)| self.can_run(offer, service.ends))
+                    .map(|(engine, offer)| (engine, saves(offer)))
+                    .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
             };
-            let offers = self.offers.iter().enumerate();
-            let best = offers
-                .filter(|(_, offer)| self.can_run(offer, service.ends))
-                .map(|(engine, offer)| (engine, saves(offer)))
-                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
             let Some((engine, _)) = best.filter(|(_, saves)| *saves > 0.0) else {
                 continue;
             };
@@ -2839,6 +2833,30 @@ impl Player {
             if self.run_train(&plan, service.asked.clone()) {
                 self.retire(service.train);
             }
+        }
+    }
+
+    /// What a train would save or bring more in a year with another locomotive, its price
+    /// spread over seven, than with its own, so many years old.
+    fn saves_with<'a>(
+        &'a self,
+        service: &'a Service,
+        name: &str,
+        age: i32,
+        cars: usize,
+    ) -> impl Fn(&Offer) -> f64 + 'a {
+        let prices = self.session.prices().expect("a game with costs");
+        let upkeep = prices.locomotive(name).map_or(0.0, |one| one.upkeep);
+        let length = self.away(service.ends) * 1.3;
+        let (minutes, fuel) = self.goes(service.ends, length, name, age, cars);
+        let kept = upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes;
+        let brought = self.brought(service);
+        move |offer| {
+            let (trips, costs) = self.trips(service.ends, length, offer, cars);
+            let quicker = trips * minutes / MINUTES_A_YEAR - 1.0;
+            // What more trips would bring runs short, and fewer bring so much less.
+            let trade = brought * quicker * if quicker > 0.0 { 0.5 } else { 1.0 };
+            kept - costs + trade - offer.price / 7.0
         }
     }
 
@@ -3442,6 +3460,34 @@ mod tests {
         player.wait(30);
         player.look_round();
         assert_eq!(closed(&player), 0, "the map keeps its word");
+    }
+
+    /// From 1904 on there are electric locomotives, and track with a wire for them. The bot hangs
+    /// it over all it has once that is worth it, and buys such locomotives then.
+    #[test]
+    fn a_wire_is_hung_where_electric_locomotives_are_worth_it() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "Chicago to New York", 1_200, 7, true).unwrap();
+        assert!(session.wire_is_known() && !session.has_wire());
+        let mut electric = 0;
+        let mut look = |session: &engine::session::Session, _: &crate::diary::Diary| {
+            let market = session.market().expect("a market");
+            let trains = session.trains();
+            let under_it = trains
+                .iter()
+                .filter(|train| market.is_electric(&train.consist.locomotive));
+            electric = under_it.count();
+            electric == 0 && session.date().is_some_and(|date| date.year < 1912)
+        };
+        // Whoever looks on ends the game with a no: that is no fault.
+        let (session, _) = super::bot(session, "Chicago to New York", 7, &mut look).unwrap();
+        assert!(
+            session.has_wire() && electric > 0,
+            "{electric} electric trains"
+        );
     }
 
     #[test]

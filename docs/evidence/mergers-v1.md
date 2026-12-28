@@ -134,7 +134,7 @@ All by mouse, at 800 × 600.
 
 - **Rivals merging.** The original has none, and so has the engine.
 - **Second tracks and industry of rivals**, as before.
-- *Southern Pacific* can be judged and is **not offered**: no play has won it. Its bronze asks for track from Los Angeles to Wichita by whomever, its silver and gold for New Orleans too, with some 500 pieces to lay at first and more for each town that is joined. Buying the companies in between is possible now;
+- *Southern Pacific* can be judged; no play has won it. It is offered since 2026-12-28 ([seven-maps-v1.md](seven-maps-v1.md)). Its bronze asks for track from Los Angeles to Wichita by whomever, its silver and gold for New Orleans too, with some 500 pieces to lay at first and more for each town that is joined. Buying the companies in between is possible now;
   the scripted player buys to earn, not to join lines, and lost in 1881.
 - *State of Germany*'s choice of a company to play.
 

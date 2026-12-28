@@ -714,6 +714,9 @@ impl SessionHost {
             "Restaurant" => "Lives by the passengers of a station",
             "Saloon" => "Lives by passengers, most where they set out",
             "PostOffice" => "Mail waits twice as long at a station near it",
+            "Electric Plant" | "Nuclear Power Plant" => {
+                return format!("{}, and sells the electricity", trade(made))
+            }
             _ => return trade(made),
         }
         .to_string()

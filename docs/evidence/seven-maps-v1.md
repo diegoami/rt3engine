@@ -1,0 +1,50 @@
+# The maps that the start screen did not offer (v1)
+
+2026-12-28. The start screen offered 34 of the 41 maps. **What keeps each of the other seven away, and what became of it:**
+
+| Map | What kept it away | Now |
+|---|---|---|
+| *Mexico* | nothing: every rule is here | **offered** |
+| *Southern Pacific* | nothing. One effect of its events (kind 29) is unknown, and in the original's program it does nothing either: it has two texts fetched for it and no more | **offered** |
+| *Alternate USA* | nothing of ours. By the map's own fault silver, bronze and the loss never come ([why](named-maps-v1.md#a-fault-that-the-original-does-not-correct)) | **offered,** and the start screen says so |
+| *France* | the electricity that a company's power plants make was not counted (kinds 868 to 871), and every medal asks for it | **offered:** it is counted since `rules` 12, [below](#the-electricity-of-france) |
+| *Greenland Growing* | the land that is seeded is not counted (kind 872), nor the stations a train has visited (kind 122) | not yet |
+| *State of Germany* | the choice of a country: it gives the player one of three companies that stand on the map and ends the other two | not yet |
+| *Pacific Coastal* | its file is of an older version, 9610, which the reader refuses | not yet |
+
+## How they were tried
+
+Each was begun from the start screen with costs, given its first line and a train with the mouse, and run for four years; then the program was closed and the game went on where it was (`crates/rt3play/tests/window_more_maps.rs`).
+
+| Map | How the line was laid | Trips | The best year |
+|---|---|---:|---:|
+| *Mexico* | two stations, then *Route* | 12 | $211,000 |
+| *Southern Pacific* | dragged out of the station at Los Angeles that stands on the map, round what is in the way, and a station put on its end | 12 | $382,000 |
+| *Alternate USA* | the same, out of a first station of one's own | 7 | $480,000 |
+| *France* | two stations, then *Route* | 10 | $489,000 |
+
+*Southern Pacific* and *Alternate USA* want **all track to join** what the company has, so a second station cannot stand by itself there. The game says so as it refuses one.
+
+**The bot wins neither of the first two,** and did not play *Alternate USA* and *France*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
+
+## The electricity of *France*
+
+Read in the original's program, and found in its saves.
+
+- **A load of fuel makes 20 gigawatt-hours** in an electric plant and 120 in a nuclear one (`0x00411399`), counted by whole ones.
+- **Two fuels are worth more than one.** A plant goes through its ways to work one after another, and at the second the loads of the first count again, in the money as in the electricity. One that burns coal and oil in like parts has 30 for each load.
+- **By the saves:** 757 years of electric plants in saves of the original. 433 have 20.0 made for each load used, the others lie between that and 31, and none is under 20.
+- **It counts for who has the plant** as it burns the fuel, and for the whole map (`0x0041144f`, `0x00411470`), this year and in all. What a plant made stays with the company that sells it.
+- **It pays** as before: that rule was here already.
+
+**A plant without fuel makes nothing.** One that was bought in 1950 for $850,000 in a trial, and to which no train went, lost $138,000 a year and had made 50 gigawatt-hours in twelve years. Bronze asks for 1,000 and gold for 8,500, so the map is about bringing coal and oil to the plants.
+
+**As built:** `rules` 12, for new games of maps that ask for electricity and for no others. A kept game of *France* with `rules` 11 goes on without. The goal's pane has a line for it, *Electricity 0 of 8,500 GWh*. A save of the original that is gone on with begins its count at nothing.
+
+*Not here:* the original adds the electricity to what a building made in the year, by which a town that shrinks chooses what to close. Here only the loads count for that.
+
+## What had to be mended for *Alternate USA*
+
+- The briefing promised *Silver, Bronze, for less.* It says now that they never come, for the map asks for another year to begin in.
+- Its gold asks for eleven kinds of deliveries, too many for the briefing and for the pane, where they ran into the buttons. The pane lists seven and says how many more, and the briefing points to the pane.
+- A sandbox of *Southern Pacific* has no other companies, and its gold asks for the highest book value of all: the start screen says that no medal can be won in one.

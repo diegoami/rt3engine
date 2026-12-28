@@ -4,17 +4,22 @@
 //! frame: nothing of them is in the scene, is picked or is saved, and what they name
 //! keeps its size.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::scene;
 use client_core::session_scene::{rivals_train, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
+use engine::session::{Outcome, TrainStatus};
 use raster2d::Frame;
 
 use super::SessionHost;
 use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
+use crate::sounds::around::{Site, Weather};
+use crate::sounds::speech::{Moment, Story};
+use crate::sounds::trains::{Listener, Running};
 
 /// How far a plate is from what it names, in pixels, besides what that covers: about
 /// so many world units of a station and of a train.
@@ -147,6 +152,91 @@ impl SessionHost {
             *kept = (Some(now), trains.iter().filter_map(ends).collect());
         }
         kept.1.clone()
+    }
+
+    /// The trains as they are heard: those of the company, which alone tell how fast they go.
+    pub fn running(&self) -> Vec<Running> {
+        let ends: HashMap<usize, [WorldPoint; 2]> = self.train_ends().into_iter().collect();
+        let trains = self.session.trains();
+        let one = |status: &TrainStatus| {
+            let [head, _] = *ends.get(&status.id)?;
+            let terrain = self.terrain.as_ref();
+            let height = terrain.and_then(|all| raster3d::ground_at(all, head[0], head[1]));
+            let pace = self.session.pace(status.id);
+            Some(Running {
+                id: status.id,
+                locomotive: status.consist.locomotive.clone(),
+                at: [head[0], height.unwrap_or(0.0), head[1]],
+                speed: pace.map_or(0.0, |pace| pace.speed),
+                top: pace.map_or(0.0, |pace| pace.top),
+                at_stop: status.work.is_some(),
+            })
+        };
+        trains.iter().filter_map(one).collect()
+    }
+
+    /// The buildings that sound, where they stand.
+    pub fn sites(&self) -> Vec<Site> {
+        let types = self.building_types();
+        let input = self.whole_input();
+        let sites = input.footprints.iter().filter_map(|one| {
+            let [x, z] = one.centre;
+            let terrain = self.terrain.as_ref();
+            let height = terrain.and_then(|all| raster3d::ground_at(all, x, z));
+            let at = [x, height.unwrap_or(0.0), z];
+            Site::of(one.slot, types.get(&one.slot)?, at)
+        });
+        sites.collect()
+    }
+
+    /// With another one [`SessionHost::sites`] may be others.
+    pub fn sites_key(&self) -> (usize, usize) {
+        (self.session.buildings_moved(), self.session.orders().len())
+    }
+
+    /// The weather as the 3D view draws it, for the ear: a map from above has none.
+    pub fn weather_heard(&self) -> Weather {
+        let months = self.months_run().filter(|_| self.in_perspective());
+        let rain = months.map_or(0.0, |months| self.glow.light(months, false).rain);
+        let bolt = gpu3d::bolt(self.now_ms as f64 / 1_000.0);
+        Weather {
+            rain,
+            bolt: bolt.filter(|_| rain > 0.9),
+        }
+    }
+
+    /// What there is to be told of the game.
+    pub fn story(&self) -> Story {
+        let map = &self.session.world().map_name;
+        Story {
+            map: map.trim_end_matches(".gmp").to_string(),
+            fresh: self.session.tick() == 0 && self.session.orders().is_empty(),
+            ended: match self.session.outcome() {
+                Outcome::Pending => None,
+                Outcome::Medal { .. } => Some(Moment::Won),
+                Outcome::Lost { .. } => Some(Moment::Lost),
+            },
+        }
+    }
+
+    /// Who hears them: the eye of the view, or a place over the middle of the map's.
+    pub fn listener(&self) -> Listener {
+        let sighted = self.camera().ok().and_then(|camera| camera.sighted());
+        if let Some(sighted) = sighted {
+            return Listener {
+                eye: sighted.eye,
+                right: sighted.right,
+            };
+        }
+        // As high as an eye that sees as much.
+        let view = self.core.view();
+        let ([x, z], cell) = (view.centre(), f64::from(view.px_per_cell()));
+        let high =
+            f64::from(self.height) * raster3d::FOCAL_HEIGHTS * scene::CELL_UNITS as f64 / cell;
+        Listener {
+            eye: [x, high, z],
+            right: [1.0, 0.0, 0.0],
+        }
     }
 
     /// Where the company's trains are, for the radar, or those of others.
