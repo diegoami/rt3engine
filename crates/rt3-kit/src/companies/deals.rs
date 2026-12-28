@@ -232,6 +232,7 @@ impl Finance {
             dividends_paid: 0.0,
             performance: 0,
             bonus_year: 0,
+            mishaps_now: [0; 2],
             issued: [None; 2],
             ledger: vec![[0.0; LEDGER_YEARS]; LINES],
             lifetime: vec![0.0; LINES],
@@ -244,6 +245,7 @@ impl Finance {
             variables: [0; 4],
             share_price_effect: 0,
             track_left: None,
+            warned_in: 0,
         };
         finance.set_balance(Line::Cash, founding.cash as f64);
         finance

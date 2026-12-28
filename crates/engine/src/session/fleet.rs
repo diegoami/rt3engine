@@ -2359,6 +2359,19 @@ impl Session {
         self.set_speeds();
     }
 
+    /// A train that a company retires is lost with what was paid for it, a cost of the year that
+    /// takes no cash (`0x004acda0`).
+    pub(super) fn retire_at_a_loss(&mut self, id: usize) {
+        let paid = self.fleet.as_ref().and_then(|fleet| fleet.paid_for(id));
+        self.retire_train(id);
+        let version = self.money.as_deref().map_or(0, |money| money.version());
+        if version >= crate::money::RETIRED_VERSION && self.prices.is_some() {
+            let paid = paid.unwrap_or(0.0);
+            self.player.costs += paid;
+            self.note_line(rt3_kit::companies::Line::MiscCosts, -paid);
+        }
+    }
+
     pub(super) fn retire_train(&mut self, id: usize) {
         if let Some(fleet) = &mut self.fleet {
             fleet.trains.retain(|train| train.id != id);
@@ -2580,6 +2593,23 @@ impl Session {
                     let head = trip.movement.distance;
                     let way = (head - train.moved, head);
                     train.over.add(&trip.movement.path, way, &fleet.theirs);
+                }
+            }
+        }
+        if self.seeding.is_some() {
+            for train in &fleet.trains {
+                let Some(trip) = train.trip.as_ref() else {
+                    continue;
+                };
+                if let Some(stop) = trip.stops.last() {
+                    self.visit_station(stop.slot);
+                }
+                if train.moved > 0.0 {
+                    let carriage = self.carriage.as_deref();
+                    let cars = carriage.map_or(0, |one| one.cars_of(&train.aboard).count());
+                    let seeders = self.seeders(cars + train.aboard.extras.count());
+                    let head = trip.movement.distance;
+                    self.sow_along(&trip.movement.path, [head - train.moved, head], seeders);
                 }
             }
         }

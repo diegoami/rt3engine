@@ -147,6 +147,9 @@ const ECONOMY: [f64; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
 /// The loads hauled, and the next line times their miles: of all, of what travels, of goods.
 const LOADS_HAULED: usize = 22;
 
+/// The trains that broke down, and the next line those that crashed.
+const BREAKDOWNS: usize = 19;
+
 const LINES: usize = 43;
 /// The current year and the ten before it.
 pub const LEDGER_YEARS: usize = 11;
@@ -165,6 +168,8 @@ const TERRITORY_ACCOUNT_BYTES: usize = 0x38d;
 const SHARE_PRICE_EFFECT: usize = 0x37;
 const COMPANY_EFFECTS: usize = 0x35b;
 const TRACK_LEFT: usize = 0x7680;
+/// The year in which the shareholders warned the chairman last (`0x00429623`).
+const WARNED_IN: usize = 0x357;
 
 /// One issued bond.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -257,6 +262,9 @@ pub struct Finance {
     pub performance: i32,
     /// The year of the chairman's last bonus, 0 for none.
     pub bonus_year: i32,
+    /// This year's trains that broke down, and those that crashed (`0x00423fe0`,
+    /// `0x00423fd0`). No part of the books' text.
+    pub mishaps_now: [i32; 2],
     /// When stock was issued last and the time before, in minutes; `None` for
     /// never.
     pub issued: [Option<i32>; 2],
@@ -275,6 +283,8 @@ pub struct Finance {
     share_price_effect: i32,
     /// How many pieces of track the scenario still lets it lay; `None` for no limit.
     pub track_left: Option<usize>,
+    /// The year in which the shareholders warned the chairman last, 0 before the first time.
+    pub warned_in: u32,
 }
 
 /// What a share price depends on outside the company record.
@@ -443,6 +453,7 @@ impl Finance {
             dividends_paid: f32_at(data, 0x53)?,
             performance: i32_at(data, 0x34b)?,
             bonus_year: i32_at(data, 0x34f)?,
+            mishaps_now: [i32_at(data, 0xd0b)?, i32_at(data, 0xd0f)?],
             issued: [issue_date(data, 0x16b)?, issue_date(data, 0x173)?],
             loads: hauled(0x323, 22)?,
             express_loads: hauled(0x32f, 24)?,
@@ -457,6 +468,7 @@ impl Finance {
             variables,
             share_price_effect: i32_at(data, COMPANY_EFFECTS + SHARE_PRICE_EFFECT * 4)?,
             track_left: usize::try_from(i32_at(data, TRACK_LEFT)?).ok(),
+            warned_in: u32::try_from(i32_at(data, WARNED_IN)?).unwrap_or(0),
         })
     }
 
@@ -489,6 +501,31 @@ impl Finance {
         let line = LOADS_HAULED + 2 * kind;
         let year = |line: usize| self.ledger[line].get(years_ago).copied();
         Some([year(line)?, year(line + 1)?])
+    }
+
+    /// The same since the founding.
+    pub fn hauled_in_all(&self, what: Hauled) -> [f64; 2] {
+        // The table has the finished years, and this one is counted apart (`0x0042a5d0`).
+        let line = LOADS_HAULED + 2 * what as usize;
+        let [loads, miles] = self.hauled(what, 0).unwrap_or_default();
+        [self.lifetime[line] + loads, self.lifetime[line + 1] + miles]
+    }
+
+    /// The trains that broke down and those that crashed in a year, or since the founding.
+    pub fn mishaps(&self, years_ago: Option<usize>) -> Option<[f64; 2]> {
+        let lines = [BREAKDOWNS, BREAKDOWNS + 1];
+        let now = self.mishaps_now.map(f64::from);
+        match years_ago {
+            None => {
+                let [down, crashed] = lines.map(|line| self.lifetime[line]);
+                Some([down + now[0], crashed + now[1]])
+            }
+            Some(0) => Some(now),
+            Some(ago) => {
+                let [down, crashed] = lines.map(|line| self.ledger[line].get(ago).copied());
+                Some([down?, crashed?])
+            }
+        }
     }
 
     fn sum(&self, lines: &[Line], years_ago: usize) -> Option<f64> {

@@ -7,8 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use engine::freight::{load, load_corrected, OpeningDraws, Placed, OPENING_VERSION};
+use engine::money::Loss;
+use engine::session::Outcome;
 use engine::session::Session;
-use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, SessionStore};
+use rt3ctl::session_cmd::{
+    new_imported_save_session, new_map_session, new_map_session_opened, SessionStore,
+};
 use serde_json::Value;
 
 fn home() -> Option<PathBuf> {
@@ -27,6 +31,21 @@ fn there(runs: &Path, save: &str) -> Option<PathBuf> {
         return None;
     }
     Some(path)
+}
+
+/// A map of the installation, or a copy without the campaign's mark.
+fn map_of(home: &Path, map: &str, single: bool) -> PathBuf {
+    let path = home.join(format!("maps/{map}.gmp"));
+    if !single {
+        return path;
+    }
+    let mut bytes = fs::read(path).expect("a map");
+    bytes[0x28] = 0;
+    let folder = std::env::temp_dir().join(format!("rt3-single-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a folder");
+    let copy = folder.join(format!("{map}.gmp"));
+    fs::write(&copy, bytes).expect("a copy");
+    copy
 }
 
 /// The sizes of the towns that are no regions, by the list of a map or a save.
@@ -54,11 +73,11 @@ fn towns_open_with_the_sizes_of_the_originals() {
         return;
     };
     for (map, save, number, towns) in [
-        ("Germantown", "germantown/g1", 314, 69),
-        ("British Isles", "new-games/n1", 314, 44),
-        ("British Isles", "new-games/n2", 1620, 44),
+        ("Germantown", "start-saves/st-Germantown-1.gms", 4485, 69),
+        ("British Isles", "new-games/n1/start.gms", 314, 44),
+        ("British Isles", "new-games/n2/start.gms", 1620, 44),
     ] {
-        let Some(path) = there(&runs, &format!("{save}/start.gms")) else {
+        let Some(path) = there(&runs, save) else {
             continue;
         };
         let theirs = sizes(&path);
@@ -124,14 +143,76 @@ fn towns_open_with_the_buildings_of_the_originals() {
         // Corrected by the program itself (`named-maps-v1.md`). After those it draws stand
         // four barracks more.
         ("Chicago to New York", "heldout/ht1.gms", 1620, 1075, 1071),
-        // Those that part: a port, and standing track.
-        ("British Isles", "new-games/n1/start.gms", 314, 513, 105),
+        // Drawn otherwise by the first version: at a port.
+        ("British Isles", "new-games/n1/start.gms", 314, 513, 513),
+        ("Italy", "start-saves/st-Italy-10.gms", 1199, 636, 636),
+        ("Italy", "start-saves/st-Italy-12.gms", 1963, 666, 666),
+        ("Italy", "start-saves/st-Italy-15.gms", 3109, 640, 640),
+        ("Italy", "start-saves/st-Italy-19.gms", 1275, 643, 643),
+        ("Italy", "start-saves/st-Italy-20.gms", 1657, 637, 637),
+        ("Italy", "start-saves/st-Italy-6.gms", 3033, 650, 650),
+        ("Germany", "start-saves/st-Germany-1.gms", 4485, 1877, 1877),
+        ("Germany", "start-saves/st-Germany-2.gms", 4867, 1889, 1889),
+        ("Germany", "start-saves/st-Germany-3.gms", 1887, 1850, 1850),
+        (
+            "South East USA",
+            "start-saves/st-South_East_USA-1.gms",
+            4485,
+            1016,
+            1016,
+        ),
+        // By a warehouse that stands on the map turned the other way round.
+        (
+            "Pacific Coastal",
+            "start-saves/st-Pacific_Coastal-1.gms",
+            314,
+            677,
+            677,
+        ),
+        // Maps of the campaign, whose towns vary less.
+        ("Britain", "start-saves/st-Britain-1.gms", 4485, 566, 566),
+        (
+            "Crossing the Alps",
+            "start-saves/st-Crossing_the_Alps-2.gms",
+            4867,
+            382,
+            382,
+        ),
+        (
+            "Germantown",
+            "start-saves/st-Germantown-3.gms",
+            1887,
+            1047,
+            1047,
+        ),
+        (
+            "Orient Express",
+            "start-saves/st-Orient_Express-1.gms",
+            4485,
+            956,
+            956,
+        ),
+        (
+            "Britain",
+            "start-saves/campaign/person_Britain_2005.gmc",
+            1620,
+            548,
+            548,
+        ),
+        (
+            "Crossing the Alps",
+            "start-saves/campaign/person_Alps_1.gmc",
+            1620,
+            356,
+            356,
+        ),
+        // One that parts, with standing track.
         (
             "East Coast, USA",
             "seats/seat-east-start.gms",
             207,
             403,
-            177,
+            319,
         ),
     ] {
         let Some(path) = there(&runs, save) else {
@@ -139,7 +220,9 @@ fn towns_open_with_the_buildings_of_the_originals() {
         };
         let original = load(&path, &home).expect("a save").map.buildings;
         let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
-        let ours = load_corrected(&home.join(format!("maps/{map}.gmp")), &home, true);
+        // This one was begun as a single scenario, with the campaign's mark cleared.
+        let single = save.starts_with("germantown/");
+        let ours = load_corrected(&map_of(&home, map, single), &home, true);
         let ours = ours.expect("a map").settled(0, drawn);
         let same = |(ours, theirs): &(&Placed, &Placed)| {
             let near = |a: f64, b: f64| (a - b).abs() < 0.01;
@@ -229,4 +312,46 @@ fn a_kept_game_names_its_opening() {
         assert!(!checkpoint.exists());
     }
     fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The saves of *Italy* read: its list of building types is shorter, and the map is named with
+/// its folder. A chairman who was warned in a save is dismissed at the end of its first year, as
+/// the original's were on the same days.
+#[test]
+fn saves_of_the_first_lines_go_on_as_in_the_original() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the saves of the first lines");
+        return;
+    };
+    let Some(runs) = std::env::var_os("RT3_RIVALS_RUNS").map(PathBuf::from) else {
+        eprintln!("RT3_RIVALS_RUNS unset; skipping the saves of the first lines");
+        return;
+    };
+    let go_on = |save: &str| {
+        let path = there(&runs, save)?;
+        Some(new_imported_save_session(&home, &path, 240, 7).expect(save))
+    };
+    if let Some(session) = go_on("first-line/it003-7.gms") {
+        assert!(session.world().map_name.starts_with("Italy"));
+        assert_eq!(session.player().cash.round(), 422_107.0);
+    }
+    for (save, lost) in [
+        ("first-line/p4-1880.gms", 1880),
+        ("first-line/p5-1880.gms", 1880),
+        ("first-line/p5-1879.gms", 1880),
+        ("first-line/b5-1854.gms", 1854),
+    ] {
+        let Some(mut session) = go_on(save) else {
+            continue;
+        };
+        while session.outcome() == Outcome::Pending {
+            session.step();
+            assert!(session.date().expect("a date").year <= lost + 1, "{save}");
+        }
+        assert_eq!(session.company_lost(), Some(Loss::Dismissed), "{save}");
+        let Outcome::Lost { date } = session.outcome() else {
+            panic!("{save}: {:?}", session.outcome());
+        };
+        assert_eq!((date.year, date.month), (lost, 12), "{save}");
+    }
 }

@@ -671,6 +671,8 @@ pub struct Carriage {
     abroad: Option<Abroad>,
     /// What each year's cargo was paid, by cargo. A view, not in the digest.
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    /// The loads of each year times the miles they went: what travels, and goods. The same.
+    miles: BTreeMap<i32, [f64; 2]>,
     /// What left each station and came to it, by the month, the game's first as the thirteenth:
     /// twelve were before it. A view, not in the digest.
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
@@ -693,6 +695,7 @@ pub struct Carriage {
 pub(crate) struct Counts {
     loads: Vec<Count>,
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    miles: BTreeMap<i32, [f64; 2]>,
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
     abroad: Hauls,
     speeds: Option<Speeds>,
@@ -717,6 +720,7 @@ impl Carriage {
             counts: vec![Count::default(); opening.freight.map().cargo.len()],
             served: BTreeMap::new(),
             takings: BTreeMap::new(),
+            miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
             abroad: None,
             speeds: None,
@@ -753,6 +757,7 @@ impl Carriage {
             counts: vec![Count::default(); self.counts.len()],
             served: BTreeMap::new(),
             takings: BTreeMap::new(),
+            miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
             abroad: self.abroad.as_ref().map(|abroad| Abroad {
                 map: Arc::clone(&abroad.map),
@@ -844,6 +849,7 @@ impl Carriage {
         std::mem::swap(&mut self.counts, &mut other.loads);
         std::mem::swap(&mut self.takings, &mut other.takings);
         std::mem::swap(&mut self.traffic, &mut other.traffic);
+        std::mem::swap(&mut self.miles, &mut other.miles);
         std::mem::swap(&mut self.speeds, &mut other.speeds);
         if let Some(abroad) = &mut self.abroad {
             std::mem::swap(&mut abroad.hauls, &mut other.abroad);
@@ -1165,6 +1171,22 @@ impl Carriage {
         found
     }
 
+    /// The loads of each year and the same times their miles: of what travels, and of goods.
+    pub(crate) fn hauls_by_year(&self) -> impl Iterator<Item = (i32, [[f64; 2]; 2])> + '_ {
+        let cargo = &self.opening.freight.map().cargo;
+        self.takings.iter().map(move |(year, lines)| {
+            let mut kinds = [[0.0; 2]; 2];
+            for (index, (loads, _)) in lines {
+                kinds[usize::from(!cargo[*index].express)][0] += loads;
+            }
+            let miles = self.miles.get(year).copied().unwrap_or_default();
+            for (kind, miles) in kinds.iter_mut().zip(miles) {
+                kind[1] = miles;
+            }
+            (*year, kinds)
+        })
+    }
+
     /// What each year's cargo was paid, the last year first.
     pub fn takings(&self) -> Vec<Takings> {
         let years = self.takings.iter().rev();
@@ -1338,6 +1360,11 @@ impl Carriage {
         }
     }
 
+    /// The year a tick is in. A game from a save can have begun in the middle of one.
+    fn year_of(&self, tick: u64) -> i32 {
+        self.freight(tick).year()
+    }
+
     /// Whole days of the model since the opening.
     fn day(&self, tick: u64) -> u64 {
         self.freight(tick).quarters() / 4
@@ -1482,7 +1509,7 @@ impl Carriage {
         let cars = std::mem::take(&mut self.aboard.cars);
         let (from, to) = (self.aboard.from.take(), self.territory(at));
         let towns = [self.aboard.town.take(), self.freight(tick).town_of_stop(at)];
-        let year = self.opening.freight.map().start_year + (self.day(tick) / 336) as i32;
+        let year = self.year_of(tick);
         let (mut total, mut fares) = (0.0, 0.0);
         let extras = std::mem::take(&mut self.aboard.extras);
         for car in cars.iter().filter(|car| car.loads > 0.0) {
@@ -1519,6 +1546,7 @@ impl Carriage {
                 let miles = (gait.run / crate::bridge::PIECE).round() / 2.0;
                 let miles = miles as f32 * car.loads;
                 let express = self.opening.freight.map().cargo[car.cargo].express;
+                self.miles.entry(year).or_default()[usize::from(!express)] += f64::from(miles);
                 for kind in [0, if express { 1 } else { 2 }] {
                     speeds.year[kind].loads += miles;
                     speeds.year[kind].sped += miles * gait.mean;

@@ -284,9 +284,12 @@ pub struct LedgerRow {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum LedgerPage {
     #[default]
+    Overview,
     Accounts,
+    Haulage,
     Balance,
     Shares,
+    Companies,
     Trains,
     Stations,
     Industry,
@@ -295,16 +298,32 @@ pub enum LedgerPage {
 }
 
 impl LedgerPage {
-    pub const ALL: [LedgerPage; 8] = [
+    /// They stand in two rows: what is of a company, and the lists.
+    pub const ALL: [LedgerPage; 11] = [
+        LedgerPage::Overview,
         LedgerPage::Accounts,
+        LedgerPage::Haulage,
         LedgerPage::Balance,
         LedgerPage::Shares,
+        LedgerPage::Companies,
         LedgerPage::Trains,
         LedgerPage::Stations,
         LedgerPage::Industry,
         LedgerPage::Cargo,
         LedgerPage::Players,
     ];
+    /// How many are in the first row.
+    pub const IN_A_ROW: usize = 6;
+
+    /// Whether a line stands over the rows: whose the page is, or what the investors say.
+    pub fn has_a_title(self) -> bool {
+        self == LedgerPage::Overview || self.is_of_a_company()
+    }
+
+    /// Whether its rows stand in an order of their own, which no heading changes.
+    pub fn is_a_table(self) -> bool {
+        matches!(self, LedgerPage::Overview | LedgerPage::Haulage)
+    }
 
     /// Whether it is of one company, the player's or another: each further click on its name
     /// goes to the next.

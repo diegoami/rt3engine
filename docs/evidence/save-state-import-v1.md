@@ -150,3 +150,24 @@ same case as March begins, not a tick before, and nothing comes after. The case 
 ## Buildings in the way (`save_state` 7)
 
 Since 2026-12-28 the buildings of the save stop track, stations and works, each by the body of its type and turned as it stands, and those that the towns get later do so as in a new game. Nobody's can be taken down. A game kept with an earlier version goes on without. What it was held against: [track-laying-rules-v1.md](track-laying-rules-v1.md).
+
+## The chairman's warning
+
+Since `save_state` 10 (2026-12-28). A company's record has at `+0x357` the year in which its shareholders warned the chairman last (`0x00429623`, compared at `0x00429591`): 1879 in a save of *Poland* of 1 January 1880, in which the original had just shown the warning. **It stands in a game that goes on from the save, and so do the years before it.** Until now ours began with no warning and judged the player by the years since the save alone, so it dismissed them a year later than the original, or not at all.
+
+| Save | The original dismissed at the end of | Ours before | Since |
+|---|---|---|---|
+| *Poland*, 1880, two games | 1880 | 1881 | 1880 |
+| *Poland*, 1879 | 1880 | 1880 | 1880 |
+| *Britain*, 1854 | 1854 | 1855 | 1854 |
+| *Britain*, 1850 | 1850 | later or never | 1850 with 6 of 12 seeds |
+
+Two seeds each, but for the last. **There the year itself decides:** the shareholders leave the chairman be where a share earns a dollar. It earned from −$2.50 to $2.20 with ten of the seeds; the original lost $4.13, after −$2.74 and $0.26 in the two years before.
+
+With the two other seeds it earned $7 and $10, by one train of livestock that was paid three times over. **That comes from a slip of the original that is kept here.** *Britain* has a famine, which raises prices by half. Where trains can fetch more for a cargo than it costs, a station's cell takes a part of the difference (`0x0042cc50`): the program reads the price with the famine's half more, and writes it back as the price without. So the half counts twice in that one cell, till it wears off.
+
+## The saves of *Italy*
+
+They were refused as "not a supported version-9701 save", for two reasons. The map's list of building types is shorter than that of others, so the map's name does not stand at the usual place, and it is written with its folder, `..\maps\Italy.gmp`. Both are read since 2026-12-28. A save whose list is longer than 1.05's is still refused.
+
+Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on with for five years with three seeds each: $832,000 of revenue on average, from 673 to 1,066. The original took $642,000, $895,000 and $892,000.

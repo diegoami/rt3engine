@@ -6,8 +6,10 @@
 
 use crate::rng::SplitMix64;
 
-/// The version of the rules a new game's towns are drawn by.
-pub const OPENING_VERSION: u32 = 1;
+/// The version of the rules a new game's towns are drawn by. Since the second the ground under a
+/// building is looked at part by part in the original's order, which lets a port stand where one
+/// part of its land would be in the water.
+pub const OPENING_VERSION: u32 = 2;
 /// The numbers an opening is drawn from, both ends included (`0x004380c1`).
 pub const OPENING_NUMBERS: (u32, u32) = (100, 5_000);
 

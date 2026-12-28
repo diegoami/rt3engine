@@ -9,7 +9,9 @@ mod two;
 use beside::*;
 use engine::effects::EVENTS_VERSION;
 use engine::freight::Freight;
-use engine::session::Session;
+use engine::money::{Bars, MONEY_VERSION};
+use engine::session::{Session, SessionOrder};
+use engine::standing::{Railway, Railways};
 use old_line::*;
 use ore::*;
 use rt3_kit::companies::Line;
@@ -204,4 +206,44 @@ fn what_a_wound_up_company_left_goes_too() {
         left(vec![end, quake(Belongings::Track, None, None)]),
         [0, 0]
     );
+}
+
+/// The player retires a train: what was paid for it is a cost of the year and takes no cash,
+/// since the fifth version of the money (`0x004acda0`).
+#[test]
+fn a_train_that_is_retired_is_a_loss_of_the_year() {
+    let railways = || Railways {
+        own: Some(Railway {
+            company: OWN,
+            trains: vec![train_to_town(None)],
+            ..old_line()
+        }),
+        ..Railways::default()
+    };
+    let purse = (100_000, Bars::default());
+    for (version, booked) in [(MONEY_VERSION, true), (4, false)] {
+        let boot = begun_by(version, boot(), purse, None, railways(), Vec::new());
+        let mut session = boot.clone();
+        let misc = |session: &Session| {
+            let books = session.books().expect("books");
+            books.line(Line::MiscCosts, 0).expect("a line")
+        };
+        let (cash, worth, before) = (
+            session.player().cash,
+            session.assets().trains,
+            misc(&session),
+        );
+        assert!(worth > 0.0);
+        let train = session.trains()[0].id;
+        let retired = session.apply(SessionOrder::RetireTrain { train });
+        assert_eq!(retired, Ok(()));
+        assert!(session.trains().is_empty());
+        assert_eq!(
+            (session.player().cash, session.assets().trains),
+            (cash, 0.0)
+        );
+        let loss = if booked { worth } else { 0.0 };
+        assert_eq!(before - misc(&session), loss, "version {version}");
+        replays(&boot, &session);
+    }
 }

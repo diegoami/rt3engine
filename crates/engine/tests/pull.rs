@@ -47,6 +47,7 @@ fn stock() -> Stock {
                 car("CaboB", [1850, 1900], 13.0),
             ],
             vec![car("DinerA", [1800, 1849], 6.0)],
+            vec![car("SeederA", [1800, 9999], 9.0)],
         ],
         engines: vec![engine("Quick", 60.0, 20.0), engine("Strong", 30.0, 200.0)],
         cars: vec![

@@ -979,6 +979,7 @@ mod town_load_tests {
                 economy: 2,
                 density: 1.0,
                 year: 1850,
+                campaign: false,
             },
             sizes: vec![50.0; 2],
             growth: [0.0; 5],

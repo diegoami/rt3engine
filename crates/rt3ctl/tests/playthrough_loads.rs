@@ -529,8 +529,9 @@ fn texas_tea_counts_the_coffee_that_comes_from_mexico() {
     // The play lives by luck: with coffee in reach at the start, a raid that comes, and money
     // left for the line after it 3 of the starts 7 to 24 bring it to the end, 10, 19 and 22.
     // Before the raid was waited for it was one of the starts 7 to 29, 8, and by `freight` 5
-    // none.
-    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 10);
+    // none. With every building where the original puts it (`opening` 2) 2 of the starts 7 to
+    // 30 do, 19 and 29: in 10, which stood here, the raid takes the trains and all the money.
+    let mut game = Game::on(Level::Easy, &home, "Texas Tea", "coffee", 19);
     let silver = Verdict::Won(Medal::Silver);
     assert!(game.session().can_judge(silver));
     // Its gold asks for the player's own worth, which such a game has since #403.

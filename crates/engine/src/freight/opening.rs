@@ -2,6 +2,7 @@
 //! (`docs/evidence/new-game-openings-v1.md`, #616): `0x004235c0`, `0x00422ee0` and
 //! `0x00419860`. Everything is counted in single precision where the original keeps it so.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rt3_kit::quarters::{Quarters, QUARTERS};
@@ -33,8 +34,25 @@ pub(super) struct Body {
     half: [i32; 2],
     /// Sixteenths of a cell, by what they ask for: column, row.
     parts: Vec<(i32, i32, Under)>,
+    /// The same in the order in which the original looks at them.
+    in_order: Vec<Part>,
     /// It has parts in water, or parts that may be.
     port: bool,
+}
+
+/// The kinds of parts in the order of the original's passes (`0x00419b6e`).
+const PASSES: [Under; 4] = [Under::Nothing, Under::Land, Under::Water, Under::Free];
+
+/// A part of a [`Body`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Part {
+    /// Column and row.
+    at: [i32; 2],
+    /// Its place in [`PASSES`].
+    pass: u8,
+    /// By the terrain cell, its quarter and the sixteenth of that. After the last one of a
+    /// quarter there is a gap.
+    place: i32,
 }
 
 impl Body {
@@ -57,11 +75,31 @@ impl Body {
                 }
             }
         }
+        Body::new(
+            [kind.dims.0, kind.dims.1].map(|side| i32::from(side) * 2),
+            parts,
+        )
+    }
+
+    fn new(half: [i32; 2], parts: Vec<(i32, i32, Under)>) -> Body {
+        let mut in_order: Vec<Part> = parts
+            .iter()
+            .map(|&(col, row, under)| {
+                let quarter = [row / 16, col / 16, row % 16 / 4, col % 16 / 4];
+                let quarter = quarter.into_iter().fold(0, |sum, one| sum * 16 + one);
+                Part {
+                    at: [col, row],
+                    pass: PASSES.iter().position(|one| *one == under).unwrap_or(0) as u8,
+                    place: quarter * 32 + row % 4 * 4 + col % 4,
+                }
+            })
+            .collect();
+        in_order.sort_by_key(|part| (part.pass, part.place));
+        let port = |part: &(i32, i32, Under)| matches!(part.2, Under::Water | Under::Free);
         Body {
-            half: [kind.dims.0, kind.dims.1].map(|side| i32::from(side) * 2),
-            port: parts
-                .iter()
-                .any(|part| matches!(part.2, Under::Water | Under::Free)),
+            half,
+            port: parts.iter().any(port),
+            in_order,
             parts,
         }
     }
@@ -73,20 +111,65 @@ impl Body {
         at: [f32; 2],
         [sine, cosine]: [f32; 2],
     ) -> impl Iterator<Item = (i32, i32, Under)> + '_ {
-        let [sine, cosine] = [sine, cosine].map(f64::from);
+        let quarter = self.quarter_at(at, [sine, cosine]);
+        self.parts.iter().map(move |&(col, row, under)| {
+            let (x, z) = quarter([col, row]);
+            (x, z, under)
+        })
+    }
+
+    /// In which quarter a part comes to lie.
+    fn quarter_at(&self, at: [f32; 2], turn: [f32; 2]) -> impl Fn([i32; 2]) -> (i32, i32) {
+        let [sine, cosine] = turn.map(f64::from);
         let [half_x, half_z] = self.half.map(f64::from);
         let [x4, z4] = at.map(|at| single(f64::from(at) * 4.0));
         let west = single(f64::from(x4) - half_x);
         let north = single(f64::from(z4) + half_z);
         let middle_x = f64::from(single(half_x + f64::from(west)));
         let middle_z = f64::from(single(f64::from(north) - half_z));
-        self.parts.iter().map(move |&(col, row, under)| {
-            let [u, w] = [col, row].map(|at| f64::from(single(f64::from(at) - half_x * 4.0)));
+        move |part| {
+            let [u, w] = part.map(|at| f64::from(single(f64::from(at) - half_x * 4.0)));
             let x = f64::from(single(u * cosine - w * sine));
             let z = f64::from(single(w * cosine + u * sine));
-            let (x, z) = ((x / 4.0 + middle_x) as i32, (middle_z - z / 4.0) as i32);
-            (x, z, under)
-        })
+            ((x / 4.0 + middle_x) as i32, (middle_z - z / 4.0) as i32)
+        }
+    }
+
+    /// Hands on the quarters under it as the original marks them, each once for a kind of part,
+    /// till one is refused. What asks nothing is marked first, and nothing is asked of a
+    /// quarter that has it; one marked as land is asked for land each time. Behind a part that
+    /// marks a new quarter the next one of its sixteen is passed over.
+    fn mark(
+        &self,
+        at: [f32; 2],
+        turn: [f32; 2],
+        mut taken: impl FnMut(i32, i32, Under) -> Result<(), Refused>,
+    ) -> Result<(), Refused> {
+        let quarter = self.quarter_at(at, turn);
+        // No part is farther from the middle than across.
+        let reach = self.half[0].max(self.half[1]) * 3 / 2 + 3;
+        let side = reach * 2 + 1;
+        let corner = at.map(|at| (f64::from(at) * 4.0) as i32 - reach);
+        let mut marks = vec![0u8; (side * side) as usize];
+        let mut passed = None;
+        for part in &self.in_order {
+            if passed == Some((part.pass, part.place)) {
+                continue;
+            }
+            let (x, z) = quarter(part.at);
+            let (col, row) = (x - corner[0], z - corner[1]);
+            debug_assert!((0..side).contains(&col) && (0..side).contains(&row));
+            let mark = &mut marks[(row * side + col) as usize];
+            if *mark >> part.pass & 1 == 1 {
+                continue;
+            }
+            *mark |= 1 << part.pass;
+            passed = Some((part.pass, part.place + 1));
+            if PASSES[usize::from(part.pass)] != Under::Nothing {
+                taken(x, z, PASSES[mark.trailing_zeros() as usize])?;
+            }
+        }
+        Ok(())
     }
 
     /// The quarters it covers with its body, likewise.
@@ -95,6 +178,15 @@ impl Body {
         let body = parts.filter(|part| part.2 == Under::Land);
         body.map(|(x, z, _)| (x, z))
     }
+}
+
+/// A turn that is no less than nothing, by whole circles added to it (`0x004199d0`): some of
+/// those that stand on a map have one the other way round.
+fn turned_up(mut turn: f32) -> f32 {
+    while turn < 0.0 {
+        turn = single(f64::from(turn) + CIRCLE);
+    }
+    turn
 }
 
 /// A turn in whole degrees, of a circle.
@@ -155,6 +247,9 @@ pub(super) struct Plot {
     pub heights: Vec<f32>,
     pub streets: Quarters,
     pub taken: Quarters,
+    /// The terrain cells with a bridge, a tunnel or an overpass of a railway that stands, or a
+    /// ramp of one.
+    pub raised: BTreeSet<(i32, i32)>,
     /// By the index of [`super::Settlement::models`].
     pub bodies: Vec<Arc<Body>>,
     /// What the installation calls each of them, likewise.
@@ -203,6 +298,8 @@ const CELLS_DRAWN: usize = 120;
 /// Pi as the original writes it for degrees, and in single precision elsewhere.
 #[allow(clippy::approx_constant)]
 const PI_LONG: f64 = 3.14159265359;
+#[allow(clippy::approx_constant)]
+const CIRCLE: f64 = 6.28318530718;
 const PI_SINGLE: f64 = std::f32::consts::PI as f64;
 const TURN_SINGLE: f64 = std::f32::consts::TAU as f64;
 
@@ -213,11 +310,17 @@ fn single(value: f64) -> f32 {
 
 /// The ground while buildings go up.
 struct Site<'a> {
+    /// Of the opening's rules.
+    version: u32,
     land: &'a Land,
     ground: &'a Ground,
     owners: &'a [u16],
     streets: Quarters,
     taken: Quarters,
+    /// Those of the buildings alone, by which the ground is made even (`0x00414d44`): track that
+    /// stands is not among them. The first version took all that is taken.
+    built: Quarters,
+    raised: &'a BTreeSet<(i32, i32)>,
     /// Terrain cells under a farm's field.
     fields: Vec<bool>,
     heights: Vec<f32>,
@@ -272,6 +375,14 @@ impl Site<'_> {
         around.all(|(x, z)| self.class(x, z).unwrap_or(0) == 0)
     }
 
+    /// Whether a coarse cell has both water and land among those around it, as that of a port
+    /// must (`0x0041a740`).
+    fn is_shore(&self, cell: usize) -> bool {
+        let around = || self.ground.ways(cell, 1);
+        let water = |way| self.ground.is_water(self.ground.next(cell, way, 1));
+        around().any(water) && !around().all(water)
+    }
+
     fn corner(&self, x: i32, z: i32) -> usize {
         z as usize * (self.land.cols + 1) + x as usize
     }
@@ -280,35 +391,52 @@ impl Site<'_> {
         z as usize * self.land.cols + x as usize
     }
 
+    /// Whether a quarter is on the map and what a part of a building asks of it.
+    fn allows(&self, one: &Try, x: i32, z: i32, under: Under) -> Result<(), Refused> {
+        let [cols, rows] = self.side().map(|side| side * QUARTERS as i32);
+        if x < 0 || z < 0 || x >= cols || z >= rows {
+            return Err(Refused);
+        }
+        if one.town.is_none() {
+            return Ok(());
+        }
+        let (cell_x, cell_z) = (x / 4, z / 4);
+        let free = !self.taken.at(x, z);
+        let good = match under {
+            Under::Land => {
+                let dry = match one.body.port {
+                    true => !self.is_water(cell_x, cell_z),
+                    false => self.is_dry(cell_x, cell_z),
+                };
+                free && dry && !self.streets.at(x, z)
+            }
+            Under::Water => free && self.is_water(cell_x, cell_z),
+            Under::Free => free,
+            Under::Nothing => true,
+        };
+        good.then_some(()).ok_or(Refused)
+    }
+
     /// The quarters a building would take, or why it cannot be there.
     fn under(&self, one: &Try) -> Result<Vec<(i32, i32, Under)>, Refused> {
-        let circle = self.circle[whole_degrees(one.turn).unsigned_abs() as usize];
+        let turn = match self.version {
+            // It was taken for the same turn the right way round.
+            1 => one.turn.abs(),
+            _ => turned_up(one.turn),
+        };
+        let circle = self.circle[whole_degrees(turn) as usize];
         let mut quarters = Vec::new();
-        for (x, z, under) in one.body.parts_at(one.at, circle) {
-            let [cols, rows] = self.side().map(|side| side * QUARTERS as i32);
-            if x < 0 || z < 0 || x >= cols || z >= rows {
-                return Err(Refused);
-            }
-            if one.town.is_some() {
-                let (cell_x, cell_z) = (x / 4, z / 4);
-                let free = !self.taken.at(x, z);
-                let good = match under {
-                    Under::Land => {
-                        let dry = match one.body.port {
-                            true => !self.is_water(cell_x, cell_z),
-                            false => self.is_dry(cell_x, cell_z),
-                        };
-                        free && dry && !self.streets.at(x, z)
-                    }
-                    Under::Water => free && self.is_water(cell_x, cell_z),
-                    Under::Free => free,
-                    Under::Nothing => true,
-                };
-                if !good {
-                    return Err(Refused);
-                }
-            }
+        let mut look = |x, z, under| {
+            self.allows(one, x, z, under)?;
             quarters.push((x, z, under));
+            Ok(())
+        };
+        match self.version {
+            1 => {
+                let mut parts = one.body.parts_at(one.at, circle);
+                parts.try_for_each(|(x, z, under)| look(x, z, under))?;
+            }
+            _ => one.body.mark(one.at, circle, look)?,
         }
         if quarters.is_empty() {
             return Err(Refused);
@@ -357,6 +485,14 @@ impl Site<'_> {
             x: bounds(|quarter| quarter.0, cols),
             z: bounds(|quarter| quarter.1, rows),
         };
+        if self.version > 1 && one.town.is_some() {
+            // A cell more before it and after (`0x004166dd`, `0x00494240`).
+            let near = |of: [i32; 2]| of[0] - 1..=of[1] + 1;
+            let mut near_by = near(span.z).flat_map(|z| near(span.x).map(move |x| (x, z)));
+            if !self.raised.is_empty() && near_by.any(|cell| self.raised.contains(&cell)) {
+                return Err(Refused);
+            }
+        }
         let in_town = one.town.is_some_and(|town| !town.region);
         if in_town && !one.crop {
             let mut on_map = span.cells().filter(|(x, z)| *x < cols && *z < rows);
@@ -410,11 +546,15 @@ impl Site<'_> {
             if cell.and_then(|cell| self.owners.get(cell)) != Some(&town.id) {
                 return Err(Refused);
             }
+            if self.version > 1 && one.body.port && !cell.is_some_and(|cell| self.is_shore(cell)) {
+                return Err(Refused);
+            }
         }
 
         for &(x, z, under) in &quarters {
             if under != Under::Nothing || one.town.is_none() {
                 self.taken.set(x, z);
+                self.built.set(x, z);
             }
         }
         let field = shape.map(|shape| Field {
@@ -442,7 +582,7 @@ impl Site<'_> {
         let middle = |[from, to]: [i32; 2]| (from + to) >> 1;
         let level = self.heights[self.corner(middle(span.x), middle(span.z))];
         for (x, z) in span.cells() {
-            let taken = (0..4).any(|dz| (0..4).any(|dx| self.taken.at(x * 4 + dx, z * 4 + dz)));
+            let taken = (0..4).any(|dz| (0..4).any(|dx| self.built.at(x * 4 + dx, z * 4 + dz)));
             if taken && !self.even[self.corner(x, z)] {
                 for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                     let corner = self.corner(x + dx, z + dz);
@@ -459,7 +599,7 @@ impl Site<'_> {
             let mut near: Option<f32> = None;
             for (dx, dz) in (-4..4).flat_map(|dz| (-4..4).map(move |dx| (dx, dz))) {
                 let (at_x, at_z) = (x * 4 + dx, z * 4 + dz);
-                if at_x > 0 && at_z > 0 && self.taken.at(at_x, at_z) {
+                if at_x > 0 && at_z > 0 && self.built.at(at_x, at_z) {
                     let [dx, dz] = [dx, dz].map(|by| f64::from(by) + 0.5);
                     let away = f64::from(single((dx * dx + dz * dz).sqrt())) / 4.0;
                     if near.is_none_or(|near| f64::from(near) > away) {
@@ -545,7 +685,7 @@ pub(super) fn raise(
     let mut rng = Original {
         state: drawn.number,
     };
-    let sizes = original_sizes(rules, &mut rng);
+    let sizes = original_sizes(rules, drawn.version, &mut rng);
     let mut builder = Builder {
         land,
         ground,
@@ -558,11 +698,17 @@ pub(super) fn raise(
         clear: None,
     };
     let mut site = Site {
+        version: drawn.version,
         land,
         ground,
         owners: &rules.owners,
         streets: plot.streets.clone(),
         taken: plot.taken.clone(),
+        built: match drawn.version {
+            1 => plot.taken.clone(),
+            _ => Quarters::none(plot.taken.cols, plot.taken.rows),
+        },
+        raised: &plot.raised,
         fields: vec![false; land.cols * land.rows],
         heights: plot.heights.clone(),
         even: vec![false; plot.heights.len()],
@@ -822,20 +968,19 @@ mod tests {
             economy: 2,
             density: 1.0,
             year: 1830,
+            campaign: false,
         };
         let middle = 48 - 8..48 + 8;
         let parts = middle
             .clone()
             .flat_map(|row| middle.clone().map(move |col| (col, row)));
-        let body = Body {
-            half: [12, 12],
-            parts: parts.map(|(col, row)| (col, row, Under::Land)).collect(),
-            port: false,
-        };
+        let parts = parts.map(|(col, row)| (col, row, Under::Land));
+        let body = Body::new([12, 12], parts.collect());
         let plot = Plot {
             heights: vec![10.0; (SIDE + 1) * (SIDE + 1)],
             streets,
             taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
+            raised: BTreeSet::new(),
             bodies: vec![Arc::new(body)],
             names: Vec::new(),
             crops: vec![String::new()],
@@ -844,12 +989,55 @@ mod tests {
         (land, ground, rules, plot)
     }
 
+    /// A quarter that a part marks which asks nothing is asked for nothing else, one that has
+    /// land is asked for land even where water is marked, and the part behind one that marked a
+    /// quarter is passed over.
+    #[test]
+    fn a_quarter_is_marked_once_for_each_kind_of_part() {
+        let marked = |parts: &[(i32, i32, Under)]| {
+            let body = Body::new([2, 2], parts.to_vec());
+            let mut marked = Vec::new();
+            let took = body.mark([10.0, 10.0], degree(0), |x, z, under| {
+                marked.push((x, z, under));
+                Ok(())
+            });
+            assert!(took.is_ok());
+            marked
+        };
+        let [land, water, nothing] = [Under::Land, Under::Water, Under::Nothing];
+        let of =
+            |one: &[(i32, i32, Under)]| marked(one).iter().map(|one| one.2).collect::<Vec<_>>();
+        assert_eq!(of(&[(0, 0, land)]), [land]);
+        assert_eq!(of(&[(0, 0, land), (2, 0, nothing)]), [nothing]);
+        assert_eq!(of(&[(0, 0, water), (2, 0, land)]), [land, land]);
+        // All in one quarter but turned a little, the last part lies in the next one.
+        let body = Body::new([2, 2], vec![(2, 0, land), (3, 0, land)]);
+        let count = |turn| {
+            let mut count = 0;
+            let done = body.mark([10.0, 10.0], degree(turn), |_, _, _| {
+                count += 1;
+                Ok(())
+            });
+            assert!(done.is_ok());
+            count
+        };
+        let quarters = |turn| {
+            let parts = body.parts_at([10.0, 10.0], degree(turn));
+            parts
+                .map(|one| (one.0, one.1))
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        };
+        assert!((0..360).any(|turn| quarters(turn) == 2));
+        assert!((0..360).all(|turn| count(turn) == 1));
+    }
+
     /// Each stands as it is said to: no two on the same quarter, by which each was placed.
     #[test]
     fn what_was_drawn_covers_what_it_was_placed_on() {
         let (land, ground, rules, plot) = town(Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS));
         for number in 100..120 {
-            let drawn = OpeningDraws::of(1, Some(number), 0).unwrap();
+            let drawn = OpeningDraws::of(1 + number % 2, Some(number), 0).unwrap();
             let (all, stood) = raise(&plot, &land, &ground, &rules, Vec::new(), drawn);
             assert_eq!(all.len(), stood.len());
             assert!(!all.is_empty());

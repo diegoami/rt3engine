@@ -638,6 +638,9 @@ const CLIMBS: [u32; 4] = [0, 2, 4, 6];
 /// ([`Session::sensible`]).
 pub use rt3ctl::player::first_train;
 
+/// The car that sows barren land, by its record: the *Bio-Accelerator*.
+const SEEDER: &str = "ParticleCar";
+
 impl SessionHost {
     /// A host over `session`, drawing `saved` (the save's pieces) into a
     /// frame of `width` × `height` pixels at `view`. The core adopts the
@@ -2927,6 +2930,11 @@ impl SessionHost {
                     let left = || loads_left(&self.session, &goal);
                     self.short_train().unwrap_or_else(left)
                 }
+                _ if running && self.session.seeded().is_some() => {
+                    "Send your train where it has not been yet (the train hammer), and lay track \
+                     to get there."
+                        .to_string()
+                }
                 _ if running && self.session.trains().len() > 1 => {
                     "Your trains are at work. See in the stations' list what pays where."
                         .to_string()
@@ -4326,10 +4334,14 @@ impl SessionHost {
         freight.is_some_and(|freight| freight.is_made_once())
     }
 
-    /// Picks a train that was bought and has no stops yet, for the Train tool.
+    /// Picks a train that was bought and has no stops yet, for the Train tool, or the only one
+    /// of a map on which none can be bought.
     /// `false`, and nothing changes, when there is none.
     pub fn pick_idle_train(&mut self) -> bool {
-        let Some(id) = self.idle_train() else {
+        // Where none can be bought, the only one there is.
+        let barred = self.session.build_bars().trains && self.session.trains().len() == 1;
+        let only = || self.player_train().filter(|_| barred);
+        let Some(id) = self.idle_train().or_else(only) else {
             return false;
         };
         self.chosen = Some(id);
@@ -4760,6 +4772,7 @@ impl SessionHost {
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
             bars: crate::words::bars(session.build_bars()),
+            sows: session.seeded().is_some(),
             lost: goal.as_ref().filter(|_| pending).and_then(|goal| goal.lost),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
@@ -5003,6 +5016,10 @@ impl SessionHost {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
                 backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+                let seeded = grove.of(self.seeded_trees());
+                if !seeded.is_empty() {
+                    backdrop.plant(&camera, terrain, &seeded, &|at| cleared.has(at));
+                }
             }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
@@ -5041,6 +5058,13 @@ impl SessionHost {
     /// The trees that are seen.
     fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
         assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// The trees that grew where trains sowed barren land.
+    fn seeded_trees(&self) -> Vec<raster3d::Planted> {
+        let known = self.assets.as_ref().zip(self.terrain.as_ref());
+        let sown = known.zip(self.session.sown_cells());
+        sown.map_or_else(Vec::new, |((all, terrain), sown)| all.seeded(sown, terrain))
     }
 
     /// Leaves the buildings out that are far beside the frame: a map has thousands.
@@ -5266,6 +5290,7 @@ impl SessionHost {
                 fields
                     .iter()
                     .flat_map(|field| all.sown(field, terrain))
+                    .chain(self.seeded_trees())
                     .collect()
             })
         };
@@ -5379,11 +5404,15 @@ impl SessionHost {
             return Vec::new();
         };
         let mut trains = Vec::new();
-        for (id, train) in drawn.iter().map(|one| (one.id, one.train)) {
+        for one in drawn {
+            let (id, train) = (one.id, one.train);
             let found = (|| {
                 let mut models = vec![assets.vehicle(&train.consist.locomotive)?];
                 for car in &train.consist.cars {
                     models.push(assets.vehicle(car)?);
+                }
+                for _ in 0..one.seeders {
+                    models.push(assets.vehicle(SEEDER)?);
                 }
                 models
                     .iter()

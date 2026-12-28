@@ -133,7 +133,7 @@ const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 38] = [
+pub const OFFERS: [Offer; 40] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_SILVER),
@@ -172,6 +172,8 @@ pub const OFFERS: [Offer; 38] = [
     asks_for_others("Southern Pacific", EVERY, None),
     offer(GOLD_OR_NOTHING, "", None),
     offer("France", "", None),
+    offer("Greenland Growing", "", None),
+    offer("Pacific Coastal", "", None),
 ];
 
 /// Its silver, its bronze and its loss ask for the year the game *began* and never come, in
@@ -2018,6 +2020,11 @@ impl Launcher {
             .into_iter()
             .find(|placed| placed.target == target)
             .map(|placed| placed.rect)
+    }
+
+    /// What is held down.
+    pub fn pressed(&self) -> Option<Target> {
+        self.pressed.flatten()
     }
 
     /// Answers a poll of the window: a click is a press and a release over

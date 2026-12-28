@@ -31,4 +31,15 @@
 
 *Declared:* the stations' page has the last twelve months, the original's the last full year. What a save has by the year is spread evenly over its months.
 
-*Still missing:* the first page, the haulage report, the largest holders, the list of the companies, and the loads made and used of a cargo.
+**Three pages more**, the same day, and the ledger opens with the first of them, as there:
+
+| Page | What it has | Beside the original's, *Britain*, July 1845 |
+|---|---|---|
+| *Overview* | revenue, profit, load miles, revenue a load mile, cash and debt, this year and the two before; what the investors think in the original's thirteen words, by the performance plus 58 over 9 (`0x00429159`, `RT3.lng` 3030 to 3042); the economy and the chairman's salary | every figure and the word agree: $2,010K, $722K, 8,540, $235, "excited about", $36,000, Booming |
+| *Haulage* | loads, load miles, revenue and what a load mile brought: in all, of passengers and mail, and of goods; breakdowns and crashes, trains, miles of track; three years and all together | all agree: 95, 184, 145 and 648 loads; 45,078 load miles; $12,187K; $274, $308, $386, $354 a load mile of passengers and mail; 1, 4, 5 and 12 breakdowns |
+| *Companies* | revenue, profit, cash and miles of track of each | agree: 961, 178 and 144 miles |
+
+- What the trains did in a year is counted as it happens, in no digest, and what a save has of it is added: lines 19 to 27 of the books, and this year's breakdowns and crashes, which stand apart (`+0xd0b`, `+0xd0f`).
+- **A mistake of the pages before:** in a game taken over in the middle of a year the loads of the next January to June stood under the year before. Each load counts in the calendar's year now.
+
+*Still missing:* the largest holders of a company and the value of a share now, the picture of the company, the mean speed on the first page, and the loads made and used of a cargo.

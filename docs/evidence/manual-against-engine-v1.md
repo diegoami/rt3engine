@@ -25,7 +25,7 @@
 | 4 | *(done, [hotels-v1.md](hotels-v1.md))* **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
 | 5 | *(done, [overviews-v1.md](overviews-v1.md))* **The other overviews:** profitability, grade, traffic, and what each company holds | B | middle | Traffic says where a second track is worth it; grade why a train crawls. Neither is told otherwise |
 | 6 | *(done, [ledger-v1.md](ledger-v1.md))* **The ledger's other half:** the balance sheet, the industries, the cargoes, the players, the price of a share as a curve | B | middle | Ours has the accounts by the year with what each cargo brought, the trains and the stations |
-| 7 | *(done but for the start screen, [sound-v1.md](sound-v1.md))* **Sound** | B | large | Heard in every minute of the original. Needs a program part to play sound and MP3, the first such dependency, so the owner decides |
+| 7 | *(done, [sound-v1.md](sound-v1.md))* **Sound** | B | large | Heard in every minute of the original. Needs a program part to play sound and MP3, the first such dependency, so the owner decides |
 | 8 | **The campaign:** 16 scenarios in order, with its own three levels | B | middle | The maps are here and can be played one by one. How a campaign's map plays is open ([#529](https://github.com/diegoami/rt3engine/issues/529)) |
 
 **My advice is that order.** 2 and 3 are the cheapest gain, and 1 the greatest.
@@ -94,7 +94,7 @@
 |---|---|---|
 | **Starting a company with as much of one's own money as one wants** | not here: the company stands when the game begins, with all of the player's money that goes in | B |
 | Bonds, bankruptcy, shares, dividend, merger, rights in territories | here | |
-| **Resigning; becoming chairman of another company by one's shares; another company after one's own is lost** | not here. Who loses the company has lost the game's means | A in games of money, rare in play |
+| **Resigning without a new chair; another company after one's own is lost** | not here, on purpose (2026-12-28): the whole window, the orders and the bot take a company for given, and what becomes of a player who was dismissed would change in every game. The manual itself advises against it. Becoming chairman of another company by one's shares is being built | A in games of money, rare in play |
 | Ledger: income statement, balance sheet | here, the balance sheet since 2026-12-28 ([ledger-v1.md](ledger-v1.md)) | |
 | Ledger: stock, industries, cargoes, companies, players and what they are like | here since 2026-12-28 ([ledger-v1.md](ledger-v1.md)), but for what the players are like; the companies in a list of their own | C |
 | The ledger opens at the end of each year | not here | C |
@@ -122,7 +122,7 @@ Neither is here, and neither is promised. **C** for somebody who plays alone, an
 
 - **The other companies** lay 17 % more track than the original's in five years of *Germantown*, 7 % more in ten, and 3 % less in four of *Southern Pacific*; one game of the original each ([city-bonus-v1.md](city-bonus-v1.md)). They lay no second track.
 - **Two trains that meet at a crossing or a junction** do not see each other before they are on one line ([several-trains-v1.md](several-trains-v1.md)).
-- **A train that the player retires books no loss.** The original books the price of its locomotive under *misc. costs* (`0x004acda0`), as here where a locomotive is replaced or a train is destroyed. It moves every game in which a train is retired, so it waits for `money` 5, the next joint change of rules (decided 2026-12-28).
+- *(done, `money` 5, 2026-12-28)* **A train that is retired is a loss:** what was paid for its locomotive goes under *misc. costs* (`0x004acda0`), as where a locomotive is replaced or a train is destroyed. No cash is paid. It holds for the other companies too, in new games. The original takes the price of the day; here it is what was paid, as at a replacement.
 - ***Go West!*** has rules of its own by the owner's decision, and no locomotives of the date.
 - **What this window has and the original has not:** the words that say what to do next, *Route*, the log of all that happened, games that can be watched again and filmed, and the bot.
 - **Not looked at here:** whether what is there also looks and feels as in the original. That is [#677](https://github.com/diegoami/rt3engine/issues/677) for the world and [#693](https://github.com/diegoami/rt3engine/issues/693) for the lists.

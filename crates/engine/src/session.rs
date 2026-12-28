@@ -59,6 +59,7 @@ mod double;
 mod ending;
 mod events;
 mod fleet;
+mod haulage;
 mod industry;
 mod level;
 mod money;
@@ -68,6 +69,7 @@ mod progress;
 mod pull;
 mod quick;
 mod rivals;
+mod seeding;
 mod services;
 mod shared;
 mod standing;
@@ -90,6 +92,7 @@ pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
     TRAINS_VERSION, VEHICLE_SPACE,
 };
+pub use haulage::Haulage;
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
@@ -97,6 +100,7 @@ pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
@@ -456,6 +460,8 @@ pub struct Session {
     industry: Option<Box<Industry>>,
     /// The electricity that was made, in a game that counts it.
     power: industry::Power,
+    /// Land that trains sow, on the map that has some.
+    seeding: Option<Box<seeding::Seeding>>,
     /// The original's prices and the locomotives on sale, in a game that has them:
     /// a boot input and what the scenario's events make of it. `None` where track
     /// has one price a unit and every locomotive is sold.
@@ -490,6 +496,8 @@ pub struct Session {
     /// How many pieces of track the scenario still lets the company lay, in a game that has
     /// that rule: whether it does is a boot input. `None` where nothing limits it.
     track_left: Option<usize>,
+    /// How far under nothing that was before the first event gave any.
+    track_owed: i32,
     /// What the scenario keeps the player's company from building.
     build_bars: BuildBars,
     /// What everything stood at in the books when something was taken down last. `None`
@@ -747,7 +755,7 @@ pub struct ScenarioRules {
 /// time goes on, and no more at what was taken back by then (#576), 11 since a map is
 /// corrected as the original corrects it ([`rt3_kit::corrections`], #604).
 pub const RULES_VERSION: u32 = 11;
-/// Since this one electricity is counted too. A new game has it only where its map asks for
+/// Since this one electricity is counted too, and the land that trains sow. A new game has it only where its map asks for
 /// it ([`rules_for`]).
 pub const RULES_COUNTING_POWER: u32 = 12;
 
@@ -761,11 +769,15 @@ pub fn rules_for(rules: &Rules) -> u32 {
     }
 }
 
-/// Whether a measure is of the electricity that power plants make.
+/// Whether a measure is of the electricity that power plants make, or of the land that trains
+/// sow and the stations they have been to.
 fn of_power(measure: Measure) -> bool {
     matches!(
         measure,
-        Measure::GameElectricity(_) | Measure::CompanyElectricity(_)
+        Measure::GameElectricity(_)
+            | Measure::CompanyElectricity(_)
+            | Measure::SeededArea
+            | Measure::StationsVisited
     )
 }
 /// The first version whose maps are corrected.
@@ -964,6 +976,8 @@ impl Facts for At<'_> {
             }
             Measure::GameElectricity(period) => self.session.power.of(None, period),
             Measure::CompanyElectricity(period) => self.session.power.of(Some(0), period),
+            Measure::SeededArea => self.session.seeded()? as i64,
+            Measure::StationsVisited => self.session.stations_visited()? as i64,
             Measure::Random(most) => {
                 let mut draws = self.draws?.borrow_mut();
                 i64::from(draws.between(1, i32::from(most)))
@@ -1971,11 +1985,13 @@ impl Session {
             land: None,
             industry: None,
             power: Default::default(),
+            seeding: None,
             trade: None,
             events: None,
             money: None,
             pulling: None,
             track_left: None,
+            track_owed: 0,
             build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
@@ -2074,11 +2090,13 @@ impl Session {
             land: None,
             industry: None,
             power: Default::default(),
+            seeding: None,
             trade: None,
             events: None,
             money: None,
             pulling: None,
             track_left: None,
+            track_owed: 0,
             build_bars: BuildBars::default(),
             moved: [0.0; 2],
             ended: None,
@@ -2176,6 +2194,9 @@ impl Session {
                             | Measure::TerritoryToTerritory { .. }
                             | Measure::TerritoryToCity { .. } => self.land.is_some(),
                             Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
+                            Measure::SeededArea | Measure::StationsVisited => {
+                                self.seeding.is_some()
+                            }
                             _ if of_power(measure) => self.industry.is_some(),
                             Measure::CompanySpeed(class, _) => self.speed(class, ever).is_some(),
                             Measure::CompanyTerritoriesConnected => self.land.is_some(),
@@ -2272,6 +2293,7 @@ impl Session {
         }
         self.restart_events();
         self.restart_money();
+        self.restart_seeding();
         self.restart_track_limit();
         self.restart_offers();
         self.weather = self.first_weather.clone();
@@ -4458,7 +4480,7 @@ impl Session {
             }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
-                self.retire_train(train);
+                self.retire_at_a_loss(train);
             }
             SessionOrder::ReplaceLocomotive {
                 train,
@@ -5272,6 +5294,7 @@ impl Session {
                 }
                 writeln!(out, "build-bars {version} {bars:?}").unwrap();
             }
+            self.write_barren(&mut out);
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();
             }
@@ -5412,6 +5435,7 @@ impl Session {
         }
         self.write_industry(&mut out);
         self.power.write(&mut out);
+        self.write_seeding(&mut out);
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }

@@ -203,6 +203,12 @@ pub fn crop(name: &str) -> Option<u8> {
     u8::try_from(wood * SIZE_COUNT + SIZE_COUNT - 1).ok()
 }
 
+/// The kind of what grows on land that a train has sown, full grown (`0x0044c7c0`).
+pub fn seeded(hills: bool) -> u8 {
+    let wood = if hills { 1 } else { 4 };
+    (wood * SIZE_COUNT + SIZE_COUNT - 1) as u8
+}
+
 /// The table of kinds.
 fn kinds(names: &[String]) -> Option<Vec<u16>> {
     // The rows of each species and size: `decid3_5B` is a decid3 of size 5.

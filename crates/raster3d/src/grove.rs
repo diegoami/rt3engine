@@ -77,6 +77,11 @@ impl Grove {
         &self.models
     }
 
+    /// Other trees of the same models.
+    pub fn of(&self, trees: Vec<Planted>) -> Grove {
+        Grove::new(self.models.clone(), trees)
+    }
+
     /// Every tree, the south first.
     pub fn trees(&self) -> impl Iterator<Item = &Planted> {
         self.rows.iter().flatten()

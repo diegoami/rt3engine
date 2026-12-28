@@ -599,7 +599,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::DiningCar => "Dining car",
         Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
+        Control::TurnLedger(LedgerPage::Overview) => "Overview",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
+        Control::TurnLedger(LedgerPage::Haulage) => "Haulage",
+        Control::TurnLedger(LedgerPage::Companies) => "Companies",
         Control::TurnLedger(LedgerPage::Balance) => "Balance",
         Control::TurnLedger(LedgerPage::Shares) => "Shares",
         Control::TurnLedger(LedgerPage::Industry) => "Industry",
@@ -1154,6 +1157,18 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LeaveCargo => (
             "Close",
             "What is chosen stays. It holds from the next loading on.",
+        ),
+        Control::TurnLedger(LedgerPage::Overview) => (
+            "Your company at a glance",
+            "The year so far beside the two before it, and what the investors think.",
+        ),
+        Control::TurnLedger(LedgerPage::Haulage) => (
+            "What the trains did",
+            "Loads, how far they went, and what each mile brought. Breakdowns too.",
+        ),
+        Control::TurnLedger(LedgerPage::Companies) => (
+            "List of companies",
+            "Revenue, profit, cash and miles of track of all.",
         ),
         Control::TurnLedger(LedgerPage::Accounts) => (
             "Accounts",

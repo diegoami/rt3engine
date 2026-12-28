@@ -52,7 +52,7 @@ fn year_words_of_every_shipped_map_are_ordered_and_name_the_start() {
         }
         let bytes = fs::read(&path).expect("map");
         let Ok(map) = GmpMap::from_bytes(&path, &bytes) else {
-            continue; // the three 9609 and 9610 maps, which are not read
+            continue;
         };
         let [low, high, middle] = map.year_words();
         assert!(
@@ -64,7 +64,7 @@ fn year_words_of_every_shipped_map_are_ordered_and_name_the_start() {
         maps += 1;
         equal += usize::from(low == high && high == middle);
     }
-    assert_eq!((maps, equal), (40, 28));
+    assert_eq!((maps, equal), (41, 28));
 
     // The two maps the start year was checked against: a fresh native game
     // of *British Isles* showed January 1829.

@@ -2,7 +2,7 @@
 //! scenario keeps them from (`docs/evidence/rivals-v1.md`, #429).
 
 use crate::companies::{self, Finance, Line};
-use crate::formats::{V9701, V9901};
+use crate::formats::{V9609, V9610, V9701, V9901};
 use crate::map::{scenario_payload, GmpMap, SCENARIO_FRAME_AT};
 use crate::money;
 use crate::players::{self, Chairman};
@@ -173,7 +173,10 @@ pub fn pool(bytes: &[u8]) -> Vec<u8> {
 /// The first seat is the player's. The others have the same one-based IDs as
 /// the player records, and the table marks which can be seated as computers.
 fn computer_seats(bytes: &[u8]) -> Option<impl Iterator<Item = (u32, &[u8; SEAT_BYTES])>> {
-    if !matches!(GmpMap::peek_version(bytes), Some(V9701 | V9901)) {
+    if !matches!(
+        GmpMap::peek_version(bytes),
+        Some(V9609 | V9610 | V9701 | V9901)
+    ) {
         return None;
     }
     scenario_payload(bytes)?;
