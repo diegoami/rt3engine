@@ -448,6 +448,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
+        End::Join(Join::Another { .. }) => "a branch off another company's track",
         End::Interior(_) => "track, not its end",
     }
 }

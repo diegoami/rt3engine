@@ -17,8 +17,9 @@ pub(crate) struct Merged {
 }
 
 impl Network {
-    /// The paths of this network and those of another, which nothing joins yet.
-    pub(crate) fn with(&self, other: &Network) -> Merged {
+    /// The paths of this network and those of another company's, by its number. What of this
+    /// one's joined the other's track ([`Join::Another`]) branches off it from now on.
+    pub(crate) fn with(&self, other: &Network, company: u32) -> Merged {
         let both = [self, other];
         let stood = both.map(|one| one.standing_lines().map_or(0, |lines| lines.len()));
         let mut from: Vec<(usize, usize)> = Vec::new();
@@ -83,6 +84,27 @@ impl Network {
                 lines.push(line);
             }
         }
+        let first = |whose: usize| from.iter().filter(move |one| one.0 == whose);
+        for (_, path) in first(0) {
+            let path = now[0][*path];
+            for end in 0..2 {
+                if network.joins[path][end] != Some(Join::Another { company }) {
+                    continue;
+                }
+                let points = &network.paths[path];
+                let at = points[if end == 0 { 0 } else { points.len() - 1 }];
+                let theirs = first(1).map(|(_, path)| now[1][*path]);
+                let onto = theirs
+                    .map(|path| (nearest_segment(&network.paths[path], at).1, path))
+                    .filter(|(away, _)| *away <= CONTACT_TOLERANCE)
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                network.joins[path][end] = onto.map(|(_, path)| Join::Branch { path });
+                match onto {
+                    Some((_, onto)) => network.give_point(onto, at),
+                    None => network.live_ends.push((at, path, end as u8)),
+                }
+            }
+        }
         Merged {
             network: network.for_good(lines),
             from,
@@ -128,7 +150,7 @@ mod tests {
     #[test]
     fn two_networks_keep_their_lines_joins_and_stations() {
         let (one, other) = (network(0.0, 10), network(5_000.0, 20));
-        let merged = one.with(&other);
+        let merged = one.with(&other, 2);
         let order = [0, 0, 1, 1, 0, 0, 0, 1, 1, 1].into_iter();
         let order: Vec<(usize, usize)> = order.zip([0, 1, 0, 1, 2, 3, 4, 2, 3, 4]).collect();
         assert_eq!(merged.from, order);
@@ -173,10 +195,10 @@ mod tests {
     #[test]
     fn a_company_without_track_gets_the_others() {
         let other = network(0.0, 10);
-        let merged = Network::default().with(&other);
+        let merged = Network::default().with(&other, 2);
         assert_eq!(merged.network.paths(), other.paths());
         assert_eq!(merged.from[4], (1, 4));
-        let same = other.with(&Network::default());
+        let same = other.with(&Network::default(), 2);
         assert_eq!(same.network.joins(), other.joins());
     }
 }

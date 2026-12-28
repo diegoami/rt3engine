@@ -66,6 +66,7 @@ mod pull;
 mod quick;
 mod rivals;
 mod services;
+mod shared;
 mod standing;
 mod straight;
 mod takedown;
@@ -88,6 +89,7 @@ pub use names::{NameRefusal, LONGEST_NAME};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
+pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 pub use ways::NoWay;
@@ -398,6 +400,8 @@ pub struct Session {
     steep_ground: bool,
     /// The ground of the buildings the game drew, where it is in the way of track.
     obstacles: Option<Obstacles>,
+    /// Whether track may join another company's.
+    shared_track: bool,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1486,6 +1490,7 @@ fn join_text(join: Option<Join>) -> String {
         Some(Join::Station { station, point }) => format!("station:{station}:{point}"),
         Some(Join::CommittedEnd { path, end }) => format!("committed:{path}:{end}"),
         Some(Join::Branch { path }) => format!("branch:{path}"),
+        Some(Join::Another { company }) => format!("another:{company}"),
     }
 }
 
@@ -1808,6 +1813,7 @@ impl Session {
             water_by_table: false,
             steep_ground: false,
             obstacles: None,
+            shared_track: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1905,6 +1911,7 @@ impl Session {
             water_by_table: false,
             steep_ground: false,
             obstacles: None,
+            shared_track: false,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2077,6 +2084,9 @@ impl Session {
         from: impl Fn(&BuiltStation) -> bool,
         to: impl Fn(&BuiltStation) -> bool,
     ) -> bool {
+        if self.shared_track {
+            return self.joined_over_all(from, to);
+        }
         self.rails().joined(from, to)
     }
 
@@ -2616,6 +2626,7 @@ impl Session {
             by_table: self.water_by_table,
             rights: self.rights(),
             others: self.others(),
+            shares: self.shared_track,
             laying: Laying::default(),
             network: Some(&self.network),
             track_left: self.track_left,
@@ -4936,6 +4947,9 @@ impl Session {
             }
             if self.obstacles.is_some() {
                 writeln!(out, "obstacles {}", crate::freight::OBSTACLES_VERSION).unwrap();
+            }
+            if self.shared_track {
+                writeln!(out, "shared-track {SHARED_TRACK_VERSION}").unwrap();
             }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();

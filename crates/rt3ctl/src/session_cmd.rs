@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 38] = [
+const BOOT_FIELDS: [&str; 39] = [
     LEVEL,
     COUNTS,
     "save",
@@ -111,6 +111,7 @@ const BOOT_FIELDS: [&str; 38] = [
     "track_limit",
     "build_bars",
     "obstacles",
+    "shared_track",
     "map_upgrades",
     "rivals",
     COMPUTER_PLAYERS,
@@ -1061,6 +1062,7 @@ enum BootSource {
         track_limit: bool,
         build_bars: bool,
         obstacles: bool,
+        shared_track: bool,
         map_upgrades: bool,
         rivals: Option<u32>,
         computer_players: u8,
@@ -1371,6 +1373,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             track_limit,
             build_bars,
             obstacles,
+            shared_track,
             map_upgrades,
             rivals,
             computer_players,
@@ -1448,6 +1451,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where track ran through the buildings a game drew.
             if *obstacles {
                 value["boot"]["obstacles"] = json!(engine::freight::OBSTACLES_VERSION);
+            }
+            // Absent where no track may join another company's.
+            if *shared_track {
+                value["boot"]["shared_track"] = json!(engine::session::SHARED_TRACK_VERSION);
             }
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
@@ -1917,6 +1924,11 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 .is_some(),
                 obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
                     .is_some(),
+                shared_track: versioned(
+                    "shared_track",
+                    u64::from(engine::session::SHARED_TRACK_VERSION),
+                )?
+                .is_some(),
                 map_upgrades: versioned(
                     "map_upgrades",
                     u64::from(engine::carriage::MAP_UPGRADES_VERSION),
@@ -2218,6 +2230,7 @@ fn join_json(join: &Option<Join>) -> Value {
             json!({"committed-end": {"end": end, "path": path}})
         }
         Some(Join::Branch { path }) => json!({"branch": {"path": path}}),
+        Some(Join::Another { company }) => json!({"another": {"company": company}}),
     }
 }
 
@@ -2326,6 +2339,15 @@ fn join_from_json(value: &Value) -> Result<Option<Join>, String> {
             };
             Join::Branch {
                 path: whole(path, "path")?,
+            }
+        }
+        "another" => {
+            let [company] = members(fields, &["company"], "a join with another's track")?[..]
+            else {
+                unreachable!("one member")
+            };
+            Join::Another {
+                company: whole(company, "company")?,
             }
         }
         other => return Err(format!("unknown join kind {other:?}")),
@@ -3265,6 +3287,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             track_limit,
             build_bars,
             obstacles,
+            shared_track,
             map_upgrades,
             rivals,
             computer_players,
@@ -3297,6 +3320,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 track_limit: *track_limit,
                 build_bars: *build_bars,
                 obstacles: *obstacles,
+                shared_track: *shared_track,
                 map_upgrades: *map_upgrades,
                 rivals: *rivals,
                 computer_players: *computer_players,
@@ -3872,6 +3896,8 @@ fn new_map_game(
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
             obstacles: whole,
+            // Trains do not run over another's track yet.
+            shared_track: false,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             // A sandbox has no companies with money.
             rivals,
@@ -5361,7 +5387,10 @@ mod tests {
             }),
             SessionOrder::BuildTrackPath(BuildTrackPath {
                 points: vec![[1.0, 2.0], [3.0, 4.0]],
-                joins: [Some(Join::Branch { path: 2 }), None],
+                joins: [
+                    Some(Join::Branch { path: 2 }),
+                    Some(Join::Another { company: 3 }),
+                ],
             }),
             SessionOrder::AssignSchedule {
                 train: 1,

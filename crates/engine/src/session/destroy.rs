@@ -115,6 +115,11 @@ impl Session {
         };
         rivals.changes += 1;
         let id = rivals.all[index].id;
+        if self.shared_track {
+            if let Some(network) = self.network.let_go(id, &lines) {
+                self.network = network;
+            }
+        }
         if let Some(one) = rivals.railways.iter_mut().find(|one| one.company == id) {
             one.lines = lines;
             one.buildings.retain(|one| !gone.contains(&one.slot));

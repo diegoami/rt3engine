@@ -520,7 +520,7 @@ impl TrackTool {
                     None => End::Interior(contact),
                 }
             }
-            Some(join @ Join::Branch { .. }) => End::Join(join),
+            Some(join @ (Join::Branch { .. } | Join::Another { .. })) => End::Join(join),
         };
         self.draft = Some(Draft {
             points: vec![*points.last().unwrap()],

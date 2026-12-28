@@ -261,6 +261,9 @@ impl TrackWorld for As<'_> {
     fn others(&self) -> &[crate::standing::Railway] {
         self.world.others()
     }
+    fn shares_track(&self) -> bool {
+        self.world.shares_track()
+    }
     fn laying(&self) -> Laying {
         self.laying
     }

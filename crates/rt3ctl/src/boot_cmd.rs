@@ -815,6 +815,8 @@ pub(crate) struct MapGame {
     pub build_bars: bool,
     /// Whether the buildings the game draws are in the way.
     pub obstacles: bool,
+    /// Whether track may join another company's.
+    pub shared_track: bool,
     pub map_upgrades: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
@@ -858,6 +860,7 @@ pub(crate) fn start_map_session(
         track_limit,
         build_bars,
         obstacles,
+        shared_track,
         map_upgrades,
         rivals,
         computer_players,
@@ -1083,6 +1086,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match obstacles {
             true => session.with_obstacles(bodies?),
+            false => Some(session),
+        })
+        .and_then(|session| match shared_track {
+            true => session.with_shared_track(),
             false => Some(session),
         })
         .and_then(|session| match money {
