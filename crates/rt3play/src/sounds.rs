@@ -12,15 +12,21 @@ use std::sync::Arc;
 use sound::device::{Loudspeaker, Status};
 use sound::{mix, Clip, Desk, Play, Voice};
 
+use self::around::{Country, Once, Site, Weather};
 use self::effects::Heard;
-use self::trains::{Listener, Running, Voices, Yard};
+use self::speech::{Story, Teller};
+use self::trains::{Listener, Running, Sounding, Voices, Yard};
 
+pub mod around;
 pub mod effects;
+pub mod speech;
 pub mod trains;
 
 /// How loud the original has its music at full: 0.24 of what is set (`0x00531d30`), and 0.32
 /// of that (`0x00557d90`). In the running game 0.0758 was measured.
 const MUSIC: f32 = 0.24 * 0.32;
+/// And its spoken words: 0.8 of what is set (`0x004b8e60`), and the same of that.
+const SPEECH: f32 = 0.8 * 0.32;
 /// The piece while no game is open (`0x00468580`). In a game it does not come.
 const FIRST: &str = "Shuffle Train Blues";
 /// None of the last so many comes again at once, in a game.
@@ -81,6 +87,23 @@ struct Reading {
     comes: Receiver<Option<Clip>>,
 }
 
+/// What sounds on and on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Loop {
+    Train(usize),
+    Works(usize),
+    Rain,
+}
+
+/// The spoken words: read on a thread of their own, and then so loud.
+#[derive(Default)]
+enum Words {
+    #[default]
+    None,
+    Read(Option<Receiver<Option<Clip>>>),
+    Spoken(Voice, u32),
+}
+
 struct Playing {
     piece: usize,
     voice: Voice,
@@ -116,8 +139,14 @@ pub struct Sounds {
     short_come: Option<Receiver<HashMap<String, Arc<Clip>>>>,
     types: HashMap<String, Voices>,
     yard: Yard,
-    /// The chugs that sound, by the train, and which file each has.
-    chugs: HashMap<usize, (Voice, trains::Sounding)>,
+    /// The buildings that sound, and what they were asked for with.
+    sites: (Option<(usize, usize)>, Vec<Site>),
+    country: Country,
+    /// The sounds that go on, and how loud all of them are.
+    loops: HashMap<Loop, (Voice, Sounding)>,
+    loops_at: Option<f32>,
+    teller: Teller,
+    words: Words,
     silenced: bool,
     in_game: bool,
     /// The piece fades, for another to follow.
@@ -156,7 +185,12 @@ impl Sounds {
             short_come: None,
             types: HashMap::new(),
             yard: Yard::default(),
-            chugs: HashMap::new(),
+            sites: (None, Vec::new()),
+            country: Country::default(),
+            loops: HashMap::new(),
+            loops_at: None,
+            teller: Teller::default(),
+            words: Words::None,
             silenced: false,
             in_game: false,
             fades: false,
@@ -205,7 +239,11 @@ impl Sounds {
     pub fn in_game(&mut self, is: bool) {
         if std::mem::replace(&mut self.in_game, is) != is {
             (self.ready, self.reading) = (None, None);
-            self.no_trains();
+            self.no_loops();
+            self.hush();
+            self.sites = (None, Vec::new());
+            (self.yard, self.country) = (Yard::default(), Country::default());
+            self.teller = Teller::default();
             if let Some(playing) = &self.playing {
                 self.desk.fade(playing.voice, FADES);
                 self.fades = true;
@@ -227,62 +265,148 @@ impl Sounds {
         self.short_come = made.ok().map(|_| comes);
     }
 
-    fn no_trains(&mut self) {
-        for (_, (voice, _)) in self.chugs.drain() {
+    fn no_loops(&mut self) {
+        for (_, (voice, _)) in self.loops.drain() {
             self.desk.end(voice);
         }
     }
 
-    /// Lets the trains of a game be heard where the view is, so loud in percent of the
+    /// The buildings of a game that sound, which are asked for when `key` is another one.
+    pub fn sites(&mut self, key: (usize, usize), sites: impl FnOnce() -> Vec<Site>) {
+        if self.sites.0.replace(key) != Some(key) {
+            self.sites.1 = sites();
+        }
+    }
+
+    /// Lets the world of a game be heard where the view is, so loud in percent of the
     /// original's at full.
-    pub fn trains(&mut self, trains: &[Running], ear: &Listener, percent: u32) {
-        let heard = self.yard.hear(trains, ear, &self.types);
+    pub fn world(
+        &mut self,
+        trains: &[Running],
+        weather: Weather,
+        ear: &Listener,
+        now_ms: u64,
+        percent: u32,
+    ) {
+        let trains = self.yard.hear(trains, ear, &self.types);
+        let seed = &mut self.seed;
+        let chance = &mut |below: usize| chance(seed, below);
+        let sites = &self.sites.1;
+        let around = self.country.hear(sites, weather, ear, now_ms, chance);
         if !matches!(self.speaker.status(), Status::Plays(_)) || percent == 0 {
-            return self.no_trains();
+            return self.no_loops();
         }
         let share = percent.min(100) as f32 / 100.0;
-        let play = |one: &trains::Sounding, again: bool| Play {
+        let chugs = trains.chugs.into_iter();
+        let steady = around.steady.into_iter();
+        let loops = (chugs.map(|(id, one)| (Loop::Train(id), one)))
+            .chain(steady.map(|(id, one)| (Loop::Works(id), one)))
+            .chain(around.rain.map(|one| (Loop::Rain, one)));
+        self.go_round(loops.collect(), share);
+        if self.silenced {
+            return;
+        }
+        let whistles = trains.whistles.into_iter().map(|sounding| Once {
+            sounding,
+            after: 0.0,
+            hertz: None,
+        });
+        for one in whistles.chain(around.once) {
+            let Some(clip) = self.short.get(&*one.sounding.file) else {
+                continue;
+            };
+            let hertz = one.hertz.map(|hertz| hertz / clip.rate() as f32);
+            let play = Play {
+                loud: one.sounding.loud.map(|ear| ear * share),
+                speed: hertz.unwrap_or(one.sounding.speed),
+                after: one.after,
+                ..Play::default()
+            };
+            self.desk.begin(clip, play);
+        }
+    }
+
+    /// Lets these go on, begins those of them that are new, and ends all others.
+    fn go_round(&mut self, now: HashMap<Loop, Sounding>, share: f32) {
+        let play = |one: &Sounding| Play {
             loud: one.loud.map(|ear| ear * share),
             speed: one.speed,
-            again,
+            again: true,
             ..Play::default()
         };
-        let gone = |train: &usize| !heard.chugs.iter().any(|(id, _)| id == train);
-        let gone: Vec<usize> = self.chugs.keys().copied().filter(gone).collect();
-        for train in gone {
-            if let Some((voice, _)) = self.chugs.remove(&train) {
+        let louder = self.loops_at.replace(share) != Some(share);
+        let gone = self.loops.keys().filter(|one| !now.contains_key(one));
+        for one in gone.copied().collect::<Vec<Loop>>() {
+            if let Some((voice, _)) = self.loops.remove(&one) {
                 self.desk.end(voice);
             }
         }
-        for (train, now) in &heard.chugs {
-            let known = self.chugs.get(train).copied();
-            let same =
-                known.filter(|(voice, was)| was.file == now.file && self.desk.sounds(*voice));
-            match same {
-                // The mixer is told of what one could hear.
-                Some((_, was)) if was.is_like(now) => {}
-                Some((voice, _)) => {
-                    self.desk.change(voice, play(now, true));
-                    self.chugs.insert(*train, (voice, *now));
-                }
-                None => {
-                    if let Some((voice, _)) = known {
-                        self.desk.end(voice);
+        for (which, now) in now {
+            if let Some((voice, was)) = self.loops.get_mut(&which) {
+                if was.file == now.file && self.desk.sounds(*voice) {
+                    // The mixer is told of what one could hear.
+                    if louder || !was.is_like(&now) {
+                        self.desk.change(*voice, play(&now));
+                        *was = now;
                     }
-                    let clip = self.short.get(now.file);
-                    match clip.and_then(|clip| self.desk.begin(clip, play(now, true))) {
-                        Some(voice) => self.chugs.insert(*train, (voice, *now)),
-                        None => self.chugs.remove(train),
-                    };
+                    continue;
                 }
+                self.desk.end(*voice);
+                self.loops.remove(&which);
+            }
+            let clip = self.short.get(&*now.file);
+            if let Some(voice) = clip.and_then(|clip| self.desk.begin(clip, play(&now))) {
+                self.loops.insert(which, (voice, now));
             }
         }
-        if !self.silenced {
-            for one in &heard.whistles {
-                if let Some(clip) = self.short.get(one.file) {
-                    self.desk.begin(clip, play(one, false));
-                }
+    }
+
+    /// Lets the words be spoken that a game has to say now, so loud in percent of the
+    /// original's at full. The music waits for them.
+    pub fn tell(&mut self, story: &Story, percent: u32) {
+        let seed = &mut self.seed;
+        let chance = &mut |below: usize| chance(seed, below);
+        let next = self.teller.next(story);
+        let plays = matches!(self.speaker.status(), Status::Plays(_));
+        if percent == 0 || self.silenced || !plays {
+            if percent == 0 {
+                self.hush();
             }
+        } else if let Some(moment) = next {
+            let root = self.root.as_deref();
+            let file = root.and_then(|root| speech::file(root, &story.map, moment, chance));
+            if let Some(file) = file {
+                self.hush();
+                self.words = Words::Read(read_piece(file));
+            }
+        }
+        let loud = Play {
+            loud: [percent.min(100) as f32 / 100.0 * SPEECH; 2],
+            ..Play::default()
+        };
+        self.words = match std::mem::take(&mut self.words) {
+            Words::Read(Some(comes)) => match comes.try_recv() {
+                Ok(Some(clip)) => match self.desk.begin(&Arc::new(clip), loud) {
+                    Some(voice) => Words::Spoken(voice, percent),
+                    None => Words::None,
+                },
+                Err(TryRecvError::Empty) => Words::Read(Some(comes)),
+                _ => Words::None,
+            },
+            Words::Spoken(voice, _) if !self.desk.sounds(voice) => Words::None,
+            Words::Spoken(voice, was) => {
+                if was != percent {
+                    self.desk.change(voice, loud);
+                }
+                Words::Spoken(voice, percent)
+            }
+            _ => Words::None,
+        };
+    }
+
+    fn hush(&mut self) {
+        if let Words::Spoken(voice, _) = std::mem::take(&mut self.words) {
+            self.desk.end(voice);
         }
     }
 
@@ -366,7 +490,9 @@ impl Sounds {
     /// full.
     pub fn poll(&mut self, now_ms: u64, music: u32) {
         let heard = matches!(self.speaker.status(), Status::Plays(_));
-        self.go_on(now_ms, music, heard);
+        // It waits while somebody speaks.
+        let speaks = !matches!(self.words, Words::None);
+        self.go_on(now_ms, if speaks { 0 } else { music }, heard);
     }
 
     /// The same, where `heard` says whether there is a loudspeaker.
@@ -376,7 +502,7 @@ impl Sounds {
         let before = self.now_ms.replace(now_ms).unwrap_or(now_ms);
         let passed = now_ms.saturating_sub(before) as f64;
         if self.music.replace(music) != Some(music) {
-            if let Some(playing) = &self.playing {
+            if let Some(playing) = self.playing.as_ref().filter(|_| !self.fades) {
                 self.desk.change(playing.voice, loud(music));
             }
         }
@@ -449,20 +575,23 @@ impl Sounds {
         let Some(piece) = next else {
             return;
         };
-        let (gives, comes) = mpsc::channel();
-        let path = self.pieces[piece].clone();
-        let made = std::thread::Builder::new()
-            .name("music".to_string())
-            .spawn(move || {
-                let bytes = std::fs::read(path).ok();
-                let clip = bytes.and_then(|bytes| Clip::mp3(&bytes).ok());
-                // Nobody waits any more where the window was closed.
-                let _ = gives.send(clip);
-            });
-        if made.is_ok() {
-            self.reading = Some(Reading { piece, comes });
-        }
+        let comes = read_piece(self.pieces[piece].clone());
+        self.reading = comes.map(|comes| Reading { piece, comes });
     }
+}
+
+/// Reads a piece on a thread of its own.
+fn read_piece(path: PathBuf) -> Option<Receiver<Option<Clip>>> {
+    let (gives, comes) = mpsc::channel();
+    let made = std::thread::Builder::new()
+        .name("music".to_string())
+        .spawn(move || {
+            let bytes = std::fs::read(path).ok();
+            let clip = bytes.and_then(|bytes| Clip::mp3(&bytes).ok());
+            // Nobody waits any more where the window was closed.
+            let _ = gives.send(clip);
+        });
+    made.ok().map(|_| comes)
 }
 
 /// A number below another. Xorshift: good enough for the order of the pieces.

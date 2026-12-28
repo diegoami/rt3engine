@@ -90,3 +90,17 @@ fn the_money_of_a_train_rings() {
     }
     panic!("no train brought anything");
 }
+
+#[test]
+fn the_buildings_of_a_game_and_its_beginning_are_heard() {
+    let mut window = Window::opened();
+    let story = window.host.story();
+    assert_eq!((story.map.as_str(), story.fresh), ("synthetic", true));
+    assert_eq!(story.ended, None);
+    let before = (window.host.sites_key(), window.host.sites());
+    two_stations(&mut window);
+    assert!(!window.host.story().fresh, "something was done");
+    let after = (window.host.sites_key(), window.host.sites());
+    assert_ne!(before.0, after.0, "they are asked for again");
+    assert_eq!(after.1.len(), before.1.len() + 2, "{:?}", after.1);
+}

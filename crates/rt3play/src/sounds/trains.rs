@@ -1,6 +1,7 @@
 //! What trains sound like (`docs/evidence/sound-v1.md`): each locomotive chugs all the time, by
 //! how fast it goes, and whistles as it leaves a stop. What is far is quieter.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -40,7 +41,7 @@ const FAR: f64 = 64.0 * NEAR;
 /// A chug beside a whistle at the same place, as it was measured in the running original.
 const CHUG: f64 = 0.35;
 /// So much of it has either ear for a sound straight ahead: a whistle 219 units away had 0.175.
-const EAR: f64 = 0.42;
+pub(super) const EAR: f64 = 0.42;
 /// So many trains are heard at a time, the loudest.
 pub const HEARD: usize = 12;
 
@@ -92,16 +93,28 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// How loud a sound at a place is for the left and the right ear.
+    /// How far a place is.
+    pub fn away(&self, at: [f64; 3]) -> f64 {
+        let way = (0..3).map(|axis| at[axis] - self.eye[axis]);
+        way.map(|part| part * part).sum::<f64>().sqrt()
+    }
+
+    /// How loud a train at a place is for the left and the right ear.
     pub fn hears(&self, at: [f64; 3]) -> [f32; 2] {
+        self.hears_of(at, NEAR, FAR)
+    }
+
+    /// The same of a sound that is as loud as it can be up to `near`, and not heard beyond
+    /// `end`.
+    pub fn hears_of(&self, at: [f64; 3], near: f64, end: f64) -> [f32; 2] {
         let way: [f64; 3] = std::array::from_fn(|axis| at[axis] - self.eye[axis]);
-        let far = way.iter().map(|part| part * part).sum::<f64>().sqrt();
-        if !far.is_finite() || far > FAR {
+        let far = self.away(at);
+        if !far.is_finite() || far > end {
             return [0.0; 2];
         }
         let aside: f64 = (0..3).map(|axis| way[axis] * self.right[axis]).sum();
         let aside = (aside / far.max(1.0)).clamp(-1.0, 1.0);
-        let loud = EAR * NEAR / far.max(NEAR);
+        let loud = EAR * near / far.max(near);
         [1.0 - aside, 1.0 + aside].map(|share| (loud * share) as f32)
     }
 }
@@ -118,9 +131,9 @@ fn chugs(speed: f64, top: f64, electric: bool) -> (f32, f64) {
 }
 
 /// A sound of a train: which file, how fast, and how loud for each ear.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Sounding {
-    pub file: &'static str,
+    pub file: Cow<'static, str>,
     pub speed: f32,
     pub loud: [f32; 2],
 }
@@ -164,14 +177,14 @@ impl Yard {
             };
             let (speed, strong) = chugs(train.speed, train.top, voices.electric);
             let chug = Sounding {
-                file: voices.chug,
+                file: voices.chug.into(),
                 speed,
                 loud: loud.map(|ear| ear * (CHUG * strong) as f32),
             };
             heard.chugs.push((train.id, chug));
             if self.stood.contains(&train.id) && !train.at_stop {
                 heard.whistles.push(Sounding {
-                    file: voices.whistle,
+                    file: voices.whistle.into(),
                     speed: 1.0,
                     loud,
                 });
@@ -243,7 +256,7 @@ mod tests {
         let stands = hear(&[train(true, 0.0)]);
         assert_eq!((stands.chugs.len(), stands.whistles.len()), (1, 0));
         let leaves = hear(&[train(false, 0.0)]);
-        assert_eq!(leaves.whistles[0].file, "whistle_big_steam_01");
+        assert_eq!(&*leaves.whistles[0].file, "whistle_big_steam_01");
         assert!(hear(&[train(false, 0.0)]).whistles.is_empty(), "once");
         assert_eq!(hear(&[train(false, 9_000.0)]), Trains::default());
         let many: Vec<Running> = (0..40)
