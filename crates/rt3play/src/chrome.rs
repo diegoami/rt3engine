@@ -352,6 +352,8 @@ pub enum Control {
     /// laying.
     TakeDown,
     LayTrack,
+    /// Whether a station looks for a place that fits, or stands exactly as it is pointed.
+    Flexible(bool),
     /// Lays two tracks at once, and a second one beside a line of one.
     LayDouble,
     /// Chooses what bridges over water are built of.
@@ -625,6 +627,7 @@ impl Control {
             }
             Control::TakeDown => host.start_taking_down(),
             Control::LayTrack => host.lay_double(false),
+            Control::Flexible(flexible) => host.place_flexibly(flexible),
             Control::LayDouble => host.lay_double(true),
             Control::Bridge(kind) => host.choose_bridge(kind),
             Control::Tunnels => host.turn_tunnels(),

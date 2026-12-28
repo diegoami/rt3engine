@@ -227,7 +227,8 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     assert!(message.contains("OverlapsStation"), "{message}");
     assert_eq!(host.orders().len(), 2);
 
-    // A house, and water.
+    // A house, and water, where the station stands as it is pointed.
+    host.place_flexibly(false);
     let house = pixel(&host, [1450.0, 2300.0]);
     click(&mut host, house, 3_000);
     assert!(
@@ -235,6 +236,11 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
         "{}",
         host.status()
     );
+    // A flexible one has a place beside the house.
+    host.place_flexibly(true);
+    let fit = host.station_preview().expect("a preview");
+    assert_eq!(fit.refusal, None);
+    host.place_flexibly(false);
     let water = pixel(&host, [14.0 * 92.0, 20.0 * 92.0]);
     click(&mut host, water, 4_000);
     assert!(

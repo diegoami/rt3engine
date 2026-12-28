@@ -473,7 +473,12 @@ impl Chrome {
         };
         self.paragraphs(frame, engines, &head);
         let draft: Vec<(String, Rgb)> = if railway.draft.is_empty() {
-            vec![("No stops yet".to_string(), paint::MUTED)]
+            // Before it is bought, a click on a station does nothing.
+            let words = match railway.drafting {
+                true => "No stops yet",
+                false => "Buy it first, then choose its stops",
+            };
+            vec![(words.to_string(), paint::MUTED)]
         } else {
             railway
                 .draft

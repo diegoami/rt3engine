@@ -112,6 +112,12 @@ impl StationSite {
 /// [`track::SNAP_RADIUS_PX`] on the screen.
 pub const STAND_REACH: f64 = STATION_TRACK_OFFSET + 25.0;
 
+/// Declared: a flexible station is moved no farther than this from the pointer, in world
+/// units (a cell and a half), and looks for its place in so many rings of so many points.
+pub const FIT_REACH: f64 = 138.0;
+const FIT_RINGS: i32 = 9;
+const FIT_AROUND: i32 = 16;
+
 impl OrderDraft {
     /// The session order the host applies for this draft.
     pub fn to_session_order(&self) -> SessionOrder {
@@ -179,6 +185,8 @@ pub struct ClientCore {
     /// The Station tool's heading, in steps of
     /// [`STATION_HEADING_STEP_DEGREES`].
     station_step: u8,
+    /// Whether a station is turned, and moved a little, to where it can stand.
+    flexible: bool,
     station_size: StationSize,
     /// The id the session gives the next station.
     next_station: usize,
@@ -196,6 +204,7 @@ impl ClientCore {
             orders: Vec::new(),
             last_refusal: None,
             station_step: 0,
+            flexible: false,
             station_size: StationSize::Small,
             next_station: BUILT_STATION_BASE,
         }
@@ -256,6 +265,76 @@ impl ClientCore {
             heading,
             on_track: Some((spot, flipped)),
         }
+    }
+
+    /// Whether the Station tool looks for a place that fits, as the original's *Flexible*
+    /// does; otherwise a station stands exactly where and as it is pointed.
+    pub fn is_flexible(&self) -> bool {
+        self.flexible
+    }
+
+    pub fn set_flexible(&mut self, flexible: bool) {
+        self.flexible = flexible;
+    }
+
+    /// The site a click at `pointer` would take. A flexible station that something is in the
+    /// way of is turned first, by as little as will do, and else moved to the nearest place
+    /// within [`FIT_REACH`] where it can stand. Where there is none, and where moving is no
+    /// help, it is the site that is pointed at, for its refusal to be told.
+    pub fn station_fit(&self, pointer: WorldPoint, world: &dyn TrackWorld) -> StationSite {
+        let site = self.station_site(pointer);
+        if !self.flexible || site.on_track.is_some() || world.is_water(pointer) {
+            return site;
+        }
+        let network = self.track.network();
+        let in_the_way = matches!(
+            site.check(network, world),
+            Err(StationRefusal::OverlapsBuilding { .. }
+                | StationRefusal::OverlapsTrack { .. }
+                | StationRefusal::OverlapsOthersTrack { .. }
+                | StationRefusal::InWater)
+        );
+        if !in_the_way {
+            return site;
+        }
+        let turns = [0, 1, -1, 2, -2, 3, -3, 4];
+        let turned = turns.map(|turn| {
+            let by = f64::from(turn) * STATION_HEADING_STEP_DEGREES.to_radians();
+            (self.station_heading() + by).rem_euclid(std::f64::consts::TAU)
+        });
+        // Beside a station of one's own nobody looks for the place of another.
+        let taken = turned.map(|heading| StationSite {
+            at: pointer,
+            heading,
+            on_track: None,
+        });
+        let taken = taken.iter().any(|site| {
+            let checked = site.check(network, world);
+            matches!(checked, Err(StationRefusal::OverlapsStation { .. }))
+        });
+        if taken {
+            return site;
+        }
+        let rings = (0..=FIT_RINGS).flat_map(|ring| {
+            let away = FIT_REACH * f64::from(ring) / f64::from(FIT_RINGS);
+            let around = if ring == 0 { 1 } else { FIT_AROUND };
+            (0..around).map(move |step| {
+                let angle = f64::from(step) / f64::from(FIT_AROUND) * std::f64::consts::TAU;
+                [
+                    pointer[0] + away * angle.cos(),
+                    pointer[1] + away * angle.sin(),
+                ]
+            })
+        });
+        let sites = rings.flat_map(|at| {
+            turned.map(|heading| StationSite {
+                at,
+                heading,
+                on_track: None,
+            })
+        });
+        let mut fits = sites.filter(|site| site.check(network, world).is_ok());
+        fits.next().unwrap_or(site)
     }
 
     /// Turns the Station tool's heading by `steps` (negative turns the
@@ -511,7 +590,7 @@ impl ClientCore {
             else {
                 return None;
             };
-            let site = self.station_site(at);
+            let site = self.station_fit(at, world);
             let (at, heading) = (site.at, site.heading);
             return Some(match site.check(self.track.network(), world) {
                 Ok(()) if site.on_track.is_some() => {

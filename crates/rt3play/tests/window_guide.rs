@@ -251,14 +251,16 @@ fn a_refused_site_is_explained_beside_the_pointer() {
     assert_eq!(activity.notice.as_deref(), Some("In the water"));
     assert_eq!(activity.next.as_deref(), Some("Choose dry ground."));
 
-    // Good ground: no note, and nothing drawn in its ink.
+    // Good ground: nothing is refused there, and the note says which town it would serve.
     let water = pixel(&mut window, WATER);
     window.poll(&pointer(Some(water), false, 0.0, 2_000));
     let note = window.chrome.pointer_note_rect().expect("a note");
     let open = pixel(&mut window, [2_600.0, 1_000.0]);
     window.poll(&pointer(Some(open), false, 0.0, 2_100));
     assert_eq!(window.host.station_preview().expect("a site").refusal, None);
-    assert_eq!(window.chrome.pointer_note_rect(), None);
+    let activity = window.host.chrome_state(true).activity;
+    assert_eq!(activity.notice, None);
+    assert!(activity.note[0].contains("serve") || activity.note[0].contains("Serves"));
     assert_eq!(count(&window.frame(), note, REFUSED), 0);
 
     // Over the strip: gone.

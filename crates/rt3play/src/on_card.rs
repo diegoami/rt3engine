@@ -173,9 +173,12 @@ impl Glow {
         (left.abs() * 100.0).round() as i64 + (clouds * 100.0).round() as i64
     }
 
-    pub fn light(&self, months: f64) -> gpu3d::Daylight {
+    /// The light now. Who lays track or places a building has to see slopes and shores, and
+    /// has the nights as bright as they are made for anyone.
+    pub fn light(&self, months: f64, builds: bool) -> gpu3d::Daylight {
         let light = gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)));
-        light.with(self.brighter, self.weather.unwrap_or(self.sky(months)))
+        let brighter = if builds { 1.0 } else { self.brighter };
+        light.with(brighter, self.weather.unwrap_or(self.sky(months)))
     }
 
     fn goal(&self, months: f64) -> f64 {
@@ -844,7 +847,7 @@ mod tests {
         for _ in 0..40 {
             glow.pass(50, 70.0);
         }
-        assert_eq!(glow.light(70.0), gpu3d::Daylight::after(NOON));
+        assert_eq!(glow.light(70.0, false), gpu3d::Daylight::after(NOON));
         assert_eq!(glow.behind(70.0), 0);
         glow.set(false, 0.0, None);
         assert!(glow.behind(70.0) != 0);
