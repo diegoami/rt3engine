@@ -32,6 +32,7 @@ mod opening;
 mod outside;
 mod overview;
 mod settle;
+mod standing;
 mod state;
 mod stops;
 mod sweep;
@@ -49,6 +50,7 @@ pub use load::{load, load_corrected, load_corrected_with, load_with, Loaded, Sit
 pub use outside::{Output, Outside};
 pub use overview::Overview;
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
+pub use standing::{Bodies, Covered, HALF_TRACK, OBSTACLES_VERSION};
 pub use state::Unhashed;
 pub use stops::{Offer, Taken, LEAST_LOADS};
 pub use sweep::keep_to_one_core;

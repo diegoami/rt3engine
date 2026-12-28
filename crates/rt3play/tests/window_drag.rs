@@ -457,3 +457,80 @@ fn a_third_station_joins_the_middle_of_the_line() {
         assert!(window.host.session().player_route().is_some());
     }
 }
+
+/// The three drags that were tried in the running original at a lone house
+/// (`docs/evidence/track-laying-rules-v1.md`), by mouse in the installed *Britain*: one whose
+/// straight line leads through it bends round it and goes on to its end; one a cell beside it
+/// runs straight; one that ends at it is not laid through it, and says why.
+#[test]
+fn a_drag_bends_round_a_house() {
+    use engine::freight::CELL_UNITS;
+    let dir = std::env::temp_dir().join(format!("rt3play-round-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let size = (WIDTH, HEIGHT);
+    let Some(mut window) = Installed::open_map(&dir, "Britain", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the drag round a house");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    let session = window.host.session();
+    let middle = |corners: &[[f64; 2]]| {
+        [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<f64>() / corners.len() as f64)
+    };
+    // A house with nothing else near: the lines beside it are free to both sides.
+    let lone = |building: usize| {
+        let (kind, corners) = session.building_ground(building)?;
+        let at = middle(&corners);
+        let line = |up: f64| [-3.0, 3.0].map(|x| [at[0] + x * CELL_UNITS, at[1] + up]);
+        let free = |up: f64| {
+            let [from, to] = line(up);
+            is_clear(session, from, to)
+        };
+        let open = [-92.0, -60.0, 60.0, 92.0].into_iter().all(free);
+        (kind == "House" && !free(0.0) && open).then_some(at)
+    };
+    let house = (0..2_000).find_map(lone).expect("a house by itself");
+    window.click_control(Control::Tool(Tool::Track), 100);
+    window.host.look_at(house);
+    settle(&mut window, 200);
+    let mut drag = |up: f64, to: f64, t_ms: u64| {
+        let [from, to] = [-2.5, to].map(|x| [house[0] + x * CELL_UNITS, house[1] + up]);
+        let (press, over) = (pixel_in(&window, from), pixel_in(&window, to));
+        window.poll(&pointer(Some(press), false, 0.0, t_ms));
+        hold(&mut window, press, t_ms + 20);
+        hold(&mut window, over, t_ms + 40);
+        hold(&mut window, over, t_ms + 60);
+        let before = window.host.orders().len();
+        let_go(&mut window, over, t_ms + 80);
+        let orders = window.host.orders();
+        let laid = orders.get(before).map(|one| match &one.order {
+            SessionOrder::BuildTrackPath(path) => path.points.clone(),
+            SessionOrder::LayTrack { path, .. } => path.points.clone(),
+            other => panic!("{other:?}"),
+        });
+        let said = window.host.notice();
+        if laid.is_some() {
+            window.click_control(Control::Undo, t_ms + 90);
+        }
+        (laid, said, to)
+    };
+    let (through, said, to) = drag(0.0, 2.5, 1_000);
+    let through = through.unwrap_or_else(|| panic!("{said:?}"));
+    let last = through[through.len() - 1];
+    assert!(distance(last, to) < 25.0, "{last:?} for {to:?}");
+    let long = engine::track::path_length(&through);
+    let straight = distance(through[0], last);
+    assert!(long > straight + 1.0 && long < 1.2 * straight, "{long}");
+    let (beside, said, _) = drag(92.0, 2.5, 3_000);
+    let beside = beside.unwrap_or_else(|| panic!("{said:?}"));
+    assert_eq!(beside.len(), 2, "straight: {beside:?}");
+    let (at_it, said, _) = drag(0.0, 0.0, 5_000);
+    assert_eq!(at_it, None);
+    let said = said.expect("why not");
+    assert!(said.contains("in the way"), "{said}");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

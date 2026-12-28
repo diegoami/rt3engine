@@ -43,6 +43,7 @@ mod buyout;
 mod double;
 mod idle;
 mod joined;
+mod places;
 mod services;
 mod sight;
 mod works;
@@ -62,9 +63,7 @@ use engine::pull::{mean_age, older, Slopes};
 use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Refusal, Session, SessionOrder, StationSize, TimedOrder};
 use engine::territory::Way;
-use engine::track::{
-    distance, TrackWorld, STATION_CATCHMENT, STATION_TRACK_HALF_LENGTH, TERRAIN_CELL_UNITS,
-};
+use engine::track::{distance, TrackWorld, STATION_TRACK_HALF_LENGTH, TERRAIN_CELL_UNITS};
 use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
@@ -323,6 +322,13 @@ struct Player {
     /// Whether every line begins at track of its own, and a station comes with the line that
     /// leads to it (`joined.rs`).
     binds: bool,
+    /// Whether it looks at several places for a station: where houses stand in the way of
+    /// track (`places.rs`).
+    looks_further: bool,
+    /// Which of the places for a station it takes, for the towns where it is not the nearest.
+    place: BTreeMap<usize, usize>,
+    /// Whether something was refused for its price since the last try of a line began.
+    short_of_money: bool,
     /// How many builds the line laid last was, to take it back.
     with_line: usize,
     /// What is on sale this month.
@@ -333,6 +339,11 @@ struct Player {
     services: Vec<Service>,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
+    /// The month in which the whole map was searched for a way between two towns, for the look
+    /// in haste had found none.
+    searched: BTreeMap<[usize; 2], u32>,
+    /// The month in which it last tried to make room for a station at a town that is full.
+    made_room: BTreeMap<usize, u32>,
     /// What a line of those cost that was laid and taken back for its price alone.
     dear: BTreeMap<[usize; 2], f64>,
     /// Pairs a line was not laid between for want of track the map lets it lay, and how much
@@ -745,6 +756,9 @@ impl Player {
         Player {
             sight: None,
             binds: session.build_bars().apart,
+            looks_further: session.has_obstacles(),
+            place: BTreeMap::new(),
+            short_of_money: false,
             with_line: 1,
             offers: Vec::new(),
             laid: [0.0; 2],
@@ -753,6 +767,8 @@ impl Player {
             towns,
             services,
             apart: BTreeSet::new(),
+            searched: BTreeMap::new(),
+            made_room: BTreeMap::new(),
             dear: BTreeMap::new(),
             short: BTreeMap::new(),
             kept_back: 0,
@@ -887,6 +903,11 @@ impl Player {
     /// Gives an order, and answers what the map asks because of it.
     fn order(&mut self, order: SessionOrder) -> Result<(), Refusal> {
         let done = self.submit(order);
+        self.short_of_money |= matches!(
+            done,
+            Err(Refusal::Track(engine::track::Refusal::TooExpensive(_))
+                | Refusal::Station(engine::track::StationRefusal::TooExpensive(_)))
+        );
         self.answer();
         done
     }
@@ -1084,30 +1105,6 @@ impl Player {
     }
 
     // ---- looking ---------------------------------------------------------
-
-    /// The place nearest a town where a station may stand and serves it.
-    fn site(&self, town: usize) -> Option<([f64; 2], f64)> {
-        let centre = self.towns[town].at;
-        let step = 23.0;
-        let reach = (STATION_CATCHMENT / step) as i32;
-        let mut points: Vec<[f64; 2]> = (-reach..=reach)
-            .flat_map(|x| (-reach..=reach).map(move |z| [x, z]))
-            .map(|[x, z]| {
-                [
-                    centre[0] + step * f64::from(x),
-                    centre[1] + step * f64::from(z),
-                ]
-            })
-            .filter(|at| distance(*at, centre) <= STATION_CATCHMENT)
-            .collect();
-        points.sort_by(|a, b| distance(*a, centre).total_cmp(&distance(*b, centre)));
-        points.into_iter().find_map(|at| {
-            [0.0, std::f64::consts::FRAC_PI_2]
-                .into_iter()
-                .find(|heading| self.may_stand(at, *heading))
-                .map(|heading| (at, heading))
-        })
-    }
 
     /// The largest station a town should have, by its houses, that the company can pay for
     /// and that costs no more than what is to spare. Small in a game begun before stations
@@ -1869,9 +1866,10 @@ impl Player {
         assets.stations + assets.track
     }
 
-    /// Joins two towns by track, with stations where there are none. What it
-    /// cost, or `None`, and then nothing is changed. `most` is all it may cost.
-    fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
+    /// Joins two towns by track, with stations where there are none, at the places that are
+    /// set for them. What it cost, or `None`, and then nothing is changed. `most` is all it
+    /// may cost.
+    fn lay_once(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         if self.visible_objectives {
             // Scenario events can transfer a station between planning and construction.
             let owned = self.session.built_stations();
@@ -3274,6 +3272,109 @@ mod tests {
         }
         assert!(player.session.built_stations().is_empty());
         assert_eq!(player.session.track_pieces(None), 0);
+    }
+
+    /// Where houses stand in the way of track, the places of the stations are those with the
+    /// cheapest way between them: no line is lost by that and some are won, and all together
+    /// cost less.
+    #[test]
+    fn a_line_is_laid_between_the_places_with_the_cheapest_way() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "Eastern Canada", 18, 7, true).unwrap();
+        assert!(session.has_obstacles());
+        let mut player = Player::new(session, Style::default(), 1850);
+        player.visible_objectives = true;
+        player.look_round();
+        player.look_at_the_sea();
+        let count = player.towns.len();
+        let pairs = (0..count).flat_map(|a| (a + 1..count).map(move |b| [a, b]));
+        let mut pairs: Vec<[usize; 2]> = pairs
+            .filter(|pair| player.open(*pair) && player.allowed(*pair))
+            .collect();
+        pairs.sort_by(|a, b| player.away(*a).total_cmp(&player.away(*b)));
+        // The company begins with a station here.
+        let start = player.session.built_stations().len();
+        let mut spent = [0.0; 2];
+        for pair in pairs.into_iter().take(12) {
+            let [nearest, cheapest] = [false, true].map(|further| {
+                player.looks_further = further;
+                let cost = player.lay(pair, f64::INFINITY);
+                assert!(player.place.is_empty());
+                assert_eq!(player.open(pair), cost.is_some());
+                let built = if cost.is_some() {
+                    player.with_line + 2
+                } else {
+                    0
+                };
+                let stations = player.session.built_stations().len();
+                assert!(stations <= start + 2 * built.min(1), "{pair:?}");
+                for _ in 0..built {
+                    player.undo();
+                }
+                assert_eq!(player.session.built_stations().len(), start);
+                player.apart.clear();
+                cost
+            });
+            assert!(cheapest.is_some() || nearest.is_none(), "{pair:?} is lost");
+            if let (Some(nearest), Some(cheapest)) = (nearest, cheapest) {
+                spent[0] += nearest;
+                spent[1] += cheapest;
+            }
+        }
+        assert!(spent[1] < 0.99 * spent[0] && spent[1] > 0.0, "{spent:?}");
+    }
+
+    /// Where a town is full, houses go for the station: it is all tried on a copy of the game
+    /// on which no day passes, and where the line is not laid the game is as it was.
+    #[test]
+    fn houses_go_for_a_station_only_with_the_line() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "Louisiana", 18, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1850);
+        player.visible_objectives = true;
+        player.trace = true;
+        player.look_round();
+        let named = |name: &str| {
+            let mut towns = player.towns.iter();
+            towns.position(|town| town.name == name).expect("a town")
+        };
+        let ends = [named("New Orleans"), named("Baton Rouge")];
+        let (tick, start) = (player.session.tick(), player.session.state_digest());
+        let told = (player.session.orders().len(), player.decisions.len());
+
+        // The houses can be paid, and the line cannot.
+        let little = player.lay_where_houses_go(ends, &ends[..1], 100_000.0);
+        assert_eq!(little, None);
+        assert_eq!(player.session.state_digest(), start);
+        let now = (player.session.orders().len(), player.decisions.len());
+        assert_eq!(now, told);
+        assert!(ends
+            .iter()
+            .all(|town| player.towns[*town].station.is_none()));
+
+        let cash = player.cash();
+        player.apart.clear();
+        let cost = player.lay_where_houses_go(ends, &ends[..1], cash);
+        assert_eq!(player.session.tick(), tick);
+        assert_eq!(cost, Some(cash - player.cash()));
+        let orders = &player.session.orders()[told.0..];
+        let gone = |one: &engine::session::TimedOrder| {
+            let order = &one.order;
+            matches!(
+                order,
+                engine::session::SessionOrder::TakeDownBuilding { .. }
+            )
+        };
+        let houses = orders.iter().take_while(|one| gone(one)).count();
+        assert!((1..=4).contains(&houses), "{houses} houses");
+        assert_eq!(orders.iter().filter(|one| gone(one)).count(), houses);
+        assert_eq!(player.session.built_stations().len(), 2);
     }
 
     #[test]

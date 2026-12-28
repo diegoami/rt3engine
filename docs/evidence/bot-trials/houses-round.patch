@@ -1,0 +1,27 @@
+diff --git a/crates/rt3ctl/src/player.rs b/crates/rt3ctl/src/player.rs
+index 498148b1..c810989f 100644
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -755,7 +755,7 @@ impl Player {
+         let services = taken_over(&session, &mut towns, &BTreeSet::new());
+         Player {
+             sight: None,
+-            binds: session.build_bars().apart,
++            binds: session.build_bars().apart || std::env::var_os("RT3_BOT_JOINED").is_some(),
+             looks_further: session.has_obstacles(),
+             place: BTreeMap::new(),
+             short_of_money: false,
+diff --git a/crates/rt3ctl/src/player/works.rs b/crates/rt3ctl/src/player/works.rs
+index d3916651..e04b8427 100644
+--- a/crates/rt3ctl/src/player/works.rs
++++ b/crates/rt3ctl/src/player/works.rs
+@@ -44,7 +44,8 @@ impl Player {
+             .session
+             .industry_rules()
+             .is_none_or(|rules| rules.bars_buying);
+-        if bars || left < 3.0 || !self.session.trains_leave_at_once() {
++        let not_first = std::env::var_os("RT3_BOT_NO_MINE_FIRST").is_some();
++        if not_first || bars || left < 3.0 || !self.session.trains_leave_at_once() {
+             return false;
+         }
+         let least = f64::max(LEAST_YIELD, line * LATER);

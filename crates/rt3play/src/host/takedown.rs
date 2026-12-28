@@ -24,6 +24,8 @@ use crate::{overlay, words, Ground, HostKey, Poll};
 /// the middle of a building.
 pub(super) const NEAR_TRACK: (f64, f64) = (8.0, 14.0);
 const NEAR_BUILDING: (f64, f64) = (8.0, 45.0);
+/// The same to the ground of a building that is nobody's.
+const ON_BUILDING: (f64, f64) = (4.0, 6.0);
 
 /// What the player is about to take down.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,8 +154,17 @@ impl SessionHost {
             (Some((near, what)), Some((_, away))) if near <= away => Some(Chosen::Building(what)),
             (_, Some((piece, _))) => Some(self.track_from(&known, piece, piece)),
             (Some((_, what)), None) => Some(Chosen::Building(what)),
-            (None, None) => None,
+            (None, None) => self.nobodys_at(at, reach(ON_BUILDING)),
         }
+    }
+
+    /// The building at a place, or a little beside it, that is no station.
+    fn nobodys_at(&self, at: WorldPoint, reach: f64) -> Option<Chosen> {
+        let around = (0..8).map(|nth| f64::from(nth) * std::f64::consts::FRAC_PI_4);
+        let around = around.map(|turn| [at[0] + turn.cos() * reach, at[1] + turn.sin() * reach]);
+        let mut places = std::iter::once(at).chain(around);
+        let found = places.find_map(|at| self.session.building_at(at))?;
+        Some(Chosen::Building(TakeDown::Building(found.building)))
     }
 
     /// The track between two pieces, whole bridges with it.
@@ -378,6 +389,10 @@ impl SessionHost {
                 let own = self.session.own_standing();
                 own.map_or_else(String::new, |own| own.buildings[*index].name.clone())
             }
+            Chosen::Building(TakeDown::Building(building)) => {
+                let ground = self.session.building_ground(*building);
+                ground.map_or_else(String::new, |(kind, _)| format!("the {kind}"))
+            }
             Chosen::Building(TakeDown::Track(_)) => String::new(),
         }
     }
@@ -479,6 +494,12 @@ impl SessionHost {
                 let stretches = known.pieces.stretches(pieces).into_iter();
                 stretches.map(|one| known.pieces.line(one)).collect()
             }
+            Chosen::Building(TakeDown::Building(building)) => {
+                let ground = self.session.building_ground(*building);
+                let mut corners = ground.map_or_else(Vec::new, |(_, corners)| corners);
+                corners.extend(corners.first().copied());
+                vec![corners]
+            }
             Chosen::Building(what) => {
                 let slot = match what {
                     TakeDown::Service(index) => {
@@ -486,7 +507,7 @@ impl SessionHost {
                         own.map(|own| own.buildings[*index].slot)
                     }
                     TakeDown::Station(id) => Some(*id),
-                    TakeDown::Track(_) => None,
+                    TakeDown::Track(_) | TakeDown::Building(_) => None,
                 };
                 let prints = &self.session.track_site().footprints;
                 let print = prints.iter().find(|print| Some(print.slot) == slot);
@@ -501,6 +522,9 @@ impl SessionHost {
     pub(super) fn taking_panel(&self) -> Activity {
         let mut lines = vec![match &self.taking.press {
             Some(press) if press.drag => "Let go to choose this stretch".to_string(),
+            _ if self.session.has_obstacles() => {
+                "Click track or a building, or drag along track".to_string()
+            }
             _ => "Click track or a station, or drag along track".to_string(),
         }];
         if self.session.prices().is_some() {
@@ -539,6 +563,10 @@ impl SessionHost {
             });
         };
         let mut note = vec![super::capital(&self.named(&chosen))];
+        if let Chosen::Building(TakeDown::Building(_)) = chosen {
+            let cost = self.session.building_at(at).and_then(|one| one.cost);
+            note.extend(cost.filter(|_| self.session.prices().is_some()).map(money));
+        }
         if let Chosen::Track(pieces, from) = &chosen {
             if pieces.len() > 1 {
                 note.push("A bridge or a tunnel goes as a whole".to_string());

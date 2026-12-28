@@ -15,8 +15,8 @@ use crate::prices::Shortfall;
 use crate::site::{rectangle, Extents};
 use crate::territory::NoRights;
 use crate::track::{
-    polygons_overlap, segment_crosses_polygon, Network, SessionTrackWorld, TrackWorld, WorldPoint,
-    TERRAIN_CELL_UNITS,
+    building_under, polygons_overlap, segment_crosses_polygon, Network, SessionTrackWorld,
+    TrackWorld, WorldPoint, TERRAIN_CELL_UNITS,
 };
 use crate::world::WorldError;
 
@@ -316,6 +316,9 @@ pub(crate) fn check_site(
     let in_the_way = |what: &str| IndustryRefusal::InTheWay {
         what: what.to_string(),
     };
+    if building_under(&polygon, world).is_some() {
+        return Err(in_the_way("a building"));
+    }
     for footprint in world.footprints() {
         if polygons_overlap(&polygon, &footprint.polygon) {
             let station = footprint.slot >= crate::session::BUILT_STATION_BASE;

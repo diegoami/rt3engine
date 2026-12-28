@@ -187,6 +187,8 @@ pub struct Opening {
     pub looks: BTreeMap<String, u32>,
     /// The names of the towns.
     pub names: BTreeMap<u16, String>,
+    /// What the kinds of its buildings cover.
+    pub bodies: Option<freight::Bodies>,
 }
 
 /// How a map's freight is to open for a new game.
@@ -287,7 +289,7 @@ impl Opening {
                 [wanted.early_rails, wanted.slots, wanted.upgrades],
             )
             .map_err(|error| WorldError::new(map, error))?;
-        Ok(Self::with_loaded(loaded, engines, freight))
+        Ok(Self::with_loaded(loaded, engines, freight, wanted.drawn))
     }
 
     /// Imports a save's placed buildings and freight state with this installation's types.
@@ -354,10 +356,19 @@ impl Opening {
             let year: Vec<f64> = year.collect::<Option<_>>().ok_or_else(unread)?;
             freight.go_on_with_town_loads(towns, &year);
         }
-        Ok(Self::with_loaded(loaded, &catalogue.locomotives, freight))
+        let bodies = Some(loaded.saved_bodies());
+        Ok(Opening {
+            bodies,
+            ..Self::with_loaded(loaded, &catalogue.locomotives, freight, None)
+        })
     }
 
-    fn with_loaded(loaded: Loaded, engines: &Family<Locomotive>, freight: Freight) -> Opening {
+    fn with_loaded(
+        loaded: Loaded,
+        engines: &Family<Locomotive>,
+        freight: Freight,
+        drawn: Option<OpeningDraws>,
+    ) -> Opening {
         let towns = &loaded.settlement.towns;
         let engines = || {
             let named = |(file, engine): &(String, Locomotive)| {
@@ -365,7 +376,9 @@ impl Opening {
             };
             engines.iter().map(named)
         };
+        let bodies = Some(loaded.bodies(drawn));
         Opening {
+            bodies,
             regions: (towns.iter().filter(|town| town.region))
                 .map(|town| town.id)
                 .collect(),

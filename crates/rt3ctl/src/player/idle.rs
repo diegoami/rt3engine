@@ -84,6 +84,8 @@ impl Player {
                 }
                 TakeDown::Station(id) => (of(&worth.stations, id), stations),
                 TakeDown::Service(index) => (of(&worth.services, index), stations),
+                // Nobody's: it costs nothing to keep.
+                TakeDown::Building(_) => (0.0, 0.0),
             };
             let said = TakenDown {
                 cost: price(what),

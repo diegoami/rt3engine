@@ -4,14 +4,12 @@
 //! preview of a station and the map of cargo, for none can be built to look and taken back.
 
 use engine::laying::Laying;
-use engine::session::{SessionOrder, StationSize};
+use engine::session::{Look, SessionOrder, StationSize};
 use engine::track::{distance, station_track, StationRefusal};
 
+use super::places::Site;
 use super::Player;
 use crate::session_cmd::route_order;
-
-/// A place for a station: where the building stands, and how it is turned.
-type Site = ([f64; 2], f64);
 
 impl Player {
     /// Whether it has track that new track must begin at.
@@ -237,7 +235,9 @@ impl Player {
         let [start, _, end] = station_track(at, heading);
         let from = self.session.built_stations().get(from.checked_sub(1)?)?.id;
         let laying = Laying::default();
-        let path = self.session.way_to_stretch(from, [start, end], laying);
+        let path = self
+            .session
+            .way_to_stretch(from, [start, end], laying, Look::Exact);
         Some(self.session.order_for(path.ok()?, laying))
     }
 }

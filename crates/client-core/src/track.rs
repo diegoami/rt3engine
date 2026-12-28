@@ -6,6 +6,7 @@
 //! (gaps G4 and G8). The thresholds are declared constants.
 
 use engine::curve::{bend, round};
+use engine::freight::HALF_TRACK;
 use engine::laying::Laying;
 pub use engine::track::{
     grade_band, inside_polygon, nearest_on_segment, segment_crosses_polygon, segments_intersect,
@@ -13,7 +14,7 @@ pub use engine::track::{
     Network, Provenance, Refusal, SnapTarget, TargetKind, TrackWorld, EASY_GRADE, MAX_TURN_DEGREES,
     RED_GRADE,
 };
-use engine::track::{Laid, TrackSpot};
+use engine::track::{Laid, TrackSpot, DRAWN_BASE};
 
 use engine::track::{path_length, validate_prefix};
 
@@ -126,7 +127,7 @@ impl TrackTool {
                 false => Self::lacking(at, end, world),
             };
         };
-        let points = self.course(at, end);
+        let points = self.led(at, end, world);
         self.validate(&points, [draft.start, end], world).err()
     }
 
@@ -134,6 +135,89 @@ impl TrackTool {
     fn lacking(at: WorldPoint, end: End, world: &dyn TrackWorld) -> Option<Refusal> {
         let free = end == End::Free;
         free.then(|| world.no_rights(at))?.map(Refusal::NoRights)
+    }
+
+    /// The line of [`TrackTool::course`], led round a building that a drag runs into, as the
+    /// original bends one (`docs/evidence/track-laying-rules-v1.md`): past it on the side
+    /// where the line stays shorter, as near as it may. Where no single bend passes, the
+    /// line stays as it is and the refusal says why.
+    fn led(&self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Vec<WorldPoint> {
+        /// How much farther aside each try goes, and how many there are to a side.
+        const STEP: f64 = 23.0;
+        const TRIES: usize = 12;
+        let line = self.course(at, end);
+        let Some(draft) = self.draft.as_ref().filter(|_| self.dragged) else {
+            return line;
+        };
+        let refusal = self.validate(&line, [draft.start, end], world).err();
+        let blocked = matches!(
+            refusal,
+            Some(Refusal::CrossesFootprint { slot, .. }) if slot >= DRAWN_BASE
+        );
+        let Some((from, middle)) = blocked.then(|| self.run_into(&line, world)).flatten() else {
+            return line;
+        };
+        let long = distance(from, at).max(1.0);
+        let side = [(from[1] - at[1]) / long, (at[0] - from[0]) / long];
+        for nth in 1..=TRIES {
+            let past = [1.0, -1.0].map(|hand| {
+                let aside = hand * nth as f64 * STEP;
+                let via = [middle[0] + side[0] * aside, middle[1] + side[1] * aside];
+                let mut bent = self.course(via, End::Free);
+                bent.push(at);
+                // It meets what it ends at as the straight line does.
+                let whole = self.validate(&bent, [draft.start, end], world);
+                whole.is_ok().then_some(bent)
+            });
+            let shorter = |a: &Vec<WorldPoint>, b: &Vec<WorldPoint>| {
+                path_length(a).total_cmp(&path_length(b))
+            };
+            if let Some(bent) = past.into_iter().flatten().min_by(shorter) {
+                return bent;
+            }
+        }
+        line
+    }
+
+    /// Where a line starts and the middle of the first stretch of it that runs over buildings.
+    fn run_into(
+        &self,
+        line: &[WorldPoint],
+        world: &dyn TrackWorld,
+    ) -> Option<(WorldPoint, WorldPoint)> {
+        const LOOK: f64 = 8.0;
+        let mut over: Option<[WorldPoint; 2]> = None;
+        for leg in line.windows(2) {
+            let (a, b) = (leg[0], leg[1]);
+            let long = distance(a, b);
+            if long <= 0.0 {
+                continue;
+            }
+            let side = [(a[1] - b[1]) / long, (b[0] - a[0]) / long];
+            for nth in 0..=(long / LOOK) as usize {
+                let part = (nth as f64 * LOOK / long).min(1.0);
+                let at = [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
+                let mut across = [-HALF_TRACK, 0.0, HALF_TRACK].into_iter();
+                let taken = across.any(|aside| {
+                    let beside = [at[0] + side[0] * aside, at[1] + side[1] * aside];
+                    world.building_at(beside).is_some()
+                });
+                match (&mut over, taken) {
+                    (Some(over), true) => over[1] = at,
+                    (None, true) => over = Some([at, at]),
+                    (Some(_), false) => break,
+                    (None, false) => {}
+                }
+            }
+            if over.is_some() {
+                break;
+            }
+        }
+        let [first, last] = over?;
+        Some((
+            line[0],
+            [(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0],
+        ))
     }
 
     /// The draft run on to `at`, whose end there is `end`. The first stretch
@@ -178,7 +262,7 @@ impl TrackTool {
     /// The line that would be laid if the draft ended at `at` now, with its
     /// corners rounded: what a host draws and measures. Empty without a draft.
     pub fn laid(&self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Vec<WorldPoint> {
-        self.rounded(self.course(at, end), end, world)
+        self.rounded(self.led(at, end, world), end, world)
     }
 
     /// A draft's line with its corners rounded where there is room, if it is
@@ -293,7 +377,7 @@ impl TrackTool {
     ) -> Option<Outcome> {
         self.draft.as_ref()?;
         let (at, end) = self.reach(at, world, world_per_px);
-        let outcome = self.commit(self.course(at, end), end, world);
+        let outcome = self.commit(self.led(at, end, world), end, world);
         self.cancel();
         outcome
     }
@@ -342,7 +426,7 @@ impl TrackTool {
             }
             // A bend: the draft so far must stay valid, or the click is
             // refused and the draft is unchanged.
-            let points = self.course(at, end);
+            let points = self.led(at, end, world);
             // The refusal named is the whole draft's first failing rule with
             // this point as its end, as the preview shows: it fails too,
             // since it checks every rule the prefix does.
@@ -358,7 +442,7 @@ impl TrackTool {
         }
         // A click on a target (or an interior contact) commits at once with
         // that end.
-        let points = self.course(at, end);
+        let points = self.led(at, end, world);
         self.commit(points, end, world)
     }
 

@@ -166,6 +166,7 @@ pub fn ore() -> Opening {
     let mut freight = Freight::new(map, 5, 1).expect("freight");
     freight.warm_up();
     Opening {
+        bodies: None,
         freight,
         owners,
         regions: BTreeSet::new(),
@@ -727,4 +728,36 @@ pub fn in_view(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .expect("a site in view")
         .1
+}
+
+/// Whether no building that the game drew and no water is under a bed of track from one place
+/// straight to another.
+pub fn is_clear(session: &Session, from: [f64; 2], to: [f64; 2]) -> bool {
+    use engine::track::{distance, TrackWorld};
+    let world = session.track_world();
+    let long = distance(from, to).max(1.0);
+    let along = [0, 1].map(|axis| (to[axis] - from[axis]) / long);
+    let steps = (long / 8.0).ceil() as usize;
+    (0..=steps).all(|step| {
+        // Half its width, and room for a click that is a little off.
+        [-30.0, -17.0, 0.0, 17.0, 30.0].iter().all(|aside| {
+            let far = long * step as f64 / steps as f64;
+            let at = [
+                from[0] + along[0] * far - along[1] * aside,
+                from[1] + along[1] * far + along[0] * aside,
+            ];
+            session.building_at(at).is_none() && !world.is_water(at)
+        })
+    })
+}
+
+/// Whether track can leave a station that runs from west to east for three cells at either
+/// end. The place nearest a town can be shut in between houses and a river, which a player
+/// sees.
+pub fn has_a_way_out(session: &Session, at: [f64; 2]) -> bool {
+    let [west, _, east] = engine::track::station_track(at, 0.0);
+    [(west, -1.0), (east, 1.0)].into_iter().any(|(end, side)| {
+        let out = [end[0] + side * 3.0 * engine::freight::CELL_UNITS, end[1]];
+        is_clear(session, [end[0] + side * 5.0, end[1]], out)
+    })
 }

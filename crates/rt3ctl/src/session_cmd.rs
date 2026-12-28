@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 37] = [
+const BOOT_FIELDS: [&str; 38] = [
     LEVEL,
     COUNTS,
     "save",
@@ -110,6 +110,7 @@ const BOOT_FIELDS: [&str; 37] = [
     "standing",
     "track_limit",
     "build_bars",
+    "obstacles",
     "map_upgrades",
     "rivals",
     COMPUTER_PLAYERS,
@@ -1059,6 +1060,7 @@ enum BootSource {
         standing: bool,
         track_limit: bool,
         build_bars: bool,
+        obstacles: bool,
         map_upgrades: bool,
         rivals: Option<u32>,
         computer_players: u8,
@@ -1109,7 +1111,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = UPGRADES_SINCE;
+const STATE_VERSION: u32 = OBSTACLES_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1119,6 +1121,8 @@ pub(crate) const ECONOMY_SINCE: u32 = 4;
 pub(crate) const BARS_SINCE: u32 = 5;
 /// Since this one an industry that was upgraded is so, and the others go on towards it.
 pub(crate) const UPGRADES_SINCE: u32 = 6;
+/// Since this one the save's buildings stop track (`obstacles` 1).
+pub(crate) const OBSTACLES_SINCE: u32 = 7;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -1366,6 +1370,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             standing,
             track_limit,
             build_bars,
+            obstacles,
             map_upgrades,
             rivals,
             computer_players,
@@ -1439,6 +1444,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map bars nothing, and where it was not heeded.
             if *build_bars {
                 value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
+            }
+            // Absent where track ran through the buildings a game drew.
+            if *obstacles {
+                value["boot"]["obstacles"] = json!(engine::freight::OBSTACLES_VERSION);
             }
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
@@ -1906,6 +1915,8 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::BUILD_BARS_VERSION),
                 )?
                 .is_some(),
+                obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
+                    .is_some(),
                 map_upgrades: versioned(
                     "map_upgrades",
                     u64::from(engine::carriage::MAP_UPGRADES_VERSION),
@@ -2097,6 +2108,9 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }}),
         SessionOrder::TakeDownService { building } => {
             json!({"take-down-service": {"building": building}})
+        }
+        SessionOrder::TakeDownBuilding { building } => {
+            json!({"take-down-building": {"building": building}})
         }
         SessionOrder::ChooseCargo {
             train,
@@ -2515,6 +2529,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 unreachable!("one member")
             };
             Ok(SessionOrder::TakeDownService {
+                building: whole(building, "building")?,
+            })
+        }
+        "take-down-building" => {
+            let [building] = members(fields, &["building"], name)?[..] else {
+                unreachable!("one member")
+            };
+            Ok(SessionOrder::TakeDownBuilding {
                 building: whole(building, "building")?,
             })
         }
@@ -3242,6 +3264,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             standing,
             track_limit,
             build_bars,
+            obstacles,
             map_upgrades,
             rivals,
             computer_players,
@@ -3273,6 +3296,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 standing: *standing,
                 track_limit: *track_limit,
                 build_bars: *build_bars,
+                obstacles: *obstacles,
                 map_upgrades: *map_upgrades,
                 rivals: *rivals,
                 computer_players: *computer_players,
@@ -3847,6 +3871,7 @@ fn new_map_game(
             build_bars: whole
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
+            obstacles: whole,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             // A sandbox has no companies with money.
             rivals,

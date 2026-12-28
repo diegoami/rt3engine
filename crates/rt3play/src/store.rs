@@ -232,6 +232,8 @@ pub(crate) fn host_of(
         // What the player builds beside the track.
         .chain(engine::services::Serves::ALL.map(|one| one.building_type().to_string()))
         .chain(crate::assets::STATIONS.map(str::to_string))
+        // What stands in its towns, and may come to stand there.
+        .chain(session.building_looks())
         .collect();
     // No installation, or one without the models: the declared geometry.
     let host = SessionHost::new(session, saved, view, width, height);

@@ -133,6 +133,14 @@ impl Freight {
         self.works.get(building).is_some_and(|works| works.gone)
     }
 
+    /// What a building would be sold for now, whoever may buy it (`0x0040d540`): of a house
+    /// and a church what the original's bulldozer asks too.
+    pub fn worth(&self, building: usize) -> Option<i64> {
+        let works = self.works.get(building).filter(|works| !works.gone)?;
+        let cost = self.map.kinds[works.kind].cost;
+        Some(works.books.price(cost, self.year(), self.month()))
+    }
+
     /// The buildings that stand, by their places.
     pub fn standing(&self) -> impl Iterator<Item = (usize, &Placed)> {
         let all = self.map.buildings.iter().enumerate();

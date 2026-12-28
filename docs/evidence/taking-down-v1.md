@@ -73,7 +73,7 @@ no version of their own**: a game whose log has none keeps its digests, and any 
 - The pieces near a train are those within two of the ground from its head to its last car, by the engine's own lengths.
 - Its town stays as old to the company as it was, so a station that is torn down and built again is paid no better.
 - No event of the map is judged because something was taken down. The month's end sees it.
-- Towers and sheds that stand off the track can go too. Buildings that nobody owns cannot: the engine has them as obstacles, and as industry that is bought and sold.
+- Towers and sheds that stand off the track can go too. Since `obstacles` 1 buildings that nobody owns can too, `take-down-building`, at the original's price: our formula gives the $20,000 and the $750,000 that were seen. The window names the building, shows its price and asks first, as for track; the original asks nothing. No undo reaches it or what was built before it. A house in this engine is its kind's name with its size as a factor; the doubling near another company's track is read and not seen.
 - *War Effort*'s ban holds in games with money. In a sandbox it does not, as the map's other bans on deals.
 
 ## The scripted player

@@ -204,6 +204,9 @@ fn site(window: &Window, near: [f64; 2]) -> (f32, f32) {
             let at = ground.world(x as f64, y as f64)?;
             let session = window.host.session();
             session.check_trackside_station(at, 0.0).ok()?;
+            if !has_a_way_out(session, at) {
+                return None;
+            }
             let away = engine::track::distance(at, near);
             Some((away, ((x + v.x) as f32, (y + v.y) as f32)))
         })
