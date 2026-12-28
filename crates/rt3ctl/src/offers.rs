@@ -3,12 +3,8 @@
 //! to Winnefred and they will give you immediate access rights to the rest of California").
 //!
 //! An offer counts from the day on which both towns have stood in one text that was shown. What
-//! it gives is taken from the event that gives it, as the goals are read from theirs.
-//!
-//! Cities offer money too, to who joins them to any other first (`docs/evidence/city-bonus-v1.md`):
-//! the sum stands behind the city's name on the map.
-
-use std::collections::BTreeMap;
+//! it gives is taken from the event that gives it, as the goals are read from theirs. Other
+//! sources of offers fill the same [`Offer`].
 
 use engine::session::{Session, Voice};
 use rt3_kit::events::kind::{Action, Measure};
@@ -23,15 +19,6 @@ pub struct Offer {
     pub cash: f64,
     /// The territories whose rights it gives.
     pub rights: Vec<i32>,
-}
-
-/// What cities offer now to the first railroad that connects them, by their names.
-pub fn of_cities(session: &Session) -> BTreeMap<String, f64> {
-    let places = session.places();
-    let offers = session.city_offers();
-    offers
-        .filter_map(|(city, sum)| Some((places.get(city)?.name.clone(), sum as f64)))
-        .collect()
 }
 
 /// The offers the player knows of whose towns are not joined yet.

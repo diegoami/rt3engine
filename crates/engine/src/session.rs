@@ -2774,14 +2774,11 @@ impl Session {
     /// all of them at any time. In a sandbox they have prices too, which nobody
     /// pays.
     pub fn on_sale(&self) -> Option<Vec<Offer>> {
-        self.on_sale_with(self.has_wire())
-    }
-
-    /// The same as if the company had electric track, or had none.
-    pub fn on_sale_with(&self, wire: bool) -> Option<Vec<Offer>> {
         let (trade, date) = (self.trade.as_ref()?, self.date()?);
         let when = (date.year, date.month);
-        let mut offers = trade.market.on_sale_to(wire, when, &trade.effects);
+        let mut offers = trade
+            .market
+            .on_sale_to(self.has_wire(), when, &trade.effects);
         if self.has_events() {
             for offer in &mut offers {
                 offer.upkeep *= self.dearness_of("maintenance", &offer.name) * self.kept_at();

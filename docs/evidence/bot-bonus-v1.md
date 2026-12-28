@@ -33,3 +33,21 @@ Better in 15 pairs and worse in 16 (two-sided p 1.0). **The new rules make the g
 Left out: *State of Germany* and *Southern Pacific*, where the bot lays no line; *Rhodes Unfinished* and *Chicago to New York*, which begin when offers are nearly over; *War Effort* and *Alternate USA*, as above.
 
 **Seen before:** one pair of *Germantown*, seed 232, while it was made: silver for bronze.
+
+### What came of it
+
+326 games ([table](bot-trials/2026-12-28-bonus-seeds-311-318.tsv)), version 6 with the field in its result at 16465c76, and version 7 at 301dfb6f, three parts, two compilers.
+
+| 19 maps, 152 games each | Gold, silver, bronze | Points | Lost | Median fortune | Offers paid to the player | Dollars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Version 6 | 57, 32, 23 | 258 | 3 | $6.58M | 109 | $24.8M |
+| Version 7 | 57, 28, 22 | 249 | 3 | $6.19M | **125** | **$28.5M** |
+
+1. Cities pay it more often and more: **holds,** 16 offers and $3.7M more, of 287 that were made.
+2. No harm: **missed twice.** Medals are better in 7 pairs and worse in 12, five more where two were allowed; points are 3.5 % fewer where 3 % were allowed. Companies lost are the same.
+3. Nothing where there are no offers: **holds,** 11 of 11 pairs end with the same digest.
+
+**So version 7 does not come in, and version 6 stays.** That it does harm is not shown either: 7 against 12 is what chance gives in more than one trial of three (two-sided p 0.36). But it was to show that it does none, and that it did not.
+
+A reason that would fit, and was not tested: the sum comes off once, and the line is kept for good. A line that was not worth its cost without the gift is then taken before one that was. **Version 6 gets seven eighths of that money without looking for it,** for it connects cities anyway: $24.8M for $28.5M.
+

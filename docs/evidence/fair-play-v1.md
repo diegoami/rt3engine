@@ -38,7 +38,6 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 
 | Call | What the bot takes from it | Where a person has it in our window | | In the original |
 | --- | --- | --- | --- | --- |
-| `all_track` | all of the company's own track, to name it in an order | the button *All* beside *Electric* | shown | the same |
 | `apply` | gives every order it plays by | the same orders as the window, checked by the same rules | shown |  |
 | `asked` | the question a map asks and its answers | the question itself | shown |  |
 | `assets` | what the company owns, for the yearly record and whether anything was built this year | the company page | shown |  |
@@ -55,7 +54,6 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `check_station_on_track` | on which side of a line just laid a station can stand | the preview at the pointer | shown | the preview of a station |
 | `check_take_down` | what taking something down gives and saves | the quote before it is taken down | shown |  |
 | `check_trackside_station` | whether a station can stand at a place, on a grid of 23 units round a town | the preview at the pointer, tried place by place | shown | the preview of a station |
-| `check_wire` | what a wire over it costs, and what the railway costs to keep then | the question before it is hung | shown | the same |
 | `cities_connected` | how many towns are joined | the goal pane, *n of m towns joined* | shown |  |
 | `clone` | tries several bonds one after another on a copy of the game before a company is bought | the window quotes the next bond alone; a bond cannot be undone | partly |  |
 | `company_lost` | that the company is lost | the news | shown |  |
@@ -96,7 +94,6 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `next_service` | where the next tower or shed for a train belongs | the window proposes the same place | shown |  |
 | `objective` | the one goal of an older kind of map | the goal pane | shown |  |
 | `on_sale` | the locomotives on sale today with price, upkeep and top speed; until when they are sold is there and is not read | the list of locomotives | shown | price, yearly upkeep, speeds; economy, acceleration and reliability in words |
-| `on_sale_with` | the electric locomotives on sale, before there is any wire | the original's list shows them always; the window here only once there is a wire | partly | the same |
 | `order_for` | makes the order of a way that was found | no sight of the map | no sight |  |
 | `orders` | how many orders it gave, for its trace | decides nothing | no sight |  |
 | `outcome` | won, lost or open | the goal pane | shown |  |
@@ -148,7 +145,6 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `way_between_by` | the way between two stations of its own | the preview of track from one to the other | shown | the preview of track |
 | `way_between_stretches` | the way between the places of two stations that are not there yet | a station is put down as a preview and track drawn from its end; both at once has no preview, so somebody builds one and takes it back | partly | the same |
 | `way_to_stretch` | the way of a line from its own track to the place of a station that is not there yet | the preview of track from its own end to the pointer | shown | the preview of track |
-| `wire_is_known` | whether electric track can be laid yet | the switch *Electric* is there from 1904 on | shown | the same |
 | `with_prices` | for research, another price of track; refused in games with the prices of the original | not used by `objective` | no sight |  |
 | `work_at_a_stop` | the minutes a train stands to load and unload | nowhere; seen by watching a train | **none** | nowhere |
 | `world` | land and water | the map | shown |  |
@@ -175,7 +171,6 @@ then the game holds the same orders as if they had been given there.
 | `first_train` | the first idea of a train; see `sensible` |
 | `goal` | the goal pane is made by the same function |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
-| `of_cities` | what cities offer to who connects them first: the sum stands behind the city's name on the map |
 | `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |
 | `prices` | what the ways between several places for a station would cost; see `way_between_stretches` |
 | `regions` | the territories by name and place, on the map |

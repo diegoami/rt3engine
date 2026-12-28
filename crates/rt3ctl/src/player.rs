@@ -46,7 +46,6 @@ mod joined;
 mod places;
 mod services;
 mod sight;
-mod wire;
 mod works;
 
 use std::cell::RefCell;
@@ -70,7 +69,7 @@ use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
 use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
-use crate::offers::{of_cities, offers};
+use crate::offers::offers;
 use engine::schedule::Consist;
 use serde_json::{json, Value};
 use sight::Sight;
@@ -125,10 +124,6 @@ const DWELL: u64 = 5;
 const MONTHS: u32 = 1_200;
 /// The years before a goal's date in which it is worked on with all there is.
 const NEAR: f64 = 8.9;
-/// *Declared*: the part of a line's cost that counts whatever cities pay for it.
-const LEAST_OWN: f64 = 0.1;
-/// The age from which a locomotive may be replaced by a better one.
-const RENEWED: i32 = 8;
 
 /// The most trains one person looks after, declared.
 pub const MOST_TRAINS: usize = 60;
@@ -266,8 +261,6 @@ struct Plan {
     ends: [usize; 2],
     /// What it should cost.
     cost: f64,
-    /// What cities pay the company for the line, of what it costs.
-    gift: f64,
     /// What it should bring in a year, all of its costs taken off, and before that.
     net: f64,
     gross: f64,
@@ -284,13 +277,7 @@ struct Plan {
 
 impl Plan {
     fn return_per_dollar(&self) -> f64 {
-        self.net / self.own_cost()
-    }
-
-    /// What is left of its cost once the cities have paid; some of it always counts, for a line
-    /// takes time and may cost more than was thought.
-    fn own_cost(&self) -> f64 {
-        (self.cost - self.gift).max(LEAST_OWN * self.cost)
+        self.net / self.cost
     }
 }
 
@@ -360,8 +347,6 @@ struct Player {
     searched: BTreeMap<[usize; 2], u32>,
     /// The month in which it last tried to make room for a station at a town that is full.
     made_room: BTreeMap<usize, u32>,
-    /// What cities offer to who connects them first, by their names.
-    promises: BTreeMap<String, f64>,
     /// What a line of those cost that was laid and taken back for its price alone.
     dear: BTreeMap<[usize; 2], f64>,
     /// Pairs a line was not laid between for want of track the map lets it lay, and how much
@@ -787,7 +772,6 @@ impl Player {
             apart: BTreeSet::new(),
             searched: BTreeMap::new(),
             made_room: BTreeMap::new(),
-            promises: BTreeMap::new(),
             dear: BTreeMap::new(),
             short: BTreeMap::new(),
             kept_back: 0,
@@ -1506,10 +1490,6 @@ impl Player {
             gross: brings + costs,
             ends,
             cost: fixed + price,
-            gift: match joined {
-                true => 0.0,
-                false => ends.iter().map(|town| self.promised(*town)).sum(),
-            },
             net: brings - fixed * prices.upkeep_per_year,
             loads,
             joined,
@@ -1557,7 +1537,7 @@ impl Player {
         let [Some(a), Some(b)] = ends.map(|town| self.towns[town].station) else {
             return false;
         };
-        // What has a wire keeps it; it is asked again when more is hung.
+        // What stood keeps its wire, and nothing else has one.
         let mut known = self.wires.borrow_mut();
         *known
             .entry(ends)
@@ -1779,12 +1759,6 @@ impl Player {
     /// Whether the company has the rights at both.
     fn allowed(&self, ends: [usize; 2]) -> bool {
         ends.iter().all(|town| self.towns[*town].closed.is_none())
-    }
-
-    /// What a town pays for being connected, where it is not yet.
-    fn promised(&self, town: usize) -> f64 {
-        let sum = self.promises.get(&self.towns[town].name);
-        sum.copied().unwrap_or(0.0)
     }
 
     /// Every plan of a line or a train, within `most` dollars.
@@ -2157,7 +2131,6 @@ impl Player {
                 cost: cost + seen.price,
                 net: seen.net - cost * upkeep,
                 loads: plan.loads,
-                gift: plan.gift,
                 ..seen
             };
             train = seen;
@@ -2215,10 +2188,6 @@ impl Player {
             (goal, left)
         };
         self.look_at_the_map();
-        self.promises = match self.visible_objectives {
-            true => of_cities(&self.session),
-            false => BTreeMap::new(),
-        };
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
@@ -2242,7 +2211,6 @@ impl Player {
             grew = true;
         }
         self.lay_second_tracks(left, saving);
-        self.hang_the_wire(left, saving);
         let idle = !grew && self.session.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
         self.buy_votes(&goal);
@@ -2828,18 +2796,28 @@ impl Player {
                 continue;
             };
             let (age, cars) = (year - haul.bought, train.consist.car_count());
-            if age < RENEWED {
+            if age < 8 {
                 continue;
             }
             let name = train.consist.locomotive.clone();
-            let best = {
-                let saves = self.saves_with(&service, &name, age, cars);
-                let offers = self.offers.iter().enumerate();
-                offers
-                    .filter(|(_, offer)| self.can_run(offer, service.ends))
-                    .map(|(engine, offer)| (engine, saves(offer)))
-                    .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+            let prices = self.session.prices().expect("a game with costs");
+            let upkeep = prices.locomotive(&name).map_or(0.0, |one| one.upkeep);
+            let length = self.away(service.ends) * 1.3;
+            let (minutes, fuel) = self.goes(service.ends, length, &name, age, cars);
+            let kept = upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes;
+            let brought = self.brought(&service);
+            let saves = |offer: &Offer| {
+                let (trips, costs) = self.trips(service.ends, length, offer, cars);
+                let quicker = trips * minutes / MINUTES_A_YEAR - 1.0;
+                // What more trips would bring runs short, and fewer bring so much less.
+                let trade = brought * quicker * if quicker > 0.0 { 0.5 } else { 1.0 };
+                kept - costs + trade - offer.price / 7.0
             };
+            let offers = self.offers.iter().enumerate();
+            let best = offers
+                .filter(|(_, offer)| self.can_run(offer, service.ends))
+                .map(|(engine, offer)| (engine, saves(offer)))
+                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
             let Some((engine, _)) = best.filter(|(_, saves)| *saves > 0.0) else {
                 continue;
             };
@@ -2850,7 +2828,6 @@ impl Player {
             let plan = Plan {
                 ends: service.ends,
                 cost: price,
-                gift: 0.0,
                 net: 0.0,
                 gross: service.hoped,
                 loads: 0.0,
@@ -2862,30 +2839,6 @@ impl Player {
             if self.run_train(&plan, service.asked.clone()) {
                 self.retire(service.train);
             }
-        }
-    }
-
-    /// What a train would save or bring more in a year with another locomotive, its price
-    /// spread over seven, than with its own, so many years old.
-    fn saves_with<'a>(
-        &'a self,
-        service: &'a Service,
-        name: &str,
-        age: i32,
-        cars: usize,
-    ) -> impl Fn(&Offer) -> f64 + 'a {
-        let prices = self.session.prices().expect("a game with costs");
-        let upkeep = prices.locomotive(name).map_or(0.0, |one| one.upkeep);
-        let length = self.away(service.ends) * 1.3;
-        let (minutes, fuel) = self.goes(service.ends, length, name, age, cars);
-        let kept = upkeep * older(age, 1.0) + fuel * MINUTES_A_YEAR / minutes;
-        let brought = self.brought(service);
-        move |offer| {
-            let (trips, costs) = self.trips(service.ends, length, offer, cars);
-            let quicker = trips * minutes / MINUTES_A_YEAR - 1.0;
-            // What more trips would bring runs short, and fewer bring so much less.
-            let trade = brought * quicker * if quicker > 0.0 { 0.5 } else { 1.0 };
-            kept - costs + trade - offer.price / 7.0
         }
     }
 
@@ -2924,8 +2877,8 @@ impl Player {
         }
         let least_brought = least.map_or(0.0, |(_, brought)| brought.max(0.0));
         let in_time = move |plan: &Plan| {
-            let gain = plan.return_per_dollar();
-            let back = plan.net * (left - 0.5) * 0.5 > plan.own_cost();
+            let gain = plan.net / plan.cost;
+            let back = plan.net * (left - 0.5) * 0.5 > plan.cost;
             if plan.cost > most && !back {
                 return false;
             }
@@ -3489,85 +3442,6 @@ mod tests {
         player.wait(30);
         player.look_round();
         assert_eq!(closed(&player), 0, "the map keeps its word");
-    }
-
-    /// From 1904 on there are electric locomotives, and track with a wire for them. The bot hangs
-    /// it over all it has once that is worth it, and buys such locomotives then.
-    #[test]
-    fn a_wire_is_hung_where_electric_locomotives_are_worth_it() {
-        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
-            eprintln!("RT3_HOME unset; skipping");
-            return;
-        };
-        let session = new_map_session(&root, "Chicago to New York", 1_200, 7, true).unwrap();
-        assert!(session.wire_is_known() && !session.has_wire());
-        let mut electric = 0;
-        let mut look = |session: &engine::session::Session, _: &crate::diary::Diary| {
-            let market = session.market().expect("a market");
-            let trains = session.trains();
-            let under_it = trains
-                .iter()
-                .filter(|train| market.is_electric(&train.consist.locomotive));
-            electric = under_it.count();
-            electric == 0 && session.date().is_some_and(|date| date.year < 1912)
-        };
-        // Whoever looks on ends the game with a no: that is no fault.
-        let (session, _) = super::bot(session, "Chicago to New York", 7, &mut look).unwrap();
-        assert!(
-            session.has_wire() && electric > 0,
-            "{electric} electric trains"
-        );
-    }
-
-    /// A city pays who connects it first (`docs/evidence/city-bonus-v1.md`): that comes off what
-    /// a line to it costs, and off no other's.
-    #[test]
-    fn what_a_city_pays_comes_off_the_line_that_connects_it() {
-        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
-            eprintln!("RT3_HOME unset; skipping");
-            return;
-        };
-        let session = new_map_session(&root, "Ireland", 18, 7, true).unwrap();
-        let mut places = session.places().iter();
-        let city = places
-            .position(|one| one.name == "Belfast")
-            .expect("a city");
-        let start = engine::session::CityOffers {
-            open: vec![(city, 300_000)],
-            paid: Vec::new(),
-        };
-        let session = session.with_city_bonus(start).expect("before any order");
-        let mut player = Player::new(session, Style::default(), 1865);
-        player.visible_objectives = true;
-        player.look_at_engines();
-        player.look_round();
-        player.look_at_the_sea();
-        let belfast = player.town("Belfast").expect("a town");
-        let plans = |player: &Player| {
-            let plans = player.plans(f64::INFINITY, None, None);
-            let sum: f64 = plans.iter().map(super::Plan::return_per_dollar).sum();
-            (plans, sum)
-        };
-        let (_, before) = plans(&player);
-        player.promises = crate::offers::of_cities(&player.session);
-        assert_eq!(player.promises, [("Belfast".to_string(), 3e5)].into());
-        let (all, after) = plans(&player);
-        assert_ne!(before, after);
-        for plan in &all {
-            let to_it = plan.ends.contains(&belfast) && !plan.joined;
-            assert_eq!(plan.gift, if to_it { 3e5 } else { 0.0 });
-        }
-        let to_it = all.iter().filter(|plan| plan.gift > 0.0);
-        let best = to_it
-            .max_by(|a, b| a.net.total_cmp(&b.net))
-            .expect("a line to it");
-        assert!(best.own_cost() < best.cost);
-        let most = player.cash();
-        let cost = player.lay(best.ends, most).expect("it can be paid");
-        let cash = player.cash();
-        player.wait(1);
-        assert!(player.cash() > cash + 2.9e5, "it pays: {cost}");
-        assert!(crate::offers::of_cities(&player.session).is_empty());
     }
 
     #[test]
