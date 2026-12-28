@@ -50,6 +50,7 @@ pub mod cities;
 pub mod companies;
 pub mod corrections;
 pub mod dds;
+pub mod emitters;
 pub mod events;
 pub mod express;
 pub mod fixed;

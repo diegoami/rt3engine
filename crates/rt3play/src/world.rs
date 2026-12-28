@@ -33,6 +33,7 @@ use client_core::WorldPoint;
 use engine::bridge::PIECE;
 use engine::session::Place;
 use raster3d::Camera3;
+use rt3_kit::emitters::Emitter;
 
 use crate::assets::VehicleModel;
 
@@ -58,6 +59,16 @@ pub struct BuildingModels {
     models: HashMap<String, Rc<Model>>,
     /// The station drawn for a station whose own type has no model.
     station: Option<Rc<Model>>,
+    /// Where the models smoke, for those that do.
+    chimneys: Vec<(Rc<Model>, Vec<Chimney>)>,
+}
+
+/// A place of a model that smokes or steams.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chimney {
+    /// Across, along and up, in the model's own space.
+    pub place: [f32; 3],
+    pub kind: Emitter,
 }
 
 impl BuildingModels {
@@ -71,7 +82,14 @@ impl BuildingModels {
                 .map(|(name, model)| (name.to_ascii_lowercase(), model))
                 .collect(),
             station,
+            chimneys: Vec::new(),
         }
+    }
+
+    /// Lets models smoke.
+    pub fn with_chimneys(mut self, chimneys: Vec<(Rc<Model>, Vec<Chimney>)>) -> BuildingModels {
+        self.chimneys = chimneys;
+        self
     }
 
     /// The model of a saved building type: its own; for a station without
@@ -583,6 +601,67 @@ fn lowest_ground(
         .unwrap_or(0.0)
 }
 
+/// By how much worn earth goes beyond a building, in world units: measured in a game that
+/// the original saved, to the ten units or so that its picture can tell.
+const WORN: f64 = 10.0;
+/// How high smoke goes by what its kind says of its rise. By eye beside the original: the
+/// chimney of a textile mill is 65 units high, and its smoke about 42 over it.
+const RISE: f64 = 14.5;
+
+/// The ways of a model that stands somewhere: from its own place, across and along, to one
+/// on the map.
+fn placed(one: &ModelInput) -> Option<impl Fn(f64, f64) -> WorldPoint> {
+    let long = one.along[0].hypot(one.along[1]);
+    let ([x, z], along) = (one.at, one.along.map(|part| part / long));
+    (long.is_finite() && long > 0.0).then_some(move |across: f64, on: f64| {
+        [
+            x + across * along[1] + on * along[0],
+            z - across * along[0] + on * along[1],
+        ]
+    })
+}
+
+/// The worn earth under models of buildings.
+pub fn worn(standing: &[ModelInput]) -> Vec<gpu3d::Worn> {
+    let one = |one: &ModelInput| {
+        let [[x0, y0, _], [x1, y1, _]] = (one.model.bounds()?)
+            .map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
+        Some(gpu3d::Worn {
+            at: placed(one)?((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+            along: one.along,
+            half: [x1 - x0, y1 - y0].map(|side| side / 2.0 + WORN),
+        })
+    };
+    standing.iter().filter_map(one).collect()
+}
+
+/// The smoke over the chimneys of models of buildings.
+pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smoke> {
+    let mut smoke = Vec::new();
+    for one in standing {
+        let own = (models.chimneys.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
+        let Some(((_, chimneys), place)) = own.zip(placed(one)) else {
+            continue;
+        };
+        smoke.extend(chimneys.iter().map(|chimney| {
+            let [across, on, up] = chimney.place.map(f64::from);
+            let [x, z] = place(across, on);
+            let steam = chimney.kind.particle == "steam";
+            let [first, last] = chimney.kind.colours;
+            gpu3d::Smoke {
+                at: [x, one.base + up, z],
+                tall: f64::from(chimney.kind.rise) * RISE,
+                sizes: chimney.kind.sizes.map(f64::from),
+                // Steam is black at its end in the file, where it is gone.
+                colours: [first, if steam { first } else { last }],
+                dense: if steam { 0.5 } else { 0.8 },
+                steam,
+            }
+        }));
+    }
+    smoke
+}
+
 /// The corners on the ground of the box from `low` to `high` along the
 /// axes given, about `at`.
 fn corners(
@@ -959,6 +1038,54 @@ mod cleared {
 mod tests {
     use super::*;
     use engine::bridge::{RailPoint, Raised};
+
+    /// Earth and smoke are where the model is, turned as it is.
+    #[test]
+    fn earth_and_smoke_go_with_the_building() {
+        let texture = Texture::new(vec![(1, vec![255; 4])]).expect("a texture");
+        let steps = |place: [i64; 3]| place.map(|part| part * FIXED_PER_UNIT);
+        let positions = [[-10, -20, 0], [30, -20, 0], [30, 40, 50]]
+            .map(steps)
+            .to_vec();
+        let model = Model::new(positions, vec![[0, 1, 2]], vec![[[0, 0]; 3]], texture);
+        let model = Rc::new(model.expect("a model"));
+        let kind = |particle: &str| Emitter {
+            name: String::new(),
+            particle: particle.to_string(),
+            colours: [[200; 3], [0; 3]],
+            sizes: [4.0, 8.0],
+            rise: 2.0,
+        };
+        let chimneys = ["smoke", "steam"].map(|particle| Chimney {
+            place: [30.0, 40.0, 50.0],
+            kind: kind(particle),
+        });
+        let models = BuildingModels::new([("mill".to_string(), Rc::clone(&model))], None)
+            .with_chimneys(vec![(Rc::clone(&model), chimneys.to_vec())]);
+        let mut input = ModelInput {
+            beside: Beside::Footprint { slot: 1 },
+            model,
+            at: [1000.0, 2000.0],
+            base: 7.0,
+            along: [0.0, 1.0],
+        };
+        let one = worn(std::slice::from_ref(&input))[0];
+        assert_eq!(one.at, [1010.0, 2010.0]);
+        assert_eq!(one.half, [20.0 + WORN, 30.0 + WORN]);
+        let all = smoke(std::slice::from_ref(&input), &models);
+        assert_eq!(all[0].at, [1030.0, 57.0, 2040.0]);
+        assert_eq!(all[0].tall, 2.0 * RISE);
+        assert_eq!(all[0].colours, [[200; 3], [0; 3]]);
+        assert!(all[1].steam && all[1].colours == [[200; 3]; 2]);
+        // What was north goes east: the right hand of that is south.
+        input.along = [2.0, 0.0];
+        let turned = smoke(std::slice::from_ref(&input), &models);
+        assert_eq!(turned[0].at, [1040.0, 57.0, 1970.0]);
+        assert_eq!(worn(std::slice::from_ref(&input))[0].at, [1010.0, 1990.0]);
+        input.along = [0.0, 0.0];
+        assert!(worn(std::slice::from_ref(&input)).is_empty());
+        assert!(smoke(&[input], &models).is_empty());
+    }
 
     /// Every vehicle stands on a cut line where it stood on the whole one.
     #[test]

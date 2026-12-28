@@ -8,7 +8,7 @@ use client_core::scene::{
     TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::view::ViewState;
-use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Still, Thing, Which};
+use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Smoke, Still, Thing, Which, Worn};
 use raster3d::{Rgb, Solid};
 
 const SIDE: usize = 33;
@@ -58,6 +58,7 @@ fn stand(card: &mut Card, things: &[Thing], solids: &[Solid], lines: &[Line]) {
         solids,
         kinds: &[],
         trees: &[],
+        smoke: &[],
         lines,
     };
     card.stand(&still).unwrap();
@@ -86,6 +87,143 @@ fn plate([x, z]: [f64; 2], height: f64, half: f64, colour: Rgb) -> [Solid; 2] {
         colour,
         sieve: false,
     })
+}
+
+/// Level ground of one colour, with a sheet of particles that is white all over.
+fn meadow(land: Rgb) -> Country {
+    let white = Texture::new(vec![(8, vec![255; 8 * 8 * 4])]).unwrap();
+    let [red, green, blue] = land;
+    Country {
+        picture: Some((1, vec![red, green, blue, 255])),
+        smoke: Some(Rc::new(white)),
+        ..Country::default()
+    }
+}
+
+fn about(card: &mut Card, smoke: &[Smoke]) {
+    let still = Still {
+        things: &[],
+        solids: &[],
+        kinds: &[],
+        trees: &[],
+        smoke,
+        lines: &[],
+    };
+    card.stand(&still).unwrap();
+}
+
+/// Earth is worn where it is said, as the ground lies, and is whole again when it is not;
+/// a map of colours has none.
+#[test]
+fn earth_is_worn_about_a_building_and_nowhere_else() {
+    for mut card in cards() {
+        let terrain = level(0);
+        let camera = camera(&terrain, 128, 0, 7);
+        let meadow = Country {
+            picture: Some((256, [80, 120, 60, 255].repeat(256 * 256))),
+            ..Country::default()
+        };
+        card.country(&terrain, &meadow).unwrap();
+        stand(&mut card, &[], &[], &[]);
+        let before = card.draw(&camera, 0.0).unwrap();
+        // North-east of the middle, that a picture the wrong way up is found.
+        let worn = Worn {
+            at: [MIDDLE + 60.0, MIDDLE + 40.0],
+            along: [0.0, 1.0],
+            half: [50.0, 50.0],
+        };
+        card.wear(&[worn]).unwrap();
+        let after = card.draw(&camera, 0.0).unwrap();
+        let spot = |frame: &Frame, x: f64, z: f64| {
+            let fixed = [MIDDLE + x, 0.0, MIDDLE + z].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+            let (x, y) = camera.pixel(fixed);
+            at(frame, x, y)
+        };
+        let ([_, g, _], [red, green, _]) = (spot(&before, 60.0, 40.0), spot(&after, 60.0, 40.0));
+        assert!(red > green && green + 20 < g, "{g} became {red} {green}");
+        assert_eq!(spot(&before, -60.0, -40.0), spot(&after, -60.0, -40.0));
+        assert_eq!(spot(&before, 60.0, -40.0), spot(&after, 60.0, -40.0));
+        card.colour(&[[200, 200, 200]; SIDE * SIDE]).unwrap();
+        let [red, green, _] = spot(&card.draw(&camera, 0.0).unwrap(), 60.0, 40.0);
+        assert!(
+            red.abs_diff(green) < 3,
+            "a map of colours is worn: {red} {green}"
+        );
+        card.colour(&[]).unwrap();
+        card.wear(&[]).unwrap();
+        assert!(card.draw(&camera, 0.0).unwrap() == before);
+    }
+}
+
+/// Smoke stands over its place, no higher than it goes, moves by its own clock alone, and is
+/// hidden by what is before it.
+#[test]
+fn smoke_rises_over_its_place_by_its_own_clock() {
+    for mut card in cards() {
+        let terrain = level(0);
+        let camera = camera(&terrain, 64, 0, 2);
+        card.country(&terrain, &meadow([20, 40, 20])).unwrap();
+        let smoke = Smoke {
+            at: [MIDDLE, 20.0, MIDDLE],
+            tall: 60.0,
+            sizes: [6.0, 12.0],
+            colours: [[255, 0, 0], [255, 0, 0]],
+            dense: 0.8,
+            steam: false,
+        };
+        about(&mut card, &[smoke]);
+        let place = |height: f64| {
+            let fixed = [MIDDLE, height, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+            camera.pixel(fixed)
+        };
+        let (foot, top) = (place(20.0), place(20.0 + 60.0 + 6.0));
+        let reds = |frame: &Frame| -> Vec<(f64, f64)> {
+            let all = (0..HIGH).flat_map(|y| (0..WIDE).map(move |x| (f64::from(x), f64::from(y))));
+            let red = |[r, g, _]: Rgb| r > g.saturating_add(40);
+            all.filter(|(x, y)| red(at(frame, *x, *y))).collect()
+        };
+        let first = card.draw(&camera, 0.0).unwrap();
+        let all = reds(&first);
+        assert!(all.len() > 50, "{} pixels of smoke", all.len());
+        let room = (foot.1 - top.1) / 3.0;
+        for (x, y) in all {
+            assert!(
+                (top.1 - 2.0..foot.1 + room).contains(&y),
+                "{y} of {top:?} to {foot:?}"
+            );
+            assert!((x - foot.0).abs() < room, "{x} beside {foot:?}");
+        }
+        assert!(
+            card.draw(&camera, 0.0).unwrap() == first,
+            "it moved by itself"
+        );
+        card.blow(1.0);
+        assert!(card.draw(&camera, 0.0).unwrap() != first, "it stands still");
+        let wall = plate([MIDDLE, MIDDLE - 60.0], 0.0, 1.0, [0, 0, 255]);
+        let up = |corner: [i64; 3], to: [f64; 2]| {
+            let [x, y] = to.map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+            [x, y, corner[2]]
+        };
+        let (left, right) = (MIDDLE - 80.0, MIDDLE + 80.0);
+        let corners = [[left, 0.0], [right, 0.0], [right, 150.0], [left, 150.0]];
+        let four = corners.map(|to| up(wall[0].corners[0], to));
+        let solids = [[0, 1, 2], [0, 2, 3]].map(|three| Solid {
+            corners: three.map(|nth| four[nth]),
+            colour: [0, 0, 255],
+            sieve: false,
+        });
+        let still = Still {
+            things: &[],
+            solids: &solids,
+            kinds: &[],
+            trees: &[],
+            smoke: &[smoke],
+            lines: &[],
+        };
+        card.stand(&still).unwrap();
+        let hidden = reds(&card.draw(&camera, 0.0).unwrap()).len();
+        assert_eq!(hidden, 0, "smoke through a wall");
+    }
 }
 
 /// The one thing all else rests on: what the card draws is where
@@ -292,6 +430,7 @@ fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
         solids: &[],
         kinds: &kinds,
         trees: &trees,
+        smoke: &[],
         lines: &[line],
     };
     card.stand(&still).unwrap();
