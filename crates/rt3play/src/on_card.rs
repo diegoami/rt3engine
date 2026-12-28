@@ -95,6 +95,8 @@ pub(crate) struct World<'a> {
     pub country: &'a dyn Fn() -> Country,
     pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
+    /// Of the clock that the sea goes by.
+    pub seconds: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
     pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
@@ -317,7 +319,7 @@ impl Given {
         }
         let trains = (world.trains)(&self.track);
         let solids = raster3d::solids(&trains, Laid::Boxes, world.terrain, camera);
-        self.card.draw(camera, &trains, &solids)
+        self.card.draw(camera, &trains, &solids, world.seconds)
     }
 
     fn stand(&mut self, world: &World, built: BuiltKey, near: Near) -> Result<(), String> {
