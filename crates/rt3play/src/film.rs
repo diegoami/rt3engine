@@ -99,6 +99,8 @@ pub fn film(
         }
     };
     println!("{}", film.renderer.draw(&mut host));
+    // Days go by in seconds there, and at night little is to be seen.
+    host.set_light(true, 0, None);
     let mut watch = watch.for_film();
     chrome.put_away(film.bare, 0);
     chrome.nobody_is_there();

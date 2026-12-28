@@ -32,7 +32,7 @@ target\release\rt3play.exe --bot "South East USA" --seed 301 --path C:\games\RT3
 
 - `--path` is the folder of your Railroad Tycoon 3. No window opens; at the end the program says how long the film is.
 - The graphics card draws it, if there is one that can. The first line says who draws. Without one the processor draws a plainer picture.
-- `--film-fast` makes about three minutes of it. Leave it out for a longer film, about five and a half.
+- `--film-fast` makes about four minutes of it. Leave it out for a longer film, about five and a half.
 - [More about films](experiments.md#as-a-film). A film shows the original's own pictures: it is for you, and stays out of Git.
 
 ## Whether they still go so

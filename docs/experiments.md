@@ -226,7 +226,8 @@ cargo build --locked --release -p rt3play
 
 The recording is only read, and the film is refused where it does not come to the very state
 that was recorded. `--film-fast` goes to fewer things and stays there for a shorter time, as the window does at *fast*:
-*South East USA* 301 is three minutes long with it and five and a half without. `--no-panels` shows the world and
+*South East USA* 301 is four and a half minutes long with it and five and a half without. It rides beside a train that was just bought every
+quarter of a minute. In every film it stays day, for at that pace nights come and go in seconds. `--no-panels` shows the world and
 the words alone. `--film-ticks` is how much of the game goes by from one picture to the next
 where nothing is looked at: a month has 30 ticks, a second 30 pictures. `--film-months 12` films the
 first year alone, and then does not compare the end. Any game kept by the window can be filmed too. A
