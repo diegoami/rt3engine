@@ -249,6 +249,8 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
     let mut medals = Vec::new();
     let mut unjudged: Vec<&str> = Vec::new();
     let mut alone: Vec<&str> = Vec::new();
+    // Those that ask for the year the game began, and it began in another.
+    let mut never: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
     let mut within: Option<Asked> = None;
     let mut decided: Option<i32> = None;
@@ -262,6 +264,12 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             continue;
         }
         let mut standing = session.standing(verdict);
+        let begins = |one: &&Standing| one.direct && one.condition.measure == Measure::StartYear;
+        let begins = standing.iter().filter(begins);
+        if begins.clone().any(|one| one.holds == Some(false)) {
+            never.push(name);
+            continue;
+        }
         // What an answer to one of the map's questions has shut is no goal any more.
         standing.retain(|one| one.direct || !session.is_shut(one.event));
         let asked = lines(&standing);
@@ -373,6 +381,15 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         unjudged = Some(match unjudged {
             Some(words) => format!("{words} {hint}"),
             None => hint,
+        });
+    }
+    if !never.is_empty() {
+        let medals = never.iter().map(|name| name.to_string());
+        let why = "never come: the map asks for another year to begin in.";
+        let words = format!("{} {why}", list(medals.collect()));
+        unjudged = Some(match unjudged {
+            Some(other) => format!("{other} {words}"),
+            None => words,
         });
     }
     let mut cities: Vec<String> = Vec::new();

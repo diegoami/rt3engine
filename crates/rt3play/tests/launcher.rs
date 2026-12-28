@@ -547,8 +547,14 @@ fn the_notes_are_those_of_the_record() {
     for offer in rt3play::launch::OFFERS {
         // Go West! has its own proof and no row.
         let Some(outcome) = last.remove(offer.map) else {
-            // The bot plays neither.
-            assert!(["Go West!", rt3play::launch::BY_ORDERS].contains(&offer.map));
+            // The bot plays the first two not at all; the others came after the record.
+            let later = [
+                "Mexico",
+                "Southern Pacific",
+                rt3play::launch::GOLD_OR_NOTHING,
+            ];
+            let without = ["Go West!", rt3play::launch::BY_ORDERS];
+            assert!(without.contains(&offer.map) || later.contains(&offer.map));
             continue;
         };
         let reached = offer.reached.map_or("lost", |medal| medal.name());

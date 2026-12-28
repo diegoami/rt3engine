@@ -210,7 +210,7 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | --- | --- |
 | human control | a choice of company. What a merger's premium is multiplied by is applied since #433 ([mergers-v1.md](mergers-v1.md)). Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
 | *Confiscate* of all, of buildings, and of track or stations alone | no map asks for it. Trains, and track with its stations, are handed over since `events` 3, and what is destroyed is since `events` 2 ([event-property-v1.md](event-property-v1.md)) |
-| kind 29 | what it does is **unknown** |
+| kind 29 | nothing in the original's program either, as far as it was read: two texts are fetched for it |
 
 *Earthquake* and *electric-track-cost* have nothing to apply: the original changes nothing by them ([event-property-v1.md](event-property-v1.md), #585, #586).
 
