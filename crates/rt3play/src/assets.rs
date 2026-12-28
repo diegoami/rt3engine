@@ -788,6 +788,13 @@ fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
             steel: steel.map(from_both_sides).and_then(one_sided),
             stone: named("Stone_Section"),
             abutment: read(&format!("BallastCap{tracks}_Cap")),
+            masts: read(&format!("LCatenary{tracks}_body"))
+                .zip(read(&format!("RCatenary{tracks}_body")))
+                .map(|(left, right)| [left, right]),
+            tunnels: ["Brick", "Concrete"].map(|of| {
+                let part = |part: &str| read(&format!("Tunnel{tracks}{of}_{part}"));
+                Some([part("Cap")?, part("Section")?])
+            }),
             suspension: named("Suspension_Section"),
             first_end: named("Suspension_CapR10"),
             last_ends: (10..=18)

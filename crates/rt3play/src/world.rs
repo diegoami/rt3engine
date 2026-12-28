@@ -30,7 +30,7 @@ use client_core::scene::{
     TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::WorldPoint;
-use engine::bridge::PIECE;
+use engine::bridge::{Raised, PIECE};
 use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
@@ -419,8 +419,139 @@ pub struct BridgeModels {
     /// origin, half a section on the side of `+y`, and the rest on the other.
     pub first_end: Option<Rc<Model>>,
     pub last_ends: Vec<(usize, Rc<Model>)>,
+    /// A piece of a tunnel, about its middle: the first, whose mouth is on the side of `-y`,
+    /// and any other. Of brick, and of concrete.
+    pub tunnels: [Option<[Rc<Model>; 2]>; 2],
+    /// The mast that carries the wire over electric track, on its left and on its right.
+    pub masts: Option<[Rc<Model>; 2]>,
     /// The same for two tracks: no bridge of wood has them.
     pub two: Option<Rc<BridgeModels>>,
+}
+
+/// One mast in so many pieces of track. Declared: in the original seven stand on 964 units by
+/// Fuji (*Japan Trembles*), unevenly.
+const MAST_EACH: f64 = 4.0 * PIECE;
+/// How far to both sides of a mast it is looked at which way the track bends.
+const BEND_SEEN: usize = 3;
+
+/// What an electric line needs of itself for its masts.
+pub struct Wired<'a> {
+    pub points: &'a [WorldPoint],
+    /// Of each leg between two points, whether a mast can stand there, and whether it has two
+    /// tracks.
+    pub legs: Vec<(bool, bool)>,
+}
+
+/// The masts along a line, on the outer side where it bends and on the right where it does not.
+pub fn masts(
+    line: &Wired,
+    models: &BridgeModels,
+    terrain: Option<&TerrainLayer>,
+    sight: Option<&Sight>,
+) -> Vec<ModelInput> {
+    let mut placed = Vec::new();
+    let mut since = MAST_EACH / 2.0;
+    for (leg, pair) in line.points.windows(2).enumerate() {
+        let (from, to) = (pair[0], pair[1]);
+        let far = distance(from, to);
+        let Some(&(true, double)) = line.legs.get(leg) else {
+            since = MAST_EACH / 2.0;
+            continue;
+        };
+        if far < 1e-6 {
+            continue;
+        }
+        let along = [0, 1].map(|axis| (to[axis] - from[axis]) / far);
+        // What is before and after it, to see the bend.
+        let ends = [
+            line.points[leg.saturating_sub(BEND_SEEN)],
+            line.points[(leg + 1 + BEND_SEEN).min(line.points.len() - 1)],
+        ];
+        let [before, after] = ends.map(|end| [end[0] - from[0], end[1] - from[1]]);
+        let turn = before[1] * after[0] - before[0] * after[1];
+        // Below nought both ends lie to the right of it: it turns that way.
+        let right = turn / (far * far) > -0.05;
+        while since <= far {
+            let at = [0, 1].map(|axis| from[axis] + along[axis] * since);
+            since += MAST_EACH;
+            let set = match (&models.two, double) {
+                (Some(two), true) => &two.masts,
+                _ => &models.masts,
+            };
+            let Some(set) = set else {
+                continue;
+            };
+            let model = &set[usize::from(right)];
+            let base = ground(terrain, at);
+            if sight.is_none_or(|sight| sight.shows(at, base, reach(model))) {
+                placed.push(ModelInput {
+                    beside: Beside::Bridge {
+                        path: usize::MAX,
+                        span: 0,
+                    },
+                    model: Rc::clone(model),
+                    at,
+                    base,
+                    along,
+                });
+            }
+        }
+        since -= far;
+    }
+    placed
+}
+
+/// From this year on tunnels are of concrete. Declared: the original has both, and which it
+/// takes when was not found.
+const CONCRETE_FROM: i32 = 1920;
+
+/// The pieces of a tunnel: a mouth at either end and what is between them, which the hill
+/// hides where it is high enough.
+fn tunnel(
+    raised: &Raised,
+    [mouth, inner]: &[Rc<Model>; 2],
+    beside: Beside,
+    sight: Option<&Sight>,
+) -> Vec<ModelInput> {
+    let long = raised.to() - raised.from();
+    let pieces = (long / PIECE).round().max(1.0);
+    let at = |along: f64| {
+        let mut pairs = raised.points.windows(2);
+        let last = raised.points.len().checked_sub(2)?;
+        let nth = pairs
+            .position(|pair| along <= pair[1].along)
+            .unwrap_or(last);
+        let (a, b) = (raised.points.get(nth)?, raised.points.get(nth + 1)?);
+        let part = ((along - a.along) / (b.along - a.along)).clamp(0.0, 1.0);
+        let place = [0, 1].map(|axis| a.at[axis] + (b.at[axis] - a.at[axis]) * part);
+        Some((place, a.height + (b.height - a.height) * part))
+    };
+    let piece = |nth: usize| {
+        let ends = [nth, nth + 1].map(|end| raised.from() + long * end as f64 / pieces);
+        let (from, _) = at(ends[0])?;
+        let (to, _) = at(ends[1])?;
+        let (middle, base) = at((ends[0] + ends[1]) / 2.0)?;
+        let far = distance(from, to);
+        if far < 1.0 {
+            return None;
+        }
+        let way = [0, 1].map(|axis| (to[axis] - from[axis]) / far);
+        let last = nth + 1 == pieces as usize;
+        let model = if nth == 0 || last { mouth } else { inner };
+        let shows = sight.is_none_or(|sight| sight.shows(middle, base, reach(model)));
+        shows.then(|| ModelInput {
+            beside,
+            model: Rc::clone(model),
+            at: middle,
+            base,
+            along: if last && nth > 0 {
+                way.map(|part| -part)
+            } else {
+                way
+            },
+        })
+    };
+    (0..pieces as usize).filter_map(piece).collect()
 }
 
 /// How far a bridge's line may leave a straight model of it, in world units: a
@@ -436,6 +567,7 @@ const HALF_PIECE: f64 = PIECE / 2.0;
 pub fn bridges(
     tracks: &[PlayerPathInput],
     models: &BridgeModels,
+    year: i32,
     sight: Option<&Sight>,
 ) -> Vec<ModelInput> {
     let mut placed = Vec::new();
@@ -458,6 +590,17 @@ pub fn bridges(
                     continue;
                 }
             };
+            if kind == BridgeKind::Tunnel {
+                let beside = Beside::Bridge {
+                    path: track.path,
+                    span: counted,
+                };
+                if let Some(models) = &models.tunnels[usize::from(year >= CONCRETE_FROM)] {
+                    placed.extend(tunnel(raised, models, beside, sight));
+                }
+                counted += spans(kind, raised.to() - start).len();
+                continue;
+            }
             let at = |along: f64| {
                 raised.points.windows(2).find_map(|pair| {
                     let (a, b) = (pair[0], pair[1]);
@@ -1230,6 +1373,85 @@ mod tests {
         };
         let cells: Vec<_> = field.cells().collect();
         assert_eq!(cells, [[10, 20], [17, 20], [11, 27]]);
+    }
+
+    fn post() -> Rc<Model> {
+        let texture = Texture::new(vec![(1, vec![255; 4])]).expect("a texture");
+        let positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0]].map(|at| at.map(|v| v * FIXED_PER_UNIT));
+        let model = Model::new(
+            positions.to_vec(),
+            vec![[0, 1, 2]],
+            vec![[[0, 0]; 3]],
+            texture,
+        );
+        Rc::new(model.expect("a model"))
+    }
+
+    /// A mouth opens outward at either end, and between them the pieces follow the line.
+    #[test]
+    fn a_tunnel_has_a_mouth_at_either_end() {
+        let models = [post(), post()];
+        let point = |along: f64| engine::bridge::RailPoint {
+            at: [100.0 + along, 50.0],
+            along,
+            height: 20.0 + along / 10.0,
+        };
+        let raised = Raised {
+            bridge: Some(BridgeKind::Tunnel),
+            points: vec![point(0.0), point(4.0 * PIECE)],
+        };
+        let beside = Beside::Bridge { path: 0, span: 0 };
+        let all = tunnel(&raised, &models, beside, None);
+        assert_eq!(all.len(), 4);
+        for (nth, one) in all.iter().enumerate() {
+            let mouth = nth == 0 || nth == 3;
+            assert!(
+                Rc::ptr_eq(&one.model, &models[usize::from(!mouth)]),
+                "{nth}"
+            );
+            let along = PIECE * (nth as f64 + 0.5);
+            assert!((one.at[0] - 100.0 - along).abs() < 1e-6);
+            assert!((one.base - 20.0 - along / 10.0).abs() < 1e-6);
+            assert_eq!(one.along[0], if nth == 3 { -1.0 } else { 1.0 });
+        }
+    }
+
+    /// Masts stand on the outer side of a bend, none where there is no wire or no ground.
+    #[test]
+    fn masts_stand_along_the_wire_alone() {
+        let models = BridgeModels {
+            masts: Some([post(), post()]),
+            ..BridgeModels::default()
+        };
+        let straight: Vec<WorldPoint> = (0..=20).map(|at| [f64::from(at) * PIECE, 0.0]).collect();
+        let wired = |from: usize| (0..20).map(move |leg| (leg >= from, false)).collect();
+        let stand = |points: &[WorldPoint], from: usize| {
+            let line = Wired {
+                points,
+                legs: wired(from),
+            };
+            masts(&line, &models, None, None)
+        };
+        let all = stand(&straight, 0);
+        assert_eq!(all.len(), 5);
+        let right = |one: &ModelInput| Rc::ptr_eq(&one.model, &models.masts.as_ref().unwrap()[1]);
+        assert!(all.iter().all(right), "on the right of a straight line");
+        let half = stand(&straight, 12);
+        assert_eq!(half.len(), 2);
+        assert!(half.iter().all(|one| one.at[0] >= 12.0 * PIECE));
+        // Round a circle, to the right and to the left as it goes.
+        let round = |way: f64| -> Vec<WorldPoint> {
+            let turn = |at: i32| way * f64::from(at) * PIECE / 300.0;
+            (0..=20)
+                .map(|at| [300.0 * turn(at).sin().abs(), way * 300.0 * turn(at).cos()])
+                .collect()
+        };
+        let [clockwise, back] = [1.0, -1.0].map(|way| stand(&round(way), 0));
+        assert!(
+            !clockwise.iter().any(right),
+            "the outer side is the left one"
+        );
+        assert!(back.iter().all(right));
     }
 
     /// A lamp is on its building, turned as that is, and its cone goes where it says.

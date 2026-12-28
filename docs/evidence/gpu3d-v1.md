@@ -65,7 +65,7 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea | the map's water table; see below. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above, and the rest is its own; a faint unrest from the original's `OCEAN101` | table: the map. Colours: measured at Qingdao, Shanghai and Portsmouth at *Ultra High*, 2026-12-28, for example (142, 156, 164) far out and (30, 82, 113) from above at noon. The rest by eye |
+| Sea | the map's water table; see below. **Its bed is seen through it**, by a half; the rest is a blue of its own. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above; a faint unrest from the original's `OCEAN101` | table and bed: the map. Colours: held beside the original at Shanghai, Portsmouth and Fuji at *Ultra High*, 2026-12-28. The share of the bed and the rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
@@ -83,11 +83,20 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: the crops round farms; of the track the original's wires for electric engines, and tunnels.
+Not done yet: the crops round farms; what mirrors in the water beside the sky.
+
+### Tunnels, and electric track
+
+Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
+
+- **A tunnel** is the original's own pieces, a mouth at either end that opens outward and sections between them, all the way through: the hill hides those that are under it, and over the mouth a few show. They are of concrete from 1920
+  on and of brick before. The original has both, and by what it chooses was not found: that is declared. By Fuji, 1964, it has concrete. The dashes over the hill between two mouths, which the processor's view has, are not on the card, nor in the original.
+- **Electric track** has masts with an arm over the rails, `LCatenaryST` and its like, and no wire between them, as there. The original has seven on 964 units of its track, unevenly, some in pairs. Here is one in four pieces of track, on the outer side of
+  a bend and on the right elsewhere: declared. They stand on the ground alone. On the card only.
 
 ### The shore
 
-The bed of the sea is painted as sand in the map's picture. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
+The bed of the sea is painted in the map's picture, by each map in its own way: sand and deep blue in *Britain*, a green in *Eastern China*, and in *Japan Trembles* white shores and emerald shallows, with ships and a whale in the deep. The original's water lets it be seen, and so each map has a sea of its own colour. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
 corners of bays, a cell or three wide, at capes the water comes up to the land, and the edge is smooth. Here the sea at a cell goes by the share of water in the 7 by 7 cells about it, against the most that any near it has: it begins at 0.57 and is
 whole at 0.95. That is by eye; the program was not read for it. Rivers keep their streams, and lakes have the same soft edge.
 
