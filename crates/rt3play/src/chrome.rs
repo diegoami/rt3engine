@@ -728,6 +728,7 @@ impl Control {
             }
             Control::Camera(camera) => {
                 if camera == Camera::Reset {
+                    host.set_lean([0.0; 2]);
                     chrome.selected = host.reset_view(chrome.selected);
                 } else {
                     host.move_camera(camera);

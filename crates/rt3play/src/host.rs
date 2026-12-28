@@ -24,6 +24,7 @@
 mod bank;
 mod cargo;
 mod cargomap;
+mod clearing;
 mod laying;
 mod news;
 mod next;
@@ -363,6 +364,8 @@ pub struct SessionHost {
     corner: Option<String>,
     /// What the panels need to the right of it.
     corner_room: i64,
+    /// How the view leans beyond its steps ([`SessionHost::lean`]).
+    lean: [f64; 2],
     /// Where the window's own words stand over the world.
     captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
@@ -671,6 +674,7 @@ impl SessionHost {
             corner: None,
             corner_room: 0,
             captions: Vec::new(),
+            lean: [0.0; 2],
             now_ms: 0,
             wind: on_card::Wind::default(),
         };
@@ -828,7 +832,10 @@ impl SessionHost {
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
         let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
         Ok(match self.in_perspective() {
-            true => camera.with_lens(self.lens, self.terrain.as_ref()),
+            true => {
+                let camera = camera.leaning(self.lean);
+                camera.with_lens(self.lens, self.terrain.as_ref())
+            }
             false => camera,
         })
     }

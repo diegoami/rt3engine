@@ -323,3 +323,25 @@ fn track_is_laid_in_strips_of_the_originals_sheet() {
     let north = strips.stops.iter().find(|one| one.at[2] == 1200.0).unwrap();
     assert_eq!((north.along, north.double), ([0.0, 1.0], false));
 }
+
+/// A view that leans by a whole step of the yaw is the view of the next step, and one that is
+/// raised looks steeper down at the same place.
+#[test]
+fn a_view_that_leans_turns_and_looks_down_about_the_same_place() {
+    let terrain = hills();
+    let view = ViewState::at([MIDDLE, MIDDLE], 256).unwrap();
+    let camera = |yaw, lean| {
+        let camera = Camera3::new(&view, yaw, DEFAULT_PITCH, 1000, 700).unwrap();
+        camera.leaning(lean).with_lens(1.0, Some(&terrain))
+    };
+    let near = |a: Camera3, b: Camera3| {
+        let (a, b) = (a.sighted().unwrap(), b.sighted().unwrap());
+        (0..3).all(|axis| (a.eye[axis] - b.eye[axis]).abs() < 0.5)
+    };
+    assert!(near(camera(4, [11.25, 0.0]), camera(5, [0.0; 2])));
+    assert!(near(camera(31, [22.5, 0.0]), camera(1, [0.0; 2])));
+    let [flat, steep] = [0.0, 24.0].map(|raise| camera(4, [0.0, raise]).sighted().unwrap());
+    let down = |of: raster3d::Sighted| (-of.forward[1]).asin().to_degrees();
+    assert!((down(steep) - down(flat) - 24.0).abs() < 0.1);
+    assert!(steep.eye[1] > flat.eye[1]);
+}

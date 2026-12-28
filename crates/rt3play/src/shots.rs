@@ -20,6 +20,8 @@ pub(crate) const BESIDE: f64 = 8.0;
 pub(crate) struct Eye {
     pub at: WorldPoint,
     pub zoom: f64,
+    /// How it is turned and raised beyond the view's own steps, in degrees.
+    pub lean: [f64; 2],
 }
 
 /// A way of the view from one place to another.
@@ -50,7 +52,14 @@ impl Flight {
         let pixels = distance(from.at, to.at) / CELL_WORLD_UNITS * zoom.exp2();
         let views = pixels / wide.max(1.0);
         let back = views.max(1.0).log2().min(zoom - FAR).max(0.0);
-        let turns = (from.zoom - to.zoom).abs() + 2.0 * back;
+        // The shorter way round.
+        let round = (to.lean[0] - from.lean[0] + 540.0).rem_euclid(360.0) - 180.0;
+        let to = Eye {
+            lean: [from.lean[0] + round, to.lean[1]],
+            ..to
+        };
+        let leans = (round.abs() + (to.lean[1] - from.lean[1]).abs()) / 45.0;
+        let turns = (from.zoom - to.zoom).abs() + 2.0 * back + leans;
         let ms = 350.0 * views.min(3.0) + 220.0 * turns;
         let ms = match views < 0.01 && turns < 0.01 {
             true => 0,
@@ -69,6 +78,7 @@ impl Flight {
         Eye {
             at: [0, 1].map(|axis| mix(self.from.at[axis], self.to.at[axis], part)),
             zoom: mix(self.from.zoom, self.to.zoom, part) - self.back * over,
+            lean: [0, 1].map(|axis| mix(self.from.lean[axis], self.to.lean[axis], part)),
         }
     }
 }
@@ -500,14 +510,17 @@ mod tests {
         let from = Eye {
             at: [0.0, 0.0],
             zoom: NEAR,
+            lean: [0.0; 2],
         };
         let near = Eye {
             at: [100.0, 0.0],
             zoom: NEAR,
+            lean: [0.0; 2],
         };
         let far = Eye {
             at: [100.0 * CELL_WORLD_UNITS, 0.0],
             zoom: NEAR,
+            lean: [0.0; 2],
         };
         assert_eq!(Flight::new(from, from, 1_000.0).ms, 0);
         for to in [near, far] {
@@ -523,6 +536,24 @@ mod tests {
         };
         assert_eq!(lowest(near), NEAR);
         assert!((FAR..NEAR - 1.0).contains(&lowest(far)));
+    }
+
+    #[test]
+    fn the_view_turns_the_shorter_way_round_and_ends_as_it_is_to_look() {
+        let eye = |turn: f64, raise: f64| Eye {
+            at: [0.0, 0.0],
+            zoom: NEAR,
+            lean: [turn, raise],
+        };
+        let flight = Flight::new(eye(150.0, 0.0), eye(-157.5, 12.0), 1_000.0);
+        let turns: Vec<f64> = (0..=flight.ms).map(|ms| flight.at(ms).lean[0]).collect();
+        assert!(turns.windows(2).all(|two| two[1] >= two[0]), "one way");
+        let [turn, raise] = flight.at(flight.ms).lean;
+        assert!(
+            (turn - 202.5).abs() < 1e-9 && raise == 12.0,
+            "{turn} {raise}"
+        );
+        assert!(flight.ms >= 400);
     }
 
     #[test]
