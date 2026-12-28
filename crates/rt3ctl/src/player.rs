@@ -468,6 +468,23 @@ pub fn controlled(
     controlled_with_objectives(session, map, seed, style, options, Planning::Scripted, None)
 }
 
+/// The bot's first months from where a game is: the game after them, and what it wrote.
+pub(crate) fn bot_for(session: Session, months: u32) -> Result<(Session, Vec<Value>), String> {
+    let mut left = months;
+    let mut told = |_: &Session, _: &[Value]| {
+        left = left.saturating_sub(1);
+        left > 0
+    };
+    let options = Options {
+        trace: true,
+        told: Some(&mut told),
+        ..Options::default()
+    };
+    let (style, how) = (Style::default(), Planning::Objective);
+    let play = controlled_with_objectives(session, "a save", 0, &style, options, how, None)?;
+    Ok((play.session, play.decisions))
+}
+
 /// Plays a new game as `experiment run --controller objective` does: by what a person sees in
 /// the window. `told` looks on after every month, and stops the play with a no. The game at
 /// its end, and the whole diary.

@@ -10,11 +10,14 @@ use engine::money::Deal;
 use engine::session::{Session, SessionOrder, StationSize, TimedOrder};
 use engine::track::{distance, station_track, Join, WorldPoint};
 use rt3_kit::calendar::{self, Date};
+use rt3_kit::companies::{Finance, Hauled, Line, LEDGER_YEARS};
 use rt3_kit::rail::{TrackLayout, TrackState};
 use rt3_kit::standing::Standing;
 use serde_json::{json, Map, Value};
 
 use crate::diary;
+
+mod carry;
 use crate::player::shunned::{undone, word, Shunned};
 use crate::player::{self, mirrored};
 use crate::profile::Choice;
@@ -53,39 +56,81 @@ pub struct Check {
     pub answers: Option<PathBuf>,
 }
 
+/// `rt3ctl mirror list`: what the bot does in the first months from a save, as one list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct List {
+    pub path: Option<PathBuf>,
+    pub save: PathBuf,
+    pub months: u32,
+    pub seed: u64,
+}
+
+/// `rt3ctl mirror play`: carries such a list out here, and tells the years.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Carry {
+    pub path: Option<PathBuf>,
+    pub save: PathBuf,
+    pub orders: PathBuf,
+    pub years: u32,
+    pub seed: u64,
+    /// Where the answers go.
+    pub answers: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     Next(Next),
     Check(Check),
+    List(List),
+    Play(Carry),
+    /// The years of a save's own company.
+    Table(PathBuf),
 }
 
 pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, String> {
     const HOW: &str = "mirror next --save FILE [--memory FILE] [--answers FILE] \
-                       [--without KIND,KIND] [--path DIR] | mirror check --save FILE --orders FILE [--answers FILE]";
+                       [--without KIND,KIND] [--path DIR] | mirror check --save FILE \
+                       --orders FILE [--answers FILE] | mirror list --save FILE --months N \
+                       [--seed N] [--path DIR] | mirror play --save FILE --orders FILE --years N \
+                       [--seed N] [--answers FILE] [--path DIR] | mirror table --save FILE";
     let mut args = args;
-    let which = args.next().map(String::as_str);
-    let mut named: BTreeMap<&str, &String> = BTreeMap::new();
-    while let Some(name) = args.next() {
-        let known = [
+    let which = args.next().map_or("", String::as_str);
+    let known: &[&str] = match which {
+        "next" => &["--save", "--memory", "--answers", "--without", "--path"],
+        "check" => &["--save", "--orders", "--answers"],
+        "list" => &["--save", "--months", "--seed", "--path"],
+        "play" => &[
             "--save",
-            "--memory",
+            "--orders",
+            "--years",
+            "--seed",
             "--answers",
             "--path",
-            "--orders",
-            "--without",
-        ];
-        let name = known.into_iter().find(|one| one == name);
+        ],
+        "table" => &["--save"],
+        _ => return Err(HOW.to_string()),
+    };
+    let mut named: BTreeMap<&str, &String> = BTreeMap::new();
+    while let Some(name) = args.next() {
+        let name = known.iter().find(|one| **one == name.as_str());
         let name = name.ok_or_else(|| HOW.to_string())?;
         let value = args.next().filter(|value| !value.starts_with("--"));
-        let value = value.ok_or_else(|| format!("mirror: {name} needs a value"))?;
+        let value = value.ok_or_else(|| format!("mirror {which}: {name} needs a value"))?;
         if named.insert(name, value).is_some() {
-            return Err(format!("mirror: {name} is given twice"));
+            return Err(format!("mirror {which}: {name} is given twice"));
         }
     }
     let file = |name: &str| named.get(name).map(PathBuf::from);
-    let save = file("--save").ok_or_else(|| HOW.to_string())?;
-    match which {
-        Some("next") if !named.contains_key("--orders") => Ok(Command::Next(Next {
+    let asked = |name: &str| file(name).ok_or_else(|| HOW.to_string());
+    let number = |name: &str, none: u64, most: u64| match named.get(name) {
+        None => Ok(none),
+        Some(text) => (text.parse().ok())
+            .filter(|number| *number <= most)
+            .ok_or_else(|| format!("mirror {which}: {name} is a number, {most} at the most")),
+    };
+    let save = asked("--save")?;
+    Ok(match which {
+        "next" => Command::Next(Next {
             path: file("--path"),
             save,
             memory: file("--memory"),
@@ -94,20 +139,67 @@ pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, Stri
                 None => Vec::new(),
                 Some(kinds) => kinds.split(',').map(str::to_string).collect(),
             },
-        })),
-        Some("check")
-            if !["--memory", "--without", "--path"]
-                .iter()
-                .any(|one| named.contains_key(one)) =>
-        {
-            Ok(Command::Check(Check {
-                save,
-                orders: file("--orders").ok_or_else(|| HOW.to_string())?,
-                answers: file("--answers"),
-            }))
+        }),
+        "check" => Command::Check(Check {
+            save,
+            orders: asked("--orders")?,
+            answers: file("--answers"),
+        }),
+        "list" => Command::List(List {
+            path: file("--path"),
+            save,
+            months: number("--months", 36, 1_200)? as u32,
+            seed: number("--seed", SEED, u64::MAX)?,
+        }),
+        "play" => Command::Play(Carry {
+            path: file("--path"),
+            save,
+            orders: asked("--orders")?,
+            years: number("--years", 5, 10)? as u32,
+            seed: number("--seed", SEED, u64::MAX)?,
+            answers: file("--answers"),
+        }),
+        _ => Command::Table(save),
+    })
+}
+
+/// The years of a company that are in its books, one line each, the first first: what it took,
+/// what it paid, what it hauled and what it was worth. The running year is the last.
+fn years(books: &Finance, year: i32, since: i32) -> String {
+    let mut text = String::new();
+    for ago in (0..LEDGER_YEARS).rev() {
+        let of = year - ago as i32;
+        if of < since {
+            continue;
         }
-        _ => Err(HOW.to_string()),
+        let line = |line: Line| books.line(line, ago).unwrap_or(0.0).round() as i64;
+        let hauled = |what: Hauled| {
+            let [loads, _] = books.hauled(what, ago).unwrap_or_default();
+            (loads * 10.0).round() / 10.0
+        };
+        let whole = |sum: Option<f64>| sum.unwrap_or(0.0).round() as i64;
+        let told = json!({
+            "year": of,
+            "express": line(Line::ExpressRevenue),
+            "freight": line(Line::FreightRevenue),
+            "industry": line(Line::IndustryProfits),
+            "other": line(Line::MiscRevenue),
+            "track_kept": line(Line::TrackMaintenance),
+            "stations_kept": line(Line::StationMaintenance),
+            "trains_kept": line(Line::TrainMaintenance),
+            "fuel": line(Line::Fuel),
+            "interest": line(Line::Interest),
+            "overhead": line(Line::Overhead),
+            "salaries": line(Line::Salaries),
+            "other_costs": line(Line::MiscCosts),
+            "loads": hauled(Hauled::All),
+            "travellers": hauled(Hauled::Express),
+            "cash": line(Line::Cash),
+            "book_value": whole(books.book_value(ago)),
+        });
+        text.push_str(&format!("{told}\n"));
     }
+    text
 }
 
 fn date_json(date: Date) -> Value {
@@ -1036,6 +1128,43 @@ pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String>
             };
             Ok(after.compare(&lines(&check.orders)?, &answers))
         }
+        Command::List(list) => {
+            let path = list.path.as_deref();
+            let saved =
+                crate::session_cmd::saved_session(choice, path, &list.save, LONG, list.seed);
+            let (start, _) = saved?;
+            let began = start.calendar_minute().unwrap_or(0);
+            let played = player::bot_for(start.clone(), list.months)?;
+            let told = translate(start, played.0.orders(), &played.1, began)?;
+            Ok((told.iter().map(|line| format!("{line}\n")).collect(), true))
+        }
+        Command::Play(play) => {
+            let path = play.path.as_deref();
+            let saved =
+                crate::session_cmd::saved_session(choice, path, &play.save, LONG, play.seed);
+            let (mut game, _) = saved?;
+            let first = game.calendar_minute().unwrap_or(0) / MONTH / 12;
+            // To the last day of the last year: with the next the books begin a new one.
+            let until = (first + u64::from(play.years)) * 12 * MONTH - DAY;
+            let answers = carry::Carrier::default().play(&mut game, &lines(&play.orders)?, until);
+            if let Some(path) = &play.answers {
+                let text: String = answers.iter().map(|line| format!("{line}\n")).collect();
+                std::fs::write(path, text)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+            }
+            let books = game.books().ok_or("the game has no books")?;
+            let last = game.date().map_or(0, |date| date.year as i32);
+            Ok((years(&books, last, first as i32), true))
+        }
+        Command::Table(save) => {
+            let bytes =
+                std::fs::read(save).map_err(|error| format!("{}: {error}", save.display()))?;
+            let now = calendar::read(&bytes).ok_or("the save's date does not read")?;
+            let company = rt3_kit::money::read(&bytes).and_then(|start| start.company);
+            let (books, _) = company.ok_or("the player has no company in this save")?;
+            let since = i32::from(books.founded_year);
+            Ok((years(&books, i32::from(now.current.year), since), true))
+        }
     }
 }
 
@@ -1230,5 +1359,45 @@ mod tests {
             assert!(first["orders"].as_u64() > Some(0), "{text}");
             assert!(of(&Choice::default()).is_err());
         }
+    }
+
+    /// The bot's first year on a map, told in the protocol's words and carried out by them from
+    /// the same start: the same railway stands, for the same money.
+    #[test]
+    fn a_list_of_orders_builds_the_same_railway_again() {
+        let Some(root) = root() else {
+            return;
+        };
+        let map = "South East USA";
+        let start = crate::session_cmd::new_map_session(&root, map, 1_200, 301, true).unwrap();
+        let began = start.calendar_minute().unwrap();
+        let (played, written) = player::bot_for(start.clone(), 12).unwrap();
+        let orders = translate(start.clone(), played.orders(), &written, began).unwrap();
+        let mut again = start;
+        let until = played.calendar_minute().unwrap();
+        let answers = carry::Carrier::default().play(&mut again, &orders, until);
+        let not_done: Vec<&Value> = answers
+            .iter()
+            .filter(|one| one["answer"] != "done" && one["why"] != "adapter")
+            .collect();
+        assert!(not_done.is_empty(), "{not_done:?}");
+        assert!(orders.iter().any(|one| one["do"] == "lay-track"));
+        let railway = |game: &Session| {
+            // The protocol tells places to a hundredth of a unit.
+            let near = |at: WorldPoint| at.map(|part| part.round() as i64);
+            let stations = game.built_stations().iter().map(|one| near(one.at));
+            (
+                stations.collect::<Vec<_>>(),
+                game.trains().len(),
+                game.industries_owned(),
+            )
+        };
+        assert_eq!(railway(&again), railway(&played));
+        let track = |game: &Session| game.track_pieces(None) as f64;
+        assert!((track(&again) / track(&played) - 1.0).abs() < 0.02);
+        let worth = |game: &Session| game.books().unwrap().book_value(0).unwrap();
+        assert!((worth(&again) / worth(&played) - 1.0).abs() < 0.05);
+        let told = years(&again.books().unwrap(), 1836, 1835);
+        assert_eq!(told.lines().count(), 2, "{told}");
     }
 }

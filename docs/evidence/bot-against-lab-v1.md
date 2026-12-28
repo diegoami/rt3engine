@@ -14,7 +14,7 @@ So this is a test of our claims. *There* is the other game: the original 1.05 fi
 - **One list of orders,** given once and never changed: what the bot does in its first three years from that save, played here with one seed that is named before. It crosses by the protocol. In each game the same list is carried out at its dates, by its places. What a game refuses is refused, and is told.
 - **Five years,** the last two with no orders at all.
 - **Three maps:** *Crossing the Alps* (industry first), *South East USA* (lines and trains from the first day) and *Germantown* (both, with other companies). If the bot orders no line in three years on the first, *Ireland* takes its place; that is seen from the orders alone, before anything is played there.
-- **Ten draws on each side,** so that luck has a width of its own. Here a draw is a seed. There it is whatever makes two runs from one save differ; **if nothing does, there is one draw there, and the test is another:** whether that one lies within our ten.
+- **Ten draws on each side,** so that luck has a width of its own. *Seen since, before any game of level 1:* seeds of ours change little in the first months from one save, and so do other chances there; whether ten of them are ten draws is looked at by how far they spread, and told with the result. Here a draw is a seed. There it is whatever makes two runs from one save differ; **if nothing does, there is one draw there, and the test is another:** whether that one lies within our ten.
 
 **What is read at each year's end,** from the save there and the same figures here: the company's cash, revenue of passengers, mail and troops, revenue of freight, loads, the profit of industry, costs (track, stations, trains, fuel, overhead), book value, the player's fortune, the price of a share, and the same of the other companies together.
 
@@ -45,7 +45,7 @@ So this is a test of our claims. *There* is the other game: the original 1.05 fi
 | 20 points | 40 % | 97 |
 | 15 points | 45 % | 173 |
 
-One game there is some 240 to 360 turns, each with a save, a taking over, orders by remote control and a month that runs. How long that takes nobody has measured; the first turns will tell. **Nobody will play ninety games that way soon.** So level 2 is laid out for what few games can say:
+One game there is some 240 to 360 turns, each with a save, a taking over, orders by remote control and a month that runs. [The first ten years](mirror-ten-years-v1.md) took some six seconds a turn, so a game is half an hour or an hour, and ninety are some days of one machine. That can be done later, if few games leave a question. Level 2 is laid out for what few games can say:
 
 - **Stage A, ten games there:** five maps, two games each, each beside ten games here from the same saves. The maps are those the bot wins most surely here, by the last measurement: *Ireland*, *South East USA*, *Louisiana*, *Third Republic* and *Argentina Opens Up*; 19 of their 20 games had a medal, and 17 were gold.
 - **A claim that the bot wins a map surely is refuted** if it has no medal there in both games of the map. Two of ten games without a medal, on different maps, refute nothing.
@@ -83,10 +83,10 @@ The third keeps two things apart: a bot that hopes too much, which it does here 
 | | Where it stands |
 | --- | --- |
 | The way across, one turn in the original | begun |
-| A list of orders carried out **here** from a file, by places, with any seed | not there; the same reader of the protocol on our side |
-| Revenue, loads and costs by year from a save, in one table with ours | the reader has them (`companies.rs`); the table is not there |
+| A list of orders, and carrying it out **here** by its places, with any seed | there: `mirror list` and `mirror play`. A year of *South East USA* built again from its list has the same stations, trains and industries, and a book value within 5 % |
+| Revenue, loads and costs by year, from a save and from a game of ours | there: `mirror table`, eleven years from one save, and the same table after `mirror play` |
 | What makes two runs there differ | in the original the chance goes on from where the program stands, not from the save; its start can be set by a number from outside, so ten draws are ten numbers. To be tried over years |
-| Saves of 1.06 in `mirror next` | not there |
+| Saves of 1.06 in `mirror next` | there: `--profile community-106` or `community-106-full` |
 | What the bot remembers from one turn to the next | there. **Level 2 waits for its trial:** the bot played here through the mirror, month by month, has to win what it wins without ([bot-mirrored-v1.md](bot-mirrored-v1.md)) |
 
 ## Our claims, and where they were checked

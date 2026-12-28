@@ -25,7 +25,7 @@ Text in UTF-8, one JSON object a line. A name that is not in this page may be ad
 
 - **A place is `[x, z]` in the units of the original's save:** 92 to a cell of the map's ground. `x / 92` is the column and `z / 92` the row, with fractions; a piece of track has its corners as x, height, z in the same units. Heights are never sent.
 - **`heading`** is in radians, as the save has a building's turn. The building's long side, along which its track runs, points to `(cos h, −sin h)` in `(x, z)`, and its track lies on the side of `(sin h, cos h)`: for a small clapboard station 49.87 units from its middle.
-- **How near is near enough.** A building: the nearest spot the game accepts, with the same turn, within 92 units (a cell). Track: `points` are a guide and the game lays its own curves; within two cells of them is well, farther is no fault, **if it joins what it was to join**. `landed` says where it came to stand. What cannot be had so is `refused`.
+- **How near is near enough.** A building: the nearest spot the game accepts, with the same turn, within 184 units (two cells). The bot finds its stations again no farther off than that. Track: `points` are a guide and the game lays its own curves; within two cells of them is well, farther is no fault, **if it joins what it was to join**. `landed` says where it came to stand. What cannot be had so is `refused`.
 - **A line and the stations it needs may be done in any order.** Often it is best to have one station, to lay the line towards the other town, and to put the second station on the track's end: `build-station` is then done after `lay-track`, with the turn that the track gives it.
 
 ## What things are called
@@ -142,7 +142,7 @@ One line for each order, in the order they were done, with
 | `not-there` | what the order names was not found |
 | `not-yet` | it is not sold or allowed at that date |
 | `limit` | no more track, bonds or trains are allowed |
-| `adapter` | the game was not asked: the adapter cannot do it |
+| `adapter` | the game was not asked, for the adapter can do **no order of this kind at all**: the bot never gives one again. What it cannot do in one case only is `track`, `not-there` or `other` |
 | `other` | anything else, with `said` |
 
 What happened without an order is a line with `order` 0 and `event`: `{"order":0,"event":"question","question":"…","answered":1,"date":{…}}`. Events worth a line: a question, the end of the game, a window that had to be closed.
