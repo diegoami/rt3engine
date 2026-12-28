@@ -66,7 +66,7 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     assert!(seen(&mut window.host) == plain);
     // The towns have their names between two of the old steps of the zoom too.
     let town = window.host.session().places()[0].at;
-    for zoom in [5.0, 5.5, 3.5, 1.5] {
+    for zoom in [5.0, 5.5, 4.5, 3.5, 1.5] {
         window.host.look_from(town, zoom);
         let frame = seen(&mut window.host);
         let white = |pixel: &&[u8]| pixel[..3] == [250, 250, 246];
