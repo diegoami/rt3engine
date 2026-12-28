@@ -76,3 +76,20 @@ The rule is taken **out** if, without it,
 
 **No proof against chance is asked**, other than in the trials before. Those were to put a rule in. This one takes a rule out: the bot without it is the simpler one, and the nicer one to watch, for it lays lines first where now it buys farms and mines for years
 before its first train. Whoever reads the result should know that a rule that does nothing would be taken out by these conditions about half the time.
+
+### What came of it
+
+512 games, 2026-12-28 ([table](bot-trials/2026-12-28-mine-seeds-71-78.tsv)), the bot's version 5 at b0d3e9a0, on three machines, where houses stand in the way of track. Lines begin at one's own track on the ten maps alone that ask for it ([bot-houses-v1.md](bot-houses-v1.md)).
+
+| 256 games each | Gold, silver, bronze | Points | Maps with a gold | Lost | Median fortune |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| With the rule | 53, 53, 47 | 312 | 18 | 23 | $4.50M |
+| Without it | 56, 50, 59 | 327 | 18 | 20 | $4.25M |
+
+1. Medals better in more games than worse: **no, 52 against 53.**
+2. At most two more companies lost: yes, three fewer.
+3. No fewer golds: yes, three more.
+
+**The rule stays,** for all three were asked, and the first is missed by one game. As close as that is, it says that the rule does next to nothing for medals in all: 52 and 53 is what a coin gives. It moves single maps, and in both directions. More points without it on *British Isles* (23 for 9), *South East USA* (18 for 11) and *Texas Tea* (12 for 5); more with it on *Eastern Canada* (11 for 3), *Argentina Opens Up* (21 for 13) and *South East Australia* (17 for 9). Those are picked out of 32 after the fact and prove nothing.
+
+What the trial on seeds 7 to 10 had seen, 44 golds without the rule against 36, did not come back in that size.
