@@ -4,11 +4,11 @@
 use std::rc::Rc;
 
 use client_core::scene::{
-    self, Beside, Model, ModelInput, Scene, SceneInput, TerrainLayer, Texture, CELL_UNITS,
-    FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
+    self, Model, ModelInput, SceneInput, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT,
+    TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::view::ViewState;
-use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Still, Which};
+use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Still, Thing, Which};
 use raster3d::{Rgb, Solid};
 
 const SIDE: usize = 33;
@@ -52,13 +52,9 @@ fn camera(terrain: &TerrainLayer, zoom: u32, yaw: u8, pitch: u8) -> Camera3 {
     camera.with_lens(1.0, Some(terrain))
 }
 
-fn nothing() -> Scene {
-    scene::build(&SceneInput::default())
-}
-
-fn stand(card: &mut Card, scene: &Scene, solids: &[Solid], lines: &[Line]) {
+fn stand(card: &mut Card, things: &[Thing], solids: &[Solid], lines: &[Line]) {
     let still = Still {
-        scene,
+        things,
         solids,
         kinds: &[],
         trees: &[],
@@ -106,10 +102,10 @@ fn a_thing_is_drawn_where_the_camera_says_on(mut card: Card) {
     card.country(&terrain, &Country::default()).unwrap();
     let red = [255, 0, 0];
     let place = [MIDDLE + 60.0, MIDDLE - 40.0];
-    stand(&mut card, &nothing(), &plate(place, 60.0, 20.0, red), &[]);
+    stand(&mut card, &[], &plate(place, 60.0, 20.0, red), &[]);
     for (zoom, yaw, pitch) in [(32, 0, 2), (32, 9, 4), (64, 20, 1), (32, 28, 0)] {
         let camera = camera(&terrain, zoom, yaw, pitch);
-        let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+        let frame = card.draw(&camera, 0.0).unwrap();
         assert_eq!((frame.width, frame.height), (WIDE, HIGH));
         let mut sum = [0.0; 3];
         for y in 0..HIGH {
@@ -141,8 +137,8 @@ fn the_nearer_thing_hides_the_farther_and_a_face_has_one_side() {
         .map(|(colour, height)| plate([MIDDLE; 2], height, 40.0, colour));
     let camera = camera(&terrain, 64, 0, 4);
     let middle = |card: &mut Card, solids: &[Solid]| {
-        stand(card, &nothing(), solids, &[]);
-        let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+        stand(card, &[], solids, &[]);
+        let frame = card.draw(&camera, 0.0).unwrap();
         at(&frame, f64::from(WIDE) / 2.0, f64::from(HIGH) / 2.0)
     };
     // In either order.
@@ -198,19 +194,15 @@ fn a_model_moves_and_is_seen_through_where_its_texture_is_clear() {
 fn a_model_moves_and_is_seen_through_where_clear_on(mut card: Card) {
     let terrain = level(0);
     card.country(&terrain, &Country::default()).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     let model = Rc::new(board(half_clear()));
     let moved = |by: f64| {
-        scene::build_trains(&SceneInput {
-            models: vec![ModelInput {
-                beside: Beside::Train { id: 1 },
-                model: Rc::clone(&model),
-                at: [MIDDLE + by, MIDDLE],
-                base: 0.0,
-                along: [0.0, 1.0],
-            }],
-            ..SceneInput::default()
-        })
+        [Thing {
+            model: Rc::clone(&model),
+            at: [MIDDLE + by, 0.0, MIDDLE],
+            along: [0.0, 1.0],
+            sieve: false,
+        }]
     };
     let camera = camera(&terrain, 64, 0, 1);
     let green = |frame: &Frame, x: f64| {
@@ -220,11 +212,14 @@ fn a_model_moves_and_is_seen_through_where_clear_on(mut card: Card) {
         g > 100 && r < 90 && b < 90
     };
     for by in [0.0, 80.0] {
-        let frame = card.draw(&camera, &moved(by), &[], 0.0).unwrap();
+        let frame = {
+            card.set_moving(&moved(by), &[]).unwrap();
+            card.draw(&camera, 0.0).unwrap()
+        };
         assert!(green(&frame, by - 15.0), "the left half at {by}");
         assert!(!green(&frame, by + 15.0), "the clear half at {by}");
     }
-    let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    let frame = card.draw(&camera, 0.0).unwrap();
     assert!(!green(&frame, -15.0), "it is gone when it is not given");
 }
 
@@ -246,9 +241,9 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
         ..Country::default()
     };
     card.country(&terrain, &country).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     let camera = camera(&terrain, 32, 0, 4);
-    let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    let frame = card.draw(&camera, 0.0).unwrap();
     let seen = |x: f64, z: f64| {
         let fixed = [x, 0.0, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
         let (x, y) = camera.pixel(fixed);
@@ -293,7 +288,7 @@ fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
         share: 256,
     };
     let still = Still {
-        scene: &nothing(),
+        things: &[],
         solids: &[],
         kinds: &kinds,
         trees: &trees,
@@ -301,7 +296,7 @@ fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
     };
     card.stand(&still).unwrap();
     let camera = camera(&terrain, 64, 0, 1);
-    let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    let frame = card.draw(&camera, 0.0).unwrap();
     let pixel = |[x, z]: [f64; 2], y: f64| {
         camera.pixel([x, y, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64))
     };
@@ -326,9 +321,9 @@ fn what_cannot_be_is_said() {
     assert!(!card.name().is_empty());
     let view = ViewState::at([0.0, 0.0], 32).unwrap();
     let flat = Camera3::of(&view, 100, 100).unwrap();
-    assert!(card.draw(&flat, &nothing(), &[], 0.0).is_err(), "no lens");
+    assert!(card.draw(&flat, 0.0).is_err(), "no lens");
     let lens = flat.with_lens(1.0, None);
-    let frame = card.draw(&lens, &nothing(), &[], 0.0).unwrap();
+    let frame = card.draw(&lens, 0.0).unwrap();
     assert_eq!(frame.rgba.len(), 40_000);
     assert!(frame.rgba.chunks(4).all(|pixel| pixel[3] == 255));
 }
@@ -340,10 +335,10 @@ fn a_card_that_is_lost_gives_a_reason_and_no_picture() {
     let terrain = level(0);
     card.country(&terrain, &Country::default()).unwrap();
     let camera = camera(&terrain, 32, 0, 2);
-    card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    card.draw(&camera, 0.0).unwrap();
     card.lose();
     for _ in 0..2 {
-        let reason = card.draw(&camera, &nothing(), &[], 0.0).unwrap_err();
+        let reason = card.draw(&camera, 0.0).unwrap_err();
         assert!(!reason.is_empty());
     }
     assert!(card.country(&terrain, &Country::default()).is_err());
@@ -358,9 +353,9 @@ fn four_samples_make_the_edges_smooth() {
         .map(|card| {
             card.country(&terrain, &Country::default()).unwrap();
             let plate = plate([MIDDLE; 2], 10.0, 60.0, [255, 0, 0]);
-            stand(card, &nothing(), &plate, &[]);
+            stand(card, &[], &plate, &[]);
             let camera = camera(&terrain, 32, 5, 4);
-            let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+            let frame = card.draw(&camera, 0.0).unwrap();
             let red = |pixel: &&[u8]| (130..230).contains(&pixel[0]);
             frame.rgba.chunks(4).filter(red).count()
         })
@@ -376,7 +371,7 @@ fn colours_take_the_place_of_the_picture_and_are_taken_off_again() {
     let mut terrain = level(0);
     terrain.water[10 * SIDE + 16] = true;
     card.country(&terrain, &Country::default()).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     // The north red and the south blue; the west of either darker.
     let tints: Vec<Rgb> = (0..SIDE * SIDE)
         .map(|at| {
@@ -390,7 +385,7 @@ fn colours_take_the_place_of_the_picture_and_are_taken_off_again() {
     let camera = camera(&terrain, 32, 0, 4);
     let mut seen = |tints: &[Rgb], [x, z]: [f64; 2]| {
         card.colour(tints).unwrap();
-        let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+        let frame = card.draw(&camera, 0.0).unwrap();
         let fixed = [x, 0.0, z].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
         let (x, y) = camera.pixel(fixed);
         at(&frame, x, y)
@@ -434,11 +429,11 @@ fn the_grain_is_not_drawn_out_on_a_slope() {
         ..Country::default()
     };
     card.country(&steep, &country).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     let view = ViewState::at([MIDDLE, MIDDLE + 150.0], 256).unwrap();
     let camera = Camera3::new(&view, 0, 0, WIDE, HIGH).unwrap();
     let camera = camera.with_lens(2.0, Some(&steep));
-    let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    let frame = card.draw(&camera, 0.0).unwrap();
     // How far it is on the slope from one stripe to the next.
     let column: Vec<(f64, bool)> = (0..HIGH)
         .filter_map(|y| {
@@ -476,19 +471,19 @@ fn a_thing_throws_its_shadow_away_from_the_sun() {
         ..Country::default()
     };
     card.country(&terrain, &country).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     let camera = camera(&terrain, 64, 0, 4);
     let seen = |frame: &Frame, [east, north]: [f64; 2]| {
         let place = [MIDDLE + east, 0.0, MIDDLE + north];
         let (x, y) = camera.pixel(place.map(|v| (v * FIXED_PER_UNIT as f64) as i64));
         i32::from(at(frame, x, y)[1])
     };
-    let bare = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    let bare = card.draw(&camera, 0.0).unwrap();
     // A plate 60 units up: its shadow lies 60 * 0.52 / 0.68 units to either side.
     let plate = plate([MIDDLE; 2], 60.0, 20.0, [255, 0, 0]);
     let off = 60.0 * 0.52 / 0.68;
-    stand(&mut card, &nothing(), &plate, &[]);
-    let frame = card.draw(&camera, &nothing(), &[], 0.0).unwrap();
+    stand(&mut card, &[], &plate, &[]);
+    let frame = card.draw(&camera, 0.0).unwrap();
     let place = [off + 12.0, off + 12.0];
     let (lit, dark) = (seen(&bare, place), seen(&frame, place));
     assert!((55..75).contains(&(dark * 100 / lit)), "{dark} of {lit}");
@@ -497,18 +492,17 @@ fn a_thing_throws_its_shadow_away_from_the_sun() {
         assert!((was - is).abs() < 4, "{is} of {was} at {other:?}");
     }
     // A board that is clear on its right half, moving: it stands 30 units high.
-    stand(&mut card, &nothing(), &[], &[]);
-    let trains = scene::build_trains(&SceneInput {
-        models: vec![ModelInput {
-            beside: Beside::Train { id: 1 },
-            model: Rc::new(board(half_clear())),
-            at: [MIDDLE, MIDDLE],
-            base: 0.0,
-            along: [0.0, 1.0],
-        }],
-        ..SceneInput::default()
-    });
-    let frame = card.draw(&camera, &trains, &[], 0.0).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    let trains = [Thing {
+        model: Rc::new(board(half_clear())),
+        at: [MIDDLE, 0.0, MIDDLE],
+        along: [0.0, 1.0],
+        sieve: false,
+    }];
+    let frame = {
+        card.set_moving(&trains, &[]).unwrap();
+        card.draw(&camera, 0.0).unwrap()
+    };
     // Behind the board, half as high as it is, on its left half and on its right.
     let [solid, clear] = [-15.0, 15.0].map(|east| {
         let place = [east + 17.0, 17.0];
@@ -537,7 +531,7 @@ fn waves_break_on_the_shore_and_go_by_the_clock() {
         ..Country::default()
     };
     card.country(&terrain, &country).unwrap();
-    stand(&mut card, &nothing(), &[], &[]);
+    stand(&mut card, &[], &[], &[]);
     let camera = camera(&terrain, 32, 0, 4);
     let white = |frame: &Frame, north: f64| {
         let place = [MIDDLE, 1.5, MIDDLE + north];
@@ -547,7 +541,7 @@ fn waves_break_on_the_shore_and_go_by_the_clock() {
     let seen: Vec<bool> = (0..18)
         .map(|half| {
             let seconds = f64::from(half) / 2.0;
-            let frame = card.draw(&camera, &nothing(), &[], seconds).unwrap();
+            let frame = card.draw(&camera, seconds).unwrap();
             assert!(!white(&frame, 120.0), "on land at {seconds}");
             white(&frame, -150.0)
         })
@@ -557,6 +551,114 @@ fn waves_break_on_the_shore_and_go_by_the_clock() {
     let when = seen.iter().position(|is| *is).unwrap() as f64 / 2.0 + 0.1;
     let tints = vec![[10, 200, 10]; SIDE * SIDE];
     card.colour(&tints).unwrap();
-    let frame = card.draw(&camera, &nothing(), &[], when).unwrap();
+    let frame = card.draw(&camera, when).unwrap();
     assert!(!white(&frame, -150.0), "a map of colours has no waves");
+}
+
+/// The card turns a model into its place by itself: its corners come to where the scene has
+/// them, whichever way it faces, and it is lit as it stands.
+#[test]
+fn a_model_that_is_turned_is_where_the_scene_has_it() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    // A roof of four colours, 40 units by 20, off its own origin.
+    let side = FIXED_PER_UNIT;
+    let corner = |x: i64, y: i64| [x * side, y * side, 30 * side];
+    let colours = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+    let at_corner = [(12, 6), (48, 6), (48, 22), (12, 22)];
+    let patches = at_corner
+        .into_iter()
+        .zip(colours)
+        .map(|((x, y), [r, g, b])| {
+            let texture = Texture::new(vec![(1, vec![r, g, b, 255])]).unwrap();
+            let four = [(-4, -4), (4, -4), (4, 4), (-4, 4)].map(|(a, b)| corner(x + a, y + b));
+            let faces = vec![[0, 1, 2], [0, 2, 3]];
+            Rc::new(Model::new(four.to_vec(), faces, vec![[[0, 0]; 3]; 2], texture).unwrap())
+        });
+    let patches: Vec<Rc<Model>> = patches.collect();
+    let camera = camera(&terrain, 64, 5, 4);
+    for along in [
+        [0.0, 1.0],
+        [1.0, 0.0],
+        [0.0, -3.0],
+        [-1.0, 1.0],
+        [0.2, -0.9],
+    ] {
+        let inputs: Vec<ModelInput> = (patches.iter())
+            .map(|model| ModelInput {
+                beside: scene::Beside::Train { id: 1 },
+                model: Rc::clone(model),
+                at: [MIDDLE, MIDDLE],
+                base: 5.0,
+                along,
+            })
+            .collect();
+        let things: Vec<Thing> = inputs.iter().map(|one| Thing::of(one, false)).collect();
+        card.set_moving(&things, &[]).unwrap();
+        let frame = card.draw(&camera, 0.0).unwrap();
+        let placed = scene::build_trains(&SceneInput {
+            models: inputs,
+            ..SceneInput::default()
+        });
+        for item in &placed.items {
+            let scene::Item::Model {
+                model, positions, ..
+            } = item
+            else {
+                panic!("only models were given");
+            };
+            let middle = [0, 1, 2].map(|axis| (positions[0][axis] + positions[2][axis]) / 2);
+            let (x, y) = camera.pixel(middle);
+            let seen = at(&frame, x, y);
+            let full = &model.texture.levels[0].rgba;
+            for channel in 0..3 {
+                let bright = seen[channel] > 150;
+                assert_eq!(bright, full[channel] == 255, "{seen:?} facing {along:?}");
+            }
+        }
+    }
+}
+
+/// What moves takes the place of what moved before, and one that is taken aside is seen
+/// through.
+#[test]
+fn things_that_move_are_given_anew_and_may_be_seen_through() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    let green = Texture::new(vec![(1, vec![0, 255, 0, 255])]).unwrap();
+    let model = Rc::new(board(green));
+    let camera = camera(&terrain, 64, 0, 1);
+    let mut count = |many: usize, sieve: bool| {
+        let things: Vec<Thing> = (0..many)
+            .map(|nth| Thing {
+                model: Rc::clone(&model),
+                at: [MIDDLE - 160.0 + 80.0 * nth as f64, 0.0, MIDDLE],
+                along: [0.0, 1.0],
+                sieve,
+            })
+            .collect();
+        card.set_moving(&things, &[]).unwrap();
+        let frame = card.draw(&camera, 0.0).unwrap();
+        let green = |pixel: &&[u8]| pixel[1] > 150 && pixel[0] < 60 && pixel[2] < 60;
+        frame.rgba.chunks(4).filter(green).count()
+    };
+    let one = count(1, false);
+    assert!(one > 200);
+    // More than there was room for, and then fewer again.
+    for many in [4, 2, 3, 0] {
+        let seen = count(many, false);
+        assert!(
+            seen.abs_diff(one * many) * 20 <= one * many,
+            "{seen} for {many}"
+        );
+    }
+    let through = count(1, true);
+    assert!(
+        (one * 2 / 5..one * 3 / 5).contains(&through),
+        "{through} of {one}"
+    );
 }

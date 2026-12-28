@@ -10,6 +10,8 @@ const WAVE_LONG: f64 = 260.0;
 const WAVE_DEEP: f64 = 260.0;
 /// How far up the shore it runs from where the water begins to show.
 const WAVE_UP: f64 = 8.0;
+/// Over so many of these pieces waves grow faint toward where there are none.
+const FAINT: usize = 4;
 /// The pieces a wave is laid in along the shore and across it.
 const ALONG: usize = 4;
 const ACROSS: usize = 3;
@@ -184,12 +186,26 @@ pub fn waves(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
                 [-by[1] / long, by[0] / long]
             })
             .collect();
+        // No wave breaks in a river's mouth. Toward it, and toward the end of a shore, they
+        // grow faint.
+        let closed = |at: usize| {
+            let land = [0, 1].map(|axis| points[at][axis] - out_to_sea[at][axis] * 70.0);
+            at == 0 || at == last || wet_at(terrain, land)
+        };
+        let closed: Vec<bool> = (0..=last).map(closed).collect();
+        let shows: Vec<f64> = (0..=last)
+            .map(|at| {
+                let near =
+                    |by: &usize| closed[at.saturating_sub(*by)] || closed[(at + by).min(last)];
+                (0..FAINT).find(near).unwrap_or(FAINT) as f64 / FAINT as f64
+            })
+            .collect();
         let corner = |at: usize, across: usize| {
             let part = across as f64 / ACROSS as f64;
             let off = WAVE_DEEP - (WAVE_DEEP + WAVE_UP) * part;
             let [x, z] = [0, 1].map(|axis| points[at][axis] + out_to_sea[at][axis] * off);
             let height = raster3d::ground_at(terrain, x, z)?;
-            Some(([x, height + 1.5, z], part))
+            Some(([x, height + 1.5, z], part, shows[at]))
         };
         for row in 0..2 {
             let first = row * ALONG / 2;
@@ -200,9 +216,7 @@ pub fn waves(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
                 if nth - nth % ALONG + ALONG > last - first {
                     break;
                 }
-                // Nor does one break in a river's mouth.
-                let land = [0, 1].map(|axis| points[at][axis] - out_to_sea[at][axis] * 70.0);
-                if wet_at(terrain, land) {
+                if shows[at] == 0.0 && shows[at + 1] == 0.0 {
                     continue;
                 }
                 let phase = at as f64 * 0.013 + row as f64 * 0.5;
@@ -217,8 +231,8 @@ pub fn waves(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
                     else {
                         continue;
                     };
-                    for (([x, y, z], v), u) in [a, b, c, a, c, d] {
-                        out.extend([x, y, z, u, v, phase, 1.0]);
+                    for (([x, y, z], v, shows), u) in [a, b, c, a, c, d] {
+                        out.extend([x, y, z, u, v, phase, shows]);
                     }
                 }
             }
@@ -301,7 +315,12 @@ mod tests {
             .collect();
         let all = corners(&terrain, &rivers);
         assert!(!all.is_empty());
-        for ([x, z], _) in all {
+        let shown = waves(&terrain, &rivers);
+        let shown = shown.chunks(7).map(|one| ([one[0], one[2]], one[6]));
+        for ([x, z], shows) in shown {
+            if shows == 0.0 {
+                continue;
+            }
             let in_mouth = (x / CELL_UNITS as f64 - 20.5).abs() < 0.8;
             assert!(!in_mouth && z < 11.0 * CELL_UNITS as f64, "({x}, {z})");
         }
