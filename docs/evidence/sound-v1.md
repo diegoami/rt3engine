@@ -8,10 +8,12 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **Music** plays as in the original, on the start screen and in a game.
 - **Menu, Sound** (`Esc`): how loud the music is, from off to 100 %, the original's own loudness at full; which piece plays, and a button for the
   next one; silence for all; where it is heard, or in words why not. The loudness is remembered in `options.txt`.
+- **The window sounds** too: its buttons, track that is laid, what is built or taken down, what is refused, a stop for a train, shares that are bought and
+  sold, news, the company's books, the clock, and money that a train brings. How loud they are is set apart from the music.
 - **M** silences all and brings it back where it was. **N** has the next piece.
 - **On Linux** a program has sound that was built with `--features device`, for which the package `libasound2-dev` has to be there:
   `cargo build --release -p rt3play --features device`. On Windows it always has it.
-- **Not there yet:** the sounds of the window, of trains, buildings and weather, and the spoken words.
+- **Not there yet:** the sounds of trains, buildings and weather, those of the start screen, and the spoken words.
 
 ## The original's music
 
@@ -29,6 +31,26 @@ Read in the program, and heard in the running original (1.05, 2026-12-28) by a s
 
 Ours, recorded in the same way from the window: 0.0766, the right piece at the right place, 1 to 3 % of it left over.
 
+## The window's sounds
+
+They are in `Data/Sound/RT3SoundInterface.PK4`, plain WAV. The program has a table of 64, each with its loudness (`0x005f0828`), and plays them by
+their number (`0x0045ea20`). `sounds::effects` has those of the table that we use.
+
+| What | Where in the program | Loudness in the table | In the running original |
+| --- | --- | ---: | --- |
+| A tool's button goes down | | 1.0 | 0.489 left, 0.397 right at 269 of 1,024 dots; 0.477 and 0.406 at 317 |
+| A line of a list | | 1.0 | 0.446 and 0.391 |
+| Track is laid | `0x0049d380` | 0.25 | 0.214 for both ears, once for a line |
+| Something is built; it is taken down; it is refused | `0x0046ecd0`; `0x004730ae`, `0x0050e7de`; `0x00509a57` | 1.0 | not listened to |
+| A stop is added to a train | `0x00479d30` | 1.0 | not listened to |
+| A train's money: once for each $50,000, rounded, at least once for more than $1 and ten times at most, 0.125 s apart, one of four sounds by chance | `0x004adf30`, `0x004a7070` | 1.0 | not listened to |
+
+- **In the middle either ear has 0.443 of the table's loudness**, and a button at an edge up to 0.095 more on its side. That fits both buttons to
+  0.01. Laid track is twice as loud as that, so two of it sound together.
+- Ours, recorded from the window: 0.459 and 0.376 for the tool's button at the same place.
+- *Declared:* which of our buttons is like which of the original's, by size and place; when the books, the news and the clock sound, by the sounds' names;
+  the loudness of what was not listened to, by the table and the same 0.443. The original's settings for how loud money rings are not there.
+
 ## How it is done
 
 - **`crates/sound`** knows no game. `clip` reads WAV and, with `nanomp3`, MP3; `mix` has a desk for the game and a mixer for the loudspeaker; `device`
@@ -45,6 +67,7 @@ Ours, recorded in the same way from the window: 0.0766, the right piece at the r
 - `cargo test -p sound`, and `cargo test -p rt3play --lib sounds`, need no device. The second plays 70 seconds of the original's music where
   `RT3_HOME` is set: a game begins after 40. With `RT3_SOUND_OUT=<file>` it writes a minute of it (16 bits, two channels, 48,000 a second) to
   hold beside a recording. That file is the original's music: private, never committed.
+- `cargo test -p rt3play --test window_sounds` clicks through a small game and asks what is to be heard after each step.
 - `cargo run --release -p sound --features device --example hear -- <file>` plays one file.
 
 ## Declared

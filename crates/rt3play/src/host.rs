@@ -2635,6 +2635,12 @@ impl SessionHost {
         ActionError::NotSaved(error)
     }
 
+    /// What was refused last, while it stands.
+    pub fn refused(&self) -> Option<String> {
+        let by_session = self.session_refusal.as_ref().map(|why| format!("{why:?}"));
+        by_session.or_else(|| Some(format!("{:?}", self.core.last_refusal()?)))
+    }
+
     /// The message area (S12): a failure to keep the session, else why the
     /// last reopen failed, else why the last action was refused, by the
     /// session if it refused a draft the core made, else by the core.

@@ -4,13 +4,17 @@
 //! It belongs to the window and not to a game, for the music goes on from the start screen
 //! into a game and out of it again.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
 use sound::device::{Loudspeaker, Status};
 use sound::{mix, Clip, Desk, Play, Voice};
+
+use self::effects::Heard;
+
+pub mod effects;
 
 /// How loud the original has its music at full: 0.24 of what is set (`0x00531d30`), and 0.32
 /// of that (`0x00557d90`). In the running game 0.0758 was measured.
@@ -105,6 +109,9 @@ pub struct Sounds {
     ready: Option<(usize, Arc<Clip>)>,
     reading: Option<Reading>,
     playing: Option<Playing>,
+    /// The short sounds, by their names in small letters.
+    short: HashMap<String, Arc<Clip>>,
+    short_come: Option<Receiver<HashMap<String, Arc<Clip>>>>,
     silenced: bool,
     in_game: bool,
     /// The piece fades, for another to follow.
@@ -139,6 +146,8 @@ impl Sounds {
             ready: None,
             reading: None,
             playing: None,
+            short: HashMap::new(),
+            short_come: None,
             silenced: false,
             in_game: false,
             fades: false,
@@ -155,6 +164,7 @@ impl Sounds {
             return;
         };
         self.root = Some(root.to_path_buf());
+        self.read_short(root);
         let all = std::fs::read_dir(root.join("Data").join("Music"));
         let all = all
             .into_iter()
@@ -189,6 +199,50 @@ impl Sounds {
                 self.desk.fade(playing.voice, FADES);
                 self.fades = true;
             }
+        }
+    }
+
+    /// Reads the short sounds on a thread of its own.
+    fn read_short(&mut self, root: &Path) {
+        let folder = root.join("Data").join("Sound");
+        let (gives, comes) = mpsc::channel();
+        let made = std::thread::Builder::new()
+            .name("sounds".to_string())
+            .spawn(move || {
+                let archives = effects::ARCHIVES.iter();
+                let all = archives.flat_map(|name| effects::read(&folder.join(name)));
+                let _ = gives.send(all.collect());
+            });
+        self.short_come = made.ok().map(|_| comes);
+    }
+
+    /// Begins short sounds, so loud in percent of the original's at full.
+    pub fn play(&mut self, heard: &[Heard], percent: u32) {
+        if let Some(short) = self
+            .short_come
+            .as_ref()
+            .and_then(|comes| comes.try_recv().ok())
+        {
+            (self.short, self.short_come) = (short, None);
+        }
+        let plays = matches!(self.speaker.status(), Status::Plays(_));
+        if self.silenced || percent == 0 || !plays {
+            return;
+        }
+        for (one, after) in effects::timed(heard, &mut |below| chance(&mut self.seed, below)) {
+            let Some(clip) = self.short.get(one.effect.file()) else {
+                continue;
+            };
+            let share = percent.min(100) as f32 / 100.0;
+            let loud = one.effect.loud(one.across).map(|ear| ear * share);
+            self.desk.begin(
+                clip,
+                Play {
+                    loud,
+                    after,
+                    ..Play::default()
+                },
+            );
         }
     }
 
@@ -318,13 +372,7 @@ impl Sounds {
 
     fn read_next(&mut self) {
         let seed = &mut self.seed;
-        let mut chance = |below: usize| {
-            // Xorshift: good enough for the order of the pieces.
-            *seed ^= *seed << 13;
-            *seed ^= *seed >> 7;
-            *seed ^= *seed << 17;
-            (*seed % below.max(1) as u64) as usize
-        };
+        let mut chance = |below| chance(seed, below);
         let next = self
             .choice
             .next(self.in_game, &self.names, &self.broken, &mut chance);
@@ -345,6 +393,14 @@ impl Sounds {
             self.reading = Some(Reading { piece, comes });
         }
     }
+}
+
+/// A number below another. Xorshift: good enough for the order of the pieces.
+fn chance(seed: &mut u64, below: usize) -> usize {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed % below.max(1) as u64) as usize
 }
 
 fn loud(music: u32) -> Play {
