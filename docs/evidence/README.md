@@ -69,6 +69,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | `woods-v1.md` | Which tree the original plants where, by kind and age, and how it is drawn | `cargo test --release -p rt3-kit woods` |
 | `cargo-map-v1.md` | The map of a cargo: price by colour, loads, makers and takers, by the original's own scale (#684) | `cargo test --release -p rt3play --test window_cargomap`; `cargo test --release -p engine --test express` |
 | `gpu3d-v1.md` | The 3D view on the graphics card (decision 0010): camera, what is drawn, checks, times | `cargo test --release -p gpu3d`; `cargo test --release -p rt3play --test window_on_card`; both skip aloud without a card or Mesa's software |
+| `original-lists-v1.md` | What the lists of trains, stations, companies and cargoes show in the running original 1.05, part by part, with the words of the pointer (#693) | looked at by hand in Britain, January and February 1851; the pictures are private |
 | `build-bars-v1.md`, `map-conditions-v1.md` | What a map bars a player from: track apart from one's own on eleven maps, track, stations and trains on two; and every other condition a map can set, by name | `cargo test --release -p rt3ctl --test standing_railways` |
 | `least-cars-v1.md` | The least number of cars a train waits for at a stop (`trains` 9), read and held against four games of the original. No artifact: the saves are private | `cargo test --release -p engine` |
 | `original-games-v1.md` | The games of the original that were played for this project, and where their saves are. No artifact: the saves are private | a list |
