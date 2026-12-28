@@ -3,7 +3,7 @@
 //! with nothing of its own.
 
 use client_core::{roster, WorldPoint};
-use engine::carriage::CargoChoice;
+use engine::carriage::{CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 use engine::session::{Priority, StationSize};
@@ -251,8 +251,10 @@ pub struct ChoicePlace {
     pub loses: Option<String>,
     /// With how many cars that hold something it leaves there at the least.
     pub least: usize,
-    /// And with how many at the most, 0 to 8.
+    /// And with how many at the most, 0 to 8 with those that carry nothing.
     pub most: usize,
+    /// Which cars that carry nothing it leaves there with.
+    pub extras: Extras,
 }
 
 /// What a train can be told to take on.

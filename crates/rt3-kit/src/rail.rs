@@ -204,10 +204,12 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
 /// What a train is told to take on at each of its stops, in the order of [`train_routes`]:
 /// the least and the most cars, and which cargo. An entry holds eight choices for single cars at `+0x01`,
 /// used where bit 6 of `+0x28` is set and then with the least cars of `+0x21`, the least and the most cars at `+0x22` and `+0x23`,
-/// and the one choice for all of them at `+0x24` (`0x004ac6d0`).
+/// and the one choice for all of them at `+0x24` (`0x004ac6d0`). Bits 5 and 4 of `+0x28` say
+/// whether it leaves with a caboose and with a dining car (`0x004acaf0`).
+#[allow(clippy::type_complexity)]
 pub fn train_stop_settings(
     collection: &FixedBlobCollection,
-) -> Option<Vec<Vec<(u8, u8, crate::standing::Choice)>>> {
+) -> Option<Vec<Vec<(u8, u8, crate::standing::Choice, [bool; 2])>>> {
     use crate::standing::Choice;
     let mut trailer = collection.trailer.as_slice();
     let mut trains = Vec::with_capacity(collection.records.len());
@@ -226,7 +228,8 @@ pub fn train_stop_settings(
                 one => Choice::One(one),
             };
             let least = entry[if cargo == Choice::ByCar { 0x21 } else { 0x22 }];
-            Some((least, entry[0x23], cargo))
+            let extras = [0x20, 0x10].map(|bit| entry[0x28] & bit != 0);
+            Some((least, entry[0x23], cargo, extras))
         };
         trains.push(stops.iter().map(stop).collect::<Option<_>>()?);
     }

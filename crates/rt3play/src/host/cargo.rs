@@ -97,7 +97,8 @@ impl SessionHost {
             waits: waits(&all),
             loses: loses(&choices.all, &|from| !choices.at.contains_key(&from)),
             least: train.least.map_or(0, |least| least.all),
-            most: choices.most.all.unwrap_or(own).min(MOST_CARS),
+            most: (choices.most.all.unwrap_or(own)).min(MOST_CARS - choices.extra.all.count()),
+            extras: choices.extra.all,
         }];
         for stop in stops.unwrap_or_default() {
             let station = Some(stop.station.slot);
@@ -109,7 +110,8 @@ impl SessionHost {
                     waits: waits(&[stop.station.slot]),
                     loses: loses(choices.at(stop.station.slot), &|from| Some(from) == station),
                     least: train.least.map_or(0, |least| least.at(stop.station.slot)),
-                    most: choices.most.at(stop.station.slot, own),
+                    most: choices.cars_at(stop.station.slot, own),
+                    extras: choices.extra.at(stop.station.slot),
                 });
             }
         }
@@ -165,6 +167,23 @@ impl SessionHost {
                 let name = self.short_name(&station.label);
                 words.push_str(&format!("; {} at most at {name}", cars(*count)));
             }
+        }
+        let extra = &choices.extra;
+        for (extras, id) in std::iter::once((extra.all, None))
+            .chain(extra.at.iter().map(|(id, extras)| (*extras, Some(*id))))
+        {
+            let what = match (extras.caboose, extras.dining) {
+                (true, true) => "a caboose and a dining car",
+                (true, false) => "a caboose",
+                (false, true) => "a dining car",
+                (false, false) if id.is_none() => continue,
+                (false, false) => "neither caboose nor dining car",
+            };
+            let station = id.and_then(|id| self.session.any_station(id));
+            let at = station.map_or(String::new(), |station| {
+                format!(" at {}", self.short_name(&station.label))
+            });
+            words.push_str(&format!("; {what}{at}"));
         }
         if let Some(least) = least {
             if least.all > 0 {

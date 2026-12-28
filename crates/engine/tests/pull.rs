@@ -6,6 +6,7 @@ mod ore;
 use std::collections::BTreeMap;
 
 use engine::bridge::PIECE;
+use engine::carriage::Extras;
 use engine::prices::{LocomotivePrice, Prices};
 use engine::pull::{
     at_the_station, mean_age, older, quicker, would_run, Car, Engine, Haul, Load, Outside, Puller,
@@ -38,6 +39,13 @@ fn stock() -> Stock {
         weight,
     };
     Stock {
+        extras: [
+            vec![
+                car("CaboA", [1800, 1850], 7.0),
+                car("CaboB", [1850, 1900], 13.0),
+            ],
+            vec![car("DinerA", [1800, 1849], 6.0)],
+        ],
         engines: vec![engine("Quick", 60.0, 20.0), engine("Strong", 30.0, 200.0)],
         cars: vec![
             car("HOPPER", [1800, 1849], 10.0),
@@ -443,6 +451,100 @@ fn cars_weigh_by_what_they_hold_and_when_they_are_loaded() {
         (10.0, 20.0)
     );
     assert_eq!(stock.usual_cars(1840), [8.0, 5.0]);
+    let both = Extras {
+        caboose: true,
+        dining: true,
+    };
+    let weigh = |extras, year| stock.extra(extras, year).collect::<Vec<f64>>();
+    assert_eq!(weigh(both, 1840), [7.0, 6.0]);
+    assert_eq!(
+        weigh(
+            Extras {
+                dining: false,
+                ..both
+            },
+            1851
+        ),
+        [13.0]
+    );
+    assert!(weigh(Extras::default(), 1840).is_empty());
+}
+
+#[test]
+fn a_caboose_halves_the_danger() {
+    let quick = engine("Quick", 60.0, 100.0);
+    let old = at_work(&quick, 10);
+    let way = Slopes::from_pieces(10.0, vec![piece(0.0); 1_000]);
+    let breaks = |caboose, draw: f64| {
+        let load = Load {
+            caboose,
+            ..Load::of(&quick, [50.0], 28.0)
+        };
+        let mut haul = Haul::new(1830);
+        haul.pass(&old, &load, &way, (0.0, 400.0), (1, 1, false), || draw);
+        haul.trouble.is_some()
+    };
+    let risk = Haul::new(1830).risk(&old, 50.0) * 40.0;
+    assert!(breaks(false, risk * 0.9) && !breaks(true, risk * 0.9));
+    assert!(breaks(true, risk * 0.45) && !breaks(false, risk * 1.1));
+}
+
+/// Both cars are put on as the train leaves a stop, take the place of two loaded ones, weigh
+/// what they weigh, and go at the next.
+#[test]
+fn a_train_takes_a_caboose_and_a_dining_car_along() {
+    let boot = game(|_| 10.0);
+    let run = |told: &[(Option<usize>, Extras)]| {
+        let mut session = boot.clone();
+        let id = send(&mut session, "Strong", 8);
+        for (station, extras) in told {
+            let (station, extras) = (*station, *extras);
+            let add = SessionOrder::AddCars {
+                train: id,
+                station,
+                extras,
+            };
+            order(&mut session, add);
+        }
+        // What it weighs and holds as it leaves the mine and as it leaves the town.
+        let (mut left, mut stood) = ([(0.0_f64, 0_usize); 2], None);
+        for _ in 0..TPM * 24 {
+            session.step_ticks(1);
+            let one = status(&session, id);
+            let trip = one.trip.or(one.drawn).expect("on its way");
+            let at = trip.dwelling().then(|| trip.stops.last().unwrap().slot);
+            if let (Some(from), None) = (stood, at) {
+                let weight = one.haul.expect("it is pulled").weight;
+                let most = &mut left[usize::from(from == TOWN)];
+                *most = (most.0.max(weight), most.1.max(one.loaded));
+            }
+            stood = at;
+        }
+        let again = Session::replay(boot.clone(), session.orders(), session.tick());
+        let again = again.expect("it replays");
+        assert_eq!(again.state_digest(), session.state_digest());
+        left
+    };
+    let both = Extras {
+        caboose: true,
+        dining: true,
+    };
+    let plain = run(&[]);
+    assert_eq!(plain[0].1, 8, "eight cars of ore: {plain:?}");
+    let told = run(&[(None, both)]);
+    assert_eq!(told[0].1, 6);
+    // Two hoppers of 10 less, and 7 and 6 more.
+    assert_eq!(told[0].0, plain[0].0 - 20.0 + 13.0);
+    // Empty back, with both.
+    assert_eq!(told[1].0, plain[1].0 + 13.0);
+    // From one station alone.
+    let caboose = Extras {
+        dining: false,
+        ..both
+    };
+    let one = run(&[(Some(TOWN), caboose)]);
+    assert_eq!((one[0], one[1].0), (plain[0], plain[1].0 + 7.0));
+    assert_eq!(run(&[(None, both), (None, Extras::default())]), plain);
 }
 
 // ---- in a session ------------------------------------------------------------

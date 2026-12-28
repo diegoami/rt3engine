@@ -16,7 +16,7 @@ use std::cell::{OnceCell, RefCell};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
-use crate::carriage::{MostCars, MOST_CARS};
+use crate::carriage::{ExtraCars, Extras, MostCars, MOST_CARS};
 use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
 use crate::services::Supply;
@@ -694,8 +694,7 @@ impl Owned {
         let here = trip.schedule.stops.get(next.checked_sub(1)?)?;
         let most = self
             .choices
-            .most
-            .at(here.station.slot, self.consist.car_count());
+            .cars_at(here.station.slot, self.consist.car_count());
         let told = self.least.at(here.station.slot).min(most);
         Some(told.max(usize::from(self.waits && next == 1)))
     }
@@ -1790,6 +1789,28 @@ impl Session {
         }
     }
 
+    /// Tells a train which cars that carry nothing it leaves a stop with, or all of them.
+    pub(super) fn add_cars(&mut self, id: usize, station: Option<usize>, extras: Extras) {
+        let Some(fleet) = &mut self.fleet else {
+            return;
+        };
+        let Some(index) = fleet.position(id) else {
+            return;
+        };
+        let extra = &mut fleet.trains[index].choices.extra;
+        match station {
+            Some(station) => {
+                extra.at.insert(station, extras);
+            }
+            None => {
+                *extra = ExtraCars {
+                    all: extras,
+                    ..ExtraCars::default()
+                }
+            }
+        }
+    }
+
     pub(super) fn set_priority(&mut self, id: usize, priority: Priority) {
         if let Some(fleet) = &mut self.fleet {
             if let Some(index) = fleet.position(id) {
@@ -2048,6 +2069,9 @@ impl Session {
                     owned.choices.at.insert(*stop, choice);
                 }
             }
+            let extras = ids.iter().zip(&train.extras);
+            let extras = extras.filter(|(_, extras)| **extras != Extras::default());
+            (owned.choices.extra.at).extend(extras.map(|(stop, extras)| (*stop, *extras)));
             if waits {
                 let room = owned.consist.car_count().min(MOST_CARS);
                 let told = ids
@@ -2115,6 +2139,7 @@ impl Session {
             trip.movement.speed = carriage.a_tick(train.speed).min(trip.movement.cruise);
         }
         owned.aboard = carriage.taken_over(self.tick, &train.goods, (last, run));
+        owned.aboard.extras = train.along;
         self.stand_at_a_stop(owned, None);
     }
 
@@ -2183,6 +2208,8 @@ impl Session {
             let kept = |station: &usize, _: &mut usize| stops.contains(station);
             train.least.at.retain(kept);
             train.choices.most.at.retain(kept);
+            let extra = &mut train.choices.extra.at;
+            extra.retain(|station, _| stops.contains(station));
             train
                 .choices
                 .at
@@ -2690,6 +2717,7 @@ impl Session {
             train.aboard = Aboard::default();
             train.choices.at.clear();
             train.choices.most.at.clear();
+            train.choices.extra.at.clear();
             train.least.at.clear();
             self.fleet = Some(fleet);
             return Fate::Waits;
@@ -2864,6 +2892,13 @@ impl Fleet {
                 }
                 for (station, cars) in &most.at {
                     write!(out, " at {station} {cars}").unwrap();
+                }
+            }
+            let extra = &train.choices.extra;
+            if *extra != ExtraCars::default() {
+                write!(out, " extra {}", extra.all.text()).unwrap();
+                for (station, extras) in &extra.at {
+                    write!(out, " at {station} {}", extras.text()).unwrap();
                 }
             }
             if train.least != LeastCars::default() {

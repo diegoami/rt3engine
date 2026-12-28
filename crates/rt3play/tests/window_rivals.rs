@@ -65,6 +65,8 @@ fn railway() -> Railway {
             paid: 10_000.0,
             speed: 0.0,
             run: 0.0,
+            extras: Vec::new(),
+            along: Default::default(),
             goods: Vec::new(),
         }],
         ..Railway::default()

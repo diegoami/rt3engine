@@ -131,6 +131,7 @@ fn stock() -> Stock {
         fuel: 6.0,
     };
     Stock {
+        extras: Default::default(),
         engines: vec![quick],
         cars: vec![Car {
             kind: "HOPPER".to_string(),

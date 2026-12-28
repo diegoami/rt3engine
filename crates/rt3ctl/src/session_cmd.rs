@@ -25,7 +25,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use engine::carriage::CargoChoice;
+use engine::carriage::{CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
@@ -1119,7 +1119,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = SHARED_SINCE;
+const STATE_VERSION: u32 = EXTRAS_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1136,6 +1136,8 @@ pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// the weather goes on from the spell it is in (`weather` 1),
 /// and a map whose cargo was made once stays so (`first_loads` 1).
 pub(crate) const SHARED_SINCE: u32 = 8;
+/// Since this one trains keep the caboose and the dining car they were told to take along.
+pub(crate) const EXTRAS_SINCE: u32 = 9;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -2193,6 +2195,16 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             station,
             cars,
         } => json!({"take-cars": {"cars": cars, "station": station, "train": train}}),
+        SessionOrder::AddCars {
+            train,
+            station,
+            extras,
+        } => json!({"add-cars": {
+            "caboose": extras.caboose,
+            "dining": extras.dining,
+            "station": station,
+            "train": train,
+        }}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2716,6 +2728,27 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     train,
                     station,
                     cars,
+                },
+            })
+        }
+        "add-cars" => {
+            let names = ["caboose", "dining", "station", "train"];
+            let [caboose, dining, station, train] = members(fields, &names, name)?[..] else {
+                unreachable!("four members")
+            };
+            let flag = |value: &Value| {
+                let bad = || format!("bad add-cars {value} (true or false)");
+                value.as_bool().ok_or_else(bad)
+            };
+            Ok(SessionOrder::AddCars {
+                train: whole(train, "train")?,
+                station: match station {
+                    Value::Null => None,
+                    station => Some(whole(station, "station")?),
+                },
+                extras: Extras {
+                    caboose: flag(caboose)?,
+                    dining: flag(dining)?,
                 },
             })
         }
@@ -5934,6 +5967,17 @@ mod tests {
                     cars: 0,
                 },
                 r#"{"take-cars":{"cars":0,"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::AddCars {
+                    train: 2,
+                    station: None,
+                    extras: Extras {
+                        caboose: true,
+                        dining: false,
+                    },
+                },
+                r#"{"add-cars":{"caboose":true,"dining":false,"station":null,"train":2}}"#,
             ),
             (
                 SessionOrder::SetPriority {

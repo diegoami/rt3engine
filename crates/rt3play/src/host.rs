@@ -48,7 +48,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
-use engine::carriage::{CargoChoice, Goods, MOST_CARS};
+use engine::carriage::{CargoChoice, Extras, Goods, MOST_CARS};
 use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
 use engine::market;
 use engine::money::Deal;
@@ -1884,6 +1884,22 @@ impl SessionHost {
             train,
             station,
             cars,
+        })
+    }
+
+    /// Says which cars that carry nothing a train leaves with, all of its stops or one of its
+    /// stations.
+    pub fn add_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        extras: Extras,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::AddCars {
+            train,
+            station,
+            extras,
         })
     }
 
@@ -3868,6 +3884,9 @@ impl SessionHost {
             }
             SessionOrder::TakeCars { train, .. } => {
                 format!("set how many cars train {train} takes")
+            }
+            SessionOrder::AddCars { train, .. } => {
+                format!("set the caboose and the dining car of train {train}")
             }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),

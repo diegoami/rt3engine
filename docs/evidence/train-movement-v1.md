@@ -61,7 +61,7 @@ Text of the original agrees: speed is told to hang on the number of cars, the gr
 
 - **The chance on a piece of track** is `0.000238 × (30 + age) / 30 × (150 + tons of cars) / 200 × make`. `make` goes by the reliability of the
   `.lco` (at 59), from 4.5 for 0 over 1 for 5 to 0.075 for 10. It is × (2 − oil), × 3 without oil, × 1.2 without water, × 0.6 in the second year; none in
-  the first and to the middle of the second. A caboose halves it. It is drawn every 40 pieces.
+  the first and to the middle of the second. A caboose halves it ([caboose-v1.md](caboose-v1.md)). It is drawn every 40 pieces.
 - **What happens:** the train runs out and stands, 13 days and 16. Others do not get past it. Then it goes on.
 - **A crash:** of a locomotive over three years old 14 % of the breakdowns to 1919, 11.9 % to 1969 and 9.8 % later, less with more than 20 trains. The train is then gone.
 - **Number: corroborated in size.** *Tutorial 2*'s ledgers have 10 in eight years for two companies, the rule gives 13 on their own lines.
@@ -148,7 +148,7 @@ elsewhere. Which of the two it is was not shown. Nothing was changed for it.
 - 28 units of line for the locomotive with its tender and for each car. The tender stands with it.
 - Unloading takes the mean time. The schedule's own time at a stop is the least; since `trains` 6 the usual five ticks no longer are, and a train leaves when its work is done, less half a tick for the one it came in ([income-of-a-line-v1.md](income-of-a-line-v1.md#standing-at-a-stop)).
 - A breakdown is drawn from a stream of random numbers of its own.
-- The weather (but in games with `weather` 1), cabooses, and what the computer's companies have easier are left out.
+- The weather (but in games with `weather` 1), and what the computer's companies have easier are left out.
 - A crashed train is written off as a retired one is. The original's options against crashes and breakdowns are not offered.
 
 ## How fast the program is

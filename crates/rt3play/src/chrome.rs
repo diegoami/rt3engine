@@ -396,6 +396,9 @@ pub enum Control {
     LeaveWith(usize),
     /// So many cars at the most, at the stop the sheet is about.
     TakeAtMost(usize),
+    /// A caboose or a dining car with it, or not.
+    Caboose,
+    DiningCar,
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -563,6 +566,11 @@ impl Control {
             Control::TakeAtMost(cars) => {
                 if let Some((train, station)) = chrome.chosen_place() {
                     let _ = host.take_cars(train, station, cars);
+                }
+            }
+            Control::Caboose | Control::DiningCar => {
+                if let Some((train, station, extras)) = chrome.chosen_extras(self) {
+                    let _ = host.add_cars(train, station, extras);
                 }
             }
             Control::OtherBuildings => {
