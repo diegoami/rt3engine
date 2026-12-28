@@ -4127,7 +4127,7 @@ impl SessionHost {
         self.draw_cargo_map(&mut frame);
         let mut taken: Vec<[i64; 4]> = Vec::new();
         // Names would grow with the picture while the view flies.
-        let flies = self.lens > 1.05;
+        let flies = self.lens > 1.05 && !self.in_perspective();
         if let Some(goal) = self.goal().filter(|_| !flies) {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
