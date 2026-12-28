@@ -792,6 +792,11 @@ impl SessionHost {
         self.assets.is_some()
     }
 
+    /// The installation that the models were loaded from.
+    pub fn installation(&self) -> Option<&std::path::Path> {
+        self.assets.as_ref().map(|all| all.root())
+    }
+
     /// The models that stand still in the scene ([`crate::world`]): the
     /// original's over the stations and the map's buildings, and in the 3D
     /// view the marker of each town the map holds no dwellings for.

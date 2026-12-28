@@ -21,6 +21,9 @@ pub enum Act {
     /// Changes who draws the world, and shows how long that takes.
     Drawer,
     Times,
+    /// Silences all, and has the next piece of music.
+    Silence,
+    NextPiece,
 }
 
 /// Where a key does something.
@@ -164,6 +167,18 @@ pub const ALL: &[Shortcut] = &[
         &[(Key::F9, Act::Times)],
         "F9",
         "Shows how long a picture takes",
+        Everywhere,
+    ),
+    row(
+        &[(Key::M, Act::Silence)],
+        "M",
+        "Silences all sound, and brings it back",
+        Everywhere,
+    ),
+    row(
+        &[(Key::N, Act::NextPiece)],
+        "N",
+        "The next piece of music",
         Everywhere,
     ),
     row(&[(Key::S, Act::Save)], "S", "Saves the game", Play),
