@@ -50,7 +50,8 @@ pub(crate) fn word(order: &SessionOrder) -> Option<&'static str> {
             Deal::SellShares(_) | Deal::SellSharesOf { .. } => "sell-shares",
             Deal::OfferMerger { .. } => "offer-merger",
             Deal::Bankruptcy => "declare-bankruptcy",
-            Deal::BuyRailway { .. } => return None,
+            // The bot gives neither.
+            Deal::BuyRailway { .. } | Deal::TakeOver { .. } => return None,
         },
         _ => return None,
     })

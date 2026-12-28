@@ -38,9 +38,6 @@ pub const STAGES: [Stage; 16] = [
 ];
 /// The string of the first one's title; the others' follow.
 const TITLES: i64 = 2_959;
-/// Not to be played yet: it lets the player choose whose company they run, which the engine
-/// cannot do.
-const NOT_YET: &str = "State of Germany";
 /// The rooms of the museum: what they are called, the first map in each, and how many.
 const ROOMS: [(&str, usize, usize); 4] = [
     ("American room", 0, 5),
@@ -154,9 +151,7 @@ impl Record {
     /// The map that is proposed next: the first without a medal that can be played. `None`
     /// when all have one.
     pub fn next(&self) -> Option<usize> {
-        let open = |stage: &Stage| {
-            stage.map != NOT_YET && self.mark(stage.map).is_none_or(|mark| mark == Mark::Lost)
-        };
+        let open = |stage: &Stage| self.mark(stage.map).is_none_or(|mark| mark == Mark::Lost);
         STAGES.iter().position(open)
     }
 
@@ -289,7 +284,6 @@ impl Launcher {
             }
         }
         let level = format!("Level: {}", self.level.name());
-        let ready = ready && self.stage().is_some_and(|stage| stage.map != NOT_YET);
         let has_level = self.stage().is_some_and(|stage| stage.map != SCENARIO);
         targets.push(placed(Target::Level, LEVELS, level, ready && has_level));
         targets.push(placed(Target::Play, BEGIN, "Play".to_string(), ready));
@@ -311,11 +305,6 @@ impl Launcher {
         };
         let title = self.title_of(museum.chosen);
         let mut about = match museum.record.mark(stage.map) {
-            _ if stage.map == NOT_YET => {
-                "Not yet: it lets you choose one of three states to run, and this version cannot \
-                 do that."
-                    .to_string()
-            }
             Some(mark) => {
                 let (id, words) = mark.words();
                 let own = self.skin.string(id);
@@ -435,8 +424,7 @@ mod tests {
     fn every_stage_is_offered_and_stands_in_one_room() {
         for stage in &STAGES {
             let offered = OFFERS.iter().any(|offer| offer.map == stage.map);
-            // One map's file has another name than its scenario.
-            assert!(offered || stage.map == "State of Germany", "{}", stage.map);
+            assert!(offered, "{}", stage.map);
         }
         let mut next = 0;
         for (_, first, count) in ROOMS {

@@ -56,10 +56,7 @@ of a sandbox does not.
 *Resign this scenario* in the menu (`Esc`) goes back there and counts as a loss, until you do better;
 the game itself is kept. At the end of such a game the card has a button *Campaign* beside *Continue*.
 The results are in `campaign.txt` beside the saved games. In the original these maps are in the
-campaign alone; here all of them but *State of Germany* are under *Other* too.
-
-*State of Germany* cannot be begun yet: it lets you choose one of three states to run, which this
-version cannot do.
+campaign alone; here they are under *Other* too.
 
 ## Keep a state under a name
 

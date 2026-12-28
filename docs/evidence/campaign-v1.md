@@ -22,4 +22,4 @@ What the original's campaign is, seen in the running 1.05 on 2026-12-28 (picture
 
 **Not here:** the museum as a picture, the films, the saves the original writes after each map, and the film after the whole campaign.
 
-**A map that is shown and cannot be begun yet:** *State of Germany* asks which of three states the player runs. Its events then give the person the player of that state (`HumanControl`, effect 24) and end the two others. The engine does not know that effect. With Prussia, which the player has already, all is as it should be. With Hannover or Bavaria the player goes on with Prussia's company beside the one they chose, so the page has no way to begin it until the effect is there.
+*State of Germany* asks which of three states the player runs; how that is done is in [seven-maps-v1.md](seven-maps-v1.md).

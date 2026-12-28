@@ -1210,9 +1210,7 @@ fn the_campaign_shows_its_maps_and_what_was_reached() {
             assert!(screen.has_room_for_the_campaign(), "{}", stage.map);
             let named = &screen.words_of_the_campaign()[0].0;
             assert!(named.contains(stage.map), "{named}");
-            // One lets the player choose a company, which cannot be done yet.
-            let play = placed(&screen, Target::Play).enabled;
-            assert_eq!(play, stage.map != "State of Germany", "{}", stage.map);
+            assert!(placed(&screen, Target::Play).enabled, "{}", stage.map);
         }
         // No Expert here.
         let mut levels = Vec::new();
