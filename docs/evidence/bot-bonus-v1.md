@@ -9,6 +9,17 @@
 
 **A measurement, not a condition.** The rules are the original's and stay whatever comes out. It says how hard the games are now, and is what the next version is held against.
 
+### What came of it
+
+272 games ([table](bot-trials/2026-12-28-new-rules-seeds-301-304.tsv)), three parts, two compilers.
+
+| 136 games each | Gold, silver, bronze | Points | Maps with a gold | Lost | Median fortune |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Without the new rules | 30, 28, 25 | 171 | 15 | 10 | $4.26M |
+| With them | 27, 30, 27 | 168 | 13 | 10 | $4.45M |
+
+Better in 15 pairs and worse in 16 (two-sided p 1.0). **The new rules make the game neither harder nor easier for this bot,** as Track C saw with version 5 over 80 pairs.
+
 ## Version 7: what a city pays comes off the line
 
 **The rule.** A city's offer stands behind its name on the map from the day it is made. When the bot weighs a line that would connect such a city, it takes the sum off what the line costs, and reckons the return on the rest; a tenth of the cost counts whatever is paid. The line still has to pay for itself in the year, and the company has to have the whole cost, for the city pays when the track stands. That is all: no line is laid for the money alone.
