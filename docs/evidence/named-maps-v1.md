@@ -37,6 +37,15 @@ A new game judged by the map's own rules has them since `rules` 11 (`rt3_kit::co
 - ***Chicago to New York* moves something else too**, number 10 of another list than the towns' (`0x006ada80`), from 203, 194 to 185, 198. What it is was not looked into.
 - **The height of Louisville's marker** follows the ground in the original's save. The engine leaves it; nothing is reckoned by it.
 
+## A fault that the original does not correct
+
+2026-12-28. ***Alternate USA* cannot be lost, nor won in silver or bronze, in the original either.** Its briefing promises a verdict *"at the end of 1950"*. Its gold (event 1) asks for the **current** year from 1950 on. Silver, bronze and the loss (events 90 to 92) ask for the **start** year from 1950 and 1951 on (kind 6), and the map starts in 1905.
+
+- **Read:** kind 6 is the *Game Start Year* (`RT3.lng` 2220), and the program answers it with the year the game began (`0x0042e8f3`, word `+0x5`); the current year is kind 7 (`0x0042e904`, word `+0xd`). *Germantown* and *Tex-Mex* ask for the start year where they mean it.
+- The program knows the map's name only from a list of the expansion's maps, and changes nothing in it.
+- **So the map has one end: gold,** at the end of 1950 or of any later year, with *Excellent* relations with all nine countries. The engine does the same. It is no fault of ours that a game of it goes on for a century without a result.
+- **Its status page** has a line for each country and no sum of money or loads: *New England: NEUTRAL*, and so for all nine on the first day (seen). The words stand for a number of the territory: *Excellent* from 10, *Good* from 3, *Neutral* from -2, *Strained* from -9.
+
 ## Do it again
 
 ```sh

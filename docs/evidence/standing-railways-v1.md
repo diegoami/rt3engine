@@ -137,11 +137,17 @@ A game that began before keeps its books as they were.
 
 It is **not offered**. Its railway now stands, with 21 towns joined. To play it as it is meant takes:
 
-- its goods: each building gives a fixed number of loads once, a mode of its own;
-- trains that take what a stop asks for, whatever it is worth. Its medals ask for ammunition, weapons, diesel, meat, clothing and cheese at one port;
-- its bars, all at once: no building of track, stations, trains or industry, and no money (the bulldozer is barred since #425);
-- a way for the player to use its two trains, which have no stops, and to get more, if the original gives any (unknown);
-- the depots' company, with three trains and no track.
+- **its goods:** each building gives a fixed number of loads once, a mode of its own (`+0x4af7`, `RT3.lng` 3723: *"Cargo will only do a one-time generation before the game starts. Cargo prices will not show, and cargo will always board a train."*);
+- **trains that take what a stop asks for,** whatever it is worth, as that text says. Its medals ask for ammunition, weapons, diesel, meat, clothing and cheese at two ports.
+
+**All else is there by now** (2026-12-28): the bars, the question of the first day, the trains without stops and the three locomotives that can be won.
+
+**Seen in the original on its first day** (1.05, a new game and its save):
+
+- The player can neither lay track nor build a station: *"That action is not allowed in this scenario."* The one train says *No destination - waiting for a route*. So **the whole game is to give orders to one train, and later to more**, on 26 stations that stand. The briefing: *"you'll be hauling only whatever goods are already available for you at each industry. Train routing and management is key."* The clock shows 6 a.m. on December 11th, 1941, and the last hour is 6 a.m. on December 15th; the rules count that as eight years.
+- **The goods lie in the cells of 22 buildings, in whole loads, and nowhere else is any:** ammunition 30, weapons 26, diesel 20, cheese 20, meat 18, clothing 16. For each of the 20 factories that is the number in byte 913 of its record in the map (`+0x391`), without exception; for the two warehouses, where it is 1, it is what their type stores. No other map of the 41 has such numbers.
+- **Here there is no ammunition and no weapon at all,** on the first day or a year later, and little of the rest. So the map cannot be won here, whoever plays.
+- Gold asks for 15 loads each of ammunition, weapons and diesel, and 10 each of meat, clothing and cheese. So it takes half to three quarters of all there is.
 
 ## Times
 
