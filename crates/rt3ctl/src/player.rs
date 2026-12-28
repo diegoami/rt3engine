@@ -347,8 +347,6 @@ struct Player {
     searched: BTreeMap<[usize; 2], u32>,
     /// The month in which it last tried to make room for a station at a town that is full.
     made_room: BTreeMap<usize, u32>,
-    /// The month in which it last built or bought something.
-    built_last: u32,
     /// What a line of those cost that was laid and taken back for its price alone.
     dear: BTreeMap<[usize; 2], f64>,
     /// Pairs a line was not laid between for want of track the map lets it lay, and how much
@@ -774,7 +772,6 @@ impl Player {
             apart: BTreeSet::new(),
             searched: BTreeMap::new(),
             made_room: BTreeMap::new(),
-            built_last: 0,
             dear: BTreeMap::new(),
             short: BTreeMap::new(),
             kept_back: 0,
@@ -2224,7 +2221,6 @@ impl Player {
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
-        let has = self.has_built();
         let offered = self.work_on_offers();
         let saving = offered + self.work_for_the_goal(&goal, left);
         self.feed_the_works(&goal);
@@ -2250,9 +2246,6 @@ impl Player {
         self.buy_votes(&goal);
         self.look_after_the_money(&goal, left, saving, idle);
         self.sell_bad_industry(&goal);
-        if self.has_built() != has {
-            self.built_last = self.session.month();
-        }
         self.let_lay.0 = self.session.track_left();
     }
 
@@ -2333,21 +2326,6 @@ impl Player {
         }
     }
 
-    /// What it has of stations, works and trains.
-    fn has_built(&self) -> [usize; 3] {
-        [
-            self.session.built_stations().len(),
-            self.session.industries_owned(),
-            self.services.len(),
-        ]
-    }
-
-    /// Whether it has found nothing that pays for a year: then its money waits for nothing, and
-    /// the goal's work need not wait for more of it.
-    fn finds_nothing(&self) -> bool {
-        self.visible_objectives && self.session.month() >= self.built_last + 12
-    }
-
     /// Joins the towns for whose line somebody has promised it a right it lacks, or at least as
     /// much money as the line costs, before all else ([`offers`]). What is to be kept for them.
     fn work_on_offers(&mut self) -> f64 {
@@ -2404,9 +2382,6 @@ impl Player {
                     }
                 }
                 What::Towns(count) => keep += self.work_on_towns(*count, left),
-                What::Territories(count) if self.visible_objectives => {
-                    keep += self.work_on_territories(*count, left);
-                }
                 What::Track(miles) => keep += self.work_on_track(*miles, left),
                 What::Loads {
                     count,
@@ -2651,80 +2626,12 @@ impl Player {
             let near = left < 9.0;
             let most = self.spare();
             if most < rest * if near { 1.1 } else { 3.0 } && !(near && most > 2.0 * each) {
-                let one = self.whole_cost(hop, &chains) * 1.3;
-                if near || !self.finds_nothing() {
-                    return if near { rest * 1.2 } else { 0.0 };
-                }
-                if most < one {
-                    return one;
-                }
+                return if near { rest * 1.2 } else { 0.0 };
             }
             let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
             if let Some(cost) = self.lay(hop, most) {
                 self.note(format!(
                     "laid {names} to join a town, ${:.0}K",
-                    cost / 1_000.0
-                ));
-                let chains = self.chains();
-                let plan = self.plan(hop, &chains, None);
-                if plan.net > 10_000.0 {
-                    self.run_train(&plan, None);
-                }
-            }
-        }
-        0.0
-    }
-
-    /// Joins the territory that is cheapest to join, the right to it counted in, when
-    /// territories are counted: those with a station that hangs together with another.
-    fn work_on_territories(&mut self, count: i64, left: f64) -> f64 {
-        let near = left < NEAR;
-        for _ in 0..6 {
-            let missing = count - self.session.territories_connected().unwrap_or(0) as i64;
-            if missing <= 0 {
-                break;
-            }
-            let chains = self.chains();
-            let Some(map) = self.session.territories() else {
-                break;
-            };
-            let all = self.towns.len();
-            let land = |town: usize| map.at(self.towns[town].at).map(|one| one.id);
-            let lands: Vec<Option<i32>> = (0..all).map(land).collect();
-            let hangs = |town: usize| {
-                let own = chains[town];
-                own.is_some() && (0..all).any(|other| other != town && chains[other] == own)
-            };
-            let have: BTreeSet<Option<i32>> =
-                (0..all).filter(|t| hangs(*t)).map(|t| lands[t]).collect();
-            let gains = |[a, b]: [usize; 2]| {
-                let new = |town: usize| lands[town].is_some() && !have.contains(&lands[town]);
-                usize::from(new(a)) + usize::from(new(b) && lands[a] != lands[b])
-            };
-            let hop = (0..all)
-                .flat_map(|a| (a + 1..all).map(move |b| [a, b]))
-                .filter(|pair| gains(*pair) > 0 && self.allowed(*pair) && self.open(*pair))
-                .filter(|pair| !self.lacks_track(*pair))
-                .map(|pair| (self.whole_cost(pair, &chains) / gains(pair) as f64, pair))
-                .min_by(|a, b| a.0.total_cmp(&b.0));
-            let Some((each, hop)) = hop else {
-                return 0.0;
-            };
-            let rest = each * missing as f64;
-            let one = self.whole_cost(hop, &chains) * 1.3;
-            let most = self.spare();
-            let ready = most >= rest * if near { 1.1 } else { 3.0 };
-            if !ready && !((near || self.finds_nothing()) && most >= one) {
-                return if near || self.finds_nothing() {
-                    one
-                } else {
-                    0.0
-                };
-            }
-            let names = hop.map(|town| self.towns[town].name.clone()).join(" to ");
-            if let Some(cost) = self.lay(hop, most) {
-                self.note(format!(
-                    "laid {names} to join a territory, ${:.0}K",
                     cost / 1_000.0
                 ));
                 let chains = self.chains();
@@ -3548,6 +3455,64 @@ mod tests {
         assert!((1..=4).contains(&houses), "{houses} houses");
         assert_eq!(orders.iter().filter(|one| gone(one)).count(), houses);
         assert_eq!(player.session.built_stations().len(), 2);
+    }
+
+    /// *California Island* opens two towns and tells the player that their line opens the rest,
+    /// whose right costs $100M. The bot sees all of its towns, and does what is offered first.
+    #[test]
+    fn what_a_map_offers_for_a_line_is_done_first() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "California Island", 18, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 2050);
+        player.visible_objectives = true;
+        player.look_at_engines();
+        player.look_round();
+        player.look_at_the_sea();
+        let closed = |player: &Player| {
+            let towns = player.towns.iter();
+            towns.filter(|town| town.closed.is_some()).count()
+        };
+        assert!(closed(&player) > 15);
+        let sees = |town: &super::Town| town.station.is_some() || !town.goods.is_empty();
+        assert!(
+            player.towns.iter().all(sees),
+            "towns with no right to build too"
+        );
+
+        let offered = crate::offers::offers(&player.session);
+        assert_eq!(offered.len(), 1, "{offered:?}");
+        assert_eq!(offered[0].towns, ["Santa Rosa", "Winnefred"]);
+        assert!(offered[0].cash == 1e6 && offered[0].rights.len() == 1);
+        assert_eq!(player.work_on_offers(), 0.0, "it could be paid");
+        assert!(player.session.cities_joined("Santa Rosa", "Winnefred"));
+        assert!(crate::offers::offers(&player.session).is_empty());
+        player.wait(30);
+        player.look_round();
+        assert_eq!(closed(&player), 0, "the map keeps its word");
+    }
+
+    /// *Southern Pacific* begins with a station that no train uses, and with the rule that all
+    /// track joins the company's own: without that station no line could begin.
+    #[test]
+    fn the_last_station_stays_where_lines_have_to_begin_at_it() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "Southern Pacific", 18, 7, true).unwrap();
+        assert!(session.build_bars().apart && session.built_stations().len() == 1);
+        let mut player = Player::new(session, Style::default(), 1862);
+        let idle = |player: &Player| {
+            let idle = player.idle_now();
+            let mut idle = idle.iter();
+            idle.any(|one| matches!(one, super::idle::Thing::Station(_)))
+        };
+        assert!(idle(&player), "the script reckons it idle");
+        player.visible_objectives = true;
+        assert!(!idle(&player));
     }
 
     #[test]

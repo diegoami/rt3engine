@@ -190,7 +190,7 @@ impl Player {
     }
 
     /// What of the railway the map had no train uses now.
-    fn idle_now(&self) -> BTreeSet<Thing> {
+    pub(super) fn idle_now(&self) -> BTreeSet<Thing> {
         let session = &self.session;
         let pieces = session.pieces();
         let used = session.pieces_in_use(&pieces);
