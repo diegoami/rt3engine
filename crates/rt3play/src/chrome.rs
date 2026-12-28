@@ -2543,6 +2543,16 @@ impl Chrome {
     }
 
     /// The room for the selected tool's words in its pane.
+    /// Where the pane of a train tells of it: beside its buttons.
+    fn service_room(&self) -> Rect {
+        let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
+        Rect {
+            x,
+            w,
+            ..self.pane()
+        }
+    }
+
     fn words_rect(&self) -> Rect {
         let pane = self.pane();
         let across = |from: f64, to: f64| {
@@ -2855,6 +2865,9 @@ impl Chrome {
                     placed.extend(self.row(row(0), &[Control::FocusTrain, Control::Follow]));
                 }
                 if self.railway.several {
+                    let room = self.service_room();
+                    let owned = self.railway.owned;
+                    placed.extend(owned.and_then(|id| self.priority_button(id, room)));
                     let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
                     let own = own.into_iter().chain([Control::PickTrain, Control::Retire]);
                     placed.extend(self.row(row(1), &own.collect::<Vec<_>>()));
