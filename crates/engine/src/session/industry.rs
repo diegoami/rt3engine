@@ -585,8 +585,8 @@ impl Session {
     /// Pays the company what passengers left at its hotels, taverns and restaurants in this
     /// tick (`0x0040d380`).
     pub(super) fn take_visits(&mut self) {
-        let visited = |freight: &Freight| freight.was_visited();
-        if !self.freight().is_some_and(|freight| visited(&freight)) {
+        let carriage = self.carriage.as_deref();
+        if !carriage.is_some_and(|carriage| carriage.was_visited()) {
             return;
         }
         let dear = INNS.map(|(key, _)| self.dearness(key));
