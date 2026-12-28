@@ -112,6 +112,16 @@ four times as fast.
 The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
 the industries and the news; its cross folds it again.
 
+*Hide*, or the `Tab` key as in the original, puts all panels away, so that the world alone shows with
+what is told over it. `Tab` brings them back as they were, and so does the button that comes when the
+pointer is at the top. `--no-panels` begins so, and makes a film (`--film`) without them.
+
+What happened stands at the upper left for some seconds, the arrivals with what they earned too.
+*Log*, or the `H` key, opens all of it, back to the first day, with the reasons: the wheel turns to
+what is older, the buttons show and hide building, trains, money, news and arrivals (these are hidden
+at first), and a click on a line goes to its place, or opens the news. What is still to come in a
+recording is not listed. It is the same in a game you play yourself, and in one that is opened again.
+
 Each line says why it was laid: what it should earn a year and what the next best plan would earn for
 its price, or what of the goal asks for it; each purchase says the same of the next best industry. Only
 what the bot could pay for then is compared. A recording made before 2026-12-27 has less to tell.

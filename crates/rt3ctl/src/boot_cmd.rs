@@ -34,6 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
+    UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -531,6 +532,7 @@ pub(crate) fn import_session(
             loads: counts >= Some(engine::session::TOWNS_COUNT_SINCE),
             density: state >= DENSITY_SINCE,
             books: state >= BOOKS_SINCE,
+            upgrades: state >= UPGRADES_SINCE,
             waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
             slots: of_freight >= engine::carriage::SLOTS_VERSION,
         },

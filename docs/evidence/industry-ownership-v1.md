@@ -88,6 +88,10 @@ and the rule gives $500,000; the ledger carries it at $500,000 (line 17).
 - **An upgrade** costs 65 % of the base cost, doubles what it makes and adds to line 17
   (`0x00426aa0`). An industry nobody owns upgrades itself; one that is owned does not.
 
+  Its price is that part cut down to whole $5,000, $5,000 at the least, times what events do to the
+  price of industry. It may leave the cash $500 under nothing. There is one upgrade, for good.
+  *In a session* it is an order of its own that no older game has, so it needs no version.
+
 ### Closing
 
 A town that shrinks takes away one of its buildings, never one that a company owns
@@ -112,6 +116,7 @@ orders as `NoIndustry`, and replay to their digests.
 | `BuyIndustry {works}` | `{"buy-industry":{"works":41}}` | `UnknownIndustry`, `IndustryBuyingBarred`, `IndustryNotForSale`, `IndustryAlreadyOwned`, `IndustryNoRights`, `IndustryTooExpensive` |
 | `BuildIndustry {kind, at, heading}` | `{"build-industry":{"at":[x,z],"heading":0.0,"kind":"Textile Mill"}}` | `IndustryBuildingBarred`, `UnknownIndustryType`, `IndustryNotOffered`, `IndustryNotYet`, `IndustryOutsideMap`, `IndustryInWater`, `IndustryNoRights`, `IndustryTooSteep`, `IndustryInTheWay`, `IndustryTooExpensive` |
 | `SellIndustry {works}` | `{"sell-industry":{"works":41}}` | `UnknownIndustry`, `IndustryNotOwned` |
+| `UpgradeIndustry {works}` (2026-12-27) | `{"upgrade-industry":{"works":41}}` | `UnknownIndustry`, `IndustryNotOwned`, `IndustryNoUpgrade`, `IndustryAlreadyUpgraded`, `IndustryTooExpensive` |
 
 - `works` is the industry's place among the map's buildings: those of the map, those a new game
   draws, then those that are built. It does not change.
@@ -131,6 +136,7 @@ orders as `NoIndustry`, and replay to their digests.
   objective's pane opens a list, what can be paid first and then by last year's earnings for the price.
   A row goes to the place and opens its sheet. On the map each has a coin over it, dim where it is too
   dear, green where it is yours. Where the scenario bars buying there is neither.
+- **Upgrade** stands beside **Sell** on the sheet of one's own, and asks once more with the cost and what is left. Where it cannot be paid, the sheet says what it costs.
 - **Building**: the station hammer, then the list button at the lower right of the six, which is
   where the original has it (the guide's chapter 6; `StationPlace` 27009). A row is chosen, the
   pointer shows the place, the dial turns it, a click asks, and *Build* pays.
@@ -155,7 +161,6 @@ orders as `NoIndustry`, and replay to their digests.
 
 ## Not here yet
 
-- The **upgrade** for money. An owned industry therefore stays as large as it was bought.
 - Hotels, taverns, post offices and customs houses, which the same list has in the original.
 - Towns whose size changes. Since #494 industries close and others come, but none that a company owns ([town-change-v1.md](town-change-v1.md#what-the-engine-has-of-it)). Rivals that buy ([what the original's do](rivals-building-v1.md#a-second-track-and-industry)).
 - Events that destroy or confiscate industries. Those that build them or change their prices came with #397.

@@ -88,6 +88,21 @@ the towns' new sums are 0.1 loads from those of the original's save of January 1
 
 Since `save_state` 2 (2026-12-27). A map's scenario has a density at `+0xbe2`, and at `+0xbde` what the years have made of it. The first version took the map's, so towns lost all the growth of the years before the save and of the three that a game runs before it opens: after ten years from g1's first save 1,269 buildings stood where the original has 1,398, and with this 1,357 ([why and how much](rivals-building-v1.md#a-fault-of-continued-saves-found-with-it)). *British Isles* after three years has 0.93833, which is 0.9 × 1.014³. Games kept with version 1 go on as they were.
 
+## Its industries keep their upgrades
+
+Since `save_state` 6 (2026-12-27). A building's record has at `+0x246` whether it was upgraded (any word but 0, `0x004101e0`), and at `+0x296` and `+0x29a` how well it has done towards that, by its profit and by what it gets. **Of an industry's record only:** other buildings keep other things there.
+
+**Corroborated** on every readable save of *Germantown*'s game `g1`, of `n3` to `n5` and of the seats: both scores lie within −6 and 36 and are halves, as the engine's own steps make them.
+
+**Beside the original:** from `g1`'s first save the engine plays ten years, each question with its first answer:
+
+| Upgraded by January of | 1852 | 1854 | 1855 | 1857 | 1860 |
+| --- | --- | --- | --- | --- | --- |
+| the original | 2 | 3 | 5 | 9 | 15 |
+| here | 3 | 3 | 5 | 12 | 21 |
+
+Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 5 goes on without them, to its own states. **New games** are as they were: ten factories that stand upgraded on the map of *War Effort* begin there without it.
+
 ## The scenario goes on
 
 2026-12-26, the second half of #605. A game from a save has **the map's goals, news and questions**, from where the save has them ([events-in-saves-v1.md](events-in-saves-v1.md) says where that is). A checkpoint names it as `boot.rules` 10; one that does not has none, as before.
@@ -127,6 +142,6 @@ with the rest now and would count twice.
 **A medal beside the original:** in a save of *Germantown* of January 1851 the event that loses the game is made into *bronze as March begins*. The original gave it on 1 March 1851 at 0:00, had the event done, and looked at no other from then on ([short-starts-v1.md](short-starts-v1.md), 6). The engine gives it from the
 same case as March begins, not a tick before, and nothing comes after. The case is made anew from `g1`'s save here; the file that the original played is another one, made alike. A medal that hangs on a long play, by loads or fortune, was not compared.
 
-## Buildings in the way (`save_state` 6)
+## Buildings in the way (`save_state` 7)
 
 Since 2026-12-28 the buildings of the save stop track, stations and works, each by the body of its type and turned as it stands, and those that the towns get later do so as in a new game. Nobody's can be taken down. A game kept with an earlier version goes on without. What it was held against: [track-laying-rules-v1.md](track-laying-rules-v1.md).

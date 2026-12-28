@@ -1401,6 +1401,15 @@ impl Session {
         }
     }
 
+    /// What each car of a train of the fleet holds, from the first behind the locomotive.
+    pub fn cars_aboard(&self, id: usize) -> Vec<CargoLine> {
+        let (Some(carriage), Some(fleet)) = (&self.carriage, &self.fleet) else {
+            return Vec::new();
+        };
+        let train = fleet.position(id).map(|index| &fleet.trains[index]);
+        train.map_or_else(Vec::new, |train| carriage.each_car(&train.aboard))
+    }
+
     /// What a fleet train's cargo is worth after allowing for the days in motion.
     /// A train at a stop reports its stored car values through [`Self::aboard_train`].
     pub fn aboard_value_in_motion(&self, id: usize) -> Option<f64> {
@@ -1998,7 +2007,15 @@ impl Session {
             let brought = self.carriage.as_ref();
             let brought = brought.map_or(0.0, |carriage| carriage.loads_of(&aboard));
             self.with_aboard(&mut aboard, |session| {
-                train.operating.revenue += session.work_stops(&trip, before, &train.choices);
+                let mut paid = session.work_stops(&trip, before, &train.choices);
+                train.operating.revenue += paid;
+                let arrived = calls(&trip).0 != before.0 && session.guest.is_none();
+                if let Some(stop) = trip.stops.last().filter(|_| arrived) {
+                    if session.carriage.is_none() && trip.finished() {
+                        paid = session.declared_fare(&trip);
+                    }
+                    session.note_arrival(train.id, stop.slot, paid);
+                }
                 if trip.finished() {
                     let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
                     receipt = session.settle_trip(true, train.id, &trip, cargo);

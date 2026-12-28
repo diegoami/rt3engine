@@ -51,6 +51,7 @@ pub fn poll(
     keys: &mut dyn FnMut(&mut SessionHost) -> bool,
 ) -> (Routed, ChromeState) {
     let routed = chrome.route(poll);
+    let room = chrome.viewport();
     let was = ((clock.paused(), clock.speed()), host.kept().clone());
     host.poll(&routed.world);
     if keys(host) {
@@ -61,6 +62,11 @@ pub fn poll(
     }
     if let Some(point) = routed.overview {
         chrome.navigate(point, host);
+    }
+    // The world has the room that the panels leave it.
+    if chrome.viewport() != room {
+        let room = chrome.viewport();
+        host.resize(room.w as u32, room.h as u32);
     }
     // Say what the clock or the file menu just did.
     chrome.tick(poll.t_ms);
@@ -106,7 +112,9 @@ pub fn poll(
     if !waits && !clock.paused() || due > 0 {
         host.follow();
     }
+    host.read_log();
     let state = tell(chrome, host, clock);
+    chrome.set_log(host.log(), poll.t_ms);
     (routed, state)
 }
 
@@ -124,6 +132,7 @@ pub(crate) fn tell(
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));
     host.show_own_works(chrome.own_works());
+    host.read_stations(chrome.list() == Some(List::Stations));
     host.read_companies(chrome.list() == Some(List::Companies));
     host.read_cargo_map(chrome.mapped());
     let (page, deal) = chrome.wants_bank();

@@ -17,10 +17,11 @@ use engine::session::{Session, SessionOrder};
 use engine::site::StationMark;
 use rt3_kit::profile::Profile;
 use rt3_kit::sparse::SparseBlobCollection;
-use rt3ctl::session_cmd::{Choice, Opened, SessionStore};
+use rt3ctl::session_cmd::{Choice, Opened, Progress, SessionStore};
 
 use crate::assets::{ground, map_file, Assets};
 use crate::host::{OrderSink, SessionHost};
+use crate::launch::Seen;
 
 /// `rt3ctl`'s store as the host's sink. It reopens the pair it keeps.
 pub struct StoreSink {
@@ -170,9 +171,15 @@ pub fn open_as(
     width: u32,
     height: u32,
 ) -> Result<SessionHost, String> {
-    let opened = SessionStore::open_as(kept.checkpoint, kept.log, kept.path, kept.choice)
-        .map_err(|refusal| refusal.to_string())?;
-    show(opened, kept.boxes, view, width, height)
+    let diary = rt3ctl::diary::beside(&kept.checkpoint);
+    let progress = Progress::default();
+    let seen = Seen::of(&progress);
+    let opened =
+        SessionStore::open_seen(kept.checkpoint, kept.log, kept.path, kept.choice, &progress)
+            .map_err(|refusal| refusal.to_string())?;
+    let mut host = show(opened, kept.boxes, view, width, height)?;
+    host.go_on_with_log(seen.take(), &diary);
+    Ok(host)
 }
 
 /// A host for a pair that is open.

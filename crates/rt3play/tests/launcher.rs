@@ -940,7 +940,7 @@ fn who_draws_is_changed_with_a_click_and_remembered() {
     let mut screen = begun(None);
     assert_eq!(
         (label(&screen).as_str(), screen.renderer()),
-        ("on the card", None)
+        ("automatic", None)
     );
     click(&mut screen, Target::Drawing);
     let cpu = Some(Renderer::Cpu);
@@ -955,7 +955,7 @@ fn who_draws_is_changed_with_a_click_and_remembered() {
     click(&mut again, Target::Drawing);
     assert_eq!(again.renderer(), None);
     assert_eq!(begun(None).renderer(), Some(Renderer::Auto));
-    assert_eq!(label(&begun(None)), "on the card");
+    assert_eq!(label(&begun(None)), "automatic");
 }
 
 /// The recorded games that lie beside the player's, in the folder for them, are a click away,

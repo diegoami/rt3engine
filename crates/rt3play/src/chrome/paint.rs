@@ -21,6 +21,10 @@ pub(super) const REFUSED: Rgb = [255, 132, 116];
 pub(super) const KEPT: Rgb = [132, 226, 150];
 pub(super) const MUTED: Rgb = [172, 186, 170];
 const HELP_INK: Rgb = [208, 200, 186];
+/// What an arrival brought.
+pub(super) const PAID: Rgb = [176, 232, 160];
+/// Under a row that the pointer is on.
+pub(super) const FELT_EDGE: Rgb = [40, 104, 68];
 const FIGURE: Rgb = [36, 196, 48];
 pub(super) const DARK: Rgb = [38, 28, 12];
 /// The plain look: wood, felt, a brass button and its edge.
@@ -124,6 +128,33 @@ fn span(frame: &Frame, r: Rect, y: i64) -> std::ops::Range<usize> {
     at(r.x)..at(r.right())
 }
 
+/// Draws in a part of the frame, and lets what was there show through: `share` of `all` is
+/// what is drawn.
+pub(super) fn faded(
+    frame: &mut Frame,
+    r: Rect,
+    share: u32,
+    all: u32,
+    draw: impl FnOnce(&mut Frame),
+) {
+    if share >= all {
+        return draw(frame);
+    }
+    let r = Rect {
+        h: r.h.min(i64::from(frame.height) - r.y).max(0),
+        ..r
+    };
+    let under = keep(frame, r);
+    draw(frame);
+    for (y, row) in (r.y..).zip(under) {
+        let at = span(frame, r, y);
+        for (over, under) in frame.rgba[at].iter_mut().zip(row) {
+            let mixed = u32::from(*over) * share + u32::from(under) * (all - share);
+            *over = (mixed / all) as u8;
+        }
+    }
+}
+
 /// Darkens a button that can be clicked all the same.
 pub(super) fn darken(frame: &mut Frame, rect: Rect) {
     wash(frame, rect, WOOD_EDGE, 104);
@@ -171,7 +202,22 @@ impl Chrome {
     pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_pointer_note(frame);
         self.draw_banner(frame);
-        self.draw_corner(frame);
+        let top = self.draw_corner(frame);
+        self.draw_latest(frame, top);
+        if !self.bare() {
+            self.draw_panels(frame, state);
+        }
+        self.draw_watching(frame, state);
+        self.draw_log(frame, state);
+        self.draw_sheets(frame, state);
+        if let Some(placed) = self.way_back() {
+            self.draw_control(frame, &placed, state);
+        }
+        self.draw_tip(frame, state);
+    }
+
+    /// The bar, the strip, the pane and what hangs on them.
+    fn draw_panels(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_bodies(frame);
         if let Some(overview) = &self.overview {
             self.draw_overview(frame, overview, state);
@@ -237,9 +283,6 @@ impl Chrome {
             }
             self.draw_control(frame, &placed, state);
         }
-        self.draw_watching(frame, state);
-        self.draw_sheets(frame, state);
-        self.draw_tip(frame, state);
     }
 
     /// Words in the middle of a rectangle, on one line.
@@ -311,6 +354,7 @@ impl Chrome {
             Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
+            Control::Log => self.log_open(),
             Control::Focus(index) => self.selected == Some(index),
             Control::Only(_) => true,
             Control::Follow => self.railway.following,
@@ -858,26 +902,6 @@ impl Chrome {
         self.draw_row(frame, r, look, words);
     }
 
-    /// One station of the list: its name, and what it serves and joins.
-    fn draw_station_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
-        let stations = &self.railway.stations;
-        let Some(station) = stations.iter().find(|station| station.id == id) else {
-            return;
-        };
-        let serves = if station.serves.is_empty() {
-            "Serves no town".to_string()
-        } else {
-            format!("Serves {}", station.serves.join(", "))
-        };
-        let track = if station.joined {
-            "track reaches it"
-        } else {
-            "no track yet"
-        };
-        let words = [station.name.clone(), format!("{serves}; {track}")];
-        self.draw_row(frame, r, look, words);
-    }
-
     /// One type of the list of industries: its name and price, and its trade.
     fn draw_industry_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
         let Some(one) = self.railway.industries.get(index) else {
@@ -890,27 +914,6 @@ impl Chrome {
         };
         self.draw_row(frame, r, look, [name, one.trade.clone()]);
         self.draw_makes(frame, r, &one.makes);
-    }
-
-    /// One train of the list: what it is doing, its load and what it earned.
-    fn draw_train_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
-        let trains = &self.railway.trains;
-        let Some(train) = trains.iter().find(|train| train.id == id) else {
-            return;
-        };
-        let earned = if self.roster.shows_profit() {
-            train.facts.profit.map_or_else(
-                || "no profit account".to_string(),
-                |profit| format!("profit {}", crate::host::money(profit)),
-            )
-        } else {
-            train.earned.clone()
-        };
-        let words = [
-            format!("Train {}: {}", train.id, train.state),
-            format!("{}; {}", crate::host::capital(&train.load), earned),
-        ];
-        self.draw_row(frame, r, look, words);
     }
 
     /// One locomotive on sale: its name and its price, the chosen one marked.
@@ -1411,6 +1414,14 @@ impl Chrome {
             if let Some((title, words)) = self.sort_help(control) {
                 return line(title, words);
             }
+            let told = match control {
+                Control::Train(id) => self.train_told(id),
+                Control::Station(id) => self.station_told(id),
+                _ => None,
+            };
+            if let Some((title, words)) = told {
+                return line(&title, &words);
+            }
             if let Control::AddStop(id) | Control::Station(id) = control {
                 return line(&self.railway.name(id), words);
             }
@@ -1727,7 +1738,9 @@ impl Chrome {
             return Vec::new();
         };
         let asked = self.dealing && railway.site.is_none() && card.deal.is_some();
-        let words: Vec<String> = if asked {
+        let words: Vec<String> = if asked && self.upgrading {
+            card.upgrade.clone()
+        } else if asked {
             card.question.clone()
         } else {
             let title = std::iter::once(card.title.clone());

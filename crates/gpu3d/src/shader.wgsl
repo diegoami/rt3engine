@@ -6,16 +6,26 @@ struct View {
   eye: vec4f,
   // Of x and of y, the near plane, and where the haze begins.
   lens: vec4f,
+  // Toward the sun, and the seconds of the sea's clock.
   sun: vec4f,
-  // The map's sides, and whether it has a picture.
+  // The map's sides, whether it has a picture, and whether its rivers are laid
+  // over the ground as streams.
   map: vec4f,
+  // The sun's own picture of the country round the middle: its axes, across, up
+  // and away from it, its middle, and how far it reaches across and in depth.
+  shade: mat4x4f,
+  shade_at: vec4f,
+  shade_reach: vec4f,
 };
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var edged: sampler;
+@group(0) @binding(3) var shades: texture_depth_2d;
+@group(0) @binding(4) var shaded: sampler_comparison;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var grain: texture_2d<f32>;
 @group(1) @binding(2) var wet: texture_2d<f32>;
+@group(1) @binding(3) var ripple: texture_2d<f32>;
 
 // Measured on the original at one hour of the day; the water's as in raster3d.
 const HORIZON = vec3f(0.827, 0.792, 0.823);
@@ -54,6 +64,46 @@ fn on_lens(p: vec3f, nearer: f32) -> vec4f {
   return out;
 }
 
+fn in_the_sun(p: vec3f) -> vec3f {
+  let q = (view.shade * vec4f(p - view.shade_at.xyz, 0.0)).xyz;
+  let to = q / view.shade_reach.xxy;
+  return vec3f(to.xy, 0.5 - 0.5 * to.z);
+}
+
+struct Shade { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+
+@vertex fn shade_of(
+  @location(0) place: vec3f, @location(2) uv: vec2f, @location(4) foot: vec3f,
+) -> Shade {
+  var out: Shade;
+  out.clip = vec4f(in_the_sun(place + foot), 1.0);
+  out.uv = uv;
+  return out;
+}
+
+@fragment fn shade_cut(in: Shade) {
+  if (textureSample(tex, smooth_, in.uv).a < 0.45) { discard; }
+}
+
+// How much of the sun comes to a place: 1 all of it. Off the sun's picture it
+// all does, and near its edge the shadows grow faint.
+fn sun_at(world: vec3f, normal: vec3f) -> f32 {
+  let texel = view.shade_reach.z;
+  // Away from its own face, that a face does not lie in its own shadow.
+  let to = in_the_sun(world + normalize(normal) * texel * 1.5);
+  let edge = max(abs(to.x), abs(to.y));
+  let uv = vec2f(to.x, -to.y) * 0.5 + 0.5;
+  let near = to.z + 0.5 * texel / view.shade_reach.y;
+  let step = view.shade_reach.w;
+  var lit = 0.0;
+  for (var x = -1; x <= 1; x++) {
+    for (var y = -1; y <= 1; y++) {
+      lit += textureSampleCompareLevel(shades, shaded, uv + vec2f(f32(x), f32(y)) * step, near);
+    }
+  }
+  return mix(lit / 9.0, 1.0, smoothstep(0.8, 0.98, edge));
+}
+
 fn hazy(colour: vec3f, world: vec3f) -> vec3f {
   let far = distance(world, view.eye.xyz) - view.lens.w;
   return mix(colour, HORIZON, clamp(far / 60000.0, 0.0, 0.55));
@@ -61,8 +111,8 @@ fn hazy(colour: vec3f, world: vec3f) -> vec3f {
 
 // The light on the ground as raster3d has it: 1 on level ground at the
 // original's noon, half of it without a direction.
-fn slope(normal: vec3f) -> f32 {
-  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0);
+fn slope(world: vec3f, normal: vec3f) -> f32 {
+  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0) * sun_at(world, normal);
   return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y);
 }
 
@@ -80,20 +130,28 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
   let fine = grain_at(in.world, in.normal) * 2.0 - 1.0;
-  let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg;
+  let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg * vec2f(1.0, 1.0 - view.map.w);
   let far = distance(in.world, view.eye.xyz);
   // Less at the feet, where a spot of it is many pixels wide.
   let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
   let painted = picture.rgb + fine * (1.0 - picture.a) * near * view.map.z;
-  let land = (painted * 0.949 + 0.039) * slope(in.normal);
+  let land = (painted * 0.949 + 0.039) * slope(in.world, in.normal);
   let depth = water.r + water.g;
   let up = normalize(view.eye.xyz - in.world).y;
   let mirrored = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * 0.6;
   var wave = mix(SEA, HORIZON * 0.55, mirrored);
   wave = mix(wave, RIVER, step(water.r, water.g));
-  // The bed shows through near the shore.
-  wave = mix(land, wave, smoothstep(0.34, 0.95, depth) * 0.75 + 0.25);
-  let colour = mix(land, wave, smoothstep(0.34, 0.46, depth));
+  // Two pictures of unrest that go over each other.
+  let clock = view.sun.w;
+  let here = in.world.xz / 130.0;
+  let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
+    + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
+  wave += unrest * 0.07 * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
+  // The sea begins slowly, far out in its first cell, and its bed shows through;
+  // a river, which may be a cell wide, has a firmer edge.
+  let river = water.g / max(depth, 0.001);
+  let cover = smoothstep(mix(0.5, 0.42, river), mix(1.0, 0.72, river), depth);
+  let colour = mix(land, wave, cover * mix(0.96, 0.9, river));
   return vec4f(hazy(colour, in.world), 1.0);
 }
 
@@ -113,7 +171,8 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   if (alpha < 0.1 || gone(in)) { discard; }
   var light = 1.0;
   if (((in.paint >> 24u) & BAKED) == 0u) {
-    light = min(0.5625 + 0.5 * max(dot(normalize(in.normal), view.sun.xyz), 0.0), 1.0);
+    let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
+    light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   }
   let colour = texel.rgb * unpack4x8unorm(in.paint).rgb * light;
   return vec4f(hazy(colour, in.world), alpha);
@@ -136,6 +195,46 @@ struct Line { @builtin(position) clip: vec4f, @location(0) colour: vec4f };
   return out;
 }
 @fragment fn line(in: Line) -> @location(0) vec4f { return in.colour; }
+
+struct Wave {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  // How far on it is, how much of it shows, and how much of the haze is before it.
+  @location(1) state: vec3f,
+};
+
+@vertex fn wave_at(@location(0) place: vec3f, @location(1) how: vec4f) -> Wave {
+  var out: Wave;
+  out.clip = on_lens(place, 6.0);
+  out.uv = how.xy;
+  out.state = vec3f(how.zw, clamp((distance(place, view.eye.xyz) - view.lens.w) / 60000.0, 0.0, 0.55));
+  return out;
+}
+
+// One of the 64 pictures of a wave, and how much a pixel moves on it.
+fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+  let cell = vec2f(nth % 8.0, floor(nth / 8.0));
+  return textureSampleGrad(tex, smooth_, (cell + clamp(uv, vec2f(0.02), vec2f(0.98))) / 8.0, dx, dy);
+}
+
+@fragment fn wave(in: Wave) -> @location(0) vec4f {
+  let nth = fract(view.sun.w / 9.0 + in.state.x) * 64.0;
+  let dx = dpdx(in.uv) / 8.0;
+  let dy = dpdy(in.uv) / 8.0;
+  let now = wave_picture(floor(nth), in.uv, dx, dy);
+  let then = wave_picture((floor(nth) + 1.0) % 64.0, in.uv, dx, dy);
+  let foam = mix(now, then, fract(nth));
+  return vec4f(mix(foam.rgb, HORIZON, in.state.z), foam.a * in.state.y);
+}
+
+@fragment fn stream(in: Wave) -> @location(0) vec4f {
+  let nth = floor(fract(view.sun.w / 0.8) * 8.0);
+  let across = (nth + clamp(in.uv.x, 0.02, 0.98)) / 8.0;
+  let dx = dpdx(in.uv) * vec2f(0.125, 1.0);
+  let dy = dpdy(in.uv) * vec2f(0.125, 1.0);
+  let water = textureSampleGrad(tex, smooth_, vec2f(across, in.uv.y), dx, dy);
+  return vec4f(mix(water.rgb, HORIZON, in.state.z), water.a * in.state.y);
+}
 
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };
 

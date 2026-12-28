@@ -11,6 +11,8 @@
 
 mod card;
 mod place;
+mod river;
+mod shore;
 
 use std::rc::Rc;
 
@@ -41,6 +43,14 @@ pub struct Country {
     /// What the ground is made finer with near the eye.
     pub grain: Option<Rc<Texture>>,
     pub clouds: Option<Rc<Texture>>,
+    /// The pictures of a wave that breaks, eight by eight, one after the other.
+    pub surf: Option<Rc<Texture>>,
+    /// The pictures of a stream that flows, eight beside each other, each along it.
+    pub stream: Option<Rc<Texture>>,
+    /// The earth where the map is cut off.
+    pub earth: Option<Rc<Texture>>,
+    /// The unrest of the sea.
+    pub ripple: Option<Rc<Texture>>,
 }
 
 /// A tree: where it stands in the scene's fixed point, and which model it is.

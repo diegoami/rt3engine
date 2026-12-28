@@ -20,11 +20,13 @@
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Instant;
 
 use client_core::view::ViewState;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::skin::Skin;
 use rt3play::{store, PointerState, Poll, Projection, SessionHost};
 
 fn main() -> Result<(), String> {
@@ -114,7 +116,8 @@ fn main() -> Result<(), String> {
             height,
         )
         .map_err(|e| format!("{e:?}"))?
-        .with_projection(Projection::ThreeD);
+        .with_projection(Projection::ThreeD)
+        .with_skin(Rc::new(Skin::of(Some(&home), false)));
         if on_card {
             host.draw_on(gpu3d::Card::find(gpu3d::Which::Any)?);
         }
@@ -129,6 +132,11 @@ fn main() -> Result<(), String> {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
+        // Some way on in the sea's clock, when a wave stands.
+        host.poll(&Poll {
+            t_ms: 2_600,
+            ..Poll::default()
+        });
         let start = Instant::now();
         let frame = host.frame().map_err(|e| format!("{e:?}"))?;
         let took = start.elapsed().as_secs_f64() * 1000.0;

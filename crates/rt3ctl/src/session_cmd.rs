@@ -23,6 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::Mutex;
 
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
@@ -1112,8 +1113,10 @@ pub(crate) const BOOKS_SINCE: u32 = 3;
 pub(crate) const ECONOMY_SINCE: u32 = 4;
 /// Since this one what the scenario keeps the player from building holds.
 pub(crate) const BARS_SINCE: u32 = 5;
-/// Its buildings stop track (`obstacles` 1).
-pub(crate) const OBSTACLES_SINCE: u32 = 6;
+/// Since this one an industry that was upgraded is so, and the others go on towards it.
+pub(crate) const UPGRADES_SINCE: u32 = 6;
+/// Since this one the save's buildings stop track (`obstacles` 1).
+pub(crate) const OBSTACLES_SINCE: u32 = 7;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -2127,6 +2130,7 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::BuyIndustry { works } => json!({"buy-industry": {"works": works}}),
         SessionOrder::SellIndustry { works } => json!({"sell-industry": {"works": works}}),
+        SessionOrder::UpgradeIndustry { works } => json!({"upgrade-industry": {"works": works}}),
         SessionOrder::AnswerChoice { event, answer } => {
             json!({"answer-choice": {"event": event, "answer": answer}})
         }
@@ -2626,13 +2630,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 territory: whole(territory, "territory")?,
             })
         }
-        "buy-industry" | "sell-industry" => {
+        "buy-industry" | "sell-industry" | "upgrade-industry" => {
             let [works] = members(fields, &["works"], name)?[..] else {
                 unreachable!("one member")
             };
             let works = whole(works, "works")?;
             Ok(match name.as_str() {
                 "buy-industry" => SessionOrder::BuyIndustry { works },
+                "upgrade-industry" => SessionOrder::UpgradeIndustry { works },
                 _ => SessionOrder::SellIndustry { works },
             })
         }
@@ -2946,7 +2951,9 @@ fn replay_order(
     }
     session
         .apply(line.order.clone())
-        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))
+        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))?;
+    progress.show(session);
+    Ok(())
 }
 
 /// A resumed session.
@@ -3042,6 +3049,7 @@ fn replay_once(
     progress.begin(checkpoint.tick);
     engine::freight::keep_to_one_core(progress.keeps_to_one_core());
     let mut session = boot(&checkpoint.boot, source.clone())?;
+    progress.show(&session);
     let broken = |detail| {
         corrupt(format!(
             "its boot inputs do not reproduce the log it covers: {detail}"
@@ -3318,7 +3326,7 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
                 rules.counts.is_none() || rules.state < BOOKS_SINCE,
                 "industry profit history",
             ),
-            (true, "industry upgrade progress"),
+            (rules.state < UPGRADES_SINCE, "industry upgrade progress"),
             (true, "the rivals' industry look dates"),
             (
                 rules.counts < Some(engine::session::TOWNS_COUNT_SINCE),
@@ -4422,6 +4430,18 @@ pub struct Progress {
     one_core: AtomicBool,
     /// It looks at the freight after each tick, as a window does that shows the game.
     looks: AtomicBool,
+    listener: Listening,
+}
+
+/// Whoever is shown the game as it is worked out.
+#[derive(Default)]
+struct Listening(Mutex<Option<Listener>>);
+type Listener = Box<dyn FnMut(&Session) + Send>;
+
+impl std::fmt::Debug for Listening {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Listening")
+    }
 }
 
 /// The ticks after which it looks whether it was stopped: a month.
@@ -4437,6 +4457,28 @@ impl Progress {
     /// while it goes on, and comes to the same.
     pub fn keep_to_one_core(&self, one: bool) {
         self.one_core.store(one, Ordering::Relaxed);
+    }
+
+    /// Has `listener` shown the game as it goes on: at its beginning, after each order and as
+    /// each month begins. If the game is worked out twice it begins again.
+    pub fn listen(&self, listener: impl FnMut(&Session) + Send + 'static) {
+        let mut place = self
+            .listener
+            .0
+            .lock()
+            .unwrap_or_else(|one| one.into_inner());
+        *place = Some(Box::new(listener));
+    }
+
+    fn show(&self, session: &Session) {
+        let mut place = self
+            .listener
+            .0
+            .lock()
+            .unwrap_or_else(|one| one.into_inner());
+        if let Some(listener) = place.as_mut() {
+            listener(session);
+        }
     }
 
     fn keeps_to_one_core(&self) -> bool {
@@ -4468,11 +4510,14 @@ impl Progress {
                 session.step_ticks(tick.saturating_sub(before).min(1));
                 drop(session.freight());
             } else {
-                session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+                // To the beginning of a month, where whoever listens looks at it.
+                let month = LOOKS_EVERY - before % LOOKS_EVERY;
+                session.step_ticks(tick.saturating_sub(before).min(month));
             }
             self.tick.store(session.tick(), Ordering::Relaxed);
             let year = session.date().map_or(0, |date| date.year);
             self.year.store(year, Ordering::Relaxed);
+            self.show(session);
             if session.tick() == before || session.tick() >= tick {
                 return Ok(());
             }
@@ -4670,6 +4715,17 @@ impl SessionStore {
         path: Option<PathBuf>,
         choice: Choice,
     ) -> Result<Opened, Refusal> {
+        SessionStore::open_seen(checkpoint, log, path, choice, &Progress::default())
+    }
+
+    /// [`SessionStore::open_as`], and whoever listens to `progress` sees the game go on.
+    pub fn open_seen(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+        progress: &Progress,
+    ) -> Result<Opened, Refusal> {
         let command = SessionCommand {
             checkpoint,
             log,
@@ -4680,7 +4736,7 @@ impl SessionStore {
         let command = Job { command, choice };
         guard(&command)?;
         let locks = lock_session(&command)?;
-        let (resumed, log, checkpoint) = resume_current(&command, &Progress::default())?;
+        let (resumed, log, checkpoint) = resume_current(&command, progress)?;
         SessionStore::keep(command, locks, resumed, log, checkpoint)
     }
 
@@ -5325,6 +5381,7 @@ mod tests {
             SessionOrder::Deal(Deal::BuyRailway { company: 4 }),
             SessionOrder::BuyIndustry { works: 41 },
             SessionOrder::SellIndustry { works: 41 },
+            SessionOrder::UpgradeIndustry { works: 41 },
             SessionOrder::AnswerChoice {
                 event: 5,
                 answer: 2,
@@ -5623,6 +5680,10 @@ mod tests {
             (
                 SessionOrder::SellIndustry { works: 41 },
                 r#"{"sell-industry":{"works":41}}"#,
+            ),
+            (
+                SessionOrder::UpgradeIndustry { works: 41 },
+                r#"{"upgrade-industry":{"works":41}}"#,
             ),
             (
                 SessionOrder::AnswerChoice {

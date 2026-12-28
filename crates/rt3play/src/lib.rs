@@ -41,6 +41,7 @@ mod landmarks;
 mod lasting;
 pub mod launch;
 mod live;
+pub mod log;
 pub mod news;
 pub mod on_card;
 pub mod originals;
@@ -105,6 +106,10 @@ pub enum HostKey {
     ToggleView,
     /// Opens the list of industry (`I`): the controls', not an event.
     Industry,
+    /// Opens the log of what happened, or closes it (`H`): the controls', not an event.
+    Log,
+    /// Puts the panels away, or brings them back (`Tab`): the controls', not an event.
+    Panels,
     /// Turns the Station tool's heading by this many steps (milestone 10,
     /// claim C5): the core's `turn_station`, not an event.
     TurnStation(i32),
@@ -682,6 +687,8 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         | HostKey::RouteObjective
         | HostKey::ToggleView
         | HostKey::Industry
+        | HostKey::Log
+        | HostKey::Panels
         | HostKey::TurnStation(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),

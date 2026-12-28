@@ -95,6 +95,8 @@ pub enum Voice {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Said {
     pub voice: Voice,
+    /// The tick it was said at.
+    pub tick: u64,
     pub date: ScenarioDate,
     /// The values in its texts then, in their order; `None` for one that is not
     /// known.
@@ -290,6 +292,7 @@ impl Session {
                 let state = &self.rules_state;
                 let values = scenario.rules.values(event, subject, &facts, state, &cargo);
                 Said {
+                    tick: self.tick,
                     voice: Voice::Event(event.id),
                     date,
                     values,
@@ -478,6 +481,7 @@ impl Session {
             return;
         };
         events.said.push(Said {
+            tick: self.tick,
             voice,
             date,
             values: Vec::new(),
@@ -538,6 +542,7 @@ impl Session {
             let cargo = |number| self.cargo_named(number);
             let state = &self.rules_state;
             Some(Said {
+                tick: self.tick,
                 voice: Voice::Event(id),
                 date,
                 values: (scenario.rules).values(event, subject, &facts, state, &cargo),
@@ -843,6 +848,7 @@ impl Session {
             return;
         }
         events.said.push(Said {
+            tick: self.tick,
             voice: Voice::Economy { from, to },
             date,
             values: Vec::new(),

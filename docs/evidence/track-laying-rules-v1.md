@@ -200,7 +200,7 @@ In this engine only the buildings that the map file holds are in the way. The ho
 - A building that nobody owns can be taken down ([taking-down-v1.md](taking-down-v1.md)).
 - **Held against the original's files first.** Of the 6,269 pieces of track on *War Effort* one has a corner on a building's body; 122 would if the same track lay 1.25 cells off, and 15 if the buildings were turned the other way.
 - *Declared:* a drawn building stands unturned, as it is shown here, and of the types of a kind and a size the first is taken for its ground. The buildings of the map itself are in the way with the whole rectangle of their body, as before. 
-- **A game taken over from an original save** has it since `save_state` 6: the save's own buildings by their bodies, turned as they stand there, and those that come later as in a new game. Of the track in five saves, 14,077 looks at pieces that the original laid itself, 3 lie on a building, all on *War Effort*; 251 would if it lay 1.25 cells aside.
+- **A game taken over from an original save** has it since `save_state` 7: the save's own buildings by their bodies, turned as they stand there, and those that come later as in a new game. Of the track in five saves, 14,077 looks at pieces that the original laid itself, 3 lie on a building, all on *War Effort*; 251 would if it lay 1.25 cells aside.
 
 **It answers why rivals built too much.** Rivals ask the same world. The original's one game against means of this engine, nothing fitted:
 

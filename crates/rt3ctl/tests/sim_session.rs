@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 6);
+    assert_eq!(checkpoint["boot"]["save_state"], 7);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -115,9 +115,81 @@ fn a_save_states_towns_go_on_as_dense_as_they_were() {
     let first = "56c4464a13b470c5a988209d51bc54cce2913bba90708e3ab9c731e054cd1f3c";
     kept(1, first);
     assert_eq!(pair.resume()["state_sha256"], first);
-    kept(6, first);
+    kept(8, first);
     let refused = pair.run("resume", &[]);
     assert!(!refused.status.success());
+}
+
+/// A save's upgraded industries are so since the sixth version. A game kept with the fifth,
+/// which has what the scenario bars from being built, goes on without them.
+#[test]
+fn a_save_state_kept_without_upgrades_goes_on_as_it_was() {
+    let runs = env_path("RT3_RIVALS_RUNS").unwrap_or_else(|| {
+        let saves = "../../.cache/research/original-rivals-2026-12-25/saves";
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(saves)
+    });
+    let save = runs.join("germantown/g1/month-120.gms");
+    let (Some(home), true) = (env_path("RT3_HOME"), save.is_file()) else {
+        eprintln!("RT3_HOME or the original's own runs are not there; skipping");
+        return;
+    };
+    let temp = Temp::new("upgrades-of-a-save");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    let new = pair.ok("init", &["--save", save, "--import-state", "--months", "4"]);
+    // The digests are of the program before the sixth version.
+    let first = "5336e52498507e35a5ef7f638bf183f1f7dda42ccac4b398b95e0411f99de038";
+    let later = "434f304854e2ba9bbd1c56b55cd25736ccbb511e3950ed9b6952912d637bba38";
+    assert_ne!(new["state_sha256"], first, "it has its upgrades now");
+    let bytes = fs::read(&pair.checkpoint).unwrap();
+    let mut kept: Value = serde_json::from_slice(&bytes).unwrap();
+    let rules = json!({"save_state": 5, "bridges": 3, "counts": 2, "events": 3, "freight": 5,
+        "money": 4, "rivals": 11, "rules": 11, "services": 1, "towns": 2, "trains": 9});
+    for (name, version) in rules.as_object().unwrap() {
+        kept["boot"][name] = version.clone();
+    }
+    kept["state_sha256"] = json!(first);
+    let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, kept).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    assert_eq!(pair.ok("step", &["--ticks", "60"])["state_sha256"], later);
+}
+
+/// A save's buildings stop track since the seventh version. A game kept with the sixth goes
+/// on to its own states, and no building of it can be cleared away.
+#[test]
+fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping a save's buildings");
+        return;
+    };
+    let temp = Temp::new("buildings-of-a-save");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let save = save.to_str().expect("UTF-8 path");
+    pair.ok("init", &["--save", save, "--import-state", "--months", "4"]);
+    // The digests are of the program before the seventh version.
+    let first = "7ef205534d9f722c116029df4e77917719fae61d09f10d3068764817fd97439b";
+    let later = "24d6f92b6419459be2afe9d48f84876a2e56cc3041b35e1f8c4a4deb0e42879d";
+    let bytes = fs::read(&pair.checkpoint).unwrap();
+    let new: Value = serde_json::from_slice(&bytes).unwrap();
+    let log = fs::read(&pair.log).unwrap();
+    // Nobody owns the first building of the save, but it may be a railway's.
+    let clears = |pair: &Pair| {
+        (0..40).any(|building| {
+            let order = format!("{{\"take-down-building\":{{\"building\":{building}}}}}");
+            pair.run("order", &["--order", &order]).status.success()
+        })
+    };
+    let mut kept = new.clone();
+    kept["boot"]["save_state"] = json!(6);
+    kept["state_sha256"] = json!(first);
+    let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    assert!(clears(&pair), "a new one has them in the way");
+    fs::write(&pair.checkpoint, kept).unwrap();
+    fs::write(&pair.log, log).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    assert!(!clears(&pair));
+    assert_eq!(pair.ok("step", &["--ticks", "60"])["state_sha256"], later);
 }
 
 /// The industries of a save keep what they earned and the year they were put up, and so

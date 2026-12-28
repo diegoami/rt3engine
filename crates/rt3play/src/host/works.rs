@@ -347,6 +347,14 @@ impl SessionHost {
         })
     }
 
+    /// Upgrades the industry looked at.
+    pub fn upgrade_industry(&mut self) -> Result<(), ActionError> {
+        match self.dealing.chosen {
+            Some(works) => self.order_industry(SessionOrder::UpgradeIndustry { works }),
+            None => Ok(()),
+        }
+    }
+
     fn order_industry(&mut self, order: SessionOrder) -> Result<(), ActionError> {
         self.flush()?;
         self.apply(order)?;
@@ -704,6 +712,29 @@ impl SessionHost {
                 ),
                 None => "It is yours.".to_string(),
             });
+            match self.session.check_upgrade_industry(one.works) {
+                Ok(price) => {
+                    let cost = match price {
+                        0 => "It costs nothing in this game.".to_string(),
+                        price => {
+                            let left = self.left(-price as f64);
+                            format!("It costs {}. {left}", money(price as f64))
+                        }
+                    };
+                    card.upgrade = vec![
+                        format!("Upgrade the {name}?"),
+                        cost,
+                        "It then makes up to twice as much, if it gets what it needs, and costs \
+                         more to keep."
+                            .to_string(),
+                    ];
+                }
+                Err(IndustryRefusal::TooExpensive { short, .. }) => {
+                    let (cost, cash) = (money(short.cost as f64), money(short.cash as f64));
+                    lines.push(format!("An upgrade costs {cost}, and you have {cash}."));
+                }
+                Err(_) => {}
+            }
             card.deal = Some("Sell".to_string());
             card.question = vec![
                 format!("Sell the {name}?"),

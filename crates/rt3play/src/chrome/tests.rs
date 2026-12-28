@@ -1610,3 +1610,108 @@ fn nothing_lies_on_the_rows_of_a_list() {
         }
     }
 }
+
+/// The rows of the trains and the stations have what the original's have (#693), and the
+/// pointer has something to say on each part of them.
+#[test]
+fn a_trains_row_says_what_each_part_of_it_is() {
+    use crate::railway::{CarView, StationView, TrainLook, TrainView};
+    let Some(home) = std::env::var_os("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping the rows of the original's lists");
+        return;
+    };
+    let skin = Skin::load(std::path::Path::new(&home)).expect("the installation's art");
+    // Every locomotive and the car of every cargo, in any year of the game, has its side view.
+    let all = rt3_kit::catalogue::Catalogue::read(std::path::Path::new(&home)).expect("it reads");
+    for (file, _) in &all.locomotives {
+        let name = file.strip_suffix(".lco").unwrap_or(file);
+        assert!(skin.engine_side(name).is_some(), "{file}");
+    }
+    for (file, cargo) in &all.cargoes {
+        for year in [1830, 1849, 1850, 1900, 1950, 2000] {
+            let side = skin.car_side(&cargo.name, year);
+            assert!(side.is_some(), "{file} in {year}");
+        }
+    }
+    assert_eq!(skin.engine_side("Moonshine"), None);
+    let coal = |year| skin.car_side("Coal", year);
+    assert_ne!(coal(1840), coal(1960), "the cars of a later age are others");
+
+    let car = |cargo: &str, loads, worth| CarView {
+        cargo: cargo.to_string(),
+        loads,
+        worth,
+    };
+    let locomotive = all.locomotives[0].0.trim_end_matches(".lco").to_string();
+    let look = TrainLook {
+        place: "Guildford".to_string(),
+        doing: Some("At the station".to_string()),
+        stops: 2,
+        after: Some("London".to_string()),
+        locomotive,
+        title: "Adler 2-2-2".to_string(),
+        age: Some(11),
+        cars: vec![car("Mail", 1.0, 17_000.0), car("Coal", 0.5, 5_000.0)],
+        speed: Some([5.0, 31.0]),
+        way: Some(1.0),
+        year: 1851,
+    };
+    let railway = Railway {
+        several: true,
+        trains: vec![TrainView {
+            id: 2,
+            earned: "last trip $8,502".to_string(),
+            look,
+            ..TrainView::default()
+        }],
+        stations: vec![StationView {
+            id: 7,
+            name: "Guildford".to_string(),
+            serves: vec!["Guildford".to_string()],
+            loads: Some([8.6, 4.6]),
+            ..StationView::default()
+        }],
+        ..Railway::default()
+    };
+    let skin = Rc::new(skin);
+    for (width, height) in SIZES {
+        let mut chrome = Chrome::new(width, height).with_skin(Rc::clone(&skin));
+        chrome.set_railway(railway.clone(), None);
+        chrome.list = Some(List::Trains);
+        let r = chrome.rect_of(Control::Train(2)).expect("its row");
+        let inset = chrome.art(12.0);
+        // From the left along the train, and then what stands at the right.
+        let mut told: Vec<String> = Vec::new();
+        let mut at = |chrome: &mut Chrome, x: i64, y: i64| {
+            chrome.previous.position = Some((x as f32, y as f32));
+            let (title, words) = chrome.train_told(2).expect("words");
+            let both = format!("{title}. {words}");
+            if told.last() != Some(&both) {
+                told.push(both);
+            }
+        };
+        for x in r.x..r.right() {
+            at(&mut chrome, x, r.bottom() - inset);
+        }
+        for x in [r.x + 4, r.right() - inset - 4] {
+            at(&mut chrome, x, r.y + inset);
+        }
+        let told: Vec<&str> = told.iter().map(String::as_str).collect();
+        let has = |words: &str| {
+            let found = told.iter().any(|one| one.contains(words));
+            assert!(found, "{width}: {words}: {told:?}");
+        };
+        has("Adler 2-2-2, top speed 31 miles an hour, 11 years old");
+        has("Mail. This car is 100% full. It will bring $17K.");
+        has("Coal. This car is 50% full. It will bring $5,000.");
+        has("5 miles an hour now");
+        has("It has 2 stops. The one after Guildford is London.");
+        has("Its load will bring $22K");
+
+        chrome.list = Some(List::Stations);
+        let (title, words) = chrome.station_told(7).expect("words");
+        let loads = "Guildford has 8.6 loads of freight and 4.6 of passengers and mail to haul.";
+        assert_eq!(title, loads);
+        assert!(words.starts_with("Serves Guildford."), "{words}");
+    }
+}
