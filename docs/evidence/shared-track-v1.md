@@ -25,7 +25,7 @@
 
 **Yes, seen: two cities are connected for a goal when only another company's track joins them.** For [#711](https://github.com/diegoami/rt3engine/issues/711).
 
-**The trial.** *Germantown* asks for *St. Louis* and *Cleveland*. The save above was given $40,000,000 of cash, and two branches were laid from the line of *Madison & Dubuque* between *Lafayette* and *Indianapolis*, one to the west and one to the east. To save the long ends, the pair of cities in the scenario's four conditions was changed in a copy of the save. Nothing else of the rules was changed; the texts still say *St. Louis* and *Cleveland*.
+**The trial.** *Germantown* asks for *St. Louis* and *Cleveland*. The save above was given $40,000,000 of cash, and two branches were laid from the line of *Indianapolis & Lafayette* between *Lafayette* and *Indianapolis*, one to the west and one to the east. To save the long ends, the pair of cities in the scenario's four conditions was changed in a copy of the save. Nothing else of the rules was changed; the texts still say *St. Louis* and *Cleveland*.
 
 | Pair asked for | The player's stations there | Joined by own track | Joined by all track | The original says |
 |---|---|---|---|---|
@@ -47,6 +47,19 @@ What hangs together was counted in the saves, not judged by the picture.
 | The bonus for connecting a city (`0x00435930`) | anybody's | anybody's, the same | anybody's |
 
 So one station and a short branch to a stranger's line would do for the bonus and for *cities connected*. The bonus of $100,000 for *Terre Haute* was paid the moment the station stood. That fits, but does not prove it: *Lima* was on the same track.
+
+## What becomes of a joint when the other company goes
+
+From the save of the trial above, with two joints to *Indianapolis & Lafayette* (126 pieces, 4 stations).
+
+| | What the original does | How it is known |
+|---|---|---|
+| **The player buys it** | Every piece, station and train of it is the player's; the two joints are ordinary track of the player's own. Nothing is taken up | seen: 745 pieces became 871, joints between companies 2 became 0. Read (`0x00427e20`) |
+| **It is ruined** | It is *(Liquidated)*, and its trains are gone. **Its track and stations stand, under its number, and both joints hold** | seen: given $20,000,000 of debt in a copy of the save, it was wound up within four years; 126 pieces, 4 stations, 0 trains, 2 joints. Read (`0x00426d60`) |
+| **Is its share still taken then?** | Yes: the share goes to the books of a company that is no more, and the guest does not have it | read (`0x004abf00` asks whether there is such a company, not whether it is active); not seen |
+| **It takes its own piece up** | No case. Track is taken up by a person, by an event of the map, and where a station is set or goes. A computer's company only takes back what it has just laid and could not finish | read: the callers of what removes a piece, as far as they were found |
+
+So a joint ends in three ways: the player takes it up, an event destroys track on either side, or both sides become one company's.
 
 ## What it would take here
 
@@ -80,4 +93,4 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 
-**To look up in the original before step 1:** what becomes of a joint when the other company bulldozes its piece, is bought, or goes bankrupt. **Before step 4:** a goal with a rival's station at one end, which the table has from reading alone.
+**To look up in the original before step 4:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.
