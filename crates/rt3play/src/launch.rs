@@ -12,6 +12,9 @@
 //! go-west-003.orders.jsonl    its log
 //! go-west-003.note            what the screen says about it
 //! british-isles-004.gms       the original's save it was begun from, if it was (#603)
+//! states/                     what the player kept under a name of their own: the same files
+//!                             with that name in a .name; games are begun from it, and none
+//!                             is played in it
 //! installation.txt            the game folder, remembered
 //! drawing.txt                 who draws the 3D view, if it was chosen
 //! community-106/              the same four of RT3 1.06
@@ -311,6 +314,8 @@ pub struct Pair {
     pub checkpoint: PathBuf,
     pub log: PathBuf,
     note: PathBuf,
+    /// The name the player gave it, for one that was kept under one.
+    title: PathBuf,
     /// The checkpoint's name without its ending.
     pub name: String,
 }
@@ -321,6 +326,7 @@ impl Pair {
             checkpoint: dir.join(format!("{name}.json")),
             log: dir.join(format!("{name}{LOG}")),
             note: dir.join(format!("{name}.note")),
+            title: dir.join(format!("{name}.name")),
             name: name.to_string(),
         }
     }
@@ -332,6 +338,20 @@ impl Pair {
             Some(sha256(&bytes).iter().map(|b| format!("{b:02x}")).collect())
         };
         Some([digest(&self.checkpoint)?, digest(&self.log)?])
+    }
+
+    /// The name the player gave it.
+    fn titled(&self) -> Option<String> {
+        let title = fs::read_to_string(&self.title).ok()?;
+        Some(title.trim().to_string()).filter(|title| !title.is_empty())
+    }
+
+    /// Takes a state away whose name was given to another.
+    fn take_away(&self) {
+        let save = self.checkpoint.with_extension("gms");
+        for file in [&self.title, &self.note, &self.checkpoint, &self.log, &save] {
+            let _ = fs::remove_file(file);
+        }
     }
 
     /// Writes down what the game is, beside its pair, as `session` was just
@@ -396,7 +416,13 @@ pub struct Game {
     pub about: Result<About, String>,
     /// The number of the bot's game, for one that it began.
     pub bot: Option<u64>,
+    /// The name the player kept it under. Such a state stays as it is: going on from it makes a
+    /// new game.
+    pub state: Option<String>,
 }
+
+/// The folder of the states with a name, in that of the games.
+const STATES: &str = "states";
 
 impl Shelf {
     pub fn new(dir: PathBuf, shown: String) -> Shelf {
@@ -455,6 +481,104 @@ impl Shelf {
         &self.dir
     }
 
+    /// The folder a game lies in.
+    pub fn around(checkpoint: &Path, profile: Profile) -> Shelf {
+        let dir = checkpoint.parent().unwrap_or(Path::new(""));
+        Shelf {
+            dir: dir.to_path_buf(),
+            shown: dir.display().to_string(),
+            profile,
+        }
+    }
+
+    /// Where the states with a name are.
+    fn states(&self) -> Shelf {
+        Shelf {
+            dir: self.dir.join(STATES),
+            shown: self.shown.clone(),
+            profile: self.profile,
+        }
+    }
+
+    /// The names of the states of a scenario, and the date of each.
+    pub fn named_states(&self, map: &str) -> Vec<(String, String)> {
+        let all = self.states_of(map).into_iter();
+        all.map(|(title, pair)| {
+            let date = pair.noted().map_or(String::new(), |about| about.date);
+            (title, date)
+        })
+        .collect()
+    }
+
+    fn states_of(&self, map: &str) -> Vec<(String, Pair)> {
+        let stem = stem(map);
+        let pairs = self.states().pairs().into_iter();
+        // Another scenario's name can begin as this one's does: what follows is a number.
+        let of = |pair: &Pair| {
+            let rest = pair.name.strip_prefix(&stem);
+            rest.is_some_and(|rest| rest.chars().all(|one| one.is_ascii_digit()))
+        };
+        pairs
+            .filter(of)
+            .filter_map(|pair| Some((pair.titled()?, pair)))
+            .collect()
+    }
+
+    /// Keeps what `session` is now under a name, beside the game in `store`, which goes on as
+    /// it was. A state of the scenario that has the name already gives way, once this one is
+    /// written.
+    pub fn keep_state(
+        &self,
+        store: &SessionStore,
+        session: &Session,
+        title: &str,
+    ) -> Result<(), String> {
+        let states = self.states();
+        states.make_the_folder()?;
+        let map = session.world().map_name.trim_end_matches(".gmp");
+        let older = self.states_of(map);
+        let pair = states.next_pair(map);
+        let kept = store.command();
+        let branch = SessionStore::branch(
+            [kept.checkpoint.clone(), kept.log.clone()],
+            [pair.checkpoint.clone(), pair.log.clone()],
+            session,
+            kept.path.clone(),
+            run_of(self.profile),
+        );
+        branch.map_err(|refusal| refusal.to_string())?;
+        if let Err(error) = fs::write(&pair.title, format!("{title}\n")) {
+            // Without its name nobody would find it.
+            pair.take_away();
+            return Err(error.to_string());
+        }
+        let _ = pair.note(session);
+        for (_, old) in older.iter().filter(|(known, _)| known == title) {
+            old.take_away();
+        }
+        Ok(())
+    }
+
+    /// Begins a game from a state that was opened in `host`, which stays as it is.
+    fn begin_from(
+        &self,
+        state: &Pair,
+        root: &Path,
+        host: &mut SessionHost,
+    ) -> Result<Pair, String> {
+        let map = host.session().world().map_name.clone();
+        let pair = self.next_pair(map.trim_end_matches(".gmp"));
+        let store = SessionStore::branch(
+            [state.checkpoint.clone(), state.log.clone()],
+            [pair.checkpoint.clone(), pair.log.clone()],
+            host.session(),
+            Some(root.to_path_buf()),
+            run_of(self.profile),
+        );
+        host.keep_in(store.map_err(|refusal| refusal.to_string())?);
+        Ok(pair)
+    }
+
     fn names(&self) -> BTreeSet<String> {
         fs::read_dir(&self.dir)
             .into_iter()
@@ -467,6 +591,10 @@ impl Shelf {
     /// The saved games, the most recently saved first. A checkpoint without
     /// its log is listed too: it is a game that cannot be opened.
     fn pairs(&self) -> Vec<Pair> {
+        self.dated().into_iter().map(|(_, pair)| pair).collect()
+    }
+
+    fn dated(&self) -> Vec<(SystemTime, Pair)> {
         let mut found: Vec<(SystemTime, Pair)> = self
             .names()
             .iter()
@@ -481,13 +609,20 @@ impl Shelf {
             })
             .collect();
         found.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| y.name.cmp(&x.name)));
-        found.into_iter().map(|(_, pair)| pair).collect()
+        found
     }
 
     pub fn games(&self, root: Option<&Path>) -> Vec<Game> {
-        self.pairs()
-            .into_iter()
-            .map(|pair| Game {
+        let states = self.states().dated().into_iter();
+        let states = states.filter_map(|(saved, pair)| Some((saved, pair.titled()?, pair)));
+        let states = states.map(|(saved, title, pair)| (saved, Some(title), pair));
+        let games = self.dated().into_iter();
+        let games = games.map(|(saved, pair)| (saved, None, pair));
+        let mut all: Vec<_> = games.chain(states).collect();
+        all.sort_by_key(|(saved, ..)| std::cmp::Reverse(*saved));
+        all.into_iter()
+            .map(|(_, state, pair)| Game {
+                state,
                 about: pair.about(root, self.profile),
                 bot: path_beside(&pair.checkpoint)
                     .is_file()
@@ -1423,7 +1558,8 @@ impl Launcher {
         self.chosen = self
             .games
             .iter()
-            .position(|game| game.about.is_ok())
+            .position(|game| game.about.is_ok() && game.state.is_none())
+            .or(self.games.iter().position(|game| game.about.is_ok()))
             .or((!self.games.is_empty()).then_some(0));
         self.first = self.chosen.map_or(0, |index| index / PAGE * PAGE);
         self.list_originals();
@@ -1553,8 +1689,13 @@ impl Launcher {
         let continued = match self.chosen() {
             None => "No saved game yet".to_string(),
             Some(Game {
-                about: Ok(about), ..
-            }) => about.words(),
+                about: Ok(about),
+                state,
+                ..
+            }) => match state {
+                Some(title) => format!("From \"{title}\", {}", about.date),
+                None => about.words(),
+            },
             Some(game) => format!("{} cannot be opened", game.pair.name),
         };
         let mut targets = vec![
@@ -1700,6 +1841,10 @@ impl Launcher {
             let (label, detail) = match &game.about {
                 Ok(about) => (
                     match game.bot {
+                        _ if game.state.is_some() => {
+                            let title = game.state.as_deref().unwrap_or_default();
+                            format!("\"{title}\", {}, {}", about.scenario, about.date)
+                        }
                         Some(number) => {
                             format!("{}, bot {number}, {}", about.scenario, about.date)
                         }
@@ -2185,12 +2330,22 @@ impl Launcher {
 
     fn begin(&mut self, choice: Choice, play: Play) -> Result<Started, String> {
         let root = self.root.clone()?;
+        let state = match choice {
+            Choice::Continue(index) => self.games.get(index).is_some_and(|one| one.state.is_some()),
+            _ => false,
+        };
+        // A state that was kept under a name is played as a game of its own.
+        let own = |pair: Pair, host: &mut SessionHost| match (state, &self.shelf) {
+            (true, Some(shelf)) => shelf.begin_from(&pair, &root, host),
+            _ => Ok(pair),
+        };
         if let (Choice::Continue(_), Some(worked)) = (choice, self.working.take()) {
             let (pair, seen) = (worked.pair.clone(), worked.seen.clone());
             let opened = worked.keep().map_err(|refusal| explain(&refusal))?;
             let known = (seen.take(), diary::beside(&pair.checkpoint));
-            let (chrome, host) = prepare_opened(opened, known, Rc::clone(&self.skin), play)
+            let (chrome, mut host) = prepare_opened(opened, known, Rc::clone(&self.skin), play)
                 .map_err(|refusal| explain(&refusal))?;
+            let pair = own(pair, &mut host)?;
             let _ = pair.note(host.session());
             return Ok(Started { chrome, host, pair });
         }
@@ -2228,14 +2383,15 @@ impl Launcher {
             | Choice::Win
             | Choice::Bot { .. } => return Err("There is no such game.".to_string()),
         };
-        let (chrome, host) = prepare(
+        let (chrome, mut host) = prepare(
             pair.checkpoint.clone(),
             pair.log.clone(),
-            Some(root),
+            Some(root.clone()),
             Rc::clone(&self.skin),
             play,
         )
         .map_err(|refusal| explain(&refusal))?;
+        let pair = own(pair, &mut host)?;
         // Best effort: without a note the next start opens the pair to see.
         let _ = pair.note(host.session());
         Ok(Started { chrome, host, pair })
@@ -2281,9 +2437,22 @@ impl Launcher {
                 about: Err(why), ..
             }) => (why.clone(), REFUSED),
             Some(Game {
+                state: Some(title),
+                about: Ok(about),
+                ..
+            }) => (
+                format!(
+                    "You kept \"{title}\" in {}. Continue begins a new game from it, and it stays \
+                     as it is.",
+                    about.date
+                ),
+                INK,
+            ),
+            Some(Game {
                 pair,
                 about: Ok(about),
                 bot,
+                ..
             }) => (
                 format!(
                     "{}This game has {} order{} and is kept as {}. Continue opens it paused, as it \

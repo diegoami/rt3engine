@@ -15,7 +15,12 @@ use crate::clock::Speed;
 use crate::SessionHost;
 
 /// The archives under `Data/Sound` that are read.
-pub const ARCHIVES: [&str; 2] = ["RT3SoundInterface.PK4", "RT3SoundTrains.PK4"];
+pub const ARCHIVES: [&str; 4] = [
+    "RT3SoundInterface.PK4",
+    "RT3SoundTrains.PK4",
+    "RT3SoundBuildings.PK4",
+    "RT3SoundWeather.PK4",
+];
 
 /// One train's money rings once for so many dollars (`0x004adf30`), at most ten times, and so
 /// many seconds after each other (`0x004a7070`).
@@ -181,7 +186,9 @@ fn button(control: Control) -> Button {
             | MenuDo::Quieter
             | MenuDo::Louder
             | MenuDo::SoundsQuieter
-            | MenuDo::SoundsLouder,
+            | MenuDo::SoundsLouder
+            | MenuDo::SpeechQuieter
+            | MenuDo::SpeechLouder,
         ) => Button::Arrow,
         Control::Menu(_)
         | Control::Start

@@ -21,7 +21,7 @@ use rt3ctl::session_cmd::{Choice, Opened, Progress, SessionStore};
 
 use crate::assets::{ground, map_file, Assets};
 use crate::host::{OrderSink, SessionHost};
-use crate::launch::Seen;
+use crate::launch::{Seen, Shelf};
 
 /// `rt3ctl`'s store as the host's sink. It reopens the pair it keeps.
 pub struct StoreSink {
@@ -37,6 +37,12 @@ impl StoreSink {
             store,
             assets: None,
         }
+    }
+
+    /// The folder the game lies in.
+    fn shelf(&self) -> Shelf {
+        let profile = self.store.profile().unwrap_or_default();
+        Shelf::around(&self.store.command().checkpoint, profile)
     }
 
     /// The same with the models its host draws with already.
@@ -58,6 +64,15 @@ impl OrderSink for StoreSink {
 
     fn save(&mut self, session: &Session) -> Result<(), String> {
         self.store.save(session).map_err(|error| error.to_string())
+    }
+
+    fn keep_state(&mut self, session: &Session, title: &str) -> Result<(), String> {
+        self.shelf().keep_state(&self.store, session, title)
+    }
+
+    fn states(&self, session: &Session) -> Vec<(String, String)> {
+        let map = session.world().map_name.trim_end_matches(".gmp");
+        self.shelf().named_states(map)
     }
 
     fn kept_in(&self) -> String {

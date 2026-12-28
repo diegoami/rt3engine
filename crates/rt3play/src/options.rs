@@ -78,6 +78,8 @@ pub struct Options {
     pub music: u32,
     /// The same of the short sounds.
     pub sounds: u32,
+    /// The same of the spoken words.
+    pub speech: u32,
 }
 
 /// The original's words for the two (`RT3.lng`, 2694 and 2707).
@@ -125,6 +127,7 @@ impl Default for Options {
             trees_aside: false,
             music: 100,
             sounds: 100,
+            speech: 100,
         }
     }
 }
@@ -162,6 +165,10 @@ impl Options {
                     let sounds = value.parse().ok().filter(|sounds| *sounds <= 100);
                     options.sounds = sounds.unwrap_or(options.sounds);
                 }
+                "speech" => {
+                    let speech = value.parse().ok().filter(|speech| *speech <= 100);
+                    options.speech = speech.unwrap_or(options.speech);
+                }
                 "music" => {
                     let music = value.parse().ok().filter(|music| *music <= 100);
                     options.music = music.unwrap_or(options.music);
@@ -181,7 +188,7 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -192,7 +199,8 @@ impl Options {
                 .map_or("cycling".to_string(), |grade| grade.to_string()),
             if self.trees_aside { "yes" } else { "no" },
             self.music,
-            self.sounds
+            self.sounds,
+            self.speech
         )
     }
 }
@@ -251,6 +259,7 @@ mod tests {
             trees_aside: true,
             music: 30,
             sounds: 0,
+            speech: 30,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());

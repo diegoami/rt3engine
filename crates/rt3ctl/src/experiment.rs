@@ -9,7 +9,7 @@ use crate::{
 };
 use engine::{
     rules::Verdict,
-    session::{Medal, Outcome, Session, Voice},
+    session::{CityNews, Medal, Outcome, Session, Voice},
 };
 use rt3_kit::events::{kind::Action, scenario::Target};
 use serde_json::{json, Value};
@@ -381,8 +381,31 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "lifetime_costs": player.costs,
         "company_lost_on": s.company_lost_on().map(|d| d.to_string()),
         "objectives": objectives,
+        "city_bonuses": city_bonuses(s),
         "unsupported_event_effects": s.left_out(),
     }))
+}
+/// What cities paid the player for connecting them (`docs/evidence/city-bonus-v1.md`), and how
+/// many they offered anybody.
+fn city_bonuses(s: &Session) -> Value {
+    let news = s.news().iter().filter_map(|said| match said.voice {
+        Voice::City(news) => Some(news),
+        _ => None,
+    });
+    let [mut offered, mut paid, mut dollars] = [0, 0, 0];
+    for one in news {
+        match one {
+            CityNews::Offers { .. } => offered += 1,
+            CityNews::Paid {
+                sum, company: None, ..
+            } => {
+                paid += 1;
+                dollars += sum;
+            }
+            _ => {}
+        }
+    }
+    json!({ "offered": offered, "paid": paid, "dollars": dollars })
 }
 fn guide_candidate(v: &Value) -> bool {
     let finish = &v["finish"];

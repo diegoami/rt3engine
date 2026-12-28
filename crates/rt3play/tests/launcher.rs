@@ -845,6 +845,80 @@ fn continue_brings_back_the_digest_and_the_three_orders() {
     assert!(start(&mut screen, Target::New).is_some());
 }
 
+/// A state kept under a name lies beside the game and stays as it is, whatever comes after: in
+/// the game it was made in, and in the one that is begun from it.
+#[test]
+fn a_state_with_a_name_stays_and_a_game_begins_from_it() {
+    use rt3play::chrome::Named;
+    let Some(home) = home() else { return };
+    let temp = Temp::new("states");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let started = start(&mut screen, Target::Sandbox).expect("a new game");
+    let pair = three_orders(started, &home);
+    order(&pair, &home, Action::Step { ticks: 20 });
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let mut playing = start(&mut screen, Target::Continue).expect("the game");
+    assert!(playing.host.states().is_empty());
+    let before = pair_files(&saves);
+    assert!(
+        playing.host.give_name(Named::State, "  ").is_err(),
+        "no name"
+    );
+    let title = "Before the \"bridge\"";
+    playing.host.give_name(Named::State, title).expect("kept");
+    let kept = playing.host.session().state_digest();
+    let date = playing.host.session().date().expect("a date").to_string();
+    assert_eq!(playing.host.states(), [(title.to_string(), date)]);
+    let states = saves.join("states");
+    let state = pair_files(&states);
+    assert_eq!(state.len(), 2, "{:?}", state.keys());
+
+    // The game goes on where it was kept, and the state does not.
+    playing.host.advance(40);
+    playing.host.save().expect("saved");
+    assert_ne!(playing.host.session().state_digest(), kept);
+    assert_ne!(pair_files(&saves), before);
+    assert_eq!(pair_files(&states), state);
+    let later = playing.host.session().state_digest();
+    drop(playing);
+
+    // Both are in the list. Continue offers the game, though the state may be as new.
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    assert_eq!(screen.games().len(), 2);
+    assert_eq!(screen.chosen().expect("one").state, None);
+    let index = screen.games().iter().position(|one| one.state.is_some());
+    let index = index.expect("the state");
+    let row = placed(&screen, Target::Game(index)).label;
+    assert!(row.starts_with(&format!("\"{title}\", Go West!")), "{row}");
+    click(&mut screen, Target::Game(index));
+    assert!(screen.words().0.contains("it stays as it is"));
+    let mut from = start(&mut screen, Target::Continue).expect("a game from it");
+    assert_eq!(from.pair.name, "go-west-002");
+    assert_eq!(from.host.session().state_digest(), kept);
+    from.host.advance(10);
+    from.host.save().expect("saved");
+    assert_eq!(pair_files(&states), state, "it stays as it is");
+    // The same name again: the older one gives way.
+    from.host
+        .give_name(Named::State, title)
+        .expect("kept again");
+    assert_eq!(from.host.states().len(), 1);
+    let now = pair_files(&states);
+    assert_eq!(now.len(), 2);
+    assert!(now.keys().all(|name| !state.contains_key(name)));
+    drop(from);
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    assert_eq!(screen.games().len(), 3);
+    let first = screen
+        .games()
+        .iter()
+        .position(|one| one.pair.name == pair.name);
+    click(&mut screen, Target::Game(first.expect("the first game")));
+    let first = start(&mut screen, Target::Continue).expect("it opens");
+    assert_eq!(first.host.session().state_digest(), later);
+}
+
 /// The program as an icon starts it: no arguments that say what to show.
 /// The number is typed, and the game of that number is listed with it.
 #[test]
