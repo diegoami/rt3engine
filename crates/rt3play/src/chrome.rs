@@ -790,14 +790,36 @@ impl Control {
             }
             Control::Name(what) => {
                 let text = host.given_name(what);
-                chrome.naming = Some(Naming { what, text });
+                let taken = match what {
+                    Named::State => host.states(),
+                    _ => Vec::new(),
+                };
+                chrome.naming = Some(Naming { what, text, taken });
             }
             Control::NameNow => {
                 // One that is refused stays to be changed; the refusal says itself why.
-                let refused = |one: &Naming| host.give_name(one.what, &one.text).is_err();
-                chrome.naming = naming.filter(refused);
+                let state = naming.as_ref().filter(|one| one.what == Named::State);
+                let state = state.map(|one| one.text.trim().to_string());
+                let refused = |one: &Naming| host.give_name(one.what, &one.text).err();
+                let why = naming.as_ref().and_then(refused);
+                chrome.naming = naming.filter(|_| why.is_some());
+                match (state, why) {
+                    (Some(title), None) => {
+                        chrome.menu_done(clock, now_ms);
+                        chrome.announce_news(&format!("Kept as \"{title}\""), now_ms);
+                    }
+                    (Some(_), Some(crate::ActionError::NotSaved(why))) => {
+                        chrome.announce_news(&format!("Not kept: {why}"), now_ms);
+                    }
+                    _ => {}
+                }
             }
-            Control::KeepTrain | Control::LeaveRights | Control::LeaveName => {}
+            Control::LeaveName => {
+                if naming.is_some_and(|one| one.what == Named::State) {
+                    chrome.menu_done(clock, now_ms);
+                }
+            }
+            Control::KeepTrain | Control::LeaveRights => {}
             Control::Rights => chrome.rights = !listed,
             Control::AskRights(territory) => chrome.asking = Some(territory),
             Control::BuyRights => {
