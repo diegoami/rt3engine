@@ -539,6 +539,9 @@ fn only_looks(control: Control) -> bool {
             | Control::Ledger
             | Control::LeaveCargo
             | Control::CargoScroll(_)
+            | Control::TurnLedger(_)
+            | Control::SortLedger(_)
+            | Control::LedgerRow(_)
             | Control::TableScroll(_)
             | Control::Firm(_)
             | Control::FindCompany(_)

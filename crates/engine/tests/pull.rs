@@ -11,7 +11,7 @@ use engine::pull::{
     at_the_station, mean_age, older, quicker, would_run, Car, Engine, Haul, Load, Outside, Puller,
     Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
-use engine::session::{Session, SessionOrder, TrainStatus, TRAINS_VERSION};
+use engine::session::{Priority, Session, SessionOrder, TrainStatus, TRAINS_VERSION};
 use engine::track::BuildTrackPath;
 use ore::*;
 use rt3_kit::typed::Power;
@@ -544,6 +544,16 @@ fn attributes(version: u32) {
         1e-8,
     );
     near(idle_account.profit(), -1_500.0, 1e-8);
+    // What it was paid came to its stops and left them, whichever way it went.
+    let stops = {
+        let train = status(&session, running);
+        let (_, plan) = train.route.expect("a way");
+        [0, 1].map(|nth| plan.stops[nth].station.slot)
+    };
+    let went = stops.map(|stop| session.traffic(stop).expect("freight"));
+    near(went[0].out[1] + went[1].out[1], earning.revenue, 1e-6);
+    near(went[0].into[1] + went[1].into[1], earning.revenue, 1e-6);
+    assert!(went[1].into[0] > 0.0);
 
     let since_boot = &session.orders()[boot.orders().len()..];
     let replayed = Session::replay(boot, since_boot, session.tick()).expect("replayed");
@@ -577,6 +587,30 @@ fn attributes(version: u32) {
     let months = if version < 3 { 11.0 } else { 11.75 };
     near(old.upkeep, 6_000.0 * months / 12.0, 1e-8);
     assert_eq!(account(&session, running).fuel > 0.0, version >= 3 && ran);
+    let (last_year, all) = status(&session, idle).profits.expect("its years");
+    let last_year = last_year.expect("a year that is over");
+    // The last step of the year may have brought its bill too.
+    let bill = 6_000.0 / 12.0 * 1.1;
+    assert!(
+        (old.profit() - bill..=old.profit()).contains(&last_year),
+        "{last_year}"
+    );
+    near(all, last_year + new.profit(), 1e-8);
+
+    // What came longer than twelve months ago is not told any more.
+    let stopped = Priority::Stopped;
+    for train in [running, idle] {
+        order(
+            &mut session,
+            SessionOrder::SetPriority {
+                train,
+                priority: stopped,
+            },
+        );
+    }
+    session.step_ticks(13 * TPM);
+    let went = stops.map(|stop| session.traffic(stop).expect("freight"));
+    assert_eq!(went, [Default::default(); 2]);
 }
 
 /// $125 on the 8th, 15th and 22nd and as the month turns, where it was $500 then.

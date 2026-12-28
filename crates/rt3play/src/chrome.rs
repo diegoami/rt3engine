@@ -32,6 +32,7 @@
 mod bank;
 mod cargo;
 mod cargomap;
+mod ledger;
 mod log;
 mod menu;
 mod naming;
@@ -58,7 +59,7 @@ use rt3_kit::profile::Profile;
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
-use crate::railway::{BankPage, CargoSheet, Larger, Railway, RightsView};
+use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
@@ -391,6 +392,10 @@ pub enum Control {
     /// Closes the choice or the ledger, and scrolls it.
     LeaveCargo,
     CargoScroll(i32),
+    /// Turns to a page of the ledger, sorts its list by a column, or goes to what a row is of.
+    TurnLedger(LedgerPage),
+    SortLedger(usize),
+    LedgerRow(usize),
     /// Scrolls the table of cargo over the pane.
     TableScroll(i32),
     /// Shows what a company of the list has: another's by its number, or the player's own.
@@ -515,6 +520,23 @@ impl Control {
             Control::LeaveCargo => chrome.open_cargo(None),
             Control::TurnChoice(by) => chrome.turn_choice(by),
             Control::CargoScroll(by) => chrome.scroll_cargo(by),
+            Control::TurnLedger(page) => chrome.turn_ledger(page),
+            Control::SortLedger(column) => chrome.sort_ledger(column),
+            Control::LedgerRow(id) => {
+                // The book stays open beside what it goes to, as in the original.
+                host.select_tool(Tool::Select);
+                chrome.set_tool(Tool::Select);
+                chrome.roster.close();
+                (chrome.expanded, chrome.scrolled) = (false, 0);
+                if chrome.ledger_shown() == LedgerPage::Trains {
+                    host.leave_station();
+                    chrome.list = Some(List::Trains);
+                    chrome.one_train = host.choose_train(id);
+                } else {
+                    chrome.list = Some(List::Stations);
+                    host.inspect_station(id);
+                }
+            }
             Control::TableScroll(by) => chrome.scroll_table(by),
             Control::TakeAny
             | Control::TakeGoods
