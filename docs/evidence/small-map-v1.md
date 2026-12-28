@@ -24,9 +24,9 @@ Looked at in the running game of 1.05 at 800 × 600, clock stopped, enlarged six
 | Own track | blue (72, 104, 255) | line |
 | Own stations | amber | diamond |
 | Own industries | violet | square |
-| Own trains | turquoise | larger square, over all else |
+| Own trains | turquoise | small square, over all else |
 | Another company's track, stations, industries | red, as the original's track | line, diamond, square |
-| Its trains | pale red | larger square |
+| Its trains | pale red | small square |
 | Towns | white | point |
 | For sale, while that list is open | green, as before | square |
 
@@ -36,4 +36,4 @@ Looked at in the running game of 1.05 at 800 × 600, clock stopped, enlarged six
 - Lines and marks are thicker on a larger map.
 - It is display alone: no order, no digest. Track, stations and industries are read again when something was built, by whomever, and as a month begins.
 
-**Looked at** at 1024 × 768 and 1920 × 1080 with a line of two stations and an industry beside another company, and with *Japan Trembles*' railway; at 800 × 600 with a scripted game of *Britain* of 55 trains and 22 industries. **Not looked at** in the real program on Windows, and not with 50 trains at the two larger sizes. Tests: `crates/rt3play/tests/window_smallmap.rs`.
+**Looked at** at 1024 × 768 and 1920 × 1080 with a line of two stations and an industry beside another company, with *Japan Trembles*' railway, and with a scripted game of *Third Republic* of 50 trains and 27 industries; at 800 × 600 with one of *Britain* of 55 and 22. **Not looked at** in the real program on Windows. Tests: `crates/rt3play/tests/window_smallmap.rs`.
