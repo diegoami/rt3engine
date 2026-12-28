@@ -16,6 +16,8 @@ pub struct Daylight {
     pub models: f64,
     /// How dark shadows are: 1 at noon, and none at night.
     pub shadows: f64,
+    /// How far the lamps and the windows are lit.
+    pub lamps: f64,
     /// How much of the stars is seen.
     pub stars: f64,
 }
@@ -30,6 +32,7 @@ pub const PLAIN: Daylight = Daylight {
     trees: 1.0,
     models: 1.0,
     shadows: 1.0,
+    lamps: 0.0,
     stars: 0.0,
 };
 
@@ -123,12 +126,22 @@ impl Daylight {
             trees: of(&TREES),
             models: of(&MODELS),
             shadows: of(&SHADOWS),
+            lamps: ((0.46 - ground) / 0.12).clamp(0.0, 1.0),
             stars: ((0.4 - ground) / 0.12).clamp(0.0, 1.0),
         }
     }
 
+    /// The same with nights so much brighter, 0 to 1: what lacks of the light of noon is less
+    /// by half of that share, as measured in the original.
+    pub fn brighter(mut self, by: f64) -> Daylight {
+        for share in [&mut self.ground, &mut self.trees, &mut self.models] {
+            *share += (1.0 - *share) * by.clamp(0.0, 1.0) / 2.0;
+        }
+        self
+    }
+
     /// Twelve numbers for the shader: the horizon and the ground's light, overhead and the
-    /// shadows, and the light of trees and models and the stars.
+    /// shadows, and the light of trees and models, the stars and the lamps.
     pub(crate) fn numbers(&self) -> [f64; 12] {
         let ([a, b, c], [d, e, f]) = (self.horizon, self.zenith);
         let (ground, shadows) = (self.ground, self.shadows);
@@ -144,7 +157,7 @@ impl Daylight {
             self.trees,
             self.models,
             self.stars,
-            0.0,
+            self.lamps,
         ]
     }
 }
@@ -168,6 +181,22 @@ mod tests {
             "buildings can be seen"
         );
         assert_eq!(Daylight::after(24.0 + 5.25), Daylight::after(5.25));
+        // Lamps burn in the dark alone.
+        for (light, lit) in [(dawn, 0.0), (noon, 0.0), (dusk, 0.0), (midnight, 1.0)] {
+            assert_eq!(light.lamps, lit);
+        }
+        // Half of the extra brightness, as measured: 1.67 times the ground, 1.15 the buildings.
+        let softer = midnight.brighter(0.5);
+        assert!(
+            (softer.ground / midnight.ground - 1.67).abs() < 0.12,
+            "{softer:?}"
+        );
+        assert!(
+            (softer.models / midnight.models - 1.15).abs() < 0.02,
+            "{softer:?}"
+        );
+        assert_eq!(softer.lamps, 1.0);
+        assert_eq!(noon.brighter(1.0), noon);
     }
 
     /// From one hour of a month to the next nothing leaps, the turn of the two years too.

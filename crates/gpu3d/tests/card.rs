@@ -8,7 +8,9 @@ use client_core::scene::{
     TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::view::ViewState;
-use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Smoke, Still, Thing, Which, Worn};
+use gpu3d::{
+    Camera3, Card, Country, Daylight, Frame, Lamp, Line, Planted, Smoke, Still, Thing, Which, Worn,
+};
 use raster3d::{Layer, Rgb, Solid, Strip};
 
 const SIDE: usize = 33;
@@ -59,6 +61,7 @@ fn stand(card: &mut Card, things: &[Thing], solids: &[Solid], lines: &[Line]) {
         kinds: &[],
         trees: &[],
         smoke: &[],
+        lamps: &[],
         lines,
     };
     card.stand(&still).unwrap();
@@ -107,6 +110,7 @@ fn about(card: &mut Card, smoke: &[Smoke]) {
         kinds: &[],
         trees: &[],
         smoke,
+        lamps: &[],
         lines: &[],
     };
     card.stand(&still).unwrap();
@@ -210,11 +214,11 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
             drift: [-80.0, 0.0],
             ..smoke
         };
-        card.trail(&[trail]).unwrap();
+        card.trail(&[trail], &[]).unwrap();
         let behind = reds(&card.draw(&camera, 0.0).unwrap());
         assert!(behind.iter().any(|(x, _)| *x < foot.0 - room), "no trail");
         assert!(behind.iter().all(|(x, _)| *x < foot.0 + room));
-        card.trail(&[]).unwrap();
+        card.trail(&[], &[]).unwrap();
         assert!(reds(&card.draw(&camera, 0.0).unwrap()).is_empty());
         let wall = plate([MIDDLE, MIDDLE - 60.0], 0.0, 1.0, [0, 0, 255]);
         let up = |corner: [i64; 3], to: [f64; 2]| {
@@ -235,6 +239,7 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
             kinds: &[],
             trees: &[],
             smoke: &[smoke],
+            lamps: &[],
             lines: &[],
         };
         card.stand(&still).unwrap();
@@ -448,6 +453,7 @@ fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
         kinds: &kinds,
         trees: &trees,
         smoke: &[],
+        lamps: &[],
         lines: &[line],
     };
     card.stand(&still).unwrap();
@@ -887,5 +893,63 @@ fn track_has_its_layers_from_the_sheet() {
         let bare = card.draw(&camera, 0.0).unwrap();
         let (x, y) = camera.pixel([MIDDLE, 0.0, MIDDLE].map(|v| (v * 16.0) as i64));
         assert!(at(&bare, x, y)[2] < 100, "it is gone");
+    }
+}
+
+/// Lamps and windows are lit in the dark alone: a glow where the lamp is, a cone below it,
+/// and the panes of a texture that are not quite whole.
+#[test]
+fn lamps_and_windows_are_lit_at_night() {
+    let panes = Texture::new(vec![(1, vec![40, 40, 60, 170])]).unwrap();
+    let steps = |place: [i64; 3]| place.map(|part| part * FIXED_PER_UNIT);
+    let corners = [[-20, 0, 0], [20, 0, 0], [20, 0, 40], [-20, 0, 40]].map(steps);
+    let faces = vec![[0, 1, 2], [0, 2, 3]];
+    let wall = Model::new(corners.to_vec(), faces, vec![[[0, 0]; 3]; 2], panes).unwrap();
+    let thing = Thing {
+        model: Rc::new(wall),
+        at: [MIDDLE - 60.0, 0.0, MIDDLE],
+        along: [0.0, 1.0],
+        sieve: false,
+    };
+    let lamp = Lamp {
+        at: [MIDDLE + 40.0, 60.0, MIDDLE],
+        colour: [1.0, 0.9, 0.5],
+        strength: 1.0,
+        cone: Some(([0.0, -50.0, 0.0], 40.0)),
+    };
+    for mut card in cards() {
+        let terrain = level(0);
+        card.country(&terrain, &meadow([40, 60, 40])).unwrap();
+        let still = Still {
+            things: std::slice::from_ref(&thing),
+            solids: &[],
+            kinds: &[],
+            trees: &[],
+            smoke: &[],
+            lamps: &[lamp],
+            lines: &[],
+        };
+        card.stand(&still).unwrap();
+        let camera = camera(&terrain, 64, 0, 1);
+        let spot = |frame: &Frame, x: f64, height: f64| {
+            let place = [MIDDLE + x, height, MIDDLE];
+            let (x, y) = camera.pixel(place.map(|v| (v * FIXED_PER_UNIT as f64) as i64));
+            let [r, g, b] = at(frame, x, y);
+            u32::from(r) + u32::from(g) + u32::from(b)
+        };
+        card.lit(Daylight::after(6.5));
+        let noon = card.draw(&camera, 0.0).unwrap();
+        card.lit(Daylight::after(18.5));
+        let night = card.draw(&camera, 0.0).unwrap();
+        let [glow, cone, beside] = [(40.0, 60.0), (40.0, 35.0), (100.0, 35.0)]
+            .map(|(x, height)| (spot(&noon, x, height), spot(&night, x, height)));
+        assert!(glow.1 > glow.0 + 100, "the lamp: {glow:?}");
+        assert!(
+            cone.1 > 2 * beside.1,
+            "its cone: {cone:?} beside {beside:?}"
+        );
+        assert!(beside.1 < beside.0, "and dark beside it: {beside:?}");
+        let pane = (spot(&noon, -60.0, 20.0), spot(&night, -60.0, 20.0));
+        assert!(pane.1 > pane.0 + 100, "a window: {pane:?}");
     }
 }
