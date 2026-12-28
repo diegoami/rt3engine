@@ -244,6 +244,7 @@ impl Finance {
             variables: [0; 4],
             share_price_effect: 0,
             track_left: None,
+            warned_in: 0,
         };
         finance.set_balance(Line::Cash, founding.cash as f64);
         finance

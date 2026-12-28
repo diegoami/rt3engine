@@ -43,17 +43,23 @@ impl SaveGame {
 /// The tag before the settings of a save's game, and where they have the map's name.
 const SETTINGS: u32 = 0x3714;
 const NAME_IN_SETTINGS: usize = 17;
+const MAPS: &str = r"..\maps\";
 
-/// Where a save of version 9901 has the source map's name: in the block of
-/// 264 bytes behind the tag that follows the scenario's list of building types
-/// (`0x00443f1a`). The list is longer there than 1.05's, and grows with the
-/// catalogue. In every save of version 9701 at hand the place is
-/// [`SOURCE_MAP_OFFSET`].
+/// Where a save has the source map's name: in the block of 264 bytes behind the tag that
+/// follows the scenario's list of building types (`0x00443f1a`). The list is longer in 1.06
+/// than in 1.05, and grows with the catalogue; that of *Italy* is shorter than of other maps.
 fn source_map_offset(bytes: &[u8]) -> Option<usize> {
+    let old = matches!(GmpMap::peek_version(bytes)?, V9701 | V9801);
+    if old && source_map_name(bytes, SOURCE_MAP_OFFSET).is_some() {
+        // Where most have it, so that no list is read.
+        return Some(SOURCE_MAP_OFFSET);
+    }
     let (_, end) = crate::trade::industry_list(bytes)?;
     // The list's own end tag, which `industry_list` has checked, is before it.
     let tag = bytes.get(end + 4..end + 8)?;
-    (tag == SETTINGS.to_le_bytes()).then_some(end + 8 + NAME_IN_SETTINGS)
+    let name = end + 8 + NAME_IN_SETTINGS;
+    // A longer list than 1.05's is none of its saves.
+    (tag == SETTINGS.to_le_bytes() && (!old || name < SOURCE_MAP_OFFSET)).then_some(name)
 }
 
 /// How many bytes of a save [`heading`] needs.
@@ -73,8 +79,7 @@ pub struct Heading {
 pub fn heading(bytes: &[u8]) -> Option<Heading> {
     let version = GmpMap::peek_version(bytes)?;
     let name = match version {
-        V9701 | V9801 => SOURCE_MAP_OFFSET,
-        V9901 => source_map_offset(bytes)?,
+        V9701 | V9801 | V9901 => source_map_offset(bytes)?,
         _ => return None,
     };
     Some(Heading {
@@ -100,10 +105,7 @@ pub fn sandbox(bytes: &[u8]) -> Option<bool> {
 
 /// The settings of a save's game, from behind their tag on.
 fn settings(bytes: &[u8]) -> Option<&[u8]> {
-    let name = match GmpMap::peek_version(bytes)? {
-        V9701 | V9801 => SOURCE_MAP_OFFSET,
-        _ => source_map_offset(bytes)?,
-    };
+    let name = source_map_offset(bytes)?;
     source_map_name(bytes, name)?;
     let settings = name - NAME_IN_SETTINGS;
     let tag = bytes.get(settings - 4..settings)?;
@@ -117,6 +119,11 @@ fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
     let field = bytes.get(offset..offset + SOURCE_MAP_REGION_LEN)?;
     let end = field.iter().position(|&byte| byte == 0)?;
     let name = std::str::from_utf8(&field[..end]).ok()?;
+    // A game that was begun from the list of a campaign has the maps' folder before it.
+    let name = match name.get(..MAPS.len()) {
+        Some(folder) if folder.eq_ignore_ascii_case(MAPS) => &name[MAPS.len()..],
+        _ => name,
+    };
     if name.is_empty()
         || !name.to_ascii_lowercase().ends_with(".gmp")
         || !name.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
@@ -140,7 +147,7 @@ pub fn from_bytes_or_why(bytes: &[u8]) -> Result<SaveGame, NotListed> {
     if GmpMap::peek_version(bytes) != Some(V9701) {
         return Err(NotListed::Unsupported);
     }
-    sections(bytes, SOURCE_MAP_OFFSET)
+    sections(bytes)
 }
 
 /// Reads a save whose state a session of these rules can begin from
@@ -172,20 +179,18 @@ pub enum NotListed {
 /// Reads a save of version 9701, 9801 or 9901 to list what is in it.
 pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
     let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
-    let save = match version {
-        V9701 | V9801 => sections(bytes, SOURCE_MAP_OFFSET),
-        V9901 => source_map_offset(bytes)
-            .ok_or(NotListed::Unsupported)
-            .and_then(|offset| sections(bytes, offset)),
-        _ => return Err(NotListed::Unsupported),
-    };
-    let save = save?;
+    if !matches!(version, V9701 | V9801 | V9901) {
+        return Err(NotListed::Unsupported);
+    }
+    let save = sections(bytes)?;
     Ok(Inventory { version, save })
 }
 
 /// All proven sections, or which is the first that does not read.
-fn sections(bytes: &[u8], source_map: usize) -> Result<SaveGame, NotListed> {
-    let source_map = source_map_name(bytes, source_map).ok_or(NotListed::Unsupported)?;
+fn sections(bytes: &[u8]) -> Result<SaveGame, NotListed> {
+    let source_map = source_map_offset(bytes)
+        .and_then(|offset| source_map_name(bytes, offset))
+        .ok_or(NotListed::Unsupported)?;
     let terrain = read_framed(bytes).ok_or(NotListed::Missing("terrain"))?;
     let tiles = crate::tiles::read(bytes, &terrain).ok_or(NotListed::Missing("tiles"))?;
     let cities = crate::cities::read(bytes).ok_or(NotListed::Missing("cities"))?;

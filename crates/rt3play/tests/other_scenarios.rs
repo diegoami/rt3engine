@@ -174,7 +174,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         if pair == 0 {
             let order = goal.objective.split(' ').next().expect("a word");
             assert!(
-                ["Haul", "Reach", "Join", "Lay", "Read"].contains(&order),
+                ["Haul", "Reach", "Join", "Lay", "Read", "Seed"].contains(&order),
                 "{goal:?}"
             );
             assert!(!window.host.guide().next.is_empty(), "{}", offer.map);

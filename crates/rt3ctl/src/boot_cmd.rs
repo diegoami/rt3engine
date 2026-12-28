@@ -34,7 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
-    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE,
+    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -672,6 +672,10 @@ pub(crate) fn import_session(
         .and_then(|session| match bodies {
             Some(bodies) => session.with_obstacles(bodies),
             None => Some(session),
+        })
+        .and_then(|session| match state >= WARNED_SINCE {
+            true => session.with_the_warning_of_the_save(),
+            false => Some(session),
         })
         .ok_or_else(|| fail("could not restore the saved state"))
 }

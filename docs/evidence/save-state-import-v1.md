@@ -150,3 +150,22 @@ same case as March begins, not a tick before, and nothing comes after. The case 
 ## Buildings in the way (`save_state` 7)
 
 Since 2026-12-28 the buildings of the save stop track, stations and works, each by the body of its type and turned as it stands, and those that the towns get later do so as in a new game. Nobody's can be taken down. A game kept with an earlier version goes on without. What it was held against: [track-laying-rules-v1.md](track-laying-rules-v1.md).
+
+## The chairman's warning
+
+Since `save_state` 10 (2026-12-28). A company's record has at `+0x357` the year in which its shareholders warned the chairman last (`0x00429623`, compared at `0x00429591`): 1879 in a save of *Poland* of 1 January 1880, in which the original had just shown the warning. **It stands in a game that goes on from the save, and so do the years before it.** Until now ours began with no warning and judged the player by the years since the save alone, so it dismissed them a year later than the original, or not at all.
+
+| Save | The original dismissed at the end of | Ours before | Since |
+|---|---|---|---|
+| *Poland*, 1880, two games | 1880 | 1881 | 1880 |
+| *Poland*, 1879 | 1880 | 1880 | 1880 |
+| *Britain*, 1854 | 1854 | 1855 | 1854 |
+| *France*, 1850 | 1850 | 1855, or not in eight years | the same |
+
+Two seeds each. **The last one is no matter of the warning:** in 1850 the company earns $10 a share in ours and lost $4 in the original. That one year was not looked into.
+
+## The saves of *Italy*
+
+They were refused as "not a supported version-9701 save", for two reasons. The map's list of building types is shorter than that of others, so the map's name does not stand at the usual place, and it is written with its folder, `..\maps\Italy.gmp`. Both are read since 2026-12-28. A save whose list is longer than 1.05's is still refused.
+
+Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on with for five years with three seeds each: $832,000 of revenue on average, from 673 to 1,066. The original took $642,000, $895,000 and $892,000.
