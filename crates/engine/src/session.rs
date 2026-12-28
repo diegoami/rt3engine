@@ -1998,6 +1998,11 @@ impl Session {
         self.scenario.as_deref()
     }
 
+    /// The number of the game: the same one, with the same start and orders, is the same game.
+    pub fn seed(&self) -> u64 {
+        self.rules.seed
+    }
+
     /// What the map's own rules have done so far.
     pub fn rules_state(&self) -> &rules::State {
         &self.rules_state

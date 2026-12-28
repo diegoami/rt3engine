@@ -31,6 +31,12 @@ const REACH_AT: usize = 0x4c78;
 const CAMPAIGN_AT: usize = 0x28;
 const SEATS: usize = 16;
 const SEAT_BYTES: usize = 9;
+/// So many bytes before the seats begins a byte for each character from nought: whether a seat
+/// that names none can get this one (`RT3.lng` 1710; `docs/evidence/rivals-building-v1.md`).
+const CHECKED_BEFORE: usize = 81;
+const CHARACTERS: usize = 41;
+/// What the strings of the characters begin with in `RT3.lng`: nought is *Unassigned*.
+pub const CHARACTER_NAMES: i64 = 2730;
 const OPTIONAL: usize = 1;
 const COMPUTER: usize = 2;
 const CASH: core::ops::Range<usize> = 4..8;
@@ -147,6 +153,20 @@ pub fn read_start(bytes: &[u8], computer_players: u8) -> Option<Rivals> {
         return None;
     }
     read_with_seats(bytes, Some(&selected), false)
+}
+
+/// The characters that the seats of a map without one are filled from: those that its maker
+/// checked and that sit in no seat already.
+pub fn pool(bytes: &[u8]) -> Vec<u8> {
+    let seats = money::player_place(0)..money::player_place(SEATS);
+    let from = seats.start - CHECKED_BEFORE;
+    let checked = bytes.get(from..from + CHARACTERS);
+    let Some((checked, seats)) = checked.zip(bytes.get(seats)) else {
+        return Vec::new();
+    };
+    let seated = |character: u8| seats.chunks(SEAT_BYTES).any(|seat| seat[0] == character);
+    let all = (1..CHARACTERS as u8).filter(|one| checked[usize::from(*one)] != 0);
+    all.filter(|one| !seated(*one)).collect()
 }
 
 /// The first seat is the player's. The others have the same one-based IDs as
@@ -284,6 +304,18 @@ pub fn are_there(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_seats_without_a_character_are_filled_from_those_that_are_checked() {
+        let at = money::player_place(0);
+        let mut map = vec![0; money::player_place(SEATS)];
+        for character in [2, 3, 30, 35] {
+            map[at - CHECKED_BEFORE + character] = 1;
+        }
+        map[at] = 2;
+        assert_eq!(pool(&map), [3, 30, 35]);
+        assert_eq!(pool(&map[..at]), []);
+    }
 
     #[test]
     fn new_games_seat_chairmen_and_give_them_the_cash_of_their_seats() {
