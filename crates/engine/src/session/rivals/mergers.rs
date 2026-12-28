@@ -346,7 +346,7 @@ impl Session {
     /// such a part of what it did in the other's books.
     pub(in crate::session) fn join_line(&mut self, theirs: HandedLine, part: f64) {
         let own = self.settle_books();
-        let merged = self.network.with(&theirs.network);
+        let merged = self.network.with(&theirs.network, theirs.railway.company);
         // The buildings of the map are known by their place in one list.
         let mut railway = self.own_standing().cloned().unwrap_or_default();
         let shift = railway.buildings.len();

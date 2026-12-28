@@ -130,6 +130,8 @@ pub(crate) struct Glow {
     held: Option<f64>,
     /// When in its round the game's spell of storms begins, in months.
     pub spell: f64,
+    /// The grade of the game's own weather now, where it has one that slows trains.
+    pub own: Option<f64>,
 }
 
 /// So many months of light pass in a second, at the most.
@@ -145,8 +147,8 @@ impl Glow {
     }
 
     fn sky(&self, months: f64) -> f64 {
-        let own = gpu3d::daylight::weather(months, self.spell);
-        self.held.unwrap_or(own)
+        let spell = || gpu3d::daylight::weather(months, self.spell);
+        self.held.or(self.own).unwrap_or_else(spell)
     }
 
     /// So many milliseconds have passed, and the game has run for so many months.

@@ -86,6 +86,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
             &trees,
         )),
         others: &[],
+        shares: false,
         laying: Laying::default(),
         network: None,
         track_left: None,

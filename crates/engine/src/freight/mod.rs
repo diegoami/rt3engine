@@ -28,6 +28,7 @@ mod express;
 mod ground;
 mod grow;
 mod load;
+mod once;
 mod opening;
 mod outside;
 mod overview;
@@ -47,6 +48,7 @@ pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};
 pub(crate) use load::load_saved;
 pub use load::{load, load_corrected, load_corrected_with, load_with, Loaded, Site};
+pub use opening::Field;
 pub use outside::{Output, Outside};
 pub use overview::Overview;
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
@@ -268,6 +270,9 @@ pub struct Freight {
     slots: Option<Vec<Option<usize>>>,
     /// Loads last year and the house-size allowance, by the town that has the buildings.
     town_loads: Option<BTreeMap<u16, f64>>,
+    /// All cargo was made before the game ([`Freight::make_once`]): the cells of the stations
+    /// where no train takes anything on.
+    once: Option<Vec<usize>>,
 }
 
 impl Freight {
@@ -362,6 +367,7 @@ impl Freight {
             change: None,
             slots: None,
             town_loads: None,
+            once: None,
             map,
         };
         freight.survey();
@@ -456,6 +462,12 @@ impl Freight {
     /// a quarter of the buildings. A long way in one call is quicker than in
     /// many, and comes to the same.
     fn advance_to(&mut self, quarter: u64) {
+        if self.once.is_some() {
+            // Nothing is made, used, moved or wasted any more.
+            self.quarter = quarter;
+            self.stops.quarter = quarter;
+            return;
+        }
         while self.quarter < quarter {
             if self.quarter.is_multiple_of(QUARTERS_A_YEAR) {
                 self.survey();

@@ -50,7 +50,11 @@ impl Session {
     /// Gives the game what stands on its map, a boot input: in a game with several trains
     /// and the map's freight, after its places and its site and before any order, or
     /// `None`. The company's own railway is its own from the first day.
-    pub fn with_railways(mut self, standing: Railways) -> Option<Session> {
+    pub fn with_railways(mut self, mut standing: Railways) -> Option<Session> {
+        if self.shares_track() && !standing.joints.is_empty() {
+            let left = crate::standing::LeftOut::JointWithAnother;
+            standing.left_out.remove(&left);
+        }
         if self.fleet.is_none() || self.carriage.is_none() {
             return None;
         }
@@ -231,6 +235,12 @@ impl Session {
             ids.push(is_station.then_some(id));
         }
         self.network = crate::track::Network::standing(own.lines.clone(), &stands);
+        if self.shares_track() && self.guest.is_none() {
+            let joints = self.standing.as_ref().map(|all| all.joints.clone());
+            for (line, end, company) in joints.into_iter().flatten() {
+                self.network.stand_joint(line, end, company);
+            }
+        }
         for (one, id) in own.buildings.iter().zip(&ids) {
             let (&Some(id), Service::Station(size)) = (id, one.service) else {
                 continue;

@@ -1508,7 +1508,11 @@ fn pipelines(
         }),
         ground: make(solid("ground", false)),
         model: make(solid("model", true)),
-        tree: make(solid("tree", true)),
+        // A leaf has one side in its model, and is seen from both: all of the corn's face north.
+        tree: make(How {
+            one_sided: false,
+            ..solid("tree", true)
+        }),
         surf: make(on_water("wave")),
         stream: make(on_water("stream")),
         line: make(How {

@@ -34,7 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
-    UPGRADES_SINCE,
+    SHARED_SINCE, UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -533,6 +533,7 @@ pub(crate) fn import_session(
             density: state >= DENSITY_SINCE,
             books: state >= BOOKS_SINCE,
             upgrades: state >= UPGRADES_SINCE,
+            first_loads: state >= SHARED_SINCE,
             waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
             slots: of_freight >= engine::carriage::SLOTS_VERSION,
         },
@@ -638,6 +639,13 @@ pub(crate) fn import_session(
         })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
+        .and_then(|session| match state >= SHARED_SINCE {
+            true => session
+                .with_shared_track()?
+                .with_city_bonus(city_offers(bytes)?)?
+                .with_weather(saved_spell(bytes)),
+            false => Some(session),
+        })
         .and_then(|session| session.with_railways(railways))
         .and_then(|session| match rivals {
             Some(rivals) => session.with_rivals(rivals),
@@ -815,7 +823,15 @@ pub(crate) struct MapGame {
     pub build_bars: bool,
     /// Whether the buildings the game draws are in the way.
     pub obstacles: bool,
+    /// Whether track may join another company's.
+    pub shared_track: bool,
+    /// Whether cities offer a bonus to who connects them.
+    pub city_bonus: bool,
+    /// Whether bad weather slows trains.
+    pub weather: bool,
     pub map_upgrades: bool,
+    /// Whether the map's cargo is made once, before the game.
+    pub first_loads: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -858,7 +874,11 @@ pub(crate) fn start_map_session(
         track_limit,
         build_bars,
         obstacles,
+        shared_track,
+        city_bonus,
+        weather,
         map_upgrades,
+        first_loads,
         rivals,
         computer_players,
         towns,
@@ -933,6 +953,7 @@ pub(crate) fn start_map_session(
                     early_rails: of_freight >= engine::carriage::TRAVELLERS_VERSION,
                     slots: of_freight >= engine::carriage::SLOTS_VERSION,
                     upgrades: map_upgrades,
+                    first_loads,
                 },
             )
         })
@@ -976,9 +997,13 @@ pub(crate) fn start_map_session(
             } else {
                 rt3_kit::rivals::read(bytes)
             };
-            let read = read.ok_or_else(|| {
+            let mut read = read.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's other companies do not read"))
             })?;
+            if version >= engine::rivals::DRAWN_VERSION {
+                let pool = rt3_kit::rivals::pool(bytes);
+                engine::rivals::draw_characters(&mut read.players, pool, seed);
+            }
             Ok(engine::rivals::Rivals::of_version(read, version))
         })
         .transpose()?
@@ -1083,6 +1108,18 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match obstacles {
             true => session.with_obstacles(bodies?),
+            false => Some(session),
+        })
+        .and_then(|session| match shared_track {
+            true => session.with_shared_track(),
+            false => Some(session),
+        })
+        .and_then(|session| match city_bonus {
+            true => session.with_city_bonus(city_offers(bytes)?),
+            false => Some(session),
+        })
+        .and_then(|session| match weather {
+            true => session.with_weather(None),
             false => Some(session),
         })
         .and_then(|session| match money {
@@ -1337,6 +1374,41 @@ impl engine::standing::Catalogue for RailwayCatalogue {
 /// (the first 24 records, all at column 4 of the map in every shipped
 /// version-9701 map; `docs/evidence/m10-scenario-start-v1.md`).
 fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
+    let places = placed_cities(bytes)?.into_iter();
+    Some(places.map(|(place, _)| place).collect())
+}
+
+/// The bad weather a save is in, or that comes next.
+fn saved_spell(bytes: &[u8]) -> Option<engine::weather::Spell> {
+    let ([begins, full, fades, ends], strength) = rt3_kit::calendar::spell(bytes)?;
+    Some(engine::weather::Spell {
+        begins,
+        full,
+        fades,
+        ends,
+        strength,
+    })
+}
+
+/// What cities offer to who connects them as a map or a save begins, and which have paid.
+fn city_offers(bytes: &[u8]) -> Option<engine::session::CityOffers> {
+    let mut offers = engine::session::CityOffers::default();
+    for (city, (_, record)) in placed_cities(bytes)?.iter().enumerate() {
+        let (sum, paid) = record.connection_bonus()?;
+        if sum > 0 {
+            offers.open.push((city, i64::from(sum)));
+        }
+        if paid {
+            offers.paid.push(city);
+        }
+    }
+    Some(offers)
+}
+
+/// The cities that stand on the map, with their records.
+fn placed_cities(
+    bytes: &[u8],
+) -> Option<Vec<(engine::session::Place, rt3_kit::cities::CityRecord)>> {
     let collection = rt3_kit::cities::read(bytes)?;
     let markers = rt3_kit::cities::read_markers(bytes, &collection)?;
     Some(
@@ -1348,10 +1420,11 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
             .filter_map(|(record, marker)| {
                 let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
                 let name = String::from_utf8_lossy(label).into_owned();
-                (!name.is_empty()).then(|| engine::session::Place {
+                let place = engine::session::Place {
                     name,
                     at: [f64::from(marker.position[0]), f64::from(marker.position[2])],
-                })
+                };
+                (!place.name.is_empty()).then(|| (place, record.clone()))
             })
             .collect(),
     )

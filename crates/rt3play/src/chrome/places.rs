@@ -579,7 +579,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeAny => "Any cargo",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
-        Control::TakeNamed(_) | Control::LeaveWith(_) => "",
+        Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
         Control::TurnLedger(LedgerPage::Trains) => "Trains",
@@ -658,7 +658,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Tool(Tool::Station) => (
             "Build station",
-            "Point at dry ground near a town, turn the station with the dial, and click. (F4)",
+            "Point at dry ground near a town, and click. The dial shows how it is turned. (F4)",
         ),
         Control::Tool(Tool::Train) => (
             "Add train",
@@ -1066,6 +1066,14 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LeaveWith(_) => (
             "Waits for cars",
             "It stands until so many cars hold something, for ever if no more comes.",
+        ),
+        Control::TakeAtMost(0) => (
+            "Takes nothing",
+            "It puts down what it brings there, and leaves empty.",
+        ),
+        Control::TakeAtMost(_) => (
+            "Takes so many cars at the most",
+            "Fewer cars climb faster.",
         ),
         Control::TakeNamed(_) => (
             "This cargo",

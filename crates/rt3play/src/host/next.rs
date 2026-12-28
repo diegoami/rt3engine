@@ -101,7 +101,7 @@ impl SessionHost {
     }
 
     /// The town nearest to another, over land or a river where there is one.
-    fn nearest_to(&self, town: &str) -> Option<String> {
+    pub(super) fn nearest_to(&self, town: &str) -> Option<String> {
         const STEPS: i32 = 24;
         let places = self.session.places();
         let from = places.iter().find(|place| place.name == town)?.at;

@@ -31,7 +31,7 @@ each year. Before, every train here gathered speed alike and nothing slowed it.
 | **Bend**: the angles of each vehicle's piece with the pieces before and after it. 0.65 of their mean and 0.35 of the largest, at least 0.6 of that; × 0.4 to 1.5 by the train's speed, × 1.46; at most 80 % | corroborated once: 18.6 mph in a bend, the rule 18.7; the parts by speed inferred | `0x004b0310` |
 | **Bridge**: wood leaves half, steel 0.75, suspension 0.9, stone all; the mean over the vehicles | inferred | `0x005f3a50` |
 | **No water** (steam): half. **No sand**: a climb counts twice | inferred | `0x004b0310`, `0x004aaee0` |
-| **Bad weather**: 0.8 | inferred by the game's own help; what makes the weather is unknown | `0x00435460` |
+| **Bad weather**: 0.8 | read, and what makes the weather is held against saves: [weather-v1.md](weather-v1.md) | `0x00435460`, `0x004b0929` |
 
 Text of the original agrees: speed is told to hang on the number of cars, the grade, bends, bridges, *especially wooden ones*, and bad weather
 (`RT3.lng` 2172). Its purchase window has a chart of just these speeds by cars and grade (`0x0050fff0`).
@@ -148,7 +148,7 @@ elsewhere. Which of the two it is was not shown. Nothing was changed for it.
 - 28 units of line for the locomotive with its tender and for each car. The tender stands with it.
 - Unloading takes the mean time. The schedule's own time at a stop is the least; since `trains` 6 the usual five ticks no longer are, and a train leaves when its work is done, less half a tick for the one it came in ([income-of-a-line-v1.md](income-of-a-line-v1.md#standing-at-a-stop)).
 - A breakdown is drawn from a stream of random numbers of its own.
-- The weather, cabooses, and what the computer's companies have easier are left out.
+- The weather (but in games with `weather` 1), cabooses, and what the computer's companies have easier are left out.
 - A crashed train is written off as a retired one is. The original's options against crashes and breakdowns are not offered.
 
 ## How fast the program is

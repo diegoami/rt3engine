@@ -13,7 +13,7 @@ use std::fmt::Write;
 use rt3_kit::events::kind::{Action, Measure};
 use rt3_kit::events::scenario::{Operation, ScenarioEvent, Site, Trigger};
 
-use super::{At, CompanyNews, Outcome, ScenarioDate, Session, Verdict, PLAYER};
+use super::{At, CityNews, CompanyNews, Outcome, ScenarioDate, Session, Verdict, PLAYER};
 use crate::effects::{has, Concerns, Economy, LeftOut, Place, Standing, EVENTS_VERSION};
 use crate::freight::CELL_UNITS;
 use crate::industry::check_site;
@@ -51,6 +51,8 @@ pub(super) enum Moment {
     Margin,
     /// The towns gain and lose buildings, in a game where they do.
     Towns,
+    /// A city may offer a bonus as a month ends, in a game where they do.
+    Cities { date: ScenarioDate },
     /// The trains are billed for the week that has ended, in a game where they are.
     Trains,
 }
@@ -89,6 +91,8 @@ pub enum Voice {
     Company(CompanyNews),
     /// A town took down an industry that a station of the company's reaches, by its number.
     Closed(usize),
+    /// A city offered a bonus to who connects it, or paid it.
+    City(CityNews),
 }
 
 /// Something the player was told or asked.
@@ -383,6 +387,7 @@ impl Session {
                     self.towns_year();
                 }
                 Moment::Towns => self.change_towns(),
+                Moment::Cities { date } => self.offer_a_bonus(date),
                 Moment::Trains => self.bill_all_trains(),
                 Moment::Economy { .. }
                 | Moment::Review { .. }
@@ -407,6 +412,7 @@ impl Session {
                     self.towns_year();
                 }
                 Some(Moment::Towns) => self.change_towns(),
+                Some(Moment::Cities { date }) => self.offer_a_bonus(date),
                 Some(Moment::Trains) => self.bill_all_trains(),
                 Some(Moment::Economy { date }) => self.draw_economy(date),
                 Some(Moment::Review { date }) => {

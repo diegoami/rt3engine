@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it would take here. Nothing of it is built.
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 4 are built, and no game has them yet** ([below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -91,6 +91,47 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 | **6. Another's stations as stops** | | | **to be looked at in the original first:** what is loaded there, and who has its passengers |
 | **7. The bot** | A trial of its own, by the round of all maps | Track A | medals before and after |
 
+**Step 1, as built** (`shared_track` 1; `track/shared.rs`, `session/shared.rs`, tests in `crates/engine/tests/shared_track.rs`):
+
+- A path's end names the other company (`Join::Another`), not the other's path: those get other numbers as the company builds. The other's line does not change, not even by a point.
+- It costs what the same track costs elsewhere, and leaves the line as a branch off one's own does. An undo takes it back.
+- *Company connects A and B* looks at all track that hangs together. The other questions of the table came with step 4.
+- Bought, the joint is a branch off one's own track. Wound up, it holds. Where an event destroys the track it is on, a free end is left, and no undo reaches past that.
+- *Declared:* no joint where the other's rails are off the ground, as with one's own.
+
+**Step 2, as built** (`session/shared.rs`, `session/fleet.rs`):
+
+- **Ways.** Where the company has a joint, its trains look for their ways over its network and those it leads to made into one, each joint a branch, by the same code that makes two networks one in a merger. Slopes, bridges, wires and double track of the other's line are felt as one's own are.
+- **Meeting.** A guest stops where a running train of the company whose line it is on comes to it or is on it, whatever its own priority is, and holds nothing while it stands; the other passes it. **The other company's trains do not look at guests at all,** which is the same thing said from their side. Guests among themselves go by the usual order.
+- **Breakdowns** are half as likely while the head of the train is on another's track.
+- **When the other company builds, or loses track,** the trains look for their ways anew. One without a way stands and waits for stops, as after track of one's own is taken down. When the company is bought, they run on.
+- *Declared:* a guest whose cars are still on the other's line gives way as well.
+- **Water, sand and oil: a guest takes them at the owner's towers and sheds.** Read: a train that is low looks along its way for a building of the kind (`0x004a7a30`) that is finished and near enough (`0x004a7970`), and neither asks whose it is. Not seen in play.
+
+**Step 3, as built:**
+
+- **The way is counted from stop to stop** (`0x004a6e70`; it begins anew as a train goes for its next stop, `0x004ab830`), over whose line it lies, for three owners at the most in the order the train comes on their lines. A fourth has nothing.
+- **At the stop what the goods bring is split:** each owner has the whole × its way / all the way in cash and under *misc. revenue*, and the company that runs the train the rest, under express and freight. The train's own account has the rest as well. A test has one trip after another split to nine places by the way.
+- **A company that was wound up has its part as well,** as the original gives it to it.
+- By the rules of 1.06 a load can bring a loss ([rules-106-v1.md](rules-106-v1.md), rule B). Then the owners bear their part of it: 1.06 has dropped the test there too. Read, not seen.
+- *Declared:* the way is that of the head of the train, not the sum of its vehicles' ways. Between two stations both come to the same, but for a part of a train's length.
+
+**Step 4, as built, but for new games:**
+
+- **Whose stations count** goes by the table above, for the player's company and for the others' alike, for cities and for territories.
+- **A save's joints are taken over** (`save_state` 8, not in use yet): where a piece of the player's is linked to one of another company's. The pieces meet only about there, so a joint may lie up to half a unit beside the other's line.
+- **It agrees with the original on its own saves.** Four of the trials above, taken over: *Terre Haute* and *Lima* are joined in the save in which the original says *Connected*, and still are after the other company was ruined, and *Danville* and *Lima* are in none. In the save before the station of *Terre Haute* stood on the line neither pair is joined. Without the rule none is, but for the save in which the other company was bought.
+- **What another company built since the game began counts like what the map gave it.** Its stations and towers are at the line beside them. At first they were at none, so that nothing was connected over them and no guest took water there; found with the first bonus that should have been paid to another company.
+- **The bonus for connecting a city** goes by the same: [city-bonus-v1.md](city-bonus-v1.md).
+
+**Step 5, the window, as built, but for new games:**
+
+- **A drag begins and ends on another's line as on one's own:** within the same few pixels, where that line is nearer than one's own, and it leaves or meets it along the way it runs. A free end or a station that is near goes first. What the pointer says is *a branch off another company's track*. In a game without shared track the same drag is refused, as before.
+- **The stations that hang together over another's line** are offered as stops for one train, and count as joined for travellers, for the next step that the window names and in the lists. The route's map shows the others' lines already.
+- **The last trip** says what of it went to those whose track it used; the lists have what the company kept. What others pay the company is *misc. revenue* in the ledger.
+- **Territories joined** (*State of Germany*) go by all track as well, and the other station lies in another territory: [speeds-and-lines-v1.md](speeds-and-lines-v1.md).
+- *Not here:* the clicks of the shortcuts that lay a whole line between two stations, and the bot's, do not think of another's line. They still find ways of the company's own.
+
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 
-**To look up in the original before step 4:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.
+**To look up in the original:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.

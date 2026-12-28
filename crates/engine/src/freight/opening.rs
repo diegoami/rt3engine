@@ -113,6 +113,29 @@ fn degree(degree: i32) -> [f32; 2] {
 pub(super) struct Stood {
     pub model: usize,
     pub turn: f32,
+    /// What is sown around it, for a farm.
+    pub field: Option<Field>,
+}
+
+/// The sown cells around a farm, 8 by 8 cells of the terrain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Field {
+    /// The column and the row of the first of them.
+    pub first: [i32; 2],
+    /// Row by row from there. The highest bit is the first column.
+    pub rows: [u8; 8],
+}
+
+impl Field {
+    /// The cells that are sown, by column and row.
+    pub fn sown(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
+        let [x, z] = self.first;
+        let rows = self.rows.iter().zip(z..);
+        rows.flat_map(move |(row, z)| {
+            let sown = (0..FIELD).filter(move |dx| row >> (FIELD - 1 - dx) & 1 == 1);
+            sown.map(move |dx| [x + dx, z])
+        })
+    }
 }
 
 /// A building that stands on the map before a new game draws its own.
@@ -136,6 +159,8 @@ pub(super) struct Plot {
     pub bodies: Vec<Arc<Body>>,
     /// What the installation calls each of them, likewise.
     pub names: Vec<String>,
+    /// What is planted around each, likewise: empty for all but farms.
+    pub crops: Vec<String>,
     pub standing: Vec<Standing>,
 }
 
@@ -316,8 +341,9 @@ impl Site<'_> {
         high - low <= FIELD_SLOPE
     }
 
-    /// Puts a building down where it can stand (`0x00419860`) and makes the ground even.
-    fn put(&mut self, one: &Try, draws: &mut Original) -> Result<(), Refused> {
+    /// Puts a building down where it can stand (`0x00419860`) and makes the ground even. Says
+    /// what is sown around it.
+    fn put(&mut self, one: &Try, draws: &mut Original) -> Result<Option<Field>, Refused> {
         let quarters = self.under(one)?;
         let [cols, rows] = self.side();
         let bounds = |of: fn(&(i32, i32, Under)) -> i32, most: i32| {
@@ -391,13 +417,13 @@ impl Site<'_> {
                 self.taken.set(x, z);
             }
         }
-        if let Some(shape) = shape {
-            for (dz, row) in FIELDS[shape].iter().enumerate() {
-                for dx in (0..FIELD).filter(|dx| row >> (FIELD - 1 - dx) & 1 == 1) {
-                    let cell = self.cell(span.x[0] + dx, span.z[0] + dz as i32);
-                    self.fields[cell] = true;
-                }
-            }
+        let field = shape.map(|shape| Field {
+            first: [span.x[0], span.z[0]],
+            rows: FIELDS[shape],
+        });
+        for [x, z] in field.iter().flat_map(Field::sown) {
+            let cell = self.cell(x, z);
+            self.fields[cell] = true;
         }
         if one.crop && !one.body.port {
             self.even_a_field(span);
@@ -408,7 +434,7 @@ impl Site<'_> {
             let corner = self.corner(x, z);
             self.even[corner] = true;
         }
-        Ok(())
+        Ok(field)
     }
 
     /// The cells under a farm get the height of its middle (`0x004159e0`).
@@ -675,7 +701,7 @@ fn place(
                 turn,
                 town: Some(town),
             };
-            if site.put(&one, draws).is_ok() {
+            if let Ok(field) = site.put(&one, draws) {
                 let size = rules.models[model].size;
                 builder.placed.push(Placed {
                     kind,
@@ -684,7 +710,7 @@ fn place(
                     size,
                     town: town.id,
                 });
-                return Some(Stood { model, turn });
+                return Some(Stood { model, turn, field });
             }
         }
     }
@@ -812,6 +838,7 @@ mod tests {
             taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
             bodies: vec![Arc::new(body)],
             names: Vec::new(),
+            crops: vec![String::new()],
             standing: Vec::new(),
         };
         (land, ground, rules, plot)

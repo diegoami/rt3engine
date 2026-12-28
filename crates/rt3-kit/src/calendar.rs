@@ -118,6 +118,25 @@ pub fn read(bytes: &[u8]) -> Option<Calendar> {
     })
 }
 
+/// Where a save has the bad weather it is in or that comes next, behind the scenario's own
+/// clock (`docs/evidence/weather-v1.md`).
+const SPELL_AT: usize = 974 + 0x51;
+
+/// The spell of bad weather of a save: the minutes at which it begins, is at its full, fades
+/// and ends, on the scenario's clock, and its strength of 255.
+pub fn spell(bytes: &[u8]) -> Option<([i64; 4], i32)> {
+    let mut words = bytes
+        .get(SPELL_AT..SPELL_AT + 20)?
+        .as_chunks::<4>()
+        .0
+        .iter();
+    let mut word = || words.next().map(|word| i32::from_le_bytes(*word));
+    let times = [word()?, word()?, word()?, word()?].map(i64::from);
+    let strength = word()?;
+    let read = times.is_sorted() && (1..=255).contains(&strength);
+    read.then_some((times, strength))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -47,6 +47,7 @@ fn the_guide_leads_from_the_first_town_to_the_running_train() {
     let searching = next(&window);
     assert!(searching.contains("find Westville"), "{searching}");
 
+    window.click_control(Control::Flexible(false), 150);
     // A refused placement completes nothing.
     let water = pixel(&mut window, WATER);
     window.poll(&pointer(Some(water), false, 0.0, 200));
@@ -208,6 +209,7 @@ fn a_refused_site_is_explained_beside_the_pointer() {
     let mut window = Window::opened();
     window.click_control(Control::Start, 50);
     window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::Flexible(false), 150);
     let digest = window.host.session().state_digest();
     let v = window.chrome.viewport();
     let (across, down) = (v.w as f64 / 2.0 - 8.0, v.h as f64 / 2.0 - 8.0);

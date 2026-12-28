@@ -88,9 +88,9 @@ It has 0.25 for a clear midnight and 0.42 with 50 %, as had been measured before
 
 **When it comes.** With the weather left to itself and the hour held at noon, the sky was looked at every eight days or so from August 1930 to February 1935. It was clear but for two spells: from the middle of September to the first days of
 November 1931, and the same in 1933. Clouds came up in two weeks, it rained as hard as in *storms* for a month, and they were gone two weeks later. The two are **24 months apart, as long as a day of light**. In the game of 1830 it rained in June, in the sixth month.
-So a game has one spell in each round of 24 months. What sets its place in the round is not known: here it is the size of the map and the year that the game begins in, which is declared. The program was not read for it.
+So a game has one spell in each round of 24 months or so. **The rule has been read since: [weather-v1.md](weather-v1.md).** A game with `weather` 1 goes by it. In all others its place in the round is the size of the map and the year that the game begins in, which is declared.
 
-*Esc*, *Options*, *Weather cycles* has the original's ten choices. It is a picture only: in the original a train goes at 0.8 of its speed in bad weather ([`train-movement-v1.md`](train-movement-v1.md#what-it-can-reach)), and here none does.
+*Esc*, *Options*, *Weather cycles* has the original's ten choices. It is a picture only: in the original a train goes at 0.8 of its speed in bad weather ([weather-v1.md](weather-v1.md)), and here only in games with `weather` 1.
 Nor is there a sound of it.
 
  Where the game leaps, as by a year for who watches a record, the light glides after it: half a day of light in a second.

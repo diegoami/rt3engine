@@ -21,6 +21,7 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod aiming;
 mod bank;
 mod cargo;
 mod cargomap;
@@ -66,7 +67,7 @@ use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -299,6 +300,8 @@ pub struct SessionHost {
     /// How many stations there were and what the line cost when Route last
     /// found one the company could not pay for.
     unpaid_route: Option<(usize, i64)>,
+    /// Which way the Station tool's dial turned by itself.
+    aim: aiming::Aim,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -457,6 +460,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
+        End::Join(Join::Another { .. }) => "a branch off another company's track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -646,6 +650,7 @@ impl SessionHost {
             pressed: false,
             route_notice: None,
             unpaid_route: None,
+            aim: Default::default(),
             pointer: None,
             built_at: None,
             outline: Vec::new(),
@@ -689,6 +694,7 @@ impl SessionHost {
             trees_aside: false,
         };
         host.glow.spell = host.spell();
+        host.glow.own = host.grade();
         host.news_read();
         host.read_industries();
         host
@@ -1117,6 +1123,7 @@ impl SessionHost {
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
         if let Some(months) = self.months_run() {
+            self.glow.own = self.grade();
             self.glow.pass(passed, months);
         }
         self.now_ms = poll.t_ms;
@@ -1126,6 +1133,7 @@ impl SessionHost {
         let before = self.session.orders().len();
         self.poll_core(&rest);
         self.note_built(before, poll.pointer.primary);
+        self.aim_station();
         self.pressed = poll.pointer.primary;
         if let Some(territory) = self.lacking_at_pointer() {
             self.wanted = Some(territory);
@@ -1505,7 +1513,7 @@ impl SessionHost {
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
-                Pending::Key(HostKey::TurnStation(steps)) => self.core.turn_station(steps),
+                Pending::Key(HostKey::TurnStation(steps)) => self.turn_station(steps),
                 Pending::Key(_) => {}
                 Pending::Event(event) => self.input(event),
             }
@@ -1615,12 +1623,14 @@ impl SessionHost {
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
+        self.aim = Default::default();
         self.core.select_tool(tool);
     }
 
     /// The Station tool's heading buttons (`T` and `G`): turns the heading
     /// by `steps` of 45 degrees. Ignored in another tool.
     pub fn turn_station(&mut self, steps: i32) {
+        self.aim.own = true;
         self.core.turn_station(steps);
     }
 
@@ -1718,25 +1728,50 @@ impl SessionHost {
         };
         let look = engine::session::Look::Cheapest;
         match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
-            Ok(order) => match self.apply(order) {
-                Ok(()) => {
-                    self.core.adopt_session(&self.session);
-                    self.route_notice =
-                        Some("Route laid. Buy a train with the train hammer".into());
-                }
-                Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
-                    short,
-                )))) => {
-                    self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
-                    self.route_notice = Some(format!(
+            Ok(order) => {
+                let round = self.goes_round(&order, from, to);
+                self.lay_found(order, round);
+            }
+            Err(error) => self.route_notice = Some(error),
+        }
+    }
+
+    /// Whether a way between two stations is far longer than a straight line.
+    fn goes_round(&self, order: &SessionOrder, from: usize, to: usize) -> bool {
+        const FAR: f64 = 1.35;
+        let points = match order {
+            SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
+                &path.points
+            }
+            _ => return false,
+        };
+        let stations = self.session.built_stations();
+        let straight = distance(stations[from - 1].at, stations[to - 1].at);
+        engine::track::path_length(points) > FAR * straight
+    }
+
+    fn lay_found(&mut self, order: SessionOrder, round: bool) {
+        match self.apply(order) {
+            Ok(()) => {
+                self.core.adopt_session(&self.session);
+                let words = match round {
+                    true => {
+                        "Route laid, a long way round. For a shorter one undo it and the last station, \
+                             and turn that along the line"
+                    }
+                    false => "Route laid. Buy a train with the train hammer",
+                };
+                self.route_notice = Some(words.into());
+            }
+            Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => {
+                self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
+                self.route_notice = Some(format!(
                         "That line costs {} and you have {}. Join nearer towns first and let a train earn",
                         money(short.cost as f64),
                         money(short.cash as f64)
                     ));
-                }
-                Err(_) => {}
-            },
-            Err(error) => self.route_notice = Some(error),
+            }
+            Err(_) => {}
         }
     }
 
@@ -1802,6 +1837,22 @@ impl SessionHost {
     ) -> Result<(), ActionError> {
         self.flush()?;
         self.apply(SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
+        })
+    }
+
+    /// Says how many cars a train leaves with at the most, all of its stops or one of its
+    /// stations.
+    pub fn take_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::TakeCars {
             train,
             station,
             cars,
@@ -2383,13 +2434,13 @@ impl SessionHost {
             .map(|city| stations.iter().any(|station| station.serves.contains(city)))
             .collect();
         // The chains that hold a station serving each town.
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let chains = |city: &String| -> Vec<usize> {
             stations
                 .iter()
                 .filter(|station| station.serves.contains(city))
-                .flat_map(|station| places.iter().filter(|place| place.station == station.id))
-                .map(|place| place.chain)
+                .flat_map(|station| parts.iter().filter(|(id, _)| *id == station.id))
+                .map(|(_, part)| *part)
                 .collect()
         };
         let [from, to] = [&goal.pair[0], &goal.pair[1]].map(chains);
@@ -2487,15 +2538,15 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
         }
-        let line = places
+        let line = parts
             .iter()
             .enumerate()
-            .any(|(index, a)| places[index + 1..].iter().any(|b| a.chain == b.chain));
+            .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
             0 => return self.two_towns(),
             1 => return self.second_town(),
@@ -2921,7 +2972,14 @@ impl SessionHost {
                         money(line.dollars)
                     )
                 });
-                format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
+                let paid = paid.collect::<Vec<_>>().join(", ");
+                match trip.others != 0.0 {
+                    true => format!(
+                        "The last trip: {paid}. Of that {} went to those whose track it used.",
+                        money(trip.others)
+                    ),
+                    false => format!("The last trip: {paid}."),
+                }
             }
         };
         Some(CargoSheet {
@@ -3724,6 +3782,9 @@ impl SessionHost {
             SessionOrder::WaitForCars { train, .. } => {
                 format!("set how many cars train {train} waits for")
             }
+            SessionOrder::TakeCars { train, .. } => {
+                format!("set how many cars train {train} takes")
+            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
@@ -4301,10 +4362,19 @@ impl SessionHost {
         });
     }
 
-    /// The fields of the farms that stand. None yet: the engine draws their shapes when a
-    /// game opens, and does not tell of them.
+    /// The fields of the farms that stand.
     fn fields(&self) -> Vec<world::Sown> {
-        Vec::new()
+        let fields = self.session.fields().into_iter();
+        let field = fields.map(|(_, crop, field)| {
+            let first = field.first.map(|cell| usize::try_from(cell).ok());
+            let [Some(col), Some(row)] = first else {
+                return None;
+            };
+            let first = [col, row];
+            let rows = field.rows;
+            Some(world::Sown { first, rows, crop })
+        });
+        field.flatten().collect()
     }
 
     /// When the game's spell of storms begins, in months of its round: by the size of its map
@@ -4314,6 +4384,12 @@ impl SessionHost {
         let sides = self.terrain().map_or([0, 0], |land| [land.cols, land.rows]);
         let odd = year as usize * 7 + sides[0] * 3 + sides[1] * 5;
         (odd % gpu3d::daylight::MONTHS) as f64
+    }
+
+    /// The grade of the weather now, 0 clear to 8 storms, in a game where it slows trains.
+    fn grade(&self) -> Option<f64> {
+        let strength = self.session.weather()?.strength();
+        Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
     }
 
     /// How many months the game has run, between two ticks too.
@@ -4615,9 +4691,18 @@ impl SessionHost {
             } else {
                 first
             };
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
             for place in order {
                 let named = of_goal(&place);
-                let name = &place.name;
+                // What it pays who connects it stands behind its name, as in the original.
+                let name = &match offers.get(place.name.as_str()) {
+                    Some(sum) => format!("{} (${}K)", place.name, sum / 1_000),
+                    None => place.name.clone(),
+                };
                 let style = match self.in_perspective() {
                     true => {
                         (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))

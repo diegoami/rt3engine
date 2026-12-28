@@ -1,7 +1,7 @@
 //! What the window says of passengers, mail and troops, of what a train takes on, and
 //! of what the cargo brought by the year (#399).
 
-use engine::carriage::{CargoChoice, CargoLine, Takings, Travellers};
+use engine::carriage::{CargoChoice, CargoLine, Takings, Travellers, MOST_CARS};
 use engine::session::BuiltStation;
 use rt3_kit::typed::plain_name;
 
@@ -13,8 +13,6 @@ use client_core::Tool;
 
 /// The least of a cargo that a table lists, in loads.
 const LEAST_LOAD: f64 = 0.1;
-/// The original's row of numbers ends with eight cars.
-const MOST_TO_WAIT_FOR: usize = 8;
 
 fn cars(count: usize) -> String {
     match count {
@@ -91,6 +89,7 @@ impl SessionHost {
             });
             Some(lost.unwrap_or_else(|| "One name alone is taken at any price.".to_string()))
         };
+        let own = train.consist.car_count();
         let mut places = vec![ChoicePlace {
             station: None,
             name: "at every stop".to_string(),
@@ -98,6 +97,7 @@ impl SessionHost {
             waits: waits(&all),
             loses: loses(&choices.all, &|from| !choices.at.contains_key(&from)),
             least: train.least.map_or(0, |least| least.all),
+            most: choices.most.all.unwrap_or(own).min(MOST_CARS),
         }];
         for stop in stops.unwrap_or_default() {
             let station = Some(stop.station.slot);
@@ -109,6 +109,7 @@ impl SessionHost {
                     waits: waits(&[stop.station.slot]),
                     loses: loses(choices.at(stop.station.slot), &|from| Some(from) == station),
                     least: train.least.map_or(0, |least| least.at(stop.station.slot)),
+                    most: choices.most.at(stop.station.slot, own),
                 });
             }
         }
@@ -119,7 +120,7 @@ impl SessionHost {
             train: train.id,
             places,
             cargo: traded.map(|(_, cargo)| cargo.name.clone()).collect(),
-            most: (train.least).map(|_| train.consist.car_count().min(MOST_TO_WAIT_FOR)),
+            counts: train.least.is_some(),
         })
     }
 
@@ -156,6 +157,15 @@ impl SessionHost {
             if let Some(station) = stations.iter().find(|station| station.id == *id) {
                 let name = self.short_name(&station.label);
                 words.push_str(&format!("; at {name} {}", taken(choice)));
+            }
+        }
+        if let Some(all) = choices.most.all {
+            words.push_str(&format!("; {} at most", cars(all)));
+        }
+        for (id, count) in &choices.most.at {
+            if let Some(station) = stations.iter().find(|station| station.id == *id) {
+                let name = self.short_name(&station.label);
+                words.push_str(&format!("; {} at most at {name}", cars(*count)));
             }
         }
         if let Some(least) = least {
@@ -355,10 +365,10 @@ impl SessionHost {
     /// takes where they want to go, and the others.
     fn travellers_of(&self, station: &BuiltStation) -> (Vec<Travellers>, Vec<Travellers>) {
         let session = &self.session;
-        let places = session.station_places();
+        let parts = session.station_parts();
         let chain = |id: usize| {
-            let place = places.iter().find(|place| place.station == id);
-            place.map(|place| place.chain)
+            let part = parts.iter().find(|(station, _)| *station == id);
+            part.map(|(_, part)| *part)
         };
         let here = chain(station.id);
         let led =
