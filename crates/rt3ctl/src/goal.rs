@@ -41,6 +41,8 @@ pub struct Goal {
     /// The first year any of the medals can be given for good. Where the best one names no
     /// year, the scenario is decided then all the same.
     pub decided: Option<i32>,
+    /// The first year in which the date alone loses it, if it is still open then.
+    pub lost: Option<i32>,
 }
 
 /// A condition of the medal within reach, and how it stands.
@@ -213,6 +215,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             last_year: None,
             first_year: None,
             decided: None,
+            lost: None,
         });
     }
     let scenario = session.scenario_rules()?;
@@ -424,6 +427,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         last_year,
         first_year,
         decided,
+        lost: lost_from(session, start),
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
@@ -750,6 +754,20 @@ fn connect(lines: &[Line]) -> String {
                 .collect(),
         ),
     }
+}
+
+/// The first year from which a scenario is lost by its date, whatever else stands.
+fn lost_from(session: &Session, start: i32) -> Option<i32> {
+    let standing = session.standing(Verdict::Lost);
+    let direct: Vec<&Standing> = standing.iter().filter(|one| one.direct).collect();
+    let alone = |one: &&&Standing| {
+        let same = direct.iter().filter(|two| two.event.id == one.event.id);
+        same.count() == 1 && !session.is_shut(one.event)
+    };
+    let years = direct.iter().filter(alone);
+    let years = years.filter_map(|one| deadline(one, start));
+    let first = |[first, last]: [i32; 2]| (first > start && last == i32::MAX).then_some(first);
+    years.filter_map(|(_, years)| first(years)).min()
 }
 
 /// A condition on the year in words, and the first and last year it can hold in.
