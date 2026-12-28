@@ -1136,6 +1136,9 @@ pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String>
             let began = start.calendar_minute().unwrap_or(0);
             let played = player::bot_for(start.clone(), list.months)?;
             let told = translate(start, played.0.orders(), &played.1, began)?;
+            let (then, how) = (played.0.date(), played.0.outcome().describe());
+            let then = then.map_or(String::new(), |date| date.to_string());
+            eprintln!("rt3ctl: the bot's game stands in {then}: {how}");
             Ok((told.iter().map(|line| format!("{line}\n")).collect(), true))
         }
         Command::Play(play) => {

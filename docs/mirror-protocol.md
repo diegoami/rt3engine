@@ -10,7 +10,7 @@ Written from this engine's own orders and from the original's saves alone. Whoev
 
 1. The other game stands still (paused, no question open, no window) and is saved: `turn-1.gms`. The first save is of the first day, **every later one best of a month's last day** (the 28th): the bot reads its trains' accounts before a year closes them, and gives its orders for the month that begins. A day or two off does no harm.
 2. `rt3ctl mirror next --save turn-1.gms --memory bot.json [--answers turn-0.answers.jsonl] > turn-1.orders.jsonl`
-3. The adapter carries the orders out one after another, **while the game still stands**, and writes `turn-1.answers.jsonl`, one line for each.
+3. The adapter lets the game run to the `date` of the orders, which is the first of the next month where the save is of a last day, stops it, carries them out one after another **while it stands**, and writes `turn-1.answers.jsonl`, one line for each. The bot counts on what comes in as the month turns: given on the 28th, a purchase can be too dear.
 4. The game runs to the date in the first line's `until`, stands still, and is saved: `turn-2.gms`.
 5. `rt3ctl mirror check --save turn-2.gms --orders turn-1.orders.jsonl --answers turn-1.answers.jsonl` says what stands there.
 6. The next turn begins with `turn-2.gms` and the answers of this one.
@@ -58,7 +58,7 @@ Every order has
 
 - `order`: its number, from 1, in the order they are to be done. The numbers begin again each turn;
 - `do`: what;
-- `date`: when the bot did it. It thinks at the beginning of its month, so nearly all have the date of the save. A later one may be done at once;
+- `date`: when the bot did it. It thinks at the beginning of its month, so all have one date;
 - `needs`: the numbers of the orders without which it makes no sense (a line needs its stations, a train its line). **If one of those was refused, this one is not tried** but answered `skipped`;
 - `cost`: what it cost here, in dollars. Only to compare;
 - `why`: in words, for a reader.
