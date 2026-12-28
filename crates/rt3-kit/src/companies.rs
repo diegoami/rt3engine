@@ -144,6 +144,9 @@ const LINE_DIVIDEND_PER_SHARE: usize = 32;
 /// What the state of the economy makes of a price.
 const ECONOMY: [f64; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
 
+/// The loads hauled, and the next line times their miles: of all, of what travels, of goods.
+const LOADS_HAULED: usize = 22;
+
 const LINES: usize = 43;
 /// The current year and the ten before it.
 pub const LEDGER_YEARS: usize = 11;
@@ -184,6 +187,15 @@ impl Counter {
     pub fn lifetime(self) -> f32 {
         self.this_year + self.prior_years
     }
+}
+
+/// Which loads are asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hauled {
+    All = 0,
+    /// Passengers, mail and troops.
+    Express = 1,
+    Goods = 2,
 }
 
 /// How fast a company hauled, of one kind of cargo or of all (`0x0042a2e0`).
@@ -464,6 +476,19 @@ impl Finance {
     /// the balance lines, cash to bonds, it is the present balance.
     pub fn line_lifetime(&self, line: Line) -> f64 {
         self.lifetime[line as usize]
+    }
+
+    /// The loads the company hauled in a year, 0 years ago being the running one, and the same
+    /// times the miles they went; `None` beyond the ten years kept.
+    pub fn hauled(&self, what: Hauled, years_ago: usize) -> Option<[f64; 2]> {
+        let kind = what as usize;
+        if years_ago == 0 {
+            let loads = [self.loads, self.express_loads, self.freight_loads][kind];
+            return Some([loads.this_year, self.haste[kind].miles].map(f64::from));
+        }
+        let line = LOADS_HAULED + 2 * kind;
+        let year = |line: usize| self.ledger[line].get(years_ago).copied();
+        Some([year(line)?, year(line + 1)?])
     }
 
     fn sum(&self, lines: &[Line], years_ago: usize) -> Option<f64> {

@@ -28,7 +28,7 @@
 - The pointer says the grade of the track under it, how much runs there, and whether a building or a train earns.
 - **Where the graphics card draws the 3D view the world is the original's** (below): grey land, and tinted track, buildings and trains. In the other views track is a
   band and a building or a train a round mark over the world, and the ground keeps its colours.
-- *Declared:* A tender is not counted as a vehicle. A bought company's track begins at nothing. The colours are the original's usual ones; it has others for those who cannot tell these apart.
+- *Declared:* A tender is not counted as a vehicle. A bought company's track begins at nothing; that of a game taken over from a save has what the save counted ([ledger-v1.md](ledger-v1.md#beside-the-running-original)). The colours are the original's usual ones; it has others for those who cannot tell these apart.
 
 ## How it looks
 
@@ -47,7 +47,7 @@ Measured on pictures of the running original at one save, *Britain* in July 1845
 
 - Along the line by Dumfries the figures are the same to one, but for the steep pieces in its loop: 14 there and 12 here.
 - The cargo map has the black sky and the dark things too, on its own colours. The original shows loads as cars that stand there, ours as boxes.
-- *Declared:* names of stations, numbers of trains and the coins of industries stay, which the original has not. The figures' colours are by eye. From what
+- *Declared:* names of stations and numbers of trains stay, which the original has not. The figures' colours are by eye. From what
   zoom on the original writes them is not known.
 
 ## Checks

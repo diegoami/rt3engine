@@ -76,6 +76,8 @@ pub struct Options {
     pub trees_aside: bool,
     /// How loud the music is, in percent of the original's at full.
     pub music: u32,
+    /// The view moves while the pointer rests at the window's edge.
+    pub edge: bool,
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -126,6 +128,7 @@ impl Default for Options {
             weather: None,
             trees_aside: false,
             music: 100,
+            edge: true,
             sounds: 100,
             speech: 100,
         }
@@ -152,6 +155,7 @@ impl Options {
                 }
                 "frame-times" => options.times = value == "yes",
                 "light" => options.noon = value == "noon",
+                "edge" => options.edge = value != "still",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
@@ -188,7 +192,7 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -200,7 +204,8 @@ impl Options {
             if self.trees_aside { "yes" } else { "no" },
             self.music,
             self.sounds,
-            self.speech
+            self.speech,
+            if self.edge { "moves" } else { "still" }
         )
     }
 }
@@ -258,13 +263,14 @@ mod tests {
             weather: Some(8),
             trees_aside: true,
             music: 30,
+            edge: false,
             sounds: 0,
             speech: 30,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
         let odd =
-            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\nmusic 101\n";
+            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\nmusic 101\nedge perhaps\n";
         assert_eq!(Options::from_text(odd), Options::default());
     }
 

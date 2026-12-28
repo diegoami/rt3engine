@@ -27,6 +27,14 @@ pub(super) struct Before {
 }
 
 impl Session {
+    /// The books as they were when the game was taken over from a save, and the year it was then.
+    /// `None` for a game that did not begin so.
+    pub fn taken_over(&self) -> Option<(i32, &Finance)> {
+        let year = self.saved_calendar?.current.year;
+        let books = self.money.as_ref()?.first_books()?;
+        Some((i32::from(year), books))
+    }
+
     /// Goes on from what the companies of a save have counted, a boot input: in a game from
     /// a save with money, territories and freight, before any order, or `None`. Without it all
     /// counts begin at nothing, as in the first games from saves.

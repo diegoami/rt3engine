@@ -94,10 +94,7 @@ pub type Takes<'a> = dyn FnMut(&Frame, &[f32]) -> Result<(), String> + 'a;
 /// Plays the pair again and gives each picture to `out`, with the sound of its time: left and
 /// right of each moment, or nothing in a film without. An error if it does not come to the
 /// very state that was kept.
-pub fn film(
-    film: Film,
-    out: &mut Takes,
-) -> Result<Filmed, String> {
+pub fn film(film: Film, out: &mut Takes) -> Result<Filmed, String> {
     let choice = Choice {
         profile: film.profile,
         ..Choice::default()

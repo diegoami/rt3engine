@@ -19,6 +19,7 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
+use rt3play::edge::Edge;
 use rt3play::{
     apply_to_view,
     chrome::{Chrome, Wish},
@@ -1050,6 +1051,7 @@ fn watch_in(
     let mut screenshot = options.screenshot.clone();
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Pixels::default());
     let (mut title, mut told) = (String::new(), false);
+    let mut edge = Edge::default();
     let mut sea = 0;
     screen.forget();
     while screen.is_open()
@@ -1059,6 +1061,12 @@ fn watch_in(
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
+        edge.look(
+            &game.chrome,
+            &mut game.host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let pause = screen.asked().contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
@@ -1228,6 +1236,7 @@ fn play_in(
     let mut open = None;
 
     let clock = Instant::now();
+    let mut edge = Edge::default();
     let mut session_clock =
         SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
     let paused = session_clock.paused();
@@ -1256,6 +1265,12 @@ fn play_in(
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the
         // session, and the chrome is told what the host shows now.
+        edge.look(
+            &chrome,
+            &mut host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let (routed, state) = window::poll(
             &mut chrome,
             &mut host,
