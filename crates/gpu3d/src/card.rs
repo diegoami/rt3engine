@@ -1158,6 +1158,19 @@ fn flash(seconds: f64) -> Option<u32> {
     ((0.0..0.33).contains(&within) && odd < 0.67).then_some(nth as u32 % 4096)
 }
 
+/// The lightning at these seconds, by its number, and how far off it stands. It is drawn in
+/// the hardest rain alone.
+pub fn bolt(seconds: f64) -> Option<(u32, f64)> {
+    let nth = flash(seconds)?;
+    // As the shader throws its dice, `thrown(nth + 7919)`.
+    let mut h = (nth + 7919)
+        .wrapping_mul(747_796_405)
+        .wrapping_add(2_891_336_453);
+    h = ((h >> ((h >> 28) + 4)) ^ h).wrapping_mul(277_803_737);
+    let share = f64::from((h >> 22) ^ h) / 4_294_967_295.0;
+    Some((nth, 9_000.0 + 9_000.0 * share))
+}
+
 fn shade(seen: &raster3d::Sighted, away: f64, sun: [f64; 3]) -> [f64; 24] {
     let long = |v: [f64; 3]| v.iter().map(|part| part * part).sum::<f64>().sqrt();
     let unit = |v: [f64; 3]| v.map(|part| part / long(v));

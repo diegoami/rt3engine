@@ -43,6 +43,8 @@ pub enum MenuDo {
     Louder,
     SoundsQuieter,
     SoundsLouder,
+    SpeechQuieter,
+    SpeechLouder,
     NextPiece,
     Silence,
 }
@@ -180,6 +182,12 @@ impl Chrome {
             }
             MenuDo::SoundsLouder => {
                 self.menu.options.sounds = (self.menu.options.sounds + 10).min(100);
+            }
+            MenuDo::SpeechQuieter => {
+                self.menu.options.speech = self.menu.options.speech.saturating_sub(10);
+            }
+            MenuDo::SpeechLouder => {
+                self.menu.options.speech = (self.menu.options.speech + 10).min(100);
             }
             MenuDo::Quieter => {
                 self.menu.options.music = self.menu.options.music.saturating_sub(10);
@@ -359,6 +367,13 @@ impl Chrome {
             (
                 format!("How loud the sounds are: {}", loud(sounds)),
                 two(MenuDo::SoundsQuieter, MenuDo::SoundsLouder),
+            ),
+            (
+                format!(
+                    "How loud the spoken words are: {}",
+                    loud(self.menu.options.speech)
+                ),
+                two(MenuDo::SpeechQuieter, MenuDo::SpeechLouder),
             ),
             (piece, one(MenuDo::NextPiece, "The next piece")),
         ];

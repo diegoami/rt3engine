@@ -23,7 +23,7 @@ use client_core::scene::{Model, ModelInput, Texture};
 use client_core::WorldPoint;
 use raster3d::Rgb;
 
-pub use card::Card;
+pub use card::{bolt, Card};
 pub use raster3d::{Camera3, Frame};
 
 /// Which cards will do.

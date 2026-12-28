@@ -15,7 +15,11 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
   `cargo build --release -p rt3play --features device`. On Windows it always has it.
 - **Trains** of the company chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
   and what is at the right is heard there. As in the original a pause does not silence them.
-- **Not there yet:** trains of others, breakdowns, the sounds of buildings and weather, those of the start screen, and the spoken words.
+- **Buildings** near by are heard at work, each type with its own sounds, those that the original has silent not.
+- **Rain and thunder** are heard where the 3D view of a graphics card draws them.
+- **Words are spoken** for the 16 maps of the original's campaign: as a new game begins, when it is won and when it is lost. The music waits for them.
+  They have a loudness of their own, and are remembered as *speech*.
+- **Not there yet:** trains of others, breakdowns, the sounds of birds, forests, rivers and the sea, and those of the start screen.
 
 ## The original's music
 
@@ -69,6 +73,25 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 - *Declared:* a chug has 0.35 of a whistle's loudness at the same place (0.054 for 0.175, of one train); how far left or right a sound is heard; at most 12
   trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. A game without pull has no
   speeds, and its trains chug as if they stood.
+
+## Buildings, weather and words
+
+| What | Where in the program | In the running original |
+| --- | --- | --- |
+| Which types sound, how loud, how far and how often | table `0x005ed338`, 67 records of 36 bytes; `0x00411da0`, `0x00411e10`, `0x00411e50` | a small station: both kinds of sound |
+| A steady sound: 0.75 of the table's loudness, at most 1; full up to 110.4 units times its reach, gone at 64 times that | `0x0045b210` | 0.098 and 0.103 for the ears; ours by the rule 0.095 |
+| A chance sound: at the earliest 7 s after the last of the same building, then each millisecond with a chance of its frequency in 20,000, 0.6 of that beyond 6 cells; within 15 cells times its reach | `0x0045baf0` | 0.095 to 0.098; ours by the rule 0.10 |
+| Rain: 0.43, by how hard it rains | `0x0054d810`, `0x005ddb40` | not listened to |
+| Thunder: with each bolt one of six, 0.4 ms later for each unit, full up to 3,000 units, played at 16,000 to 32,383 samples a second | `0x0054c900` | not listened to |
+| Words: file *nnn* `_a` before a map of the campaign and `_b` after it is won, one of four after a loss; 0.8 of what is set | `0x004b89c0`, `0x004b8e60`, names `0x00621cf0` | not listened to |
+| Buildings go on in a pause | | yes |
+
+- The original's station was looked at from its usual near view, for which 219 units were measured above.
+- *Declared:* the words come in the game itself, for it has no campaign screen; in the original they are spoken there, and a loss is what won less than was asked.
+  The music's factor of 0.32 is taken for them too. At most 12 buildings at a time, the loudest. Bolts stand elsewhere than in the original, and so far off thunder
+  is by the bolts that are drawn. Not read: the many other remarks among the files of voices, and what the tutorial says.
+- Heard in our window on Linux: the words of *Go West!* at 0.256, the music after them, and in a storm over Boston the rain at 0.177 with thunder.
+  While the machine was busy with the whole test suite there were gaps of a second in it.
 
 ## How it is done
 
