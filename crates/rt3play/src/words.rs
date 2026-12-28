@@ -43,6 +43,7 @@ pub(crate) fn bars(bars: BuildBars) -> Option<String> {
         (bars.track, "lay track"),
         (bars.stations, "build stations"),
         (bars.trains, "buy trains"),
+        (bars.replacing, "replace locomotives"),
     ];
     let named: Vec<&str> = (named.iter())
         .filter(|(barred, _)| *barred)
@@ -313,6 +314,9 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             BuyRefusal::TooExpensive(_) => ("You cannot pay for that locomotive", EARN),
             other => return self::refusal(&Refusal::Buy(other.clone())),
         },
+        Refusal::Replace(ReplaceRefusal::Barred) => {
+            ("This map lets nobody replace locomotives", USE_WHAT_STANDS)
+        }
         Refusal::Replace(ReplaceRefusal::BrokenDown { .. }) => (
             "The train is broken down",
             "Its locomotive can be replaced once it runs again.",

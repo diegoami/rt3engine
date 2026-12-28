@@ -2998,7 +2998,9 @@ impl Chrome {
                     let last: Vec<Control> =
                         [Control::AllTrains].into_iter().chain(cargo).collect();
                     placed.extend(self.row(row(2), &last));
-                    placed.extend(self.row(row(3), &[Control::Replace, Control::Copy]));
+                    let replace = self.railway.replaceable.then_some(Control::Replace);
+                    let more: Vec<Control> = replace.into_iter().chain([Control::Copy]).collect();
+                    placed.extend(self.row(row(3), &more));
                 } else {
                     placed.extend(self.row(row(1), &[Control::PickTrain]));
                 }

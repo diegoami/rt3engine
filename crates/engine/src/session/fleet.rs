@@ -2156,6 +2156,9 @@ impl Session {
         let fleet = self.fleet.as_ref().ok_or(ReplaceRefusal::OneTrain)?;
         let owned = fleet.get(train);
         let owned = owned.ok_or(ReplaceRefusal::UnknownTrain { train })?;
+        if self.bars_now().replacing {
+            return Err(ReplaceRefusal::Barred);
+        }
         // `0x004a71d0`, `RT3.lng` 594.
         if owned
             .pulled

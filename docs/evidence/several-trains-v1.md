@@ -73,7 +73,7 @@ count as the company's profit.
 Read in the program of 1.05, 2026-12-28; not played there.
 
 - **Another locomotive** (manual, page 53; `0x004aefb0`, for the rivals called by `0x00409300`): the new one costs its **whole price**, taken from the cash and put among the trains' value. **The old one brings nothing:** what it stood for in the books goes to *misc. costs*. It is bought in this year, and water, sand and oil are full (`+0xd4`, `+0xdc` to `+0xe4`). Stops, cars and cargo are not touched, and the function asks nothing about where the train is.
-- **Not while it is broken down** or crashed (`0x004a71d0` in the window's handler at `0x00514d50`, `RT3.lng` 594). A map may bar it (`+0x4a97`, `RT3.lng` 2570): *Greenland Growing* and *War Effort* do.
+- **Not while it is broken down** or crashed (`0x004a71d0` in the window's handler at `0x00514d50`, `RT3.lng` 594). A map may bar it (`+0x4a97`, `RT3.lng` 2570): *Greenland Growing* and *War Effort* do ([build-bars-v1.md](build-bars-v1.md)).
 - **A copy** (`0x00436820`) opens the window for a new train with the same locomotive, stops, cargo and priority filled in; the player buys it there. For a crashed train the same window comes behind *Would you like to replace this train?* (`RT3.lng` 342).
 - *Not read:* whether the purchase of the new locomotive is refused where the cash falls short. Here it is, as every train is.
 
@@ -85,7 +85,7 @@ number of any train the company has. One is new:
 | Order | Log form | Refused |
 |---|---|---|
 | `RetireTrain {train}` | `{"retire-train":{"train":2}}` | `UnknownTrain`; `OneTrain` in a game without the field. The command line says `RetireRefused` |
-| `ReplaceLocomotive {train, locomotive}` | `{"replace-locomotive":{"locomotive":"Planet Loco","train":2}}` | `OneTrain`, `UnknownTrain`, `BrokenDown`, then what a purchase is refused for (`NotOnSale`, `NoPrice`, `TrainTooExpensive`), then `NoElectricTrack`: declared, where not all of the train's way has a wire. The command line says `ReplaceRefused` |
+| `ReplaceLocomotive {train, locomotive}` | `{"replace-locomotive":{"locomotive":"Planet Loco","train":2}}` | `OneTrain`, `UnknownTrain`, `ReplacingBarred`, `BrokenDown`, then what a purchase is refused for (`NotOnSale`, `NoPrice`, `TrainTooExpensive`), then `NoElectricTrack`: declared, where not all of the train's way has a wire. The command line says `ReplaceRefused` |
 
 A number is never given twice.
 
@@ -295,7 +295,7 @@ The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7
 
 ## Missing
 
-- *Greenland Growing* and *War Effort* bar the player from replacing locomotives, and here they do not yet ([map-conditions-v1.md](map-conditions-v1.md)).
+- **A train that the player retires books no loss.** The original books the price of its locomotive under *misc. costs* (`0x004acda0`), as here when a locomotive is replaced or a train is destroyed. It moves every game in which a train is retired, so it waits for `money` 5, the next joint change of rules (decided 2026-12-28).
 - What the original does with trains that cross or meet at a junction. Here trains on two
   branches do not see each other before they are on the same line.
 - Breakdowns, fuel and age came with #413 ([train-movement-v1.md](train-movement-v1.md)). Nobody gets past a train that has broken down.

@@ -80,7 +80,9 @@ mod ways;
 pub use bonus::{CityNews, Start as CityOffers, CITY_BONUS_VERSION};
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
-pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
+pub use double::{
+    build_bars_version, DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION,
+};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
@@ -1689,6 +1691,8 @@ pub enum ReplaceRefusal {
     OneTrain,
     /// The company has no such train.
     UnknownTrain { train: usize },
+    /// The scenario lets nobody replace locomotives (`RT3.lng` 2570).
+    Barred,
     /// It has broken down or crashed (`RT3.lng` 594).
     BrokenDown { train: usize },
     /// The new one cannot be bought.
@@ -1704,6 +1708,7 @@ impl ReplaceRefusal {
         match self {
             ReplaceRefusal::OneTrain => "OneTrain",
             ReplaceRefusal::UnknownTrain { .. } => "UnknownTrain",
+            ReplaceRefusal::Barred => "ReplacingBarred",
             ReplaceRefusal::BrokenDown { .. } => "BrokenDown",
             ReplaceRefusal::Buy(reason) => reason.name(),
             ReplaceRefusal::NoElectricTrack => "NoElectricTrack",
@@ -3453,6 +3458,11 @@ impl Session {
         self.price_of(locomotive, cars).map(|_| ())
     }
 
+    /// What a train costs, or why it cannot be bought.
+    pub fn price_of_train(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
+        self.price_of(locomotive, cars)
+    }
+
     /// What a train costs that may be bought now; 0 in a sandbox.
     fn price_of(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
         if self.bars_now().trains {
@@ -5161,9 +5171,13 @@ impl Session {
                     track,
                     stations,
                     trains,
+                    replacing,
                 } = self.build_bars;
                 let bars = [apart, track, stations, trains].map(u8::from);
-                writeln!(out, "build-bars {BUILD_BARS_VERSION} {bars:?}").unwrap();
+                let mut bars = bars.to_vec();
+                bars.extend(replacing.then_some(1));
+                let version = build_bars_version(self.build_bars);
+                writeln!(out, "build-bars {version} {bars:?}").unwrap();
             }
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();

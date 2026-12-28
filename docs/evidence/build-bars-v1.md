@@ -63,6 +63,8 @@ The word after it, `+0x4aaf`, is another condition: how much track may be laid. 
 
 The original says "That action is not allowed in this scenario." Other companies were held to these before ([rivals-v1.md](rivals-v1.md)). Now the player is, with `TrackBarred`, `StationBarred` and `TrainsBarred`; a second track counts as track and a larger station as a station (*declared*). **Seen in the running game:** all three tools on *War Effort*, station and train on *Greenland Growing*.
 
+**No other locomotive for a train** is a condition of its own (`+0x4a97`, `RT3.lng` 2570), of *War Effort* and *Greenland Growing* alone. Held since a player can replace one, by **`build_bars` 2 for new games of those two maps**; every other game that has the rule stays at 1, and so do kept games of the two. A game that begins from a save does not hold it. `ReplaceLocomotive` is refused with `ReplacingBarred`, and the button is not there. Not seen in the running game.
+
 *War Effort* gives the player one locomotive, by a choice on the first day, and that is all there will be. Plays of it that were recorded before bought trains and built, which the original does not allow.
 
 ## Other companies on the eleven maps
