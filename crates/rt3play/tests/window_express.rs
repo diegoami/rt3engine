@@ -1136,3 +1136,110 @@ fn esc_closes_what_is_open_and_then_opens_the_menu() {
     assert!(window.clock.paused());
     assert!(!window.chrome.quitting());
 }
+
+/// Every page of the ledger in the installed *Britain*, some years on: what it says is what
+/// the books say, no two columns lie on each other, and a further click on a page that is of
+/// one company goes to the next.
+#[test]
+fn every_page_of_the_ledger_is_read() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the pages of the ledger");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    let mut session = made.expect("a new game");
+    while session.month() < 38 {
+        if let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+        session.step();
+    }
+    let rivals: Vec<(String, f64)> = session
+        .rivals()
+        .iter()
+        .map(|one| {
+            (
+                one.name.to_string(),
+                one.books.book_value(0).expect("its worth"),
+            )
+        })
+        .collect();
+    assert!(!rivals.is_empty());
+    let digest = session.state_digest();
+    let mut window = over(session);
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    window.click_control(Control::Ledger, 100);
+    settle(&mut window, 120);
+    let mut t_ms = 200;
+    for page in LedgerPage::ALL {
+        window.click_control(Control::TurnLedger(page), t_ms);
+        settle(&mut window, t_ms + 20);
+        t_ms += 100;
+        window.frame();
+        let lists = window.host.railway().lists;
+        for line in &lists.lines {
+            assert_eq!(line.cells.len(), lists.heads.len(), "{page:?}");
+        }
+        // The headings are as wide as what stands under them.
+        let heads = (0..lists.heads.len()).map(|column| {
+            window
+                .chrome
+                .rect_of(Control::SortLedger(column))
+                .expect("a heading")
+        });
+        let heads: Vec<_> = heads.collect();
+        for pair in heads.windows(2) {
+            assert!(pair[0].right() <= pair[1].x + 12, "{page:?}: {pair:?}");
+        }
+        match page {
+            LedgerPage::Balance => {
+                assert_eq!(lists.title, "Your company");
+                assert_eq!(lists.lines.len(), 4, "now and three years");
+                let now: Vec<f64> = lists.lines[0]
+                    .cells
+                    .iter()
+                    .filter_map(|one| one.value)
+                    .collect();
+                let has: f64 = now[1..7].iter().sum();
+                assert!((has - now[7]).abs() < 1.0, "{now:?}");
+                for (name, worth) in &rivals {
+                    window.click_control(Control::TurnLedger(page), t_ms);
+                    settle(&mut window, t_ms + 20);
+                    t_ms += 100;
+                    let lists = window.host.railway().lists;
+                    assert_eq!(&lists.title, name);
+                    assert_eq!(lists.lines[0].cells[7].value, Some(*worth));
+                }
+                window.click_control(Control::TurnLedger(page), t_ms);
+                settle(&mut window, t_ms + 20);
+                t_ms += 100;
+                assert_eq!(window.host.railway().lists.title, "Your company");
+            }
+            LedgerPage::Shares => {
+                assert!(
+                    lists.title.starts_with("Your company: $"),
+                    "{}",
+                    lists.title
+                );
+                assert_eq!(lists.lines.len(), 3);
+                assert_eq!(lists.curves.len(), 5);
+                // The last year stands first in the rows and last in the curves.
+                let last = lists.curves[0].1.last().copied();
+                assert_eq!(lists.lines[0].cells[1].value, last);
+            }
+            LedgerPage::Cargo => {
+                let names = window.host.railway().cargo_names.len();
+                assert_eq!(lists.lines.len(), names);
+            }
+            LedgerPage::Players => {
+                assert_eq!(lists.lines[0].cells[0].words, "You");
+                assert!(lists.lines.len() > rivals.len());
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(window.host.session().state_digest(), digest);
+}

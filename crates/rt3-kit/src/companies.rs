@@ -506,6 +506,24 @@ impl Finance {
 
     /// Book value per share: computed for the running year, as stored for a
     /// finished one.
+    /// What a share stood for in a year that is over, the last as 1: its price, its part of the
+    /// book value, of the revenue and of the profit, and what it was paid. `None` before the
+    /// company was founded, as seen in `year`.
+    pub fn a_share_in(&self, years_ago: usize, year: u16) -> Option<[f64; 5]> {
+        let since = usize::from(year.checked_sub(self.founded_year)?);
+        if years_ago == 0 || years_ago > since || years_ago >= LEDGER_YEARS {
+            return None;
+        }
+        let lines = [
+            deals::LINE_SHARE_PRICE,
+            LINE_BOOK_VALUE_PER_SHARE,
+            LINE_REVENUE_PER_SHARE,
+            LINE_EARNINGS_PER_SHARE,
+            LINE_DIVIDEND_PER_SHARE,
+        ];
+        Some(lines.map(|line| self.ledger[line][years_ago]))
+    }
+
     pub fn book_value_per_share(&self, years_ago: usize) -> Option<f64> {
         if years_ago > 0 {
             return self.ledger[LINE_BOOK_VALUE_PER_SHARE]

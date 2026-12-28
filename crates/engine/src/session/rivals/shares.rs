@@ -147,6 +147,17 @@ impl Ticker {
     }
 }
 
+/// What somebody who deals in shares has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wealth {
+    /// `None` for the player.
+    pub player: Option<i32>,
+    /// The other company they run.
+    pub runs: Option<u32>,
+    pub cash: i64,
+    pub shares: i64,
+}
+
 impl Session {
     /// Whether the player and all others can deal in the shares of every company, and
     /// companies can be bought.
@@ -247,6 +258,42 @@ impl Session {
             Some((company, shares, one.books.price_after(&one.market, 0)))
         })
         .collect()
+    }
+
+    /// Everybody who deals in shares, the player (`None`) first: their number, the company they
+    /// run, their cash, and what all their shares are worth now.
+    pub fn everybody(&self) -> Vec<Wealth> {
+        let worth = |company: u32, purse: &Purse| {
+            let one = self.listed(company)?;
+            Some(purse.stock(one.books.price_after(&one.market, 0)))
+        };
+        let own = self
+            .purse()
+            .zip(self.share_price())
+            .map(|(purse, price)| Wealth {
+                player: None,
+                runs: None,
+                cash: purse.cash,
+                shares: purse.stock(price) + self.stakes_worth(YOU),
+            });
+        let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        let runs = rivals.filter(|one| one.ended.is_none()).filter_map(|one| {
+            let (player, purse) = (one.whose().player, one.purse()?);
+            (player != 0).then(|| Wealth {
+                player: Some(player),
+                runs: Some(one.id),
+                cash: purse.cash,
+                shares: worth(one.id, purse).unwrap_or(0) + self.stakes_worth(player),
+            })
+        });
+        let lone = self.rivals.iter().flat_map(|rivals| &rivals.lone);
+        let lone = lone.map(|one| Wealth {
+            player: Some(one.id),
+            runs: None,
+            cash: one.cash,
+            shares: self.stakes_worth(one.id),
+        });
+        own.into_iter().chain(runs).chain(lone).collect()
     }
 
     /// What the player owns beside the company: cash, and all their shares at what they cost

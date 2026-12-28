@@ -600,6 +600,11 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
+        Control::TurnLedger(LedgerPage::Balance) => "Balance",
+        Control::TurnLedger(LedgerPage::Shares) => "Shares",
+        Control::TurnLedger(LedgerPage::Industry) => "Industry",
+        Control::TurnLedger(LedgerPage::Cargo) => "Cargo",
+        Control::TurnLedger(LedgerPage::Players) => "Players",
         Control::TurnLedger(LedgerPage::Trains) => "Trains",
         Control::TurnLedger(LedgerPage::Stations) => "Stations",
         Control::SortLedger(_) | Control::LedgerRow(_) => "",
@@ -1153,6 +1158,26 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::TurnLedger(LedgerPage::Accounts) => (
             "Accounts",
             "What came in by the year, what it was for, and what it cost.",
+        ),
+        Control::TurnLedger(LedgerPage::Balance) => (
+            "Balance sheet",
+            "What a company has and owes, by the year. Click again for the next company.",
+        ),
+        Control::TurnLedger(LedgerPage::Shares) => (
+            "What a share stood for",
+            "Price, worth, revenue, profit and dividend. Click again for the next company.",
+        ),
+        Control::TurnLedger(LedgerPage::Industry) => (
+            "List of industries",
+            "Those your company owns, and what they earn.",
+        ),
+        Control::TurnLedger(LedgerPage::Cargo) => (
+            "List of cargoes",
+            "How much of each lies on the map, and what a load is worth.",
+        ),
+        Control::TurnLedger(LedgerPage::Players) => (
+            "Who owns how much",
+            "You and the others: cash, shares, and both together.",
         ),
         Control::TurnLedger(LedgerPage::Trains) => (
             "List of trains",
