@@ -46,6 +46,9 @@ pub const SLOTS_VERSION: u32 = 5;
 /// How a new game has the upgrades that stand on its map, for the boot record of one whose
 /// map has any.
 pub const MAP_UPGRADES_VERSION: u32 = 1;
+/// How a new game has the loads that its map gives once, for the boot record of one whose map
+/// has any ([`Freight::make_once`]).
+pub const FIRST_LOADS_VERSION: u32 = 1;
 /// A station's price is held to where its cargo went until the very day that ends, however
 /// often the freight is looked at.
 pub const TO_THE_DAY_VERSION: u32 = 2;
@@ -118,6 +121,24 @@ impl CargoChoice {
 pub struct CargoChoices {
     pub all: CargoChoice,
     pub at: BTreeMap<usize, CargoChoice>,
+    /// How many cars of it.
+    pub most: MostCars,
+}
+
+/// How many cars a train leaves its stops with at the most, and single stations. As many as
+/// it was bought with where nothing is said.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MostCars {
+    pub all: Option<usize>,
+    pub at: BTreeMap<usize, usize>,
+}
+
+impl MostCars {
+    /// How many it takes at a station, of a train that has `own` cars.
+    pub fn at(&self, station: usize, own: usize) -> usize {
+        let told = self.at.get(&station).copied().or(self.all);
+        told.unwrap_or(own).min(MOST_CARS)
+    }
 }
 
 impl CargoChoices {
@@ -170,6 +191,8 @@ pub struct SavedTowns {
     pub books: bool,
     /// Which industries are upgraded, and how far the others have come to it.
     pub upgrades: bool,
+    /// Whether its cargo was made once, before the game ([`FIRST_LOADS_VERSION`]).
+    pub first_loads: bool,
 }
 
 /// A map's freight at the opening of a game: a boot input of a session.
@@ -208,6 +231,8 @@ pub struct Wanted {
     pub slots: bool,
     /// Industries that stand upgraded on the map are so ([`MAP_UPGRADES_VERSION`]).
     pub upgrades: bool,
+    /// The map's cargo is made once, before the game ([`FIRST_LOADS_VERSION`]).
+    pub first_loads: bool,
 }
 
 impl Opening {
@@ -286,7 +311,12 @@ impl Opening {
                 wanted.drawn,
                 wanted.express,
                 wanted.town_loads,
-                [wanted.early_rails, wanted.slots, wanted.upgrades],
+                [
+                    wanted.early_rails,
+                    wanted.slots,
+                    wanted.upgrades,
+                    wanted.first_loads,
+                ],
             )
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight, wanted.drawn))
@@ -319,6 +349,9 @@ impl Opening {
         let mut freight = loaded
             .open_saved(&save.tiles, calendar, seed, density)
             .map_err(|error| WorldError::new(path, error))?;
+        if from.first_loads && rt3_kit::buildings::is_made_once(bytes) {
+            freight.was_made_once();
+        }
         if from.waiting {
             let unread = || WorldError::new(path, "who waits in the save does not read");
             let groups = rt3_kit::express::read(bytes).ok_or_else(unread)?;
@@ -1718,11 +1751,15 @@ fn choose(freight: &Freight, (from, to): (usize, usize), admits: u64, floor: f32
             continue;
         }
         let there = freight.stop_price(to, offer.cargo)?;
-        let gain = (there - offer.price) as f32 * offer.loads.min(1.0);
+        let gain = match freight.boards_whatever_it_earns(offer.cargo) {
+            Some(worth) => worth,
+            None => (there - offer.price) as f32,
+        };
+        let gain = gain * offer.loads.min(1.0);
         weigh(offer.cargo, offer.loads, gain);
     }
     // For the three it is all they pay: they cost nothing where they wait.
-    if freight.has_express() {
+    if freight.has_express() && !freight.is_made_once() {
         for cargo in 0..freight.map().cargo.len() {
             let kind = freight.express_kind(cargo);
             if let Some(kind) = kind.filter(|_| admits >> cargo & 1 != 0) {

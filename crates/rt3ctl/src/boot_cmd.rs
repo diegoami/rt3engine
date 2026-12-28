@@ -533,6 +533,7 @@ pub(crate) fn import_session(
             density: state >= DENSITY_SINCE,
             books: state >= BOOKS_SINCE,
             upgrades: state >= UPGRADES_SINCE,
+            first_loads: state >= SHARED_SINCE,
             waiting: of_freight >= engine::carriage::TRAVELLERS_VERSION,
             slots: of_freight >= engine::carriage::SLOTS_VERSION,
         },
@@ -826,6 +827,8 @@ pub(crate) struct MapGame {
     /// Whether cities offer a bonus to who connects them.
     pub city_bonus: bool,
     pub map_upgrades: bool,
+    /// Whether the map's cargo is made once, before the game.
+    pub first_loads: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -871,6 +874,7 @@ pub(crate) fn start_map_session(
         shared_track,
         city_bonus,
         map_upgrades,
+        first_loads,
         rivals,
         computer_players,
         towns,
@@ -945,6 +949,7 @@ pub(crate) fn start_map_session(
                     early_rails: of_freight >= engine::carriage::TRAVELLERS_VERSION,
                     slots: of_freight >= engine::carriage::SLOTS_VERSION,
                     upgrades: map_upgrades,
+                    first_loads,
                 },
             )
         })

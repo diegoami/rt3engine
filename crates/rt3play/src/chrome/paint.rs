@@ -385,7 +385,8 @@ impl Chrome {
             | Control::TakeGoods
             | Control::TakeExpress
             | Control::TakeNamed(_)
-            | Control::LeaveWith(_) => self.is_taken(control),
+            | Control::LeaveWith(_)
+            | Control::TakeAtMost(_) => self.is_taken(control),
             Control::Engine(index) => {
                 let engines = &self.railway.engines;
                 engines.get(index).is_some_and(|engine| engine.chosen)

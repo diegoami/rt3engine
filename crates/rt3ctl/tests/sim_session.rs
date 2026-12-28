@@ -248,6 +248,7 @@ fn a_new_game_has_the_upgrades_that_stand_on_its_map() {
     assert_ne!(kept["state_sha256"], first);
     let boot = kept["boot"].as_object_mut().unwrap();
     boot.remove("map_upgrades");
+    boot.remove("first_loads");
     boot.remove("obstacles");
     let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "rules": 11,
         "services": 1, "towns": 2, "trains": 9});

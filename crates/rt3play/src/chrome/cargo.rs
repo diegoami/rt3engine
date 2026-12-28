@@ -5,11 +5,12 @@
 //! train window's stops, and has what that one has: the stop it is about with an arrow
 //! to either side, any cargo, any freight or any express, and each cargo by name.
 //! Declared: it stands on the original's dialog frame with this client's lettered
-//! buttons, a train can be told several cargoes, and the most cars, the caboose
-//! and the dining car are not offered. The least cars stand in a row of numbers, as there. The second stands at the original's
+//! buttons, a train can be told several cargoes, and the caboose
+//! and the dining car are not offered. The least and the most cars stand in a row of numbers
+//! each. The second stands at the original's
 //! button for the ledger, and shows of it what trains earned.
 
-use engine::carriage::CargoChoice;
+use engine::carriage::{CargoChoice, MOST_CARS};
 use raster2d::Frame;
 use rt3_kit::typed::plain_name;
 
@@ -27,6 +28,7 @@ const BRIGHT: &str = "Bright: waits at a stop now. Dark: none there.";
 const NO_STOPS: &str = "Add its stops first to see what waits there.";
 
 const LEAST: &str = "Leaves with at least";
+const MOST: &str = "Takes at most";
 
 /// What waiting for cars means: the original has no limit of time either.
 fn waits_for(cars: usize) -> String {
@@ -83,14 +85,14 @@ impl Chrome {
         Some((view.train, view.places.get(self.choice_place())?.station))
     }
 
-    /// Whether the sheet has the row of the least cars.
-    fn waits_for(&self) -> Option<usize> {
-        self.choice()?.most
+    /// Whether the sheet has the rows of the most and the least cars.
+    fn counts(&self) -> bool {
+        self.choice().is_some_and(|view| view.counts)
     }
 
     /// Its rows of buttons under the title.
     fn choice_rows(&self) -> i64 {
-        1 + i64::from(self.waits_for().is_some())
+        1 + 2 * i64::from(self.counts())
     }
 
     /// The order a click on the sheet stands for: the train, the station and what it
@@ -163,14 +165,15 @@ impl Chrome {
         (self.line_height() + self.art(12.0)).max(self.art(44.0))
     }
 
-    /// The room of the least cars' numbers, right of the words for them.
-    fn least_row(&self, sheet: Rect) -> Rect {
+    /// The room of the numbers of the most cars, or below it of the least, right of the words
+    /// for them.
+    fn numbers(&self, sheet: Rect, row: i64) -> Rect {
         let page = self.sheet_page(sheet);
         let h = self.head_height();
         let words = self.skin.width(&self.board, Face::Body, LEAST) + self.art(12.0);
         Rect {
             x: page.x + words,
-            y: page.y + 2 * (h + self.art(8.0)),
+            y: page.y + (2 + row) * (h + self.art(8.0)),
             w: page.w - words,
             h,
         }
@@ -229,14 +232,23 @@ impl Chrome {
                     },
                     label: places::label(control).to_string(),
                 }));
-                if let Some(most) = view.most {
-                    let row = self.least_row(sheet);
-                    let count = most as i64 + 1;
+                let most = view
+                    .places
+                    .get(self.choice_place())
+                    .map_or(0, |one| one.most);
+                let rows = [(MOST_CARS, true), (most, false)].into_iter().enumerate();
+                for (nth, (last, takes)) in rows.filter(|_| view.counts) {
+                    let row = self.numbers(sheet, nth as i64);
+                    // One below the other, by the original's nine.
+                    let count = MOST_CARS as i64 + 1;
                     let w = ((row.w + gap) / count - gap).min(2 * h);
-                    placed.extend((0..count).map(|cars| Placed {
-                        control: Control::LeaveWith(cars as usize),
+                    placed.extend((0..=last).map(|cars| Placed {
+                        control: match takes {
+                            true => Control::TakeAtMost(cars),
+                            false => Control::LeaveWith(cars),
+                        },
                         rect: Rect {
-                            x: row.right() - (count - cars) * (w + gap) + gap,
+                            x: row.right() - (count - cars as i64) * (w + gap) + gap,
                             w,
                             ..row
                         },
@@ -315,8 +327,12 @@ impl Chrome {
         let Some(choice) = place.map(|place| &place.choice) else {
             return false;
         };
-        if let Control::LeaveWith(cars) = control {
-            return place.is_some_and(|place| place.least == cars);
+        match control {
+            Control::LeaveWith(cars) => {
+                return place.is_some_and(|place| place.least.min(place.most) == cars)
+            }
+            Control::TakeAtMost(cars) => return place.is_some_and(|place| place.most == cars),
+            _ => {}
         }
         match (control, choice) {
             (Control::TakeAny, CargoChoice::AsItComes)
@@ -351,12 +367,13 @@ impl Chrome {
                 Some(_) if place.least > 0 => (waits_for(place.least), paint::NOTE),
                 Some(_) => (BRIGHT.to_string(), paint::INK),
             };
-            if self.waits_for().is_some() {
-                let row = self.least_row(sheet);
+            let rows = [(0, MOST), (1, LEAST)];
+            for (nth, words) in rows.into_iter().filter(|_| self.counts()) {
+                let row = self.numbers(sheet, nth);
                 let at = (page.x, row.y + (row.h - line) / 2);
                 let ink = paint::INK;
                 self.skin
-                    .write(frame, &self.board, Face::Body, LEAST, at, ink, row.x);
+                    .write(frame, &self.board, Face::Body, words, at, ink, row.x);
             }
             // A loss that is coming is said in place of what the kinds are.
             let (first, ink) = match &place.loses {

@@ -16,7 +16,7 @@ use std::cell::{OnceCell, RefCell};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
-use crate::carriage::MOST_CARS;
+use crate::carriage::{MostCars, MOST_CARS};
 use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
 use crate::services::Supply;
@@ -682,7 +682,11 @@ impl Owned {
         let trip = self.trip.as_ref().filter(|trip| trip.dwelling())?;
         let (next, _) = trip.schedule_progress();
         let here = trip.schedule.stops.get(next.checked_sub(1)?)?;
-        let told = self.least.at(here.station.slot);
+        let most = self
+            .choices
+            .most
+            .at(here.station.slot, self.consist.car_count());
+        let told = self.least.at(here.station.slot).min(most);
         Some(told.max(usize::from(self.waits && next == 1)))
     }
 
@@ -1692,11 +1696,55 @@ impl Session {
                 return Err(CargoRefusal::NoStop { station });
             }
         }
-        let room = owned.consist.car_count().min(MOST_CARS);
+        let (own, most) = (owned.consist.car_count(), &owned.choices.most);
+        let room = match station {
+            Some(station) => most.at(station, own),
+            None => {
+                let single = most.at.values().copied().max();
+                let all = most.all.unwrap_or(own).min(MOST_CARS);
+                single.map_or(all, |single| single.max(all))
+            }
+        };
         if cars > room {
             return Err(CargoRefusal::TooFewCars { cars: room });
         }
         Ok(())
+    }
+
+    /// Checks a `TakeCars` as [`Session::apply`] would, without applying it.
+    pub fn check_most(
+        &self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), CargoRefusal> {
+        // The same trains can be told so, and the same of their stops.
+        self.check_least(train, station, 0)?;
+        match cars > MOST_CARS {
+            true => Err(CargoRefusal::TooFewCars { cars: MOST_CARS }),
+            false => Ok(()),
+        }
+    }
+
+    pub(super) fn take_cars(&mut self, id: usize, station: Option<usize>, cars: usize) {
+        let Some(fleet) = &mut self.fleet else {
+            return;
+        };
+        let Some(index) = fleet.position(id) else {
+            return;
+        };
+        let most = &mut fleet.trains[index].choices.most;
+        match station {
+            Some(station) => {
+                most.at.insert(station, cars);
+            }
+            None => {
+                *most = MostCars {
+                    all: Some(cars),
+                    ..MostCars::default()
+                }
+            }
+        }
     }
 
     pub(super) fn set_priority(&mut self, id: usize, priority: Priority) {
@@ -1741,10 +1789,8 @@ impl Session {
                 train.choices.at.insert(station, choice);
             }
             None => {
-                train.choices = CargoChoices {
-                    all: choice,
-                    ..CargoChoices::default()
-                }
+                train.choices.all = choice;
+                train.choices.at.clear();
             }
         }
         if let (Some(carriage), Some((stops, _))) = (&self.carriage, &train.stops) {
@@ -2065,6 +2111,7 @@ impl Session {
             // A station that is left out takes its own choice with it.
             let kept = |station: &usize, _: &mut usize| stops.contains(station);
             train.least.at.retain(kept);
+            train.choices.most.at.retain(kept);
             train
                 .choices
                 .at
@@ -2559,6 +2606,7 @@ impl Session {
             (train.state, train.moved) = (State::Standing, 0.0);
             train.aboard = Aboard::default();
             train.choices.at.clear();
+            train.choices.most.at.clear();
             train.least.at.clear();
             self.fleet = Some(fleet);
             return Fate::Waits;
@@ -2706,10 +2754,20 @@ impl Fleet {
                 }
                 write!(out, " {dwell}").unwrap();
             }
-            if train.choices != CargoChoices::default() {
+            let most = &train.choices.most;
+            if train.choices.all != CargoChoice::default() || !train.choices.at.is_empty() {
                 write!(out, " takes {}", choice_text(&train.choices.all)).unwrap();
                 for (station, choice) in &train.choices.at {
                     write!(out, " at {station} {}", choice_text(choice)).unwrap();
+                }
+            }
+            if *most != MostCars::default() {
+                write!(out, " most").unwrap();
+                if let Some(cars) = most.all {
+                    write!(out, " {cars}").unwrap();
+                }
+                for (station, cars) in &most.at {
+                    write!(out, " at {station} {cars}").unwrap();
                 }
             }
             if train.least != LeastCars::default() {

@@ -1166,6 +1166,13 @@ pub enum SessionOrder {
         station: Option<usize>,
         cars: usize,
     },
+    /// Says how many cars a train leaves its stops with at the most, or one of its stations: 0
+    /// to 8, whatever it was bought with. It holds from its next loading on.
+    TakeCars {
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    },
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
@@ -1302,6 +1309,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("wait-for-cars {train} {station} {cars}")
+            }
+            SessionOrder::TakeCars {
+                train,
+                station,
+                cars,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("take-cars {train} {station} {cars}")
             }
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
@@ -1536,7 +1551,7 @@ pub enum Refusal {
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
     Double(DoubleRefusal),
-    /// `ChooseCargo` or `WaitForCars` was refused, for the named reason.
+    /// `ChooseCargo`, `WaitForCars` or `TakeCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -3218,7 +3233,7 @@ impl Session {
         let leg = Leg {
             from,
             to,
-            cars: train.consist.car_count(),
+            cars: choices.most.at(from, train.consist.car_count()),
             locomotive: &train.consist.locomotive,
             choice: choices.at(from),
         };
@@ -4166,6 +4181,15 @@ impl Session {
                 self.check_least(train, station, cars)
                     .map_err(Refusal::Cargo)?;
                 self.wait_for(train, station, cars);
+            }
+            SessionOrder::TakeCars {
+                train,
+                station,
+                cars,
+            } => {
+                self.check_most(train, station, cars)
+                    .map_err(Refusal::Cargo)?;
+                self.take_cars(train, station, cars);
             }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();

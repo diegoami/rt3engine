@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 40] = [
+const BOOT_FIELDS: [&str; 41] = [
     LEVEL,
     COUNTS,
     "save",
@@ -114,6 +114,7 @@ const BOOT_FIELDS: [&str; 40] = [
     "shared_track",
     "city_bonus",
     "map_upgrades",
+    "first_loads",
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
@@ -430,7 +431,7 @@ pub enum Refusal {
     NameRefused(String),
     /// The engine refused an order that takes something down.
     TakeDownRefused(String),
-    /// The engine refused a `ChooseCargo` or a `WaitForCars`.
+    /// The engine refused a `ChooseCargo`, a `WaitForCars` or a `TakeCars`.
     CargoRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
@@ -1066,6 +1067,7 @@ enum BootSource {
         shared_track: bool,
         city_bonus: bool,
         map_upgrades: bool,
+        first_loads: bool,
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
@@ -1128,8 +1130,8 @@ pub(crate) const UPGRADES_SINCE: u32 = 6;
 /// Since this one the save's buildings stop track (`obstacles` 1).
 pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// Since this one track may join another company's (`shared_track` 1), and does where it does
-/// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1). No
-/// game has it yet.
+/// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1),
+/// and a map whose cargo was made once stays so (`first_loads` 1). No game has it yet.
 pub(crate) const SHARED_SINCE: u32 = 8;
 
 /// The rules of an imported game that have had one version so far, by their names in a
@@ -1382,6 +1384,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             shared_track,
             city_bonus,
             map_upgrades,
+            first_loads,
             rivals,
             computer_players,
             towns,
@@ -1470,6 +1473,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
                 value["boot"]["map_upgrades"] = json!(engine::carriage::MAP_UPGRADES_VERSION);
+            }
+            // Absent where the map gives no cargo once, and in games begun before.
+            if *first_loads {
+                value["boot"]["first_loads"] = json!(engine::carriage::FIRST_LOADS_VERSION);
             }
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
@@ -1950,6 +1957,11 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::carriage::MAP_UPGRADES_VERSION),
                 )?
                 .is_some(),
+                first_loads: versioned(
+                    "first_loads",
+                    u64::from(engine::carriage::FIRST_LOADS_VERSION),
+                )?
+                .is_some(),
                 rivals,
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
@@ -2158,6 +2170,11 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             station,
             cars,
         } => json!({"wait-for-cars": {"cars": cars, "station": station, "train": train}}),
+        SessionOrder::TakeCars {
+            train,
+            station,
+            cars,
+        } => json!({"take-cars": {"cars": cars, "station": station, "train": train}}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2644,18 +2661,28 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 },
             })
         }
-        "wait-for-cars" => {
+        "wait-for-cars" | "take-cars" => {
             let [cars, station, train] = members(fields, &["cars", "station", "train"], name)?[..]
             else {
                 unreachable!("three members")
             };
-            Ok(SessionOrder::WaitForCars {
-                train: whole(train, "train")?,
-                station: match station {
-                    Value::Null => None,
-                    station => Some(whole(station, "station")?),
+            let train = whole(train, "train")?;
+            let station = match station {
+                Value::Null => None,
+                station => Some(whole(station, "station")?),
+            };
+            let cars = whole(cars, "cars")?;
+            Ok(match name.as_str() {
+                "take-cars" => SessionOrder::TakeCars {
+                    train,
+                    station,
+                    cars,
                 },
-                cars: whole(cars, "cars")?,
+                _ => SessionOrder::WaitForCars {
+                    train,
+                    station,
+                    cars,
+                },
             })
         }
         "issue-bond" | "issue-shares" | "buy-back-shares" | "declare-bankruptcy" => {
@@ -3306,6 +3333,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             shared_track,
             city_bonus,
             map_upgrades,
+            first_loads,
             rivals,
             computer_players,
             towns,
@@ -3340,6 +3368,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 shared_track: *shared_track,
                 city_bonus: *city_bonus,
                 map_upgrades: *map_upgrades,
+                first_loads: *first_loads,
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
@@ -3918,6 +3947,7 @@ fn new_map_game(
             shared_track: false,
             city_bonus: false,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
+            first_loads: whole && rt3_kit::buildings::any_first_loads(&bytes),
             // A sandbox has no companies with money.
             rivals,
             computer_players,
@@ -5517,6 +5547,16 @@ mod tests {
                 station: None,
                 cars: 0,
             },
+            SessionOrder::TakeCars {
+                train: 3,
+                station: Some(1_000_001),
+                cars: 8,
+            },
+            SessionOrder::TakeCars {
+                train: 3,
+                station: None,
+                cars: 0,
+            },
             SessionOrder::SetPriority {
                 train: 3,
                 priority: Priority::Stopped,
@@ -5809,6 +5849,14 @@ mod tests {
                     cars: 3,
                 },
                 r#"{"wait-for-cars":{"cars":3,"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::TakeCars {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cars: 0,
+                },
+                r#"{"take-cars":{"cars":0,"station":1000000,"train":2}}"#,
             ),
             (
                 SessionOrder::SetPriority {

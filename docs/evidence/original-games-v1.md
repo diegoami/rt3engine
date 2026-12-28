@@ -19,6 +19,7 @@ Made by hand in the running game of 1.05, on *Normal*, then saved. Each is one m
 | `wt` | as `cc` and `wl` | the same with 2 as the least number of cars |
 | `sp` | *Southern Pacific* | the first day |
 | `weg` | *War Effort* | the first day (2026-12-28): the ten works that the map has upgraded are so in the new game, and no other |
+| `wef`, `wefg`, `wefh` | *War Effort* | the first day with its goods; four loads of ammunition brought to *Norfolk*; the same trip with its times |
 | `ju` | *Crossing the Alps* | a station taken down with its track left, without it, and another station then |
 
 ## Games

@@ -386,6 +386,8 @@ pub enum Control {
     TakeNamed(usize),
     /// Lets the train leave with so many cars that hold something at the least.
     LeaveWith(usize),
+    /// So many cars at the most, at the stop the sheet is about.
+    TakeAtMost(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -527,6 +529,11 @@ impl Control {
             Control::LeaveWith(cars) => {
                 if let Some((train, station)) = chrome.chosen_place() {
                     let _ = host.wait_for_cars(train, station, cars);
+                }
+            }
+            Control::TakeAtMost(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.take_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {

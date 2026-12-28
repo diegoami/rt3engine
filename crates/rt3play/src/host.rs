@@ -1756,6 +1756,22 @@ impl SessionHost {
         })
     }
 
+    /// Says how many cars a train leaves with at the most, all of its stops or one of its
+    /// stations.
+    pub fn take_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::TakeCars {
+            train,
+            station,
+            cars,
+        })
+    }
+
     /// The button before a train of the list: the next priority for it, as in the original.
     pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
         let trains = self.session.trains();
@@ -3603,6 +3619,9 @@ impl SessionHost {
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
             SessionOrder::WaitForCars { train, .. } => {
                 format!("set how many cars train {train} waits for")
+            }
+            SessionOrder::TakeCars { train, .. } => {
+                format!("set how many cars train {train} takes")
             }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),

@@ -1355,7 +1355,9 @@ is the year the scenario was decided in.
 book value and $145.7M of industry profit. The script came to $237.8M and $155.2M, $152.6M and
 $93.6M, and $212.3M and $130.8M. Nothing was fitted to that.
 
-### *War Effort*: why it cannot be won here
+### *War Effort*: why it could not be won here
+
+**It can since `first_loads` 1** (2026-12-28, [standing-railways-v1.md](standing-railways-v1.md)). What follows is of the games before.
 
 The note above, *industry*, was wrong. **The map itself forbids building and buying industry**, as
 it forbids stations, track and trains, and it turns money off (`RT3.lng` 2544 to 2563; 26 of the
