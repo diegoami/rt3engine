@@ -713,3 +713,92 @@ fn what_happened_is_told_in_the_corner_and_kept_in_the_log() {
     assert!(window.chrome.log_rect().is_none());
     assert_eq!(window.host.session().state_digest(), digest);
 }
+
+/// All panels are put away by one key and by one button, and are back as they were; what has to
+/// be seen comes all the same.
+#[test]
+fn the_panels_are_put_away_and_come_back_as_they_were() {
+    let mut window = game(0);
+    dispatched(&mut window);
+    window.click_control(Control::Tool(Tool::Select), 2_000);
+    window.click_control(Control::List(List::Trains), 2_050);
+    settle(&mut window, 2_100);
+    window.click_control(Control::Log, 2_150);
+    settle(&mut window, 2_200);
+    let key = |t_ms| Poll {
+        keys: vec![HostKey::Panels],
+        t_ms,
+        ..Poll::default()
+    };
+    let digest = window.host.session().state_digest();
+    let before = window.chrome.controls();
+    let (view, room) = (*window.host.view(), window.chrome.viewport());
+
+    window.poll(&key(3_000));
+    settle(&mut window, 3_050);
+    assert!(window.chrome.bare());
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        w: i64::from(WIDTH),
+        h: i64::from(HEIGHT),
+    };
+    assert_eq!(window.chrome.viewport(), whole, "the world has all of it");
+    let world = window.host.frame().expect("the world");
+    assert_eq!((world.width, world.height), (WIDTH, HEIGHT));
+    assert_eq!(window.chrome.banner(), Some("Tab brings the panels back"));
+    // The way back is all that is left, and goes after a while; it is there again for a pointer
+    // at the top.
+    let left = |window: &Window| -> Vec<Control> {
+        let left = window.chrome.controls().into_iter();
+        left.map(|(control, _)| control).collect()
+    };
+    assert_eq!(left(&window), [Control::Panels]);
+    settle(&mut window, 40_000);
+    assert_eq!(left(&window), []);
+    assert_eq!(window.chrome.banner(), None);
+    let at = |y: f32, t_ms| Poll {
+        pointer: PointerState {
+            position: Some((300.0, y)),
+            ..PointerState::default()
+        },
+        t_ms,
+        ..Poll::default()
+    };
+    window.poll(&at(10.0, 40_100));
+    assert_eq!(left(&window), [Control::Panels]);
+    // Where the strip was, the pointer is over the world now.
+    let below = window.poll(&at(HEIGHT as f32 - 20.0, 40_200));
+    assert!(below.world.pointer.position.is_some());
+    assert_eq!(left(&window), []);
+    // The log can be opened over the bare world.
+    let log = Poll {
+        keys: vec![HostKey::Log],
+        t_ms: 40_300,
+        ..Poll::default()
+    };
+    window.poll(&log);
+    settle(&mut window, 40_350);
+    let panel = window.chrome.log_rect().expect("the log");
+    assert!(panel.bottom() > room.bottom() && panel.bottom() <= i64::from(HEIGHT));
+    window.poll(&Poll {
+        t_ms: 40_400,
+        ..log
+    });
+
+    window.poll(&key(41_000));
+    settle(&mut window, 41_050);
+    assert!(!window.chrome.bare());
+    assert_eq!(window.chrome.viewport(), room);
+    assert_eq!(window.chrome.controls(), before);
+    assert_eq!(*window.host.view(), view);
+
+    // The button does it too.
+    window.click_control(Control::Panels, 42_000);
+    settle(&mut window, 42_050);
+    assert!(window.chrome.bare());
+    window.click_control(Control::Panels, 42_100);
+    settle(&mut window, 42_150);
+    assert!(!window.chrome.bare());
+    assert_eq!(window.host.session().state_digest(), digest);
+}

@@ -112,6 +112,10 @@ four times as fast.
 The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
 the industries and the news; its cross folds it again.
 
+*Hide*, or the `Tab` key as in the original, puts all panels away, so that the world alone shows with
+what is told over it. `Tab` brings them back as they were, and so does the button that comes when the
+pointer is at the top. `--no-panels` begins so, and makes a film (`--film`) without them.
+
 What happened stands at the upper left for some seconds, the arrivals with what they earned too.
 *Log*, or the `H` key, opens all of it, back to the first day, with the reasons: the wheel turns to
 what is older, the buttons show and hide building, trains, money, news and arrivals (these are hidden

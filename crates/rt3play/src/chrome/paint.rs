@@ -194,6 +194,20 @@ impl Chrome {
         self.draw_banner(frame);
         let top = self.draw_corner(frame);
         self.draw_latest(frame, top);
+        if !self.bare() {
+            self.draw_panels(frame, state);
+        }
+        self.draw_watching(frame, state);
+        self.draw_log(frame, state);
+        self.draw_sheets(frame, state);
+        if let Some(placed) = self.way_back() {
+            self.draw_control(frame, &placed, state);
+        }
+        self.draw_tip(frame, state);
+    }
+
+    /// The bar, the strip, the pane and what hangs on them.
+    fn draw_panels(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_bodies(frame);
         if let Some(overview) = &self.overview {
             self.draw_overview(frame, overview, state);
@@ -259,10 +273,6 @@ impl Chrome {
             }
             self.draw_control(frame, &placed, state);
         }
-        self.draw_watching(frame, state);
-        self.draw_log(frame, state);
-        self.draw_sheets(frame, state);
-        self.draw_tip(frame, state);
     }
 
     /// Words in the middle of a rectangle, on one line.

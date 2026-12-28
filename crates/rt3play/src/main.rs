@@ -39,13 +39,13 @@ const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view o
 Usage:
   rt3play [--profile <id>] [--path <install-root>] [--save <file.gms>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
-           [--renderer auto|cpu|gpu] [--frame-times]
+           [--renderer auto|cpu|gpu] [--frame-times] [--no-panels]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--renderer auto|cpu|gpu]
+           [--film-months <n>] [--renderer auto|cpu|gpu] [--no-panels]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -136,6 +136,8 @@ Usage:
   the map shows the medal or the loss; Continue dismisses it.
   The window can be made any size; without --size it opens nearly as large
   as the screen.
+  Tab puts all panels away, so that the world alone shows, and brings them
+  back, as Hide in the bar does; --no-panels begins so, and films so.
   H opens the log of all that happened in the game, and closes it.
   The graphics card draws the 3D view, in perspective as the original shows
   it, where the computer has one, and else the processor. A line says which.
@@ -202,6 +204,8 @@ struct Options {
     film_ticks: u64,
     /// Only so many months of it.
     film_months: Option<u64>,
+    /// The panels are put away at first, and in a film.
+    no_panels: bool,
     /// The recording to watch: its folder, or a kept game's checkpoint.
     watch: Option<PathBuf>,
     /// The scenario the bot is to play, and the number of the game.
@@ -234,6 +238,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         film: None,
         film_ticks: 3,
         film_months: None,
+        no_panels: false,
         watch: None,
         bot: None,
         seed: None,
@@ -295,6 +300,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--no-panels" => options.no_panels = true,
             "--renderer" => options.renderer = Some(value.parse()?),
             "--bot" => options.bot = Some(value.clone()),
             "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
@@ -391,6 +397,7 @@ fn host_key(key: Key) -> HostKey {
         Key::V => HostKey::ToggleView,
         Key::I => HostKey::Industry,
         Key::H => HostKey::Log,
+        Key::Tab => HostKey::Panels,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,
         Key::R => HostKey::TiltUp,
@@ -455,6 +462,7 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         height,
         ticks: options.film_ticks,
         months: options.film_months,
+        bare: options.no_panels,
         renderer: options
             .renderer
             .or_else(|| remembered().renderer())
@@ -653,6 +661,9 @@ fn poll_window(window: &Window, clock: &Instant) -> Poll {
     if window.is_key_pressed(Key::L, KeyRepeat::No) {
         keys.push(HostKey::RouteObjective);
     }
+    let once = ONCE.into_iter();
+    let once = once.filter(|key| window.is_key_pressed(*key, KeyRepeat::No));
+    keys.extend(once.map(host_key));
     Poll {
         pointer: PointerState {
             position: None,
@@ -685,6 +696,9 @@ fn typed(pressed: &[Key]) -> Vec<Option<u8>> {
     pressed.iter().filter_map(figure).collect()
 }
 
+/// Keys that turn something on or off: one that is held down turns it once.
+const ONCE: [Key; 2] = [Key::H, Key::Tab];
+
 /// The host keys of one poll. The keys pressed since the last poll come
 /// with repeat, as the arrows and the zoom keys want. A switch of the view
 /// is not among them: it is a toggle, read from `switch_view`, which the
@@ -693,7 +707,7 @@ fn typed(pressed: &[Key]) -> Vec<Option<u8>> {
 fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
     let mut keys: Vec<HostKey> = pressed
         .into_iter()
-        .filter(|key| *key != Key::L)
+        .filter(|key| *key != Key::L && !ONCE.contains(key))
         .map(|key| {
             if ctrl && key == Key::Z {
                 HostKey::Undo
@@ -932,6 +946,7 @@ fn watch_in(
     let edition = edition::name(options.profile.unwrap_or_default());
     let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
     println!("{}", drawing.begin(&mut game.host));
+    game.chrome.put_away(options.no_panels, 0);
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     let mut screenshot = options.screenshot.clone();
@@ -1079,6 +1094,7 @@ fn play_in(
     let edition = edition::name(host.profile());
     let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
     println!("{}", drawing.begin(&mut host));
+    chrome.put_away(options.no_panels, 0);
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1387,6 +1403,8 @@ mod tests {
         assert_eq!(host_key(Key::V), HostKey::ToggleView);
         assert_eq!(host_key(Key::I), HostKey::Industry);
         assert_eq!(host_key(Key::H), HostKey::Log);
+        assert_eq!(host_key(Key::Tab), HostKey::Panels);
+        assert!(host_keys(vec![Key::H, Key::Tab], false, false).is_empty());
     }
 
     #[test]
