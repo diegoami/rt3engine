@@ -59,6 +59,7 @@ mod double;
 mod ending;
 mod events;
 mod fleet;
+mod haulage;
 mod industry;
 mod level;
 mod money;
@@ -91,6 +92,7 @@ pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
     TRAINS_VERSION, VEHICLE_SPACE,
 };
+pub use haulage::Haulage;
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
@@ -4478,7 +4480,7 @@ impl Session {
             }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
-                self.retire_train(train);
+                self.retire_at_a_loss(train);
             }
             SessionOrder::ReplaceLocomotive {
                 train,

@@ -78,6 +78,8 @@ pub struct Settlement {
     pub density: f64,
     /// The year the buildings go up.
     pub year: i32,
+    /// The map is one of the campaign, whose towns vary less.
+    pub campaign: bool,
 }
 
 /// Town sizes that part the five ranges (`0x005f3a40`).
@@ -88,6 +90,9 @@ pub(super) const FITTING: [[f64; 2]; 5] =
     [[1.0, 1.0], [1.5, 1.5], [2.0, 2.2], [2.5, 2.7], [3.0, 3.1]];
 /// Percent a town's size may start above or below the map's (`0x00438080`).
 const SIZE_SPREAD: f64 = 22.0;
+/// The same on a map of the campaign (`0x00438161`), and the least of all.
+const CAMPAIGN_SPREAD: f64 = 9.9f32 as f64;
+const LEAST_SPREAD: f64 = 3.0;
 /// How near a building may stand to another, in terrain cells (declared; the
 /// nearest pairs in two original games are 0.5 apart).
 const SPACING: f64 = 0.5;
@@ -189,7 +194,7 @@ pub fn sizes(
 ) -> Vec<f64> {
     if let Some(drawn) = drawn {
         let state = drawn.number;
-        return original_sizes(rules, &mut Original { state });
+        return original_sizes(rules, drawn.version, &mut Original { state });
     }
     let mut builder = Builder {
         land,
@@ -207,12 +212,20 @@ pub fn sizes(
 
 /// The sizes the original draws for the towns of a new game, one draw for each town that
 /// is no region, in the order of their list (`0x00438127`).
-pub(super) fn original_sizes(rules: &Settlement, original: &mut Original) -> Vec<f64> {
+pub(super) fn original_sizes(
+    rules: &Settlement,
+    version: u32,
+    original: &mut Original,
+) -> Vec<f64> {
+    let whole = match version >= 2 && rules.campaign {
+        true => CAMPAIGN_SPREAD,
+        false => SIZE_SPREAD,
+    };
     let size = |town: &Town| {
         if town.region {
             return town.size;
         }
-        let spread = spread(town.size);
+        let spread = spread(whole, town.size);
         let percent = f64::from(100 + original.between(-spread, spread));
         // It is kept in single precision.
         f64::from((percent / 100.0 * town.size) as f32)
@@ -222,7 +235,7 @@ pub(super) fn original_sizes(rules: &Settlement, original: &mut Original) -> Vec
 
 /// Percent a town of a size may start above or below it: large towns vary less and small
 /// ones more.
-fn spread(size: f64) -> i32 {
+fn spread(whole: f64, size: f64) -> i32 {
     let part = match size {
         s if s > 450.0 => 0.15,
         s if s > 400.0 => 0.35,
@@ -231,7 +244,7 @@ fn spread(size: f64) -> i32 {
         s if s < 50.0 => 1.3,
         _ => 1.0,
     };
-    (SIZE_SPREAD * part) as i32
+    f64::from((whole * part) as f32).max(LEAST_SPREAD) as i32
 }
 
 impl<D: Draws> Builder<'_, D> {
@@ -318,7 +331,7 @@ impl Builder<'_> {
     }
 
     fn varied(&mut self, size: f64) -> f64 {
-        let spread = spread(size);
+        let spread = spread(SIZE_SPREAD, size);
         size * f64::from(100 + self.rng.between(-spread, spread)) / 100.0
     }
 

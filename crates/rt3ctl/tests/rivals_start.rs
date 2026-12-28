@@ -255,8 +255,9 @@ fn a_later_line_leaves_from_the_country_for_a_town_of_its_own() {
     };
     const CELL: f64 = 92.0;
     let mut later = 0;
-    // With houses in the way fewer lay one so soon; in these two starts somebody does.
-    for seed in [8, 10] {
+    // With the houses where the original has them somebody lays one so soon in 8 of the starts 1
+    // to 40, in 17 before (`opening` 1, the same number 314); in these two somebody does.
+    for seed in [2, 5] {
         let game = new_map_session_opened(&home, "Germantown", 1_200, seed, true, 314);
         let mut game = game.expect("a new game");
         while game.month() < 60 {

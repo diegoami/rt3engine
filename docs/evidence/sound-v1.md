@@ -22,7 +22,7 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **The country** is heard about the eye: woods, marshes, mountains, rivers and the sea, the wind high up, crickets at night, and creatures now and then.
 - **A train that breaks down or crashes** is heard, farther than a whistle, and then its wreck or its repair in place of the chug.
 - **A film has its sound** (`--film`, below).
-- **Not there yet:** the sounds of the start screen.
+- **The start screen** clicks: its large buttons, its small ones and the lines of its lists have the original's own sounds for it.
 
 ## The original's music
 
@@ -49,6 +49,8 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 | --- | --- | ---: | --- |
 | A tool's button goes down | | 1.0 | 0.489 left, 0.397 right at 269 of 1,024 dots; 0.477 and 0.406 at 317 |
 | A line of a list | | 1.0 | 0.446 and 0.391 |
+| A large button of the start screen, down and up at the same time | *ButBigSetupDown*, *ButBigSetupUp* | 1.0 | 0.56 to 0.58 and 0.42 to 0.44, both ears alike |
+| A line of its list of maps | *SelectSmall* | 1.0 | 0.437 |
 | A small button | | 0.45 | 0.414 and 0.553 at 832, more than twice the table's; ours goes by this |
 | Track is laid | `0x0049d380` | 0.25 | 0.214 for both ears, once for a line |
 | Something is built; it is taken down; it is refused | `0x0046ecd0`; `0x004730ae`, `0x0050e7de`; `0x00509a57` | 1.0 | not listened to |

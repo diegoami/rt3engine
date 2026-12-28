@@ -160,9 +160,11 @@ Since `save_state` 10 (2026-12-28). A company's record has at `+0x357` the year 
 | *Poland*, 1880, two games | 1880 | 1881 | 1880 |
 | *Poland*, 1879 | 1880 | 1880 | 1880 |
 | *Britain*, 1854 | 1854 | 1855 | 1854 |
-| *France*, 1850 | 1850 | 1855, or not in eight years | the same |
+| *Britain*, 1850 | 1850 | later or never | 1850 with 6 of 12 seeds |
 
-Two seeds each. **The last one is no matter of the warning:** in 1850 the company earns $10 a share in ours and lost $4 in the original. That one year was not looked into.
+Two seeds each, but for the last. **There the year itself decides:** the shareholders leave the chairman be where a share earns a dollar. It earned from −$2.50 to $2.20 with ten of the seeds; the original lost $4.13, after −$2.74 and $0.26 in the two years before.
+
+With the two other seeds it earned $7 and $10, by one train of livestock that was paid three times over. **That comes from a slip of the original that is kept here.** *Britain* has a famine, which raises prices by half. Where trains can fetch more for a cargo than it costs, a station's cell takes a part of the difference (`0x0042cc50`): the program reads the price with the famine's half more, and writes it back as the price without. So the half counts twice in that one cell, till it wears off.
 
 ## The saves of *Italy*
 

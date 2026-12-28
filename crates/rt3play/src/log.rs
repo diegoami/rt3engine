@@ -143,8 +143,9 @@ impl Log {
         &self.events
     }
 
-    /// Reads what is new in the session. Call it after each order and as each month
-    /// begins: what is told of either is as it stands then.
+    /// Reads what is new in the session. Call it after each order and each tick: a storm and
+    /// the place of a breakdown are told as they are then, and so a game that is opened again
+    /// tells the same as while one watched it.
     pub fn read(&mut self, session: &Session) {
         if session.tick() < self.tick || session.orders().len() < self.orders {
             self.go_back(session);

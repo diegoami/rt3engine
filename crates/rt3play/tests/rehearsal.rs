@@ -612,7 +612,7 @@ impl Process<'_> {
 
 /// The opening years of *Eastern Canada* with costs, as a new player would play them:
 /// money is borrowed, two towns are joined, which the papers tell; after a restart a
-/// locomotive is chosen, sent with passengers and mail, and a year run; the books are
+/// locomotive is chosen, sent with goods alone, and a year run; the books are
 /// read and a farm is bought. The next New Year the map asks its question; the game is
 /// closed at it, opened at it and answered. Three years later the papers write of a war,
 /// while the clock runs; they are read, and the game is opened once more.
@@ -694,7 +694,9 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     game.control("first-stop", Control::AddStop(stops[0]));
     game.control("second-stop", Control::AddStop(stops[1]));
     game.control("cargo", Control::Cargo);
-    game.control("express", Control::TakeExpress);
+    // Goods. With passengers and mail alone, as until `opening` 2, the line does not pay what
+    // the loan costs here, and the shareholders dismiss the player in December 1897.
+    game.control("goods", Control::TakeGoods);
     game.control("close-the-cargo", Control::LeaveCargo);
     let (x, y) = rect_of(&game.window.chrome, Control::Dispatch).centre();
     let over = pointer(Some((x as f32, y as f32)), false, 0.0, game.t_ms + 500);

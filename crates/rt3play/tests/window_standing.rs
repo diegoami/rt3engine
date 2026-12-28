@@ -700,7 +700,8 @@ fn the_offer_of_a_city_is_found() {
 }
 
 /// *Route* in the installed *Britain* between two stations whose own line the company cannot
-/// pay: it joins them over the line of a rival that lies between, and says whose it is.
+/// pay: it joins them over the line of a rival that lies between, and says whose it is. The
+/// stations stand off the two ends of the first line a rival lays, wherever that is.
 #[test]
 fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
@@ -717,10 +718,16 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
         session.step();
     }
     let rival = session.rivals()[0].name.to_string();
-    for town in ["Northampton", "Leeds"] {
-        let mut places = session.places().iter();
-        let place = places.find(|place| place.name == town);
-        let at = place.expect("the town").at;
+    let stations: Vec<[f64; 2]> = {
+        let rivals = session.rivals();
+        rivals[0]
+            .stations
+            .iter()
+            .map(|station| station.at)
+            .collect()
+    };
+    assert_eq!(stations.len(), 2, "one line");
+    for at in stations {
         let built = (0..400).find_map(|nth| {
             let (far, way) = (
                 f64::from(nth / 12) * 20.0,

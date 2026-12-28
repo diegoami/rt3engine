@@ -151,17 +151,19 @@ fn loads_map_grounded_world() {
 }
 
 #[test]
-fn rejects_legacy_map_versions() {
+fn the_maps_of_the_versions_before_are_read_and_no_older_ones() {
     let Some(home) = home() else {
         eprintln!("RT3_HOME unset; skipping install-backed version check");
         return;
     };
-    let path = home.join("Data").join("Tutorial").join("Tutorial_1.gmp");
-    let error = world::load_map(&path).expect_err("legacy map must be rejected");
-    assert!(
-        error.to_string().contains("version 9609"),
-        "unexpected error: {error}"
-    );
+    let old = home.join("Data").join("Tutorial").join("Tutorial_1.gmp");
+    for path in [&old, &home.join("maps").join("Pacific Coastal.gmp")] {
+        world::load_map(path).unwrap_or_else(|error| panic!("{error}"));
+    }
+    let mut bytes = std::fs::read(&old).unwrap();
+    bytes[..4].copy_from_slice(&9608u32.to_le_bytes());
+    let error = rt3_kit::map::GmpMap::from_bytes(&old, &bytes).expect_err("an older one");
+    assert!(error.to_string().contains("version 9608"), "{error}");
 }
 
 #[test]

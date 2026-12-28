@@ -1296,14 +1296,6 @@ impl SessionHost {
         self.session.orders()
     }
 
-    /// The log reads a month as it begins, as it does when a kept game is worked out again.
-    fn note_the_month(&mut self) {
-        let month = u64::from(self.session.rules().ticks_per_month);
-        if self.session.tick().is_multiple_of(month) {
-            self.read_log();
-        }
-    }
-
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         let before = self.session.tick();
@@ -1313,7 +1305,7 @@ impl SessionHost {
             let told = self.session.news().len();
             for _ in 0..ticks {
                 self.session.step();
-                self.note_the_month();
+                self.read_log();
                 if self.session.news().len() > told {
                     break;
                 }
@@ -1321,7 +1313,7 @@ impl SessionHost {
         } else {
             for _ in 0..ticks {
                 self.session.step();
-                self.note_the_month();
+                self.read_log();
             }
         }
         self.read_industries();

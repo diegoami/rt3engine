@@ -316,15 +316,16 @@ fn text(path: &Path) -> String {
     path.to_str().expect("UTF-8").to_string()
 }
 
-/// The two towns nearest each other that are not one town, which the first
-/// money pays a line between.
+/// Two towns near each other that are not one town, which the first money pays a line
+/// between. The nearest, Kingston and Watertown, have the lake between them: since the full
+/// patch's houses stand elsewhere (`opening` 2) no line goes round it there. So the next.
 fn near_towns(window: &Window) -> [[f64; 2]; 2] {
     let places = window.host.session().places();
     let pairs = (0..places.len()).flat_map(|a| (a + 1..places.len()).map(move |b| (a, b)));
     let apart = |(a, b): &(usize, usize)| distance(places[*a].at, places[*b].at);
     let mut pairs: Vec<_> = pairs.filter(|pair| apart(pair) > 900.0).collect();
     pairs.sort_by(|a, b| apart(a).total_cmp(&apart(b)));
-    let (a, b) = pairs[0];
+    let (a, b) = pairs[1];
     [places[a].at, places[b].at]
 }
 

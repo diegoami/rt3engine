@@ -211,6 +211,9 @@ impl SessionHost {
     /// The list of the open page, in the order in which the company came to its rows.
     pub(super) fn ledger_lists(&self) -> LedgerLists {
         match self.ledger {
+            Some(LedgerPage::Overview) => self.overview_book(),
+            Some(LedgerPage::Haulage) => self.haulage_book(),
+            Some(LedgerPage::Companies) => self.company_book(),
             Some(LedgerPage::Trains) => self.train_book(),
             Some(LedgerPage::Stations) => self.station_book(),
             Some(LedgerPage::Balance) => self.balance_book(),

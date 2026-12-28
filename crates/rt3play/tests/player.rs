@@ -130,9 +130,10 @@ fn scenarios_end_as_the_record_says() {
     // silver in December 1918 alone; of seeds 7 to 18 most still win gold
     // (`docs/evidence/bot-houses-v1.md`), and seed 11 was one of them. Since storms slow trains
     // and cities pay (`weather` 1, `city_bonus` 1) that one comes to silver, and of seeds 7 to 14
-    // three win gold: 8, 10 and 14.
+    // three win gold: 8, 10 and 14. With every building where the original puts it
+    // (`opening` 2) seed 8 comes to it a year and two months sooner.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in April 1913");
+    assert_eq!(canada.outcome.describe(), "gold in February 1912");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -152,9 +153,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 11);
+    assert_eq!(second.count(), 9);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 39);
+    assert_eq!(canada.session.industries_owned(), 36);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -186,7 +187,8 @@ fn scenarios_end_as_the_record_says() {
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
     // Lost or silver on the towns of #616 while all stations were small; gold in May 1873 until
     // `trains` 8, then silver, and lost since houses stand in the way of its lines (`obstacles` 1).
-    assert_eq!(central.outcome.describe(), "lost in January 1876");
+    // Silver again on the towns of `opening` 2.
+    assert_eq!(central.outcome.describe(), "silver in December 1875");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -197,8 +199,8 @@ fn scenarios_end_as_the_record_says() {
     // built to look and taken back, and this script plans without the travellers it read there
     // (`docs/evidence/bot-joined-v1.md`: of twelve starts 8 gold before, and 1 since).
     let other = play(&home, "Central Pacific", 8, &window).expect("a play");
-    // Lost since storms slow its trains (`weather` 1).
-    assert_eq!(other.outcome.describe(), "lost in January 1876");
+    // Lost since storms slow its trains (`weather` 1), and silver on the towns of `opening` 2.
+    assert_eq!(other.outcome.describe(), "silver in December 1875");
 
     let war = play(&home, "War Effort", 7, &window).expect("a play");
     assert_eq!(war.outcome.describe(), "lost in January 1949");
@@ -233,11 +235,13 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
     // Since houses stand in the way of track (`obstacles` 1) the script, which knows nothing of
     // who wants to travel, loses this map on every start from 7 to 18. The bot whose wins count
     // still comes to a medal on three of them: this one, a silver in the second year that gives
-    // medals, shows best that it plays on (`docs/evidence/bot-houses-v1.md`).
-    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 13, true).expect("a start");
-    let watched = bot(start, "Rhodes Unfinished", 13, &mut |_, _| true);
+    // medals, shows best that it plays on (`docs/evidence/bot-houses-v1.md`). With every
+    // building where the original puts it (`opening` 2) that is seed 10; seed 13, which stood
+    // here with a silver, comes to a bronze in December 1932, and the other ten lose.
+    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 10, true).expect("a start");
+    let watched = bot(start, "Rhodes Unfinished", 10, &mut |_, _| true);
     let (rhodes, _) = watched.expect("a play");
-    assert_eq!(rhodes.outcome().describe(), "silver in December 1929");
+    assert_eq!(rhodes.outcome().describe(), "silver in September 1929");
     // In its last five years it goes on buying and does not run down.
     let from = rhodes.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);
