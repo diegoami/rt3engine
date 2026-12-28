@@ -100,7 +100,9 @@ fn a_key_and_a_letter_go_through_the_window() {
         while !done(&keys, &text) && screen.is_open() && clock.elapsed() < time {
             screen.present(&picture, (640, 480)).expect("it is shown");
             screen.poll(&clock, (640, 480));
-            keys.extend_from_slice(screen.fresh());
+            // Where a keyboard has F9 beside another key's signs, xdotool holds Alt for it.
+            let held = [Key::LeftAlt, Key::RightAlt, Key::LeftShift, Key::LeftCtrl];
+            keys.extend(screen.fresh().iter().filter(|key| !held.contains(key)));
             text.push_str(&screen.typed().text);
         }
         sends.join().expect("the keys were sent");
