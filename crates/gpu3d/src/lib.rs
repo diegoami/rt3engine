@@ -63,8 +63,9 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-pub use air::{Smoke, Worn, PUFFS};
+pub use air::{Lamp, Smoke, Worn, PUFFS};
 pub use daylight::Daylight;
+pub use river::course;
 
 /// A model in its place, standing upright. The card has each model once, and is told only
 /// where it stands and which way it faces.
@@ -99,6 +100,7 @@ pub struct Still<'a> {
     pub kinds: &'a [Option<Rc<Model>>],
     pub trees: &'a [Planted],
     pub smoke: &'a [Smoke],
+    pub lamps: &'a [Lamp],
     pub lines: &'a [Line],
 }
 
@@ -111,6 +113,10 @@ pub struct Spent {
     pub waited: Duration,
     /// Of that the card's own work, where it can say so.
     pub card: Option<Duration>,
+    /// Of the card's work the shadows, those of the trees too.
+    pub shadows: Option<Duration>,
+    /// Of the card's work the trees, without their shadows.
+    pub trees: Option<Duration>,
     /// Copying the picture out.
     pub copied: Duration,
 }

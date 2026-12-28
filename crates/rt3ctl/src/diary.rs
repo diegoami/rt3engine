@@ -11,6 +11,10 @@ use crate::goal::{few_letters, shorter};
 /// The name of the diary beside a recording's `session.json`.
 pub const FILE: &str = "decisions.json";
 
+/// What an entry begins with that tells of an answer. The diary has its number alone: whoever
+/// shows the map's words can say which it was.
+pub const ANSWERS: &str = "Answers the map's question";
+
 /// What a line of the diary is of, where one can go and look at it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About {
@@ -294,9 +298,7 @@ fn said(note: &str, hopes: &str) -> Option<(String, bool)> {
     if let Some(rest) = note.strip_prefix("answered question ") {
         let (_, answer) = rest.split_once(": ")?;
         let (one, _) = answer.split_once(" of ")?;
-        return small(format!(
-            "Answers the map's question with the answer in place {one}."
-        ));
+        return small(format!("{ANSWERS} with the answer in place {one}."));
     }
     for (did, does, big) in [
         ("bought the rights in ", "Buys the right to build in ", true),
