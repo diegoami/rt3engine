@@ -23,7 +23,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::painted::{Painted, Sheet, EDGE};
-use crate::raster::{level, shaded, sunlit, Placed, Solid, Target};
+use crate::raster::{level, shaded, sunlit, Placed, Solid, Strips, Target};
 use crate::{track, Camera3, Textured};
 
 /// The top of the track — the rails at the close zooms, the strip at the
@@ -769,17 +769,22 @@ pub(crate) fn solids(
     what: Laid,
     terrain: Option<&TerrainLayer>,
     camera: &Camera3,
-) -> Vec<Solid> {
+    strips: bool,
+) -> (Vec<Solid>, Strips) {
     let none = no_terrain();
     let terrain = terrain.unwrap_or(&none);
     let mut target = Target::new(camera.width(), camera.height(), true);
     target.solids = Some(Vec::new());
+    target.strips = strips.then(Strips::default);
     match what {
         // Through a lens no track is a strip, which `draw_items` has.
         Laid::Track => track::draw(&mut target, camera, terrain, block_step(camera), scene),
         Laid::Boxes => draw_items(&mut target, camera, terrain, scene),
     }
-    target.solids.unwrap_or_default()
+    (
+        target.solids.unwrap_or_default(),
+        target.strips.unwrap_or_default(),
+    )
 }
 
 fn no_terrain() -> TerrainLayer {

@@ -9,7 +9,7 @@ use client_core::scene::{
 };
 use client_core::view::ViewState;
 use gpu3d::{Camera3, Card, Country, Frame, Line, Planted, Smoke, Still, Thing, Which, Worn};
-use raster3d::{Rgb, Solid};
+use raster3d::{Layer, Rgb, Solid, Strip};
 
 const SIDE: usize = 33;
 const MIDDLE: f64 = 16.0 * CELL_UNITS as f64;
@@ -817,4 +817,75 @@ fn things_that_move_are_given_anew_and_may_be_seen_through() {
         (one * 2 / 5..one * 3 / 5).contains(&through),
         "{through} of {one}"
     );
+}
+
+/// Each layer of the track has its own part of the sheet, over and over along the track, and
+/// lies over the one before it whatever their order is.
+#[test]
+fn track_has_its_layers_from_the_sheet() {
+    const TEXELS: usize = 64;
+    // Rails are red on the left half of their strip and clear on the right, sleepers green,
+    // gravel blue; what no layer has is white.
+    let sheet = (0..TEXELS * TEXELS).flat_map(|at| match (at % TEXELS, at / TEXELS) {
+        (0..4, 0..16) => [255, 0, 0, 255],
+        (4..8, 0..16) => [0; 4],
+        (0..8, 16..32) => [0, 255, 0, 255],
+        (32.., 32..) => [0, 0, 255, 255],
+        _ => [255; 4],
+    });
+    let sheet = Texture::new(vec![(TEXELS as u32, sheet.collect())]).unwrap();
+    let strip = |layer, height: f64, half: f64, on: [f32; 2]| {
+        let corner = |east: f64, north: f64| {
+            let place = [MIDDLE + east * half, height, MIDDLE + north * 100.0];
+            let across = on[0] + (on[1] - on[0]) * (east as f32 + 1.0) / 2.0;
+            // Ten pieces from end to end.
+            let along = north as f32 * 5.0;
+            (
+                place.map(|v| (v * FIXED_PER_UNIT as f64) as i64),
+                [across, along],
+            )
+        };
+        let four = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let four = four.map(|(east, north)| corner(east, north));
+        [[0, 1, 2], [0, 2, 3]].map(|three| Strip {
+            corners: three.map(|nth| four[nth].0),
+            layer,
+            on: three.map(|nth| four[nth].1),
+        })
+    };
+    let rails = strip(Layer::Rails, 2.0, 10.0, [0.0, 0.125]);
+    let sleepers = strip(Layer::Sleepers, 1.6, 20.0, [0.01, 0.11]);
+    let gravel = strip(Layer::Gravel, 1.2, 40.0, [0.55, 0.95]);
+    for mut card in cards() {
+        let terrain = level(0);
+        let country = Country {
+            track: Some(Rc::new(sheet.clone())),
+            ..meadow([20, 40, 20])
+        };
+        card.country(&terrain, &country).unwrap();
+        stand(&mut card, &[], &[], &[]);
+        card.rail(&[rails, gravel, sleepers].concat()).unwrap();
+        let camera = camera(&terrain, 128, 0, 7);
+        let frame = card.draw(&camera, 0.0).unwrap();
+        for north in -30..30 {
+            let spot = |east: f64| {
+                let place = [MIDDLE + east, 2.0, MIDDLE + f64::from(north)];
+                let (x, y) = camera.pixel(place.map(|v| (v * FIXED_PER_UNIT as f64) as i64));
+                let [r, g, b] = at(&frame, x, y);
+                (r > 150, g > 150, b > 150)
+            };
+            assert_eq!(spot(-5.0), (true, false, false), "a rail at {north}");
+            assert_eq!(
+                spot(6.0),
+                (false, true, false),
+                "clear beside it at {north}"
+            );
+            assert_eq!(spot(15.0), (false, true, false), "a sleeper at {north}");
+            assert_eq!(spot(30.0), (false, false, true), "gravel at {north}");
+        }
+        card.rail(&[]).unwrap();
+        let bare = card.draw(&camera, 0.0).unwrap();
+        let (x, y) = camera.pixel([MIDDLE, 0.0, MIDDLE].map(|v| (v * 16.0) as i64));
+        assert!(at(&bare, x, y)[2] < 100, "it is gone");
+    }
 }

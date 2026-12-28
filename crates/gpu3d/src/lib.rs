@@ -53,6 +53,8 @@ pub struct Country {
     pub earth: Option<Rc<Texture>>,
     /// The unrest of the sea.
     pub ripple: Option<Rc<Texture>>,
+    /// The original's sheet of rails, sleepers and gravel.
+    pub track: Option<Rc<Texture>>,
     /// The original's sheet of particles: smoke in its first quarter, steam beside it.
     pub smoke: Option<Rc<Texture>>,
 }

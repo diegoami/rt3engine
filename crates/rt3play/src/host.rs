@@ -4157,6 +4157,7 @@ impl SessionHost {
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
+            track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
