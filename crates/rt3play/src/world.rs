@@ -1005,7 +1005,7 @@ fn model_of<'a>(
 
 /// The models of the footprints whose saved type, by slot in `types`, has
 /// one: each at its footprint's centre, turned as the footprint is and
-/// standing on the lowest ground under it. With a `sight`, a building that
+/// standing on the ground at its middle, as in the original. With a `sight`, a building that
 /// would not show keeps its declared box; a station is always placed.
 pub fn buildings(
     footprints: &[FootprintInput],
@@ -1022,10 +1022,8 @@ pub fn buildings(
             // The footprint's local Z, a quarter turn from its local X.
             let x_axis = local_x_axis(footprint.heading);
             let along = [-x_axis[1], x_axis[0]];
-            let base = match sunk(building_type) {
-                Some(depth) => ground(terrain, footprint.centre) - depth,
-                None => lowest_ground(terrain, model, footprint.centre, x_axis, along),
-            };
+            let depth = sunk(building_type).unwrap_or(0.0);
+            let base = ground(terrain, footprint.centre) - depth;
             let shows = footprint.kind == BuildingKind::Station
                 || sight.is_none_or(|sight| sight.shows(footprint.centre, base, reach(model)));
             shows.then(|| ModelInput {
@@ -1039,31 +1037,6 @@ pub fn buildings(
             })
         })
         .collect()
-}
-
-/// The lowest ground under a model placed at `at` with the axes given:
-/// under its centre and under the four corners of its box, or 0 when none
-/// of them is on the map.
-fn lowest_ground(
-    terrain: Option<&TerrainLayer>,
-    model: &Model,
-    at: WorldPoint,
-    x_axis: WorldPoint,
-    along: WorldPoint,
-) -> f64 {
-    let (Some(terrain), Some(bounds)) = (terrain, model.bounds()) else {
-        return 0.0;
-    };
-    let [[x0, y0, _], [x1, y1, _]] =
-        bounds.map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
-    corners(at, x_axis, along, [x0, y0], [x1, y1])
-        .into_iter()
-        .chain([at])
-        .filter_map(|point| raster3d::ground_at(terrain, point[0], point[1]))
-        .fold(None, |lowest: Option<f64>, height| {
-            Some(lowest.map_or(height, |lowest| lowest.min(height)))
-        })
-        .unwrap_or(0.0)
 }
 
 /// By how much worn earth goes beyond a building, in world units: measured in a game that

@@ -170,6 +170,17 @@ whole at 0.95. That is by eye; the program was not read for it. Rivers keep thei
 Waves break along the line where the water is plain to see, and none where the map's table of cells has the bit `0x10` in its third byte ([`terrain-cell-state-v1.md`](terrain-cell-state-v1.md)). Those blocks of 3 by 3 cells lie at bays and
 the mouths of rivers, and there the original has no surf: seen at the Severn's mouth, at the Solent and by the Wash.
 
+### The ground under buildings
+
+A model stands on the ground at the middle of its building, and that ground is made flat (`level.rs`, 2026-12-28). Before that, ours stood on the lowest ground under it, and a large works on a slope was half in the hill.
+
+- **Read** in `0x00415020`, `0x00418610` and `0x004159e0`, and **held against** the original's save of the first day of *British Isles* 1.05 beside its map: 530 buildings, and 869 corners of the ground that the original had changed.
+- **How high a building stands:** of 295 in towns on ground that is not level, 216 are within 1 unit of the ground at their middle, and of 81 in the country 69. Over the lowest ground under them they are 9 to 10 units in the middle case, and 30 or more in a tenth.
+- **Which corners become flat:** those that the building's body, by its type's grid, touches. That is right for 93 % of the corners about houses in towns, 93 % about works in the country and 79 % about works in towns. Farms with a field have all corners of their cells flat, 61 of 77.
+- **How high they become:** a field as its middle corner (10 of 10); what else is in the country as the first corner of its cells, the south-west one here (66 of 85); in towns half way between the lowest and the highest corner (90 of 136). A neighbour's flat ground goes first.
+- *Declared:* what is of the country is told by its model's name, farms, mines, logging camps and oil wells; stations are taken as buildings of a town. What stands in the water changes nothing. What is gone leaves its ground flat until the window is opened again. The original's own slopes about such ground (it lets some corners differ by a little) are not there.
+- **For the picture only.** The game's own ground, by which trains climb and track is priced, stays as the map has it.
+
 ### Worn earth
 
 A game that the original saved ends in the picture of its ground, as a map does. The picture in a save of *British Isles* (`b1.gms`, 515 buildings) was held

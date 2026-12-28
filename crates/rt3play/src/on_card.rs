@@ -279,6 +279,8 @@ impl Trails {
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
+    /// The corners of the ground that were made flat since it was read, in their order.
+    pub levelled: &'a [usize],
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub grove: Option<&'a Grove>,
@@ -349,6 +351,8 @@ struct Given {
     trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
+    /// How many of the corners made flat the card has.
+    raised: usize,
     laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
     /// The moment, the railway and the place that the trains were given for.
@@ -553,6 +557,7 @@ impl OnCard {
                 trees: None,
                 still: None,
                 coloured: 0,
+                raised: 0,
                 laid: None,
                 track: Vec::new(),
                 moved: None,
@@ -640,10 +645,15 @@ impl Given {
                 self.wet = in_stream(&gpu3d::course(terrain, &country.rivers));
                 self.card.country(terrain, &country)?;
             }
+            self.raised = world.levelled.len();
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
             self.coloured = 0;
             self.worn = None;
+        }
+        if let Some(terrain) = world.terrain.filter(|_| world.levelled.len() > self.raised) {
+            self.card.raise(terrain, &world.levelled[self.raised..])?;
+            self.raised = world.levelled.len();
         }
         let (colours, turn) = world.colours;
         if self.coloured != turn {

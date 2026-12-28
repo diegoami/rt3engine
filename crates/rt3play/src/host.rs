@@ -68,13 +68,14 @@ use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::chrome::Named;
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
 use crate::landmarks::Style;
+use crate::level;
 use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
@@ -251,8 +252,11 @@ pub struct SessionHost {
     /// The game is watched: nobody has to be told what to do next.
     watched: bool,
     /// The session's terrain as the scene draws it, for the 3D view's ray
-    /// cast. A session's terrain does not change, so it is read once.
+    /// cast. A session's terrain does not change, so it is read once; the ground under
+    /// buildings is made flat in it.
     terrain: Option<TerrainLayer>,
+    levelled: level::Levelled,
+    levelled_for: Option<(usize, usize)>,
     /// The original's models the 3D view draws over the session's trains
     /// and stations (milestone 10 claim C3), read once from the
     /// installation. `None` keeps the declared geometry.
@@ -653,6 +657,8 @@ impl SessionHost {
             near: None,
             watched: false,
             terrain,
+            levelled: level::Levelled::default(),
+            levelled_for: None,
             assets: None,
             skin: None,
             town_houses: world::TownHouses::new(),
@@ -757,6 +763,7 @@ impl SessionHost {
     /// in the 3D view (milestone 10 claim C3), from `assets`.
     pub fn with_assets(mut self, assets: Rc<Assets>) -> SessionHost {
         self.assets = Some(assets);
+        self.level();
         self
     }
 
@@ -900,16 +907,14 @@ impl SessionHost {
         (masts.concat(), wires.concat())
     }
 
-    /// The buildings that a sight has, and the dwellings of the towns.
-    fn buildings(&self, input: &SceneInput, sight: Option<&world::Sight>) -> [Vec<ModelInput>; 2] {
-        let terrain = self.terrain.as_ref();
+    /// The types or models of the buildings that stand, by the slots of their footprints.
+    fn building_types(&self) -> HashMap<usize, &str> {
         let of_a_save = |id: usize| {
             let site = &self.session.track_site().footprints;
             site.iter()
                 .any(|one| one.slot == id && !STATIONS.contains(&one.building_type.as_str()))
         };
-        let types: HashMap<usize, &str> = self
-            .session
+        self.session
             .track_site()
             .footprints
             .iter()
@@ -927,7 +932,46 @@ impl SessionHost {
                     .filter(|station| station.size > 0 && !of_a_save(station.id))
                     .map(|station| (station.id, STATIONS[station.size])),
             )
+            .collect()
+    }
+
+    /// Makes the ground flat under what was built since the last time. A map's or a save's
+    /// own buildings have it so already.
+    fn level(&mut self) {
+        let key = (self.session.buildings_moved(), self.session.orders().len());
+        if self.levelled_for == Some(key) {
+            return;
+        }
+        let (Some(assets), Some(mut terrain)) = (self.assets.clone(), self.terrain.take()) else {
+            return;
+        };
+        let first = self.levelled_for.replace(key).is_none();
+        let mut levelled = std::mem::take(&mut self.levelled);
+        let there: HashSet<usize> = (self.session.track_site().footprints.iter())
+            .map(|one| one.slot)
             .collect();
+        let types = self.building_types();
+        let buildings = self.whole_input().footprints.into_iter().filter_map(|one| {
+            let model = types
+                .get(&one.slot)
+                .filter(|_| !there.contains(&one.slot))?;
+            Some(level::Building {
+                model: model.to_string(),
+                at: one.centre,
+                heading: one.heading,
+            })
+        });
+        match assets.flat && first {
+            true => levelled.know(buildings),
+            false => levelled.build(&mut terrain, &assets.bodies, buildings),
+        }
+        (self.levelled, self.terrain) = (levelled, Some(terrain));
+    }
+
+    /// The buildings that a sight has, and the dwellings of the towns.
+    fn buildings(&self, input: &SceneInput, sight: Option<&world::Sight>) -> [Vec<ModelInput>; 2] {
+        let terrain = self.terrain.as_ref();
+        let types = self.building_types();
         let (mut models, mut towns) = (Vec::new(), Vec::new());
         if let Some(assets) = &self.assets {
             models = world::buildings(&input.footprints, &types, &assets.buildings, terrain, sight);
@@ -1216,6 +1260,7 @@ impl SessionHost {
     /// a stretch laid with one drag (P7): the gesture is the host's until it
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        self.level();
         let moment = (self.session.tick(), self.between.to_bits());
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
@@ -4714,6 +4759,7 @@ impl SessionHost {
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
+            levelled: &self.levelled.corners,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
             grove: natural.and_then(|all| self.grove(all)),
