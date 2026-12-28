@@ -13,7 +13,7 @@ use engine::session::StationSize;
 
 use super::{Control, List, MapMove, Viewing};
 use crate::clock::Speed;
-use crate::railway::BankPage;
+use crate::railway::{BankPage, LedgerPage};
 use crate::Projection;
 
 /// An operation of the original this version does not have. Its control is
@@ -581,6 +581,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeExpress => "Any express",
         Control::TakeNamed(_) | Control::LeaveWith(_) => "",
         Control::LeaveCargo => "Exit",
+        Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
+        Control::TurnLedger(LedgerPage::Trains) => "Trains",
+        Control::TurnLedger(LedgerPage::Stations) => "Stations",
+        Control::SortLedger(_) | Control::LedgerRow(_) => "",
         Control::CargoScroll(by) | Control::TableScroll(by) | Control::BankScroll(by) => {
             if by < 0 {
                 "^"
@@ -1071,6 +1075,23 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Close",
             "What is chosen stays. It holds from the next loading on.",
         ),
+        Control::TurnLedger(LedgerPage::Accounts) => (
+            "Accounts",
+            "What came in by the year, what it was for, and what it cost.",
+        ),
+        Control::TurnLedger(LedgerPage::Trains) => (
+            "List of trains",
+            "Age, supplies, speed and profit. A heading sorts it.",
+        ),
+        Control::TurnLedger(LedgerPage::Stations) => (
+            "List of stations",
+            "What left each and came to it in twelve months.",
+        ),
+        Control::SortLedger(_) => (
+            "Sort by this",
+            "The largest first. Once more turns it round.",
+        ),
+        Control::LedgerRow(_) => ("Go there", "Shows it on the map and in the pane."),
         Control::CargoScroll(_) | Control::TableScroll(_) => {
             ("Read on", "More of this list. The wheel does it too.")
         }

@@ -33,6 +33,8 @@ pub enum MenuDo {
     Faster,
     Smaller,
     Larger,
+    Weather,
+    Trees,
     Darker,
     Brighter,
 }
@@ -154,6 +156,12 @@ impl Chrome {
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
             MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
+            MenuDo::Trees => {
+                self.menu.options.trees_aside = !self.menu.options.trees_aside;
+            }
+            MenuDo::Weather => {
+                self.menu.options.weather = options::next_weather(self.menu.options.weather);
+            }
             MenuDo::Darker => {
                 self.menu.options.night = self.menu.options.night.saturating_sub(10);
             }
@@ -232,6 +240,8 @@ impl Chrome {
             speed,
             noon,
             night,
+            weather,
+            trees_aside,
             ..
         } = self.menu.options;
         // Between two buttons what is set stands with its name.
@@ -273,8 +283,16 @@ impl Chrome {
                 one(MenuDo::Light, options::light_words(noon)),
             ),
             (
+                "Weather cycles".to_string(),
+                one(MenuDo::Weather, options::weather_words(weather)),
+            ),
+            (
                 format!("Night extra brightness: {night} %"),
                 two(MenuDo::Darker, MenuDo::Brighter),
+            ),
+            (
+                "Trees while track is laid".to_string(),
+                one(MenuDo::Trees, if trees_aside { "Hidden" } else { "Shown" }),
             ),
         ]
     }

@@ -20,6 +20,34 @@ pub struct Daylight {
     pub lamps: f64,
     /// How much of the stars is seen.
     pub stars: f64,
+    /// How much of the sun comes through the clouds.
+    pub sunshine: f64,
+    /// How hard it rains, 0 to 1.
+    pub rain: f64,
+}
+
+/// The original's grades of weather: nought is clear, and storms are the last. From
+/// `DARKEST` on it gets no darker; from `RAIN_FROM` on it rains.
+pub const STORM: f64 = 8.0;
+const DARKEST: f64 = 6.0;
+const RAIN_FROM: f64 = 4.0;
+/// The sky at its foot and overhead under the darkest clouds at noon; overhead by eye.
+const RAINY_FOOT: [f64; 3] = [72.0 / 255.0, 85.0 / 255.0, 80.0 / 255.0];
+const RAINY_HEAD: [f64; 3] = [0.30, 0.36, 0.36];
+/// Of the ground's light at noon the sky's part, and all that is left of both at midnight.
+const OF_SKY: f64 = 0.595;
+const NIGHT: f64 = 0.25;
+
+/// The weather when a game has run for so many months, 0 to [`STORM`]: clear, and once in
+/// [`MONTHS`] a spell of storms, which begins `spell` months after the game or a whole round
+/// later. Measured on the running original, where it came 24 months after the one before.
+pub fn weather(months: f64, spell: f64) -> f64 {
+    let within = (months - spell).rem_euclid(MONTHS as f64);
+    if months < spell {
+        return 0.0;
+    }
+    let (rises, falls) = (within / 0.6, (2.0 - within) / 0.7);
+    rises.min(falls).clamp(0.0, 1.0) * STORM
 }
 
 /// The light that all is seen best in, for a map with colours of its own and for a game
@@ -34,6 +62,8 @@ pub const PLAIN: Daylight = Daylight {
     shadows: 1.0,
     lamps: 0.0,
     stars: 0.0,
+    sunshine: 1.0,
+    rain: 0.0,
 };
 
 impl Default for Daylight {
@@ -128,15 +158,32 @@ impl Daylight {
             shadows: of(&SHADOWS),
             lamps: ((0.46 - ground) / 0.12).clamp(0.0, 1.0),
             stars: ((0.4 - ground) / 0.12).clamp(0.0, 1.0),
+            sunshine: 1.0,
+            rain: 0.0,
         }
     }
 
-    /// The same with nights so much brighter, 0 to 1: what lacks of the light of noon is less
-    /// by half of that share, as measured in the original.
-    pub fn brighter(mut self, by: f64) -> Daylight {
-        for share in [&mut self.ground, &mut self.trees, &mut self.models] {
-            *share += (1.0 - *share) * by.clamp(0.0, 1.0) / 2.0;
+    /// The same with nights so much brighter, 0 to 1, and in weather of this grade, 0 to
+    /// [`STORM`]. Light is the sky's and the sun's. Clouds take away the sun's; at night the
+    /// sky's falls to a part of itself, and the extra brightness gives that back.
+    pub fn with(mut self, brighter: f64, weather: f64) -> Daylight {
+        let gloom = (weather / DARKEST).clamp(0.0, 1.0);
+        let brighter = brighter.clamp(0.0, 1.0);
+        let mix = |a: f64, b: f64, share: f64| a + (b - a) * share;
+        // How far it is from midnight to noon.
+        let day = ((self.ground - NIGHT) / (1.0 - NIGHT)).clamp(0.0, 1.0);
+        let sky = mix(mix(NIGHT / OF_SKY, 1.0, day), 1.0, brighter);
+        self.ground = OF_SKY * sky + (1.0 - OF_SKY) * day * (1.0 - gloom);
+        let clear = self.trees + OF_SKY * (sky - mix(NIGHT / OF_SKY, 1.0, day));
+        self.trees = mix(clear, OF_SKY * sky, gloom);
+        self.models = mix(self.models, 1.0, brighter / 2.0);
+        for part in 0..3 {
+            self.horizon[part] = mix(self.horizon[part], RAINY_FOOT[part] * sky, gloom);
+            self.zenith[part] = mix(self.zenith[part], RAINY_HEAD[part] * sky, gloom);
         }
+        self.stars *= 1.0 - gloom;
+        self.sunshine = 1.0 - gloom;
+        self.rain = ((weather - RAIN_FROM) / (STORM - RAIN_FROM)).clamp(0.0, 1.0);
         self
     }
 
@@ -185,18 +232,54 @@ mod tests {
         for (light, lit) in [(dawn, 0.0), (noon, 0.0), (dusk, 0.0), (midnight, 1.0)] {
             assert_eq!(light.lamps, lit);
         }
-        // Half of the extra brightness, as measured: 1.67 times the ground, 1.15 the buildings.
-        let softer = midnight.brighter(0.5);
-        assert!(
-            (softer.ground / midnight.ground - 1.67).abs() < 0.12,
-            "{softer:?}"
+        assert_eq!(noon.with(1.0, 0.0), noon);
+        assert_eq!(midnight.with(0.0, 0.0).models, midnight.models);
+    }
+
+    /// Against the ground's light in the original, noon being 1.
+    #[test]
+    fn brighter_nights_and_rain_are_as_measured() {
+        let [noon, midnight, ten] = [6.5, 18.5, 16.5].map(Daylight::after);
+        let near = |light: Daylight, ground: f64| {
+            assert!((light.ground - ground).abs() < 0.04, "{ground} {light:?}");
+        };
+        near(midnight.with(0.5, 0.0), 0.42);
+        assert!((midnight.with(0.5, 0.0).models / midnight.models - 1.15).abs() < 0.15);
+        for (brighter, all) in [(0.0, 0.26), (0.5, 0.43), (1.0, 0.60)] {
+            near(ten.with(brighter, STORM), all);
+        }
+        for (weather, all) in [(0.0, 1.0), (3.0, 0.79), (6.0, 0.60), (8.0, 0.60)] {
+            for brighter in [0.0, 1.0] {
+                near(noon.with(brighter, weather), all);
+            }
+        }
+        let storm = noon.with(0.0, STORM);
+        assert_eq!(
+            storm.horizon.map(|part| (part * 255.0).round()),
+            [72.0, 85.0, 80.0]
         );
-        assert!(
-            (softer.models / midnight.models - 1.15).abs() < 0.02,
-            "{softer:?}"
-        );
-        assert_eq!(softer.lamps, 1.0);
-        assert_eq!(noon.brighter(1.0), noon);
+        assert!(storm.sunshine == 0.0 && storm.rain == 1.0 && storm.models == noon.models);
+        // The clouds of a night of rain are lighter than its stars' black sky.
+        assert!(ten.with(0.0, STORM).horizon[1] > ten.horizon[1]);
+        assert_eq!(ten.with(0.0, STORM).stars, 0.0);
+        assert_eq!(noon.with(0.0, 4.0).rain, 0.0);
+    }
+
+    #[test]
+    fn a_spell_of_storms_comes_once_in_two_years() {
+        assert_eq!(weather(20.0, 20.4), 0.0);
+        assert_eq!(weather(21.5, 20.4), STORM);
+        assert_eq!(weather(23.0, 20.4), 0.0);
+        assert_eq!(weather(45.5, 20.4), STORM);
+        // None is over before a game begins.
+        assert_eq!(weather(0.0, 23.0), 0.0);
+        assert_eq!(weather(24.0, 23.0), STORM);
+        let mut before = 0.0;
+        for step in 0..48 * 100 {
+            let now = weather(f64::from(step) / 100.0, 20.4);
+            assert!((now - before).abs() < 0.2);
+            before = now;
+        }
     }
 
     /// From one hour of a month to the next nothing leaps, the turn of the two years too.

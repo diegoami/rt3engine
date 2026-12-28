@@ -201,16 +201,18 @@ pub fn ground(terrain: &TerrainLayer, earth: bool) -> (Corners, Vec<u32>, Corner
     (land, threes, walls)
 }
 
-/// Which cells are sea and which river, two bytes each, a row of cells after
+/// How far each cell is sea ([`crate::shore::sea`]) and which are river, two bytes each, a row of cells after
 /// another from the south.
 pub fn water(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<u8> {
     let (rows, cols) = (terrain.rows, terrain.cols);
     let cells = (0..rows - 1).flat_map(|row| (0..cols - 1).map(move |col| (row, col)));
     cells
-        .flat_map(|(row, col)| {
+        .zip(crate::shore::sea(terrain, rivers))
+        .flat_map(|((row, col), sea)| {
             let wet = terrain.wet(row, col).contains(&true);
             let river = rivers.get(row * cols + col) == Some(&true);
-            [wet && !river, wet && river].map(|is| if is { 255 } else { 0 })
+            let river = if wet && river { 255 } else { 0 };
+            [(sea * 255.0).round() as u8, river]
         })
         .collect()
 }

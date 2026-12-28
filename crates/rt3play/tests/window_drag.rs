@@ -576,3 +576,43 @@ fn route_is_not_led_over_a_river_and_back() {
     let [before, now] = [&exact, &cheapest].map(|points| session.track_cost(points));
     assert!(now < 0.8 * before, "{now} and {before}");
 }
+
+/// A refused site names the building that is in its way and what it costs to clear, for a
+/// station and for track, in the installed *Britain*.
+#[test]
+fn a_refusal_names_the_building_and_the_price_of_its_ground() {
+    let dir = std::env::temp_dir().join(format!("rt3play-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let size = (WIDTH, HEIGHT);
+    let Some(mut window) = Installed::open_map(&dir, "Britain", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the building in the way");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    let session = window.host.session();
+    let middle = |corners: &[[f64; 2]]| {
+        [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<f64>() / corners.len() as f64)
+    };
+    let (house, cost) = (0..2_000)
+        .find_map(|building| {
+            let (kind, corners) = session.building_ground(building)?;
+            let at = middle(&corners);
+            let cost = session.building_at(at)?.cost?;
+            (kind == "House").then_some((at, cost))
+        })
+        .expect("a house");
+    let price = format!("clear it for ${:.0}", cost / 1000.0);
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::Flexible(false), 150);
+    window.host.look_at(house);
+    settle(&mut window, 200);
+    let at = pixel_in(&window, house);
+    window.poll(&pointer(Some(at), false, 0.0, 300));
+    let said = window.host.tool_panel();
+    assert_eq!(said.notice.as_deref(), Some("In the way: House"));
+    let next = said.next.expect("a remedy");
+    assert!(next.contains(&price), "{next}: {price}");
+}

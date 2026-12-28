@@ -63,6 +63,12 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 - *Declared:* a coin is $10,000, as counted. The needle lies flat at 60 miles an hour, or at the locomotive's top speed if that is more; in the original it stood about a fifth round at 14. The line is red at 0, yellow at 14 and green from 28 on, by the colours seen up to 14.
 - **More than the original has, and kept:** what the last trip brought, or the profit when the list is sorted by it, beside the coins; our button to narrow and sort the list.
 
+- **The ledger** (`chrome/ledger.rs`), since 2026-12-28 on the original's own book (`Ledger_Inside.imb`, its ribbon from `Ledger_Extra.imb`): the accounts by the year as before, **the list of trains and that of stations with the original's columns.**
+  A click on a heading sorts by it, the largest first, and another turns that round. A click on a row goes to the train or station, and the book stays open beside it.
+  *Declared:* the pages are chosen by their names at the head of the page; names are sorted from A on first; what is not known is a dash and stands last. *Cargo* and *revenue* are those of the last twelve months, this one among them: in the original they stood at a year's worth in
+  February, but which year's was not seen. What left a station counts when it is paid. *Profit in all* is without the price of the train, and begins anew for a train that came with a company that was bought.
+- **The upkeep on a train's own sheet** is that train's since 2026-12-28. Before, the whole railway's stood there under one train's name.
+
 **Since 2026-12-28** ([train-priority-v1.md](train-priority-v1.md)): the button for the priority, and with it a train that the player stops; *Unloading* and *Loading* as states of their own; orders that name trains and stations.
 **Missing:** the famous trains and their star.
-**Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger's sorted lists are still to be made.
+**Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger has no list of industries and none of cargoes: what they tell is in the list of industries for sale and one's own, and on the map of a cargo.

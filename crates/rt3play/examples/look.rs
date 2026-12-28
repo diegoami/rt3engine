@@ -146,6 +146,11 @@ fn main() -> Result<(), String> {
             continue;
         }
         // For the light of a month: `m14...` is after fourteen of them.
+        // `…w8` has storms, and so on down to `…w0`.
+        let weather = name
+            .split_once('w')
+            .and_then(|(_, grade)| grade.parse().ok());
+        host.set_light(false, 0, weather);
         let months = name
             .strip_prefix('m')
             .and_then(|rest| rest.get(..2)?.parse::<u64>().ok());

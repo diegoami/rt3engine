@@ -817,7 +817,9 @@ fn new_cargoes_are_words() {
         "{seen:?}"
     );
     assert!(!seen.iter().any(|load| numbered(load)));
-    window.host.read_ledger(true);
+    window
+        .host
+        .read_ledger(Some(rt3play::railway::LedgerPage::Accounts));
     let mut railway = window.host.railway();
     assert!(railway.ledger.iter().any(|row| row.name == "Ceramics"));
     let mut shown = Vec::new();

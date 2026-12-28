@@ -116,8 +116,9 @@ the industries and the news; its cross folds it again.
 `Esc`, or *Menu* in the bar, opens the menu, and the game waits: the options, the list of all shortcuts,
 and the ways out, to the start screen or out of the program. `Esc` closes first what stands open. The
 options are who draws the world, whether the time of a picture shows, how fast the game goes, which
-events are told in the corner, and whether the light goes by from dawn to night, as in the original, or stays at noon, and how
-much brighter the nights are. They are remembered beside the saved games, in `options.txt` and, for who
+events are told in the corner, and whether the light goes by from dawn to night, as in the original, or stays at noon, how
+much brighter the nights are, and whether the weather comes and goes or stays as it is set, and
+whether trees are hidden while track is laid (the original's *Auto-Hide Trees During Track Lay*, off there too). They are remembered beside the saved games, in `options.txt` and, for who
 draws, `drawing.txt`. The panels follow the window's size, and can be set to 75, 90, 110, 125 or
 150 per cent of that, as far as the window has room: all sheets have to fit in it. At 1920 x 1080 that is
 75 to 110, at 2560 x 1440 up to 125.

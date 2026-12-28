@@ -56,8 +56,8 @@ the objective's near ones; the original writes them one over the other. Its **st
 ## Which of the original's settings it is held beside
 
 **Until 2026-12-28 the copy of the original here ran at *Visual Detail: Low*,** which was found only then (`F6`, *Graphics*). All pairs of pictures from before show that setting. At *Ultra High* the sea mirrors
-the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth were measured at *Low*, and
-have still to be checked. *Night Extra Brightness* stood at 0 %.
+the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth had been measured at *Low*, and hold: the light month by month in
+[`daylight-v1.md`](daylight-v1.md), and in the picture of the ground in a save of *Britain* made at *Ultra High* the earth has the same shape under 332 places, and the same 60 at the most in the fourth value. *Night Extra Brightness* stood at 0 %.
 
 ## What is drawn
 
@@ -65,10 +65,10 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell. Half of its colour is the sky that it mirrors, with faint clouds, and half its own; a faint unrest from the original's `OCEAN101` | table: the map. The mirror: measured at Qingdao and Shanghai at *Ultra High*, 2026-12-28; half and half fits every angle, from (124, 133, 137) at 15 degrees to (46, 92, 119) at 65. The rest by eye |
+| Sea | the map's water table; see below. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above, and the rest is its own; a faint unrest from the original's `OCEAN101` | table: the map. Colours: measured at Qingdao, Shanghai and Portsmouth at *Ultra High*, 2026-12-28, for example (142, 156, 164) far out and (30, 82, 113) from above at noon. The rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
-| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream |
+| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
@@ -80,10 +80,19 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees, in a plain light at any hour | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
-| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
+| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: rain; the crops round farms; of the track the original's wires for electric engines, and tunnels.
+Not done yet: the crops round farms; of the track the original's wires for electric engines, and tunnels.
+
+### The shore
+
+The bed of the sea is painted as sand in the map's picture. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
+corners of bays, a cell or three wide, at capes the water comes up to the land, and the edge is smooth. Here the sea at a cell goes by the share of water in the 7 by 7 cells about it, against the most that any near it has: it begins at 0.57 and is
+whole at 0.95. That is by eye; the program was not read for it. Rivers keep their streams, and lakes have the same soft edge.
+
+Waves break along the line where the water is plain to see, and none where the map's table of cells has the bit `0x10` in its third byte ([`terrain-cell-state-v1.md`](terrain-cell-state-v1.md)). Those blocks of 3 by 3 cells lie at bays and
+the mouths of rivers, and there the original has no surf: seen at the Severn's mouth, at the Solent and by the Wash.
 
 ### Worn earth
 
@@ -115,7 +124,7 @@ Smoke has a clock of its own, which stands while the game does, as in the origin
 
 The sea moves in a paused game too, as the original's does: in the running original, paused, the waves at Qingdao changed from one picture to the next
 while the date and the smoke of a chimney stood still (three pictures, 2 and 3 seconds apart, 2026-12-28). For the sea alone the window draws ten pictures a
-second, and none while it is not in front.
+second, thirty while it rains, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
 far as it is 3 pixels large, trees as far as 1.5, and again when the view has left that place by half its distance from the ground (500 units at the

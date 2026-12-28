@@ -24,6 +24,8 @@ struct View {
   // The same share for trees, water and track; for models; how much of the stars shows; and
   // how far the lamps are lit.
   lights: vec4f,
+  // How much of the sun comes through the clouds, and how hard it rains.
+  weather: vec4f,
 };
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var smooth_: sampler;
@@ -36,8 +38,8 @@ struct View {
 @group(1) @binding(3) var ripple: texture_2d<f32>;
 @group(1) @binding(4) var mirrored: texture_2d<f32>;
 
-// The water's as in raster3d, at noon.
-const SEA = vec3f(0.192, 0.271, 0.376);
+// The water's own, at noon: the sea's measured, the river's as in raster3d.
+const SEA = vec3f(0.118, 0.298, 0.384);
 const RIVER = vec3f(0.278, 0.373, 0.282);
 // Trees are this much lighter than their pictures; by eye beside the original.
 const TREE_LIGHT = 1.28;
@@ -128,8 +130,8 @@ fn hazy(colour: vec3f, world: vec3f) -> vec3f {
 // The light on the ground as raster3d has it: 1 on level ground at the
 // original's noon, half of it without a direction.
 fn slope(world: vec3f, normal: vec3f) -> f32 {
-  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0) * sun_at(world, normal);
-  return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y);
+  let toward = max(dot(normalize(normal), view.sun.xyz), 0.0) * sun_at(world, normal) * view.weather.x;
+  return (0.5 + 0.5 * toward) / (0.5 + 0.5 * view.sun.y * view.weather.x);
 }
 
 // The ground's grain, laid by the map's plane, and on a steep slope by the
@@ -145,7 +147,7 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
 
 // The sky's colour one way up, with the clouds there.
 fn clouds_at(way: vec3f) -> vec2f { return way.xz / (max(way.y, 0.0) + 0.12) * 0.22; }
-fn cloud_share(way: vec3f, cloud: vec4f) -> f32 { return cloud.a * smoothstep(0.02, 0.2, way.y) * 0.7; }
+fn cloud_share(way: vec3f, cloud: vec4f) -> f32 { return cloud.a * smoothstep(0.02, 0.2, way.y) * mix(0.95, 0.7, view.weather.x); }
 fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let blue = mix(view.horizon.rgb, view.zenith.rgb, smoothstep(0.02, 0.55, way.y));
   // Clouds have some of the sky's colour, and at night little light.
@@ -154,7 +156,9 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let own = foot / max(max(foot.r, max(foot.g, foot.b)), 0.01);
   let tone = mix(vec3f(1.0), own, 0.5 * smoothstep(0.3, 0.6, light));
   let clouds = cloud.rgb * 0.92 * tone * mix(0.36, 1.0, smoothstep(0.25, 0.7, light));
-  return mix(blue, clouds, cloud_share(way, cloud));
+  // What the sun does not light is grey, and darker where the cloud is thick.
+  let grey = mix(vec3f(0.36, 0.40, 0.40), vec3f(0.52, 0.55, 0.54), cloud.r * cloud.a) * min(light / 0.595, 1.0);
+  return mix(blue, mix(grey, clouds, view.weather.x), cloud_share(way, cloud));
 }
 
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
@@ -172,14 +176,14 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let here = in.world.xz / 130.0;
   let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
     + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
-  // Half of it is the sky that it mirrors, as the original has it at its highest detail; and
-  // half its own.
+  // It mirrors the sky, as the original's does at its highest detail.
   let way = normalize(in.world - view.eye.xyz);
   let up = normalize(vec3f(way.x, abs(way.y), way.z) + vec3f(unrest, 0.0, unrest) * 0.04);
   let cloud = textureSampleLevel(mirrored, smooth_, clouds_at(up), 1.0);
-  // Clouds are faint in it.
   let sky = sky_at(up, vec4f(cloud.rgb, cloud.a * 0.5));
-  var wave = mix(SEA * view.lights.x, sky, 0.5);
+  // The more so the flatter it is seen; and clouds from above too, but faintly.
+  let mirrors = mix(0.6, 0.15, smoothstep(0.03, 0.9, up.y)) + 0.25 * cloud_share(up, cloud) * up.y;
+  var wave = mix(SEA * view.lights.x, sky, mirrors);
   wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
   wave += unrest * 0.035 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
   // The sea begins slowly, far out in its first cell, and its bed shows through;
@@ -224,7 +228,9 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
   var light = 1.0;
   if (((in.paint >> 24u) & BAKED) == 0u) {
     let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
-    light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
+    // Under clouds what lies level keeps its light, and what stood in the sun has the sky's.
+    let sky = 0.5625 + 0.4375 * max(normalize(in.normal).y, 0.0) * (1.0 - view.weather.x);
+    light = min(sky + 0.5 * toward * sun_at(in.world, in.normal) * view.weather.x, 1.0);
   }
   // What is not quite whole of a texture is a window, and says how bright it is at night.
   let window = pane(in.uv, texel_wide, texel.a) * 2.2 * view.lights.w;
@@ -414,6 +420,74 @@ struct Lit {
     much = 1.0 - smoothstep(0.1, 0.35, off) + 0.45 * pow(max(1.0 - off, 0.0), 2.0);
   }
   return vec4f(in.colour * much, 1.0);
+}
+
+// Rain: streaks in a box about the eye, which stand in the world while it goes through them.
+const RAIN_BOX = vec3f(1200.0, 900.0, 1200.0);
+const RAIN_LONG = 22.0;
+
+fn thrown(seed: u32) -> f32 {
+  var h = seed * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  return f32((h >> 22u) ^ h) / 4294967295.0;
+}
+
+struct Drop { @builtin(position) clip: vec4f, @location(0) at: vec2f, @location(1) much: f32 };
+
+@vertex fn rain_at(
+  @builtin(vertex_index) index: u32, @builtin(instance_index) nth: u32,
+) -> Drop {
+  // It falls over a box in a second and drifts a little: whole boxes in the clock's round.
+  let falls = vec3f(0.15, -1.2, 0.05) * RAIN_BOX;
+  let own = vec3f(thrown(nth * 3u), thrown(nth * 3u + 1u), thrown(nth * 3u + 2u));
+  let here = fract(own + (falls * view.sun.w - view.eye.xyz) / RAIN_BOX) - 0.5;
+  let head = view.eye.xyz + here * RAIN_BOX;
+  let way = normalize(falls);
+  let away = distance(head, view.eye.xyz);
+  let side = normalize(cross(way, head - view.eye.xyz) + vec3f(0.0001, 0.0, 0.0));
+  // A pixel wide at the least.
+  let wide = max(0.07, away * 0.0009);
+  let across = f32(index == 1u || index == 2u || index == 4u);
+  let tail = f32(index >= 2u && index != 3u);
+  let place = head - way * RAIN_LONG * tail + side * wide * (across * 2.0 - 1.0);
+  var out: Drop;
+  out.clip = on_lens(place, 0.0);
+  out.at = vec2f(across, tail);
+  out.much = smoothstep(8.0, 40.0, away) * (1.0 - smoothstep(250.0, 600.0, away));
+  return out;
+}
+
+@fragment fn rain(in: Drop) -> @location(0) vec4f {
+  let light = mix(0.35, 1.0, smoothstep(0.25, 0.55, view.horizon.w));
+  return vec4f(vec3f(0.66, 0.70, 0.70) * light, in.much * 0.6);
+}
+
+// A flash of lightning: a crooked line from the clouds to the ground, before the eye.
+struct Bolt { @builtin(position) clip: vec4f, @location(0) across: f32 };
+
+@vertex fn bolt_at(@builtin(vertex_index) index: u32, @builtin(instance_index) nth: u32) -> Bolt {
+  let ahead = vec3f(view.axes[0].z, view.axes[1].z, view.axes[2].z);
+  let turn = atan2(ahead.x, ahead.z) + (thrown(nth) - 0.5) * 1.3;
+  let away = 9000.0 + 9000.0 * thrown(nth + 7919u);
+  let foot = vec3f(view.eye.x, 0.0, view.eye.z) + vec3f(sin(turn), 0.0, cos(turn)) * away;
+  let step = index / 6u;
+  let corner = index % 6u;
+  let at = step + u32(corner == 2u || corner == 4u || corner == 5u);
+  let side = f32(corner == 1u || corner == 2u || corner == 4u) * 2.0 - 1.0;
+  let share = f32(at) / BOLT_STEPS;
+  let off = (thrown(nth * 64u + at) - 0.5) * 0.045 + (thrown(nth * 64u + at / 5u + 32u) - 0.5) * 0.05;
+  var out: Bolt;
+  out.clip = on_lens(foot + vec3f(0.0, away * 0.62 * share, 0.0), 0.0);
+  out.clip += vec4f(off * share + side * 0.013, 0.0, 0.0, 0.0) * away;
+  out.across = side;
+  return out;
+}
+const BOLT_STEPS = 30.0;
+
+@fragment fn bolt(in: Bolt) -> @location(0) vec4f {
+  let off = abs(in.across);
+  let glow = vec3f(0.42, 0.36, 0.62) * pow(1.0 - off, 1.6);
+  return vec4f(glow + vec3f(1.0) * (1.0 - smoothstep(0.12, 0.3, off)), 1.0);
 }
 
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };

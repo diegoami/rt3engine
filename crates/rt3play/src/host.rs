@@ -25,6 +25,7 @@ mod bank;
 mod cargo;
 mod cargomap;
 mod clearing;
+mod in_the_way;
 mod laying;
 mod news;
 mod next;
@@ -76,7 +77,8 @@ use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
+    BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
+    StopView,
 };
 use crate::skin::Skin;
 use crate::store::StoreSink;
@@ -314,8 +316,8 @@ pub struct SessionHost {
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
-    /// Whether the ledger is open in the window.
-    ledger: bool,
+    /// The page at which the ledger is open in the window.
+    ledger: Option<LedgerPage>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
@@ -375,6 +377,7 @@ pub struct SessionHost {
     /// The clock that smoke goes by.
     wind: on_card::Wind,
     glow: on_card::Glow,
+    trees_aside: bool,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -394,7 +397,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
-    u64,
+    (u64, bool),
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -651,7 +654,7 @@ impl SessionHost {
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
             wanted: None,
-            ledger: false,
+            ledger: None,
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
@@ -683,7 +686,9 @@ impl SessionHost {
             now_ms: 0,
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),
+            trees_aside: false,
         };
+        host.glow.spell = host.spell();
         host.news_read();
         host.read_industries();
         host
@@ -875,13 +880,21 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, ten in a second: with another one there is
-    /// another picture, in a game that stands still too.
+    /// A step of the sea on the card, ten in a second, and thirty while it rains: with
+    /// another one there is another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
+            true if self.rains() => self.now_ms / 33,
             true => self.now_ms / 100,
             false => 0,
         }
+    }
+
+    fn rains(&self) -> bool {
+        let light = self
+            .months_run()
+            .map(|months| self.glow.light(months, false));
+        light.is_some_and(|light| light.rain > 0.0)
     }
 
     /// Keeps the names in the world from under words that the window shows over it.
@@ -2475,17 +2488,23 @@ impl SessionHost {
         })
     }
 
-    /// What the train earned and what the railway costs to keep, in a game
-    /// with costs.
+    /// What the train earned and what it costs to keep, in a game with costs.
     fn earnings(&self) -> Vec<String> {
         if self.session.prices().is_none() {
             return Vec::new();
         }
-        let last = self
-            .train()
-            .and_then(|train| train.last)
+        let train = self.train();
+        let last = (train.as_ref().and_then(|train| train.last))
             .map(|trip| format!("Last trip earned {}", money(trip.fare)));
-        let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
+        // What the whole railway costs is told where no train is shown.
+        let own = train.and_then(|train| self.session.train_upkeep(train.id));
+        let upkeep = match own {
+            Some(own) => format!("Upkeep {} a year, without fuel", money(own)),
+            None => format!(
+                "Upkeep of the railway {} a year",
+                money(self.session.yearly_upkeep())
+            ),
+        };
         last.into_iter().chain([upkeep]).collect()
     }
 
@@ -2722,6 +2741,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            lists: self.ledger_lists(),
             cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),
@@ -3428,6 +3448,7 @@ impl SessionHost {
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
         self.draw_banks(frame);
+        self.draw_in_the_way(frame);
         self.draw_industry(frame);
         self.draw_service(frame);
         self.draw_taking(frame);
@@ -3802,15 +3823,14 @@ impl SessionHost {
                         });
                         lines.extend(preview.reach.as_ref().map(in_reach));
                         let (notice, next) = spoken(preview.refusal.as_ref().map(words::station));
-                        let blocked = matches!(
-                            preview.refusal,
-                            Some(StationRefusal::OverlapsBuilding { .. })
-                        );
-                        let next = match blocked && !self.core.is_flexible() {
-                            true => Some("Move it, turn it, or click Flexible.".to_string()),
-                            false => next,
+                        let remedy = match self.core.is_flexible() {
+                            true => "Choose a site beside it",
+                            false => "Move or turn yours, click Flexible",
                         };
-                        (notice, next)
+                        match self.way_words(remedy) {
+                            Some((what, remedy)) => (Some(what), Some(remedy)),
+                            None => (notice, next),
+                        }
                     }
                     None if self.on_built() => {
                         lines.push("The station is built".to_string());
@@ -3873,7 +3893,8 @@ impl SessionHost {
                         }
                         lines.extend(self.draft_pull());
                         lines.extend(self.why_the_shore());
-                        spoken(preview.refusal.as_ref().map(words::track))
+                        let refused = preview.refusal.as_ref().map(words::track);
+                        spoken(self.way_words("Go round it").or(refused))
                     }
                     None => {
                         // A drag along track says beside the pointer what it does.
@@ -4184,7 +4205,7 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
-            self.cargo_turn(),
+            (self.cargo_turn(), self.hides_trees()),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
@@ -4195,7 +4216,7 @@ impl SessionHost {
             let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
             let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = assets.and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| self.grove(all));
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -4220,6 +4241,36 @@ impl SessionHost {
         ))
     }
 
+    /// Lets trees be gone while track is laid, or stand always.
+    pub fn set_trees_aside(&mut self, aside: bool) {
+        self.trees_aside = aside;
+    }
+
+    /// Whether the trees are out of the way now: with the Track tool, where that is wanted.
+    fn hides_trees(&self) -> bool {
+        self.trees_aside && self.core.tool() == Tool::Track
+    }
+
+    /// The trees that are seen.
+    fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
+        assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// The fields of the farms that stand. None yet: the engine draws their shapes when a
+    /// game opens, and does not tell of them.
+    fn fields(&self) -> Vec<world::Sown> {
+        Vec::new()
+    }
+
+    /// When the game's spell of storms begins, in months of its round: by the size of its map
+    /// and the year that it begins in, so that a game has it where it had it before.
+    fn spell(&self) -> f64 {
+        let year = self.session.scenario_start().map_or(0, |start| start.year);
+        let sides = self.terrain().map_or([0, 0], |land| [land.cols, land.rows]);
+        let odd = year as usize * 7 + sides[0] * 3 + sides[1] * 5;
+        (odd % gpu3d::daylight::MONTHS) as f64
+    }
+
     /// How many months the game has run, between two ticks too.
     fn months_run(&self) -> Option<f64> {
         let month = 28.0 * 1440.0;
@@ -4237,9 +4288,10 @@ impl SessionHost {
     }
 
     /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
-    /// so many percent brighter.
-    pub fn set_light(&mut self, noon: bool, brighter: u32) {
-        self.glow.set(noon, f64::from(brighter) / 100.0);
+    /// so many percent brighter. A grade of weather, 0 clear to 8 storms, may be held too.
+    pub fn set_light(&mut self, noon: bool, brighter: u32, weather: Option<u32>) {
+        let held = weather.map(f64::from);
+        self.glow.set(noon, f64::from(brighter) / 100.0, held);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.
@@ -4352,12 +4404,23 @@ impl SessionHost {
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
+        let crops = || {
+            let known = self.assets.as_ref().zip(terrain);
+            known.map_or_else(Vec::new, |(all, terrain)| {
+                let fields = self.fields();
+                fields
+                    .iter()
+                    .flat_map(|field| all.sown(field, terrain))
+                    .collect()
+            })
+        };
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
-            grove: natural.and_then(|all| all.grove.as_ref()),
+            grove: natural.and_then(|all| self.grove(all)),
+            crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
             light: self.months_run().map(|months| {
