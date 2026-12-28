@@ -4480,7 +4480,7 @@ impl Session {
             }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
-                self.retire_train(train);
+                self.retire_at_a_loss(train);
             }
             SessionOrder::ReplaceLocomotive {
                 train,
