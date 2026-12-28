@@ -10,7 +10,8 @@ use common::*;
 use engine::freight::CELL_UNITS;
 use engine::session::{Priority, Session, SessionOrder};
 use rt3ctl::session_cmd::{self, route_order, Action, SessionCommand, SessionStore};
-use rt3play::chrome::{Control, List};
+use rt3play::chrome::{Control, List, Named, Typed};
+use rt3play::{window, HostKey, Poll};
 
 fn dump(window: &mut Window, name: &str) {
     if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
@@ -155,6 +156,99 @@ fn a_click_before_a_train_gives_it_the_next_priority_and_stops_it() {
     window.click_control(button, 600);
     window.click_control(button, 700);
     assert_eq!(priority(&window), Some(Priority::Normal));
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Writes in the box, as the program does with the keys that were pressed; the keys that would
+/// do something else are pressed with them.
+fn write(window: &mut Window, typed: Typed, t_ms: u64) {
+    let mut poll = Poll {
+        keys: vec![HostKey::Plus, HostKey::Left],
+        ..pointer(None, false, 0.0, t_ms)
+    };
+    let (chrome, host, clock) = (&mut window.chrome, &mut window.host, &mut window.clock);
+    assert!(window::type_in(chrome, host, clock, &mut poll, &typed));
+    assert!(poll.keys.is_empty(), "they do nothing else");
+    window.poll(&poll);
+}
+
+#[test]
+fn a_train_and_a_station_get_names_from_the_keyboard() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the names");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-names-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    railway(&dir, &home);
+    let mut window = Installed::resume(&dir, 1024, 768).expect("the installation");
+    window.read_on(40);
+    settle(&mut window, 100);
+    window.click_control(Control::List(List::Trains), 200);
+    let train = window.host.session().trains()[0].id;
+    window.click_control(Control::Train(train), 300);
+    settle(&mut window, 400);
+    dump(&mut window, "names-train");
+    let view = window.host.view().centre();
+    let say = |text: &str| Typed {
+        text: text.to_string(),
+        ..Typed::default()
+    };
+    let enter = || Typed {
+        done: true,
+        ..Typed::default()
+    };
+    window.click_control(Control::Name(Named::Train(train)), 1_000);
+    write(&mut window, say("The Flyerr"), 1_100);
+    let back = Typed {
+        back: 1,
+        ..Typed::default()
+    };
+    write(&mut window, back, 1_200);
+    dump(&mut window, "names-box");
+    let orders = window.host.orders().len();
+    write(&mut window, enter(), 1_300);
+    assert!(!window.chrome.is_typing());
+    assert_eq!(window.host.session().train_name(train), Some("The Flyer"));
+    assert_eq!(window.host.orders().len(), orders + 1);
+    assert_eq!(window.host.view().centre(), view, "no key moved the map");
+    // Given up, and a number alone, which is refused and stays to be changed.
+    window.click_control(Control::Name(Named::Train(train)), 2_000);
+    write(&mut window, say(" II"), 2_100);
+    let gives_up = Typed {
+        gives_up: true,
+        ..Typed::default()
+    };
+    write(&mut window, gives_up, 2_200);
+    assert_eq!(window.host.session().train_name(train), Some("The Flyer"));
+    window.click_control(Control::Name(Named::Train(train)), 3_000);
+    let number = Typed {
+        back: 30,
+        text: "7".to_string(),
+        ..Typed::default()
+    };
+    write(&mut window, number, 3_100);
+    write(&mut window, enter(), 3_200);
+    assert!(window.chrome.is_typing(), "it is refused");
+    window.click_control(Control::LeaveName, 3_300);
+    // A station from its own sheet.
+    window.click_control(Control::List(List::Stations), 4_000);
+    let station = window.host.session().built_stations()[0].id;
+    window.click_control(Control::Station(station), 4_100);
+    settle(&mut window, 4_200);
+    dump(&mut window, "names-station");
+    window.click_control(Control::Name(Named::Station(station)), 5_000);
+    // No more than thirty letters go in.
+    write(&mut window, say(&"Union ".repeat(9)), 5_100);
+    write(&mut window, enter(), 5_200);
+    let name = "Union ".repeat(5);
+    let given = window.host.session().station_name(station);
+    assert_eq!(given, Some(name.trim()));
+    window.click_control(Control::List(List::Trains), 6_000);
+    settle(&mut window, 6_100);
+    dump(&mut window, "names-list");
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
 }

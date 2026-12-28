@@ -1004,7 +1004,8 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body).max(1);
         let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
         // Under the guide bar, and clear of the middle of the view.
-        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let bare = sheet.larger.is_empty() && sheet.station.is_none();
+        let buttons = self.art(if bare { 0.0 } else { 44.0 });
         let high = (room.y - self.viewport.y) * 3 / 5 - buttons;
         let lines = (high / line - 1).max(2) as usize;
         let foot: Vec<String> = foot.into_iter().take(lines / 2).collect();
@@ -1022,7 +1023,8 @@ impl Chrome {
         let sheet = self.cargo_sheet()?;
         let (rows, foot) = self.cargo_words(sheet);
         let line = self.skin.line(&self.board, Face::Body);
-        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let bare = sheet.larger.is_empty() && sheet.station.is_none();
+        let buttons = self.art(if bare { 0.0 } else { 44.0 });
         let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0) + buttons;
         let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
         let pane = self.pane();
@@ -1737,6 +1739,11 @@ impl Chrome {
             let words = [(format!("Retire train {train}?"), NOTE), (books, INK)];
             self.page(frame, self.sheet_page(sheet), &words);
         }
+        if let (Some(sheet), Some([asks, name, empty])) = (self.name_rect(), self.name_words()) {
+            self.draw_frame(frame, sheet);
+            let words = [(asks, NOTE), (name, INK), (empty, MUTED)];
+            self.page(frame, self.sheet_page(sheet), &words);
+        }
         if let Some(sheet) = self.rights_rect() {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.rights_words());
@@ -1752,6 +1759,7 @@ impl Chrome {
         let sheets = self.start().into_iter().chain(self.go_on());
         let sheets = sheets.chain(self.take_buttons());
         let sheets = sheets.chain(self.retire_buttons());
+        let sheets = sheets.chain(self.name_buttons());
         let sheets = sheets.chain(self.industry_buttons());
         for placed in sheets.chain(self.rights_buttons()) {
             let look = self.look(placed.control, state);

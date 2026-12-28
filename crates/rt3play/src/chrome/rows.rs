@@ -180,11 +180,14 @@ impl Chrome {
     /// The first line of a train's row.
     fn train_words(&self, train: &TrainView) -> String {
         let look = &train.look;
-        let name = look.name.clone();
-        let name = name.unwrap_or_else(|| train.id.to_string());
+        // The original has the number and a bracket; a name would look odd before one.
+        let name = match &look.name {
+            Some(name) => format!("{name}:"),
+            None => format!("{})", train.id),
+        };
         match &look.doing {
-            Some(doing) => format!("{name}) {} ({doing})", look.place),
-            None => format!("{name}) {}", look.place),
+            Some(doing) => format!("{name} {} ({doing})", look.place),
+            None => format!("{name} {}", look.place),
         }
     }
 

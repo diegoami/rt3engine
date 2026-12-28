@@ -110,6 +110,8 @@ pub struct CargoSheet {
     pub foot: String,
     /// The sizes that the station looked at can be made now.
     pub larger: Vec<Larger>,
+    /// The station of the player's that it is about, which can be given a name.
+    pub station: Option<usize>,
 }
 
 /// A territory the company has no rights in, and can buy them.
