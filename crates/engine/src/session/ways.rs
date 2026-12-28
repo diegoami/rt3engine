@@ -2,6 +2,8 @@
 //! can go on to where that of the other can. It is a planning aid like
 //! [`crate::route`], and no order: the session judges what comes of it as any other path.
 
+use std::collections::BTreeSet;
+
 use super::Session;
 use crate::laying::Laying;
 use crate::route::{self, Bounds, Lines, Route};
@@ -22,6 +24,25 @@ type End = (
     Option<WorldPoint>,
     Option<WorldPoint>,
 );
+
+/// How a way to a place is looked for: for the line itself, or in haste, to compare places by
+/// what the way there about costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Exact,
+    Hasty,
+}
+
+impl Look {
+    fn bounds(self) -> Option<Bounds> {
+        (self == Look::Hasty).then_some(Bounds {
+            margin: 60,
+            states: 40_000,
+            tries: 2,
+            haste: 1.5,
+        })
+    }
+}
 
 /// Why no way is planned between two stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,19 +93,82 @@ impl Session {
         from: usize,
         stretch: [WorldPoint; 2],
         laying: Laying,
+        look: Look,
     ) -> Result<BuildTrackPath, NoWay> {
+        let lines = Lines::new(std::iter::empty());
+        let within = look.bounds().map(|bounds| (bounds, &lines));
         let [a, b] = stretch;
         let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        let length = distance(a, b);
-        if length <= 0.0 {
-            return Err(NoWay::NotFound);
-        }
-        let end = |at: WorldPoint, on: WorldPoint| -> End {
-            let out = [(at[0] - on[0]) / length, (at[1] - on[1]) / length];
-            (at, None, Some(out), Some(on))
-        };
         let starts = joined(self.outlets(from, middle));
-        self.look_between([starts, vec![end(a, b), end(b, a)]], laying, None)
+        let ends = open_ends(stretch)?;
+        let usual = self.look_between([starts, ends.clone()], laying, within);
+        if usual.is_ok() {
+            return usual;
+        }
+        // Its ends may be shut in by houses: then track leaves the line further out.
+        let further = joined(self.branches_further(from, middle));
+        match further.is_empty() {
+            true => usual,
+            false => self.look_between([further, ends], laying, within),
+        }
+    }
+
+    /// Places on the line station `id` is on where track can branch off, either way, those
+    /// nearer to `toward` first: a few, well apart from each other.
+    fn branches_further(&self, id: usize, toward: WorldPoint) -> Vec<Outlet> {
+        /// So far apart are those that are looked at, and those that are given.
+        const STEP: f64 = 4.0 * TERRAIN_CELL_UNITS;
+        const COUNT: usize = 4;
+        let places = self.station_places();
+        let Some(place) = places.iter().find(|place| place.station == id) else {
+            return Vec::new();
+        };
+        let chain = &self.chains()[place.chain];
+        let paths: BTreeSet<usize> = (chain.lines.iter())
+            .flat_map(|line| line.paths.iter().copied())
+            .collect();
+        let mut found: Vec<(WorldPoint, Join)> = Vec::new();
+        for path in paths {
+            for leg in self.network.paths()[path].windows(2) {
+                let count = (distance(leg[0], leg[1]) / STEP).ceil().max(1.0) as usize;
+                for nth in 0..count {
+                    let part = (nth as f64 + 0.5) / count as f64;
+                    let at = [0, 1].map(|axis| leg[0][axis] + (leg[1][axis] - leg[0][axis]) * part);
+                    found.extend(self.network.branch_nearest(std::iter::once(path), at));
+                }
+            }
+        }
+        found.sort_by(|a, b| distance(a.0, toward).total_cmp(&distance(b.0, toward)));
+        let mut kept: Vec<(WorldPoint, Join)> = Vec::new();
+        for (at, join) in found {
+            let apart = |one: &(WorldPoint, Join)| distance(one.0, at) >= STEP;
+            if kept.len() < COUNT && kept.iter().all(apart) {
+                kept.push((at, join));
+            }
+        }
+        let ways = kept.into_iter().filter_map(|(at, join)| {
+            let Join::Branch { path } = join else {
+                return None;
+            };
+            let ways = self.network.branch_ways(path, at);
+            Some(ways.map(|way| (at, join, Some(way))))
+        });
+        ways.flatten().collect()
+    }
+
+    /// The path between two stretches where no stations are yet, over the whole of both: what
+    /// a line would be if stations stood there. It joins nothing, and is to be planned with
+    /// and not to be ordered.
+    pub fn way_between_stretches(
+        &self,
+        stretches: [[WorldPoint; 2]; 2],
+        laying: Laying,
+        look: Look,
+    ) -> Result<BuildTrackPath, NoWay> {
+        let [from, to] = stretches;
+        let lines = Lines::new(std::iter::empty());
+        let within = look.bounds().map(|bounds| (bounds, &lines));
+        self.look_between([open_ends(from)?, open_ends(to)?], laying, within)
     }
 
     /// The same with bounds to the search, in which a way that would be refused is none, nor
@@ -179,7 +263,9 @@ impl Session {
         let laid = |path: &BuildTrackPath| {
             let along = within.map_or(0.0, |(_, lines)| lines.length_along(&path.points));
             let checked = self.network.check_order(path, &world);
-            along <= MOST_ON_TRACK && matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_)))
+            let planned = path.joins == [None, None] && checked == Err(Refusal::Unconnected);
+            let can = planned || matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_)));
+            along <= MOST_ON_TRACK && can
         };
         let grid = &self.world.terrain;
         let lands = world.has_borders().then(|| {
@@ -208,6 +294,7 @@ impl Session {
                 on_the_grid(&mut points);
             }
             points.extend(end.3);
+            points.splice(0..0, start.3);
             let path = BuildTrackPath {
                 points,
                 joins: [start.1, end.1],
@@ -228,6 +315,7 @@ impl Session {
             let way = route::find_route_with_rights;
             let mut points = way(&world, start.0, start.2, end.0, end.2)?.points;
             points.extend(end.3);
+            points.splice(0..0, start.3);
             Some(BuildTrackPath {
                 points,
                 joins: [start.1, end.1],
@@ -237,6 +325,20 @@ impl Session {
         let path = found.or(refused).or_else(abroad);
         path.ok_or(NoWay::NotFound)
     }
+}
+
+/// Both ends of a stretch where no station is yet: a way comes in at the one and goes on to
+/// the other.
+fn open_ends([a, b]: [WorldPoint; 2]) -> Result<Vec<End>, NoWay> {
+    let length = distance(a, b);
+    if length <= 0.0 {
+        return Err(NoWay::NotFound);
+    }
+    let end = |at: WorldPoint, on: WorldPoint| -> End {
+        let out = [(at[0] - on[0]) / length, (at[1] - on[1]) / length];
+        (at, None, Some(out), Some(on))
+    };
+    Ok(vec![end(a, b), end(b, a)])
 }
 
 /// The outlets of a station as ends of a way that joins its track.

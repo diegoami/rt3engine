@@ -87,7 +87,7 @@ pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
-pub use ways::NoWay;
+pub use ways::{Look, NoWay};
 
 use crate::laying::Laying;
 use crate::standing::Railways;
