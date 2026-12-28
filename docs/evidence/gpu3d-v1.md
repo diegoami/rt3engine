@@ -73,6 +73,7 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke, steam, water, ore | puffs over the chimneys of buildings and engines, sparks, spouts of water, and coal and ore that fall, by the original's own kinds and its own law; see below | places, colours, sizes, paces, lives, numbers, density and pictures: the original's files, by the rules of its program. Lightness of grey smoke: by eye. What is built on to a building later has its own |
 | Mishaps | a locomotive that crashed burns at three places under black smoke, and one that broke down smokes and steams at its middle, while its chimney is cold; see below | kinds and law: the original's. Places and size: by a picture of a crash in the original |
+| Money | a green dollar sign rises over the locomotive for each $50,000 that a train of the player's is paid, one at the least, one after another; a red one over what was built, with dust; see below | kinds, numbers and places: the original's, by its program. That one red sign comes for any building, and how large the dust is: declared |
 | Service towers | the arm swings over the track while a train is served there, and water runs from its three spouts; see below | the arm's quarter turn, the spouts and the water: the original's files. How fast it swings (1.5 seconds) and which tower serves a train (the nearest within 200 units of its head): declared |
 | Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place: [`daylight-v1.md`](daylight-v1.md). All sizes are declared. Hills and track throw none |
 | Track | from 20 pixels a cell on, the original's own sheet (`TrackTexture`): a bank of gravel, sleepers on it and rails on those, on the ground through every bend; and its own buffer stop at an end that meets nothing (`TrackCapST_Cap`, for two tracks `TrackCapDT_Cap`, with the sheet of the bridges). The colours of grades and of owners show from afar, and on what is being laid | the bank's section: that model has it, level to 11.88 units on either side, down 2.15 to 15.38, and into the ground to 19.25. The scale of the sheet: its rails set 6 units apart as the wheels are, and the bank's 38.5 units across half of it. Held beside the original at Gloucester. The bank's top lies 1.4 units over the ground, and the rails 2, where the trains' wheels are: declared, and lower than the original's |
@@ -92,7 +93,7 @@ As of 2026-12-28, the most felt by one who plays first. The order is a judgement
 | # | In the original | Here | How sure |
 | --- | --- | --- | --- |
 | 1 | It runs smoothly | On the owner's card a picture took 31 ms at 1707 x 651 before that was mended (*Why*, below). Since then **not known**; the aim is 30 pictures a second at 1920 x 1080 | waits for the owner's *F9* |
-| 2 | Money rises over a train that is paid: its sheet of particles has 64 pictures of it | None in the world | the art is there; how and where it is shown was not looked at |
+| 2 | Trains of other companies have their money too, and a building one red sign for each $100,000 of its price | The player's trains alone, and one sign for a building | sure |
 | 3 | A line being laid shows its bridges, perhaps | A sketch of a frame until it is laid | not looked at in the original |
 | 4 | Farms of a saved game, of the map itself, and later ones have fields | Only those that the game drew as it opened | sure |
 | 5 | Land and things may mirror in the water | The sky alone | not looked at from near |
@@ -234,6 +235,12 @@ A card draws no more than 64 puffs for one place. Sparks keep the pace they had.
 **A crash** (`0x0045cc90`, `0x004752d0`) lets out steam, *FlamespoutB* and *Crash_SmokeA* at three places along the locomotive, and **a breakdown** (`0x0045cf40`) *BrokenDown_Smoke*
 and *BrokenDown_Steam* at one. How large they are goes by the size of the model. In a picture of the original's crash on *China* the three fires stood 37 hundredths of the
 locomotive's length before and behind its middle, and that place and the size are taken from it. A breakdown was not held beside the original.
+
+**Money** (`0x004adf30`, `0x004a8720`): a train that arrives and is paid lets out *CargoMoney_DollarSign* over its locomotive: one sign for each $50,000, rounded, and one at the least. They come 1.2 seconds
+apart, rise 4.6 units a second for 26 seconds and turn about, in 64 pictures, 35 a second. The sound of money goes by the same number, ten at the most. Here no train has more than 40.
+
+**What is built** (`0x0040ef10`) raises dust, two puffs each of *Construct_Pos*, *_Left*, *_Right*, *_Forward* and *_Back* over its middle and its four corners, 46 units inside of them, and *SpendMoney_DollarSign* in red.
+It is so for all that is put up while the game runs, houses that a town builds too. Its size is 0.007 of a number of the model's that is taken for half its diagonal: declared.
 
 **The service tower**: `ServiceTower_Anim1.3dp` is the arm, and `ServiceTower_Anim.3dp` turns it by 90 degrees. `Servicetower_Anim2`, `3` and `4#water.3dp` hold a point each, which lie
 under its three spouts once it is turned (`0x0040ef10`, `0x00475650`). Looked at in a game of ours, *Italy*, at two towers; not held beside the original.

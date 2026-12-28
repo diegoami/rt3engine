@@ -75,6 +75,8 @@ pub enum Puff {
     Coal,
     Iron,
     Bauxite,
+    /// A dollar sign that turns about, in sixty-four pictures.
+    Money,
     /// It flashes once in its life, for so many seconds, and lights itself.
     Spark(f64),
 }
@@ -112,9 +114,13 @@ impl Puff {
             Puff::Coal => [0.5, 0.125, 0.125],
             Puff::Bauxite => [0.625, 0.0, 0.125],
             Puff::Water => [0.625, 0.125, 0.125],
+            Puff::Money => [0.5, 0.5, MONEY],
         }
     }
 }
+
+/// The side of one of the pictures of money, by which the card knows them.
+const MONEY: f64 = 0.0625;
 
 /// So many puffs a place of smoke has at most.
 pub const PUFFS: u32 = 64;
