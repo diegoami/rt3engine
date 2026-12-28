@@ -10,24 +10,26 @@ So this is a test of our claims. *There* is the other game: the original 1.05 fi
 
 **The question:** if the same things are built, does the same come of it?
 
-- **One start for both:** a save of the other game from its first minute with a company, taken over here.
-- **One list of orders,** given once and never changed: what the bot does in its first three years from that save, played here with one seed that is named before. It crosses by the protocol. In each game the same list is carried out at its dates, by its places. What a game refuses is refused, and is told.
+*Laid out anew on the same day, before any game of it:* the first plan had ten seeds from one save on each side. [The first ten years](mirror-ten-years-v1.md) showed that seeds change little in the first months from one save, so ten of them are nearly one draw, while one house more or less in the start itself decided everything. **A draw is another start.**
+
+- **Ten starts of a map,** made in the other game with its chance begun at the numbers 1 to 10: a save each from the first minute with a company, taken over here.
+- **A list of orders for each start,** given once and never changed: what the bot (version 8) does in its first three years from that save, played here with seed 0. It crosses by the protocol. In both games it is carried out at its dates, by its places, **with no help on either side:** what is refused is refused, no other spot is looked for, no line is tried beforehand. A start whose list has no line is played like the others and counted by itself.
 - **Five years,** the last two with no orders at all.
-- **Three maps:** *Crossing the Alps* (industry first), *South East USA* (lines and trains from the first day) and *Germantown* (both, with other companies). If the bot orders no line in three years on the first, *Ireland* takes its place; that is seen from the orders alone, before anything is played there.
-- **Ten draws on each side,** so that luck has a width of its own. *Seen since, before any game of level 1:* seeds of ours change little in the first months from one save, and so do other chances there; whether ten of them are ten draws is looked at by how far they spread, and told with the result. Here a draw is a seed. There it is whatever makes two runs from one save differ; **if nothing does, there is one draw there, and the test is another:** whether that one lies within our ten.
+- **Three maps:** *South East USA*, *Germantown* (with other companies) and *Ireland*.
 
-**What is read at each year's end,** from the save there and the same figures here: the company's cash, revenue of passengers, mail and troops, revenue of freight, loads, the profit of industry, costs (track, stations, trains, fuel, overhead), book value, the player's fortune, the price of a share, and the same of the other companies together.
+**What is read** from one save at the end, and from the same books here (`mirror table`), year by year: the company's cash, revenue of passengers, mail and troops, revenue of freight, loads, the profit of industry, costs (track, stations, trains, fuel, overhead) and book value.
 
-**Judged by four of them,** at the end of the fifth year, with the median of the ten draws: **revenue of the five years, loads of the five years, the profit of industry of the five years, and book value.** The others are shown and explain; they judge nothing.
+**Judged by four of them,** over the five years, each as the ratio of theirs to ours for the same start: **revenue of travellers and freight together, loads, the profit of industry, and book value.** The others are shown and explain; they judge nothing.
 
-| | Our median lies within the smallest and the largest of theirs | It does not |
-| --- | --- | --- |
-| **It is 0.8 to 1.25 times theirs** | alike | cannot be told |
-| **It is not** | cannot be told | **differs** |
+| Of the ten ratios | |
+| --- | --- |
+| the median is 0.8 to 1.25 | **alike** |
+| it is not, and nine or ten lie on the same side of 1 | **differs** |
+| it is not, and fewer do | cannot be told |
 
-- With ten and ten draws of the *same* game the median falls outside the other's range in 3 of 100 tries by luck. With five and five it is 17 of 100, with three and three 40. **So fewer than ten draws refute nothing.**
+- Nine or ten of ten on one side come by luck in 2 of 100 tries.
 - Twelve verdicts come of it, four on each of three maps. *The engine does the same as the other game with the same orders* is said if at least nine are *alike* and none *differs*. If one figure differs on two maps in the same direction, that is a fault to be found, whatever the others say.
-- **One draw there:** each figure is looked up among our ten. Outside all ten and beyond 0.8 to 1.25 is *differs*; by luck alone it lies outside in 2 of 11.
+- A figure that is 0 on one side alone is counted as the far end of that side; where both have 0 the start says nothing of it. With fewer than eight starts left a figure is not judged.
 
 ## Level 2: the bot plays both
 
@@ -54,19 +56,9 @@ One game there is some 240 to 360 turns, each with a save, a taking over, orders
 
 ## 1.05 and 1.06
 
-The Lab plays by the rules of the community patch 1.06, and our trials are of 1.05. What differs on the game's own maps, by [rules-106-v1.md](rules-106-v1.md):
+The first plan held the Lab beside our games by the rules of the community patch 1.06, and asked for a round of ours under them. **That is taken out, before any game of it.** By Track E, who can look into the fork: the program OpenRT3 was rebuilt from is the one we call 1.05, by its build date, and most of the fork's own tests agree with it; the 1.06 that players use was patched later, in 936 places. So all sides play by 1.05. `mirror next` can take saves of 1.06, should it be wanted.
 
-| 1.06 | Does it bear on the bot? |
-| --- | --- |
-| A station's price is not held to where its cargo last went | yes: what its trains are paid |
-| Goods delivered at a loss cost the company money | yes |
-| A train told to take one cargo alone takes it at a loss too | **yes: the bot tells trains so where the goal asks for a cargo** |
-| Other companies buy industry in any month | yes: the bot competes for it, and the first money goes there |
-| A rival's train waits at its first stop; what an event sets for a time returns; a depression can come | little |
-
-**So the Lab is held beside our `community-106`,** with games of ours played anew under that profile, never beside the trials of 1.05. That needs two things first: `mirror next` takes saves of 1.05 alone today, and the bot has no round of games under 1.06. A round of 34 maps and four seeds comes before level 2 there, and says by itself whether our claims carry over from 1.05 to 1.06.
-
-Whether the Lab has these seven as the patch has them, is for whoever knows the Lab to say; it is asked before the first game.
+The fork built here still fails some of its own tests, so **the original 1.05 stands in for it, and is the better witness anyway.**
 
 ## What the bot reckoned, and what came
 
@@ -77,6 +69,10 @@ The bot tries lines and trains in its head by **our** rules. That is the bot and
 - **what our own copy came to** with the same order in that year.
 
 The third keeps two things apart: a bot that hopes too much, which it does here as well ([bot-trains-v1.md](bot-trains-v1.md): it reckoned with $199K a train where $129K came), and an engine that pays otherwise. Of each kind of order the median of the ratios is told, with how many there were; under ten no conclusion is drawn.
+
+## The first whole game there
+
+2026-12-28, before level 2 and no part of it: *South East USA* from the save of [the first ten years](mirror-ten-years-v1.md), version 8 with the memory of 21e55edc, to the end in January 1850, 181 turns. **Lost: no medal,** with $4.9M in the till. 71 of 71 orders that a save can show stand there. Bronze asks for Memphis joined to Birmingham and 150 loads of cotton; the bot turned to it in 1844, and no line came to Birmingham. From February 1843 its memory had the ban that this protocol's fault had put there, so its last years say little. *Whether the bot turns to the goal as late here,* from the same save, is looked at next.
 
 ## What has to be there first
 
@@ -106,5 +102,7 @@ The third keeps two things apart: a bot that hopes too much, which it does here 
 | The guide for the Lab | in the Lab's own repository | | | not looked at from here: whoever keeps it adds its rows |
 
 The second row: 27 gold, 30 silver, 27 bronze and 52 without a medal, counted from [its table](bot-trials/2026-12-28-new-rules-seeds-301-304.tsv).
+
+**Versions are kept apart:** what is found with version 8 is said of version 8.
 
 **Until level 2 is through, every page that says the bot *wins* a map means: in rt3engine.** [The newest campaign](../experiments-campaign-accounts.md) and [the games worth watching](../games-worth-watching.md) say so in their first lines.
