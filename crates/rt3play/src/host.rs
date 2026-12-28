@@ -69,6 +69,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
+use crate::landmarks::Style;
 use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
@@ -827,11 +828,11 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, some twenty in a second: with another one there is
+    /// A step of the sea on the card, ten in a second: with another one there is
     /// another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
-            true => self.now_ms / 50,
+            true => self.now_ms / 100,
             false => 0,
         }
     }
@@ -3217,17 +3218,20 @@ impl SessionHost {
         }
     }
 
-    /// Where a name or a mark over a place goes. In perspective those of the far
+    /// How large a thing on the ground at a place is drawn beside one in the middle
+    /// ([`raster3d::Camera3::nearness`]).
+    fn nearness(&self, at: WorldPoint) -> Option<f64> {
+        let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
+        let [x, z] = scene::fixed_point(at);
+        let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+        self.camera().ok()?.nearness([x, height, z])
+    }
+
+    /// Where a mark over a place goes. In perspective those of the far
     /// country, which would stand one over the other, have none.
     fn sign_at(&self, at: WorldPoint) -> Option<(f64, f64)> {
-        if self.in_perspective() {
-            let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
-            let [x, z] = scene::fixed_point(at);
-            let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
-            let near = self.camera().ok()?.nearness([x, height, z])?;
-            if near < LEAST_NEARNESS {
-                return None;
-            }
+        if self.in_perspective() && self.nearness(at)? < LEAST_NEARNESS {
+            return None;
         }
         self.screen(at)
     }
@@ -4139,12 +4143,20 @@ impl SessionHost {
             // line that has to earn starts between two near ones. From far
             // away the objective's come first and the others have what room
             // there is.
+            let detail = f64::from(view.px_per_cell()) * self.lens;
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
             let of_goal = |place: &&Place| goal.cities.contains(&place.name);
             let places = self.session.places().iter();
             let (first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
-            let order = if near {
+            let order = if self.in_perspective() {
+                // The objective's first, and the nearest of each.
+                let (mut first, mut others) = (first, others);
+                let far = |place: &&Place| -self.nearness(place.at).unwrap_or(0.0);
+                first.sort_by(|a, b| far(a).total_cmp(&far(b)));
+                others.sort_by(|a, b| far(a).total_cmp(&far(b)));
+                [first, others].concat()
+            } else if near {
                 self.session.places().iter().collect()
             } else if some {
                 [first, others].concat()
@@ -4154,16 +4166,26 @@ impl SessionHost {
             for place in order {
                 let named = of_goal(&place);
                 let name = &place.name;
-                let Some((x, y)) = self.sign_at(place.at) else {
+                let style = match self.in_perspective() {
+                    true => {
+                        (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))
+                    }
+                    false => Some(Style::flat(named)),
+                };
+                let (Some(style), Some((x, y))) = (style, self.screen(place.at)) else {
                     continue;
                 };
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
-                let mark = crate::landmarks::Mark::of(&frame, skin, name, at, named);
+                let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
                 let Some(mark) = mark else {
                     continue;
                 };
-                if !near && !named && !mark.has_room(&taken) {
+                let always = match self.in_perspective() {
+                    true => named && !mark.gives_way(),
+                    false => near || named,
+                };
+                if !always && !mark.has_room(&taken) {
                     continue;
                 }
                 mark.draw(&mut frame);

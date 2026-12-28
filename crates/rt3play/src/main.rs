@@ -546,6 +546,15 @@ impl Screen {
             .map_err(|error| format!("show the frame: {error}"))
     }
 
+    /// The step of the sea that the window shows, after `last`. For the sea alone a window
+    /// that is not in front draws nothing.
+    fn sea(&mut self, host: &SessionHost, last: u64) -> u64 {
+        match self.window.is_active() {
+            true => host.sea(),
+            false => last,
+        }
+    }
+
     /// Something to see while a map and its art are read.
     fn wait(&mut self) -> Result<(), String> {
         let size = self.size();
@@ -928,6 +937,7 @@ fn watch_in(
     let mut screenshot = options.screenshot.clone();
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Vec::new());
     let (mut title, mut told) = (String::new(), false);
+    let mut sea = 0;
     while screen.window.is_open()
         && !game.chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
@@ -965,10 +975,11 @@ fn watch_in(
             game.chrome.announce_news(&words, poll.t_ms);
         }
         let host = &game.host;
+        sea = screen.sea(host, sea);
         let now = (
             (*host.view(), size, host.lens(), drawing.shown(host)),
             host.projection(),
-            (host.session().tick(), host.motion(), host.sea()),
+            (host.session().tick(), host.motion(), sea),
             host.orders().len(),
             state.clone(),
             game.chrome.shown(),
@@ -1081,6 +1092,7 @@ fn play_in(
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();
     let mut drawn = None;
+    let mut sea = 0;
     let mut title = String::new();
     while screen.window.is_open()
         && !chrome.quitting()
@@ -1116,10 +1128,11 @@ fn play_in(
             chrome.announce_news(&words, poll.t_ms);
         }
         let chrome_shown = chrome.shown();
+        sea = screen.sea(&host, sea);
         let shown_state = (
             (*host.view(), size, host.lens(), drawing.shown(&host)),
             host.projection(),
-            (host.session().tick(), host.motion(), host.sea()),
+            (host.session().tick(), host.motion(), sea),
             host.orders().len(),
             host.core().track().draft().cloned(),
             routed.world.pointer.position,

@@ -20,10 +20,54 @@ pub(crate) struct Mark<'a> {
     skin: Option<(&'a Skin, Board)>,
     name: &'a str,
     at: (i64, i64),
-    goal: bool,
+    style: Style,
     /// The name's left edge, top, width and height.
     label: [i64; 4],
 }
+
+/// How a town's name is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Style {
+    pub large: bool,
+    /// How much of it shows, of 256.
+    pub shows: u32,
+    /// Close over its town, as a small one in perspective.
+    pub close: bool,
+}
+
+impl Style {
+    /// For a town of the objective, or another, where all are as near.
+    pub fn flat(goal: bool) -> Style {
+        Style {
+            large: goal,
+            shows: 256,
+            close: false,
+        }
+    }
+
+    /// In perspective, for a town that is drawn so large beside one in the middle: as the
+    /// original has them, large near by, small farther off, and paler toward the horizon.
+    /// Beyond that there is none. `detail` is how many pixels wide a cell in the middle is:
+    /// from far out all are small.
+    pub fn at(nearness: f64, detail: f64, goal: bool) -> Option<Style> {
+        let near = nearness >= if goal { SMALL_FROM } else { LARGE_FROM };
+        let large = near && detail >= FAR_OUT;
+        let shows = (nearness - LAST) / (SMALL_FROM - LAST);
+        (shows > 0.0).then(|| Style {
+            large,
+            shows: (PALEST + (256.0 - PALEST) * shows.min(1.0)) as u32,
+            close: !large,
+        })
+    }
+}
+
+/// A name is large from this nearness on, small and whole from the next, and the last
+/// there is is at the third, with so much of 256 of it to be seen.
+const LARGE_FROM: f64 = 0.75;
+const SMALL_FROM: f64 = 0.3;
+const LAST: f64 = 0.05;
+const PALEST: f64 = 70.0;
+const FAR_OUT: f64 = 12.0;
 
 /// The room between two names, in pixels.
 const APART: i64 = 3;
@@ -35,8 +79,9 @@ impl<'a> Mark<'a> {
         skin: Option<&'a Skin>,
         name: &'a str,
         (x, y): (i64, i64),
-        goal: bool,
+        style: Style,
     ) -> Option<Mark<'a>> {
+        let goal = style.large;
         let (width, height) = (i64::from(frame.width), i64::from(frame.height));
         if !(0..width).contains(&x) || !(0..height).contains(&y) {
             return None;
@@ -49,7 +94,8 @@ impl<'a> Mark<'a> {
             Some((skin, board)) => {
                 let face = face(goal);
                 let wide = skin.width(board, face, name);
-                (wide, skin.line(board, face), width / 28)
+                let up = if style.close { 8 } else { width / 28 };
+                (wide, skin.line(board, face), up)
             }
             None => {
                 let wide = text::width(name, scale(goal)) + 2 * PADDING;
@@ -62,9 +108,14 @@ impl<'a> Mark<'a> {
             skin,
             name,
             at: (x, y),
-            goal,
+            style,
             label: [left, top, wide, high],
         })
+    }
+
+    /// Whether it is drawn only where nothing else is: one that is pale.
+    pub fn gives_way(&self) -> bool {
+        self.style.shows < 256
     }
 
     /// What it covers: the name and the mark.
@@ -78,6 +129,38 @@ impl<'a> Mark<'a> {
     }
 
     pub fn draw(&self, frame: &mut Frame) {
+        if !self.gives_way() {
+            return self.write(frame);
+        }
+        // Written whole, and mixed with what was there.
+        let [left, top, wide, high] = self.label;
+        let (from, to) = (
+            left.min(self.at.0 - 4),
+            (left + wide + 3).max(self.at.0 + 5),
+        );
+        let (over, under) = (top.min(self.at.1 - 4), (top + high + 3).max(self.at.1 + 5));
+        let columns = from.max(0) as usize..to.clamp(0, i64::from(frame.width)) as usize;
+        let rows = over.max(0) as usize..under.clamp(0, i64::from(frame.height)) as usize;
+        let line = |row: usize| {
+            let first = row * frame.width as usize;
+            (first + columns.start) * 4..(first + columns.end) * 4
+        };
+        let lines: Vec<_> = rows.map(line).collect();
+        let before: Vec<Vec<u8>> = lines
+            .iter()
+            .map(|at| frame.rgba[at.clone()].to_vec())
+            .collect();
+        self.write(frame);
+        for (at, before) in lines.into_iter().zip(before) {
+            for (now, was) in frame.rgba[at].iter_mut().zip(before) {
+                let mixed =
+                    u32::from(*now) * self.style.shows + u32::from(was) * (256 - self.style.shows);
+                *now = (mixed >> 8) as u8;
+            }
+        }
+    }
+
+    fn write(&self, frame: &mut Frame) {
         let (x, y) = self.at;
         let [left, top, wide, high] = self.label;
         text::rect(frame, x - 4, y - 4, 9, 9, BACKING);
@@ -85,7 +168,15 @@ impl<'a> Mark<'a> {
         if let Some((skin, board)) = &self.skin {
             for (dx, dy, ink) in [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, WHITE)] {
                 let at = (left + dx, top + dy);
-                skin.write(frame, board, face(self.goal), self.name, at, ink, i64::MAX);
+                skin.write(
+                    frame,
+                    board,
+                    face(self.style.large),
+                    self.name,
+                    at,
+                    ink,
+                    i64::MAX,
+                );
             }
             return;
         }
@@ -95,7 +186,7 @@ impl<'a> Mark<'a> {
             self.name,
             left + PADDING,
             top + PADDING,
-            scale(self.goal),
+            scale(self.style.large),
             INK,
             i64::MAX,
         );
@@ -296,7 +387,7 @@ mod tests {
     fn a_label_at_the_top_left_stays_inside_the_view() {
         let ground = [0, 60, 0];
         let mut frame = Frame::new(100, 40, ground);
-        let mark = |frame: &Frame, name, at| Mark::of(frame, None, name, at, true);
+        let mark = |frame: &Frame, name, at| Mark::of(frame, None, name, at, Style::flat(true));
         let boston = mark(&frame, "Boston", (0, 0)).expect("in the frame");
         boston.draw(&mut frame);
         assert_eq!(
@@ -314,10 +405,61 @@ mod tests {
 
         assert!(mark(&frame, "Buffalo", (-1, 0)).is_none());
         let taken = boston.rects();
-        let near = Mark::of(&frame, None, "Lowell", (50, 14), false).expect("in it");
+        let near = Mark::of(&frame, None, "Lowell", (50, 14), Style::flat(false)).expect("in it");
         assert!(!near.has_room(&taken), "their names would touch");
-        let below = Mark::of(&frame, None, "Lowell", (50, 39), false).expect("in it");
+        let below = Mark::of(&frame, None, "Lowell", (50, 39), Style::flat(false)).expect("in it");
         assert!(below.has_room(&[]) && below.has_room(&[[0, 0, 60, 8]]));
+    }
+
+    #[test]
+    fn names_in_perspective_grow_small_and_pale_with_distance() {
+        let at = |nearness| Style::at(nearness, 32.0, false);
+        assert_eq!(at(1.0), Some(Style::flat(true)));
+        let small = Style {
+            close: true,
+            ..Style::flat(false)
+        };
+        assert_eq!(at(0.5), Some(small));
+        assert_eq!(Style::at(1.0, 8.0, true), Some(small), "from far out");
+        assert_eq!(
+            Style::at(0.5, 32.0, true),
+            Some(Style::flat(true)),
+            "the objective's"
+        );
+        let shows = [0.29, 0.2, 0.1, 0.06].map(|near| at(near).expect("a pale one").shows);
+        assert!(shows.windows(2).all(|two| two[0] > two[1]), "{shows:?}");
+        assert!(shows[3] >= 70 && !at(0.1).expect("one").large);
+        assert_eq!((at(0.05), at(0.0)), (None, None));
+    }
+
+    #[test]
+    fn a_pale_name_is_mixed_into_what_is_there_and_nothing_else_is_touched() {
+        let ground = [100, 100, 100];
+        let drawn = |shows| {
+            let mut frame = Frame::new(120, 60, ground);
+            let style = Style {
+                shows,
+                ..Style::flat(false)
+            };
+            let mark = Mark::of(&frame, None, "Lowell", (60, 40), style).expect("in the frame");
+            mark.draw(&mut frame);
+            (frame, mark.rects()[0])
+        };
+        let ((whole, _), (half, [left, top, ..])) = (drawn(256), drawn(128));
+        for (all, half) in whole.rgba.chunks(4).zip(half.rgba.chunks(4)) {
+            for channel in 0..3 {
+                let middle = (i32::from(all[channel]) + 100) / 2;
+                assert!((i32::from(half[channel]) - middle).abs() <= 1);
+            }
+            assert_eq!(half[3], 255);
+        }
+        let corner = (left as u32, top as u32);
+        assert_ne!(half.pixel(corner.0, corner.1), ground);
+        // At the frame's corner it is cut off, and does not fail.
+        let mut small = Frame::new(20, 20, ground);
+        let style = Style::at(0.1, 32.0, false).expect("a pale one");
+        let mark = Mark::of(&small, None, "Lowell", (1, 1), style).expect("in the frame");
+        mark.draw(&mut small);
     }
 
     #[test]

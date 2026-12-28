@@ -20,7 +20,7 @@ const LAKE: usize = 600;
 const SHORE: f64 = 0.8;
 
 /// Which cells are open sea: water that is no river's, and no lake.
-fn open_sea(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<bool> {
+pub fn open_sea(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<bool> {
     let (rows, cols) = (terrain.rows - 1, terrain.cols - 1);
     let sea = |at: usize| {
         let (row, col) = (at / cols, at % cols);
@@ -60,7 +60,7 @@ fn open_sea(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<bool> {
     open
 }
 
-type Spot = [f64; 2];
+pub type Spot = [f64; 2];
 
 fn wet_at(terrain: &TerrainLayer, at: Spot) -> bool {
     let [col, row] = at.map(|value| (value / CELL_UNITS as f64).floor());
@@ -132,7 +132,7 @@ fn coasts(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<Vec<Spot>> {
 }
 
 /// A line with its corners cut, three times over.
-fn rounded(line: &[Spot]) -> Vec<Spot> {
+pub fn rounded(line: &[Spot]) -> Vec<Spot> {
     let mut line = line.to_vec();
     for _ in 0..3 {
         let mut round = vec![line[0]];
@@ -150,7 +150,7 @@ fn rounded(line: &[Spot]) -> Vec<Spot> {
 }
 
 /// The points along a line, so far apart.
-fn spaced(line: &[Spot], step: f64) -> Vec<Spot> {
+pub fn spaced(line: &[Spot], step: f64) -> Vec<Spot> {
     let mut points = vec![line[0]];
     let mut left = step;
     for pair in line.windows(2) {

@@ -13,7 +13,7 @@ use wgpu::{
 };
 
 use crate::place::{self, ByTexture, Corners};
-use crate::shore;
+use crate::{river, shore};
 use crate::{Country, Still, Which};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
@@ -70,7 +70,10 @@ struct Land {
     threes: Buffer,
     count: u32,
     walls: (Buffer, u32),
+    /// The number of the group that these are drawn from.
+    earth: usize,
     waves: Option<(Buffer, u32, BindGroup)>,
+    streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
@@ -102,6 +105,7 @@ struct Pipelines {
     tree: RenderPipeline,
     line: RenderPipeline,
     surf: RenderPipeline,
+    stream: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -348,7 +352,7 @@ impl Card {
         {
             return Ok(());
         }
-        let (corners, threes, walls) = place::ground(terrain);
+        let (corners, threes, walls) = place::ground(terrain, of.earth.is_some());
         let painted = (of.picture.as_ref())
             .filter(|(side, rgba)| side.is_power_of_two() && rgba.len() == side * side * 4);
         let land = match painted {
@@ -370,19 +374,25 @@ impl Card {
             Some(ripple) => self.texture(ripple),
             None => self.whole(1, vec![vec![128, 128, 128, 255]]),
         };
-        let waves = of.surf.as_ref().and_then(|surf| {
-            let bytes = floats(shore::waves(terrain, &of.rivers));
+        let rivers = river::on_land(terrain, &of.rivers);
+        let laid = |art: &Option<Rc<Texture>>, corners: fn(&TerrainLayer, &[bool]) -> Vec<f64>| {
+            let art = art.as_ref()?;
+            let bytes = floats(corners(terrain, &rivers));
             let count = (bytes.len() / 28) as u32;
-            let seen = self.texture(surf);
+            let seen = self.texture(art);
             let group = self.group([&seen, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
-        });
+        };
+        let waves = laid(&of.surf, shore::waves);
+        let streams = laid(&of.stream, river::ribbons);
         let cells = (cols as u32 - 1, rows as u32 - 1);
-        let wet = place::water(terrain, &of.rivers);
+        let wet = place::water(terrain, &rivers);
         let format = TextureFormat::Rg8Unorm;
         let wet = picture(&self.device, &self.queue, format, cells, &[&wet]);
         let threes_bytes: Vec<u8> = threes.iter().flat_map(|at| at.to_le_bytes()).collect();
+        let earth = of.earth.clone().map_or(0, |earth| self.group_of(earth));
         self.land = Some(Land {
+            earth,
             corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
             threes: self.filled(&threes_bytes, BufferUsages::INDEX),
             count: threes.len() as u32,
@@ -393,6 +403,7 @@ impl Card {
             group: self.group([&land, &grain, &wet, &ripple]),
             sky: self.group([&clouds, &self.white, &self.white, &self.white]),
             waves,
+            streams,
             ripple,
             coloured: None,
             grain,
@@ -532,6 +543,7 @@ impl Card {
         let land = self.land.as_ref();
         let (wide, high) = land.map_or((1, 1), |land| land.cells);
         let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
+        let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.painted && land.coloured.is_none());
         let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
@@ -551,7 +563,12 @@ impl Card {
             ])
             .chain(SUN.map(|part| part / long))
             .chain([seconds.rem_euclid(CLOCK)])
-            .chain([sides[0], sides[1], f64::from(u8::from(painted)), 0.0])
+            .chain([
+                sides[0],
+                sides[1],
+                f64::from(u8::from(painted)),
+                f64::from(u8::from(streams)),
+            ])
             .chain(shade(&seen, away));
         self.queue.write_buffer(&self.view, 0, &floats(view));
         let canvas = self.canvas.as_ref().ok_or("no canvas")?;
@@ -656,18 +673,20 @@ impl Card {
             pass.set_index_buffer(land.threes.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..land.count, 0, 0..1);
             pass.set_pipeline(&all.model);
-            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.set_bind_group(1, &self.groups[land.earth], &[]);
             pass.set_vertex_buffer(0, land.walls.0.slice(..));
             pass.draw(0..land.walls.1, 0..1);
         }
-        if let Some((waves, count, group)) = (self.land.as_ref())
-            .filter(|land| land.coloured.is_none())
-            .and_then(|land| land.waves.as_ref())
-        {
-            pass.set_pipeline(&all.surf);
-            pass.set_bind_group(1, group, &[]);
-            pass.set_vertex_buffer(0, waves.slice(..));
-            pass.draw(0..*count, 0..1);
+        // A map of colours has neither waves nor streams.
+        if let Some(land) = self.land.as_ref().filter(|land| land.coloured.is_none()) {
+            for (what, pipeline) in [(&land.streams, &all.stream), (&land.waves, &all.surf)] {
+                if let Some((corners, count, group)) = what {
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(1, group, &[]);
+                    pass.set_vertex_buffer(0, corners.slice(..));
+                    pass.draw(0..*count, 0..1);
+                }
+            }
         }
         pass.set_pipeline(&all.model);
         for batch in self
@@ -1062,6 +1081,16 @@ fn pipelines(
         mixed: false,
         one_sided: true,
     };
+    let on_water = |fragment| How {
+        names: ["wave_at", fragment],
+        rows: &lines,
+        depth: wgpu::CompareFunction::GreaterEqual,
+        writes: false,
+        cut: false,
+        line: false,
+        mixed: true,
+        one_sided: false,
+    };
     let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
         layout: Some(&sun_layout),
@@ -1104,16 +1133,8 @@ fn pipelines(
         ground: make(solid("ground", false)),
         model: make(solid("model", true)),
         tree: make(solid("tree", true)),
-        surf: make(How {
-            names: ["wave_at", "wave"],
-            rows: &lines,
-            depth: wgpu::CompareFunction::GreaterEqual,
-            writes: false,
-            cut: false,
-            line: false,
-            mixed: true,
-            one_sided: false,
-        }),
+        surf: make(on_water("wave")),
+        stream: make(on_water("stream")),
         line: make(How {
             names: ["line_at", "line"],
             rows: &lines,

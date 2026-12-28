@@ -20,11 +20,13 @@
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Instant;
 
 use client_core::view::ViewState;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
+use rt3play::skin::Skin;
 use rt3play::{store, PointerState, Poll, Projection, SessionHost};
 
 fn main() -> Result<(), String> {
@@ -114,7 +116,8 @@ fn main() -> Result<(), String> {
             height,
         )
         .map_err(|e| format!("{e:?}"))?
-        .with_projection(Projection::ThreeD);
+        .with_projection(Projection::ThreeD)
+        .with_skin(Rc::new(Skin::of(Some(&home), false)));
         if on_card {
             host.draw_on(gpu3d::Card::find(gpu3d::Which::Any)?);
         }
