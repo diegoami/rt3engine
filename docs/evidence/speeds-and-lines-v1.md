@@ -46,6 +46,7 @@ No shipped map asks for pieces, by territory or in all. One medal asks for miles
 
 - For each territory: a station of the company whose cell is the territory's own, and *another* of its stations anywhere, joined to it by
   track. Towers and sheds are none.
+- **That other station lies in another territory** (`0x00487b31` passes over those of the same one, by what each is drawn as). This was read wrongly at first: here one of the same territory does as well. It is right in games where companies share track (`shared_track` 1), which count by all track that hangs together, as the original does. Of the maps only *State of Germany* asks for it, for 7, 10 and 13 states.
 - A region without a border of its own counts as the one it is drawn as, once for all.
 - Rights and trains play no part.
 

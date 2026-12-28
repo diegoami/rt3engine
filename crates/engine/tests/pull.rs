@@ -236,13 +236,20 @@ fn water_sand_and_oil_are_used_by_the_piece_and_filled_at_a_stop() {
     let way = Slopes::from_pieces(10.0, vec![piece(0.1); 1_000]);
     let mut haul = Haul::new(1840);
     let draw = || panic!("a new locomotive does not break down");
-    haul.pass(&puller, &load, &way, (0.0, 1_000.0), (1, 1), draw);
+    haul.pass(&puller, &load, &way, (0.0, 1_000.0), (1, 1, false), draw);
     near(haul.water, 1.0 - 100.0 * 0.0022, 1e-9);
     near(haul.oil, 1.0 - 100.0 * 0.000_82, 1e-9);
     near(haul.sand, 1.0 - 100.0 * 0.1 * 0.011 * 1.12, 1e-9);
     assert_eq!(haul.wants_service(1.0), 0.0);
     let draw = || panic!("a new locomotive does not break down");
-    haul.pass(&puller, &load, &way, (1_000.0, 6_000.0), (1, 1), draw);
+    haul.pass(
+        &puller,
+        &load,
+        &way,
+        (1_000.0, 6_000.0),
+        (1, 1, false),
+        draw,
+    );
     assert_eq!(haul.water, 0.0);
     // Dry, it reaches half.
     let level = level(6_000.0);
@@ -270,7 +277,7 @@ fn water_sand_and_oil_are_used_by_the_piece_and_filled_at_a_stop() {
         &load,
         &way,
         (0.0, 9_000.0),
-        (1, 1),
+        (1, 1, false),
         draw,
     );
     assert_eq!(haul.water, 1.0);
@@ -309,7 +316,7 @@ fn a_train_breaks_down_by_age_weight_oil_and_make() {
     let old = at_work(&quick, 10);
     let mut asked = 0;
     let mut draws = [0.9, 0.0, 0.9].into_iter();
-    haul.pass(&old, &load, &way, (0.0, 1_000.0), (1, 1), || {
+    haul.pass(&old, &load, &way, (0.0, 1_000.0), (1, 1, false), || {
         asked += 1;
         draws.next().expect("no more than two looks")
     });
@@ -322,7 +329,7 @@ fn a_train_breaks_down_by_age_weight_oil_and_make() {
     }
     assert_eq!((days, haul.trouble), (28, None));
     // One draw lower and it is a crash, which only an old one has.
-    haul.pass(&old, &load, &way, (1_000.0, 1_800.0), (1, 1), || 0.0);
+    haul.pass(&old, &load, &way, (1_000.0, 1_800.0), (1, 1, false), || 0.0);
     assert!(haul.trouble.expect("again").crash);
 }
 
@@ -391,7 +398,7 @@ fn fuel_is_paid_by_weight_and_way_and_upkeep_by_age() {
         &load,
         &way,
         (0.0, 300.0),
-        (1, 1),
+        (1, 1, false),
         || 1.0,
     );
     near(
@@ -405,7 +412,7 @@ fn fuel_is_paid_by_weight_and_way_and_upkeep_by_age() {
         &load,
         &way,
         (300.0, 400.0),
-        (1, 1),
+        (1, 1, false),
         || 1.0,
     );
     let old = haul.bill(&at_work(&quick, 20));

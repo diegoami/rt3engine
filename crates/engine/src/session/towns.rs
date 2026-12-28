@@ -163,6 +163,21 @@ impl Session {
             .collect()
     }
 
+    /// The fields of the farms that the game drew and that stand now, by the farm's number:
+    /// what is sown, by the installation's name for it (`wheat1`), and where. None in a game
+    /// that has no drawn buildings in the way, and none for a farm of a save or a later one.
+    pub fn fields(&self) -> Vec<(usize, String, crate::freight::Field)> {
+        let (Some(obstacles), Some(carriage)) = (&self.obstacles, &self.carriage) else {
+            return Vec::new();
+        };
+        let freight = carriage.freight(self.tick);
+        let fields = freight.standing().filter_map(|(building, placed)| {
+            let (crop, field) = obstacles.bodies.field(building, placed)?;
+            Some((building, crop.to_string(), field))
+        });
+        fields.collect()
+    }
+
     /// What a building is, and the corners of the ground it covers.
     pub fn building_ground(&self, building: usize) -> Option<(String, Vec<WorldPoint>)> {
         let obstacles = self.obstacles.as_ref()?;

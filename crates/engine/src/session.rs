@@ -47,8 +47,10 @@ use crate::track::{
     Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget, StationRefusal,
     Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
+use crate::weather::{Spell, Weather, WEATHER_VERSION};
 use crate::world::World;
 
+mod bonus;
 mod builders;
 mod confiscate;
 mod counts;
@@ -66,6 +68,7 @@ mod pull;
 mod quick;
 mod rivals;
 mod services;
+mod shared;
 mod standing;
 mod straight;
 mod takedown;
@@ -74,6 +77,7 @@ use towns::Obstacles;
 pub use towns::{Building, DrawnBuilding};
 mod ways;
 
+pub use bonus::{CityNews, Start as CityOffers, CITY_BONUS_VERSION};
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
@@ -88,6 +92,7 @@ pub use names::{NameRefusal, LONGEST_NAME};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
+pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
 pub use ways::{Look, NoWay};
@@ -398,6 +403,16 @@ pub struct Session {
     steep_ground: bool,
     /// The ground of the buildings the game drew, where it is in the way of track.
     obstacles: Option<Obstacles>,
+    /// Whether track may join another company's.
+    shared_track: bool,
+    /// What cities offer to who connects them, in a game where they do.
+    offers: Option<Box<bonus::Offers>>,
+    /// The weather now and as the game began, in a game where it slows trains.
+    weather: Option<Box<Weather>>,
+    first_weather: Option<Box<Weather>>,
+    /// How often the others' railways had changed when this one's trains last looked for
+    /// their ways over them. It follows from the orders.
+    others_seen: usize,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1068,8 +1083,10 @@ pub struct TripReceipt {
     /// Track-world units travelled.
     pub distance: f64,
     /// Revenue credited: the fare per car times the cars, or what the goods
-    /// brought.
+    /// brought, without what is for others.
     pub fare: f64,
+    /// What of it went to the companies over whose track the train ran.
+    pub others: f64,
     /// Operating cost of the elapsed ticks.
     pub tick_cost: f64,
     /// Operating cost of the distance.
@@ -1083,6 +1100,12 @@ pub struct TripReceipt {
 }
 
 impl TripReceipt {
+    /// Takes out what other companies had of it at its stops.
+    fn without(&mut self, others: f64) {
+        (self.others, self.fare) = (others, self.fare - others);
+        self.cash_before += others;
+    }
+
     /// Fare less both operating costs: the cash the trip changed.
     pub fn net(&self) -> f64 {
         self.fare - self.tick_cost - self.distance_cost
@@ -1153,6 +1176,13 @@ pub enum SessionOrder {
     /// Says how many cars a train leaves its stops with at the least, or one of its stations:
     /// it stands there until it has them. It holds from now on, also where it stands.
     WaitForCars {
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    },
+    /// Says how many cars a train leaves its stops with at the most, or one of its stations: 0
+    /// to 8, whatever it was bought with. It holds from its next loading on.
+    TakeCars {
         train: usize,
         station: Option<usize>,
         cars: usize,
@@ -1293,6 +1323,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("wait-for-cars {train} {station} {cars}")
+            }
+            SessionOrder::TakeCars {
+                train,
+                station,
+                cars,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("take-cars {train} {station} {cars}")
             }
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
@@ -1488,6 +1526,7 @@ fn join_text(join: Option<Join>) -> String {
         Some(Join::Station { station, point }) => format!("station:{station}:{point}"),
         Some(Join::CommittedEnd { path, end }) => format!("committed:{path}:{end}"),
         Some(Join::Branch { path }) => format!("branch:{path}"),
+        Some(Join::Another { company }) => format!("another:{company}"),
     }
 }
 
@@ -1526,7 +1565,7 @@ pub enum Refusal {
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
     Double(DoubleRefusal),
-    /// `ChooseCargo` or `WaitForCars` was refused, for the named reason.
+    /// `ChooseCargo`, `WaitForCars` or `TakeCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -1810,6 +1849,11 @@ impl Session {
             water_by_table: false,
             steep_ground: false,
             obstacles: None,
+            shared_track: false,
+            offers: None,
+            weather: None,
+            first_weather: None,
+            others_seen: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1907,6 +1951,11 @@ impl Session {
             water_by_table: false,
             steep_ground: false,
             obstacles: None,
+            shared_track: false,
+            offers: None,
+            weather: None,
+            first_weather: None,
+            others_seen: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2084,6 +2133,9 @@ impl Session {
         from: impl Fn(&BuiltStation) -> bool,
         to: impl Fn(&BuiltStation) -> bool,
     ) -> bool {
+        if self.shared_track {
+            return self.joined_over_all(shared::Asked::Own, from, to);
+        }
         self.rails().joined(from, to)
     }
 
@@ -2095,6 +2147,9 @@ impl Session {
 
     /// Their names, in the map's order.
     pub fn connected_cities(&self) -> Vec<String> {
+        if self.shared_track {
+            return self.connected_over_all(None);
+        }
         self.rails().connected(&self.places)
     }
 
@@ -2110,6 +2165,8 @@ impl Session {
         self.restart_events();
         self.restart_money();
         self.restart_track_limit();
+        self.restart_offers();
+        self.weather = self.first_weather.clone();
         self.take_up_counts();
         self.stand_railway();
         self.restart_rivals();
@@ -2234,6 +2291,46 @@ impl Session {
             let minute = u64::from(calendar.minutes) % MONTH_MINUTES as u64;
             minute * u64::from(self.rules.ticks_per_month) / MONTH_MINUTES as u64
         })
+    }
+
+    /// Gives the game weather, a boot input: with a calendar, before any order, or `None`.
+    /// A save's goes on from the spell it has; that of a new game has gone on for the years
+    /// that ran before it.
+    pub fn with_weather(mut self, saved: Option<Spell>) -> Option<Session> {
+        /// Of the seed's streams, the weather's.
+        const STREAM: u64 = 0x7765_6174_6865_7231;
+        let started = !self.orders.is_empty() || self.tick != 0;
+        let now = self.calendar_minute().filter(|_| !started)?;
+        let seed = self.rules.seed ^ STREAM;
+        let freight = self.freight();
+        let slow = freight.as_ref().is_some_and(|one| one.has_slow_date());
+        let once = freight.as_ref().is_some_and(|one| one.is_made_once());
+        drop(freight);
+        let year = i32::try_from(self.start?.year).ok()?;
+        let weather = match saved {
+            Some(spell) => Weather::from_save(seed, year, slow, now as i64, spell),
+            // Where cargo is made once a year runs before the game, and else three.
+            None => Weather::new(seed, year, if once { 1 } else { 3 }, slow),
+        };
+        self.first_weather = Some(Box::new(weather));
+        self.weather = self.first_weather.clone();
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The weather, in a game where it slows trains.
+    pub fn weather(&self) -> Option<&Weather> {
+        self.weather.as_deref()
+    }
+
+    fn pass_the_weather(&mut self) {
+        let Some(now) = self.calendar_minute() else {
+            return;
+        };
+        if let Some(weather) = &mut self.weather {
+            let passed = now as i64 - weather.now();
+            weather.pass(passed);
+        }
     }
 
     /// The scenario's date at the completed month boundary.
@@ -2623,6 +2720,7 @@ impl Session {
             by_table: self.water_by_table,
             rights: self.rights(),
             others: self.others(),
+            shares: self.shared_track,
             laying: Laying::default(),
             network: Some(&self.network),
             track_left: self.track_left,
@@ -2992,27 +3090,30 @@ impl Session {
     /// How many territories the company has a station in that hangs together by track
     /// with another of its stations, wherever that is (`0x00488110`). A region without a
     /// border of its own counts as the one it is drawn as. `None` in a game without
-    /// territories.
+    /// territories. Where companies share track that other station lies in another territory,
+    /// as in the original (`0x00487b31`); before, one of the same did as well.
     pub fn territories_connected(&self) -> Option<usize> {
         let map = self.territories()?;
-        let places = self.station_places();
+        let parts = self.station_parts();
         let chains = |id: usize| -> BTreeSet<usize> {
-            let own = places.iter().filter(|place| place.station == id);
-            own.map(|place| place.chain).collect()
+            let own = parts.iter().filter(|(station, _)| *station == id);
+            own.map(|(_, part)| *part).collect()
         };
-        let stations: Vec<(usize, BTreeSet<usize>)> = self
+        let land = |station: &BuiltStation| map.at(station.at).map(|land| land.id);
+        let stations: Vec<(usize, Option<i32>, BTreeSet<usize>)> = self
             .stations
             .iter()
-            .map(|station| (station.id, chains(station.id)))
+            .map(|station| (station.id, land(station), chains(station.id)))
             .collect();
-        let joined = |id: usize, own: &BTreeSet<usize>| {
-            stations
-                .iter()
-                .any(|(other, chains)| *other != id && !own.is_disjoint(chains))
+        let joined = |id: usize, here: Option<i32>, own: &BTreeSet<usize>| {
+            stations.iter().any(|(other, there, chains)| {
+                let counts = !self.shared_track || *there != here;
+                *other != id && counts && !own.is_disjoint(chains)
+            })
         };
-        let lands = self.stations.iter().zip(&stations);
-        let lands = lands.filter(|(_, (id, own))| joined(*id, own));
-        let lands = lands.filter_map(|(station, _)| Some(map.at(station.at)?.id));
+        let lands = stations.iter();
+        let lands = lands.filter(|(id, here, own)| joined(*id, *here, own));
+        let lands = lands.filter_map(|(_, land, _)| *land);
         Some(lands.collect::<BTreeSet<i32>>().len())
     }
 
@@ -3201,7 +3302,7 @@ impl Session {
         let leg = Leg {
             from,
             to,
-            cars: train.consist.car_count(),
+            cars: choices.most.at(from, train.consist.car_count()),
             locomotive: &train.consist.locomotive,
             choice: choices.at(from),
         };
@@ -3215,27 +3316,43 @@ impl Session {
     }
 
     /// Unloads and loads the player's train after a tick in which it may have
-    /// reached or left a stop, and returns the fare paid there. `before` are the
+    /// reached or left a stop. `before` are the
     /// stops it had reached and left.
-    fn work_stops(&mut self, train: &Train, before: (usize, usize), choices: &CargoChoices) -> f64 {
+    /// Of what the goods bring, `theirs` is the part that owners of other track have. Returns
+    /// what the company keeps, and all of it.
+    fn work_stops(
+        &mut self,
+        train: &Train,
+        before: (usize, usize),
+        choices: &CargoChoices,
+        theirs: f64,
+    ) -> [f64; 2] {
         if self.carriage.is_none() || calls(train) == before {
-            return 0.0;
+            return [0.0; 2];
         }
         let Some(last) = train.stops.last() else {
-            return 0.0;
+            return [0.0; 2];
         };
         if calls(train).0 == before.0 {
             self.load_goods(train, last.stop, true, choices);
-            return 0.0;
+            return [0.0; 2];
         }
-        let mut fare = 0.0;
+        let mut fare = [0.0; 2];
         if let Some(carriage) = &mut self.carriage {
             let (paid, express) = carriage.unload(self.tick, last.slot);
-            self.player.cash += paid;
-            self.player.revenue += paid;
-            self.note_line(Line::ExpressRevenue, express);
-            self.note_line(Line::FreightRevenue, paid - express);
-            fare = paid;
+            let own = |sum: f64| {
+                if theirs > 0.0 {
+                    sum * (1.0 - theirs)
+                } else {
+                    sum
+                }
+            };
+            let kept = own(paid);
+            self.player.cash += kept;
+            self.player.revenue += kept;
+            self.note_line(Line::ExpressRevenue, own(express));
+            self.note_line(Line::FreightRevenue, own(paid - express));
+            fare = [kept, paid];
         }
         self.load_goods(train, last.stop, false, choices);
         fare
@@ -4142,6 +4259,15 @@ impl Session {
                     .map_err(Refusal::Cargo)?;
                 self.wait_for(train, station, cars);
             }
+            SessionOrder::TakeCars {
+                train,
+                station,
+                cars,
+            } => {
+                self.check_most(train, station, cars)
+                    .map_err(Refusal::Cargo)?;
+                self.take_cars(train, station, cars);
+            }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();
                 self.deal(deal).map_err(Refusal::Money)?;
@@ -4381,7 +4507,8 @@ impl Session {
         if places {
             self.count_track();
             let scenario = self.scenario.as_ref();
-            if scenario.is_some_and(|rules| rules.version >= PLACED_SINCE) {
+            let waits = scenario.is_some_and(|rules| rules.version >= PLACED_SINCE);
+            if waits || self.has_city_bonus() {
                 self.placed += 1;
             } else {
                 self.go_through([self.placing()]);
@@ -4472,17 +4599,21 @@ impl Session {
         let placed = (std::mem::take(&mut self.placed) > 0).then(|| self.placing());
         self.tell_of_posts();
         self.tick += 1;
+        self.pass_the_weather();
         self.step_company(true);
         self.step_company(false);
         self.step_fleet();
         self.take_profits();
         self.step_rivals();
         self.step_builders();
+        self.follow_others();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month =
             (self.tick + self.saved_month_phase()) % u64::from(self.rules.ticks_per_month);
-        // What was placed since the last tick comes first, on the day it was placed.
+        // What was placed since the last tick comes first, on the day it was placed; before
+        // the map's rules the cities look at it.
+        self.pay_city_bonus(placed.is_some());
         self.go_through(placed);
         let judge = |trigger, date, day| Moment::Judge { trigger, date, day };
         let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
@@ -4521,6 +4652,8 @@ impl Session {
             let half = ending.filter(|date| matches!(date.month, 2 | 8));
             moments.extend(half.map(|date| Moment::Economy { date }));
             moments.push(judge(Trigger::MonthEnd, ending, 28));
+            let cities = ending.filter(|_| self.has_city_bonus());
+            moments.extend(cities.map(|date| Moment::Cities { date }));
             if year_ends {
                 moments.extend([
                     judge(Trigger::YearEnd, ending, 28),
@@ -4620,7 +4753,7 @@ impl Session {
         train.step();
         self.moved[usize::from(!player)] = train.movement.distance - from;
         if player {
-            let mut paid = self.work_stops(&train, before, &CargoChoices::default());
+            let [mut paid, _] = self.work_stops(&train, before, &CargoChoices::default(), 0.0);
             if calls(&train).0 != before.0 {
                 if let Some(stop) = train.stops.last() {
                     if self.carriage.is_none() && train.finished() {
@@ -4728,6 +4861,7 @@ impl Session {
             cars: train.consist.car_count(),
             distance,
             fare: revenue + goods,
+            others: 0.0,
             tick_cost: rates[0] * ticks as f64,
             distance_cost: rates[1] * distance,
             // As if the goods were paid for here too.
@@ -4959,6 +5093,13 @@ impl Session {
             if self.obstacles.is_some() {
                 writeln!(out, "obstacles {}", crate::freight::OBSTACLES_VERSION).unwrap();
             }
+            if self.shared_track {
+                writeln!(out, "shared-track {SHARED_TRACK_VERSION}").unwrap();
+            }
+            self.write_offers_at_the_start(&mut out);
+            if let Some(weather) = &self.first_weather {
+                writeln!(out, "{WEATHER_VERSION} {}", weather.line()).unwrap();
+            }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
             }
@@ -5098,6 +5239,10 @@ impl Session {
             out.push('\n');
         }
         self.write_fleet(&mut out);
+        self.write_offers(&mut out);
+        if let Some(weather) = &self.weather {
+            writeln!(out, "{}", weather.line()).unwrap();
+        }
         self.write_pull(&mut out);
         if let Some(land) = &self.land {
             out.push_str("access");

@@ -133,15 +133,48 @@ A game that began before keeps its books as they were.
 - The player's railway can be taken down since #425 ([taking-down-v1.md](taking-down-v1.md)); another's cannot.
 - The effect *destroy track* is applied to the player's own too since `events` 2; *earthquake* has nothing to apply ([event-property-v1.md](event-property-v1.md)). *Track pieces that may be built* is since #427.
 
-## What *War Effort* still lacks
+## The goods of *War Effort*
 
-It is **not offered**. Its railway now stands, with 21 towns joined. To play it as it is meant takes:
+**The map can be won since 2026-12-28.** Before, its factories worked by the market, got no steel and made nothing, so nobody could win it, whoever played. A new game has `first_loads` 1 in its record; an older one goes on as it was. No other game changes.
 
-- its goods: each building gives a fixed number of loads once, a mode of its own;
-- trains that take what a stop asks for, whatever it is worth. Its medals ask for ammunition, weapons, diesel, meat, clothing and cheese at one port;
-- its bars, all at once: no building of track, stations, trains or industry, and no money (the bulldozer is barred since #425);
-- a way for the player to use its two trains, which have no stops, and to get more, if the original gives any (unknown);
-- the depots' company, with three trains and no track.
+**Seen in the original on its first day** (1.05, a new game and its save):
+
+- The player can neither lay track nor build a station: *"That action is not allowed in this scenario."* The one train says *No destination - waiting for a route*. So **the whole game is to give orders to one train, and later to more**, on 26 stations that stand. The briefing: *"you'll be hauling only whatever goods are already available for you at each industry. Train routing and management is key."* The clock shows 6 a.m. on December 11th, 1941, and the last hour is 6 a.m. on December 15th; the rules count that as eight years.
+- **The goods lie in the cells of 22 buildings, in whole loads, and nowhere else is any:** ammunition 30, weapons 26, diesel 20, cheese 20, meat 18, clothing 16. For each of the 20 factories that is the number in byte 913 of its record in the map (`+0x391`), without exception; for the two warehouses, where it is 1, it is what their type stores. No other map of the 41 has such numbers.
+- Gold asks for 15 loads each of ammunition, weapons and diesel, and 10 each of meat, clothing and cheese. So it takes half to three quarters of all there is.
+
+**How it works** (`RT3.lng` 3723: *"Cargo will only do a one-time generation before the game starts. Cargo prices will not show, and cargo will always board a train."*):
+
+| What | How it is known |
+|---|---|
+| **Before the game** each building does its work as often as byte 913 says, whatever it would need for it. What is made from something counts in loads, and several ways to make things share the number; a warehouse gives what its type stores | read (`0x00410227`, `0x00410bb3`, `0x00410f16`, `0x00411062`); **the first day here is the original's save, station by station and to the load** |
+| **After that nothing is made, used, moved or wasted** | read (`0x00410227`, `0x00450051`) |
+| **A train takes whatever lies at the stop,** whatever it earns: ammunition, weapons and diesel before the rest, by how much there is of a load. No passengers, mail or troops board | read (`0x0047fb98`; the three are told by name where `+0x4afb` is set). Seen: four loads of ammunition went from *Petersburg* to *Norfolk*, and the map's page counted them |
+| **At the two ports, *New York Crossing* and *Norfolk*, a train takes nothing on.** It puts down what it brings, and it stays there | seen: with four cars allowed at *Norfolk* it went back empty. Read (`0x0047fb8a`): the map has byte `+0x5c9` of these two stations set, and of no other on any map. The switch for it is on the station's window in the map's editor (`0x005069b2`, `0x00506140`) |
+
+**For it the player can say how many cars a train takes at the most,** 0 to 8 at each stop, as in the original ([least-cars-v1.md](least-cars-v1.md)). A new stop has 4 there too.
+
+**Played by orders alone it is won for gold, and just so** (`crates/rt3ctl/tests/war_effort_gold.rs`). A simple script sends each empty train to the goods that count most for the way, and with them to the nearer port. Nothing is built or bought. What it answers to the map's questions decides:
+
+| First locomotive | The second | Then | Three starts |
+|---|---|---|---|
+| steam | near *Charlottsville* | faster trains | **gold in 1948, three times:** June to August, with 48 orders |
+| steam | near *Charlottsville* | a third locomotive | gold twice, in August and September 1948; lost once |
+| electric | near *Charlottsville* | either | gold twice, from March to July 1947; lost once |
+| either | near *Pittsburgh* | a third, or faster trains | bronze with a third, lost with faster trains |
+
+**The pace is the original's.** The same first trip in both, in months of the map's eight years (an hour of its clock is a month):
+
+| | At *Petersburg* | Leaves it | At *Norfolk* |
+|---|---|---|---|
+| Original | 1.4 | 2.0 | 4.1 |
+| Here | 1.3 | 1.9 | 4.0 |
+
+For that a train that stood without stops drives to its first stop from where it stands, as in the original. *Declared:* it does so on this map alone (`first_loads` 1). In all other games such a train begins at its first stop, as before.
+
+**In the window** all of it goes by the mouse: the stops of the train that has none, its cars at each stop and its cargo, tested on this map (`window_standing.rs`). The page of a train's cargo names all cargoes here, in the original only the six that the map has.
+
+*Not here:* the clock with hours, and that the map has nothing to do with money. Its company pays for its trains and track, and has enough to the end: $59.7M at first, and some $1.2M less each year.
 
 ## Times
 

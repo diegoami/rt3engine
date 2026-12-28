@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use engine::effects::LeftOut;
 use engine::money::{Loss, MoneyNews};
-use engine::session::{CompanyNews, RivalView, Said, Session, Voice, Vote};
+use engine::session::{CityNews, CompanyNews, RivalView, Said, Session, Voice, Vote};
 use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
 use rt3_kit::events::scenario::{Display, ScenarioEvent};
 use rt3_kit::events::text::{self, Form, Part};
@@ -287,6 +287,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>, who: Who) -> Ca
         Voice::Money(news) => return of_money(date, news, session),
         Voice::Company(news) => return of_company(date, news, session, who),
         Voice::Closed(works) => return closed(date, works, session),
+        Voice::City(news) => return of_city(date, news, session, skin),
     };
     let Some(event) = event else {
         return Card::default();
@@ -353,6 +354,64 @@ fn closed(date: String, works: usize, session: &Session) -> Card {
         kind: Kind::Message,
         date,
         words: format!("The {}{near} has closed.", one.label.to_lowercase()),
+        ..Card::default()
+    }
+}
+
+/// What a city offers to who connects it, and who got it: in the original's own words, where
+/// they are at hand.
+fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>) -> Card {
+    let named = |city: usize| session.places()[city].name.clone();
+    let sum = |sum: i64| crate::host::money(sum as f64);
+    let own = |id: i64, plain: &str, parts: &[String]| {
+        let words = skin.and_then(|skin| skin.string(id));
+        let words = words.unwrap_or_else(|| plain.to_string());
+        let parts = parts.iter().enumerate();
+        parts.fold(words, |words, (at, part)| {
+            words.replace(&format!("%{}", at + 1), part)
+        })
+    };
+    let mine = session.player().name.clone();
+    let (kind, words) = match news {
+        CityNews::Offers { city, sum: offered } => (
+            Kind::Message,
+            own(
+                264,
+                "%1 has offered a %2 bonus to the first railroad to connect to it!",
+                &[named(city), sum(offered)],
+            ),
+        ),
+        CityNews::Paid {
+            city,
+            sum: paid,
+            company,
+        } => {
+            let rivals = session.rivals();
+            let theirs = rivals.iter().find(|one| Some(one.id) == company);
+            let who = theirs.map_or(mine, |one| one.name.to_string());
+            (
+                Kind::Message,
+                own(
+                    340,
+                    "%1 has collected a %2 bonus for connecting to %3!",
+                    &[who, sum(paid), named(city)],
+                ),
+            )
+        }
+        CityNews::NotYet { city, sum: offered } => (
+            Kind::Message,
+            own(
+                2921,
+                "%1 has put a station in %2, but to win the %3 connection bonus, this station \
+                 must be connected to ANOTHER city.",
+                &[mine, named(city), sum(offered)],
+            ),
+        ),
+    };
+    Card {
+        kind,
+        date,
+        words,
         ..Card::default()
     }
 }

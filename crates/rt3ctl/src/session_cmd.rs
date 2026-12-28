@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 38] = [
+const BOOT_FIELDS: [&str; 42] = [
     LEVEL,
     COUNTS,
     "save",
@@ -111,7 +111,11 @@ const BOOT_FIELDS: [&str; 38] = [
     "track_limit",
     "build_bars",
     "obstacles",
+    "shared_track",
+    "city_bonus",
+    "weather",
     "map_upgrades",
+    "first_loads",
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
@@ -428,7 +432,7 @@ pub enum Refusal {
     NameRefused(String),
     /// The engine refused an order that takes something down.
     TakeDownRefused(String),
-    /// The engine refused a `ChooseCargo` or a `WaitForCars`.
+    /// The engine refused a `ChooseCargo`, a `WaitForCars` or a `TakeCars`.
     CargoRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
@@ -1061,7 +1065,11 @@ enum BootSource {
         track_limit: bool,
         build_bars: bool,
         obstacles: bool,
+        shared_track: bool,
+        city_bonus: bool,
+        weather: bool,
         map_upgrades: bool,
+        first_loads: bool,
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
@@ -1123,6 +1131,11 @@ pub(crate) const BARS_SINCE: u32 = 5;
 pub(crate) const UPGRADES_SINCE: u32 = 6;
 /// Since this one the save's buildings stop track (`obstacles` 1).
 pub(crate) const OBSTACLES_SINCE: u32 = 7;
+/// Since this one track may join another company's (`shared_track` 1), and does where it does
+/// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1),
+/// the weather goes on from the spell it is in (`weather` 1),
+/// and a map whose cargo was made once stays so (`first_loads` 1). No game has it yet.
+pub(crate) const SHARED_SINCE: u32 = 8;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -1371,7 +1384,11 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             track_limit,
             build_bars,
             obstacles,
+            shared_track,
+            city_bonus,
+            weather,
             map_upgrades,
+            first_loads,
             rivals,
             computer_players,
             towns,
@@ -1449,9 +1466,25 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             if *obstacles {
                 value["boot"]["obstacles"] = json!(engine::freight::OBSTACLES_VERSION);
             }
+            // Absent where no track may join another company's.
+            if *shared_track {
+                value["boot"]["shared_track"] = json!(engine::session::SHARED_TRACK_VERSION);
+            }
+            // Absent where no city offers anything to who connects it.
+            if *city_bonus {
+                value["boot"]["city_bonus"] = json!(engine::session::CITY_BONUS_VERSION);
+            }
+            // Absent where the weather slows nobody.
+            if *weather {
+                value["boot"]["weather"] = json!(engine::weather::WEATHER_VERSION);
+            }
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
                 value["boot"]["map_upgrades"] = json!(engine::carriage::MAP_UPGRADES_VERSION);
+            }
+            // Absent where the map gives no cargo once, and in games begun before.
+            if *first_loads {
+                value["boot"]["first_loads"] = json!(engine::carriage::FIRST_LOADS_VERSION);
             }
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
@@ -1843,7 +1876,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
-            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::NEWEST_VERSION))?;
             let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
             let opening_number = match boot.get(OPENING_NUMBER) {
                 None => None,
@@ -1917,9 +1950,26 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 .is_some(),
                 obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
                     .is_some(),
+                shared_track: versioned(
+                    "shared_track",
+                    u64::from(engine::session::SHARED_TRACK_VERSION),
+                )?
+                .is_some(),
+                city_bonus: versioned(
+                    "city_bonus",
+                    u64::from(engine::session::CITY_BONUS_VERSION),
+                )?
+                .is_some(),
+                weather: versioned("weather", u64::from(engine::weather::WEATHER_VERSION))?
+                    .is_some(),
                 map_upgrades: versioned(
                     "map_upgrades",
                     u64::from(engine::carriage::MAP_UPGRADES_VERSION),
+                )?
+                .is_some(),
+                first_loads: versioned(
+                    "first_loads",
+                    u64::from(engine::carriage::FIRST_LOADS_VERSION),
                 )?
                 .is_some(),
                 rivals,
@@ -2130,6 +2180,11 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             station,
             cars,
         } => json!({"wait-for-cars": {"cars": cars, "station": station, "train": train}}),
+        SessionOrder::TakeCars {
+            train,
+            station,
+            cars,
+        } => json!({"take-cars": {"cars": cars, "station": station, "train": train}}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2218,6 +2273,7 @@ fn join_json(join: &Option<Join>) -> Value {
             json!({"committed-end": {"end": end, "path": path}})
         }
         Some(Join::Branch { path }) => json!({"branch": {"path": path}}),
+        Some(Join::Another { company }) => json!({"another": {"company": company}}),
     }
 }
 
@@ -2326,6 +2382,15 @@ fn join_from_json(value: &Value) -> Result<Option<Join>, String> {
             };
             Join::Branch {
                 path: whole(path, "path")?,
+            }
+        }
+        "another" => {
+            let [company] = members(fields, &["company"], "a join with another's track")?[..]
+            else {
+                unreachable!("one member")
+            };
+            Join::Another {
+                company: whole(company, "company")?,
             }
         }
         other => return Err(format!("unknown join kind {other:?}")),
@@ -2606,18 +2671,28 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 },
             })
         }
-        "wait-for-cars" => {
+        "wait-for-cars" | "take-cars" => {
             let [cars, station, train] = members(fields, &["cars", "station", "train"], name)?[..]
             else {
                 unreachable!("three members")
             };
-            Ok(SessionOrder::WaitForCars {
-                train: whole(train, "train")?,
-                station: match station {
-                    Value::Null => None,
-                    station => Some(whole(station, "station")?),
+            let train = whole(train, "train")?;
+            let station = match station {
+                Value::Null => None,
+                station => Some(whole(station, "station")?),
+            };
+            let cars = whole(cars, "cars")?;
+            Ok(match name.as_str() {
+                "take-cars" => SessionOrder::TakeCars {
+                    train,
+                    station,
+                    cars,
                 },
-                cars: whole(cars, "cars")?,
+                _ => SessionOrder::WaitForCars {
+                    train,
+                    station,
+                    cars,
+                },
             })
         }
         "issue-bond" | "issue-shares" | "buy-back-shares" | "declare-bankruptcy" => {
@@ -3265,7 +3340,11 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             track_limit,
             build_bars,
             obstacles,
+            shared_track,
+            city_bonus,
+            weather,
             map_upgrades,
+            first_loads,
             rivals,
             computer_players,
             towns,
@@ -3297,7 +3376,11 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 track_limit: *track_limit,
                 build_bars: *build_bars,
                 obstacles: *obstacles,
+                shared_track: *shared_track,
+                city_bonus: *city_bonus,
+                weather: *weather,
                 map_upgrades: *map_upgrades,
+                first_loads: *first_loads,
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
@@ -3872,7 +3955,12 @@ fn new_map_game(
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
             obstacles: whole,
+            // Trains do not run over another's track yet.
+            shared_track: false,
+            city_bonus: false,
+            weather: false,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
+            first_loads: whole && rt3_kit::buildings::any_first_loads(&bytes),
             // A sandbox has no companies with money.
             rivals,
             computer_players,
@@ -3967,6 +4055,53 @@ pub fn new_map_session_of_money(
         .map_err(|refusal| refusal.to_string())
 }
 
+/// [`new_map_session`] with weather that slows trains.
+pub fn new_map_session_with_weather(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { weather, .. } = &mut recorded.source {
+                *weather = true;
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// [`new_map_session`] in which cities offer a bonus to who connects them.
+pub fn new_map_session_with_bonus(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { city_bonus, .. } = &mut recorded.source {
+                *city_bonus = true;
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// The same by the rules of the other companies of a version, to hold two of them side by side.
+pub fn new_map_session_of_rivals(
+    root: &Path,
+    map: &str,
+    seed: u64,
+    version: u32,
+) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { rivals, .. } = &mut recorded.source {
+                *rivals = rivals.map(|_| version);
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
 /// A session as started by `init --save --import-state`, without checkpoint files.
 pub fn new_imported_save_session(
     root: &Path,
@@ -4013,6 +4148,23 @@ fn imported_session(
     source.refuse_strange(&save, bytes, &label)?;
     let rules = ImportedRules::newest(source.rules(), &save, bytes).map_err(named)?;
     import_session(source, path, &save, bytes, rules, months, seed)
+        .map_err(|why| why.message().to_string())
+}
+
+/// [`new_imported_save_session`] where track joins another company's as it does in the save.
+pub fn new_imported_save_session_with_joints(
+    root: &Path,
+    path: &Path,
+    (months, seed): (u32, u64),
+) -> Result<Session, String> {
+    let bytes = fs::read(path).map_err(|why| format!("cannot read the save: {why}"))?;
+    let source = Source::plain(root.to_path_buf());
+    let save = state_of(source.rules(), &bytes)?;
+    let rules = ImportedRules {
+        state: SHARED_SINCE,
+        ..ImportedRules::newest(source.rules(), &save, &bytes)?
+    };
+    import_session(&source, path, &save, &bytes, rules, months, seed)
         .map_err(|why| why.message().to_string())
 }
 
@@ -5373,7 +5525,10 @@ mod tests {
             }),
             SessionOrder::BuildTrackPath(BuildTrackPath {
                 points: vec![[1.0, 2.0], [3.0, 4.0]],
-                joins: [Some(Join::Branch { path: 2 }), None],
+                joins: [
+                    Some(Join::Branch { path: 2 }),
+                    Some(Join::Another { company: 3 }),
+                ],
             }),
             SessionOrder::AssignSchedule {
                 train: 1,
@@ -5427,6 +5582,16 @@ mod tests {
                 cars: 4,
             },
             SessionOrder::WaitForCars {
+                train: 3,
+                station: None,
+                cars: 0,
+            },
+            SessionOrder::TakeCars {
+                train: 3,
+                station: Some(1_000_001),
+                cars: 8,
+            },
+            SessionOrder::TakeCars {
                 train: 3,
                 station: None,
                 cars: 0,
@@ -5723,6 +5888,14 @@ mod tests {
                     cars: 3,
                 },
                 r#"{"wait-for-cars":{"cars":3,"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::TakeCars {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cars: 0,
+                },
+                r#"{"take-cars":{"cars":0,"station":1000000,"train":2}}"#,
             ),
             (
                 SessionOrder::SetPriority {

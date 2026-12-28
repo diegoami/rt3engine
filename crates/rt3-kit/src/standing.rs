@@ -24,6 +24,8 @@ const WATER_AT: usize = 0xe0;
 const SAND_AT: usize = 0xe4;
 const SPEED_AT: usize = 0xcc;
 const RUN_AT: usize = 0x39;
+/// The byte of a station's record that keeps its cargo there.
+const UNLOADS_ONLY_AT: usize = 0x5c9;
 /// The first of a station's five tables by cargo: the loads asked for, their price, when, the
 /// station one was last sent to, and when.
 const MEMORIES_AT: usize = 0x3e;
@@ -84,6 +86,9 @@ pub struct Station {
     pub built: i32,
     /// What it remembers of the cargoes trains asked it for.
     pub memories: Vec<Memory>,
+    /// Trains take nothing on there, by the map (`+0x5c9`). It holds only where cargo is made
+    /// once, before the game ([`crate::buildings::is_made_once`]).
+    pub unloads_only: bool,
 }
 
 /// What a station remembers of a cargo (`docs/evidence/train-cargo-v1.md`): five tables of
@@ -228,6 +233,10 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
             paid: float(building, PAID_AT)?,
             built: word(building, BUILT_AT)?,
             memories: memories(&record.data, now),
+            unloads_only: record
+                .data
+                .get(UNLOADS_ONLY_AT)
+                .is_some_and(|one| *one != 0),
         });
     }
     let mut works = Vec::new();

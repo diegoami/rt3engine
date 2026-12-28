@@ -9,6 +9,9 @@ pub const LABEL_OFFSET: usize = 854;
 pub const LABEL_BYTES: usize = 48;
 const MAX_CITY_SLOTS: usize = 1024;
 
+const BONUS_OFFSET: usize = 0x276;
+const BONUS_PAID_OFFSET: usize = 0x302;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CityRecord {
     pub slot: usize,
@@ -17,6 +20,16 @@ pub struct CityRecord {
 }
 
 impl CityRecord {
+    /// What the city offers to the first railroad that connects it, nothing for none, and
+    /// whether it has paid such a bonus (`docs/evidence/city-bonus-v1.md`).
+    pub fn connection_bonus(&self) -> Option<(i32, bool)> {
+        let word = |at: usize| {
+            let word = self.data.get(at..at + 4)?.try_into().ok()?;
+            Some(i32::from_le_bytes(word))
+        };
+        Some((word(BONUS_OFFSET)?, word(BONUS_PAID_OFFSET)? != 0))
+    }
+
     /// Raw fixed-size label field. Some shipped records have leading
     /// non-text bytes; no silent normalization is performed.
     pub fn label_bytes(&self) -> Option<&[u8]> {

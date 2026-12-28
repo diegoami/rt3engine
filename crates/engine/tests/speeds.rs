@@ -247,13 +247,18 @@ fn track_is_counted_by_pieces_in_all_and_by_territory() {
 }
 
 /// A territory counts by a station in it that another hangs together with, wherever that
-/// is; one drawn as another counts as that one.
+/// is; one drawn as another counts as that one. Where companies share track the other station
+/// lies in another territory, as in the original.
 #[test]
 fn a_territory_is_joined_by_a_station_that_another_hangs_together_with() {
-    let count = |borders, drawn_as, line: bool| {
+    let count_of = |shares: bool, borders, drawn_as, line: bool| {
         let mut session = plain()
             .with_freight(opening(ORE_MADE))
             .and_then(|session| session.with_territories(lands(borders, drawn_as)))
+            .and_then(|session| match shares {
+                true => session.with_trains()?.with_shared_track(),
+                false => Some(session),
+            })
             .expect("a map start");
         assert_eq!(session.territories_connected(), Some(0));
         if line {
@@ -272,11 +277,15 @@ fn a_territory_is_joined_by_a_station_that_another_hangs_together_with() {
         }
         session.territories_connected().expect("it has territories")
     };
+    let count = |borders, drawn_as, line| count_of(false, borders, drawn_as, line);
     assert_eq!(count([18, 40], 3, true), 2);
     assert_eq!(count([18, 40], 3, false), 0, "no track between them");
     assert_eq!(count([39, 40], 3, true), 1, "both in one");
     assert_eq!(count([18, 19], 3, true), 2, "the third");
     assert_eq!(count([18, 19], 1, true), 1, "drawn as the first");
+    assert_eq!(count_of(true, [18, 40], 3, true), 2);
+    assert_eq!(count_of(true, [39, 40], 3, true), 0, "both in one");
+    assert_eq!(count_of(true, [18, 19], 1, true), 0, "drawn as the first");
     assert_eq!(plain().territories_connected(), None);
 }
 

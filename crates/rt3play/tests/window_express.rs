@@ -638,6 +638,33 @@ fn a_train_is_told_to_wait_for_cars_and_is_seen_to_wait() {
         window.host.railway().choice.expect("a train").places[1].least,
         cars
     );
+    // It may be told to take more than it was bought with, up to the original's eight, and no
+    // stop waits for more than it takes.
+    let most = |window: &Window, station: usize| {
+        let trains = window.host.session().trains();
+        let one = trains[0];
+        let choices = one.choices.expect("it is told what to take");
+        choices.most.at(station, one.consist.car_count())
+    };
+    assert_eq!(most(&window, west), cars);
+    for count in 0..=8 {
+        whole(rect_of(&window.chrome, Control::TakeAtMost(count)));
+    }
+    window.click_control(Control::TakeAtMost(8), 2_110);
+    assert_eq!(most(&window, west), 8);
+    assert!(has(&window, Control::LeaveWith(8)));
+    window.click_control(Control::TurnChoice(1), 2_120);
+    window.click_control(Control::TakeAtMost(0), 2_130);
+    assert_eq!(most(&window, west), 0);
+    assert!(!has(&window, Control::LeaveWith(1)));
+    let takes = window.host.railway().takes.expect("it was told something");
+    assert!(
+        takes.contains("; 8 cars at most; 0 cars at most at "),
+        "{takes}"
+    );
+    window.click_control(Control::TurnChoice(-1), 2_140);
+    window.click_control(Control::TakeAtMost(cars), 2_150);
+    assert_eq!(most(&window, west), cars);
     // One stop is told something else, and all of them take that back.
     window.click_control(Control::TurnChoice(1), 2_200);
     window.click_control(Control::LeaveWith(1), 2_300);

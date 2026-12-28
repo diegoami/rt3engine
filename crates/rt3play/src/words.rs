@@ -227,6 +227,7 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
         (1.0 - pace.bends, "the track bends"),
         (pace.deck, "it is on a bridge"),
         (if steam_is_dry { 0.5 } else { 1.0 }, "it is out of water"),
+        (pace.weather, "the weather is bad"),
     ];
     let least = parts.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
     let slow = least.0 < 0.95;

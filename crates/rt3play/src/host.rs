@@ -66,7 +66,7 @@ use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -457,6 +457,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
+        End::Join(Join::Another { .. }) => "a branch off another company's track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -689,6 +690,7 @@ impl SessionHost {
             trees_aside: false,
         };
         host.glow.spell = host.spell();
+        host.glow.own = host.grade();
         host.news_read();
         host.read_industries();
         host
@@ -1117,6 +1119,7 @@ impl SessionHost {
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
         if let Some(months) = self.months_run() {
+            self.glow.own = self.grade();
             self.glow.pass(passed, months);
         }
         self.now_ms = poll.t_ms;
@@ -1808,6 +1811,22 @@ impl SessionHost {
         })
     }
 
+    /// Says how many cars a train leaves with at the most, all of its stops or one of its
+    /// stations.
+    pub fn take_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::TakeCars {
+            train,
+            station,
+            cars,
+        })
+    }
+
     /// The button before a train of the list: the next priority for it, as in the original.
     pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
         let trains = self.session.trains();
@@ -2383,13 +2402,13 @@ impl SessionHost {
             .map(|city| stations.iter().any(|station| station.serves.contains(city)))
             .collect();
         // The chains that hold a station serving each town.
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let chains = |city: &String| -> Vec<usize> {
             stations
                 .iter()
                 .filter(|station| station.serves.contains(city))
-                .flat_map(|station| places.iter().filter(|place| place.station == station.id))
-                .map(|place| place.chain)
+                .flat_map(|station| parts.iter().filter(|(id, _)| *id == station.id))
+                .map(|(_, part)| *part)
                 .collect()
         };
         let [from, to] = [&goal.pair[0], &goal.pair[1]].map(chains);
@@ -2487,15 +2506,15 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
         }
-        let line = places
+        let line = parts
             .iter()
             .enumerate()
-            .any(|(index, a)| places[index + 1..].iter().any(|b| a.chain == b.chain));
+            .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
             0 => return self.two_towns(),
             1 => return self.second_town(),
@@ -2921,7 +2940,14 @@ impl SessionHost {
                         money(line.dollars)
                     )
                 });
-                format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
+                let paid = paid.collect::<Vec<_>>().join(", ");
+                match trip.others != 0.0 {
+                    true => format!(
+                        "The last trip: {paid}. Of that {} went to those whose track it used.",
+                        money(trip.others)
+                    ),
+                    false => format!("The last trip: {paid}."),
+                }
             }
         };
         Some(CargoSheet {
@@ -3724,6 +3750,9 @@ impl SessionHost {
             SessionOrder::WaitForCars { train, .. } => {
                 format!("set how many cars train {train} waits for")
             }
+            SessionOrder::TakeCars { train, .. } => {
+                format!("set how many cars train {train} takes")
+            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
@@ -4316,6 +4345,12 @@ impl SessionHost {
         (odd % gpu3d::daylight::MONTHS) as f64
     }
 
+    /// The grade of the weather now, 0 clear to 8 storms, in a game where it slows trains.
+    fn grade(&self) -> Option<f64> {
+        let strength = self.session.weather()?.strength();
+        Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
+    }
+
     /// How many months the game has run, between two ticks too.
     fn months_run(&self) -> Option<f64> {
         let month = 28.0 * 1440.0;
@@ -4615,9 +4650,18 @@ impl SessionHost {
             } else {
                 first
             };
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
             for place in order {
                 let named = of_goal(&place);
-                let name = &place.name;
+                // What it pays who connects it stands behind its name, as in the original.
+                let name = &match offers.get(place.name.as_str()) {
+                    Some(sum) => format!("{} (${}K)", place.name, sum / 1_000),
+                    None => place.name.clone(),
+                };
                 let style = match self.in_perspective() {
                     true => {
                         (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))

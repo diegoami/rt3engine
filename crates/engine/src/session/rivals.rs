@@ -22,6 +22,7 @@ use super::fleet::{Fleet, Rails, STANDING_DWELL};
 use super::industry::Industry;
 use super::money::{balance, write_state, Money};
 use super::pull::Pulling;
+use super::shared::Asked;
 use super::takedown::Kept;
 use super::{
     way, Aside, Assets, BuiltStation, ClearedRoute, Company, Consist, Network, ScenarioDate,
@@ -178,7 +179,7 @@ pub(super) struct Seat {
     pub network: Network,
     pub stations: Vec<BuiltStation>,
     live_site: TrackSite,
-    fleet: Option<Fleet>,
+    pub fleet: Option<Fleet>,
     last_train: usize,
     receipts: Vec<TripReceipt>,
     cleared: Vec<ClearedRoute>,
@@ -274,6 +275,8 @@ pub struct RivalView<'a> {
     pub name: &'a str,
     /// The number of the player who runs it, and their name.
     pub player: Option<i32>,
+    /// Their character, by its number: nought where they have none.
+    pub character: Option<u8>,
     pub chairman: Option<&'a str>,
     /// When it was wound up. What it built still stands.
     pub ended: Option<ScenarioDate>,
@@ -449,6 +452,10 @@ impl Session {
             id: one.id,
             name: &one.name,
             player: one.chairman.as_ref().map(|(player, _)| *player),
+            character: one
+                .guest
+                .as_ref()
+                .and_then(|guest| guest.industry_character),
             chairman: one.chairman.as_ref().map(|(_, name)| name.as_str()),
             ended: one.ended,
             inactive_at_import: self.saved_calendar.is_some_and(|_| {
@@ -1467,13 +1474,18 @@ impl Session {
             Measure::CityToCity { .. } => {
                 let [from, to] = question.places.map(|id| self.city(id));
                 let (from, to) = (from?, to?);
-                let serves = |station: &BuiltStation, city: &str| {
-                    station.serves.iter().any(|served| served == city)
+                let serves = |city: &str| {
+                    let city = city.to_string();
+                    move |station: &BuiltStation| station.serves.contains(&city)
                 };
-                i64::from(one.rails().joined(
-                    |station| serves(station, from),
-                    |station| serves(station, to),
-                ))
+                let (from, to) = (serves(from), serves(to));
+                i64::from(match self.shares_track() {
+                    true => self.joined_over_all(Asked::Another(one.id), from, to),
+                    false => one.rails().joined(from, to),
+                })
+            }
+            Measure::CompanyCitiesConnected if self.shares_track() => {
+                self.connected_over_all(Some(one.id)).len() as i64
             }
             Measure::CompanyCitiesConnected => one.rails().connected(&self.places).len() as i64,
             Measure::CompanyTrackPiecesBuildable => {
@@ -1534,6 +1546,13 @@ impl Session {
     pub(super) fn joined_by_others(&self, from: &str, to: &str) -> bool {
         let serves =
             |station: &BuiltStation, city: &str| station.serves.iter().any(|one| one == city);
+        if self.shares_track() {
+            return self.joined_over_all(
+                Asked::Anybody,
+                |station| serves(station, from),
+                |station| serves(station, to),
+            );
+        }
         let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
         rivals.into_iter().any(|one| {
             one.rails().joined(

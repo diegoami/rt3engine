@@ -52,6 +52,8 @@ pub(crate) struct Rails {
     stations: Vec<([f64; 2], usize)>,
     /// The towers and sheds.
     posts: Vec<[f64; 2]>,
+    /// The stations where the map lets no train take anything on.
+    pub(crate) unload_only: Vec<[f64; 2]>,
 }
 
 impl Rails {
@@ -65,6 +67,9 @@ impl Rails {
         };
         for one in &map.stations {
             let at = one.at.map(|at| at / CELL_UNITS);
+            if one.unloads_only {
+                rails.unload_only.push(at);
+            }
             match crate::standing::service(&one.kind) {
                 Service::Station(size) => rails.stations.push((at, size)),
                 Service::Tower | Service::Shed => rails.posts.push(at),
@@ -115,6 +120,8 @@ pub struct Loaded {
     pub(crate) rails: Rails,
     /// Which of its buildings stand upgraded, by their places in `map`.
     pub(crate) upgraded: Vec<usize>,
+    /// How often each does its work before a game whose cargo is made once, likewise.
+    pub(crate) first_loads: Vec<(usize, u8)>,
     /// What the map or the installation holds that the model could not use.
     pub missing: Vec<String>,
 }
@@ -123,12 +130,12 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, false, false, [false; 3])
+        self.open_for_builders(seed, None, false, false, [false; 4])
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, true, false, [false; 3])
+        self.open_for_builders(seed, None, true, false, [false; 4])
     }
 
     pub(crate) fn open_for_builders(
@@ -137,7 +144,7 @@ impl Loaded {
         drawn: Option<OpeningDraws>,
         express: bool,
         record_town_loads: bool,
-        [early_rails, slots, upgrades]: [bool; 3],
+        [early_rails, slots, upgrades, once]: [bool; 4],
     ) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed, drawn), seed, WARM_UP_YEARS)?;
         if express {
@@ -153,6 +160,10 @@ impl Loaded {
             for building in &self.upgraded {
                 freight.upgrade(*building);
             }
+        }
+        if once {
+            freight.make_once(&self.first_loads);
+            freight.was_made_once(&self.rails.unload_only);
         }
         if early_rails {
             self.rails.warm_up(&mut freight);
@@ -447,6 +458,7 @@ fn read_bytes(
     let bodies: Vec<Arc<Body>> = types.iter().map(|kind| Arc::new(Body::of(kind))).collect();
     let mut placed = Vec::new();
     let mut upgraded = Vec::new();
+    let mut first_loads = Vec::new();
     let mut stand = Vec::new();
     for (record, marker) in standing.records.iter().zip(&standing_markers) {
         let name = text(marker.fields[0]);
@@ -481,6 +493,10 @@ fn read_bytes(
         if of_industry && buildings::upgrade(&record.data).is_some_and(|(is, _)| is) {
             upgraded.push(placed.len());
         }
+        let first = buildings::first_loads(&record.data);
+        if first != 0 {
+            first_loads.push((placed.len(), first));
+        }
         placed.push(Placed {
             kind,
             x: f64::from(marker.position[0]) / CELL_UNITS,
@@ -493,6 +509,7 @@ fn read_bytes(
     // A variant of Port and Warehouse stands in the one type of its family.
     let mut models = Vec::new();
     let (mut model_bodies, mut model_names) = (Vec::new(), Vec::new());
+    let mut model_crops = Vec::new();
     for (model, body) in types.iter().zip(&bodies) {
         let family = model
             .behavior()
@@ -505,6 +522,7 @@ fn read_bytes(
             if own || slot {
                 model_bodies.push(body.clone());
                 model_names.push(model.names[2].trim_end_matches('\0').to_string());
+                model_crops.push(model.crop.clone());
                 models.push(Model {
                     kind: index,
                     size: model.size,
@@ -575,6 +593,7 @@ fn read_bytes(
     let taken = quarters::taken(bytes, &grid).unwrap_or_else(none);
     Ok(Loaded {
         upgraded,
+        first_loads,
         rails: Rails::read(bytes),
         plot: Plot {
             heights: grid.heights,
@@ -582,6 +601,7 @@ fn read_bytes(
             taken,
             bodies: model_bodies,
             names: model_names,
+            crops: model_crops,
             standing: stand,
         },
         growth,

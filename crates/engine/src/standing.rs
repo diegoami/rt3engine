@@ -4,7 +4,7 @@
 //! trains. The player's own is run by the session; those of other companies are kept,
 //! drawn and in the way, and do nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use rt3_kit::rail::{self, TrackLayout, TrackStructure};
@@ -612,6 +612,9 @@ pub struct Railways {
     pub moved: f64,
     /// What the company's own trains stand at in its books.
     pub train_value: f64,
+    /// Where an end of its own lines joins another company's track: the line, which end, and
+    /// the company. Without the rule for such track they are left out.
+    pub joints: Vec<(usize, u8, u32)>,
 }
 
 impl Railways {
@@ -664,6 +667,7 @@ pub fn read(bytes: &[u8], catalogue: &dyn Catalogue) -> Option<Railways> {
             railway.station_value = value(Ledger::Stations);
             standing.train_value = value(Ledger::Trains);
             share(&mut railway.trains, standing.train_value);
+            standing.joints = joints(&map, company.id, &railway.lines);
             standing.left_out = laid.left_out;
             standing.own = Some(railway);
         } else {
@@ -672,6 +676,36 @@ pub fn read(bytes: &[u8], catalogue: &dyn Catalogue) -> Option<Railways> {
         standing.moved = standing.moved.max(laid.moved);
     }
     Some(standing)
+}
+
+/// The ends of a company's lines that are linked to a piece of another's.
+fn joints(map: &kit::Standing, company: u32, lines: &[Line]) -> Vec<(usize, u8, u32)> {
+    let pieces: BTreeMap<u32, &kit::Piece> = map.pieces.iter().map(|one| (one.slot, one)).collect();
+    let owner = |piece: &kit::Piece| u32::from(piece.state.owner);
+    let mut found = BTreeSet::new();
+    for piece in map.pieces.iter().filter(|piece| owner(piece) == company) {
+        let links = piece.state.neighbors.iter().chain([&piece.state.branch]);
+        let theirs = links.flatten().filter_map(|slot| pieces.get(slot));
+        for other in theirs.filter(|other| owner(other) != company) {
+            // The end of the piece that is next to the other.
+            let away = |at: &WorldPoint| {
+                let gaps = other.ends.map(|end| distance(*at, end));
+                gaps[0].min(gaps[1])
+            };
+            let [a, b] = piece.ends;
+            let at = if away(&a) <= away(&b) { a } else { b };
+            let ends = lines.iter().enumerate().flat_map(|(line, one)| {
+                let points = one.points();
+                let ends = [points[0], points[points.len() - 1]];
+                [(line, 0u8, ends[0]), (line, 1u8, ends[1])]
+            });
+            let near = ends.min_by(|a, b| distance(a.2, at).total_cmp(&distance(b.2, at)));
+            if let Some((line, end, _)) = near.filter(|near| distance(near.2, at) <= MOST_GAP) {
+                found.insert((line, end, owner(other)));
+            }
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// Shares what the trains stand at in the books among them by their price.

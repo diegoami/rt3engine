@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use rt3_kit::quarters::{Quarters, QUARTERS};
 
-use super::opening::{Body, Standing, Stood};
+use super::opening::{Body, Field, Standing, Stood};
 use super::{Class, Freight, Loaded, OpeningDraws, Placed, CELL_UNITS};
 
 /// By this version of the rule buildings that a game drew stand in the way of track.
@@ -49,6 +49,8 @@ struct Type {
     name: String,
     styles: u32,
     body: Arc<Body>,
+    /// What is planted around it; empty for all but farms.
+    crop: String,
 }
 
 /// How a building stands: its type, and its turn in radians.
@@ -66,10 +68,12 @@ impl Loaded {
             of.entry((model.kind, model.size)).or_default().push(index);
         }
         let types = models.zip(&self.plot.names).zip(&self.plot.bodies);
-        let types = types.map(|((model, name), body)| Type {
+        let types = types.zip(&self.plot.crops);
+        let types = types.map(|(((model, name), body), crop)| Type {
             name: name.clone(),
             styles: model.styles,
             body: Arc::clone(body),
+            crop: crop.clone(),
         });
         let towns = self.settlement.towns.iter();
         let side = [self.land.cols, self.land.rows].map(|cells| cells * QUARTERS);
@@ -161,10 +165,7 @@ impl Bodies {
     /// is one of its kind and size that its town's style has, and its turn a quarter from none
     /// to three, both by its number.
     fn stands(&self, building: usize, placed: &Placed) -> Option<Stands<'_>> {
-        let drawn = building.checked_sub(self.first);
-        let drawn = drawn.and_then(|nth| self.opening.get(nth));
-        // Its place in the list may have gone to another since.
-        if let Some((_, stood)) = drawn.filter(|(one, _)| one == placed) {
+        if let Some(stood) = self.of_the_opening(building, placed) {
             return Some(Stands {
                 of: &self.types[stood.model],
                 turn: stood.turn,
@@ -181,6 +182,20 @@ impl Bodies {
             of: &self.types[own[building % own.len()]],
             turn: (building / own.len() % 4) as f32 * FRAC_PI_2,
         })
+    }
+
+    /// How the opening drew a building, if it did.
+    fn of_the_opening(&self, building: usize, placed: &Placed) -> Option<&Stood> {
+        let (one, stood) = self.opening.get(building.checked_sub(self.first)?)?;
+        // Its place in the list may have gone to another since.
+        (one == placed).then_some(stood)
+    }
+
+    /// What is sown around a farm of the opening: the crop, by the installation's name for
+    /// it, and where. Of others it is not known.
+    pub fn field(&self, building: usize, placed: &Placed) -> Option<(&str, Field)> {
+        let stood = self.of_the_opening(building, placed)?;
+        Some((&self.types[stood.model].crop, stood.field?))
     }
 
     /// The type a building is shown as, by the installation's name for it, its turn in

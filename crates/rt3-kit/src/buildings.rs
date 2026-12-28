@@ -95,6 +95,34 @@ pub fn any_upgraded(bytes: &[u8]) -> bool {
     read(bytes).is_some_and(|all| all.records.iter().any(upgraded))
 }
 
+/// Where a map says that its cargo is made once, before the game starts, and that every cargo
+/// boards a train (`RT3.lng` 3723): a word of the scenario, by its place in the file.
+const ONCE_AT: usize = 974 + 0x4af7;
+/// How often a building of such a map does its work then (`0x00410bb3`).
+const FIRST_LOADS_OFFSET: usize = 0x391;
+
+/// How often a building does its work before a game whose cargo is made once. On other maps
+/// the byte says nothing.
+pub fn first_loads(record: &[u8]) -> u8 {
+    record.get(FIRST_LOADS_OFFSET).copied().unwrap_or(0)
+}
+
+/// Whether the cargo of a map, or of a save of it, is made once, before the game starts.
+pub fn is_made_once(bytes: &[u8]) -> bool {
+    let word = bytes.get(ONCE_AT..ONCE_AT + 4);
+    word.is_some_and(|word| word != [0; 4])
+}
+
+/// Whether a map's cargo is made once before the game, and any of it is: of the shipped ones
+/// *War Effort* alone. *Greenland Growing* has the word, and no building that makes anything.
+pub fn any_first_loads(bytes: &[u8]) -> bool {
+    is_made_once(bytes)
+        && read(bytes).is_some_and(|all| {
+            let mut records = all.records.iter();
+            records.any(|one| first_loads(&one.data) != 0)
+        })
+}
+
 /// The slot of the town or region a placed building belongs to, 0 for none.
 pub fn town_slot(record: &BuildingRecord) -> Option<usize> {
     let bytes = record.data.get(TOWN_OFFSET..TOWN_OFFSET + 2)?;

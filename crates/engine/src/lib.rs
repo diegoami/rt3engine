@@ -56,4 +56,5 @@ pub mod standing;
 pub mod straight;
 pub mod territory;
 pub mod track;
+pub mod weather;
 pub mod world;
