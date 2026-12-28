@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use engine::session::{CityNews, CityOffers, Session, SessionOrder, StationSize, Voice};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::companies::Line;
-use rt3ctl::session_cmd::{new_map_session, new_map_session_with_bonus};
+use rt3ctl::session_cmd::{new_map_session, new_map_session_but_for};
 
 fn home() -> Option<PathBuf> {
     let home = std::env::var_os("RT3_HOME").map(PathBuf::from);
@@ -43,7 +43,7 @@ fn cities_offer_as_often_and_as_much_as_in_the_original() {
     let Some(home) = home() else { return };
     let mut all = Vec::new();
     for seed in 1..=12 {
-        let mut session = new_map_session_with_bonus(&home, "Ireland", seed).expect("a game");
+        let mut session = new_map_session(&home, "Ireland", 6_000, seed, true).expect("a game");
         years(&mut session, 20);
         let offers = told(&session);
         let mut cities = BTreeSet::new();
@@ -58,7 +58,7 @@ fn cities_offer_as_often_and_as_much_as_in_the_original() {
             all.push((*year, *month));
         }
         if seed == 1 {
-            let again = new_map_session_with_bonus(&home, "Ireland", seed).expect("a game");
+            let again = new_map_session(&home, "Ireland", 6_000, seed, true).expect("a game");
             let again = Session::replay(again, session.orders(), session.tick()).expect("again");
             assert_eq!(again.state_digest(), session.state_digest());
         }
@@ -76,7 +76,8 @@ fn cities_offer_as_often_and_as_much_as_in_the_original() {
 #[test]
 fn a_game_begun_without_it_offers_nothing() {
     let Some(home) = home() else { return };
-    let mut session = new_map_session(&home, "Ireland", 12, 1, true).expect("a game");
+    let mut session =
+        new_map_session_but_for(&home, "Ireland", (12, 1), "city_bonus").expect("a game");
     assert!(!session.has_city_bonus());
     years(&mut session, 1);
     assert!(told(&session).is_empty());

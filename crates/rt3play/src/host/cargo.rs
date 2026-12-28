@@ -134,8 +134,7 @@ impl SessionHost {
         let goods = self.session.goods(id).into_iter();
         let goods = goods.filter(|one| one.loads >= LEAST_LOAD);
         let mut names: Vec<String> = goods.map(|one| one.cargo).collect();
-        let stations = self.session.built_stations().iter();
-        for station in stations.filter(|station| station.id == id) {
+        if let Some(station) = self.session.any_station(id) {
             let (led, _) = self.travellers_of(station);
             let led = led.into_iter().filter(|one| one.loads >= LEAST_LOAD);
             names.extend(led.map(|one| one.cargo));
@@ -152,9 +151,8 @@ impl SessionHost {
             return None;
         }
         let mut words = format!("Takes {}", taken(&choices.all));
-        let stations = self.session.built_stations();
         for (id, choice) in &choices.at {
-            if let Some(station) = stations.iter().find(|station| station.id == *id) {
+            if let Some(station) = self.session.any_station(*id) {
                 let name = self.short_name(&station.label);
                 words.push_str(&format!("; at {name} {}", taken(choice)));
             }
@@ -163,7 +161,7 @@ impl SessionHost {
             words.push_str(&format!("; {} at most", cars(all)));
         }
         for (id, count) in &choices.most.at {
-            if let Some(station) = stations.iter().find(|station| station.id == *id) {
+            if let Some(station) = self.session.any_station(*id) {
                 let name = self.short_name(&station.label);
                 words.push_str(&format!("; {} at most at {name}", cars(*count)));
             }
@@ -173,7 +171,7 @@ impl SessionHost {
                 words.push_str(&format!("; leaves with {} or more", cars(least.all)));
             }
             for (id, count) in &least.at {
-                if let Some(station) = stations.iter().find(|station| station.id == *id) {
+                if let Some(station) = self.session.any_station(*id) {
                     let name = self.short_name(&station.label);
                     let count = match count {
                         0 => "what it has".to_string(),
@@ -344,7 +342,8 @@ impl SessionHost {
             }
             rows.extend(goods.iter().map(one));
             let ago = now.and_then(|now| usize::try_from(now - year.year).ok());
-            let books = ago.map_or_else(Vec::new, |ago| self.book_rows(ago));
+            let freight = all.iter().map(|line| line.dollars).sum();
+            let books = ago.map_or_else(Vec::new, |ago| self.book_rows(ago, freight));
             rows.extend(books.into_iter().map(|(name, sum)| LedgerRow {
                 head: false,
                 name,

@@ -388,11 +388,18 @@ fn ireland_is_won_by_hauling_clothing() {
         .any(|l| l.cargo == "Clothing"));
     // Replace the Firefly before the lean years. With the new rival routes
     // the board can dismiss a player who waits until year twelve.
-    game.step(5 * YEAR);
+    game.step(2 * YEAR);
+    // Dublin pays the most for it. The way there leads round houses since track no longer runs
+    // through them (`obstacles` 1), and asks for more than the line has put by. Twelve years on
+    // they shut in both ends of the line, since storms slow its trains (`weather` 1).
+    game.borrow_up_to(800_000.0);
+    game.station("Dublin", Some(2), None);
+    game.track(2, 3);
+    game.step(3 * YEAR);
     game.order(SessionOrder::RetireTrain { train: 1 });
     game.train(2, "Fairlie Loco");
     // Trains do not stand where they have nothing to do (`trains` 8), so one carries less at a
-    // time: here a second one, and later on to Dublin, bring the 50 loads.
+    // time: here a second one, and the way on to Dublin, bring the 50 loads.
     game.train(3, "Fairlie Loco");
     // Saved with goods aboard and opened again, twelve years on.
     game.step(7 * YEAR + 40);
@@ -405,11 +412,6 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
-    // Dublin pays the most for it. The way there leads round houses since track no longer runs
-    // through them (`obstacles` 1), and asks for more than the line has put by.
-    game.borrow_up_to(800_000.0);
-    game.station("Dublin", Some(2), None);
-    game.track(2, 3);
     // Two trains keep the line working through the medal deadline (#433). One brought 45 of
     // the 50 loads on *Normal* with the others' new lines (#577, #538).
     for pair in [[4, 5], [6, 7]] {

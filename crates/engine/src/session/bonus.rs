@@ -11,8 +11,7 @@ use super::events::Voice;
 use super::{ScenarioDate, Session};
 use crate::rng::SplitMix64;
 
-/// The rules of these offers, by their number in a game's boot. No new game has them yet: they
-/// wait for the games that are played by the rules before.
+/// The rules of these offers, by their number in a game's boot.
 pub const CITY_BONUS_VERSION: u32 = 1;
 
 /// A stream of its own, so that the offers say nothing of the seed's other draws.

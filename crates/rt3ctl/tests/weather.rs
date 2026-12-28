@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use engine::session::{Session, SessionOrder, StationSize};
 use engine::track::distance;
-use rt3ctl::session_cmd::{new_map_session, new_map_session_with_weather};
+use rt3ctl::session_cmd::{new_map_session, new_map_session_but_for};
 
 /// *Ireland* with a line between two towns near each other and a train on it.
 fn with_a_train(mut session: Session) -> Session {
@@ -70,9 +70,9 @@ fn trains_are_slower_in_storms_and_nothing_else_changes_by_them() {
         eprintln!("RT3_HOME unset; skipping the weather");
         return;
     };
-    let clear = new_map_session(&home, "Ireland", 60, 1, true).expect("a game");
+    let clear = new_map_session_but_for(&home, "Ireland", (60, 1), "weather").expect("a game");
     assert!(clear.weather().is_none());
-    let weather = new_map_session_with_weather(&home, "Ireland", 1).expect("a game");
+    let weather = new_map_session(&home, "Ireland", 60, 1, true).expect("a game");
     let mut session = with_a_train(weather);
     let mut clear = with_a_train(clear);
     // Each train by its own, where the other one is at the same place of its way.

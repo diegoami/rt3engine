@@ -23,6 +23,8 @@ pub struct StationView {
     /// The loads of goods that lie there, and of passengers and mail that can go somewhere by
     /// the company's track. Read while the list is open; `None` without freight.
     pub loads: Option<[f64; 2]>,
+    /// Whose it is, where it is not the company's own.
+    pub owner: Option<String>,
     /// The goods among them in words: `6 ammunition, 4 cheese`.
     pub goods: Option<String>,
 }
@@ -368,6 +370,8 @@ pub struct Railway {
     pub track: Vec<Vec<WorldPoint>>,
     /// The lines of other companies.
     pub others: Vec<Vec<WorldPoint>>,
+    /// The others' stations that the company's trains can stop at, for the route map.
+    pub theirs: Vec<StationView>,
     /// Whether the company can own several trains, and those it has.
     pub several: bool,
     pub trains: Vec<TrainView>,
@@ -390,6 +394,9 @@ pub struct Railway {
     pub drafting: bool,
     pub draft: Vec<usize>,
     pub blocked: Option<(String, String)>,
+    /// What the chosen stops will cost for another company's track on the way, and whether a
+    /// trip brings nothing for it.
+    pub shared: Option<(String, bool)>,
     /// The active service: its stops in order, and what the train is doing.
     pub route: Vec<StopView>,
     pub status: Option<String>,
@@ -462,7 +469,14 @@ impl Railway {
     pub fn name(&self, id: usize) -> String {
         self.stations
             .iter()
+            .chain(&self.theirs)
             .find(|station| station.id == id)
             .map_or_else(|| format!("Station {id}"), |station| station.name.clone())
+    }
+
+    /// Whose a station is that the company's trains may stop at and that is not its own.
+    pub fn owner(&self, id: usize) -> Option<&str> {
+        let one = self.theirs.iter().find(|station| station.id == id)?;
+        Some(one.owner.as_deref().unwrap_or("another company"))
     }
 }

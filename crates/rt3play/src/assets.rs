@@ -34,7 +34,7 @@ use raster3d::{Grove, Painted, Planted};
 use rt3_kit::cellstate::CellState;
 use rt3_kit::dds;
 use rt3_kit::emitters::{self, Emitter};
-use rt3_kit::motions::{self, Motion};
+use rt3_kit::motions::{self, Motion, Works};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Chunk, Face, Light, Mesh};
@@ -43,7 +43,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{self, BridgeModels, BuildingModels, Chimney, Fittings, Sown};
+use crate::world::{BridgeModels, BuildingModels, Chimney, Fitting, Fittings, Sown};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -249,17 +249,17 @@ impl Archives {
         kinds: &[Emitter],
     ) -> Fittings {
         let before = format!("{model}_{built}");
-        let motions = self.motions(model);
+        let works = Rc::new(Works::new(&self.motions(model)));
         let part = |nth: usize| {
             let name = format!("{before}Anim{nth}.3dp");
             let read = self.model(&name)?;
             let mesh = read.meshes().next()?.clone();
-            let own = motions::part(&name);
-            let steps: Vec<Motion> = (motions.iter().copied())
-                .filter(|step| step.part == own)
-                .collect();
-            let model = merged(&[mesh], Rc::clone(texture)).map(Rc::new)?;
-            Some((model, world::motion(&steps, read.origin)))
+            Some(Fitting {
+                model: merged(&[mesh], Rc::clone(texture)).map(Rc::new)?,
+                part: motions::part(&name),
+                hub: read.origin,
+                works: Rc::clone(&works),
+            })
         };
         let later = || {
             let name = format!("{model}_Upgrade1");
@@ -1000,14 +1000,21 @@ mod tests {
             let known = model.and_then(|model| assets.buildings.fittings(model));
             known.unwrap_or_else(|| panic!("nothing about {name}"))
         };
-        let moving = |of: &Fittings| of.parts.iter().filter(|(_, how)| how.is_some()).count();
         // A pump that goes up and down, birds that go round, and cranes that go in turn.
-        let pump = of("Oil Well").parts[0].1.expect("it pumps");
-        assert!(pump.back && pump.shift == [0.0, 0.0, 6.0] && pump.turn == [0.0; 3]);
-        let birds = of("Port").parts[0].1.expect("they fly");
-        assert!(!birds.back && (birds.going - 9.0).abs() < 0.01 && birds.hub[2] > 200.0);
+        let pose = |of: &Fittings, nth: usize, now: f64| {
+            let part = &of.parts[nth];
+            assert!(part.works.moves(part.part));
+            part.works.pose(part.part, now)
+        };
+        assert_eq!(pose(of("Oil Well"), 0, 720.0), [[0.0; 3], [0.0, 0.0, 6.0]]);
+        let birds = pose(of("Port"), 0, 2250.0);
+        assert!((birds[0][2] - 90.0).abs() < 0.01 && of("Port").parts[0].hub[2] > 200.0);
         let mill = of("Steel Mill");
-        assert!(!mill.parts.is_empty() && moving(mill) == 0);
+        let far = |now: i32| pose(mill, 0, f64::from(now) * 100.0)[1][1].abs();
+        assert!(
+            (0..1000).map(far).fold(0.0, f32::max) > 100.0,
+            "its crane goes"
+        );
         for name in ["Port", "Steel Mill", "Textile Mill"] {
             let (walls, later) = of(name).later.as_ref().expect("more walls");
             assert!(!walls.faces.is_empty() && later.later.is_none());

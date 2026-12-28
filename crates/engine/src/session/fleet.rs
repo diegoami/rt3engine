@@ -782,6 +782,12 @@ impl Owned {
 }
 
 impl Fleet {
+    /// The stations its trains stop at, each as often as one does.
+    pub fn stops(&self) -> impl Iterator<Item = usize> + '_ {
+        let stops = self.trains.iter().filter_map(|train| train.stops.as_ref());
+        stops.flat_map(|(stops, _)| stops).copied()
+    }
+
     /// A company without trains, by the rules of a version.
     pub fn of(version: u32) -> Fleet {
         Fleet {
@@ -1850,6 +1856,25 @@ impl Session {
     }
 
     /// The way of a train through `stops`, by the rules of the game.
+    /// How much of each way between the stops of a schedule, and back to the first, would lie
+    /// on other companies' lines, 0 to 1: that part of what the trip brings is theirs
+    /// ([`Over`]). `None` where there is no such way, and where no track is joined to another's.
+    /// It changes nothing.
+    pub fn share_of_others(&self, train: usize, stops: &[usize]) -> Option<Vec<f64>> {
+        let legs = self.legs_of_others();
+        if legs.is_empty() {
+            return None;
+        }
+        let route = self.way_of(train, stops, 0).ok()?;
+        let (path, schedule) = &route.way;
+        let ways = schedule.stops.windows(2).map(|pair| {
+            let mut over = Over::default();
+            over.add(path, (pair[0].distance, pair[1].distance), &legs);
+            over.parts().map(|(_, part)| part).sum()
+        });
+        Some(ways.collect())
+    }
+
     pub(super) fn way_of(
         &self,
         train: usize,
@@ -2711,10 +2736,9 @@ impl Session {
         let network = network.ok_or(UndoRefusal::NothingToRemove)?;
         let network = self.with_theirs(&network).unwrap_or(network);
         let gone = self.network.last_station();
-        let stations: Vec<BuiltStation> = self
-            .stations
-            .iter()
+        let stations: Vec<BuiltStation> = (self.stations.iter())
             .filter(|station| Some(station.id) != gone)
+            .chain(self.stations_of_hosts())
             .cloned()
             .collect();
         let rails = Rails {

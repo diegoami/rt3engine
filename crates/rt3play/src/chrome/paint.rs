@@ -1464,6 +1464,10 @@ impl Chrome {
                     Some("") => format!("No goods lie there. {words}"),
                     Some(goods) => format!("There: {goods}. {words}"),
                 };
+                let words = match self.railway.owner(id) {
+                    Some(owner) => format!("It belongs to the {owner}. {words}"),
+                    None => words,
+                };
                 return line(&self.railway.name(id), &words);
             }
             if let Control::Station(id) = control {

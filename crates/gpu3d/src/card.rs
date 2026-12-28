@@ -662,6 +662,22 @@ impl Card {
         self.sound()
     }
 
+    /// The parts of what stands still that move, as they are from now on.
+    pub fn work(&mut self, parts: &[crate::Part]) -> Result<(), String> {
+        let mut by_model: Vec<(*const Model, Vec<u8>)> = Vec::new();
+        for part in parts {
+            let key = self.shape(&part.thing.model);
+            let bytes = place::part(part);
+            match by_model.iter_mut().find(|(model, _)| *model == key) {
+                Some((_, feet)) => feet.extend(bytes),
+                None => by_model.push((key, bytes)),
+            }
+        }
+        let old = self.parts.buffer.take();
+        self.parts = self.feet(by_model, place::PART_BYTES, old);
+        self.sound()
+    }
+
     /// What else stands still from now on.
     pub fn stand(&mut self, still: &Still) -> Result<(), String> {
         self.still = self.stood(still.things, still.solids, Stood::default());
@@ -678,16 +694,6 @@ impl Card {
             .filter_map(|(kind, feet)| Some((self.shape(kind.as_ref()?), feet)))
             .collect();
         self.trees = self.feet(by_model, place::FOOT_BYTES, None);
-        let mut by_model: Vec<(*const Model, Vec<u8>)> = Vec::new();
-        for part in still.parts {
-            let key = self.shape(&part.thing.model);
-            let bytes = place::part(part);
-            match by_model.iter_mut().find(|(model, _)| *model == key) {
-                Some((_, feet)) => feet.extend(bytes),
-                None => by_model.push((key, bytes)),
-            }
-        }
-        self.parts = self.feet(by_model, place::PART_BYTES, None);
         let lines = still.lines.iter().flat_map(|line| {
             let [red, green, blue] = line.colour.map(|part| f64::from(part) / 255.0);
             let share = f64::from(line.share) / 256.0;
@@ -1359,8 +1365,7 @@ fn pipelines(
         rows(place::FOOT_BYTES, Step::Instance, &foot[..]),
     ];
     let motion = wgpu::vertex_attr_array![
-        4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x3,
-        9 => Float32x3
+        4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x3
     ];
     let parts = [
         rows(place::CORNER_BYTES, Step::Vertex, &corner[..]),

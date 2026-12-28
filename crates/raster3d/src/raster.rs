@@ -176,6 +176,8 @@ pub enum Layer {
     Gravel,
     Sleepers,
     Rails,
+    /// The wire over electric track, which stands upright.
+    Wire,
 }
 
 /// A face of a strip of track, seen from above.

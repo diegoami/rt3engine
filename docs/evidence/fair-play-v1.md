@@ -171,6 +171,7 @@ then the game holds the same orders as if they had been given there.
 | `first_train` | the first idea of a train; see `sensible` |
 | `goal` | the goal pane is made by the same function |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
+| `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |
 | `prices` | what the ways between several places for a station would cost; see `way_between_stretches` |
 | `regions` | the territories by name and place, on the map |
 | `route_order` | the way of a new line; the shortcut of the window for a route lays it by the same function |

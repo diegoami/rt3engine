@@ -27,7 +27,7 @@ use engine::track::{
 };
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
-use train::{DispatchWorld, StationPlace, TrainTool};
+use train::{DispatchWorld, TrainTool};
 use view::ViewState;
 
 /// A point in world units on the ground plane: `[x, z]`.
@@ -412,7 +412,7 @@ impl ClientCore {
 
     /// The stations S10 offers as the next stop (see
     /// [`TrainTool::offered_stops`]); empty with no train picked.
-    pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<StationPlace> {
+    pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<usize> {
         if self.tool != Tool::Train || self.train.picked().is_none() {
             return Vec::new();
         }
