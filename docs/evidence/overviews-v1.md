@@ -26,7 +26,7 @@
 - `Session::overlook` works them out, as one opens, as a month begins and as something is built. **Looking changes nothing.**
 - **What ran over the track is a view:** a count in each company's fleet, in no digest and no checkpoint. A kept game counts it again as it is opened. No rule and no number moved.
 - The pointer says the grade of the track under it, how much runs there, and whether a building or a train earns.
-- *Declared:* track is a band and a building or a train a round mark over the world, in place of tinted models, and the ground keeps its colours. A tender is not counted as a vehicle. A bought company's track begins at nothing. The colours are the original's usual ones; it has others for those who cannot tell these apart.
+- *Declared:* track is a band and a building or a train a round mark over the world, in place of tinted models, and the ground keeps its colours. A tender is not counted as a vehicle. A bought company's track begins at nothing; that of a game taken over from a save has what the save counted ([ledger-v1.md](ledger-v1.md#beside-the-running-original)). The colours are the original's usual ones; it has others for those who cannot tell these apart.
 
 ## Checks
 

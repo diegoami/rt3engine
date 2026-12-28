@@ -245,12 +245,16 @@ impl Session {
         (one.can_buy).then(|| price(&freight, one, &books, upgraded, dear))
     }
 
-    /// How well an industry earns against its price, 0 to 1 ([`works_share`]).
+    /// How well an industry earns against its price, 0 to 1 ([`works_share`]). `None` for one
+    /// that nobody can buy, such as a town's bakery (`0x00413710`).
     pub fn works_earn(&self, works: usize) -> Option<f64> {
         let industry = self.industry.as_deref()?;
         let freight = self.freight()?;
         let kind = freight.map().buildings.get(works)?.kind;
         let one = industry.rules.get(&freight.map().kinds.get(kind)?.name)?;
+        if !one.can_buy {
+            return None;
+        }
         let upgrade = one.upgrade.filter(|_| freight.is_upgraded(works));
         let cost = (one.base + upgrade.unwrap_or(0)) as f64;
         let over = (f64::from(freight.month()) - 1.0) / 12.0;

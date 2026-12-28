@@ -209,6 +209,13 @@ impl Glow {
         light.with(brighter, self.weather.unwrap_or(self.sky(months)))
     }
 
+    /// The hour of the day of that light: it is noon in the middle of the sixth month, and a
+    /// day has as many hours as its round has months.
+    pub fn hour(&self, months: f64) -> f64 {
+        let at = self.at.unwrap_or(self.goal(months));
+        (at - NOON + 12.0).rem_euclid(24.0)
+    }
+
     fn goal(&self, months: f64) -> f64 {
         match self.noon {
             true => NOON,

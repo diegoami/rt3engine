@@ -246,6 +246,46 @@ fn map_after(bytes: &[u8], tag: usize) -> Option<TerritoryMap> {
     })
 }
 
+/// How the country is painted for the ear: a number for each block of 4 x 4 cells, 0 mild,
+/// 1 swamp, 2 jungle, 3 mountains and 4 a desert (`0x0040b920`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Airs {
+    pub cols: usize,
+    pub rows: usize,
+    pub blocks: Vec<u8>,
+}
+
+/// Reads them, behind the per-cell map: a tag, a bit per quarter cell, a tag, and four bytes a
+/// block, of which it is the last (`0x0044cfb0`).
+pub fn read_airs(bytes: &[u8]) -> Option<Airs> {
+    let map = read_map(bytes)?;
+    let bits = (map.cols * 4 * map.rows * 4).div_ceil(8);
+    // Tag, bits and two tags stand between its size and the map.
+    let header = map.offset.checked_sub(8 + bits + 8 + 36)?;
+    let word = |index: usize| Some(u32_at(bytes, header + index * 4)? as usize);
+    let (cols, rows) = (word(2)?, word(3)?);
+    if cols != map.cols.div_ceil(4) || rows != map.rows.div_ceil(4) {
+        return None;
+    }
+    let end = map.offset + map.cols * map.rows;
+    let corners = (map.cols + 1) * (map.rows + 1);
+    let tag = match u32_at(bytes, end)? {
+        0x2ee4 => end,
+        _ => end + corners,
+    };
+    let after = tag + 4 + bits;
+    if u32_at(bytes, tag)? != 0x2ee4 || u32_at(bytes, after)? != 0x2ee5 {
+        return None;
+    }
+    let start = after + 4;
+    let blocks = bytes.get(start..start + 4 * cols * rows)?;
+    Some(Airs {
+        cols,
+        rows,
+        blocks: blocks.iter().skip(3).step_by(4).copied().collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,6 +326,34 @@ mod tests {
         for end in 0..bytes.len() {
             assert_eq!(read_map(&bytes[..end]), None, "accepted prefix {end}");
         }
+    }
+
+    #[test]
+    fn reads_how_the_country_is_painted() {
+        let mut bytes = map_section();
+        assert_eq!(read_airs(&bytes), None);
+        bytes.extend([0; 12]);
+        push(&mut bytes, &[0x2ee5]);
+        bytes.extend([9, 0, 0, 3]);
+        let airs = read_airs(&bytes).expect("airs");
+        assert_eq!((airs.cols, airs.rows, airs.blocks), (1, 1, vec![3]));
+        assert_eq!(read_airs(&bytes[..bytes.len() - 1]), None);
+    }
+
+    #[test]
+    fn the_originals_maps_are_painted() {
+        let Some(home) = std::env::var_os("RT3_HOME") else {
+            eprintln!("RT3_HOME unset; skipping how the maps are painted");
+            return;
+        };
+        let maps = std::path::Path::new(&home).join("maps");
+        let painted = |name: &str| {
+            let bytes = fs::read(maps.join(name)).unwrap();
+            read_airs(&bytes).expect(name).blocks
+        };
+        let rhodes = painted("Rhodes Unfinished.gmp");
+        assert!((0..=4).all(|air| rhodes.contains(&air)));
+        assert!(painted("Italy.gmp").iter().all(|air| *air == 0));
     }
 
     #[test]

@@ -87,6 +87,7 @@ use crate::railway::{
     StopView,
 };
 use crate::skin::Skin;
+use crate::sounds::nature::Land;
 use crate::store::StoreSink;
 use crate::{
     assets::{Assets, VehicleModel, STATIONS},
@@ -393,6 +394,8 @@ pub struct SessionHost {
     /// The coins on the frame that was drawn last: the industry and the pixels.
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
+    /// What the map says of its cells, for the ear, once it was asked for.
+    land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
@@ -412,6 +415,8 @@ pub struct SessionHost {
     shift: on_card::Shift,
     glow: on_card::Glow,
     trees_aside: bool,
+    /// How far the next poll moves the view's content, in pixels.
+    slide: Option<(f64, f64)>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -742,6 +747,7 @@ impl SessionHost {
             line: RefCell::default(),
             hung: RefCell::default(),
             ends: RefCell::default(),
+            land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
             corner_room: 0,
@@ -753,6 +759,7 @@ impl SessionHost {
             shift: on_card::Shift::default(),
             glow: on_card::Glow::default(),
             trees_aside: false,
+            slide: None,
         };
         host.glow.spell = host.spell();
         host.glow.own = host.grade();
@@ -819,6 +826,7 @@ impl SessionHost {
     /// in the 3D view (milestone 10 claim C3), from `assets`.
     pub fn with_assets(mut self, assets: Rc<Assets>) -> SessionHost {
         self.assets = Some(assets);
+        self.land = std::cell::OnceCell::new();
         self.level();
         self
     }
@@ -1677,6 +1685,11 @@ impl SessionHost {
                 return;
             };
             let ground: &dyn crate::Ground = &ground;
+            if let Some((dx, dy)) = self.slide.take() {
+                let (dx_world, dz_world) = ground.drag(dx, dy);
+                let pan = InputEvent::Pan { dx_world, dz_world };
+                pending.push(Pending::Event(pan));
+            }
             self.pointer = poll
                 .pointer
                 .position
@@ -2872,6 +2885,7 @@ impl SessionHost {
                 train,
                 running,
                 next: format!("Next: give train {idle} its stops (the train hammer)."),
+                meanwhile: Vec::new(),
             };
         }
         let guide = self.guide_to(train, running);
@@ -2884,6 +2898,10 @@ impl SessionHost {
         });
         match idle.or_else(|| self.next_service().filter(|_| running && !ended)) {
             Some(next) => Guide { next, ..guide },
+            None if guide.next.starts_with("Next: save ") => Guide {
+                meanwhile: self.meanwhile(),
+                ..guide
+            },
             None => guide,
         }
     }
@@ -3006,6 +3024,7 @@ impl SessionHost {
             train,
             running,
             next,
+            meanwhile: Vec::new(),
         }
     }
 
@@ -5007,6 +5026,11 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// Moves the view's content by so many pixels with the next poll, as a drag does.
+    pub fn slide(&mut self, dx: f64, dy: f64) {
+        self.slide = Some((dx, dy));
     }
 
     /// Lets trees be gone while track is laid, or stand always.

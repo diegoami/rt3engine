@@ -13,13 +13,15 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **M** silences all and brings it back where it was. **N** has the next piece.
 - **On Linux** a program has sound that was built with `--features device`, for which the package `libasound2-dev` has to be there:
   `cargo build --release -p rt3play --features device`. On Windows it always has it.
-- **Trains** of the company chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
+- **Trains,** those of other companies too, chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
   and what is at the right is heard there. As in the original a pause does not silence them.
 - **Buildings** near by are heard at work, each type with its own sounds, those that the original has silent not.
 - **Rain and thunder** are heard where the 3D view of a graphics card draws them.
 - **Words are spoken** for the 16 maps of the original's campaign: as a new game begins, when it is won and when it is lost. The music waits for them.
   They have a loudness of their own, and are remembered as *speech*.
-- **Not there yet:** trains of others, breakdowns, the sounds of birds, forests, rivers and the sea, and those of the start screen.
+- **The country** is heard about the eye: woods, marshes, mountains, rivers and the sea, the wind high up, crickets at night, and creatures now and then.
+- **A train that breaks down or crashes** is heard, farther than a whistle, and then its wreck or its repair in place of the chug.
+- **Not there yet:** the sounds of the start screen.
 
 ## The original's music
 
@@ -68,11 +70,15 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 | As loud as it can be up to 92 units, then as 92 / distance, and nothing beyond 5,888 | `0x0045d130`, `0x0045d2e0`, `0x0056a520` | one distance: 0.175 for either ear at 219 units |
 | It whistles as it leaves a stop, and by the key W | `0x004aed60`, `0x00441885` | twice by itself in 40 s with one stop between; the second place was not told apart |
 | Chug and whistle sound in a pause | | yes, both |
+| Every train sounds, whoever owns it | `0x004ad7a0`, `0x004ada00` | not listened to |
+| A breakdown carries 1.5 times as far as a whistle, a crash twice | `0x0045d2e0` | 0.262 and 0.348 at 219 units; ours by the rule 0.265 and 0.353 |
+| Then *Train_Breakdown_loop* or *Train_Burning* in the chug's place, by the same law of speed | `0x0045d1e0` | both, at 0.8 of the file's speed, as for a train that stands |
 
 - The distance of 219 units is from the locomotive's length in the picture: 97.8 units on 203 dots.
-- *Declared:* a chug has 0.35 of a whistle's loudness at the same place (0.054 for 0.175, of one train); how far left or right a sound is heard; at most 12
-  trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. A game without pull has no
-  speeds, and its trains chug as if they stood.
+- *Declared:* a chug has 0.84 of a whistle's loudness at the same place, measured of one train (0.128 at 41 % of its speed, and 0.120 of the two loops while it
+  stood; by the law 0.130 and 0.118). Until 2026-12-28 it had 0.35 here, from a comparison that did not line up; how far left or right a sound is heard; at most 12
+  trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. How fast a train of others goes is told by its movement
+  and what it runs up to.
 
 ## Buildings, weather and words
 
@@ -90,8 +96,30 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 - *Declared:* the words come in the game itself, for it has no campaign screen; in the original they are spoken there, and a loss is what won less than was asked.
   The music's factor of 0.32 is taken for them too. At most 12 buildings at a time, the loudest. Bolts stand elsewhere than in the original, and so far off thunder
   is by the bolts that are drawn. Not read: the many other remarks among the files of voices, and what the tutorial says.
-- Heard in our window on Linux: the words of *Go West!* at 0.256, the music after them, and in a storm over Boston the rain at 0.177 with thunder.
+- Heard in our window on Linux: the words of *Go West!* at 0.256, the music after them, and in a storm over Boston the rain with thunder (at 0.177; 0.099 since the factor for sounds without a place was measured, below).
   While the machine was busy with the whole test suite there were gaps of a second in it.
+
+## Nature
+
+All of it is `0x0040b920`, with the tables `0x005ed088` (16 creatures of 27 bytes) and `0x005ed23c` (8 steady sounds of 32).
+
+| What | Rule | In the running original |
+| --- | --- | --- |
+| What there is about the eye | every second cell within 32, each with 32 less its distance for a weight | |
+| Wood, jungle, swamp | trees / 4, or (trees + 0.5) / 4.5 in a swamp, by how the block of 4 x 4 cells is painted; quieter by night | the wood near London 0.114 and 0.115, near Xinxiang 0.051 |
+| Mountains | painted so | near Xinxiang 0.013 |
+| River, sea | the river 2.2 for its cells and more within 15; the sea more at its shore | not listened to |
+| Crickets | open country and woods, by night; night from 18:25 to 20:51 and until 6:51 | not listened to |
+| Wind | from 2,000 units over the ground; all others fade from 100 to 3,600 | not listened to |
+| Creatures | each in its country and its time of day, where it lives, and not at the same time as another | none came in 200 s |
+
+- **How the blocks are painted** stands in the map's file, four bytes a block behind the per-cell map: 0 mild, 1 swamp, 2 jungle, 3 mountains, 4 a desert without
+  a sound. It reads in all shipped maps; *Rhodes Unfinished* has all five.
+- **How loud:** these sounds are placed at the ear itself. By the rule the wood near London is 0.45 to 0.5 of the whole, and near Xinxiang 0.22 to 0.25 with mountains
+  a quarter of it, as heard. So 0.23 of a file is for each ear; the places were read off the small map, to some 5 cells. Rain has the same.
+- That no creature came fits the rule: a picture counts for a tenth of a second at the most, and here the original draws a few in a second.
+- *Declared:* the height that lets the ground fade is taken for the eye's over the ground. The hour is that of our light: noon in the middle of the sixth month.
+- Heard in our window over Boston: the wood at 0.134, the sea at 0.056, the port at 0.059, two birds and a hawk in 75 s.
 
 ## How it is done
 

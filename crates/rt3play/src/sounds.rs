@@ -14,11 +14,13 @@ use sound::{mix, Clip, Desk, Play, Voice};
 
 use self::around::{Country, Once, Site, Weather};
 use self::effects::Heard;
+use self::nature::{Land, Nature, Place};
 use self::speech::{Story, Teller};
 use self::trains::{Listener, Running, Sounding, Voices, Yard};
 
 pub mod around;
 pub mod effects;
+pub mod nature;
 pub mod speech;
 pub mod trains;
 
@@ -93,6 +95,7 @@ enum Loop {
     Train(usize),
     Works(usize),
     Rain,
+    Nature(usize),
 }
 
 /// The spoken words: read on a thread of their own, and then so loud.
@@ -142,6 +145,7 @@ pub struct Sounds {
     /// The buildings that sound, and what they were asked for with.
     sites: (Option<(usize, usize)>, Vec<Site>),
     country: Country,
+    nature: Nature,
     /// The sounds that go on, and how loud all of them are.
     loops: HashMap<Loop, (Voice, Sounding)>,
     loops_at: Option<f32>,
@@ -187,6 +191,7 @@ impl Sounds {
             yard: Yard::default(),
             sites: (None, Vec::new()),
             country: Country::default(),
+            nature: Nature::default(),
             loops: HashMap::new(),
             loops_at: None,
             teller: Teller::default(),
@@ -243,6 +248,7 @@ impl Sounds {
             self.hush();
             self.sites = (None, Vec::new());
             (self.yard, self.country) = (Yard::default(), Country::default());
+            self.nature = Nature::default();
             self.teller = Teller::default();
             if let Some(playing) = &self.playing {
                 self.desk.fade(playing.voice, FADES);
@@ -284,6 +290,7 @@ impl Sounds {
         &mut self,
         trains: &[Running],
         weather: Weather,
+        (land, place): (&Land, Place),
         ear: &Listener,
         now_ms: u64,
         percent: u32,
@@ -293,6 +300,7 @@ impl Sounds {
         let chance = &mut |below: usize| chance(seed, below);
         let sites = &self.sites.1;
         let around = self.country.hear(sites, weather, ear, now_ms, chance);
+        let (country, creature) = self.nature.hear(land, ear, place, now_ms, chance);
         if !matches!(self.speaker.status(), Status::Plays(_)) || percent == 0 {
             return self.no_loops();
         }
@@ -301,17 +309,22 @@ impl Sounds {
         let steady = around.steady.into_iter();
         let loops = (chugs.map(|(id, one)| (Loop::Train(id), one)))
             .chain(steady.map(|(id, one)| (Loop::Works(id), one)))
+            .chain(
+                country
+                    .into_iter()
+                    .map(|(nth, one)| (Loop::Nature(nth), one)),
+            )
             .chain(around.rain.map(|one| (Loop::Rain, one)));
         self.go_round(loops.collect(), share);
         if self.silenced {
             return;
         }
-        let whistles = trains.whistles.into_iter().map(|sounding| Once {
+        let whistles = trains.once.into_iter().map(|sounding| Once {
             sounding,
             after: 0.0,
             hertz: None,
         });
-        for one in whistles.chain(around.once) {
+        for one in whistles.chain(around.once).chain(creature) {
             let Some(clip) = self.short.get(&*one.sounding.file) else {
                 continue;
             };
