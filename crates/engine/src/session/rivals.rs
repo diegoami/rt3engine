@@ -1108,7 +1108,7 @@ impl Session {
                 Fate::Keep => {}
                 Fate::Retire if bars.retiring => {}
                 Fate::Retire => {
-                    self.retire_train(id);
+                    self.retire_at_a_loss(id);
                     (count, gone) = (count - 1, gone + 1);
                 }
                 Fate::Renew if bars.replacing => {}

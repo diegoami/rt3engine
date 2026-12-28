@@ -182,9 +182,11 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     };
     let mut kept = new.clone();
     kept["boot"]["save_state"] = json!(6);
-    // Its companies were those of the version before too.
+    // Its companies and its money were those of the version before too.
     assert_eq!(kept["boot"]["rivals"], 12);
     kept["boot"]["rivals"] = json!(11);
+    assert_eq!(kept["boot"]["money"], 5);
+    kept["boot"]["money"] = json!(4);
     kept["state_sha256"] = json!(first);
     let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
     assert!(clears(&pair), "a new one has them in the way");
@@ -263,8 +265,8 @@ fn a_new_game_has_the_upgrades_that_stand_on_its_map() {
     let bars = boot.insert("build_bars".to_string(), json!(1));
     assert_eq!(bars, Some(json!(2)));
     boot.remove("obstacles");
-    let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "rules": 11,
-        "services": 1, "towns": 2, "trains": 9});
+    let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "opening": 1,
+        "rules": 11, "services": 1, "towns": 2, "trains": 9});
     for (name, version) in rules.as_object().unwrap() {
         boot[name] = version.clone();
     }

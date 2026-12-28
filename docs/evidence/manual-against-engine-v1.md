@@ -122,7 +122,7 @@ Neither is here, and neither is promised. **C** for somebody who plays alone, an
 
 - **The other companies** lay 17 % more track than the original's in five years of *Germantown*, 7 % more in ten, and 3 % less in four of *Southern Pacific*; one game of the original each ([city-bonus-v1.md](city-bonus-v1.md)). They lay no second track.
 - **Two trains that meet at a crossing or a junction** do not see each other before they are on one line ([several-trains-v1.md](several-trains-v1.md)).
-- **A train that the player retires books no loss.** The original books the price of its locomotive under *misc. costs* (`0x004acda0`), as here where a locomotive is replaced or a train is destroyed. It moves every game in which a train is retired, so it waits for `money` 5, the next joint change of rules (decided 2026-12-28).
+- *(done, `money` 5, 2026-12-28)* **A train that is retired is a loss:** what was paid for its locomotive goes under *misc. costs* (`0x004acda0`), as where a locomotive is replaced or a train is destroyed. No cash is paid. It holds for the other companies too, in new games. The original takes the price of the day; here it is what was paid, as at a replacement.
 - ***Go West!*** has rules of its own by the owner's decision, and no locomotives of the date.
 - **What this window has and the original has not:** the words that say what to do next, *Route*, the log of all that happened, games that can be watched again and filmed, and the bot.
 - **Not looked at here:** whether what is there also looks and feels as in the original. That is [#677](https://github.com/diegoami/rt3engine/issues/677) for the world and [#693](https://github.com/diegoami/rt3engine/issues/693) for the lists.
