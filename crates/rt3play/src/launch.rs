@@ -2021,6 +2021,11 @@ impl Launcher {
             .map(|placed| placed.rect)
     }
 
+    /// What is held down.
+    pub fn pressed(&self) -> Option<Target> {
+        self.pressed.flatten()
+    }
+
     /// Answers a poll of the window: a click is a press and a release over
     /// the same target. While a game is being opened nothing is clicked but the way back.
     pub fn route(&mut self, poll: &Poll) {

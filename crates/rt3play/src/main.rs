@@ -36,7 +36,10 @@ use rt3play::{
     pixels,
     screen::{self, Pixels, Screen},
     skin::Skin,
-    sounds::{effects::Ear, Sounds},
+    sounds::{
+        effects::{Ear, StartEar},
+        Sounds,
+    },
     view_for, watch, window, HostKey, Poll, Projection, SessionHost, Translator,
 };
 
@@ -909,7 +912,8 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
     let mut drawn: Vec<u8> = Vec::new();
     let mut buffer = Pixels::default();
     let mut frames = 0u64;
-    let music = kept_options().options().music;
+    let set = kept_options().options();
+    let mut ear = StartEar::default();
     screen.sounds.in_game(false);
     screen.forget();
     while screen.is_open()
@@ -927,7 +931,9 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
         screen.sounds.from(root.as_deref());
         let asked = screen.asked();
         sound_keys(&asked, &mut screen.sounds);
-        screen.sounds.poll(poll.t_ms, music);
+        let heard = ear.hear(&launcher, size.0);
+        screen.sounds.play(&heard, set.sounds);
+        screen.sounds.poll(poll.t_ms, set.music);
         launcher.begin_early();
         let frame = launcher.draw();
         if frame.rgba != drawn || buffer.len() * 4 != frame.rgba.len() {
