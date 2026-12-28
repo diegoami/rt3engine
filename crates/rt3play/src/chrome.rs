@@ -2193,6 +2193,12 @@ impl Chrome {
         self.hover
     }
 
+    /// Where a control stands across the window, 0 at the left and 1 at the right.
+    pub fn across(&self, control: Control) -> Option<f32> {
+        let (x, _) = self.rect_of(control)?.centre();
+        Some(x as f32 / self.width as f32)
+    }
+
     /// The control a press began on and has not been released from.
     pub fn pressed(&self) -> Option<Control> {
         match self.pressed {

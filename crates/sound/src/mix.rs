@@ -31,6 +31,8 @@ pub struct Play {
     pub again: bool,
     /// It fades and waits where it is, until this is false again.
     pub waits: bool,
+    /// It begins after so many seconds.
+    pub after: f32,
 }
 
 impl Default for Play {
@@ -40,6 +42,7 @@ impl Default for Play {
             speed: 1.0,
             again: false,
             waits: false,
+            after: 0.0,
         }
     }
 }
@@ -56,6 +59,7 @@ impl Play {
             speed: within(self.speed, 0.05, 16.0),
             again: self.again,
             waits: self.waits,
+            after: within(self.after, 0.0, 60.0),
         }
     }
 }
@@ -90,6 +94,8 @@ struct Sounding {
     play: Play,
     /// Which moment of the sound is next, and how loud it is now.
     at: f64,
+    /// How many seconds it is until it begins.
+    until: f64,
     loud: [f32; 2],
     /// By how much that changes in a second.
     glide: f32,
@@ -218,6 +224,7 @@ impl Mixer {
                         clip,
                         play,
                         at: 0.0,
+                        until: f64::from(play.after),
                         loud: if play.waits { [0.0; 2] } else { play.loud },
                         glide: 1.0 / GLIDE,
                         ends: false,
@@ -274,6 +281,10 @@ impl Sounding {
         for moment in out.chunks_exact_mut(channels) {
             if self.is_over() || waits && self.loud == [0.0; 2] {
                 return;
+            }
+            if self.until > 0.0 {
+                self.until -= 1.0 / f64::from(rate);
+                continue;
             }
             let (whole, part) = (self.at as usize, self.at.fract() as f32);
             let now = self.clip.at(whole);
@@ -379,6 +390,17 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_can_begin_later() {
+        let (mut desk, mut mixer) = pair();
+        let later = Play {
+            after: 0.0025,
+            ..Play::default()
+        };
+        desk.begin(&clip(&[8_192; 2]), later);
+        assert_eq!(heard(&mut mixer, 6), [0.0, 0.0, 0.0, 0.25, 0.25, 0.0]);
+    }
+
+    #[test]
     fn a_long_fade_takes_its_time() {
         let (mut desk, mut mixer) = pair();
         let quiet = Play {
@@ -463,6 +485,7 @@ mod tests {
             speed: f32::NAN,
             again: true,
             waits: false,
+            after: f32::NAN,
         };
         desk.begin(&clip(&[1, 2]), odd);
         assert!(heard(&mut mixer, 50).iter().all(|one| one.is_finite()));

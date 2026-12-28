@@ -41,6 +41,8 @@ pub enum MenuDo {
     Brighter,
     Quieter,
     Louder,
+    SoundsQuieter,
+    SoundsLouder,
     NextPiece,
     Silence,
 }
@@ -173,6 +175,12 @@ impl Chrome {
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::NextPiece => self.menu.wish = Some(Wish::NextPiece),
             MenuDo::Silence => self.menu.wish = Some(Wish::Silence),
+            MenuDo::SoundsQuieter => {
+                self.menu.options.sounds = self.menu.options.sounds.saturating_sub(10);
+            }
+            MenuDo::SoundsLouder => {
+                self.menu.options.sounds = (self.menu.options.sounds + 10).min(100);
+            }
             MenuDo::Quieter => {
                 self.menu.options.music = self.menu.options.music.saturating_sub(10);
             }
@@ -326,10 +334,11 @@ impl Chrome {
     fn sound_settings(&self) -> Vec<Setting> {
         let sound = &self.menu.sound;
         let one = |act: MenuDo, words: &str| vec![(act, words.to_string())];
-        let loud = match self.menu.options.music {
+        let loud = |percent: u32| match percent {
             0 => "off".to_string(),
-            music => format!("{music} %"),
+            percent => format!("{percent} %"),
         };
+        let (music, sounds) = (self.menu.options.music, self.menu.options.sounds);
         let piece = match &sound.piece {
             Some(piece) => format!("Now playing: {piece}"),
             None => "No music plays".to_string(),
@@ -344,8 +353,12 @@ impl Chrome {
                 ),
             ),
             (
-                format!("How loud the music is: {loud}"),
+                format!("How loud the music is: {}", loud(music)),
                 two(MenuDo::Quieter, MenuDo::Louder),
+            ),
+            (
+                format!("How loud the sounds are: {}", loud(sounds)),
+                two(MenuDo::SoundsQuieter, MenuDo::SoundsLouder),
             ),
             (piece, one(MenuDo::NextPiece, "The next piece")),
         ];

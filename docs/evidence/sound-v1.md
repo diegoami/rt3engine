@@ -8,10 +8,14 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **Music** plays as in the original, on the start screen and in a game.
 - **Menu, Sound** (`Esc`): how loud the music is, from off to 100 %, the original's own loudness at full; which piece plays, and a button for the
   next one; silence for all; where it is heard, or in words why not. The loudness is remembered in `options.txt`.
+- **The window sounds** too: its buttons, track that is laid, what is built or taken down, what is refused, a stop for a train, shares that are bought and
+  sold, news, the company's books, the clock, and money that a train brings. How loud they are is set apart from the music.
 - **M** silences all and brings it back where it was. **N** has the next piece.
 - **On Linux** a program has sound that was built with `--features device`, for which the package `libasound2-dev` has to be there:
   `cargo build --release -p rt3play --features device`. On Windows it always has it.
-- **Not there yet:** the sounds of the window, of trains, buildings and weather, and the spoken words.
+- **Trains** of the company chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
+  and what is at the right is heard there. As in the original a pause does not silence them.
+- **Not there yet:** trains of others, breakdowns, the sounds of buildings and weather, those of the start screen, and the spoken words.
 
 ## The original's music
 
@@ -29,6 +33,43 @@ Read in the program, and heard in the running original (1.05, 2026-12-28) by a s
 
 Ours, recorded in the same way from the window: 0.0766, the right piece at the right place, 1 to 3 % of it left over.
 
+## The window's sounds
+
+They are in `Data/Sound/RT3SoundInterface.PK4`, plain WAV. The program has a table of 64, each with its loudness (`0x005f0828`), and plays them by
+their number (`0x0045ea20`). `sounds::effects` has those of the table that we use.
+
+| What | Where in the program | Loudness in the table | In the running original |
+| --- | --- | ---: | --- |
+| A tool's button goes down | | 1.0 | 0.489 left, 0.397 right at 269 of 1,024 dots; 0.477 and 0.406 at 317 |
+| A line of a list | | 1.0 | 0.446 and 0.391 |
+| A small button | | 0.45 | 0.414 and 0.553 at 832, more than twice the table's; ours goes by this |
+| Track is laid | `0x0049d380` | 0.25 | 0.214 for both ears, once for a line |
+| Something is built; it is taken down; it is refused | `0x0046ecd0`; `0x004730ae`, `0x0050e7de`; `0x00509a57` | 1.0 | not listened to |
+| A stop is added to a train | `0x00479d30` | 1.0 | not listened to |
+| A train's money: once for each $50,000, rounded, at least once for more than $1 and ten times at most, 0.125 s apart, one of four sounds by chance | `0x004adf30`, `0x004a7070` | 1.0 | not listened to |
+
+- **In the middle either ear has 0.443 of the table's loudness**, and a button at an edge up to 0.095 more on its side. That fits both buttons to
+  0.01. Laid track is twice as loud as that, so two of it sound together.
+- Ours, recorded from the window: 0.459 and 0.376 for the tool's button at the same place.
+- *Declared:* which of our buttons is like which of the original's, by size and place; when the books, the news and the clock sound, by the sounds' names;
+  the loudness of what was not listened to, by the table and the same 0.443. The original's settings for how loud money rings are not there.
+
+## Trains
+
+| What | Where in the program | In the running original |
+| --- | --- | --- |
+| The last two numbers of a locomotive's `.lco` file say which of 9 chugs and 10 whistles it has | table `0x005f3a60`, `0x0045d130`, `0x0045d2e0` | Class A1, 3 and 2: *chug_steam_04* and *whistle_big_steam_01* |
+| Its chug goes 0.8 + 0.4 × speed / top speed times as fast as the file; electric ones 0.87 + 0.26 × that | `0x004a8be0` | 0.964 in a pause, which is 41 % of its top speed |
+| Loudness 1 − 0.2 × (1 − speed / top speed); electric ones 0.3 in place of 0.2, and half to all of it below 5 miles an hour | `0x004a8be0` | not listened to |
+| As loud as it can be up to 92 units, then as 92 / distance, and nothing beyond 5,888 | `0x0045d130`, `0x0045d2e0`, `0x0056a520` | one distance: 0.175 for either ear at 219 units |
+| It whistles as it leaves a stop, and by the key W | `0x004aed60`, `0x00441885` | twice by itself in 40 s with one stop between; the second place was not told apart |
+| Chug and whistle sound in a pause | | yes, both |
+
+- The distance of 219 units is from the locomotive's length in the picture: 97.8 units on 203 dots.
+- *Declared:* a chug has 0.35 of a whistle's loudness at the same place (0.054 for 0.175, of one train); how far left or right a sound is heard; at most 12
+  trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. A game without pull has no
+  speeds, and its trains chug as if they stood.
+
 ## How it is done
 
 - **`crates/sound`** knows no game. `clip` reads WAV and, with `nanomp3`, MP3; `mix` has a desk for the game and a mixer for the loudspeaker; `device`
@@ -45,6 +86,7 @@ Ours, recorded in the same way from the window: 0.0766, the right piece at the r
 - `cargo test -p sound`, and `cargo test -p rt3play --lib sounds`, need no device. The second plays 70 seconds of the original's music where
   `RT3_HOME` is set: a game begins after 40. With `RT3_SOUND_OUT=<file>` it writes a minute of it (16 bits, two channels, 48,000 a second) to
   hold beside a recording. That file is the original's music: private, never committed.
+- `cargo test -p rt3play --test window_sounds` clicks through a small game and asks what is to be heard after each step.
 - `cargo run --release -p sound --features device --example hear -- <file>` plays one file.
 
 ## Declared
