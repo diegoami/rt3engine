@@ -180,7 +180,16 @@ unit of height, however it is spread.
 - A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
 - From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
 
-So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. Not tried in the running game: any of the three numbers above.
+So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. *Corrected 2026-12-28:* only from near by, as the next paragraph has it.
+
+**A drag that ends too near its own start lays nothing, and how near goes by the camera** (read 2026-12-28, `0x0049d720` to `0x0049d912`, `0x00494cb0`, `0x004921a0`, `0x004918e0`). Before it lays, the program looks for a piece of track near the target. If that is the end the drag starts from, it returns and nothing has changed. The end is caught within (0.905 s − 0.217) / 1.833 cells of its middle, where s goes in steps by the distance in units from the camera to the target:
+
+| Camera within | 500 | 700 | 1,000 | 1,300 | 1,600 | 2,100 | 2,600 | 3,100 | 4,000 | 5,000 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| s | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 1.25 | 1.45 | 1.7 | 1.95 | 2.3 |
+| Lays nothing nearer than, in cells | 0.23 | 0.28 | 0.33 | 0.38 | 0.43 | 0.50 | 0.60 | 0.72 | 0.84 | 1.02 |
+
+Beyond 5,000 units s goes on to 4.2, which is 1.96 cells. In a trial of 36 drags (below) the four at 0.56 to 0.99 cells laid nothing and their end piece stayed the same to the byte, and all but one of those from 1.01 on were laid. That the camera is what moves the limit has been read, not yet tried.
 
 **Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
 
@@ -216,6 +225,19 @@ In this engine only the buildings that the map file holds are in the way. The ho
 **What it does to the scripted player that did not know of it** (ten plays, before and after): *Britain* bronze three times as before; *Third Republic* gold twice, three years later; *Italy* gold, and silver for gold; *Eastern Canada* silver for gold, and lost for gold; *Mexico* lost for gold.
 
 **Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
+
+**Two lines of ours laid in the original: the prediction failed** (2026-12-28, Track E, vanilla 1.05, its own game of *Britain* in January 1840). Our search found both ways among that save's own houses. Said beforehand: both are laid to their end, and each costs within 8 % of ours, for the same corners and without stations. Laid twice, the same both times:
+
+| Line | Said | Paid | Off by | Drags that laid nothing |
+|---|---:|---:|---:|---|
+| Ayr to Glasgow | $168,680 | $222,156 | +31.7 % | 2 of 9 |
+| Dorchester to Portsmouth | $267,814 | $280,077 | +4.6 % | 3 of 27, and one more that was needless by then |
+
+- **Both failed**, and the second line's price is no success, for the course is not ours either. After each drag that laid nothing the next began in another direction and swung wide.
+- **Four of the five were too short** for where the camera stood, see above. No house was in their way.
+- **The fifth is open** (Dorchester's no. 22, 3.57 cells, 0.78 rad): the end was bent and then given up, with two houses near.
+- **The price is not the difference:** our rule over the 74 pieces that were laid from Ayr gives $213,601 for the $222,156 paid, 4 % less.
+- **Not shown by this:** that a line of ours goes through where no drag is too short.
 
 **A drag in our window does the first two alike** (2026-12-28, `TrackTool::led`): where its line runs into a building it is led past it by one point beside the building, on the side where it stays shorter and as near as it may, up to 12 steps of a quarter of a cell. Declared, not the original's search at `0x0049cc40`, which was not read through: only that it bends, and to which end, was seen. **It differs in the third:** a drag that ends at a house lays nothing here and says what is in the way, where the original lays the track up to it. A drag that would have to pass several houses on different sides lays nothing either. Points laid by single clicks are kept as they are set. Test: `a_drag_bends_round_a_house` in `crates/rt3play/tests/window_drag.rs`.
 

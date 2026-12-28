@@ -143,6 +143,8 @@ So our price of track is neither kinder nor harder than the original's, to a few
 
 **What came of it: it cannot, and the prediction failed** (Track E, the original 1.05, the same evening). Ayr to Glasgow cost $175,256 at best, 10 % over the recorded sum, and one drag of our course was not laid. Portsmouth to Dorchester cost $191,612 to $203,230 and never reached its end: nothing was laid round our last bend. The price a piece stands. **The course ran through houses,** which stop track in the original and not yet here, see [track-laying-rules-v1.md](track-laying-rules-v1.md#the-route-and-its-curves).
 
+**Tried again with a search that keeps off houses** (2026-12-28): it failed again, for another reason, see [track-laying-rules-v1.md](track-laying-rules-v1.md), *Two lines of ours laid in the original*.
+
 **Correction to [track-laying-rules-v1.md](track-laying-rules-v1.md):** it gives flat single track as $30
 a unit. That is a piece with its rail 3 over the ground. Rails are laid at 4.5, so a
 new level piece costs $1,162, or $35 a unit ($31 on Easy).
