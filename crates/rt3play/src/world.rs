@@ -20,7 +20,7 @@
 //!   and nothing more: they stand for no building of the game and for no
 //!   industry, and they give way to what the player builds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use client_core::scene::{
@@ -187,15 +187,17 @@ fn reach(model: &Model) -> f64 {
     (far(0) * far(0) + far(1) * far(1) + far(2) * far(2)).sqrt()
 }
 
-/// How near to a track's middle, and to a building's wall, no tree stands, in
-/// world units (declared; the crown of one is some 20 across).
-const TRACK_CLEARED: f64 = 22.0;
+/// Trees go by quarters of a cell: the original has none in one whose middle is so near to a
+/// track, east or west and north or south (`docs/evidence/woods-v1.md`).
+const QUARTER: f64 = CELL_UNITS as f64 / 2.0;
+const TRACK_CLEARED: f64 = 52.0;
+/// How near to a building's wall no tree stands, in world units (declared).
 const WALL_CLEARED: f64 = 8.0;
 
 /// Where the trees of the map are gone for what stands there now.
 pub struct Cleared {
-    /// Points along the tracks, by the square of [`TRACK_CLEARED`] they are in.
-    track: HashMap<[i64; 2], Vec<WorldPoint>>,
+    /// The quarters of cells that track has cleared.
+    track: HashSet<[i64; 2]>,
     /// The buildings by the terrain cells they reach into.
     buildings: HashMap<[i64; 2], Vec<FootprintInput>>,
 }
@@ -204,15 +206,10 @@ fn square(at: WorldPoint, side: f64) -> [i64; 2] {
     at.map(|value| (value / side).floor() as i64)
 }
 
-/// The square and the eight about it.
-fn about([x, z]: [i64; 2]) -> impl Iterator<Item = [i64; 2]> {
-    (-1..=1).flat_map(move |east| (-1..=1).map(move |north| [x + east, z + north]))
-}
-
 impl Cleared {
     pub fn of(input: &SceneInput) -> Cleared {
         let mut cleared = Cleared {
-            track: HashMap::new(),
+            track: HashSet::new(),
             buildings: HashMap::new(),
         };
         let middle = |a: [f64; 2], b: [f64; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
@@ -224,12 +221,17 @@ impl Cleared {
         for line in lines.chain(saved) {
             for leg in line.windows(2) {
                 let [dx, dz] = [leg[1][0] - leg[0][0], leg[1][1] - leg[0][1]];
-                let steps = (dx.hypot(dz) / (TRACK_CLEARED / 2.0)).ceil().max(1.0);
+                let steps = (dx.hypot(dz) / (QUARTER / 4.0)).ceil().max(1.0);
                 for step in 0..=steps as usize {
                     let part = step as f64 / steps;
                     let at = [leg[0][0] + dx * part, leg[0][1] + dz * part];
-                    let near = cleared.track.entry(square(at, TRACK_CLEARED));
-                    near.or_default().push(at);
+                    let ends = [-TRACK_CLEARED, TRACK_CLEARED]
+                        .map(|by| at.map(|part| (part + by) / QUARTER - 0.5));
+                    let [from, to] = [ends[0].map(f64::ceil), ends[1].map(f64::floor)];
+                    for east in from[0] as i64..=to[0] as i64 {
+                        let north = from[1] as i64..=to[1] as i64;
+                        cleared.track.extend(north.map(|north| [east, north]));
+                    }
                 }
             }
         }
@@ -251,13 +253,7 @@ impl Cleared {
 
     pub fn has(&self, at: WorldPoint) -> bool {
         let from = |other: WorldPoint| [at[0] - other[0], at[1] - other[1]];
-        let on_track = about(square(at, TRACK_CLEARED))
-            .filter_map(|near| self.track.get(&near))
-            .flatten()
-            .any(|&point| {
-                let [x, z] = from(point);
-                x.hypot(z) < TRACK_CLEARED
-            });
+        let on_track = self.track.contains(&square(at, QUARTER));
         let under = || {
             let here = self.buildings.get(&square(at, CELL_UNITS as f64));
             here.into_iter().flatten().any(|building| {
@@ -388,7 +384,7 @@ pub fn trains(
 pub struct BridgeModels {
     /// Two pieces of a wooden bridge, about their middle.
     pub wood: Option<Rc<Model>>,
-    /// The stone pier under either end of it, about the middle of the end's
+    /// The stone pier under either end of it, and of one of steel or of stone, about the middle of the end's
     /// piece, on the side of `-y`.
     pub abutment: Option<Rc<Model>>,
     /// Two pieces of a steel and of a stone bridge, about their middle. Nobody builds one;
@@ -492,7 +488,10 @@ pub fn bridges(
                     SpanPart::End { .. } => stand(model, from, tower, along),
                     SpanPart::Section => stand(model, from, far / 2.0, along),
                 }
-                if let (BridgeKind::Wood, Some(pier)) = (kind, &models.abutment) {
+                // A pier of stone ends these, as in what the original saves.
+                let ends = [BridgeKind::Wood, BridgeKind::Steel, BridgeKind::Stone];
+                let pier = models.abutment.as_ref().filter(|_| ends.contains(&kind));
+                if let Some(pier) = pier {
                     if index == 0 {
                         stand(pier, from, HALF_PIECE, along);
                     }
@@ -1071,8 +1070,11 @@ mod cleared {
             ..SceneInput::default()
         };
         let cleared = Cleared::of(&input);
-        assert!(cleared.has([1005.0, 150.0]) && cleared.has([1020.0, 299.0]));
-        assert!(!cleared.has([1040.0, 150.0]) && !cleared.has([1005.0, 340.0]));
+        // The quarters with their middles at 989 and 1035 east are within 52 units of the
+        // track, those at 943 and 1081 are not; to the north 345 is the last.
+        assert!(cleared.has([967.0, 150.0]) && cleared.has([1057.0, 299.0]));
+        assert!(!cleared.has([965.0, 150.0]) && !cleared.has([1059.0, 150.0]));
+        assert!(cleared.has([1005.0, 367.0]) && !cleared.has([1005.0, 369.0]));
         // The house lies slantwise, its long axis to the south east.
         assert!(cleared.has([-440.0, 340.0]) && cleared.has([-560.0, 460.0]));
         assert!(!cleared.has([-440.0, 460.0]) && !cleared.has([-500.0, 440.0]));

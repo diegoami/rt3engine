@@ -1356,6 +1356,7 @@ fn pipelines(
         track: make(How {
             names: ["thing", "track"],
             rows: &things,
+            writes: true,
             ..on_water("track")
         }),
         smoke: make(How {

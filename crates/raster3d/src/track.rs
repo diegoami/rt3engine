@@ -122,6 +122,15 @@ const BANK_HIGH: i64 = 22;
 const SHOULDER_HIGH: i64 = 5;
 const FOOT_HIGH: i64 = 3;
 const SLEEPERS_HIGH: i64 = 26;
+/// A raised bank has walls that go out by so much for each unit down, as its section does.
+const WALL_SLOPE: f64 = 3.87 / 10.83;
+/// The stones of a wall on the sheet, from its top down, and those of a low bank, which is
+/// gravel; and how high a bank has stones.
+const WALL_STONES: [f64; 2] = [99.0, 25.0];
+const WALL_GRAVEL: [f64; 2] = [463.0, 493.0];
+const STONES_FROM: f64 = 8.0;
+/// A wall goes so far down into the ground.
+const INTO_GROUND: f64 = 2.0;
 /// The bank of a ramp in the gravel's own tone.
 const GRAVEL_COLOUR: Rgb = [104, 101, 96];
 
@@ -1233,6 +1242,10 @@ impl Layer<'_, '_, '_> {
     /// The bank of earth under one leg of a ramp: its two slopes, from the
     /// bed's edges down to the ground.
     fn bank(&mut self, leg: &Leg, heights: [i64; 2], draft: bool) {
+        if !draft && self.target.strips.is_some() {
+            self.walls(leg, heights);
+            return;
+        }
         let colour = self.earth(draft);
         for way in [-1.0, 1.0] {
             let [top, foot] = self.bank_edge(leg.from, leg.sides[0], heights[0], way);
@@ -1243,6 +1256,65 @@ impl Layer<'_, '_, '_> {
                 corners.reverse();
             }
             mesh::quad(self.target, self.camera, corners, colour);
+        }
+    }
+
+    /// The walls of a raised bank under one leg, course over course of the sheet's stones.
+    fn walls(&mut self, leg: &Leg, heights: [i64; 2]) {
+        let ends = [
+            (leg.from, leg.sides[0], heights[0]),
+            (leg.to, leg.sides[1], heights[1]),
+        ];
+        let edge = self.bed() + self.wide;
+        for way in [-1.0, 1.0] {
+            // At either end the wall's top, the way it goes out, and how far down its foot is.
+            let ends = ends.map(|(at, side, height)| {
+                let top = plus(at, side, way * edge);
+                let [x, z] = fixed(top);
+                let high = (height + BANK_HIGH) as f64 / H as f64;
+                let ground = mesh::ground(self.surface.terrain, x, z) as f64 / H as f64;
+                // A little into the ground, which may fall away from it.
+                let deep = (high - ground).max(0.0) * (1.0 + WALL_SLOPE) + INTO_GROUND;
+                (top, side, high, deep)
+            });
+            let deepest = ends[0].3.max(ends[1].3);
+            let seen = (deepest - INTO_GROUND) / (1.0 + WALL_SLOPE);
+            let across = if seen > STONES_FROM {
+                WALL_STONES
+            } else {
+                WALL_GRAVEL
+            };
+            let course = (across[1] - across[0]).abs() / GRAVEL_TEXELS;
+            let along = [leg.start, leg.start + leg.length].map(|at| at / GRAVEL_LONG);
+            let begin = along[0].floor();
+            let corner = |end: usize, down: f64, from: f64| {
+                let (top, side, high, deep) = ends[end];
+                let down = down.min(deep);
+                let [x, z] = fixed(plus(top, side, way * WALL_SLOPE * down));
+                let height = ((high - down) * H as f64).round() as i64;
+                let part = ((down - from) / course).clamp(0.0, 1.0);
+                let on = (across[0] + (across[1] - across[0]) * part) / 512.0;
+                ([x, height, z], [on as f32, (along[end] - begin) as f32])
+            };
+            let mut from = 0.0;
+            while from < deepest {
+                let to = from + course;
+                let mut four = [(0, to), (1, to), (1, from), (0, from)]
+                    .map(|(end, down)| corner(end, down, from));
+                if way > 0.0 {
+                    four.reverse();
+                }
+                for three in [[0, 1, 2], [0, 2, 3]] {
+                    if let Some(strips) = &mut self.target.strips {
+                        strips.faces.push(Strip {
+                            corners: three.map(|nth: usize| four[nth].0),
+                            layer: Sheet::Gravel,
+                            on: three.map(|nth: usize| four[nth].1),
+                        });
+                    }
+                }
+                from = to;
+            }
         }
     }
 

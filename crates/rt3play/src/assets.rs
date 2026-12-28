@@ -685,6 +685,7 @@ fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
             // inside. Declared: every face is drawn from both sides.
             steel: steel.map(from_both_sides).and_then(one_sided),
             stone: named("Stone_Section"),
+            abutment: read(&format!("BallastCap{tracks}_Cap")),
             suspension: named("Suspension_Section"),
             first_end: named("Suspension_CapR10"),
             last_ends: (10..=18)
@@ -703,7 +704,6 @@ fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     BridgeModels {
         two: Some(Rc::new(of("DT"))),
         wood: read("BridgeSTWood_Section"),
-        abutment: read("BallastCapST_Cap"),
         ..of("ST")
     }
 }
