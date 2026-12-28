@@ -22,9 +22,23 @@ The bot often buys farms and factories first and runs its first train years late
 - *Chicago to New York* has few trains or none from 1917 to 1919.
 - *British Isles* runs its first trains in its fourth year. It is here for the country.
 
+## As a film
+
+On your own PC, in the repository's folder, in one command. It needs the program `ffmpeg` (`winget install Gyan.FFmpeg`, then a new console):
+
+```bat
+target\release\rt3play.exe --bot "South East USA" --seed 301 --path C:\games\RT3 --size 1920x1080 --film-ticks 8 --film-fast --no-panels --film win.mp4
+```
+
+- `--path` is the folder of your Railroad Tycoon 3. No window opens; at the end the program says how long the film is.
+- The graphics card draws it, if there is one that can. The first line says who draws. Without one the processor draws a plainer picture.
+- `--film-fast` makes about four minutes of it. Leave it out for a longer film, about five and a half.
+- It has the music and the sounds of the original; `--film-sound no-music` or `none` leaves them out.
+- [More about films](experiments.md#as-a-film). A film has the original's own pictures and sounds: it is for you, and stays out of Git.
+
 ## Whether they still go so
 
-A number gives the same game only with the same bot and the same engine. **These are of the bot's version 8,** played on 2026-12-28 with vanilla 1.05. After a new version
+A number gives the same game only with the same bot and the same engine. **These are of the bot's version 8,** played on 2026-12-28 with vanilla 1.05 on `main` ddaf7a7c. After a new version
 
 ```sh
 . .cache/env.sh

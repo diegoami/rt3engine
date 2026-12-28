@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rt3play::film::{film, Film, Heard, RATE, SAMPLES};
+use rt3play::film::{film, Film, Game, Heard, RATE, SAMPLES};
 
 struct Temp(PathBuf);
 
@@ -38,13 +38,16 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         path
     });
     let what = |months, heard| Film {
-        checkpoint: checkpoint.clone(),
-        log: log.clone(),
+        game: Game::Kept {
+            checkpoint: checkpoint.clone(),
+            log: log.clone(),
+        },
         path: Some(home.clone()),
         profile: None,
         width: 640,
         height: 480,
         ticks: 30,
+        fast: false,
         months,
         renderer: rt3play::drawing::Renderer::Cpu,
         bare: false,
@@ -100,4 +103,35 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
 
     let stopped = film(what(None, Heard::None), &mut |_, _| Err("full".to_string()));
     assert_eq!(stopped, Err("full".to_string()));
+}
+
+/// The bot plays its game first, and then it is filmed. A faster film looks at less.
+#[test]
+fn a_game_of_the_bots_is_filmed_by_its_number() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping");
+        return;
+    };
+    let lengths = [false, true].map(|fast| {
+        let what = Film {
+            game: Game::Bots {
+                map: "Third Republic",
+                seed: 321,
+            },
+            path: Some(home.clone()),
+            profile: None,
+            width: 320,
+            height: 200,
+            ticks: 30,
+            fast,
+            months: Some(18),
+            renderer: rt3play::drawing::Renderer::Cpu,
+            bare: true,
+            heard: Heard::None,
+        };
+        let filmed = film(what, &mut |_, _| Ok(())).expect("a film");
+        assert!(filmed.orders > 0);
+        filmed.frames
+    });
+    assert!(lengths[1] < lengths[0], "{lengths:?}");
 }
