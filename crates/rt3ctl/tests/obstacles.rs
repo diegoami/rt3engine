@@ -165,3 +165,51 @@ fn every_way_the_search_finds_may_be_laid() {
     }
     assert!(found > 25, "{found} ways");
 }
+
+/// In a game that goes on from an original save the save's own houses are in the way, as they
+/// stand turned there, and can be taken down.
+#[test]
+fn a_saves_own_houses_stop_track() {
+    let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let (Some(home), Some(save)) = (env("RT3_HOME"), env("RT3_CONTROL_SAVE_105")) else {
+        eprintln!("RT3_HOME or RT3_CONTROL_SAVE_105 unset; skipping a save's own houses");
+        return;
+    };
+    let session = rt3ctl::session_cmd::new_imported_save_session(&home, &save, 12, 1);
+    let mut session = session.expect("the save goes on");
+    assert!(session.has_obstacles());
+    let houses: Vec<(usize, WorldPoint)> = {
+        let freight = session.freight().expect("goods");
+        let map = freight.map();
+        let all = freight.standing();
+        let houses = all.filter(|(_, one)| map.kinds[one.kind].name.starts_with("House"));
+        let at = |x: f64, z: f64| [x * CELL_UNITS, z * CELL_UNITS];
+        houses
+            .map(|(building, one)| (building, at(one.x, one.z)))
+            .collect()
+    };
+    assert!(houses.len() > 100, "{}", houses.len());
+    let known = |(building, at): &&(usize, WorldPoint)| {
+        session.building_at(*at).map(|one| one.building) == Some(*building)
+    };
+    assert!(houses.iter().filter(known).count() * 10 > houses.len() * 9);
+    // One that a line would run through, which is free without it.
+    let stands_alone = |(building, at): &&(usize, WorldPoint)| {
+        let line = [-2.0, 2.0].map(|x| [at[0] + x * CELL_UNITS, at[1]]);
+        let mut without = session.clone();
+        let refused = matches!(
+            check(&session, &line),
+            Err(Track::CrossesFootprint { slot, .. })
+                if slot == DRAWN_BASE + building || slot < DRAWN_BASE
+        );
+        let gone = TakeDown::Building(*building).order();
+        refused && without.apply(gone).is_ok() && check(&without, &line).is_ok()
+    };
+    let (building, at) = *houses.iter().find(stands_alone).expect("a house by itself");
+    let cash = session.player().cash;
+    let what = TakeDown::Building(building);
+    let cost = session.check_take_down(&what).expect("nobody owns it").cost;
+    session.apply(what.order()).expect("it goes");
+    assert_eq!(cash - session.player().cash, cost);
+    assert_eq!(session.building_at(at), None);
+}

@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use rt3_kit::quarters::{Quarters, QUARTERS};
 
-use super::opening::Body;
-use super::{Freight, Loaded, Placed, CELL_UNITS};
+use super::opening::{Body, Standing};
+use super::{Class, Freight, Loaded, Placed, CELL_UNITS};
 
 /// By this version of the rule buildings that a game drew stand in the way of track.
 pub const OBSTACLES_VERSION: u32 = 1;
@@ -22,8 +22,13 @@ pub const HALF_TRACK: f64 = crate::bridge::PIECE / 2.0;
 pub struct Bodies {
     /// The names of the kinds, by their index.
     names: Arc<[String]>,
-    /// How many buildings the map or the save brought, whose ground is known otherwise.
+    /// Whether each kind is a railway's: a station, what serves one or stands beside it.
+    of_a_railway: Vec<bool>,
+    /// How many buildings the map or the save brought.
     first: usize,
+    /// Those a save brought, each as it stands turned; `None` for a station and what serves
+    /// one, which stand on the track. Empty where their ground is known otherwise.
+    saved: Vec<Option<Standing>>,
     /// Quarters across and down the map.
     side: [usize; 2],
     of: BTreeMap<(usize, u32), Arc<Body>>,
@@ -53,11 +58,32 @@ impl Loaded {
         let names = self.map.kinds.iter().map(|kind| kind.name.clone());
         Bodies {
             names: names.collect(),
+            of_a_railway: (self.settlement.traits.iter())
+                .map(|one| one.class == Class::Other)
+                .collect(),
             first: self.map.buildings.len(),
+            saved: Vec::new(),
             side,
             of,
             looks,
             styles: towns.map(|town| (town.id, town.style)).collect(),
+        }
+    }
+}
+
+impl Loaded {
+    /// [`Loaded::bodies`] of a saved game: the buildings of the save are in the way too, by
+    /// their own bodies and as they stand turned.
+    pub fn saved_bodies(&self) -> Bodies {
+        let bodies = self.bodies();
+        let all = self.map.buildings.iter().zip(&self.plot.standing);
+        let saved = all.map(|(placed, standing)| {
+            let is_railway = bodies.is_of_a_railway(placed.kind);
+            (!is_railway).then(|| standing.clone())
+        });
+        Bodies {
+            saved: saved.collect(),
+            ..bodies.clone()
         }
     }
 }
@@ -127,6 +153,11 @@ impl Bodies {
             .map(|(_, name)| name.as_str())
     }
 
+    /// Whether a kind is a railway's own: a station, what serves one or stands beside it.
+    pub fn is_of_a_railway(&self, kind: usize) -> bool {
+        self.of_a_railway.get(kind) == Some(&true)
+    }
+
     /// Whether a game drew a building, by its number: it was not on the map or in the save.
     pub fn is_drawn(&self, building: usize) -> bool {
         building >= self.first
@@ -153,16 +184,20 @@ impl Bodies {
 
     /// What the buildings cover that a game drew and that stand now, but for those that are
     /// `known` to be in the way otherwise. Declared: each stands unturned, as it is drawn.
+    /// Those of a save are among them where it was asked for, as they stand.
     pub fn covered(&self, freight: &Freight, known: impl Fn(usize) -> bool) -> Covered {
         let mut all = Covered::none(self);
-        let drawn = freight
-            .standing()
-            .skip_while(|(index, _)| *index < self.first);
-        for (index, placed) in drawn.filter(|(index, _)| !known(*index)) {
-            let Some(body) = self.of.get(&(placed.kind, placed.size)) else {
-                continue;
+        for (index, placed) in freight.standing().filter(|(index, _)| !known(*index)) {
+            let at = [placed.x, placed.z];
+            let ground: Vec<(i32, i32)> = match self.saved.get(index) {
+                Some(Some(saved)) => saved.body.turned(at, f64::from(saved.turn)).collect(),
+                _ if index < self.first => continue,
+                _ => match self.of.get(&(placed.kind, placed.size)) {
+                    Some(body) => body.unturned(at).collect(),
+                    None => continue,
+                },
             };
-            for (x, z) in body.unturned([placed.x, placed.z]) {
+            for (x, z) in ground {
                 all.marks.set(x, z);
                 all.whose.entry((x, z)).or_insert((index, placed.kind));
             }

@@ -68,13 +68,20 @@ impl Body {
 
     /// The quarters it covers with its body where it stands unturned, in terrain cells.
     pub fn unturned(&self, at: [f64; 2]) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.turned(at, 0.0)
+    }
+
+    /// The same where it stands turned by so many radians.
+    pub fn turned(&self, at: [f64; 2], turn: f64) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let (sine, cosine) = turn.sin_cos();
         let [x4, z4] = at.map(|at| at * QUARTERS as f64);
         let body = self.parts.iter().filter(|part| part.2 == Under::Land);
         body.map(move |(col, row, _)| {
             let [u, w] = [(col, self.half[0]), (row, self.half[1])]
                 .map(|(at, half)| f64::from(at - half * 4) + 0.5);
             let quarter = |at: f64| at.floor() as i32;
-            (quarter(x4 + u / 4.0), quarter(z4 - w / 4.0))
+            let (x, z) = (u * cosine - w * sine, w * cosine + u * sine);
+            (quarter(x4 + x / 4.0), quarter(z4 - z / 4.0))
         })
     }
 }

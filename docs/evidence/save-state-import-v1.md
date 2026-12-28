@@ -126,3 +126,7 @@ with the rest now and would count twice.
 
 **A medal beside the original:** in a save of *Germantown* of January 1851 the event that loses the game is made into *bronze as March begins*. The original gave it on 1 March 1851 at 0:00, had the event done, and looked at no other from then on ([short-starts-v1.md](short-starts-v1.md), 6). The engine gives it from the
 same case as March begins, not a tick before, and nothing comes after. The case is made anew from `g1`'s save here; the file that the original played is another one, made alike. A medal that hangs on a long play, by loads or fortune, was not compared.
+
+## Buildings in the way (`save_state` 6)
+
+Since 2026-12-28 the buildings of the save stop track, stations and works, each by the body of its type and turned as it stands, and those that the towns get later do so as in a new game. Nobody's can be taken down. A game kept with an earlier version goes on without. What it was held against: [track-laying-rules-v1.md](track-laying-rules-v1.md).

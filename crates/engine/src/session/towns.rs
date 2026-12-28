@@ -89,6 +89,9 @@ impl Session {
         };
         let freight = self.carriage.as_ref()?.freight(self.tick);
         let kind = freight.map().buildings.get(building)?.kind;
+        if obstacles.bodies.is_of_a_railway(kind) {
+            return None;
+        }
         let kind = freight.map().kinds[kind].name.clone();
         drop(freight);
         let cost = self.may_take_down(&TakeDown::Building(building));
@@ -166,7 +169,7 @@ impl Session {
     /// track of another company.
     pub(super) fn building_price(&self, building: usize) -> Result<f64, TakeDownRefusal> {
         let unknown = TakeDownRefusal::UnknownBuilding { building };
-        let (Some(_), Some(carriage)) = (&self.obstacles, &self.carriage) else {
+        let (Some(obstacles), Some(carriage)) = (&self.obstacles, &self.carriage) else {
             return Err(unknown);
         };
         // The books are let go of before anything else asks for them.
@@ -177,6 +180,10 @@ impl Session {
             else {
                 return Err(unknown);
             };
+            // What is a railway's own goes by orders of its own.
+            if obstacles.bodies.is_of_a_railway(placed.kind) {
+                return Err(unknown);
+            }
             let at = [placed.x, placed.z].map(|at| at * CELL_UNITS);
             let name = map.kinds[placed.kind].name.clone();
             (worth as f64, at, placed.size, name)

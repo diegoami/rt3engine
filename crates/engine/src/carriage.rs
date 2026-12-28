@@ -342,7 +342,11 @@ impl Opening {
             let year: Vec<f64> = year.collect::<Option<_>>().ok_or_else(unread)?;
             freight.go_on_with_town_loads(towns, &year);
         }
-        Ok(Self::with_loaded(loaded, &catalogue.locomotives, freight))
+        let bodies = Some(loaded.saved_bodies());
+        Ok(Opening {
+            bodies,
+            ..Self::with_loaded(loaded, &catalogue.locomotives, freight)
+        })
     }
 
     fn with_loaded(loaded: Loaded, engines: &Family<Locomotive>, freight: Freight) -> Opening {
