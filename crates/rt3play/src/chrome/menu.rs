@@ -24,6 +24,10 @@ pub enum MenuDo {
     Show(MenuPage),
     GoOn,
     Save,
+    /// Keeps the game as it is now under a name.
+    SaveAs,
+    /// Leaves for the start screen, whose list has the kept games and states.
+    Load,
     /// Leaves the game for the start screen, or the program.
     Leave,
     Quit,
@@ -161,9 +165,14 @@ impl Chrome {
                 self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
                 Control::Save.apply(host, clock, self, now_ms);
             }
-            MenuDo::Leave | MenuDo::Quit => {
+            MenuDo::SaveAs => {
+                // The game stands until the name is given, and goes on then as it was.
+                self.menu.page = None;
+                Control::Name(Named::State).apply(host, clock, self, now_ms);
+            }
+            MenuDo::Load | MenuDo::Leave | MenuDo::Quit => {
                 Control::Quit.apply(host, clock, self, now_ms);
-                self.menu.leaves = self.quitting() && what == MenuDo::Leave;
+                self.menu.leaves = self.quitting() && what != MenuDo::Quit;
                 if !self.quitting() {
                     // It could not be kept, which the message bar says.
                     self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
@@ -207,6 +216,11 @@ impl Chrome {
                 clock.set_paused(true, now_ms);
             }
         }
+    }
+
+    /// The game goes on as it was before the menu was opened.
+    pub(super) fn menu_done(&mut self, clock: &mut SessionClock, now_ms: u64) {
+        clock.set_paused(self.menu.paused, now_ms);
     }
 
     /// What `Esc` does now: closes what stands in front, or opens the menu. `None` where it
@@ -381,11 +395,14 @@ impl Chrome {
             (MenuDo::Show(MenuPage::Sound), "Sound"),
             (MenuDo::Show(MenuPage::Shortcuts), "Shortcuts"),
             (MenuDo::Save, "Save"),
+            (MenuDo::SaveAs, "Save as"),
+            (MenuDo::Load, "Load"),
             (MenuDo::Leave, "Leave to the start screen"),
             (MenuDo::Quit, "Quit"),
         ];
         // A game that is watched is not the watcher's to save.
-        entries.retain(|(what, _)| *what != MenuDo::Save || self.watching.is_none());
+        let of_player = [MenuDo::Save, MenuDo::SaveAs, MenuDo::Load];
+        entries.retain(|(what, _)| self.watching.is_none() || !of_player.contains(what));
         entries
     }
 
