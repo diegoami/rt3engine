@@ -204,8 +204,11 @@ impl Player {
             .flat_map(|(_, schedule)| &schedule.stops)
             .map(|stop| stop.station.slot)
             .collect();
+        // Where every line has to begin at one's own, the last station is what the first one
+        // begins at: without it no line can be laid ever again.
+        let last = self.binds && self.visible_objectives && session.built_stations().len() == 1;
         let stations = session.built_stations().iter().map(|one| one.id);
-        let stations = stations.filter(|id| session.stood(*id) && !stops.contains(id));
+        let stations = stations.filter(|id| !last && session.stood(*id) && !stops.contains(id));
         idle.extend(stations.map(Thing::Station));
         let held = session.pieces_held(&pieces);
         let services = session.services().into_iter().filter(|index| {
