@@ -778,15 +778,26 @@ fn launch(options: Options) -> Result<(), String> {
 }
 
 /// The start screen after a game that was opened without it, where the player asks for it.
-fn after(screen: &mut Screen, options: Options, ended: Ended) -> Result<(), String> {
+fn after(screen: &mut Screen, mut options: Options, ended: Ended) -> Result<(), String> {
     match ended {
         Ended::Closed => Ok(()),
-        Ended::ForStart => start_screen(screen, options),
+        Ended::ForStart => {
+            forget_start(&mut options);
+            start_screen(screen, options)
+        }
     }
 }
 
+/// Who was to draw at the start held for that game alone. What was chosen since, in its menu
+/// or with a key, is remembered, and the start screen has that.
+fn forget_start(options: &mut Options) {
+    options.renderer = None;
+}
+
 fn start_screen(screen: &mut Screen, mut options: Options) -> Result<(), String> {
-    while launch_one(screen, &mut options)? == Ended::ForStart {}
+    while launch_one(screen, &mut options)? == Ended::ForStart {
+        forget_start(&mut options);
+    }
     Ok(())
 }
 
