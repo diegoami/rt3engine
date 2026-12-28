@@ -1,11 +1,15 @@
-//! From which side a place is seen that stands in a wood (#653): the view on the graphics card
-//! looks at it from low down, and a tree or a hill before it would hide it from one who
-//! watches. The trees stay as they are; the view turns.
+//! From which side a place is seen that stands in a wood or behind a house (#653): the view on
+//! the graphics card looks at it from low down, and a tree, a building or a hill before it
+//! would hide it from one who watches. They stay as they are; the view turns.
 
-use engine::track::WorldPoint;
+use std::cell::Ref;
+
+use client_core::scene::{ModelInput, FIXED_PER_UNIT};
+use engine::track::{distance, WorldPoint};
 
 use super::SessionHost;
 use crate::on_card::Tree;
+use crate::world::{Round, Sight};
 
 /// The points looked at, about a building's middle: to its sides, and up.
 const ACROSS: [f64; 5] = [-45.0, -22.0, 0.0, 22.0, 45.0];
@@ -18,8 +22,10 @@ const RAISES: [f64; 4] = [0.0, 12.0, 24.0, 36.0];
 /// What half a turn is worth, and the steepest look, in parts of what is hidden.
 const TURN_COSTS: f64 = 0.35;
 const RAISE_COSTS: f64 = 0.35;
-/// So much may be hidden without the view turning for it.
+/// So much may be hidden without the view turning for it, and so much less has to be beside a
+/// train.
 const LITTLE: f64 = 0.15;
+const MUCH: f64 = 0.2;
 
 /// Whether a tree stands in the way from the eye to a point. Its foot lets most of the
 /// light through, and so does the edge of its crown.
@@ -34,6 +40,78 @@ fn hides((foot, wide, high): &Tree, floor: f64, eye: [f64; 3], to: [f64; 3]) -> 
     let aside = [from[0] - way[0] * part, from[1] - way[1] * part];
     let over = eye[1] + (to[1] - eye[1]) * part - floor;
     aside[0].hypot(aside[1]) < 0.75 * wide && (0.25 * high..0.95 * high).contains(&over)
+}
+
+/// A building as the box of its model, but for the uppermost, where a chimney stands alone.
+struct Solid {
+    at: WorldPoint,
+    base: f64,
+    /// Its axis across; the one along is a quarter turn after it.
+    across: WorldPoint,
+    low: [f64; 3],
+    high: [f64; 3],
+}
+
+/// The buildings of a country as they were last laid out, and the middle of it.
+pub(super) struct Solids {
+    about: WorldPoint,
+    all: Vec<Solid>,
+}
+
+/// How far such a country goes, in world units.
+const COUNTRY: f64 = 3_000.0;
+/// How much of a model's height counts.
+const BODY: f64 = 0.75;
+
+impl Solid {
+    fn of(one: &ModelInput) -> Option<Solid> {
+        let [low, high] = one.model.bounds()?;
+        let units = |corner: [i64; 3]| corner.map(|value| value as f64 / FIXED_PER_UNIT as f64);
+        let (low, mut high) = (units(low), units(high));
+        high[2] *= BODY;
+        Some(Solid {
+            at: one.at,
+            base: one.base,
+            across: [one.along[1], -one.along[0]],
+            low,
+            high,
+        })
+    }
+
+    /// A point as its model has it.
+    fn local(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let (east, north) = (x - self.at[0], z - self.at[1]);
+        [
+            east * self.across[0] + north * self.across[1],
+            north * self.across[0] - east * self.across[1],
+            y - self.base,
+        ]
+    }
+
+    /// Whether a place is in it, or at its wall.
+    fn holds(&self, at: WorldPoint) -> bool {
+        let local = self.local([at[0], self.base, at[1]]);
+        (0..2).all(|axis| (self.low[axis] - 6.0..self.high[axis] + 6.0).contains(&local[axis]))
+    }
+
+    /// Whether it stands in the way from the eye to a point.
+    fn hides(&self, eye: [f64; 3], to: [f64; 3]) -> bool {
+        let (from, to) = (self.local(eye), self.local(to));
+        let (mut first, mut last) = (0.0_f64, 0.97_f64);
+        for axis in 0..3 {
+            let way = to[axis] - from[axis];
+            let ends = [self.low[axis], self.high[axis]].map(|end| (end - from[axis]) / way);
+            if way.abs() < 1e-9 {
+                if !(self.low[axis]..self.high[axis]).contains(&from[axis]) {
+                    return false;
+                }
+                continue;
+            }
+            first = first.max(ends[0].min(ends[1]));
+            last = last.min(ends[0].max(ends[1]));
+        }
+        first < last
+    }
 }
 
 impl SessionHost {
@@ -52,10 +130,43 @@ impl SessionHost {
         height.unwrap_or(0.0)
     }
 
+    /// The buildings and the houses of the towns so near to a place, but for the one that it
+    /// is itself. To lay them out takes some time: they are kept for the country about, and
+    /// laid out anew for the start of a flight alone, or where the view has left it.
+    fn solids_near(&self, at: WorldPoint, reach: f64, anew: bool) -> Ref<'_, [Solid]> {
+        let holds = |kept: &Solids| distance(kept.about, at) + reach <= COUNTRY;
+        if anew || !self.solids.borrow().as_ref().is_some_and(holds) {
+            let sight = Sight::round(Round {
+                middle: at,
+                within: 0.0,
+                nearest: 1.0,
+                focal: COUNTRY,
+            });
+            let all = self.buildings(&self.still_input(), Some(&sight));
+            let near = |one: &&ModelInput| distance(one.at, at) < COUNTRY;
+            let all = all.iter().flatten().filter(near).filter_map(Solid::of);
+            let all = all.collect();
+            *self.solids.borrow_mut() = Some(Solids { about: at, all });
+        }
+        Ref::map(self.solids.borrow(), |kept| {
+            kept.as_ref().map_or(&[][..], |kept| &kept.all)
+        })
+    }
+
     /// How the view leans to see a place from a zoom with the least before it: not at all
     /// where it is seen well enough, and never without a card, whose picture alone is from low
-    /// down.
+    /// down. The view flies there, and nobody sees what it passes.
     pub fn clear_lean(&self, at: WorldPoint, zoom: f64) -> [f64; 2] {
+        self.least_hidden(at, zoom, [0.0; 2], false)
+    }
+
+    /// The same beside a train, for a view that leans `now` and turns before everybody's eyes:
+    /// a little way, for much, and through nothing that hides more.
+    pub(crate) fn clear_lean_on(&self, at: WorldPoint, zoom: f64, now: [f64; 2]) -> [f64; 2] {
+        self.least_hidden(at, zoom, now, true)
+    }
+
+    fn least_hidden(&self, at: WorldPoint, zoom: f64, now: [f64; 2], rides: bool) -> [f64; 2] {
         let Some(grove) = self.assets.as_ref().and_then(|all| all.grove.as_ref()) else {
             return [0.0; 2];
         };
@@ -77,6 +188,11 @@ impl SessionHost {
         let trees: Vec<(Tree, f64)> = (self.card.trees_near(grove, at, reach + 60.0))
             .into_iter()
             .map(|tree| (tree, self.height_at(tree.0)))
+            .collect();
+        let far = reach + 100.0;
+        let solids = self.solids_near(at, far, !rides);
+        let solids: Vec<&Solid> = (solids.iter())
+            .filter(|one| distance(one.at, at) < far && !one.holds(at))
             .collect();
         let hidden = |lean| {
             let Some((from, right)) = sight(lean) else {
@@ -102,26 +218,35 @@ impl SessionHost {
                     let tree = trees
                         .iter()
                         .any(|(tree, floor)| hides(tree, *floor, eye, to));
-                    lost += usize::from(tree || hill());
+                    let house = || solids.iter().any(|one| one.hides(eye, to));
+                    lost += usize::from(tree || house() || hill());
                 }
             }
             lost as f64 / (ACROSS.len() * UP.len()) as f64
         };
-        let mut best = ([0.0; 2], hidden([0.0; 2]));
-        if best.1 <= LITTLE {
-            return best.0;
+        let first = hidden(now);
+        if first <= LITTLE {
+            return now;
         }
-        let steps = (180.0 / TURN) as i32;
-        for turn in (1 - steps)..=steps {
+        let mut best = (now, if rides { first - MUCH } else { first });
+        let steps = if rides { 2 } else { (180.0 / TURN) as i32 };
+        for turn in -steps..=steps {
+            let turn = f64::from(turn) * TURN;
             for raise in RAISES {
-                let lean = [f64::from(turn) * TURN, raise];
-                let costs = lean[0].abs() / 180.0 * TURN_COSTS
+                let rises = raise - now[1];
+                if rides && rises.abs() > RAISES[1] {
+                    continue;
+                }
+                let costs = turn.abs() / 180.0 * TURN_COSTS
                     + raise / RAISES[RAISES.len() - 1] * RAISE_COSTS;
-                if costs < best.1 {
-                    let all = hidden(lean) + costs;
-                    if all < best.1 {
-                        best = (lean, all);
-                    }
+                if costs >= best.1 {
+                    continue;
+                }
+                let part = |part: f64| [now[0] + turn * part, now[1] + rises * part];
+                let all = hidden(part(1.0)) + costs;
+                let passes = || [0.33, 0.67].iter().all(|on| hidden(part(*on)) <= first);
+                if all < best.1 && (!rides || passes()) {
+                    best = (part(1.0), all);
                 }
             }
         }
@@ -132,6 +257,26 @@ impl SessionHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_house_hides_what_is_behind_it_and_not_what_is_over_or_beside_it() {
+        // Sixty wide, twenty deep and thirty high, a quarter turned at first.
+        let house = |across| Solid {
+            at: [100.0, 0.0],
+            base: 5.0,
+            across,
+            low: [-30.0, -10.0, 0.0],
+            high: [30.0, 10.0, 30.0],
+        };
+        let (wide, narrow) = (house([0.0, 1.0]), house([1.0, 0.0]));
+        let eye = [0.0, 20.0, 0.0];
+        assert!(wide.hides(eye, [200.0, 20.0, 0.0]));
+        assert!(wide.hides(eye, [200.0, 20.0, 40.0]));
+        assert!(!narrow.hides(eye, [200.0, 20.0, 40.0]), "beside it");
+        assert!(!wide.hides(eye, [80.0, 20.0, 0.0]), "before it");
+        assert!(!wide.hides([0.0, 60.0, 0.0], [200.0, 30.0, 0.0]), "over it");
+        assert!(wide.holds([100.0, 25.0]) && !narrow.holds([100.0, 25.0]));
+    }
 
     #[test]
     fn a_tree_hides_what_is_behind_its_crown_alone() {
