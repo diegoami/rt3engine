@@ -33,6 +33,7 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `rights-seeds-251-258` | b0d3e9a0, and fbc25d94, what is offered for a line alone ([bot-rights-v1.md](../bot-rights-v1.md)) | 9, 5 | **both conditions met**, version 6 |
 | `new-rules-seeds-301-304` | version 6 at de99c08d without the rules of December 2026, and at 635caa11 with them ([bot-bonus-v1.md](../bot-bonus-v1.md)) | 9, 5 | a measurement: 171 and 168 points |
 | `bonus-seeds-311-318` | 16465c76, and 301dfb6f, what a city pays off a line's cost ([bot-bonus-v1.md](../bot-bonus-v1.md)) | 9, 5 | **missed**: more from the cities, but better in 7 and worse in 12 |
+| `wire-seeds-321-328` | 1b3ac934, and 28a63774, a wire over the bot's railway ([bot-wire-v1.md](../bot-wire-v1.md)) | 6, 8 | **holds**: better in 2 and worse in 1, but only 7 of 144 games change |
 
 **Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
 were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until

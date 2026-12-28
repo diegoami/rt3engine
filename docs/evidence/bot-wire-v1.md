@@ -25,3 +25,33 @@ The wire is not a thing of the maps from 1946 on alone: it is there from 1904, a
 3. **On the 14 maps that end before 1904,** one pair each with seed 321: the same digest.
 
 Left out: *Crossing the Alps* and *Argentina Opens Up*, which end about 1910; *War Effort* and *Alternate USA*, as in [bot-bonus-v1.md](bot-bonus-v1.md).
+
+## What came out
+
+2026-12-28, 316 games ([table](bot-trials/2026-12-28-wire-seeds-321-328.tsv)), three parts, two builds of the same two commits.
+
+| | Version 6 | With the wire | Condition |
+|---|---:|---:|---|
+| Medals better / worse, 144 pairs | – | 2 / 1 | at least as many better: **holds** |
+| Same medal, fortune higher / lower | – | 3 / 1 | more higher: **holds** |
+| Points | 136 | 135 (0.7 % fewer) | no more than 3 % fewer: **holds** |
+| Companies lost | 11 | 11 | no more than one more: **holds** |
+| Same digest on the 14 early maps | – | 14 of 14 | all: **holds** |
+
+**So it comes in. But it seldom acts, and what is good of it is *Italy* alone.** A game changed in 7 of 144 pairs:
+
+| Map, seed | Differs from | Trains then | Without | With |
+|---|---:|---:|---|---|
+| *Italy* 321 | 1955 | 9 | gold, January 1970 | gold, January 1965 |
+| *Italy* 322 | 1955 | 3 | silver | gold, January 1968 |
+| *Italy* 324 | 1954 | 14 | gold, August 1966 | gold, January 1968 |
+| *Italy* 326 | 1954 | 1 | silver, $3.7M | silver, $4.3M |
+| *Italy* 327 | 1957 | 2 | silver | gold, June 1968 |
+| *Eastern Canada* 321 | 1904 | 2 | loss, $8.0M | loss, $6.3M |
+| *Mississippi Valley* 324 | 1907 | 2 | gold, November 1923 | loss, $8.4M of $15M |
+
+- **Both games outside *Italy* ended worse,** and both hung their wire in the first years of electric locomotives, over a railway with two trains. Whether the wire is the cause is not shown: two games that part ways early end differently by chance as well. In *Mississippi Valley* the bot never joined St. Louis to Memphis afterwards.
+- **Seven games prove little.** The conditions ask that the wire does no harm on the whole, and that is what they found.
+- **Poland and *Chicago to New York* did not use it** in any of the eight games each, though the latter did so with seed 7. Why is not looked into.
+
+*For a later version, not tried:* a wire only over a railway of some size, or some years after its locomotives come. It must be tried on other seeds than these, since these gave the idea.

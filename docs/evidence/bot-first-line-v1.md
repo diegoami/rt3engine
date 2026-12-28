@@ -57,6 +57,6 @@ One pair for each map and seed, with and without the style, from the same commit
 | *Chicago to New York* | 302 | 1, 2, 8, 16, 37 | February 1926 |
 | *Louisiana* | 302 | 1, 1, 2, 1, 11 | January 1896 |
 
-Played again on 2026-12-28 with version 6 on `main` 3319f48f (1b3ac934): all six end in the same digest as in the measurement. **I would take *South East USA* 301:** a short game with a railway that grows from the first year to the last. *Louisiana* stays small for ten years, and *Chicago to New York* loses all of its trains in its thirteenth year and builds anew.
+Played again on 2026-12-28 with version 6 on `main` 3319f48f (1b3ac934): all six end in the same digest as in the measurement. **I would take *South East USA* 301:** a short game with a railway that grows from the first year to the last. *Louisiana* stays small for ten years, and *Chicago to New York* has hardly a train from 1917 to 1919.
 
 That is choosing from what was played, so it says nothing about how often the bot wins, and a film should say which version and seed it shows. Only if none of these is good to look at is the style worth its trial.
