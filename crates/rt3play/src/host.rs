@@ -3480,6 +3480,7 @@ impl SessionHost {
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
             SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
+            SessionOrder::UpgradeIndustry { .. } => "upgraded an industry".to_string(),
             SessionOrder::AnswerChoice { .. } => "answered a question".to_string(),
             SessionOrder::Deal(deal) => lower(bank::done(*deal)),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),

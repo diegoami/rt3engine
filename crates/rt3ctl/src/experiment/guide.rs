@@ -43,6 +43,7 @@ fn instruction(event: &Value) -> Option<String> {
         "build-industry" => format!("Build {} at {}", text(&detail["kind"]), detail["at"]),
         "buy-industry" => format!("Buy industry {}", detail["works"]),
         "sell-industry" => format!("Sell industry {}", detail["works"]),
+        "upgrade-industry" => format!("Upgrade industry {}", detail["works"]),
         "buy-access" => format!("Buy access to territory {}", detail["territory"]),
         "retire-train" => format!("Retire train {}", detail["train"]),
         _ => return None,

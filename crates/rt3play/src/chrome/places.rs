@@ -472,6 +472,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::KeepTrain => "Keep it",
         Control::Rights => "Rights",
         Control::BuyRights => "Buy",
+        Control::Upgrade | Control::UpgradeNow => "Upgrade",
         Control::LeaveRights | Control::LeaveDeal | Control::LeaveTake => "Not now",
         Control::TakeWhole => "Whole line",
         Control::TakeNow => "Take down",
@@ -931,6 +932,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Deal => ("Go on", "You are asked once more before anything is paid."),
         Control::DealNow => ("Do it", "It is done at once."),
+        Control::Upgrade => (
+            "Upgrade it",
+            "It can make twice as much then. You are asked once more before anything is paid.",
+        ),
+        Control::UpgradeNow => ("Upgrade it", "It is paid and done at once."),
         Control::Log => (
             "What happened",
             "All that was built, bought, earned and told, and why. (H)",

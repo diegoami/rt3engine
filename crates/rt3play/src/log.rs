@@ -384,6 +384,16 @@ impl Log {
                 let words = format!("{} is sold", named(&one, session));
                 (Topic::Building, words, Some(one.at), Of::Other)
             }
+            SessionOrder::UpgradeIndustry { works } => {
+                let Some(one) = session.industry(*works) else {
+                    return;
+                };
+                let words = format!("{} is upgraded", named(&one, session));
+                self.add(session, Topic::Building, words, Some(one.at), Of::Other);
+                self.events.last_mut().expect("just added").why =
+                    "It can make twice as much now.".to_string();
+                return;
+            }
             SessionOrder::BuildService { serves, at, .. } => {
                 let what = match serves {
                     Serves::Tower => "A service tower",

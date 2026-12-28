@@ -165,6 +165,8 @@ pub struct SavedTowns {
     pub slots: bool,
     /// What their industries earned, and when they were put up. Without it each is as new.
     pub books: bool,
+    /// Which industries are upgraded, and how far the others have come to it.
+    pub upgrades: bool,
 }
 
 /// A map's freight at the opening of a game: a boot input of a session.
@@ -326,6 +328,13 @@ impl Opening {
             let books = books.map(|one| rt3_kit::buildings::books(&one.data));
             let books: Vec<_> = books.collect::<Option<_>>().ok_or_else(unread)?;
             freight.go_on_with_books(&books);
+        }
+        if from.upgrades {
+            let saved = save.buildings.records.iter();
+            let saved = saved.map(|one| rt3_kit::buildings::upgrade(&one.data));
+            freight.go_on_with_upgrades(saved).ok_or_else(|| {
+                WorldError::new(path, "the upgrades of the saved industries do not read")
+            })?;
         }
         if from.loads {
             let unread = || WorldError::new(path, "what the saved towns make does not read");
