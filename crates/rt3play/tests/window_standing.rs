@@ -945,15 +945,19 @@ fn an_electric_line_that_does_not_pay_is_told_so() {
         served.apply(post).expect("a tower or a shed");
     }
     let cash = served.player().cash;
-    let window = over(served.clone());
-    let next = window.host.guide().next;
+    let guide = over(served.clone()).host.guide();
+    // The goal stays the first word, and what the money can do meanwhile comes after it.
     assert!(
-        next.starts_with("Next: buy industry (Industry). "),
-        "{next}"
+        guide.next.starts_with("Next: save about $"),
+        "{}",
+        guide.next
     );
-    assert!(next.ends_with(" last year."), "{next}");
+    let [next, short] = guide.meanwhile.try_into().expect("at length and in short");
+    assert!(next.starts_with("Meanwhile: "), "{next}");
+    assert!(next.ends_with(" last year (Industry)."), "{next}");
+    assert!(short.len() < 50, "{short}");
     let dearest = served.industries().into_iter().filter(|one| {
-        let named = next.contains(&format!("). {}", one.label));
+        let named = next.contains(&format!(": {}", one.label));
         named && one.price.is_some_and(|price| price as f64 <= cash)
     });
     assert!(dearest.count() > 0, "{next} for {cash}");

@@ -401,23 +401,26 @@ impl SessionHost {
     }
 
     /// The industry for sale that made most for its price last year, for so much at the most, as
-    /// the list has it. One that would take longer than ten years to bring its price is none.
-    /// `docs/evidence/first-line-v1.md` says why a company should have one.
-    pub(super) fn works_that_pay(&self, most: f64) -> Option<String> {
-        const YEARS: f64 = 10.0;
+    /// the list has it, at length and in short. None that would take longer than so many `years`
+    /// to bring its price. `docs/evidence/first-line-v1.md` says why a company should have one.
+    pub(super) fn works_that_pay(&self, most: f64, years: f64) -> Vec<String> {
         self.read_shelf();
         let shelf = self.dealing.trade.borrow();
         // The payable stand first, by what they made for their price.
         let mut payable = shelf.works.iter().take_while(|one| one.payable);
-        let one = payable.find(|one| one.price <= most)?;
-        (one.last * YEARS >= one.price).then(|| {
+        let one = payable.find(|one| one.price <= most);
+        let Some(one) = one.filter(|one| one.last * years >= one.price) else {
+            return Vec::new();
+        };
+        vec![
             format!(
-                "Next: buy industry (Industry). {} costs {} and made {} last year.",
+                "Meanwhile: {} for {} made {} last year (Industry).",
                 one.name,
                 money(one.price),
                 money(one.last)
-            )
-        })
+            ),
+            format!("Meanwhile: industry for {} (Industry).", money(one.price)),
+        ]
     }
 
     /// Reads what is for sale again when something of it can have changed.
