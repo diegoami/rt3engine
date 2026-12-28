@@ -33,6 +33,8 @@ pub enum MenuDo {
     Faster,
     Smaller,
     Larger,
+    Darker,
+    Brighter,
 }
 
 /// What the window itself has to do, beyond the controls.
@@ -152,6 +154,12 @@ impl Chrome {
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
             MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
+            MenuDo::Darker => {
+                self.menu.options.night = self.menu.options.night.saturating_sub(10);
+            }
+            MenuDo::Brighter => {
+                self.menu.options.night = (self.menu.options.night + 10).min(100);
+            }
             MenuDo::Smaller | MenuDo::Larger => {
                 if let Some(size) = self.size_beside(what == MenuDo::Larger) {
                     self.menu.options.size = size;
@@ -223,6 +231,7 @@ impl Chrome {
             times,
             speed,
             noon,
+            night,
             ..
         } = self.menu.options;
         // Between two buttons what is set stands with its name.
@@ -262,6 +271,10 @@ impl Chrome {
             (
                 "Time cycles".to_string(),
                 one(MenuDo::Light, options::light_words(noon)),
+            ),
+            (
+                format!("Night extra brightness: {night} %"),
+                two(MenuDo::Darker, MenuDo::Brighter),
             ),
         ]
     }

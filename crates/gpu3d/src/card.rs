@@ -15,7 +15,7 @@ use wgpu::{
 
 use crate::place;
 use crate::{air, daylight, river, shore};
-use crate::{Country, Daylight, Smoke, Spent, Still, Thing, Which, Worn};
+use crate::{Country, Daylight, Lamp, Smoke, Spent, Still, Thing, Which, Worn};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -91,6 +91,7 @@ struct Land {
     waves: Option<(Buffer, u32, BindGroup)>,
     streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
+    clouds: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
     /// shown.
@@ -127,6 +128,7 @@ struct Pipelines {
     stream: RenderPipeline,
     smoke: RenderPipeline,
     track: RenderPipeline,
+    lamp: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -165,6 +167,8 @@ pub struct Card {
     smoke: Option<(Buffer, u32)>,
     /// The strips of the track.
     strips: Option<(Buffer, u32)>,
+    /// The lamps of what stands and of what moves.
+    lamps: [Option<(Buffer, u32)>; 2],
     /// The smoke of what moves.
     trails: Option<(Buffer, u32)>,
     /// The seconds of the smoke's clock.
@@ -336,13 +340,14 @@ impl Card {
             smoke: None,
             trails: None,
             strips: None,
+            lamps: [None, None],
             blown: 0.0,
             light: daylight::PLAIN,
             canvas: None,
             clock,
             spent: Spent::default(),
         };
-        let plain = card.group([&card.white; 4]);
+        let plain = card.group([&card.white; 5]);
         card.groups.push(plain);
         card.sound()?;
         Ok(card)
@@ -373,7 +378,7 @@ impl Card {
         }
     }
 
-    fn group(&self, views: [&TextureView; 4]) -> BindGroup {
+    fn group(&self, views: [&TextureView; 5]) -> BindGroup {
         let entries: Vec<wgpu::BindGroupEntry> = (0..)
             .zip(views)
             .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -412,6 +417,7 @@ impl Card {
         (self.moving, self.trees) = (Stood::default(), Feet::default());
         (self.lines, self.smoke, self.trails) = (None, None, None);
         self.strips = None;
+        self.lamps = [None, None];
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
             || cols < 2
@@ -448,12 +454,12 @@ impl Card {
             let bytes = floats(corners(terrain, &rivers));
             let count = (bytes.len() / 28) as u32;
             let seen = self.texture(art);
-            let group = self.group([&seen, &self.white, &self.white, &self.white]);
+            let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
         };
         let sheet = |sheet: &Rc<Texture>| {
             let seen = self.texture(sheet);
-            self.group([&seen, &self.white, &self.white, &self.white])
+            self.group([&seen, &self.white, &self.white, &self.white, &self.white])
         };
         let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
         let waves = laid(&of.surf, shore::waves);
@@ -473,13 +479,14 @@ impl Card {
                 self.filled(&walls.bytes, BufferUsages::VERTEX),
                 walls.count(),
             ),
-            group: self.group([&land, &grain, &wet, &ripple]),
-            sky: self.group([&clouds, &self.white, &self.white, &self.white]),
+            group: self.group([&land, &grain, &wet, &ripple, &clouds]),
+            sky: self.group([&clouds, &self.white, &self.white, &self.white, &self.white]),
             waves,
             streams,
             smoke,
             track,
             ripple,
+            clouds,
             coloured: None,
             grain,
             wet,
@@ -499,7 +506,7 @@ impl Card {
         };
         let sides = [land.cells.0, land.cells.1].map(|count| f64::from(count) * CELL_UNITS as f64);
         let seen = self.whole(*side as u32, vec![air::wear(*side, rgba, sides, worn)]);
-        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple]);
+        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds]);
         if let Some(land) = &mut self.land {
             land.group = group;
         }
@@ -521,7 +528,7 @@ impl Card {
             let cells = rows.flat_map(|row| &row[..wide as usize]);
             let rgba: Vec<u8> = cells.flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect();
             let seen = picture(&self.device, &self.queue, COLOUR, land.cells, &[&rgba]);
-            self.group([&seen, &land.grain, &land.wet, &land.ripple])
+            self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds])
         });
         if let Some(land) = &mut self.land {
             land.coloured = coloured;
@@ -608,7 +615,7 @@ impl Card {
             return *found;
         }
         let seen = self.texture(&texture);
-        let group = self.group([&seen, &self.white, &self.white, &self.white]);
+        let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
         self.groups.push(group);
         self.held.push(texture);
         self.textures.insert(key, self.groups.len() - 1);
@@ -661,6 +668,7 @@ impl Card {
         });
         let lines = self.kept(floats(lines), 28);
         let smoke = self.kept(floats(air::smokes(still.smoke)), air::SMOKE_BYTES);
+        self.lamps[0] = self.kept(floats(air::lamps(still.lamps)), air::LAMP_BYTES);
         (self.lines, self.smoke) = (lines, smoke);
         self.sound()
     }
@@ -670,8 +678,9 @@ impl Card {
         (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count))
     }
 
-    /// The smoke of what moves from now on.
-    pub fn trail(&mut self, smoke: &[Smoke]) -> Result<(), String> {
+    /// The smoke and the lamps of what moves from now on.
+    pub fn trail(&mut self, smoke: &[Smoke], lamps: &[Lamp]) -> Result<(), String> {
+        self.lamps[1] = self.kept(floats(air::lamps(lamps)), air::LAMP_BYTES);
         self.trails = self.kept(floats(air::smokes(smoke)), air::SMOKE_BYTES);
         self.sound()
     }
@@ -929,6 +938,14 @@ impl Card {
             pass.set_bind_group(1, sheet, &[]);
             pass.set_vertex_buffer(0, smoke.slice(..));
             pass.draw(0..6 * air::PUFFS, 0..*count);
+        }
+        if natural.is_some() && self.light.lamps > 0.0 {
+            pass.set_pipeline(&all.lamp);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            for (lamps, count) in self.lamps.iter().flatten() {
+                pass.set_vertex_buffer(0, lamps.slice(..));
+                pass.draw(0..6, 0..*count);
+            }
         }
     }
 
@@ -1214,7 +1231,7 @@ fn layouts(device: &Device) -> ([BindGroupLayout; 2], BindGroupLayout) {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
         ),
     ];
-    let by_texture = [0, 1, 2, 3].map(|binding| entry(binding, part, texture));
+    let by_texture = [0, 1, 2, 3, 4].map(|binding| entry(binding, part, texture));
     let views = [layout(&per_view), layout(&per_view[..3])];
     (views, layout(&by_texture))
 }
@@ -1258,6 +1275,8 @@ fn pipelines(
     let puff = wgpu::vertex_attr_array![
         0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
     ];
+    let lamp = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+    let lamps = [rows(air::LAMP_BYTES, Step::Instance, &lamp[..])];
     let puffs = [rows(air::SMOKE_BYTES, Step::Instance, &puff[..])];
     struct How<'a> {
         names: [&'a str; 2],
@@ -1268,9 +1287,20 @@ fn pipelines(
         line: bool,
         /// Mixed into what is there.
         mixed: bool,
+        /// Added to what is there, as light is.
+        adds: bool,
         /// Whether a face is seen from one side only.
         one_sided: bool,
     }
+    let added = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let light = wgpu::BlendState {
+        color: added,
+        alpha: added,
+    };
     let make = |how: How| {
         let topology = match how.line {
             true => wgpu::PrimitiveTopology::LineList,
@@ -1291,7 +1321,10 @@ fn pipelines(
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: COLOUR,
-                    blend: how.mixed.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: match how.adds {
+                        true => Some(light),
+                        false => how.mixed.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    },
                     write_mask: wgpu::ColorWrites::COLOR,
                 })],
             }),
@@ -1324,6 +1357,7 @@ fn pipelines(
         cut,
         line: false,
         mixed: false,
+        adds: false,
         one_sided: true,
     };
     let on_water = |fragment| How {
@@ -1334,6 +1368,7 @@ fn pipelines(
         cut: false,
         line: false,
         mixed: true,
+        adds: false,
         one_sided: false,
     };
     let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1364,6 +1399,12 @@ fn pipelines(
         cache: None,
     });
     Pipelines {
+        lamp: make(How {
+            names: ["lamp_at", "lamp"],
+            rows: &lamps,
+            adds: true,
+            ..on_water("lamp")
+        }),
         track: make(How {
             names: ["thing", "track"],
             rows: &things,
@@ -1384,6 +1425,7 @@ fn pipelines(
             cut: false,
             line: false,
             mixed: false,
+            adds: false,
             one_sided: false,
         }),
         ground: make(solid("ground", false)),
@@ -1399,6 +1441,7 @@ fn pipelines(
             cut: false,
             line: true,
             mixed: true,
+            adds: false,
             one_sided: false,
         }),
     }

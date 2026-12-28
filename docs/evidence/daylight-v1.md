@@ -44,10 +44,30 @@ The light has no colour of its own: red, green and blue of the ground fall alike
 The sun's height is from the length of a tower's shadow against its height on the screen: 33 degrees at dawn, 50 a month before noon, 70 and more at noon.
 It is a rough measure. It stands a little to the south all day.
 
-## The setting
+## At the highest detail
+
+All of the above was taken at *Visual Detail: Low*, which was found only later. Held against it at *Ultra High*, Shanghai on *Eastern China*, July 1953 and July 1954: at midnight the grass has 0.24 and 0.29 of
+its light at noon, trees 0.34, a river 0.30, and two buildings 0.55 and 0.72. So the light is the same there. The sea mirrors the sky ([`gpu3d-v1.md`](gpu3d-v1.md)) and is red or black with it.
+
+## Windows and lamps
+
+- **Windows** are in the textures. The fourth value of a building's or a vehicle's texture is 0 where there is a hole and 255 where there is wall; in a pane it lies between, and the less it is the brighter
+  the pane is at night. We take a value from a half on for a pane, but beside a hole, where it is the soft edge of a railing. The colour of a lit pane, (237, 235, 168), is by eye.
+- **Lamps** are models of their own beside the one they belong to, `TextileMill_Light1.3dp` and on, and for headlights `BigboyL_Truck1Light1.3dp`. Each has a place, a strength and a colour. One of the second
+  kind has two angles and a place that it shines at: a cone. The angles are taken for the bright and the whole width in degrees, and the cone drawn as wide as their mean; how large and bright a glow is, is by eye.
+  Lamps light nothing about them here; whether they do in the original was not looked at.
+- **When:** in the original they burned in the 16th month and not in the 14th. Here they come up from the ground's 0.46 to its 0.34. That is declared.
+- The lamps of what is built on to a building later are left out, as its walls are.
+
+## The settings
 
 The original's *Time Cycles* has *Normal day/night cycling* and *Frozen at* any full hour (`RT3.lng`, 1906 and 2694 to 2718), and *Brighter Nights* apart from it (3133). Here
-*Esc*, *Options*, *Time cycles* has the first and *Frozen at noon*. Where the game leaps, as by a year for who watches a record, the light glides after it: half a day of light in a second.
+*Esc*, *Options*, *Time cycles* has the first and *Frozen at noon*.
+
+Its *Night Extra Brightness* goes from 0 % ("Darkest possible night"), at which all of this was measured, in steps of 10 %. At 50 % the grass, trees and a river had 1.67 times as much light at midnight, and two
+buildings 1.15 times. **Half of the setting's share of what lacks of full light** fits that: 1.75, 1.53 and 1.15. Ours is the same, in the options. 100 % was not measured, nor was *Brighter Nights*, a box beside it.
+
+ Where the game leaps, as by a year for who watches a record, the light glides after it: half a day of light in a second.
 
 ## Declared, or by eye
 
@@ -61,6 +81,5 @@ The original's *Time Cycles* has *Normal day/night cycling* and *Frozen at* any 
 ## Not done
 
 - **Rain:** in June 1830 it rained in the original, and the ground was a little darker (0.21 for 0.26).
-- **Windows** are lit at night in the original; its models have places for the lights.
 - *Greenland Growing* and *War Effort*, whose days pass by the hour, were not looked at.
 - The program's own rule was not read.

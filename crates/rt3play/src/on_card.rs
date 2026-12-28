@@ -123,6 +123,8 @@ pub(crate) struct Glow {
     /// The months that it stands at.
     at: Option<f64>,
     noon: bool,
+    /// How much brighter nights are than they were, 0 to 1.
+    brighter: f64,
 }
 
 /// So many months of light pass in a second, at the most.
@@ -130,8 +132,8 @@ const MONTHS_A_SECOND: f64 = 12.0;
 const NOON: f64 = 6.5;
 
 impl Glow {
-    pub fn freeze(&mut self, noon: bool) {
-        self.noon = noon;
+    pub fn set(&mut self, noon: bool, brighter: f64) {
+        (self.noon, self.brighter) = (noon, brighter);
     }
 
     /// So many milliseconds have passed, and the game has run for so many months.
@@ -152,7 +154,8 @@ impl Glow {
     }
 
     pub fn light(&self, months: f64) -> gpu3d::Daylight {
-        gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)))
+        let light = gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)));
+        light.brighter(self.brighter)
     }
 
     fn goal(&self, months: f64) -> f64 {
@@ -242,8 +245,8 @@ pub(crate) struct World<'a> {
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
     /// The trains now, on this track and as far as a sight has them, and the moment: while
     /// it is the same, so are they.
-    /// With the smoke of each train by its number.
-    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<TrainSmoke>,
+    /// With the smoke of each train by its number, and the lamps of all.
+    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<OnTrains>,
     pub when: (u64, u64),
 }
 
@@ -251,10 +254,14 @@ pub(crate) struct World<'a> {
 pub(crate) struct Standing {
     pub built: SceneInput,
     pub smoke: Vec<gpu3d::Smoke>,
+    pub lamps: Vec<gpu3d::Lamp>,
 }
 
 /// Smoke, each with the number of the train it is of.
 pub(crate) type TrainSmoke = Vec<(usize, gpu3d::Smoke)>;
+
+/// What is about the trains: their smoke and their lamps.
+pub(crate) type OnTrains = (TrainSmoke, Vec<gpu3d::Lamp>);
 
 /// What is made for the card: the scene of what no model stands for, and the models.
 pub(crate) struct Made<T> {
@@ -598,7 +605,9 @@ impl Given {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
             self.card.set_moving(&made.things, &solids)?;
-            self.card.trail(&self.trails.of(made.rest, world.blown))?;
+            let (smoke, lamps) = made.rest;
+            let smoke = self.trails.of(smoke, world.blown);
+            self.card.trail(&smoke, &lamps)?;
             self.moved = Some(now);
         }
         self.card.blow(world.blown);
@@ -637,6 +646,7 @@ impl Given {
             kinds,
             trees: &trees,
             smoke: &made.rest.smoke,
+            lamps: &made.rest.lamps,
             lines: self.map.as_deref().unwrap_or_default(),
         })
     }
@@ -755,13 +765,13 @@ mod tests {
         // Two years on it is the same light.
         glow.pass(16, 66.01);
         assert!((glow.at.unwrap() - 66.01).abs() < 1e-9);
-        glow.freeze(true);
+        glow.set(true, 0.0);
         for _ in 0..40 {
             glow.pass(50, 70.0);
         }
         assert_eq!(glow.light(70.0), gpu3d::Daylight::after(NOON));
         assert_eq!(glow.behind(70.0), 0);
-        glow.freeze(false);
+        glow.set(false, 0.0);
         assert!(glow.behind(70.0) != 0);
     }
 
