@@ -87,6 +87,8 @@ fn a_refused_or_canceled_placement_leaves_the_log_and_digest_unchanged() {
     window.click_control(Control::Start, 50);
     window.click_control(Control::Tool(Tool::Station), 100);
 
+    // The site is just where the pointer is.
+    window.click_control(Control::Flexible(false), 150);
     // Water: the panel says so before the click, and the click is refused.
     let water = pixel(&mut window, WATER);
     window.poll(&pointer(Some(water), false, 0.0, 200));
@@ -110,7 +112,7 @@ fn a_refused_or_canceled_placement_leaves_the_log_and_digest_unchanged() {
         window.host.message()
     );
 
-    // The house: a station on it is refused by name.
+    // The house: a station on it, as it is pointed, is refused by name.
     let house = pixel(&mut window, HOUSE);
     window.poll(&pointer(Some(house), false, 0.0, 400));
     let preview = window.host.station_preview().expect("a preview");
@@ -380,6 +382,7 @@ fn the_previews_are_drawn_over_the_world_and_follow_the_pointer() {
     window.poll(&pointer(Some(moved), false, 0.0, 400));
     assert_ne!(window.host.frame().expect("drawable").rgba, previewed.rgba);
     // A site it would refuse is drawn in the refusal colour.
+    window.click_control(Control::Flexible(false), 450);
     let water = pixel(&mut window, WATER);
     window.poll(&pointer(Some(water), false, 0.0, 500));
     let refused = window.host.frame().expect("drawable");

@@ -19,9 +19,23 @@ only read.
    are looked for in a folder `rt3engine-lab` beside `rt3play.exe` or beside your saved games
    (`%APPDATA%\rt3engine\saves\rt3engine-lab`). You can also drop one on `tools\play.cmd`.
    No other program is needed. [How to make such a file](experiments.md#give-a-win-to-others).
-4. **Or let the bot play a new game**: turn to a scenario with *Other*, then *Watch the bot*. This
+4. **Or let the bot play a new game**: choose a scenario with *Other*, then *Watch the bot*. This
    game is kept, and *Watch* beside *Continue* shows it again.
 5. **Or play yourself**: *New* and the scenario's name. *Take over* goes on with a game that you watch.
+
+## Your first line
+
+The words above the map always say what to do next, and name the towns.
+
+- **A station** (the station hammer) turns and moves to the nearest place where it fits, up to three cells away, as in the original,
+  and is turned toward the next town until you turn the dial yourself.
+  *Locked* has it stand exactly where you point. Beside the pointer you read which town it would
+  serve; it has to be near the mark under the town's name.
+- **Track** (the track hammer): drag from a station or from the end of your track, or click *Route* and
+  the cheapest line between two stations is laid.
+- **A river is wider than it looks**, as in the original: a blue line shows its banks while you build.
+  Track goes over it on a bridge. At night the ground is lighter while you build.
+- **A train** (the train hammer): buy it, choose its stops, *Dispatch*, and let the clock run with `P`.
 
 ## While you watch
 

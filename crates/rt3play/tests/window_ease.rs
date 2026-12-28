@@ -124,6 +124,7 @@ fn a_refusal_is_whole_in_the_stations_pane() {
     let mut window = Window::opened();
     window.click_control(Control::Start, 10);
     window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::Flexible(false), 150);
     for at in [HOUSE, WATER] {
         let at = pixel(&mut window, at);
         window.poll(&pointer(Some(at), false, 0.0, 200));
@@ -275,7 +276,7 @@ fn eastern_canada_is_clear_to_a_new_player() {
         .host
         .guide()
         .next
-        .starts_with("Next: build a service tower"));
+        .starts_with("Next: a service tower"));
     click(&mut window, Control::Tool(Tool::Station));
     click(&mut window, Control::Serve(engine::services::Serves::Tower));
     shot(&mut window, "06b-where-a-tower-belongs");

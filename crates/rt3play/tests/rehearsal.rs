@@ -381,6 +381,8 @@ fn journey(size: (u32, u32), costs: bool) -> Option<Vec<(Held, Held)>> {
         .iter()
         .map(|town| town.at)
         .collect();
+    // A flexible station would find itself a place on the shore.
+    game.control("locked", Control::Flexible(false));
     let water = site(&game.window, towns[0], false);
     game.click("refused-site", water);
     assert_eq!(game.held(), opened, "a refused site changes nothing");
@@ -623,7 +625,10 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     let mut runs = Vec::new();
 
     // The first process: a loan, two stations and the line between them.
-    let other = [("other-scenario", Target::Another)];
+    let other = [
+        ("scenarios", Target::Another),
+        ("other-scenario", Target::Offer(1)),
+    ];
     let mut game = Process::started(&mut plan, &dir, &home, "build", &other, Target::New);
     let opened = game.held();
     assert_eq!((opened.orders, opened.tick), (0, 0));

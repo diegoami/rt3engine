@@ -453,6 +453,8 @@ pub struct Railway {
     pub take: Option<TakeCard>,
     /// How it lays.
     pub laying: LayingView,
+    /// Whether the Station tool looks for a place that fits.
+    pub flexible: bool,
 }
 
 impl Railway {

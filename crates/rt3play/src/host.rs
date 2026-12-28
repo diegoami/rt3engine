@@ -21,10 +21,12 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod aiming;
 mod bank;
 mod cargo;
 mod cargomap;
 mod clearing;
+mod in_the_way;
 mod laying;
 mod news;
 mod next;
@@ -298,6 +300,8 @@ pub struct SessionHost {
     /// How many stations there were and what the line cost when Route last
     /// found one the company could not pay for.
     unpaid_route: Option<(usize, i64)>,
+    /// Which way the Station tool's dial turned by itself.
+    aim: aiming::Aim,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -587,6 +591,7 @@ impl SessionHost {
         height: u32,
     ) -> SessionHost {
         let mut core = ClientCore::new(view);
+        core.set_flexible(true);
         // As the original's pane opens (`docs/evidence/station-sizes-v1.md`). In a game of
         // before towers were built the towns are close enough for a small one.
         if session.has_services() {
@@ -645,6 +650,7 @@ impl SessionHost {
             pressed: false,
             route_notice: None,
             unpaid_route: None,
+            aim: Default::default(),
             pointer: None,
             built_at: None,
             outline: Vec::new(),
@@ -761,9 +767,40 @@ impl SessionHost {
     /// The bridges of the tracks that a sight has.
     fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
         match (&self.assets, sight) {
-            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            (Some(assets), Some(_)) => {
+                // The calendar has years of twelve months of 28 days.
+                let year = self.session.calendar_minute().unwrap_or(0) / (12 * 28 * 1440);
+                world::bridges(&input.player_track, &assets.bridges, year as i32, sight)
+            }
             _ => Vec::new(),
         }
+    }
+
+    /// The masts over the electric track that stood as the game began: nobody lays any.
+    fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
+        use engine::standing::Carrier;
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let network = self.session.network();
+        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
+        let own = own.filter_map(|path| {
+            let points = network.paths().get(path)?.as_slice();
+            Some((points, network.standing_pieces(path)?))
+        });
+        let others = self.session.others().iter().flat_map(|one| &one.lines);
+        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
+        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+            let leg = |one: &engine::standing::Piece| {
+                (one.electric && one.carrier == Carrier::Ground, one.double)
+            };
+            let line = world::Wired {
+                points,
+                legs: pieces.iter().map(leg).collect(),
+            };
+            world::masts(&line, &assets.bridges, self.terrain.as_ref(), Some(sight))
+        };
+        own.chain(others).flat_map(of).collect()
     }
 
     /// The buildings that a sight has, and the dwellings of the towns.
@@ -891,7 +928,9 @@ impl SessionHost {
     }
 
     fn rains(&self) -> bool {
-        let light = self.months_run().map(|months| self.glow.light(months));
+        let light = self
+            .months_run()
+            .map(|months| self.glow.light(months, false));
         light.is_some_and(|light| light.rain > 0.0)
     }
 
@@ -1094,6 +1133,7 @@ impl SessionHost {
         let before = self.session.orders().len();
         self.poll_core(&rest);
         self.note_built(before, poll.pointer.primary);
+        self.aim_station();
         self.pressed = poll.pointer.primary;
         if let Some(territory) = self.lacking_at_pointer() {
             self.wanted = Some(territory);
@@ -1473,7 +1513,7 @@ impl SessionHost {
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
-                Pending::Key(HostKey::TurnStation(steps)) => self.core.turn_station(steps),
+                Pending::Key(HostKey::TurnStation(steps)) => self.turn_station(steps),
                 Pending::Key(_) => {}
                 Pending::Event(event) => self.input(event),
             }
@@ -1583,13 +1623,22 @@ impl SessionHost {
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
+        self.aim = Default::default();
         self.core.select_tool(tool);
     }
 
     /// The Station tool's heading buttons (`T` and `G`): turns the heading
     /// by `steps` of 45 degrees. Ignored in another tool.
     pub fn turn_station(&mut self, steps: i32) {
+        self.aim.own = true;
         self.core.turn_station(steps);
+    }
+
+    /// The Station tool's *Flexible* and *Locked*: whether a station looks for a place that
+    /// fits near the pointer, or stands exactly as it is pointed and turned.
+    pub fn place_flexibly(&mut self, flexible: bool) {
+        self.core.set_flexible(flexible);
+        self.core.forget_refusal();
     }
 
     /// The Track tool's Commit button (`Enter`): finishes the draft where
@@ -1677,26 +1726,52 @@ impl SessionHost {
             overpasses: false,
             ..self.laid_as
         };
-        match rt3ctl::session_cmd::route_order_for(&self.session, from, to, laying) {
-            Ok(order) => match self.apply(order) {
-                Ok(()) => {
-                    self.core.adopt_session(&self.session);
-                    self.route_notice =
-                        Some("Route laid. Buy a train with the train hammer".into());
-                }
-                Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
-                    short,
-                )))) => {
-                    self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
-                    self.route_notice = Some(format!(
+        let look = engine::session::Look::Cheapest;
+        match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
+            Ok(order) => {
+                let round = self.goes_round(&order, from, to);
+                self.lay_found(order, round);
+            }
+            Err(error) => self.route_notice = Some(error),
+        }
+    }
+
+    /// Whether a way between two stations is far longer than a straight line.
+    fn goes_round(&self, order: &SessionOrder, from: usize, to: usize) -> bool {
+        const FAR: f64 = 1.35;
+        let points = match order {
+            SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
+                &path.points
+            }
+            _ => return false,
+        };
+        let stations = self.session.built_stations();
+        let straight = distance(stations[from - 1].at, stations[to - 1].at);
+        engine::track::path_length(points) > FAR * straight
+    }
+
+    fn lay_found(&mut self, order: SessionOrder, round: bool) {
+        match self.apply(order) {
+            Ok(()) => {
+                self.core.adopt_session(&self.session);
+                let words = match round {
+                    true => {
+                        "Route laid, a long way round. For a shorter one undo it and the last station, \
+                             and turn that along the line"
+                    }
+                    false => "Route laid. Buy a train with the train hammer",
+                };
+                self.route_notice = Some(words.into());
+            }
+            Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => {
+                self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
+                self.route_notice = Some(format!(
                         "That line costs {} and you have {}. Join nearer towns first and let a train earn",
                         money(short.cost as f64),
                         money(short.cash as f64)
                     ));
-                }
-                Err(_) => {}
-            },
-            Err(error) => self.route_notice = Some(error),
+            }
+            Err(_) => {}
         }
     }
 
@@ -1952,16 +2027,14 @@ impl SessionHost {
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
             let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
-            let keeps = format!("It takes {} a year to keep", money(offer.upkeep));
             let mut facts = Vec::new();
             if costs {
-                let ages = if self.session.has_pull() {
-                    ", and more as it ages"
-                } else {
-                    ""
-                };
-                facts.push(format!("It costs {}.", money(offer.price)));
-                facts.push(format!("{keeps}{ages}."));
+                // Each a line of its own: the table of its speeds stands below.
+                let [price, keeps] = [offer.price, offer.upkeep].map(money);
+                facts.push(format!("It costs {price}, then {keeps} a year."));
+                if self.session.has_pull() {
+                    facts.push("It costs more a year as it ages.".to_string());
+                }
             }
             facts.push(speed);
             facts.extend(self.breaks_down(&offer.name));
@@ -2475,8 +2548,8 @@ impl SessionHost {
             .enumerate()
             .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
-            0 => "Next: build stations at two towns near each other.",
-            1 => "Next: build a second station at a town nearby.",
+            0 => return self.two_towns(),
+            1 => return self.second_town(),
             _ if !line && self.too_far() => {
                 "Next: these stations are too far apart for your money. Build a nearer one."
             }
@@ -2787,6 +2860,7 @@ impl SessionHost {
             taking: self.taking_down(),
             take: self.take_card().or_else(|| self.second_card()),
             laying: self.laying_view(),
+            flexible: self.core.is_flexible(),
         }
     }
 
@@ -3253,6 +3327,28 @@ impl SessionHost {
         near.into_iter().map(|(_, name)| name.to_string()).collect()
     }
 
+    /// Beside the pointer, which town a station there would serve. Houses can lie in its ring
+    /// while their town is too far off to be served, so that town is named.
+    fn who_it_serves(&self, preview: &StationPreview) -> Vec<String> {
+        /// So many times farther than a station serves, a town is still the one that is meant.
+        const MEANT: f64 = 4.0;
+        if !preview.serves.is_empty() {
+            return vec![format!("Serves {}", preview.serves.join(", "))];
+        }
+        let places = self.session.places().iter();
+        let near = places
+            .map(|place| (distance(preview.at, place.at), place))
+            .filter(|(away, _)| *away <= MEANT * STATION_CATCHMENT)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match near {
+            Some((_, town)) => vec![
+                format!("Too far from {} to serve it", town.name),
+                "Go nearer to the mark under its name.".to_string(),
+            ],
+            None => vec!["Serves no town".to_string()],
+        }
+    }
+
     /// The ring a station's customers are in, on the screen: its reach, and in a game without
     /// freight how far off a town can be that it serves.
     fn ring(&self, at: WorldPoint, reach: Option<StationReach>) -> Vec<(f64, f64)> {
@@ -3307,7 +3403,7 @@ impl SessionHost {
         if self.core.tool() != Tool::Station || other || self.on_built() {
             return None;
         }
-        let site = self.core.station_site(self.pointer?);
+        let site = (self.core).station_fit(self.pointer?, &self.session.track_world());
         let (at, heading) = (site.at, site.heading);
         let refusal = match site.on_track {
             Some((spot, flipped)) => self
@@ -3392,6 +3488,44 @@ impl SessionHost {
         }
     }
 
+    /// The banks of a river about the pointer, for one who builds. The card draws a stream as
+    /// narrow as the original's, and the rules keep out of the whole band that the map marks:
+    /// without a line nobody sees why grass is water.
+    fn draw_banks(&self, frame: &mut Frame) {
+        /// So many cells from the pointer the line has faded away.
+        const ABOUT: i64 = 9;
+        let builds = matches!(self.core.tool(), Tool::Track | Tool::Station);
+        let Some(pointer) = self.pointer.filter(|_| builds && self.in_perspective()) else {
+            return;
+        };
+        let world = self.session.track_world();
+        let cell = engine::track::TERRAIN_CELL_UNITS;
+        let near = pointer.map(|at| (at / cell).floor() as i64);
+        let river = |[x, z]: [i64; 2]| {
+            let at = [x, z].map(|at| (at as f64 + 0.5) * cell);
+            world.is_water(at) && !world.is_open_water(at)
+        };
+        for dx in -ABOUT..=ABOUT {
+            for dz in -ABOUT..=ABOUT {
+                let [x, z] = [near[0] + dx, near[1] + dz];
+                let wet = river([x, z]);
+                // The edge to the cell on the one side and to that on the other.
+                for (other, to) in [([x + 1, z], [x + 1, z + 1]), ([x, z + 1], [x + 1, z + 1])] {
+                    if river(other) == wet {
+                        continue;
+                    }
+                    let ends = [other, to].map(|at| self.screen(at.map(|at| at as f64 * cell)));
+                    let [Some(from), Some(to)] = ends else {
+                        continue;
+                    };
+                    let away = dx.abs().max(dz.abs()) as f64 / ABOUT as f64;
+                    let share = (230.0 * (1.0 - away)) as u32;
+                    overlay::faint(frame, from, to, overlay::BANK, share);
+                }
+            }
+        }
+    }
+
     /// How large a thing on the ground at a place is drawn beside one in the middle
     /// ([`raster3d::Camera3::nearness`]).
     fn nearness(&self, at: WorldPoint) -> Option<f64> {
@@ -3415,6 +3549,8 @@ impl SessionHost {
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
+        self.draw_banks(frame);
+        self.draw_in_the_way(frame);
         self.draw_industry(frame);
         self.draw_service(frame);
         self.draw_taking(frame);
@@ -3771,8 +3907,10 @@ impl SessionHost {
                     StationSize::Medium => "Medium station".to_string(),
                     StationSize::Large => "Large station".to_string(),
                 }];
+                let mut note = Vec::new();
                 let (notice, next) = match self.station_preview() {
                     Some(preview) => {
+                        note = self.who_it_serves(&preview);
                         if preview.stands_at.is_some() {
                             lines[0].push_str(" on your track");
                         }
@@ -3782,7 +3920,15 @@ impl SessionHost {
                             format!("Serves {}", preview.serves.join(", "))
                         });
                         lines.extend(preview.reach.as_ref().map(in_reach));
-                        spoken(preview.refusal.as_ref().map(words::station))
+                        let (notice, next) = spoken(preview.refusal.as_ref().map(words::station));
+                        let remedy = match self.core.is_flexible() {
+                            true => "Choose a site beside it",
+                            false => "Move or turn yours, click Flexible",
+                        };
+                        match self.way_words(remedy) {
+                            Some((what, remedy)) => (Some(what), Some(remedy)),
+                            None => (notice, next),
+                        }
                     }
                     None if self.on_built() => {
                         lines.push("The station is built".to_string());
@@ -3799,7 +3945,7 @@ impl SessionHost {
                     next,
                     cost: (self.session.station_price(self.core.station_size())).map(money),
                     hint: None,
-                    note: Vec::new(),
+                    note,
                 }
             }
             Tool::Track if self.taking_down() => self.taking_panel(),
@@ -3845,7 +3991,8 @@ impl SessionHost {
                         }
                         lines.extend(self.draft_pull());
                         lines.extend(self.why_the_shore());
-                        spoken(preview.refusal.as_ref().map(words::track))
+                        let refused = preview.refusal.as_ref().map(words::track);
+                        spoken(self.way_words("Go round it").or(refused))
                     }
                     None => {
                         // A drag along track says beside the pointer what it does.
@@ -4161,6 +4308,7 @@ impl SessionHost {
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let mut input = self.still_input();
+            self.leave_out_the_far(&mut input, camera);
             input.models = self.placed(&input);
             let scene = self.built(&input);
             // The map of a cargo has colours for its ground, and nothing in their way.
@@ -4207,10 +4355,32 @@ impl SessionHost {
         assets.grove.as_ref().filter(|_| !self.hides_trees())
     }
 
-    /// The fields of the farms that stand. None yet: the engine draws their shapes when a
-    /// game opens, and does not tell of them.
+    /// Leaves the buildings out that are far beside the frame: a map has thousands.
+    fn leave_out_the_far(&self, input: &mut SceneInput, camera: raster3d::Camera3) {
+        // Higher than any building, and farther than one keeps a house of a town away.
+        const REACH: f64 = 1500.0;
+        let sight = world::Sight::new(camera, self.core.view().px_per_cell());
+        let terrain = self.terrain.as_ref();
+        input.footprints.retain(|one| {
+            let [x, z] = one.centre;
+            let base = terrain.and_then(|terrain| raster3d::ground_at(terrain, x, z));
+            sight.may_show(one.centre, base.unwrap_or_default(), REACH)
+        });
+    }
+
+    /// The fields of the farms that stand.
     fn fields(&self) -> Vec<world::Sown> {
-        Vec::new()
+        let fields = self.session.fields().into_iter();
+        let field = fields.map(|(_, crop, field)| {
+            let first = field.first.map(|cell| usize::try_from(cell).ok());
+            let [Some(col), Some(row)] = first else {
+                return None;
+            };
+            let first = [col, row];
+            let rows = field.rows;
+            Some(world::Sown { first, rows, crop })
+        });
+        field.flatten().collect()
     }
 
     /// When the game's spell of storms begins, in months of its round: by the size of its map
@@ -4303,6 +4473,7 @@ impl SessionHost {
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
+            input.models.extend(self.masts(&sight));
             let scene = self.built(&input);
             let things = things(&input.models, &input.aside);
             // Trains ask only how high raised track is, a stretch at a time.
@@ -4380,7 +4551,10 @@ impl SessionHost {
             crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
-            light: self.months_run().map(|months| self.glow.light(months)),
+            light: self.months_run().map(|months| {
+                let builds = matches!(self.core.tool(), Tool::Track | Tool::Station);
+                self.glow.light(months, builds)
+            }),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
@@ -4547,9 +4721,12 @@ impl SessionHost {
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
                 let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
-                let Some(mark) = mark else {
+                let Some(mut mark) = mark else {
                     continue;
                 };
+                if self.in_perspective() {
+                    mark = mark.starred(self.session.town_stars(place.at));
+                }
                 let always = match self.in_perspective() {
                     true => named && !mark.gives_way(),
                     false => near || named,

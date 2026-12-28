@@ -352,6 +352,8 @@ pub enum Control {
     /// laying.
     TakeDown,
     LayTrack,
+    /// Whether a station looks for a place that fits, or stands exactly as it is pointed.
+    Flexible(bool),
     /// Lays two tracks at once, and a second one beside a line of one.
     LayDouble,
     /// Chooses what bridges over water are built of.
@@ -632,6 +634,7 @@ impl Control {
             }
             Control::TakeDown => host.start_taking_down(),
             Control::LayTrack => host.lay_double(false),
+            Control::Flexible(flexible) => host.place_flexibly(flexible),
             Control::LayDouble => host.lay_double(true),
             Control::Bridge(kind) => host.choose_bridge(kind),
             Control::Tunnels => host.turn_tunnels(),
@@ -1541,6 +1544,20 @@ impl Chrome {
         } else if places::AT_THE_END.contains(&(place.window, place.id)) {
             rect.x += self.beyond();
         }
+        // The original has no bar over the world: a list at its full height, with the tab of
+        // its button, stands below ours.
+        let button = ("StationList", 25005);
+        let [_, y, _, _] = self.skin.rect(button.0, button.1).unwrap_or(places::REDUCE);
+        let top = Rect::of(self.board.place([0.0, y, 0.0, 0.0])).y - self.art(6.0);
+        let under = (self.viewport.y - top).max(0);
+        match (place.window, place.id) {
+            ("StationList", 25005) => rect.y += under,
+            ("StationList", 25001) => {
+                rect.y += under;
+                rect.h -= under;
+            }
+            _ => {}
+        }
         rect
     }
 
@@ -2022,7 +2039,11 @@ impl Chrome {
             pane
         };
         let line = self.skin.line(&self.board, Face::Body);
-        let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
+        let (mut h, gap) = (2 * line + self.art(6.0), self.art(4.0));
+        if self.sorting() {
+            // The page that sorts them is whole at the full height, without scrolling.
+            h = 2 * line;
+        }
         let mut rect = Rect {
             x: room.x + gap,
             y: room.y + gap,
@@ -2060,6 +2081,16 @@ impl Chrome {
         let last = self.listed().saturating_sub(shown.len());
         let first = shown.first().map_or(0, |(index, _)| *index);
         self.scrolled = first.saturating_add_signed(rows as isize).min(last);
+    }
+
+    /// The rows of the open list, from the first to the last that is shown.
+    fn rows_rect(&self) -> Option<Rect> {
+        let rows = self.list_rows();
+        let (first, last) = (rows.first()?.1, rows.last()?.1);
+        Some(Rect {
+            h: last.bottom() - first.y,
+            ..first
+        })
     }
 
     /// The control the pointer is over, as of the last poll.
@@ -3188,6 +3219,8 @@ impl Chrome {
                 clicks.push(Control::LogScroll(2 * by.signum()));
             } else if over(self.cargo_rect()) {
                 clicks.push(Control::TableScroll(by));
+            } else if !menu && !self.bare && self.showing().is_list() && over(self.rows_rect()) {
+                clicks.push(Control::Scroll(by));
             }
         }
         // The world sees nothing of a gesture that began on the chrome,

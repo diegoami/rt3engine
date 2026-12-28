@@ -74,6 +74,23 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
         let letters = frame.rgba.chunks(4).filter(white).count();
         assert!(letters > 60, "{letters} pixels of names at {zoom}");
     }
+    // And stars under them, as many as the town is worth.
+    let places = window.host.session().places().to_vec();
+    let worth = |place: &engine::session::Place| window.host.session().town_stars(place.at);
+    let stars: Vec<f64> = places.iter().filter_map(worth).collect();
+    assert_eq!(stars.len(), places.len());
+    assert!(
+        stars.iter().all(|all| (0.0..=5.0).contains(all)),
+        "{stars:?}"
+    );
+    let largest = (0..places.len()).max_by(|a, b| stars[*a].total_cmp(&stars[*b]));
+    window
+        .host
+        .look_from(places[largest.expect("a town")].at, 40.0);
+    let frame = seen(&mut window.host);
+    let yellow = |pixel: &&[u8]| pixel[0] > 240 && pixel[1] > 225 && (100..190).contains(&pixel[2]);
+    let dots = frame.rgba.chunks(4).filter(yellow).count();
+    assert!(dots > 40, "{dots} dots of stars for {stars:?}");
     assert_eq!(window.host.card_failure(), None);
     assert_eq!(window.host.session().state_digest(), digest);
     let _ = std::fs::remove_dir_all(&dir);
@@ -100,6 +117,35 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     }
     let noon = light(&window.host.frame().expect("a picture"));
     assert!(noon * 10 > dawn * 12, "{dawn} at dawn and {noon} at noon");
+    // Wheat stands on the fields of its farms, and corn, whose leaves all face away.
+    let fields = window.host.session().fields();
+    assert!(!fields.is_empty(), "no farm has a field");
+    type Colour = fn([i32; 3]) -> bool;
+    let wheat: Colour = |dot| dot[0] > 150 && dot[0] > dot[2] + 70 && dot[0] > dot[1] + 30;
+    let corn: Colour = |dot| dot[1] > 120 && dot[1] > dot[2] + 70 && dot[1] > dot[0] + 5;
+    window.host.set_light(true, 0, Some(0));
+    for (crop, colour) in [("wheat1", wheat), ("corn", corn)] {
+        let Some((_, _, field)) = fields.iter().find(|(_, own, _)| own == crop) else {
+            continue;
+        };
+        let sown: Vec<_> = field.sown().collect();
+        let [col, row] = sown[sown.len() / 2].map(|cell| (f64::from(cell) + 0.5) * 92.0);
+        window.host.look_from([col, row], 128.0);
+        for step in 21..=40 {
+            window.host.poll(&Poll {
+                t_ms: 50 + step * 100,
+                ..Poll::default()
+            });
+        }
+        let frame = window.host.frame().expect("a picture");
+        dump(&format!("on-card-{crop}.png"), &frame);
+        let dots = frame
+            .rgba
+            .chunks(4)
+            .filter(|dot| colour([0, 1, 2].map(|part| i32::from(dot[part]))))
+            .count();
+        assert!(dots > 2_000, "{dots} dots of {crop}");
+    }
     // Trees make way for track where that is wanted, and stand again after.
     window.host.set_light(true, 0, Some(0));
     window.host.look_from(town, 30.0);

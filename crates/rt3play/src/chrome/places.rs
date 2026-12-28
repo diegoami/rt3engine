@@ -32,7 +32,6 @@ pub enum Closed {
     ServiceTower,
     Maintenance,
     OtherBuilding,
-    FlexibleHeading,
     Cargo,
 }
 
@@ -41,7 +40,6 @@ pub enum Closed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Only {
     SingleTrack,
-    LockedHeading,
 }
 
 pub(super) const FILE: [Control; 7] = [
@@ -82,8 +80,8 @@ pub(super) const STATION: [Control; 9] = [
     Control::Closed(Closed::ServiceTower),
     Control::Closed(Closed::Maintenance),
     Control::Closed(Closed::OtherBuilding),
-    Control::Only(Only::LockedHeading),
-    Control::Closed(Closed::FlexibleHeading),
+    Control::Flexible(false),
+    Control::Flexible(true),
     Control::Tool(Tool::Select),
 ];
 
@@ -197,6 +195,8 @@ pub(super) const TALL: Place = Place {
     id: 25001,
     rect: [0.4075, 0.064, 0.587, 0.876],
 };
+/// The button that reduces it.
+pub(super) const REDUCE: [f64; 4] = [0.9463, 0.0275, 0.0381, 0.03];
 /// The train window's felts and its map, from the window's corner.
 pub(super) const FACTS: Place = Place {
     window: "TrainBuy",
@@ -336,12 +336,8 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Closed(Closed::ServiceTower) | Control::Serve(Serves::Tower) => size(27007, 1, 0),
         Control::Closed(Closed::Maintenance) | Control::Serve(Serves::Shed) => size(27008, 1, 1),
         Control::Closed(Closed::OtherBuilding) | Control::OtherBuildings => size(27009, 1, 2),
-        Control::Only(Only::LockedHeading) => {
-            place("StationPlace", 27014, [0.8588, 0.8675, 0.1325, 0.03])
-        }
-        Control::Closed(Closed::FlexibleHeading) => {
-            place("StationPlace", 27013, [0.8588, 0.91, 0.1325, 0.03])
-        }
+        Control::Flexible(false) => place("StationPlace", 27014, [0.8588, 0.8675, 0.1325, 0.03]),
+        Control::Flexible(true) => place("StationPlace", 27013, [0.8588, 0.91, 0.1325, 0.03]),
         Control::Undo => place("tracklay", 39000, [0.9125, 0.7133, 0.0856, 0.0608]),
         Control::Only(Only::SingleTrack) | Control::LayTrack => {
             place("tracklay", 39006, [0.4144, 0.7125, 0.1069, 0.0608])
@@ -349,7 +345,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::LayDouble => place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625]),
         Control::TakeDown => place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717]),
         Control::Expand(true) => place("StationList", 25006, [0.9463, 0.6692, 0.0381, 0.03]),
-        Control::Expand(false) => place("StationList", 25005, [0.9463, 0.0275, 0.0381, 0.03]),
+        Control::Expand(false) => place("StationList", 25005, REDUCE),
         Control::Buy | Control::Dispatch | Control::PickTrain => {
             place("TrainBuy", 11002, [0.2706, 0.7608, 0.0906, 0.0617])
         }
@@ -395,7 +391,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::ServiceTower => "Tower",
             Closed::Maintenance => "Shed",
             Closed::OtherBuilding => "Other",
-            Closed::FlexibleHeading => "Flexible",
             Closed::Cargo => "Cargo",
         },
         Control::Only(Only::SingleTrack) | Control::LayTrack => "Single",
@@ -409,7 +404,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Tunnels | Control::Overpasses => "",
         Control::SecondNow => "Lay it",
         Control::TakeDown => "Bulldoze",
-        Control::Only(Only::LockedHeading) => "Locked",
+        Control::Flexible(false) => "Locked",
+        Control::Flexible(true) => "Flexible",
         Control::Clock { paused: true } => "||",
         Control::Clock { paused: false } => ">",
         Control::Speed(speed) => match speed {
@@ -662,7 +658,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Tool(Tool::Station) => (
             "Build station",
-            "Point at dry ground near a town, turn the station with the dial, and click. (F4)",
+            "Point at dry ground near a town, and click. The dial shows how it is turned. (F4)",
         ),
         Control::Tool(Tool::Train) => (
             "Add train",
@@ -682,15 +678,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::ServiceTower => "Service tower",
                 Closed::Maintenance => "Maintenance facility",
                 Closed::OtherBuilding => "Other buildings",
-                Closed::FlexibleHeading => "Flexible heading",
                 Closed::Cargo => "Adjust the cargo",
             },
             match closed {
                 Closed::WoodenBridge | Closed::StoneBridge => {
                     "Not in this railway: its track lies on the water, as when it was begun."
-                }
-                Closed::FlexibleHeading => {
-                    "Not in this version: a station stands as the dial shows."
                 }
                 Closed::ServiceTower | Closed::Maintenance => {
                     "Not in this railway: every station serves its trains, as when it was begun."
@@ -757,9 +749,13 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Make it larger",
             "You pay the full price of the new size. Nothing comes back for the old one.",
         ),
-        Control::Only(Only::LockedHeading) => (
+        Control::Flexible(false) => (
             "Locked",
-            "The station stands exactly as the dial shows. Click the dial to turn it.",
+            "The station stands exactly where you point and as the dial shows.",
+        ),
+        Control::Flexible(true) => (
+            "Flexible",
+            "The station turns, and moves a little, to the nearest place where it fits.",
         ),
         Control::Clock { paused: true } => (
             "Pause",
@@ -1155,7 +1151,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Give this answer",
             "It is done at once and cannot be taken back. The clock waits until you answer.",
         ),
-        Control::Scroll(_) => ("Scroll the list", "One row at a time."),
+        Control::Scroll(_) => ("Scroll the list", "The wheel over the list does it too."),
         Control::Map(by) => match by {
             MapMove::In => ("Zoom in", "This map only: the world's view stays."),
             MapMove::Out => ("Zoom out", "This map only: the world's view stays."),

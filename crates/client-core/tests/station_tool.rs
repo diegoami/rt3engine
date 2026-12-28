@@ -272,3 +272,45 @@ fn track_that_joins_a_station_is_drawn_as_one_line_with_the_stations_track() {
     assert!(drawn[0].1.contains(&end) && drawn[0].1.contains(&track_a[1]));
     assert_eq!(drawn[1], (1, track_b.to_vec()));
 }
+
+/// A flexible station turns, or moves a little, to where it can stand; what it is shown as
+/// is what the click builds. It is set down ashore too.
+/// A station in the way is told.
+#[test]
+fn a_flexible_station_is_fitted_beside_what_is_in_its_way() {
+    let mut session = session();
+    let mut core = ClientCore::new(ViewState::new([1000.0, 1000.0], 1));
+    core.select_tool(Tool::Station);
+    let wet = [20.0 * 92.0, 10.0 * 92.0];
+    // Dry ground from where the station as it is turned would reach into the water.
+    let world = session.track_world();
+    let refused = |at: WorldPoint| {
+        !world.is_water(at)
+            && session.check_trackside_station(at, 0.0) == Err(StationRefusal::InWater)
+    };
+    let shore = (0..60)
+        .map(|step| [wet[0] - 5.0 * f64::from(step), wet[1]])
+        .find(|at| refused(*at))
+        .expect("a shore");
+    let locked = click(&mut core, &world, shore, 0);
+    let in_water = Some(Outcome::StationRefused(StationRefusal::InWater));
+    assert_eq!(locked, in_water);
+
+    core.set_flexible(true);
+    let ashore = core.station_fit(wet, &world).at;
+    assert!(!world.is_water(ashore), "set down on the shore");
+    let fit = core.station_fit(shore, &world);
+    assert!(engine::track::distance(fit.at, shore) <= client_core::FIT_REACH + 1e-9);
+    let (at, heading) = (fit.at, fit.heading);
+    let built = click(&mut core, &world, shore, 5_000);
+    assert_eq!(built, Some(Outcome::Station { at, heading }));
+    let order = core.orders()[0].to_session_order();
+    session.apply(order).expect("the session takes it");
+
+    // A second click there builds no second one beside it.
+    let again = click(&mut core, &session.track_world(), at, 9_000);
+    assert!(
+        matches!(again, Some(Outcome::StationRefused(_))),
+        "{again:?}"
+    );
+}

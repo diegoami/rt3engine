@@ -23,7 +23,7 @@ use engine::laying::Laying;
 use engine::session::{Refusal, Session, SessionOrder, StationSize, BUILT_STATION_BASE};
 use engine::track::{
     check_station_on_track, check_trackside_station, distance, station_on_track, Network,
-    StationRefusal, TrackSpot, STATION_TRACK_OFFSET,
+    StationRefusal, TrackSpot, STATION_TRACK_OFFSET, TERRAIN_CELL_UNITS,
 };
 use input::{ClickRecogniser, Gesture, InputEvent};
 use track::{BuildTrackPath, Outcome, TrackTool, TrackWorld};
@@ -112,6 +112,14 @@ impl StationSite {
 /// [`track::SNAP_RADIUS_PX`] on the screen.
 pub const STAND_REACH: f64 = STATION_TRACK_OFFSET + 25.0;
 
+/// How a flexible building looks for its place, as the original does (`0x00508040`): the
+/// pointer itself, then rings half a cell apart out to three cells, with so many places on
+/// each; at every place it is turned from the player's own angle on, a full round.
+pub const FIT_REACH: f64 = 3.0 * TERRAIN_CELL_UNITS;
+const FIT_RINGS: i32 = 6;
+const FIT_AROUND: i32 = 12;
+const FIT_TURNS: i32 = 12;
+
 impl OrderDraft {
     /// The session order the host applies for this draft.
     pub fn to_session_order(&self) -> SessionOrder {
@@ -179,6 +187,8 @@ pub struct ClientCore {
     /// The Station tool's heading, in steps of
     /// [`STATION_HEADING_STEP_DEGREES`].
     station_step: u8,
+    /// Whether a station is turned, and moved a little, to where it can stand.
+    flexible: bool,
     station_size: StationSize,
     /// The id the session gives the next station.
     next_station: usize,
@@ -196,6 +206,7 @@ impl ClientCore {
             orders: Vec::new(),
             last_refusal: None,
             station_step: 0,
+            flexible: false,
             station_size: StationSize::Small,
             next_station: BUILT_STATION_BASE,
         }
@@ -256,6 +267,72 @@ impl ClientCore {
             heading,
             on_track: Some((spot, flipped)),
         }
+    }
+
+    /// Whether the Station tool looks for a place that fits, as the original's *Flexible*
+    /// does; otherwise a station stands exactly where and as it is pointed.
+    pub fn is_flexible(&self) -> bool {
+        self.flexible
+    }
+
+    pub fn set_flexible(&mut self, flexible: bool) {
+        self.flexible = flexible;
+    }
+
+    /// The site a click at `pointer` would take. A flexible station that is not allowed there
+    /// goes to the nearest place within [`FIT_REACH`] where it is, turned as little as the
+    /// search finds. Where there is none, and where moving is no help, it is the site that is
+    /// pointed at, for its refusal to be told. Declared: one that is pointed at a station does
+    /// not go beside it, so that a second click builds no second one; and own track is taken
+    /// from no farther than a locked station takes it, where the original looks eight cells
+    /// about.
+    pub fn station_fit(&self, pointer: WorldPoint, world: &dyn TrackWorld) -> StationSite {
+        let site = self.station_site(pointer);
+        if !self.flexible || site.on_track.is_some() {
+            return site;
+        }
+        let network = self.track.network();
+        let in_the_way = matches!(
+            site.check(network, world),
+            Err(StationRefusal::OverlapsBuilding { .. }
+                | StationRefusal::OverlapsTrack { .. }
+                | StationRefusal::OverlapsOthersTrack { .. }
+                | StationRefusal::InWater)
+        );
+        if !in_the_way {
+            return site;
+        }
+        let round = std::f64::consts::TAU;
+        let turned = |turn: i32| {
+            let by = f64::from(turn) / f64::from(FIT_TURNS) * round;
+            (self.station_heading() + by).rem_euclid(round)
+        };
+        let at_turns = |at: WorldPoint| {
+            (0..FIT_TURNS).map(move |turn| StationSite {
+                at,
+                heading: turned(turn),
+                on_track: None,
+            })
+        };
+        let on_a_station = |site: StationSite| {
+            let checked = site.check(network, world);
+            matches!(checked, Err(StationRefusal::OverlapsStation { .. }))
+        };
+        if at_turns(pointer).any(on_a_station) {
+            return site;
+        }
+        let places = (0..=FIT_RINGS).flat_map(|ring| {
+            let away = FIT_REACH * f64::from(ring) / f64::from(FIT_RINGS);
+            let around = if ring == 0 { 1 } else { FIT_AROUND };
+            (0..around).map(move |step| {
+                let angle = f64::from(step) / f64::from(FIT_AROUND) * round;
+                let (sine, cosine) = angle.sin_cos();
+                [pointer[0] + away * cosine, pointer[1] + away * sine]
+            })
+        });
+        let mut sites = places.flat_map(at_turns);
+        let fit = sites.find(|site| site.check(network, world).is_ok());
+        fit.unwrap_or(site)
     }
 
     /// Turns the Station tool's heading by `steps` (negative turns the
@@ -511,7 +588,7 @@ impl ClientCore {
             else {
                 return None;
             };
-            let site = self.station_site(at);
+            let site = self.station_fit(at, world);
             let (at, heading) = (site.at, site.heading);
             return Some(match site.check(self.track.network(), world) {
                 Ok(()) if site.on_track.is_some() => {
