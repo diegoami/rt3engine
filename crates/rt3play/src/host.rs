@@ -360,8 +360,12 @@ pub struct SessionHost {
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
     corner: Option<String>,
+    /// What the panels need to the right of it.
+    corner_room: i64,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
+    /// The clock that smoke goes by.
+    wind: on_card::Wind,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -650,7 +654,9 @@ impl SessionHost {
             ends: RefCell::default(),
             card: OnCard::default(),
             corner: None,
+            corner_room: 0,
             now_ms: 0,
+            wind: on_card::Wind::default(),
         };
         host.news_read();
         host.read_industries();
@@ -848,6 +854,11 @@ impl SessionHost {
         }
     }
 
+    /// Keeps so many pixels free to the right of the lines in the corner.
+    pub fn set_corner_room(&mut self, room: i64) {
+        self.corner_room = room;
+    }
+
     /// Writes lines into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
@@ -1023,6 +1034,9 @@ impl SessionHost {
     /// a stretch laid with one drag (P7): the gesture is the host's until it
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        let moment = (self.session.tick(), self.between.to_bits());
+        let passed = poll.t_ms.saturating_sub(self.now_ms);
+        self.wind.pass(passed, moment);
         self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
@@ -4064,12 +4078,18 @@ impl SessionHost {
             // What a model stands for has no box, and the track is laid apart.
             input.footprints.retain(|one| !slots.contains(&one.slot));
             (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
+            let known = self.assets.as_ref().map(|assets| &assets.buildings);
+            let smoke = known.map(|known| world::smoke(&models, known));
             on_card::Made {
                 scene: self.built(&input),
                 things: things(&models, &input.aside),
-                rest: whole,
+                rest: on_card::Standing {
+                    built: whole,
+                    smoke: smoke.unwrap_or_default(),
+                },
             }
         };
+        let worn = || world::worn(&self.buildings(&self.whole_input(), None).concat());
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
@@ -4107,13 +4127,22 @@ impl SessionHost {
                     _ => None,
                 })
                 .collect();
+            let smoke = models.iter().filter_map(|one| {
+                let scene::Beside::Train { id } = one.beside else {
+                    return None;
+                };
+                let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
+                let all = world::smoke_over(one, &vehicle.chimneys);
+                Some(all.into_iter().map(move |smoke| (id, smoke)))
+            });
+            let smoke = smoke.flatten().collect();
             // What models stand for has no boxes.
             input.trains.retain(|train| !ids.contains(&train.id));
             input.player_track = track.to_vec();
             on_card::Made {
                 scene: scene::build_trains(&input),
                 things,
-                rest: (),
+                rest: smoke,
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
@@ -4124,10 +4153,12 @@ impl SessionHost {
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
             seconds: self.now_ms as f64 / 1000.0,
+            blown: self.wind.seconds(),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
             track: &track,
+            worn: &worn,
             trains: &trains,
             when: (self.session.tick(), self.between.to_bits()),
         };
@@ -4302,7 +4333,7 @@ impl SessionHost {
             frame = larger(&frame, self.lens);
         }
         if let Some(line) = &self.corner {
-            on_card::write_corner(&mut frame, line);
+            on_card::write_corner(&mut frame, line, self.corner_room);
         }
         Ok(frame)
     }

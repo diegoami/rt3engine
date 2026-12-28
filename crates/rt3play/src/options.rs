@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use crate::clock::Speed;
 use crate::launch::Shelf;
+use crate::skin::Board;
 
 /// The file beside the saves.
 pub const FILE: &str = "options.txt";
@@ -55,13 +56,27 @@ pub fn beside(speed: Speed, by: isize) -> Speed {
     next.map_or(speed, |one| one.0)
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
     pub lines: Lines,
     /// How long the pictures take is shown.
     pub times: bool,
     /// How fast a game goes.
     pub speed: Speed,
+    /// How large the panels are, in percent of what is usual for the window. A window
+    /// without the room for it has the nearest that it has room for.
+    pub size: u32,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options {
+            lines: Lines::default(),
+            times: false,
+            speed: Speed::default(),
+            size: 100,
+        }
+    }
 }
 
 impl Options {
@@ -83,6 +98,11 @@ impl Options {
                     options.speed = one.map_or(options.speed, |one| one.0);
                 }
                 "frame-times" => options.times = value == "yes",
+                "panel-size" => {
+                    let size = value.parse().ok();
+                    let size = size.filter(|size| Board::SIZES.contains(size));
+                    options.size = size.unwrap_or(options.size);
+                }
                 _ => {}
             }
         }
@@ -93,10 +113,11 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
-            if self.times { "yes" } else { "no" }
+            if self.times { "yes" } else { "no" },
+            self.size
         )
     }
 }
@@ -148,6 +169,7 @@ mod tests {
             lines: Lines::WithoutArrivals,
             times: true,
             speed: Speed::Fast,
+            size: 125,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());

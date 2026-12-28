@@ -63,6 +63,8 @@ the objective's near ones; the original writes them one over the other. Its **st
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
+| Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
+| Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
 | Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place (south west, 43 degrees high) and all sizes are declared. Hills and track throw none |
 | Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
 | Borders | lines on the ground | as there |
@@ -71,7 +73,33 @@ the objective's near ones; the original writes them one over the other. Its **st
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: smoke, the sky by the hour, worn earth, track with the original's texture.
+Not done yet: the sky by the hour, track with the original's texture.
+
+### Worn earth
+
+A game that the original saved ends in the picture of its ground, as a map does. The picture in a save of *British Isles* (`b1.gms`, 515 buildings) was held
+against the map's own, texel by texel (28.75 units each). The sea is painted anew. On land the picture differs under the buildings and hardly anywhere else: 3,470 texels
+have another fourth value, all but 754 of them within eight texels of a building's place. Under a house it is a texel and the four beside it, under a lumber mill nine by five.
+
+Across a box the fourth value grows by about 60 in the middle, falls as a parabola to half of that at the sides, and ends there; the two directions are multiplied.
+Under a warehouse, along its middle row: 27, 39, 48, 52, 52, 51, 46, 39, 27. The colour goes over to one of about (88, 78, 41), 0.93 of the way in the middle. The original's earth
+is a picture with a grain of its own; here it is that one colour. Some houses in the save have none, and why is not known; here every building has it.
+The places that the map's maker built on have it in the map's picture already, and keep it, as in the original.
+
+### Smoke
+
+`Data/Other/emitters.dat` has 175 kinds of smoke, steam, fire and dust, each with a name, a particle's name, a colour at first and at last, sizes and a number that says
+how it rises, which is below nought for water, ore and coal (`rt3_kit::emitters`). The archive of models has a place for each chimney, named for the model and the kind:
+`TextileMill_BsmokeLiteGreyE1.3dp` holds one point, 36, -14, 65. Held beside the original: the mill's plume at Qingdao is about 42 units high over a chimney of 65,
+and a small engine's at Gloucester about 20. Both are 2.17 times one number of the kind (how it rises) by another (taken for how soon it is gone); three kinds where that
+other number is nearly nought have a chimney's. It is taken to go up at least twice as far as a puff is wide at its end, for the largest engines' would be a ball otherwise.
+What the other numbers of a kind mean is not known.
+
+The engine at Gloucester (`line.gms`, 2026-12-28, the game at its slowest) let out puff after puff while it stood at the end of its track, and they rose from where they were let out.
+Here a puff stays behind in the same way, by the engine's speed in the last quarter of a second or so, and a trail is no longer than 150 units. The original's trail at full speed was
+not looked at, nor whether its smoke goes faster in a faster game; here it does not. Electric engines have sparks in the original, and none here.
+
+Smoke has a clock of its own, which stands while the game does, as in the original.
 
 ## Laying out
 
