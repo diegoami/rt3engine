@@ -8,7 +8,8 @@ struct View {
   lens: vec4f,
   // Toward the sun, and the seconds of the sea's clock.
   sun: vec4f,
-  // The map's sides, and whether it has a picture.
+  // The map's sides, whether it has a picture, and whether its rivers are laid
+  // over the ground as streams.
   map: vec4f,
   // The sun's own picture of the country round the middle: its axes, across, up
   // and away from it, its middle, and how far it reaches across and in depth.
@@ -129,7 +130,7 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
   let fine = grain_at(in.world, in.normal) * 2.0 - 1.0;
-  let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg;
+  let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg * vec2f(1.0, 1.0 - view.map.w);
   let far = distance(in.world, view.eye.xyz);
   // Less at the feet, where a spot of it is many pixels wide.
   let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
@@ -224,6 +225,15 @@ fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
   let then = wave_picture((floor(nth) + 1.0) % 64.0, in.uv, dx, dy);
   let foam = mix(now, then, fract(nth));
   return vec4f(mix(foam.rgb, HORIZON, in.state.z), foam.a * in.state.y);
+}
+
+@fragment fn stream(in: Wave) -> @location(0) vec4f {
+  let nth = floor(fract(view.sun.w / 0.8) * 8.0);
+  let across = (nth + clamp(in.uv.x, 0.02, 0.98)) / 8.0;
+  let dx = dpdx(in.uv) * vec2f(0.125, 1.0);
+  let dy = dpdy(in.uv) * vec2f(0.125, 1.0);
+  let water = textureSampleGrad(tex, smooth_, vec2f(across, in.uv.y), dx, dy);
+  return vec4f(mix(water.rgb, HORIZON, in.state.z), water.a * in.state.y);
 }
 
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };
