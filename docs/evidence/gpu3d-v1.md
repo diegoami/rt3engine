@@ -65,18 +65,18 @@ the objective's near ones; the original writes them one over the other. Its **st
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
-| Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place (south west, 43 degrees high) and all sizes are declared. Hills and track throw none |
+| Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place: [`daylight-v1.md`](daylight-v1.md). All sizes are declared. Hills and track throw none |
 | Track | from 20 pixels a cell on, the original's own sheet (`TrackTexture`): a bank of gravel, sleepers on it and rails on those, on the ground through every bend; and its own buffer stop at an end that meets nothing (`TrackCapST_Cap`, for two tracks `TrackCapDT_Cap`, with the sheet of the bridges). The colours of grades and of owners show from afar, and on what is being laid | the bank's section: that model has it, level to 11.88 units on either side, down 2.15 to 15.38, and into the ground to 19.25. The scale of the sheet: its rails set 6 units apart as the wheels are, and the bank's 38.5 units across half of it. Held beside the original at Gloucester. The bank's top lies 1.4 units over the ground, and the rails 2, where the trains' wheels are: declared, and lower than the original's |
 | Ramps to bridges | gravel on top, and steep walls: courses of stone from the sheet where the bank is over 8 units high, and gravel where it is lower. A pier of stone (`BallastCapST_Cap`, `BallastCapDT_Cap`) at both ends of a bridge of wood, steel or stone | held beside the original at Warsaw on *Poland*, 2026-12-28. The walls' slope: the section of the original's end of track. From what height on there are stones: by eye. The piers: what the original saves with such bridges ([`track-structures-v1.md`](track-structures-v1.md)) |
 | Where tracks part | the strips of both run into each other | as the original at Warsaw. The picture of a switch on its sheet was not seen in use |
 | Drafts, boxes, far track | the faces of the processor's view | as there |
 | Borders | lines on the ground | as there |
-| The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
+| The map of a cargo | its colours in place of the picture, no trees, in a plain light at any hour | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
-| Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
+| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: the sky by the hour; of the track the original's wires for electric engines, and tunnels.
+Not done yet: rain, and the lights in windows at night; of the track the original's wires for electric engines, and tunnels.
 
 ### Worn earth
 

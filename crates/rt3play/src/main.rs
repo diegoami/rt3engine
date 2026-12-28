@@ -661,6 +661,7 @@ fn settle(
     }
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, speed);
+    host.freeze_at_noon(chrome.options().noon);
     kept.keep(chrome.options());
 }
 
@@ -946,7 +947,11 @@ fn watch_in(
                 drawing.shown(host),
             ),
             host.projection(),
-            (host.session().tick(), host.motion(), sea),
+            (
+                host.session().tick(),
+                host.motion(),
+                (sea, host.light_behind()),
+            ),
             host.orders().len(),
             state.clone(),
             game.chrome.shown(),
@@ -1127,7 +1132,11 @@ fn play_in(
                 drawing.shown(&host),
             ),
             host.projection(),
-            (host.session().tick(), host.motion(), sea),
+            (
+                host.session().tick(),
+                host.motion(),
+                (sea, host.light_behind()),
+            ),
             host.orders().len(),
             host.core().track().draft().cloned(),
             routed.world.pointer.position,

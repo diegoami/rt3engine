@@ -11,6 +11,7 @@
 
 mod air;
 mod card;
+pub mod daylight;
 mod place;
 mod river;
 mod shore;
@@ -63,6 +64,7 @@ pub struct Country {
 pub use raster3d::Planted;
 
 pub use air::{Smoke, Worn, PUFFS};
+pub use daylight::Daylight;
 
 /// A model in its place, standing upright. The card has each model once, and is told only
 /// where it stands and which way it faces.
