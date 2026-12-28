@@ -46,6 +46,26 @@ fn instruction(event: &Value) -> Option<String> {
         "upgrade-industry" => format!("Upgrade industry {}", detail["works"]),
         "buy-access" => format!("Buy access to territory {}", detail["territory"]),
         "retire-train" => format!("Retire train {}", detail["train"]),
+        "replace-locomotive" => format!(
+            "Give train {} a new locomotive, {}",
+            detail["train"],
+            text(&detail["locomotive"])
+        ),
+        "add-cars" => {
+            let with = match (detail["caboose"] == true, detail["dining"] == true) {
+                (true, true) => "a caboose and a dining car",
+                (true, false) => "a caboose",
+                (false, true) => "a dining car",
+                (false, false) => "neither caboose nor dining car",
+            };
+            let stop = match detail["station"].as_u64() {
+                Some(station) => format!("from station {station}"),
+                None => "from every stop".into(),
+            };
+            format!("Send train {} {stop} with {with}", detail["train"])
+        }
+        "electrify" => "Hang a wire over track that stands".into(),
+        "take-down-building" => format!("Take down building {} to make room", detail["building"]),
         _ => return None,
     })
 }

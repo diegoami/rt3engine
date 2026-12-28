@@ -20,7 +20,8 @@ only read.
    (`%APPDATA%\rt3engine\saves\rt3engine-lab`). You can also drop one on `tools\play.cmd`.
    No other program is needed. [How to make such a file](experiments.md#give-a-win-to-others).
 4. **Or let the bot play a new game**: choose a scenario with *Other*, then *Watch the bot*. This
-   game is kept, and *Watch* beside *Continue* shows it again.
+   game is kept, and *Watch* beside *Continue* shows it again. With a number typed beside it the bot
+   plays one certain game: [ten that are worth watching](games-worth-watching.md).
 5. **Or play yourself**: *New* and the scenario's name. *Take over* goes on with a game that you watch.
 
 ## Your first line

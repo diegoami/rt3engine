@@ -652,6 +652,13 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     if months.is_none() {
         assert_eq!(watched, alone.state_digest());
         assert_eq!(orders.len(), alone.orders().len());
+        // One of the list is the game that the list means.
+        let list = include_str!("../../../docs/evidence/bot-trials/worth-watching.tsv");
+        let begins = format!("{map}\t{seed}\t");
+        if let Some(line) = list.lines().find(|line| line.starts_with(&begins)) {
+            let hex = watched.iter().map(|byte| format!("{byte:02x}"));
+            assert_eq!(line.rsplit('\t').next(), Some(&*hex.collect::<String>()));
+        }
     }
 
     // It is there again, and can be watched again with what the bot wrote.
@@ -676,7 +683,8 @@ fn the_bot_is_watched_and_the_window_closed_in_the_middle() {
     the_bot_plays("Italy", 11, Some(8));
 }
 
-/// A whole game, where `RT3_WATCH_BOT` names a scenario of the launcher's list.
+/// A whole game, where `RT3_WATCH_BOT` names a scenario of the launcher's list, and
+/// `RT3_WATCH_SEED` its number if it is not 12.
 #[test]
 fn a_whole_game_of_the_bots_ends_as_it_does_alone() {
     let Ok(map) = std::env::var("RT3_WATCH_BOT") else {
@@ -684,7 +692,8 @@ fn a_whole_game_of_the_bots_ends_as_it_does_alone() {
         return;
     };
     let offer = OFFERS.iter().find(|offer| offer.map == map);
-    the_bot_plays(offer.expect("a scenario").map, 12, None);
+    let seed = std::env::var("RT3_WATCH_SEED").map_or(12, |seed| seed.parse().expect("a number"));
+    the_bot_plays(offer.expect("a scenario").map, seed, None);
 }
 
 /// A whole game of the bot's, with its diary, where one is named.
