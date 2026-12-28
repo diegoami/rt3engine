@@ -462,9 +462,9 @@ impl Card {
             None => self.whole(1, vec![vec![128, 128, 128, 255]]),
         };
         let rivers = river::on_land(terrain, &of.rivers);
-        let laid = |art: &Option<Rc<Texture>>, corners: fn(&TerrainLayer, &[bool]) -> Vec<f64>| {
+        let laid = |art: &Option<Rc<Texture>>, corners: &dyn Fn() -> Vec<f64>| {
             let art = art.as_ref()?;
-            let bytes = floats(corners(terrain, &rivers));
+            let bytes = floats(corners());
             let count = (bytes.len() / 28) as u32;
             let seen = self.texture(art);
             let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
@@ -475,8 +475,8 @@ impl Card {
             self.group([&seen, &self.white, &self.white, &self.white, &self.white])
         };
         let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
-        let waves = laid(&of.surf, shore::waves);
-        let streams = laid(&of.stream, river::ribbons);
+        let waves = laid(&of.surf, &|| shore::waves(terrain, &rivers, &of.calm));
+        let streams = laid(&of.stream, &|| river::ribbons(terrain, &rivers));
         let cells = (cols as u32 - 1, rows as u32 - 1);
         let wet = place::water(terrain, &rivers);
         let format = TextureFormat::Rg8Unorm;

@@ -680,7 +680,8 @@ fn a_thing_throws_its_shadow_away_from_the_sun() {
 fn waves_break_on_the_shore_and_go_by_the_clock() {
     let Some(mut card) = card() else { return };
     let mut terrain = level(0);
-    for wet in &mut terrain.water[..16 * SIDE] {
+    // The waves lie some two cells out from the land.
+    for wet in &mut terrain.water[..18 * SIDE] {
         *wet = true;
     }
     // Of the 64 pictures of a wave the first quarter is white and the rest clear. There are

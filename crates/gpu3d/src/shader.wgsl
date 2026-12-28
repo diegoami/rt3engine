@@ -38,8 +38,8 @@ struct View {
 @group(1) @binding(3) var ripple: texture_2d<f32>;
 @group(1) @binding(4) var mirrored: texture_2d<f32>;
 
-// The water's as in raster3d, at noon.
-const SEA = vec3f(0.192, 0.271, 0.376);
+// The water's own, at noon: the sea's measured, the river's as in raster3d.
+const SEA = vec3f(0.118, 0.298, 0.384);
 const RIVER = vec3f(0.278, 0.373, 0.282);
 // Trees are this much lighter than their pictures; by eye beside the original.
 const TREE_LIGHT = 1.28;
@@ -176,14 +176,14 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let here = in.world.xz / 130.0;
   let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
     + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
-  // Half of it is the sky that it mirrors, as the original has it at its highest detail; and
-  // half its own.
+  // It mirrors the sky, as the original's does at its highest detail.
   let way = normalize(in.world - view.eye.xyz);
   let up = normalize(vec3f(way.x, abs(way.y), way.z) + vec3f(unrest, 0.0, unrest) * 0.04);
   let cloud = textureSampleLevel(mirrored, smooth_, clouds_at(up), 1.0);
-  // Clouds are faint in it.
   let sky = sky_at(up, vec4f(cloud.rgb, cloud.a * 0.5));
-  var wave = mix(SEA * view.lights.x, sky, 0.5);
+  // The more so the flatter it is seen; and clouds from above too, but faintly.
+  let mirrors = mix(0.6, 0.15, smoothstep(0.03, 0.9, up.y)) + 0.25 * cloud_share(up, cloud) * up.y;
+  var wave = mix(SEA * view.lights.x, sky, mirrors);
   wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
   wave += unrest * 0.035 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
   // The sea begins slowly, far out in its first cell, and its bed shows through;
