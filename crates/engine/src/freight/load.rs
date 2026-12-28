@@ -18,7 +18,7 @@ use rt3_kit::typed::{BuildingType, CargoType, TypedError};
 use rt3_kit::{buildings, cellstate, cities, corrections, terrain, tiles, trade};
 
 use super::draws::OpeningDraws;
-use super::opening::{self, Body, Plot, Standing};
+use super::opening::{self, Body, Plot, Standing, Stood};
 use super::settle::{Class, Model, Settlement, Town, Trait};
 use super::{
     settle, sizes, BuildingKind, Cargo, Draw, Freight, FreightError, FreightMap, Ground, Land,
@@ -218,11 +218,23 @@ impl Loaded {
         let (land, rules) = (&self.land, &self.settlement);
         map.buildings = match drawn {
             Some(drawn) => {
-                opening::raise(&self.plot, land, &map.ground, rules, map.buildings, drawn)
+                opening::raise(&self.plot, land, &map.ground, rules, map.buildings, drawn).0
             }
             None => settle(land, &map.ground, &map.kinds, rules, map.buildings, seed),
         };
         map
+    }
+
+    /// The buildings a new game draws and how each stands, in their order.
+    pub(super) fn drawn(&self, drawn: Option<OpeningDraws>) -> Vec<(Placed, Stood)> {
+        let Some(drawn) = drawn else {
+            return Vec::new();
+        };
+        let own = self.map.buildings.clone();
+        let (land, rules, ground) = (&self.land, &self.settlement, &self.map.ground);
+        let (all, stood) = opening::raise(&self.plot, land, ground, rules, own, drawn);
+        let all = all.into_iter().skip(self.map.buildings.len());
+        all.zip(stood).collect()
     }
 
     /// The town nearest to a cell.

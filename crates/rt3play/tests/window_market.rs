@@ -14,6 +14,7 @@ use engine::prices::{LocomotivePrice, Prices};
 use engine::session::{Session, SessionOrder};
 use rt3_kit::trees::Trees;
 use rt3_kit::typed::Power;
+use rt3ctl::session_cmd::{self, Action, SessionCommand, SessionStore};
 use rt3play::chrome::{Control, Rect};
 use rt3play::railway::EngineView;
 use rt3play::Projection;
@@ -290,17 +291,28 @@ fn build(window: &mut Window, places: &[[f64; 2]]) {
 #[test]
 fn a_draft_over_a_slope_costs_what_it_says() {
     let dir = Dir::new("slope");
-    let size = (WIDTH, HEIGHT);
-    let Some(mut window) = Installed::open_map(&dir.0, "Pacific NW", size, true) else {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the draft over a slope");
         return;
     };
-    window.click_control(Control::Start, 50);
-    settle(&mut window, 52);
-    window.read_on(54);
-    let session = window.host.session();
+    let [checkpoint, log] = ["session.json", "orders.jsonl"].map(|name| dir.0.join(name));
+    let _ = session_cmd::run(SessionCommand {
+        checkpoint: checkpoint.clone(),
+        log: log.clone(),
+        path: Some(home),
+        json: false,
+        action: Action::InitMap {
+            map: "Pacific NW".to_string(),
+            months: 600,
+            seed: 7,
+            costs: true,
+            computer_players: 0,
+        },
+    });
+    let opened = SessionStore::open(checkpoint, log, None);
+    let mut opened = opened.map_err(|why| why.to_string()).expect("opens");
+    let session = &opened.session;
     // Two stations with a slope between them, by what the session allows.
-    let world = session.track_world();
     use engine::track::{distance, TrackWorld};
     let town = &session.places()[0];
     let near = |reach: std::ops::Range<f64>, from: [f64; 2]| {
@@ -323,7 +335,8 @@ fn a_draft_over_a_slope_costs_what_it_says() {
             .collect::<Vec<_>>()
     };
     // The draft goes straight between the nearer ends: it climbs, and no house is in its way.
-    let climb = |from: [f64; 2], to: [f64; 2]| -> Option<f64> {
+    let climb = |session: &Session, from: [f64; 2], to: [f64; 2]| -> Option<f64> {
+        let world = session.track_world();
         let ends = |at: [f64; 2]| engine::track::station_track(at, 0.0);
         let (a, b) = (ends(from), ends(to));
         let pairs = a.iter().flat_map(|a| b.iter().map(move |b| (*a, *b)));
@@ -340,15 +353,39 @@ fn a_draft_over_a_slope_costs_what_it_says() {
         })?;
         Some((world.height(a) - world.height(b)).abs()).filter(|up| (60.0..140.0).contains(up))
     };
+    let station = |at: [f64; 2]| SessionOrder::BuildTracksideStation {
+        at,
+        heading: 0.0,
+        size: Default::default(),
+    };
     let pair = near(0.0..700.0, town.at).into_iter().find_map(|from| {
         let there = near(1_000.0..1_500.0, from).into_iter();
-        let there = there.filter_map(|to| Some((climb(from, to)?, to)));
-        let best = there.max_by(|a, b| a.0.total_cmp(&b.0));
-        best.map(|(_, to)| (from, to))
+        let there = there.filter_map(|to| Some((climb(session, from, to)?, to)));
+        let mut there: Vec<(f64, [f64; 2])> = there.collect();
+        there.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Stations level their ground, by which the slope beside them grows.
+        let mut there = there.into_iter().map(|(_, to)| [from, to].map(station));
+        there.find(|both| {
+            let mut trial = session.clone();
+            let stand = both.iter().all(|one| trial.apply(one.clone()).is_ok());
+            stand && climb(&trial, from, trial.built_stations()[1].at).is_some()
+        })
     });
-    let (from, to) = pair.expect("a slope by the town");
-    build(&mut window, &[from, to]);
-    // Where the clicks put them.
+    // By order: on a hillside a click lands up to 300 units off.
+    for order in pair.expect("a slope by the town") {
+        opened
+            .session
+            .apply(order.clone())
+            .expect("as in the trial");
+        let kept = opened.store.commit(&opened.session, &order);
+        kept.map_err(|why| why.to_string()).expect("kept");
+    }
+    let saved = opened.store.save(&opened.session);
+    saved.map_err(|why| why.to_string()).expect("saved");
+    drop(opened);
+    let mut window = Installed::resume(&dir.0, WIDTH, HEIGHT).expect("the installation");
+    settle(&mut window, 52);
+    window.read_on(54);
     let built = |nth: usize| window.host.session().built_stations()[nth].at;
     let (from, to) = (built(0), built(1));
     let cash = window.host.session().player().cash;

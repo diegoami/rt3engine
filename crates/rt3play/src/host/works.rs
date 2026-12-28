@@ -175,8 +175,8 @@ impl SessionHost {
                 slot: DRAWN_BASE + house.building,
                 kind: BuildingKind::Building,
                 centre: [0, 1].map(|axis| (a[axis] + c[axis]) / 2.0),
-                heading: 0.0,
-                half_extent: [0, 1].map(|axis| (c[axis] - a[axis]).abs() / 2.0),
+                heading: house.heading,
+                half_extent: house.half,
                 orientation: Orientation::Declared,
                 extent: Extent::Declared,
             };

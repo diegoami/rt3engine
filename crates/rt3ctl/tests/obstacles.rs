@@ -59,7 +59,9 @@ fn lone_house(session: &Session) -> (usize, WorldPoint, [WorldPoint; 2]) {
             Err(Track::CrossesFootprint { slot, .. }) if slot == DRAWN_BASE + building
         );
         let free = check(session, &beside).is_ok();
-        (slot && free).then_some((building, middle, ends))
+        // Some have a yard in their middle.
+        let solid = session.building_at(middle).is_some();
+        (slot && free && solid).then_some((building, middle, ends))
     });
     found.expect("a house by itself")
 }

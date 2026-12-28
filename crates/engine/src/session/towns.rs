@@ -42,6 +42,9 @@ pub struct DrawnBuilding {
     pub building: usize,
     /// The type it is shown as, by the installation's name.
     pub model: String,
+    /// Its turn in radians, and half its width and depth before it.
+    pub heading: f64,
+    pub half: [f64; 2],
     /// The corners of its ground.
     pub corners: Vec<WorldPoint>,
 }
@@ -128,10 +131,13 @@ impl Session {
         });
         drawn
             .filter_map(|(building, placed)| {
+                let (model, heading, half) = bodies.look(building, placed)?;
                 Some(DrawnBuilding {
                     building,
-                    model: bodies.look(building, placed)?.to_string(),
-                    corners: bodies.outline(placed)?,
+                    model: model.to_string(),
+                    heading,
+                    half,
+                    corners: bodies.outline(building, placed)?,
                 })
             })
             .collect()
@@ -147,7 +153,7 @@ impl Session {
         let print = prints.find(|print| distance(middle_of(&print.polygon), at) < 1.0);
         let corners = match print {
             Some(print) => print.polygon.clone(),
-            None => obstacles.bodies.outline(placed)?,
+            None => obstacles.bodies.outline(building, placed)?,
         };
         Some((freight.map().kinds[placed.kind].name.clone(), corners))
     }

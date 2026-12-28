@@ -4,12 +4,13 @@
 //! map), and asks it at both edges of each piece of track (`0x0049ed16`).
 
 use std::collections::BTreeMap;
+use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use rt3_kit::quarters::{Quarters, QUARTERS};
 
-use super::opening::{Body, Standing};
-use super::{Class, Freight, Loaded, Placed, CELL_UNITS};
+use super::opening::{Body, Standing, Stood};
+use super::{Class, Freight, Loaded, OpeningDraws, Placed, CELL_UNITS};
 
 /// By this version of the rule buildings that a game drew stand in the way of track.
 pub const OBSTACLES_VERSION: u32 = 1;
@@ -31,29 +32,46 @@ pub struct Bodies {
     saved: Vec<Option<Standing>>,
     /// Quarters across and down the map.
     side: [usize; 2],
-    of: BTreeMap<(usize, u32), Arc<Body>>,
-    /// The types of each kind and size as the installation names them, with the styles of
-    /// town that have them.
-    looks: BTreeMap<(usize, u32), Vec<(u32, String)>>,
+    /// By the index of [`super::Settlement::models`].
+    types: Vec<Type>,
+    /// Those of each kind and size.
+    of: BTreeMap<(usize, u32), Vec<usize>>,
+    /// The buildings of the opening as the game drew them, by their place behind the first.
+    opening: Vec<(Placed, Stood)>,
     /// The style of each town, by its id.
     styles: BTreeMap<u16, u32>,
 }
 
+/// A type of building.
+#[derive(Debug, Clone)]
+struct Type {
+    /// As the installation names it, and the styles of town that have it.
+    name: String,
+    styles: u32,
+    body: Arc<Body>,
+}
+
+/// How a building stands: its type, and its turn in radians.
+struct Stands<'a> {
+    of: &'a Type,
+    turn: f32,
+}
+
 impl Loaded {
-    /// What the buildings of a game on this map cover: of the types of a kind and a size the
-    /// first, for which of them a building was drawn as is not kept.
-    pub fn bodies(&self) -> Bodies {
-        let mut of = BTreeMap::new();
-        let mut looks: BTreeMap<(usize, u32), Vec<(u32, String)>> = BTreeMap::new();
-        for (model, name) in self.settlement.models.iter().zip(&self.plot.names) {
-            let same = looks.entry((model.kind, model.size)).or_default();
-            same.push((model.styles, name.clone()));
+    /// What the buildings of a game on this map cover, whose opening was `drawn` so.
+    pub fn bodies(&self, drawn: Option<OpeningDraws>) -> Bodies {
+        let models = self.settlement.models.iter();
+        let mut of: BTreeMap<(usize, u32), Vec<usize>> = BTreeMap::new();
+        for (index, model) in models.clone().enumerate() {
+            of.entry((model.kind, model.size)).or_default().push(index);
         }
+        let types = models.zip(&self.plot.names).zip(&self.plot.bodies);
+        let types = types.map(|((model, name), body)| Type {
+            name: name.clone(),
+            styles: model.styles,
+            body: Arc::clone(body),
+        });
         let towns = self.settlement.towns.iter();
-        for (model, body) in self.settlement.models.iter().zip(&self.plot.bodies) {
-            let same = of.entry((model.kind, model.size));
-            same.or_insert_with(|| Arc::clone(body));
-        }
         let side = [self.land.cols, self.land.rows].map(|cells| cells * QUARTERS);
         let names = self.map.kinds.iter().map(|kind| kind.name.clone());
         Bodies {
@@ -65,7 +83,8 @@ impl Loaded {
             saved: Vec::new(),
             side,
             of,
-            looks,
+            types: types.collect(),
+            opening: self.drawn(drawn),
             styles: towns.map(|town| (town.id, town.style)).collect(),
         }
     }
@@ -75,7 +94,7 @@ impl Loaded {
     /// [`Loaded::bodies`] of a saved game: the buildings of the save are in the way too, by
     /// their own bodies and as they stand turned.
     pub fn saved_bodies(&self) -> Bodies {
-        let bodies = self.bodies();
+        let bodies = self.bodies(None);
         let all = self.map.buildings.iter().zip(&self.plot.standing);
         let saved = all.map(|(placed, standing)| {
             let is_railway = bodies.is_of_a_railway(placed.kind);
@@ -95,6 +114,17 @@ pub struct Covered {
     /// By quarter: the building's place in the list and its kind.
     whose: BTreeMap<(i32, i32), (usize, usize)>,
     names: Arc<[String]>,
+}
+
+/// The ends of the ground of quarters, in world units: west, south, east, north.
+fn bounds(quarters: impl Iterator<Item = (i32, i32)>) -> Option<[f64; 4]> {
+    let ends = quarters.fold(None, |found: Option<[i32; 4]>, (x, z)| {
+        let [a, b, c, d] = found.unwrap_or([x, z, x, z]);
+        Some([a.min(x), b.min(z), c.max(x), d.max(z)])
+    });
+    let [west, south, east, north] = ends?;
+    let line = |quarter: i32| f64::from(quarter) * CELL_UNITS / QUARTERS as f64;
+    Some([west, south, east + 1, north + 1].map(line))
 }
 
 fn quarter(at: [f64; 2]) -> (i32, i32) {
@@ -126,31 +156,51 @@ impl Covered {
 }
 
 impl Bodies {
-    /// The type a building is shown as, by the installation's name for it: one of its kind and
-    /// size that its town's style has. Declared: which of them goes by its number, for what
-    /// the game drew is not kept.
-    pub fn look(&self, building: usize, placed: &Placed) -> Option<&str> {
-        let all = self.looks.get(&(placed.kind, placed.size))?;
-        let style = self.styles.get(&placed.town).copied().unwrap_or(0).min(31);
-        let own: Vec<&String> = (all.iter())
-            .filter(|(styles, _)| styles >> style & 1 == 1)
-            .map(|(_, name)| name)
-            .collect();
-        match own.is_empty() {
-            true => all.get(building % all.len()).map(|(_, name)| name.as_str()),
-            false => Some(own[building % own.len()].as_str()),
+    /// How a building stands that the game drew. One of the opening stands as it was drawn. Of
+    /// one that came later only the place, the kind and the size are kept. Declared: its type
+    /// is one of its kind and size that its town's style has, and its turn a quarter from none
+    /// to three, both by its number.
+    fn stands(&self, building: usize, placed: &Placed) -> Option<Stands<'_>> {
+        let drawn = building.checked_sub(self.first);
+        let drawn = drawn.and_then(|nth| self.opening.get(nth));
+        // Its place in the list may have gone to another since.
+        if let Some((_, stood)) = drawn.filter(|(one, _)| one == placed) {
+            return Some(Stands {
+                of: &self.types[stood.model],
+                turn: stood.turn,
+            });
         }
+        let all = self.of.get(&(placed.kind, placed.size))?;
+        let style = self.styles.get(&placed.town).copied().unwrap_or(0).min(31);
+        let own = all
+            .iter()
+            .filter(|one| self.types[**one].styles >> style & 1 == 1);
+        let own: Vec<usize> = own.copied().collect();
+        let own = if own.is_empty() { all } else { &own };
+        Some(Stands {
+            of: &self.types[own[building % own.len()]],
+            turn: (building / own.len() % 4) as f32 * FRAC_PI_2,
+        })
+    }
+
+    /// The type a building is shown as, by the installation's name for it, its turn in
+    /// radians and half its width and depth before it is turned, in world units.
+    pub fn look(&self, building: usize, placed: &Placed) -> Option<(&str, f64, [f64; 2])> {
+        let stands = self.stands(building, placed)?;
+        let middle = [placed.x, placed.z];
+        let [west, south, east, north] = bounds(stands.of.body.turned(middle, 0.0))?;
+        let half = [east - west, north - south].map(|side| side / 2.0);
+        Some((&stands.of.name, f64::from(stands.turn), half))
     }
 
     /// Every type [`Bodies::look`] can name for a building of these towns.
     pub fn all_looks(&self) -> impl Iterator<Item = &str> {
         let has = |styles: u32| {
             let mut towns = self.styles.values();
-            towns.any(|style| styles >> (*style).min(31) & 1 == 1)
+            towns.any(|style| *style > 31 || styles >> *style & 1 == 1)
         };
-        let all = self.looks.values().flatten();
-        all.filter(move |(styles, _)| has(*styles))
-            .map(|(_, name)| name.as_str())
+        let all = self.types.iter().filter(move |one| has(one.styles));
+        all.map(|one| one.name.as_str())
     }
 
     /// Whether a kind is a railway's own: a station, what serves one or stands beside it.
@@ -164,16 +214,10 @@ impl Bodies {
     }
 
     /// The corners of the ground a building covers, around it, in world units.
-    pub fn outline(&self, placed: &Placed) -> Option<Vec<[f64; 2]>> {
-        let body = self.of.get(&(placed.kind, placed.size))?;
-        let all = body.unturned([placed.x, placed.z]);
-        let bounds = all.fold(None, |found: Option<[i32; 4]>, (x, z)| {
-            let [a, b, c, d] = found.unwrap_or([x, z, x, z]);
-            Some([a.min(x), b.min(z), c.max(x), d.max(z)])
-        });
-        let [west, south, east, north] = bounds?;
-        let line = |quarter: i32| f64::from(quarter) * CELL_UNITS / QUARTERS as f64;
-        let (west, south, east, north) = (line(west), line(south), line(east + 1), line(north + 1));
+    pub fn outline(&self, building: usize, placed: &Placed) -> Option<Vec<[f64; 2]>> {
+        let stands = self.stands(building, placed)?;
+        let ground = stands.of.body.turned([placed.x, placed.z], stands.turn);
+        let [west, south, east, north] = bounds(ground)?;
         Some(vec![
             [west, south],
             [east, south],
@@ -183,17 +227,17 @@ impl Bodies {
     }
 
     /// What the buildings cover that a game drew and that stand now, but for those that are
-    /// `known` to be in the way otherwise. Declared: each stands unturned, as it is drawn.
+    /// `known` to be in the way otherwise.
     /// Those of a save are among them where it was asked for, as they stand.
     pub fn covered(&self, freight: &Freight, known: impl Fn(usize) -> bool) -> Covered {
         let mut all = Covered::none(self);
         for (index, placed) in freight.standing().filter(|(index, _)| !known(*index)) {
             let at = [placed.x, placed.z];
             let ground: Vec<(i32, i32)> = match self.saved.get(index) {
-                Some(Some(saved)) => saved.body.turned(at, f64::from(saved.turn)).collect(),
+                Some(Some(saved)) => saved.body.turned(at, saved.turn).collect(),
                 _ if index < self.first => continue,
-                _ => match self.of.get(&(placed.kind, placed.size)) {
-                    Some(body) => body.unturned(at).collect(),
+                _ => match self.stands(index, placed) {
+                    Some(one) => one.of.body.turned(at, one.turn).collect(),
                     None => continue,
                 },
             };

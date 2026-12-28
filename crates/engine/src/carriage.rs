@@ -284,7 +284,7 @@ impl Opening {
                 [wanted.early_rails, wanted.slots],
             )
             .map_err(|error| WorldError::new(map, error))?;
-        Ok(Self::with_loaded(loaded, engines, freight))
+        Ok(Self::with_loaded(loaded, engines, freight, wanted.drawn))
     }
 
     /// Imports a save's placed buildings and freight state with this installation's types.
@@ -354,11 +354,16 @@ impl Opening {
         let bodies = Some(loaded.saved_bodies());
         Ok(Opening {
             bodies,
-            ..Self::with_loaded(loaded, &catalogue.locomotives, freight)
+            ..Self::with_loaded(loaded, &catalogue.locomotives, freight, None)
         })
     }
 
-    fn with_loaded(loaded: Loaded, engines: &Family<Locomotive>, freight: Freight) -> Opening {
+    fn with_loaded(
+        loaded: Loaded,
+        engines: &Family<Locomotive>,
+        freight: Freight,
+        drawn: Option<OpeningDraws>,
+    ) -> Opening {
         let towns = &loaded.settlement.towns;
         let engines = || {
             let named = |(file, engine): &(String, Locomotive)| {
@@ -366,7 +371,7 @@ impl Opening {
             };
             engines.iter().map(named)
         };
-        let bodies = Some(loaded.bodies());
+        let bodies = Some(loaded.bodies(drawn));
         Opening {
             bodies,
             regions: (towns.iter().filter(|town| town.region))
