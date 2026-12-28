@@ -251,3 +251,145 @@ fn a_joint_ends_with_the_track_it_is_on() {
     assert!(!hang_together(&session));
     replays(&boot, &session);
 }
+
+/// The two branches with a station on each.
+fn with_stations(events: Vec<ScenarioEvent>) -> (Session, Session) {
+    let (boot, mut session) = two_branches(events);
+    for (path, x) in [(0, 900.0), (1, 2_400.0)] {
+        let station = SessionOrder::BuildStationOnTrack {
+            path,
+            at: [x, Z + 290.0],
+            flipped: false,
+            size: Default::default(),
+        };
+        lay(&mut session, station);
+    }
+    (boot, session)
+}
+
+/// A train between them, which has no way but over the other company's line.
+fn with_a_guest(events: Vec<ScenarioEvent>) -> (Session, Session) {
+    let (boot, mut session) = with_stations(events);
+    let train = SessionOrder::BuyTrain {
+        locomotive: "Quick".to_string(),
+        cars: vec!["Boxcar".to_string(); 3],
+    };
+    lay(&mut session, train);
+    let stops = session.built_stations().iter().map(|one| one.id).collect();
+    let sent = SessionOrder::AssignSchedule {
+        train: 1,
+        stops,
+        dwell_ticks: 5,
+    };
+    lay(&mut session, sent);
+    (boot, session)
+}
+
+/// Where the head of the player's train is, and whether it waits for another.
+fn head(session: &Session) -> (WorldPoint, bool) {
+    let train = &session.trains()[0];
+    let trip = train.trip.or(train.drawn).expect("on its way");
+    let [x, z, _] = trip.movement.position().1;
+    ([x, z], train.waiting)
+}
+
+#[test]
+fn a_train_runs_over_anothers_line_and_gives_way_there() {
+    let (boot, mut session) = with_a_guest(Vec::new());
+    // Told to go first, which does not help it here.
+    let priority = engine::session::Priority::High;
+    lay(
+        &mut session,
+        SessionOrder::SetPriority { train: 1, priority },
+    );
+    let route = session.trains()[0].route.expect("a way").0.clone();
+    let over: Vec<f64> = route
+        .points
+        .iter()
+        .filter(|at| at[1] == Z)
+        .map(|at| at[0])
+        .collect();
+    assert!(over.contains(&700.0) && over.contains(&2_200.0), "{over:?}");
+
+    let (mut waited, mut calls) = (0, [false; 2]);
+    for _ in 0..TPM * 24 {
+        session.step_ticks(1);
+        let own = head(&session);
+        // Theirs do not notice the guest: one waits while another of their own runs, alone.
+        let trains = only(&session).trains;
+        for (index, one) in trains.iter().enumerate().filter(|(_, one)| one.waiting) {
+            let mut others = trains
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index);
+            assert!(
+                others.any(|(_, other)| other.moved > 0.0),
+                "{} waits for a guest",
+                one.id
+            );
+        }
+        if own.1 {
+            waited += 1;
+            // With its head or a car of it still on their line.
+            assert!(own.0[1] - Z < 4.0 * 24.0, "it waits at {:?}", own.0);
+        }
+        for (call, x) in calls.iter_mut().zip([900.0, 2_400.0]) {
+            *call |= own.0 == [x, Z + 290.0];
+        }
+    }
+    assert_eq!(calls, [true; 2], "it came to both of its stations");
+    assert!(waited > 0, "they never met");
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_train_on_anothers_line_keeps_the_joint_from_an_undo() {
+    let (_, session) = with_a_guest(Vec::new());
+    let mut tried = session.clone();
+    // The last things built are the stations; one of them is a stop.
+    assert!(tried.apply(SessionOrder::RemoveLastBuild).is_err());
+}
+
+#[test]
+fn a_guest_stops_where_the_line_it_ran_on_is_destroyed() {
+    let mut quake = on_theirs(Trigger::MonthBeginning, Action::Destroy(Belongings::Track));
+    quake
+        .conditions
+        .push(asks(Measure::ForceTerritories, Comparison::Equal, 1));
+    quake.territory = Territory::One(2);
+    let (boot, mut session) = with_a_guest(vec![quake]);
+    session.step_ticks(TPM * 2);
+    assert!(session.trains()[0].route.is_none(), "it has no way left");
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_guest_runs_on_when_the_line_becomes_its_companys() {
+    let (boot, mut session) = with_a_guest(Vec::new());
+    session.step_ticks(20);
+    let before = head(&session).0;
+    for _ in 0..10 {
+        let price = session.outlook(OTHERS, 1).expect("it can be asked").most;
+        let company = OTHERS;
+        lay(
+            &mut session,
+            SessionOrder::Deal(Deal::OfferMerger { company, price }),
+        );
+        if session.last_vote().expect("a vote").carried {
+            break;
+        }
+        session.step_ticks(YEAR);
+    }
+    assert!(session.last_vote().expect("a vote").carried);
+    let train = &session.trains()[0];
+    assert!(train.route.is_some() && train.trip.is_some());
+    session.step_ticks(TPM);
+    let [x, z, _] = session.trains()[0]
+        .drawn
+        .expect("somewhere")
+        .movement
+        .position()
+        .1;
+    assert_ne!([x, z], before);
+    replays(&boot, &session);
+}

@@ -1,11 +1,14 @@
 //! What hangs together where companies join each other's track (#711,
 //! `docs/evidence/shared-track-v1.md`).
 
-use super::{BuiltStation, Session};
-use crate::track::{shared::is_on, ChainPoint, Join};
+use std::borrow::Cow;
 
-/// The rules by which track joins another company's, by their number in a game's boot. Trains
-/// do not run over it yet, and nobody is paid; so no new game has it.
+use super::fleet::{in_order, key, Fleet, Legs, Rails, Span};
+use super::{BuiltStation, Session};
+use crate::track::{shared::is_on, ChainPoint, Join, Network, WorldPoint};
+
+/// The rules by which track joins another company's, by their number in a game's boot. Nobody
+/// is paid for the use of a line yet; so no new game has it.
 pub const SHARED_TRACK_VERSION: u32 = 1;
 
 /// All track of a map by what hangs together: two parts with one number do.
@@ -123,4 +126,143 @@ impl Session {
         let mut from = parts(&from).into_iter();
         from.any(|(a, part)| to.iter().any(|(b, other)| a != *b && part == *other))
     }
+
+    /// The network of the company's that has all track its own hangs together with by a joint,
+    /// each joint a branch: over it its trains find their ways. `None` where there is no
+    /// joint, and so in every game without them.
+    pub(super) fn with_theirs(&self, network: &Network) -> Option<Network> {
+        if !self.shared_track {
+            return None;
+        }
+        let joints = |network: &Network| {
+            let joins = network.joins().iter().flatten().flatten();
+            let company = joins.filter_map(|join| match join {
+                Join::Another { company } => Some(*company),
+                _ => None,
+            });
+            company.min()
+        };
+        let mut all: Option<Network> = None;
+        // Each round names one company less: what is merged is a branch.
+        while let Some(company) = joints(all.as_ref().unwrap_or(network)) {
+            let theirs = self.network_of(company)?;
+            let own = all.as_ref().unwrap_or(network);
+            all = Some(own.with(&theirs, company).network);
+        }
+        all
+    }
+
+    fn network_of(&self, company: u32) -> Option<Cow<'_, Network>> {
+        let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        if let Some(one) = rivals.into_iter().find(|one| one.id == company) {
+            return Some(Cow::Borrowed(&one.seat.network));
+        }
+        // One that only stands there.
+        let railway = self.others().iter().find(|one| one.company == company)?;
+        Some(Cow::Owned(Network::standing(railway.lines.clone(), &[])))
+    }
+
+    /// Does something with the rails the company's trains may run on, its own and those that
+    /// a joint leads to.
+    pub(super) fn over_all<T>(&self, work: impl FnOnce(&Rails) -> T) -> T {
+        let all = self.with_theirs(&self.network);
+        work(&Rails {
+            network: all.as_ref().unwrap_or(&self.network),
+            ..self.rails()
+        })
+    }
+
+    /// The companies its joints lead to.
+    fn hosts(&self) -> Vec<u32> {
+        if !self.shared_track {
+            return Vec::new();
+        }
+        let joins = self.network.joins().iter().flatten().flatten();
+        let mut hosts: Vec<u32> = joins
+            .filter_map(|join| match join {
+                Join::Another { company } => Some(*company),
+                _ => None,
+            })
+            .collect();
+        hosts.sort_unstable();
+        hosts.dedup();
+        hosts
+    }
+
+    /// Where its joints to a company's track are.
+    fn joints_to(&self, company: u32) -> Vec<WorldPoint> {
+        let named = self.network.joins().iter().zip(self.network.paths());
+        let at = named.flat_map(|(joins, points)| {
+            let ends = [points[0], points[points.len() - 1]];
+            let ends = joins.iter().zip(ends);
+            ends.filter(|(join, _)| **join == Some(Join::Another { company }))
+                .map(|(_, at)| at)
+        });
+        at.collect()
+    }
+
+    /// The stretches of the others' lines its joints lead to, as its own trains' ways have
+    /// them.
+    pub(super) fn legs_of_others(&self) -> Legs {
+        let mut legs = Legs::default();
+        for company in self.hosts() {
+            let (Some(network), joints) = (self.network_of(company), self.joints_to(company))
+            else {
+                continue;
+            };
+            for line in network.paths() {
+                let cut = cut_at(line, &joints);
+                let keys: Vec<_> = cut.iter().map(|[x, z]| key(&[*x, *z, 0.0])).collect();
+                for pair in keys.windows(2) {
+                    legs.insert(in_order(pair[0], pair[1]), company);
+                }
+            }
+        }
+        legs
+    }
+
+    /// The line that the trains of the companies hold whose track it has joined.
+    pub(super) fn line_of_others(&self, own: &Fleet) -> Vec<Span> {
+        let mut held = Vec::new();
+        for company in self.hosts() {
+            let joints = self.joints_to(company);
+            let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+            for one in rivals.into_iter().filter(|one| one.id == company) {
+                if let Some(fleet) = &one.seat.fleet {
+                    held.extend(fleet.held(own, |line| cut_at(line, &joints)));
+                }
+            }
+        }
+        held
+    }
+
+    /// Lets the trains look for their ways anew after another company changed its track.
+    pub(super) fn follow_others(&mut self) {
+        let changes = self.changes_by_others();
+        if self.others_seen == changes {
+            return;
+        }
+        self.others_seen = changes;
+        if !self.hosts().is_empty() {
+            self.trains_go_on(None);
+        }
+    }
+}
+
+/// A line with the points of it among `places` added, where it has none.
+fn cut_at(line: &[WorldPoint], places: &[WorldPoint]) -> Vec<WorldPoint> {
+    use crate::track::{distance, nearest_on_segment, CONTACT_TOLERANCE};
+    let mut cut = vec![line[0]];
+    for pair in line.windows(2) {
+        let on = |at: &&WorldPoint| {
+            let away = distance(nearest_on_segment(**at, pair[0], pair[1]), **at);
+            away <= CONTACT_TOLERANCE && **at != pair[0] && **at != pair[1]
+        };
+        let mut here: Vec<WorldPoint> = places.iter().filter(on).copied().collect();
+        here.sort_by(|a, b| distance(*a, pair[0]).total_cmp(&distance(*b, pair[0])));
+        here.dedup();
+        cut.extend(here);
+        cut.push(pair[1]);
+    }
+    cut
 }

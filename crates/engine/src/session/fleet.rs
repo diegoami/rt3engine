@@ -430,6 +430,9 @@ pub(super) struct Fleet {
     trains: Vec<Owned>,
     /// Where there is double track. It follows from the network.
     double: Double,
+    /// The stretches of other companies' lines its trains may run over, with whose they are.
+    /// It follows from the networks.
+    theirs: Legs,
 }
 
 /// Money credited and direct operating costs charged to a train this game year.
@@ -506,7 +509,7 @@ pub(super) fn key(point: &[f64; 3]) -> Key {
 /// A part of one straight stretch of line, between two of its points in an
 /// order that is the same from either side.
 #[derive(Debug, Clone, Copy)]
-struct Span {
+pub(super) struct Span {
     ends: [Key; 2],
     from: f64,
     to: f64,
@@ -518,6 +521,9 @@ struct Span {
 /// Where the straight stretches of line have two tracks, by their ends in their order: from
 /// where to where, from the first of them.
 type Double = HashMap<[Key; 2], Vec<(f64, f64)>>;
+
+/// Stretches of line by their ends in their order, with the company each is of.
+pub(super) type Legs = HashMap<[Key; 2], u32>;
 
 /// The stretches of `path` between two distances along it.
 fn spans(path: &Path, from: f64, to: f64, double: &Double) -> Vec<Span> {
@@ -724,6 +730,7 @@ impl Fleet {
             version,
             trains: Vec::new(),
             double: Double::default(),
+            theirs: Legs::default(),
         }
     }
 
@@ -863,7 +870,10 @@ impl Fleet {
 
     /// Runs every train for a tick. `worth` is what a train's cargo is worth,
     /// which decides who goes first where two meet, and `rule` how locomotives pull.
-    fn run(&mut self, worth: &dyn Fn(&Aboard) -> f64, rule: Option<&Rule>) {
+    /// `others` is the line that trains of other companies hold, where this one's may be:
+    /// there a train of this one is a guest, and gives way whatever its priority is
+    /// (`0x004b2580`).
+    fn run(&mut self, worth: &dyn Fn(&Aboard) -> f64, rule: Option<&Rule>, others: &[Span]) {
         let count = self.trains.len();
         for index in 0..count {
             let train = &self.trains[index];
@@ -884,7 +894,7 @@ impl Fleet {
                         && train.state == State::Running
                         && touch(&own, &train.under(0.0, train.head(), 0.0, &self.double))
                 });
-                if held {
+                if held || touch(&own, others) {
                     State::Waiting
                 } else {
                     State::Running
@@ -893,7 +903,7 @@ impl Fleet {
             self.trains[index].state = state;
         }
         // Where each running train goes, if it is let.
-        let nexts: Vec<Option<(f64, f64)>> = self
+        let mut nexts: Vec<Option<(f64, f64)>> = self
             .trains
             .iter()
             .map(|train| {
@@ -901,7 +911,26 @@ impl Fleet {
                 runs.then(|| train.next(rule)).flatten()
             })
             .collect();
-        let halts = self.meetings(worth, &nexts);
+        // One that gives way to another company's holds no line itself.
+        let mut gives_way = vec![false; count];
+        if !others.is_empty() {
+            for ((train, next), gives) in self.trains.iter().zip(&mut nexts).zip(&mut gives_way) {
+                let Some((to, _)) = *next else {
+                    continue;
+                };
+                let head = train.head();
+                *gives = touch(&train.under(0.0, head, to - head, &self.double), others);
+                if *gives {
+                    *next = None;
+                }
+            }
+        }
+        let mut halts = self.meetings(worth, &nexts);
+        for ((halt, gives), train) in halts.iter_mut().zip(gives_way).zip(&self.trains) {
+            if gives {
+                *halt = Some(train.head());
+            }
+        }
         for ((train, halt), next) in self.trains.iter_mut().zip(halts).zip(nexts) {
             let (before, served) = (train.head(), train.served());
             let Some(trip) = &mut train.trip else {
@@ -928,6 +957,49 @@ impl Fleet {
             }
             train.moved = train.head() - before;
         }
+    }
+
+    /// The line its running trains hold and come to in a tick, for a fleet of guests on it:
+    /// with their points and their double track. `cut` adds the points where the guests'
+    /// track joins.
+    pub(super) fn held(
+        &self,
+        guests: &Fleet,
+        cut: impl Fn(&[WorldPoint]) -> Vec<WorldPoint>,
+    ) -> Vec<Span> {
+        let mut held = Vec::new();
+        for train in &self.trains {
+            let Some(trip) = train
+                .trip
+                .as_ref()
+                .filter(|_| train.state == State::Running)
+            else {
+                continue;
+            };
+            let (path, head) = (&trip.movement.path, train.head());
+            let ahead = trip.movement.speed.max(1.0);
+            let (from, to) = (head - room(&train.consist), head + ahead);
+            // Only the legs it is on, with the points of the joints.
+            let along = &path.cumulative;
+            let first = along.partition_point(|at| *at <= from.max(0.0));
+            let first = first.saturating_sub(1);
+            let last = along.partition_point(|at| *at < to).min(along.len() - 1);
+            if last <= first {
+                continue;
+            }
+            let line: Vec<WorldPoint> = path.points[first..=last]
+                .iter()
+                .map(|[x, z, _]| [*x, *z])
+                .collect();
+            let line = cut(&line);
+            let points = line.iter().map(|[x, z]| [*x, *z, 0.0]).collect();
+            let Some(under) = Path::from_points(vec![0; line.len()], points) else {
+                continue;
+            };
+            let start = along[first];
+            held.extend(spans(&under, from - start, to - start, &guests.double));
+        }
+        held
     }
 
     /// Where in this tick a train has to stop for another, by train.
@@ -1061,7 +1133,12 @@ fn wear(
         }
         if train.moved > 0.0 {
             let way = (head - train.moved, head);
+            let on_theirs = train
+                .trip
+                .as_ref()
+                .is_some_and(|trip| is_among(&trip.movement.path, head, &fleet.theirs));
             let draw = || wear.draws.unit();
+            let when = (when.0, when.1, on_theirs);
             haul.pass(&puller, &pulled.load, &pulled.way.slopes, way, when, draw);
         }
         if let Some(trouble) = haul.trouble.filter(|_| well) {
@@ -1093,6 +1170,26 @@ fn wear(
         }
     }
     wear
+}
+
+/// Whether the stretch of a way at a distance along it is one of those.
+fn is_among(path: &Path, at: f64, legs: &Legs) -> bool {
+    if legs.is_empty() {
+        return false;
+    }
+    let along = &path.cumulative;
+    let leg = along.partition_point(|point| *point < at);
+    let leg = leg.clamp(1, along.len().max(2) - 1) - 1;
+    let ends = path.points.get(leg).zip(path.points.get(leg + 1));
+    ends.is_some_and(|(a, b)| legs.contains_key(&in_order(key(a), key(b))))
+}
+
+pub(super) fn in_order(a: Key, b: Key) -> [Key; 2] {
+    if a <= b {
+        [a, b]
+    } else {
+        [b, a]
+    }
 }
 
 /// Whether a train that comes to another's line goes on and the other stops
@@ -1640,7 +1737,7 @@ impl Session {
             return Err(DispatchRefusal::UnknownTrain { train });
         }
         let route = match self.fleet {
-            Some(_) => self.rails().route(&ring(stops), dwell_ticks),
+            Some(_) => self.over_all(|rails| rails.route(&ring(stops), dwell_ticks)),
             None => self.rails().route(stops, dwell_ticks),
         }?;
         if !self.is_fed(train, &route.way.0) {
@@ -1676,7 +1773,7 @@ impl Session {
         if !stops.iter().all(|stop| self.stood(*stop)) || !self.has_wire() {
             return false;
         }
-        let route = self.rails().route(&ring(&stops), DEFAULT_DWELL_TICKS);
+        let route = self.over_all(|rails| rails.route(&ring(&stops), DEFAULT_DWELL_TICKS));
         route.is_ok_and(|route| self.wire_over(&route.way.0))
     }
 
@@ -1695,9 +1792,11 @@ impl Session {
 
     fn wire_over(&self, way: &Path) -> bool {
         let mut wired: HashSet<[Key; 2]> = HashSet::default();
-        for path in 0..self.network.standing_lines().map_or(0, |lines| lines.len()) {
-            let pieces = self.network.standing_pieces(path).unwrap_or_default();
-            let points = &self.network.paths()[path];
+        let all = self.with_theirs(&self.network);
+        let network = all.as_ref().unwrap_or(&self.network);
+        for path in 0..network.standing_lines().map_or(0, |lines| lines.len()) {
+            let pieces = network.standing_pieces(path).unwrap_or_default();
+            let points = &network.paths()[path];
             for (pair, _) in points.windows(2).zip(pieces).filter(|(_, p)| p.electric) {
                 let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
                 wired.extend([[a, b], [b, a]]);
@@ -1878,7 +1977,7 @@ impl Session {
                 fleet.trains.push(train);
             }
         }
-        let ways = self.laid_on(&self.rails());
+        let ways = self.over_all(|rails| self.laid_on(rails));
         match ways {
             Ok(ways) => self.lay_on(ways),
             Err(_) => {
@@ -1897,7 +1996,7 @@ impl Session {
     /// Sends a train of several over its new stops: from where it is, if that
     /// hangs together with them, else from the first. What it carries is lost.
     pub(super) fn send_train(&mut self, id: usize, stops: &[usize], dwell: u64, route: Route) {
-        let ground = Ground::of(&self.rails());
+        let ground = self.over_all(Ground::of);
         let Some(mut fleet) = self.fleet.take() else {
             return;
         };
@@ -2064,6 +2163,7 @@ impl Session {
         fleet.run(
             &|aboard| carriage.map_or(0.0, |carriage| carriage.worth(aboard, tick)),
             rule.as_ref(),
+            &self.line_of_others(&fleet),
         );
         let (week_ends, by_the_week) = (self.week_ends(), fleet.by_the_week());
         // Another company's trains look for the best way on.
@@ -2263,13 +2363,15 @@ impl Session {
             return;
         }
         let mut double = Double::default();
-        if self.network.has_double() {
-            for path in 0..self.network.paths().len() {
-                let two = self.network.double_track(path);
+        let all = self.with_theirs(&self.network);
+        let network = all.as_ref().unwrap_or(&self.network);
+        if network.has_double() {
+            for path in 0..network.paths().len() {
+                let two = network.double_track(path);
                 if two.is_empty() {
                     continue;
                 }
-                let points = &self.network.paths()[path];
+                let points = &network.paths()[path];
                 let ends = crate::bridge::vertex_distances(points);
                 for (pair, along) in points.windows(2).zip(ends.windows(2)) {
                     let long = along[1] - along[0];
@@ -2308,8 +2410,9 @@ impl Session {
                 }
             }
         }
+        let theirs = all.map(|_| self.legs_of_others()).unwrap_or_default();
         if let Some(fleet) = &mut self.fleet {
-            fleet.double = double;
+            (fleet.double, fleet.theirs) = (double, theirs);
         }
     }
 
@@ -2318,7 +2421,7 @@ impl Session {
     /// did not would be set on its first stop, without its goods.
     pub(super) fn trains_run_on(&mut self) {
         for _ in 0..=self.consists().len() {
-            let lost = match self.laid_on(&self.rails()) {
+            let lost = match self.over_all(|rails| self.laid_on(rails)) {
                 Ok(ways) => return self.lay_on(ways),
                 Err(train) => train,
             };
@@ -2359,7 +2462,7 @@ impl Session {
             }
         }
         self.follow_double();
-        let stations = Ground::of(&self.rails()).stations();
+        let stations = self.over_all(Ground::of).stations();
         self.follow_ways(None, stations);
         fates
     }
@@ -2393,7 +2496,7 @@ impl Session {
             return Fate::Waits;
         };
         let on = train.trip.as_ref().filter(|_| whole).and_then(|trip| {
-            let ground = Ground::of(&self.rails());
+            let ground = self.over_all(Ground::of);
             run_on(&ground, trip, train.moved, &route, false, slack)
         });
         if let Some(trip) = on {
@@ -2431,6 +2534,7 @@ impl Session {
     pub(super) fn ways_without_last(&self) -> Result<Ways, UndoRefusal> {
         let network = self.network.without_last();
         let network = network.ok_or(UndoRefusal::NothingToRemove)?;
+        let network = self.with_theirs(&network).unwrap_or(network);
         let gone = self.network.last_station();
         let stations: Vec<BuiltStation> = self
             .stations

@@ -178,7 +178,7 @@ pub(super) struct Seat {
     pub network: Network,
     pub stations: Vec<BuiltStation>,
     live_site: TrackSite,
-    fleet: Option<Fleet>,
+    pub fleet: Option<Fleet>,
     last_train: usize,
     receipts: Vec<TripReceipt>,
     cleared: Vec<ClearedRoute>,

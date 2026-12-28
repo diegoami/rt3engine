@@ -753,14 +753,15 @@ impl Haul {
 
     /// The train has come from one distance along its way to another: it has used up
     /// some of what it takes along, and `draw`, from 0 to 1, says whether it breaks
-    /// down. `month` is that of the year, from 1, and `trains` how many there are.
+    /// down. `month` is that of the year, from 1, and `trains` how many there are. On the
+    /// track of another company, `on_theirs`, it is half as likely (`0x004afdb0`).
     pub fn pass(
         &mut self,
         puller: &Puller,
         load: &Load,
         way: &Slopes,
         (from, to): (f64, f64),
-        (month, trains): (u8, usize),
+        (month, trains, on_theirs): (u8, usize, bool),
         mut draw: impl FnMut() -> f64,
     ) {
         for piece in way.index(from)..way.index(to) {
@@ -791,6 +792,7 @@ impl Haul {
                 continue;
             }
             let risk = self.risk(puller, load.cars_weight()) * f64::from(LOOKED_AT);
+            let risk = if on_theirs { risk / 2.0 } else { risk };
             if draw() < risk {
                 let crash = puller.age > 3 && draw() < crashes(puller.outside.year, trains);
                 self.trouble = Some(Trouble {

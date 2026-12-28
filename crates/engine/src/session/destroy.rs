@@ -129,6 +129,7 @@ impl Session {
         }
         let prints = &mut self.live_site.footprints;
         prints.retain(|print| !gone.contains(&print.slot));
+        self.follow_others();
         self.count_track();
     }
 

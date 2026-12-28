@@ -338,7 +338,9 @@ impl Session {
         let Some(mut pulling) = self.pulling.take() else {
             return;
         };
-        pulling.rails.follow(&self.network, &self.track_world());
+        let all = self.with_theirs(&self.network);
+        let network = all.as_ref().unwrap_or(&self.network);
+        pulling.rails.follow(network, &self.track_world());
         let mut served = HashMap::default();
         if self.stations_serve() {
             served.extend(stations.into_iter().map(|at| (at, Supply::ALL)));

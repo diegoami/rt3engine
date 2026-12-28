@@ -402,6 +402,9 @@ pub struct Session {
     obstacles: Option<Obstacles>,
     /// Whether track may join another company's.
     shared_track: bool,
+    /// How often the others' railways had changed when this one's trains last looked for
+    /// their ways over them. It follows from the orders.
+    others_seen: usize,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1814,6 +1817,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            others_seen: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1912,6 +1916,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            others_seen: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -4467,6 +4472,7 @@ impl Session {
         self.take_profits();
         self.step_rivals();
         self.step_builders();
+        self.follow_others();
         // Four weeks to a month, as the original's. A period's end is judged
         // by the date that ends, its beginning by the next one.
         let of_month =

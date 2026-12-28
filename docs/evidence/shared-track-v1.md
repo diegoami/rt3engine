@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Step 1 is built, and no game has it yet** ([below](#in-which-order)).
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 and 2 are built, and no game has them yet** ([below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -98,7 +98,16 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - *Company connects A and B* looks at all track that hangs together. The other questions of the table come with step 4.
 - Bought, the joint is a branch off one's own track. Wound up, it holds. Where an event destroys the track it is on, a free end is left, and no undo reaches past that.
 - *Declared:* no joint where the other's rails are off the ground, as with one's own.
-- Trains do not run over it yet.
+
+**Step 2, as built** (`session/shared.rs`, `session/fleet.rs`):
+
+- **Ways.** Where the company has a joint, its trains look for their ways over its network and those it leads to made into one, each joint a branch, by the same code that makes two networks one in a merger. Slopes, bridges, wires and double track of the other's line are felt as one's own are.
+- **Meeting.** A guest stops where a running train of the company whose line it is on comes to it or is on it, whatever its own priority is, and holds nothing while it stands; the other passes it. **The other company's trains do not look at guests at all,** which is the same thing said from their side. Guests among themselves go by the usual order.
+- **Breakdowns** are half as likely while the head of the train is on another's track.
+- **When the other company builds, or loses track,** the trains look for their ways anew. One without a way stands and waits for stops, as after track of one's own is taken down. When the company is bought, they run on.
+- *Declared:* a guest whose cars are still on the other's line gives way as well.
+- **Not looked at in the original:** whether a guest is served at the other's towers and sheds. Here it is not.
+- Nobody is paid yet.
 
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 
