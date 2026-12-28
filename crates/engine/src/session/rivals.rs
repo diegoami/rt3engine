@@ -274,6 +274,8 @@ pub struct RivalView<'a> {
     pub name: &'a str,
     /// The number of the player who runs it, and their name.
     pub player: Option<i32>,
+    /// Their character, by its number: nought where they have none.
+    pub character: Option<u8>,
     pub chairman: Option<&'a str>,
     /// When it was wound up. What it built still stands.
     pub ended: Option<ScenarioDate>,
@@ -449,6 +451,10 @@ impl Session {
             id: one.id,
             name: &one.name,
             player: one.chairman.as_ref().map(|(player, _)| *player),
+            character: one
+                .guest
+                .as_ref()
+                .and_then(|guest| guest.industry_character),
             chairman: one.chairman.as_ref().map(|(_, name)| name.as_str()),
             ended: one.ended,
             inactive_at_import: self.saved_calendar.is_some_and(|_| {

@@ -1850,7 +1850,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
-            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::NEWEST_VERSION))?;
             let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
             let opening_number = match boot.get(OPENING_NUMBER) {
                 None => None,
@@ -3987,6 +3987,25 @@ pub fn new_map_session_of_money(
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
                 *money = Some(version);
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// The same by the rules of the other companies of a version, to hold two of them side by side.
+pub fn new_map_session_of_rivals(
+    root: &Path,
+    map: &str,
+    seed: u64,
+    version: u32,
+) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { rivals, .. } = &mut recorded.source {
+                *rivals = rivals.map(|_| version);
             }
             boot(&recorded, Some(Source::plain(root.to_path_buf())))
         })

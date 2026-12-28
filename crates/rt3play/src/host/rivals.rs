@@ -101,6 +101,14 @@ impl SessionHost {
             return Some(name.to_string());
         }
         let nobody = Some("A chairman".to_string());
+        let named = |character: u8| {
+            let id = rivals::CHARACTER_NAMES + i64::from(character);
+            self.skin.as_ref().and_then(|skin| skin.string(id))
+        };
+        // The one whose traits they have, in a game that drew them.
+        if let Some(character) = one.character.filter(|one| *one != 0) {
+            return named(character).or(nobody);
+        }
         let map = self.assets.as_ref().map(|all| all.map.as_slice());
         let mut pool = rivals::pool(map.unwrap_or_default());
         let Some(player) = one.player.filter(|_| !pool.is_empty()) else {
@@ -110,9 +118,7 @@ impl SessionHost {
         let seed = self.session.seed();
         pool.sort_by_key(|character| mixed(seed ^ (u64::from(*character) << 32)));
         let character = pool[player.unsigned_abs() as usize % pool.len()];
-        let id = rivals::CHARACTER_NAMES + i64::from(character);
-        let known = self.skin.as_ref().and_then(|skin| skin.string(id));
-        known.or(nobody)
+        named(character).or(nobody)
     }
 
     /// What another company has, owes and earns.

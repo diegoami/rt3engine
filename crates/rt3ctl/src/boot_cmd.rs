@@ -979,9 +979,13 @@ pub(crate) fn start_map_session(
             } else {
                 rt3_kit::rivals::read(bytes)
             };
-            let read = read.ok_or_else(|| {
+            let mut read = read.ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map's other companies do not read"))
             })?;
+            if version >= engine::rivals::DRAWN_VERSION {
+                let pool = rt3_kit::rivals::pool(bytes);
+                engine::rivals::draw_characters(&mut read.players, pool, seed);
+            }
             Ok(engine::rivals::Rivals::of_version(read, version))
         })
         .transpose()?
