@@ -364,3 +364,115 @@ fn a_drag_joins_another_companys_line() {
         }
     }
 }
+
+/// *War Effort* from its briefing to gold, by the mouse alone: each of three trains is given
+/// one chain of stops and all its cars, as soon as the map has given it. The guide names a
+/// train that stands without stops, and says how much has come and how long is left.
+#[test]
+fn war_effort_is_won_by_mouse() {
+    use engine::session::Outcome;
+    const PLAN: [&[&str]; 3] = [
+        &[
+            "Roanoke Junction",
+            "Norfolk",
+            "Philadephia",
+            "New York Crossing",
+            "Baltimore",
+            "Norfolk",
+            "Petersburg",
+            "Norfolk",
+            "Danville Junction",
+            "Lynchburg Crossing",
+            "Norfolk",
+        ],
+        &[
+            "Winchester",
+            "Washington D.C.",
+            "New York Crossing",
+            "Lynchburg Crossing",
+            "Norfolk",
+            "Salisbury",
+            "New York Crossing",
+        ],
+        &[
+            "Washington D.C.",
+            "Norfolk",
+            "Baltimore",
+            "Dale City",
+            "New York Crossing",
+            "Harrisonburg",
+        ],
+    ];
+    let dir = Dir::new("war-effort-won");
+    let Some(mut window) = Installed::open_map(&dir.0, "War Effort", (1280, 960), true) else {
+        eprintln!("RT3_HOME unset; skipping War Effort's gold");
+        return;
+    };
+    let mut t_ms = 1_000;
+    settle(&mut window, t_ms);
+    let state = window.host.chrome_state(true);
+    assert!(window.chrome.briefing_spare(&state) >= 0, "it is whole");
+    let words = window.chrome.briefing_text(&state);
+    assert!(
+        words.contains("Without a medal it is lost in 1949."),
+        "{words}"
+    );
+    window.click_control(Control::Start, t_ms);
+    settle(&mut window, t_ms + 50);
+    // The electric locomotive, the one near Charlottsville, and a third.
+    let mut answers = [1, 0, 0].into_iter();
+    let mut plan = PLAN.iter();
+    while window.host.session().outcome() == Outcome::Pending {
+        t_ms += 1_000;
+        assert!(t_ms < 10_000_000, "it ends");
+        if window.chrome.news_sheet().is_some() {
+            if window.chrome.rect_of(Control::Answer(0)).is_none() {
+                window.click_control(Control::CloseNews, t_ms);
+                continue;
+            }
+            // A click too many where Close stood gives no answer.
+            let close = window.chrome.news_rect().expect("a sheet");
+            let (x, y) = (
+                close.centre().0 as f32,
+                (close.y + close.h * 13 / 16) as f32,
+            );
+            let answer = answers.next().expect("three questions");
+            assert_eq!(window.click((x, y), t_ms).clicks, []);
+            window.click_control(Control::Answer(answer), t_ms + 100);
+            settle(&mut window, t_ms + 200);
+            window.click_control(Control::Tool(Tool::Train), t_ms + 300);
+            settle(&mut window, t_ms + 350);
+            let stops = plan.next().expect("three trains");
+            for name in *stops {
+                let session = window.host.session();
+                let mut stations = session.built_stations().iter();
+                let id = stations.find(|one| one.label == *name).expect(name).id;
+                window.click_control(Control::AddStop(id), t_ms + 400);
+                settle(&mut window, t_ms + 420);
+            }
+            window.click_control(Control::Dispatch, t_ms + 440);
+            settle(&mut window, t_ms + 460);
+            let next = window.host.guide().next;
+            assert!(
+                next.ends_with("take 8 cars, not 4 (its Cargo button)."),
+                "{next}"
+            );
+            window.click_control(Control::TakesOn, t_ms + 500);
+            settle(&mut window, t_ms + 550);
+            window.click_control(Control::TakeAtMost(8), t_ms + 600);
+            window.click_control(Control::LeaveCargo, t_ms + 700);
+            continue;
+        }
+        window.host.advance(1);
+        settle(&mut window, t_ms);
+        let next = window.host.guide().next;
+        let news = window.chrome.news_sheet().is_some();
+        let pending = window.host.session().outcome() == Outcome::Pending;
+        assert!(
+            news || !pending || next.contains("of 75 loads are there. "),
+            "{next}"
+        );
+    }
+    let outcome = window.host.session().outcome().describe();
+    assert_eq!(outcome, "gold in August 1948");
+}

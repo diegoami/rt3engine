@@ -9,8 +9,8 @@ use client_core::scene::{
 };
 use client_core::view::ViewState;
 use gpu3d::{
-    daylight, Camera3, Card, Country, Daylight, Frame, Lamp, Line, Planted, Smoke, Still, Thing,
-    Which, Worn,
+    daylight, Camera3, Card, Country, Daylight, Frame, Lamp, Line, Motion, Part, Planted, Puff,
+    Smoke, Still, Thing, Which, Worn,
 };
 use raster3d::{Layer, Rgb, Solid, Strip};
 
@@ -57,6 +57,7 @@ fn camera(terrain: &TerrainLayer, zoom: u32, yaw: u8, pitch: u8) -> Camera3 {
 
 fn stand(card: &mut Card, things: &[Thing], solids: &[Solid], lines: &[Line]) {
     let still = Still {
+        parts: &[],
         things,
         solids,
         kinds: &[],
@@ -106,6 +107,7 @@ fn meadow(land: Rgb) -> Country {
 
 fn about(card: &mut Card, smoke: &[Smoke]) {
     let still = Still {
+        parts: &[],
         things: &[],
         solids: &[],
         kinds: &[],
@@ -160,6 +162,40 @@ fn earth_is_worn_about_a_building_and_nowhere_else() {
     }
 }
 
+/// A spark is there for a tenth of its time here, at its place and nowhere else.
+#[test]
+fn a_spark_flashes_now_and_then() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    let camera = camera(&terrain, 64, 0, 2);
+    card.country(&terrain, &meadow([20, 40, 20])).unwrap();
+    let spark = Smoke {
+        at: [MIDDLE, 20.0, MIDDLE],
+        tall: 1.0,
+        sizes: [8.0, 4.0],
+        colours: [[255, 0, 0], [255, 0, 0]],
+        dense: 1.0,
+        picture: Puff::Spark,
+        life: 10.0,
+        puffs: 1,
+        drift: [0.0; 2],
+        own: 0.3,
+    };
+    about(&mut card, &[spark]);
+    let fixed = [MIDDLE, 20.0, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+    let (x, y) = camera.pixel(fixed);
+    let mut lit = |seconds: f64| {
+        card.blow(seconds);
+        let frame = card.draw(&camera, 0.0).unwrap();
+        let [r, g, _] = at(&frame, x, y);
+        let [above, green, _] = at(&frame, x, y - 60.0);
+        assert!(above <= green, "it does not rise");
+        r > g.saturating_add(100)
+    };
+    let times = (0..100).filter(|nth| lit(f64::from(*nth) * 0.5)).count();
+    assert!((5..=16).contains(&times), "{times} of 100");
+}
+
 /// Smoke stands over its place, no higher than it goes, moves by its own clock alone, and is
 /// hidden by what is before it.
 #[test]
@@ -174,7 +210,7 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
             sizes: [6.0, 12.0],
             colours: [[255, 0, 0], [255, 0, 0]],
             dense: 0.8,
-            steam: false,
+            picture: Puff::Smoke,
             life: 4.0,
             puffs: 20,
             drift: [0.0; 2],
@@ -235,6 +271,7 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
             sieve: false,
         });
         let still = Still {
+            parts: &[],
             things: &[],
             solids: &solids,
             kinds: &[],
@@ -385,6 +422,62 @@ fn a_model_moves_and_is_seen_through_where_clear_on(mut card: Card) {
 }
 
 #[test]
+fn a_part_moves_by_itself_about_its_hub() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &Country::default()).unwrap();
+    let model = Rc::new(board(half_clear()));
+    let camera = camera(&terrain, 64, 0, 1);
+    let mut seen = |turn: [f32; 3], shift: [f32; 3], [going, rest]: [f32; 2], seconds: f64| {
+        let part = Part {
+            thing: Thing {
+                model: Rc::clone(&model),
+                at: [MIDDLE, 0.0, MIDDLE],
+                along: [0.0, 1.0],
+                sieve: false,
+            },
+            motion: Motion {
+                hub: [0.0, 0.0, 20.0],
+                turn,
+                shift,
+                going,
+                rest,
+                back: false,
+            },
+        };
+        let still = Still {
+            parts: std::slice::from_ref(&part),
+            ..Still::default()
+        };
+        card.stand(&still).unwrap();
+        card.blow(seconds);
+        let frame = card.draw(&camera, 0.0).unwrap();
+        [-15.0, 15.0, 65.0].map(|x: f64| {
+            let fixed = [MIDDLE + x, 20.0, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+            let (x, y) = camera.pixel(fixed);
+            let [r, g, b] = at(&frame, x, y);
+            g > 100 && r < 90 && b < 90
+        })
+    };
+    // It is over almost at once, and then it rests.
+    let ended = [0.001, 1000.0];
+    let none = [0.0; 3];
+    assert_eq!(seen(none, none, ended, 1.0), [true, false, false]);
+    let over = [0.0, std::f32::consts::PI, 0.0];
+    assert_eq!(seen(over, none, ended, 1.0), [false, true, false]);
+    let aside = [80.0, 0.0, 0.0];
+    assert_eq!(seen(none, aside, ended, 1.0), [false, false, true]);
+    // It goes with the clock of the smoke.
+    let round = [0.0, std::f32::consts::TAU, 0.0];
+    let of = |nth: i32| f64::from(nth);
+    let all: Vec<_> = (0..8)
+        .map(|nth| seen(round, none, [8.0, 0.0], of(nth)))
+        .collect();
+    assert!(all.iter().any(|one| one[0] && !one[1]), "{all:?}");
+    assert!(all.iter().any(|one| one[1] && !one[0]), "{all:?}");
+}
+
+#[test]
 fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
     let Some(mut card) = card() else { return };
     let mut terrain = level(0);
@@ -454,6 +547,7 @@ fn trees_stand_at_their_feet_and_a_line_is_mixed_on(mut card: Card) {
         share: 256,
     };
     let still = Still {
+        parts: &[],
         things: &[],
         solids: &[],
         kinds: &kinds,
@@ -928,6 +1022,7 @@ fn lamps_and_windows_are_lit_at_night() {
         let terrain = level(0);
         card.country(&terrain, &meadow([40, 60, 40])).unwrap();
         let still = Still {
+            parts: &[],
             things: std::slice::from_ref(&thing),
             solids: &[],
             kinds: &[],

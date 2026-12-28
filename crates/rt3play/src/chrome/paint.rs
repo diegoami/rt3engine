@@ -1229,6 +1229,9 @@ impl Chrome {
             let dates = short.iter().map(|medal| medal.split(',').next());
             medals = dates.flatten().collect::<Vec<_>>().join(", ");
         }
+        if let Some(year) = state.lost {
+            medals = format!("{medals}, lost in {year}");
+        }
         write(frame, &medals, room.x, MUTED, edge);
         let mut steps: Vec<(String, bool)> = self
             .towns
@@ -1456,7 +1459,19 @@ impl Chrome {
             if let Some((title, words)) = told {
                 return line(&title, &words);
             }
-            if let Control::AddStop(id) | Control::Station(id) = control {
+            if let Control::AddStop(id) = control {
+                let mut stations = self.railway.stations.iter();
+                let goods = stations
+                    .find(|one| one.id == id)
+                    .and_then(|one| one.goods.as_ref());
+                let words = match goods.map(String::as_str) {
+                    None => words.to_string(),
+                    Some("") => format!("No goods lie there. {words}"),
+                    Some(goods) => format!("There: {goods}. {words}"),
+                };
+                return line(&self.railway.name(id), &words);
+            }
+            if let Control::Station(id) = control {
                 return line(&self.railway.name(id), words);
             }
             if let Control::Focus(index) = control {
@@ -1923,9 +1938,24 @@ impl Chrome {
         let page = self.sheet_page(self.briefing_rect());
         let shorter = [(true, true), (false, true)].into_iter();
         let mut shorter = shorter.map(|(advice, next)| self.briefing_with(state, advice, next));
-        shorter
-            .find(|words| self.spare(page, words) >= 0)
-            .unwrap_or_else(|| self.briefing_with(state, false, false))
+        if let Some(words) = shorter.find(|words| self.spare(page, words) >= 0) {
+            return words;
+        }
+        let words = self.briefing_with(state, false, false);
+        if self.spare(page, &words) >= 0 {
+            return words;
+        }
+        // The best medal takes all that the others do, and what the objective names first: of
+        // those the date is enough.
+        let mut state = state.clone();
+        state.objective = None;
+        let dates = |medal: &String| medal.split([',', ':']).next().map(str::to_string);
+        let others: Vec<String> = state.medals.iter().skip(1).filter_map(dates).collect();
+        state.medals.truncate(1);
+        state
+            .medals
+            .push(format!("{}, for less", others.join(", ")));
+        self.briefing_with(&state, false, false)
     }
 
     fn briefing_with(&self, state: &ChromeState, advice: bool, next: bool) -> Vec<(String, Rgb)> {
@@ -1934,6 +1964,10 @@ impl Chrome {
         } else {
             "The clock is running."
         };
+        let lost = state.lost;
+        let lost = lost.map(|year| format!("Without a medal it is lost in {year}."));
+        let medals = state.medals.iter().cloned().chain(lost);
+        let medals = medals.collect::<Vec<_>>().join("\n");
         let name = state.scenario.clone();
         let cash = state.cash.clone().unwrap_or_default();
         let files = state.files.as_ref();
@@ -1941,10 +1975,10 @@ impl Chrome {
         vec![
             (name.unwrap_or_else(|| "Briefing".to_string()), NOTE),
             (
-                format!("{}.", state.objective.clone().unwrap_or_default()),
+                (state.objective.as_ref()).map_or_else(String::new, |one| format!("{one}.")),
                 INK,
             ),
-            (state.medals.join("\n"), INK),
+            (medals, INK),
             (state.unjudged.clone().unwrap_or_default(), MUTED),
             (state.bars.clone().unwrap_or_default(), INK),
             (
@@ -1971,7 +2005,13 @@ impl Chrome {
             (
                 format!(
                     "{clock} {}",
-                    if !next {
+                    if state
+                        .bars
+                        .as_ref()
+                        .is_some_and(|bars| bars.contains("buy trains"))
+                    {
+                        "Give your trains their stops (the train hammer)."
+                    } else if !next {
                         ""
                     } else if !state.trains.is_empty() {
                         "Look at your railway, build on from it, and start the clock when you are \

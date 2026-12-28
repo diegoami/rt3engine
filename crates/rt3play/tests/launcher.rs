@@ -547,7 +547,8 @@ fn the_notes_are_those_of_the_record() {
     for offer in rt3play::launch::OFFERS {
         // Go West! has its own proof and no row.
         let Some(outcome) = last.remove(offer.map) else {
-            assert_eq!(offer.map, "Go West!");
+            // The bot plays neither.
+            assert!(["Go West!", rt3play::launch::BY_ORDERS].contains(&offer.map));
             continue;
         };
         let reached = offer.reached.map_or("lost", |medal| medal.name());
@@ -911,7 +912,9 @@ fn watch_shows_a_kept_game_from_its_beginning_and_only_reads_it() {
 
 #[test]
 fn experiment_maps_follow_the_freight_launcher() {
+    // But for the one that the bot cannot play.
     let offered = rt3play::launch::OFFERS[1..].iter().map(|offer| offer.map);
+    let offered = offered.filter(|map| *map != rt3play::launch::BY_ORDERS);
     assert!(offered.eq(include_str!("../../rt3ctl/src/experiment/scenarios.txt").lines()));
 }
 

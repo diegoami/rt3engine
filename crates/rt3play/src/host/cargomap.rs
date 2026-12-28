@@ -171,6 +171,10 @@ impl SessionHost {
         let Some(cell) = overview.dearest else {
             return FARES.to_string();
         };
+        // Where goods have no price none is dearest.
+        if overview.prices[cell] <= 0 {
+            return "Red marks make it, green ones take it. Boxes are loads.".to_string();
+        }
         let (x, z) = overview.centre(cell);
         let at = [x, z].map(|part| part * engine::track::TERRAIN_CELL_UNITS);
         let away = |place: &&Place| engine::track::distance(place.at, at);

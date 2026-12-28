@@ -279,6 +279,7 @@ pub(crate) struct World<'a> {
 /// What there is with what stands still: all that is built, and what is about it.
 pub(crate) struct Standing {
     pub built: SceneInput,
+    pub parts: Vec<gpu3d::Part>,
     pub smoke: Vec<gpu3d::Smoke>,
     pub lamps: Vec<gpu3d::Lamp>,
 }
@@ -691,6 +692,7 @@ impl Given {
         }
         self.card.stand(&Still {
             things: &made.things,
+            parts: &made.rest.parts,
             solids: &solids,
             kinds,
             trees: &trees,
@@ -887,7 +889,7 @@ mod tests {
             sizes: [1.0, 8.0],
             colours: [[200; 3]; 2],
             dense: 0.8,
-            steam: false,
+            picture: gpu3d::Puff::Smoke,
             life: 1.5,
             puffs: 3,
             drift: [0.0; 2],

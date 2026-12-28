@@ -69,9 +69,9 @@ fn turned(own: vec3f, way: vec2f) -> vec3f {
   return vec3f(own.x * way.y + own.z * way.x, own.y, own.z * way.y - own.x * way.x);
 }
 
-@vertex fn thing(
-  @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
-  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f,
+// A corner of a model on its foot.
+fn stood(
+  place: vec3f, normal: vec3f, uv: vec2f, paint: u32, foot: vec3f, stands: vec3f,
 ) -> Seen {
   var out: Seen;
   out.world = turned(place, stands.xy) + foot;
@@ -79,6 +79,63 @@ fn turned(own: vec3f, way: vec2f) -> vec3f {
   out.normal = turned(normal, stands.xy);
   out.uv = uv;
   out.paint = paint | (u32(stands.z) * SIEVE) << 24u;
+  return out;
+}
+
+@vertex fn thing(
+  @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
+  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f,
+) -> Seen {
+  return stood(place, normal, uv, paint, foot, stands);
+}
+
+// How a part of a building moves, `Motion` of lib.rs, with the height second.
+struct Motion {
+  @location(6) hub: vec3f,
+  @location(7) turn: vec3f,
+  @location(8) shift: vec3f,
+  // The seconds it goes and rests, and whether it goes back the same way.
+  @location(9) time: vec3f,
+};
+
+fn quarter(p: vec2f, by: f32) -> vec2f {
+  return vec2f(p.x * cos(by) - p.y * sin(by), p.x * sin(by) + p.y * cos(by));
+}
+
+// How far into its round it is, 0 to 1. No two places are at the same moment.
+fn share_of(how: Motion, foot: vec3f) -> f32 {
+  let whole = how.time.x * (1.0 + how.time.z) + how.time.y;
+  let now = fract(view.eye.w / whole + fract((foot.x + foot.z) * 0.0137)) * whole / how.time.x;
+  if (how.time.z > 0.5) { return max(1.0 - abs(1.0 - now), 0.0); }
+  return min(now, 1.0);
+}
+
+fn spun(own: vec3f, turn: vec3f) -> vec3f {
+  var p = own;
+  p = vec3f(p.x, quarter(p.yz, turn.x));
+  let level = quarter(p.zx, turn.y);
+  p = vec3f(level.y, p.y, level.x);
+  return vec3f(quarter(p.xy, turn.z), p.z);
+}
+
+@vertex fn part(
+  @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
+  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f, how: Motion,
+) -> Seen {
+  let share = share_of(how, foot);
+  let own = spun(place - how.hub, how.turn * share) + how.hub + how.shift * share;
+  return stood(own, spun(normal, how.turn * share), uv, paint, foot, stands);
+}
+
+@vertex fn part_shade(
+  @location(0) place: vec3f, @location(2) uv: vec2f, @location(4) foot: vec3f,
+  @location(5) stands: vec3f, how: Motion,
+) -> Shade {
+  let share = share_of(how, foot);
+  let own = spun(place - how.hub, how.turn * share) + how.hub + how.shift * share;
+  var out: Shade;
+  out.clip = vec4f(in_the_sun(turned(own, stands.xy) + foot), 1.0);
+  out.uv = uv;
   return out;
 }
 
@@ -346,6 +403,17 @@ struct Puff {
   @location(1) colour: vec4f,
 };
 
+// A spark, so far into its flash: 0 to 1 while it is there.
+fn spark(corner: vec2f, place: vec4f, how: vec4f, first: vec3f, last: vec3f, on: f32) -> Puff {
+  var out: Puff;
+  out.clip = on_lens(place.xyz, 8.0);
+  out.clip += vec4f(corner * mix(how.x, how.y, on) * view.lens.xy, 0.0, 0.0);
+  if (on < 0.0 || on > 1.0) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
+  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * 0.25 + vec2f(0.75, 0.25);
+  out.colour = vec4f(mix(first, last, on), how.z);
+  return out;
+}
+
 @vertex fn puff_at(
   @builtin(vertex_index) index: u32, @location(0) place: vec4f, @location(1) how: vec4f,
   @location(2) first: vec3f, @location(3) last: vec3f, @location(4) goes: vec4f,
@@ -365,6 +433,10 @@ struct Puff {
   let lean = vec2f(0.12, 0.05) * age * age * place.w + (chance - 0.5) * how.x * age;
   let at = place.xyz + vec3f(lean.x + goes.x * age, age * place.w, lean.y + goes.y * age);
   let half = mix(how.x, how.y, age);
+  if (how.w > 1.5) {
+    let on = (age - chance.x * 0.9) * goes.z / place.w;
+    return spark(corner, place, how, first, last, select(on, -1.0, nth >= puffs));
+  }
   // A puff has its own turn on its middle.
   let turn = chance.x * 6.283;
   let spun = vec2f(

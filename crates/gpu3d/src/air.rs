@@ -17,8 +17,7 @@ pub struct Smoke {
     pub colours: [[u8; 3]; 2],
     /// How much of it shows at most, 0 to 1.
     pub dense: f64,
-    /// Whether it is steam, which has another picture.
-    pub steam: bool,
+    pub picture: Puff,
     /// How many seconds a puff is there, and how many are there at a time, [`PUFFS`] at most.
     pub life: f64,
     pub puffs: u32,
@@ -27,6 +26,16 @@ pub struct Smoke {
     pub drift: [f64; 2],
     /// Its own share of a puff's time, 0 to 1, that no two go together.
     pub own: f64,
+}
+
+/// What a puff's picture is, on the original's sheet of particles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Puff {
+    Smoke,
+    Steam,
+    /// It flashes once in its life, for as many seconds as its [`Smoke::tall`], and lights
+    /// itself.
+    Spark,
 }
 
 /// So many puffs a place of smoke has at most.
@@ -41,14 +50,14 @@ pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
         let part = |nth: usize| smoke.colours[nth].map(|part| f64::from(part) / 255.0);
         let ([r0, g0, b0], [r1, g1, b1]) = (part(0), part(1));
         let [x, y, z] = smoke.at;
-        let steam = f64::from(u8::from(smoke.steam));
+        let picture = f64::from(smoke.picture as u8);
         let [first, last] = smoke.sizes;
         let puffs = f64::from(smoke.puffs.clamp(1, PUFFS));
         let life = smoke.life.max(0.1);
         let [east, north] = smoke.drift;
         [
             [x, y, z, smoke.tall, first, last],
-            [smoke.dense, steam, r0, g0, b0, r1],
+            [smoke.dense, picture, r0, g0, b0, r1],
             [
                 g1,
                 b1,

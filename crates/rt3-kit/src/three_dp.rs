@@ -10,7 +10,7 @@
 //! with the most vertices and faces to ones with fewer: they are read as
 //! levels of detail of one shape, which the files alone do not establish.
 //! The entries named `*_anim.3dp` open otherwise and are refused as not
-//! models. No decoded geometry is stored in the repository.
+//! models: [`crate::motions`] reads them. No decoded geometry is stored in the repository.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,8 +27,9 @@ pub const VERSION: u16 = 4;
 /// A decoded model: what its header says and its chunks in file order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Model {
-    /// The header's three floats: zero for `PlanetL_body` and a light's
-    /// position for every light. What they mean for a mesh is open.
+    /// The header's three floats: zero for `PlanetL_body`, a light's
+    /// position for every light, and for a part that moves the place it
+    /// turns about ([`crate::motions`]).
     pub origin: [f32; 3],
     pub chunks: Vec<Chunk>,
 }
