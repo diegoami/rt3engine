@@ -1066,7 +1066,7 @@ enum BootSource {
         services: Option<u32>,
         standing: bool,
         track_limit: bool,
-        build_bars: bool,
+        build_bars: Option<u32>,
         obstacles: bool,
         shared_track: bool,
         city_bonus: bool,
@@ -1462,8 +1462,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
             }
             // Absent where the map bars nothing, and where it was not heeded.
-            if *build_bars {
-                value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
+            if let Some(version) = build_bars {
+                value["boot"]["build_bars"] = json!(version);
             }
             // Absent where track ran through the buildings a game drew.
             if *obstacles {
@@ -1949,8 +1949,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 build_bars: versioned(
                     "build_bars",
                     u64::from(engine::session::BUILD_BARS_VERSION),
-                )?
-                .is_some(),
+                )?,
                 obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
                     .is_some(),
                 shared_track: versioned(
@@ -3969,9 +3968,9 @@ fn new_map_game(
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
-            build_bars: whole
-                && costs
-                && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
+            build_bars: build_bars(&bytes)
+                .filter(|bars| whole && costs && *bars != BuildBars::default())
+                .map(engine::session::build_bars_version),
             obstacles: whole,
             shared_track: whole,
             // A sandbox has no money to offer.

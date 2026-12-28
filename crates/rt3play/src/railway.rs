@@ -400,6 +400,8 @@ pub struct Railway {
     /// What is said of the train that gets another locomotive, while one is chosen for it, and
     /// why the one that is chosen cannot be had.
     pub replacing: Option<(String, Option<(String, String)>)>,
+    /// Whether the map lets the player put another locomotive before a train.
+    pub replaceable: bool,
     /// What another train like this one is, and whether it can be bought.
     pub copy: Option<(Vec<String>, bool)>,
     /// The active service: its stops in order, and what the train is doing.

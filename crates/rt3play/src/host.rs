@@ -2042,13 +2042,15 @@ impl SessionHost {
             self.engine_title(&consist.locomotive),
             consist.cars.len()
         );
-        let price = match self.session.check_replace(train.id, &consist.locomotive) {
+        let price = match self
+            .session
+            .price_of_train(&consist.locomotive, &consist.cars)
+        {
             Ok(price) => price,
-            Err(engine::session::ReplaceRefusal::Buy(why)) => {
+            Err(why) => {
                 let (what, how) = words::refusal(&SessionRefusal::Buy(why));
                 return Some((vec![title, format!("{what}. {how}")], false));
             }
-            Err(_) => return None,
         };
         let costs = match self.session.prices() {
             Some(_) => format!(" It costs {}.", money(price)),
@@ -3174,6 +3176,7 @@ impl SessionHost {
             shared: self.shared_way(),
             replacing: self.replacement(),
             copy: self.copy_words(),
+            replaceable: !session.bars_now().replacing,
             blocked,
             route,
             status: self.roster(),

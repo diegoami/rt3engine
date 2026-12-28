@@ -16,8 +16,14 @@ use crate::track::{Pieces, Stretch, TrackWorld};
 pub const TRACK_LIMIT_VERSION: u32 = 1;
 
 /// The version of what a scenario keeps the player's company from building
-/// (`docs/evidence/build-bars-v1.md`).
-pub const BUILD_BARS_VERSION: u32 = 1;
+/// (`docs/evidence/build-bars-v1.md`): 1 its building and its trains, 2 the locomotives of
+/// those it has as well. A game has the first that covers what its map bars.
+pub const BUILD_BARS_VERSION: u32 = 2;
+
+/// The version that a game with these bars has.
+pub fn build_bars_version(bars: BuildBars) -> u32 {
+    1 + u32::from(bars.replacing)
+}
 /// What a company may lay when it is founded where track is limited (`0x00428420`).
 pub(super) const AT_THE_FOUNDING: usize = 50;
 
