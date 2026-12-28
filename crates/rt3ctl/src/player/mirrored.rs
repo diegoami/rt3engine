@@ -65,7 +65,7 @@ impl Player {
     /// work: a year's accounts are read before they are closed. An earlier day is taken for
     /// that first day. `None` where the memory is of another game.
     pub(super) fn next_turn(&mut self, game: Session, kept: &Value, shuns: Shuns) -> Option<()> {
-        let mut again = Player::again(game, self.style.clone(), kept)?;
+        let mut again = Player::again(game, self.style.clone(), kept, false)?;
         again.of_a_save = true;
         self.become_it(again);
         self.shuns = shuns;

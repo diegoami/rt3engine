@@ -359,6 +359,8 @@ struct Player {
     services: Vec<Service>,
     /// What another game refused; nothing in a game of its own.
     shuns: shunned::Shuns,
+    /// Where the stations stood that it wrote of, for those that an event took away.
+    stood: BTreeMap<usize, [f64; 2]>,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
     /// The month in which the whole map was searched for a way between two towns, for the look
@@ -820,6 +822,7 @@ impl Player {
             towns,
             services,
             shuns: shunned::Shuns::default(),
+            stood: BTreeMap::new(),
             apart: BTreeSet::new(),
             searched: BTreeMap::new(),
             made_room: BTreeMap::new(),
@@ -949,7 +952,7 @@ impl Player {
     /// to be, and what it wrote for others, goes with it.
     fn begin_anew(&mut self) {
         let kept = serde_json::from_str(&self.keep().to_string()).expect("it was just written");
-        let again = Player::again(self.session.clone(), self.style.clone(), &kept);
+        let again = Player::again(self.session.clone(), self.style.clone(), &kept, true);
         self.become_it(again.expect("its own memory"));
     }
 

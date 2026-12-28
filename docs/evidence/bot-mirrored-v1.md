@@ -8,6 +8,13 @@ The bot is torn down after each month's work and made anew from what it wrote do
 
 **Four of four did** (*South East USA* 301, *Third Republic* 321, *Italy* 321, *Poland* 301, whole games). Left out on purpose, one at a time, on *South East USA*: the trains' accounts, the pairs of towns without a line, what it saw of travellers. Each time the digest was another, so the trial sees a gap.
 
+**All 34 maps with seed 302: 33 did, and *Chicago to New York* did not.** The trial had found two gaps, both of an event that takes the company's railway away for three years and gives it back:
+
+- a station that was not there as the bot wrote was not written down. Now its place is, and it is found again when it comes back;
+- the bot does not look after every train it gets back. Of two that look alike, one looked after and one not, the wrong one was taken. Now the whole fleet is written down, and the two lists are laid beside each other so that as many trains as can be are the same.
+
+With both mended that game ends in the same digest too. **The 34 maps are to be played again with the mended memory,** for it is another one than the 33 were played with.
+
 ## 2. It plays by the mirror
 
 `experiment run --mirrored` (`player/mirrored.rs`): each turn is a copy of the game as it stands on the **last day** of a month. The bot is made anew from its memory, lets its copy go on to the first of the next month and does its month's work there; what it wants to stand is carried over into the game, which runs on for a month. So four things differ from a game played straight:

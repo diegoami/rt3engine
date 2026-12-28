@@ -15,7 +15,7 @@ use super::idle::Thing;
 use super::{Heading, Player, Service, Sight, Style, Town};
 
 /// The version of what is written.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A thing is the one that was meant within two cells of its place: another game may have put it
 /// beside the spot that was asked for.
 const SAME: f64 = 184.0;
@@ -136,15 +136,24 @@ impl Player {
                 "name": town.name,
                 "goods": goods.collect::<Vec<_>>(),
                 "travellers": travellers.collect::<Vec<_>>(),
-                "station": town.station.and_then(|id| there(&stations, id)),
+                "station": town.station.and_then(|id| {
+                    let stood = || self.stood.get(&id).map(|one| at(*one));
+                    there(&stations, id).or_else(stood)
+                }),
+                "number": town.station,
                 "shut": town.shut,
                 "closed": town.closed.map(|(id, price)| json!([id, exact(price)])),
             })
         });
         let looks = look(&self.session);
+        // All of them, also those that it does not look after: of two that look alike the order
+        // tells which is which.
+        let fleet = looks.iter().map(|(_, engine, stops)| {
+            let stops: Vec<Value> = stops.iter().map(|stop| at(*stop)).collect();
+            json!({"locomotive": engine, "stops": stops})
+        });
         let trains = self.services.iter().filter_map(|one| {
             let index = looks.iter().position(|look| look.0 == one.train)?;
-            let (_, engine, stops) = &looks[index];
             let earned = one
                 .earned
                 .iter()
@@ -154,8 +163,6 @@ impl Player {
                 account.map(|(when, came, paid)| json!([when, exact(*came), exact(*paid)]));
             Some(json!({
                 "train": index,
-                "locomotive": engine,
-                "stops": stops.iter().map(|stop| at(*stop)).collect::<Vec<_>>(),
                 "ends": one.ends,
                 "since": one.since,
                 "earned": earned.collect::<Vec<_>>(),
@@ -198,6 +205,7 @@ impl Player {
             "place": self.place.iter().collect::<Vec<_>>(),
             "laid": self.laid.map(exact),
             "towns": towns.collect::<Vec<_>>(),
+            "fleet": fleet.collect::<Vec<_>>(),
             "trains": trains.collect::<Vec<_>>(),
             "apart": self.apart,
             "searched": self.searched.iter().collect::<Vec<_>>(),
@@ -223,15 +231,21 @@ impl Player {
 
     /// The bot again, in a session that goes on from there. `None` where that is not the same
     /// map, or what is written does not read.
-    pub(crate) fn again(session: Session, style: Style, kept: &Value) -> Option<Player> {
+    /// `same` says that it is the very session that was written of, and not one of a save.
+    pub(crate) fn again(
+        session: Session,
+        style: Style,
+        kept: &Value,
+        same: bool,
+    ) -> Option<Player> {
         if kept["bot_memory"] != VERSION || kept["bot"] != super::BOT_VERSION {
             return None;
         }
         let start = i32::try_from(kept["start"].as_i64()?).ok()?;
         let mut bot = Player::new(session, style, start);
         let towns = kept["towns"].as_array()?;
-        let same = |(town, kept): (&Town, &Value)| kept["name"] == town.name.as_str();
-        if towns.len() != bot.towns.len() || !bot.towns.iter().zip(towns).all(same) {
+        let named = |(town, kept): (&Town, &Value)| kept["name"] == town.name.as_str();
+        if towns.len() != bot.towns.len() || !bot.towns.iter().zip(towns).all(named) {
             return None;
         }
         // What has passed since is told by the calendar: a session of another save begins anew
@@ -251,7 +265,8 @@ impl Player {
         let stations = stations(&bot.session);
         let find =
             |all: &[(usize, WorldPoint)], to: &Value| nearest(all.iter().copied(), place(to)?);
-        for (town, kept) in bot.towns.iter_mut().zip(towns) {
+        let mut stood = BTreeMap::new();
+        for (index, (town, kept)) in bot.towns.iter_mut().zip(towns).enumerate() {
             town.goods = list(&kept["goods"], |one| {
                 Some(Goods {
                     cargo: one[0].as_str()?.to_string(),
@@ -267,14 +282,22 @@ impl Player {
                     fare: number(&one[3])?,
                 })
             })?;
-            // One that is not there any more, or never was, is none.
-            town.station = find(&stations, &kept["station"]);
+            // An event can take a station away for some years and give it back. Until then it has
+            // a number that none has, and its place is remembered.
+            let gone = || match same {
+                true => whole(&kept["number"]),
+                false => Some(usize::MAX - index),
+            };
+            let was = place(&kept["station"]);
+            town.station = was.and_then(|_| find(&stations, &kept["station"]).or_else(gone));
+            stood.extend(town.station.zip(was));
             town.shut = kept["shut"].as_bool()?;
             town.closed = maybe(&kept["closed"], |one| {
                 Some((i32::try_from(one[0].as_i64()?).ok()?, number(&one[1])?))
             })?;
         }
-        bot.services = trains(&bot.session, &kept["trains"])?;
+        bot.stood = stood;
+        bot.services = trains(&bot.session, &kept["fleet"], &kept["trains"])?;
         bot.sight = maybe(&kept["sight"], |one| Sight::again(one, number))?;
         bot.place = pairs(&kept["place"], whole, whole)?;
         let laid = list(&kept["laid"], number)?;
@@ -348,17 +371,11 @@ fn pairs<K: Ord, V>(
     Some(all.into_iter().collect())
 }
 
-/// The trains it knew that are still there, in the order it had them, and those it did not
-/// know. Trains keep their order in a save; one that crashed is missing in it, and is told by
-/// the next one that looks alike.
-fn trains(session: &Session, kept: &Value) -> Option<Vec<Service>> {
-    let kept = kept.as_array()?;
-    let mut order: Vec<usize> = (0..kept.len()).collect();
-    let index = |one: &usize| whole(&kept[*one]["train"]);
-    if order.iter().any(|one| index(one).is_none()) {
-        return None;
-    }
-    order.sort_by_key(index);
+/// The trains it looked after that are still there, in the order it had them. Trains keep their
+/// order in a save, and one that crashed is missing in it: the two lists are laid beside each
+/// other so that as many as can be are the same.
+fn trains(session: &Session, fleet: &Value, kept: &Value) -> Option<Vec<Service>> {
+    let (fleet, kept) = (fleet.as_array()?, kept.as_array()?);
     let looks = look(session);
     let alike = |one: &Value, look: &(usize, String, Vec<WorldPoint>)| {
         let stops = list(&one["stops"], place).unwrap_or_default();
@@ -367,18 +384,33 @@ fn trains(session: &Session, kept: &Value) -> Option<Vec<Service>> {
             && stops.len() == look.2.len()
             && stops.iter().zip(&look.2).all(near)
     };
+    // How many of the trains from one on and from the other on can be the same.
+    let mut most = vec![vec![0usize; looks.len() + 1]; fleet.len() + 1];
+    for a in (0..fleet.len()).rev() {
+        for b in (0..looks.len()).rev() {
+            let both = match alike(&fleet[a], &looks[b]) {
+                true => most[a + 1][b + 1] + 1,
+                false => 0,
+            };
+            most[a][b] = both.max(most[a + 1][b]).max(most[a][b + 1]);
+        }
+    }
     let mut found: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut from = 0;
-    for one in order {
-        let next = (from..looks.len()).find(|at| alike(&kept[one], &looks[*at]));
-        if let Some(at) = next {
-            found.insert(one, looks[at].0);
-            from = at + 1;
+    let (mut a, mut b) = (0, 0);
+    while a < fleet.len() && b < looks.len() {
+        let same = alike(&fleet[a], &looks[b]) && most[a][b] == most[a + 1][b + 1] + 1;
+        if same {
+            found.insert(a, looks[b].0);
+            (a, b) = (a + 1, b + 1);
+        } else if most[a + 1][b] >= most[a][b + 1] {
+            a += 1;
+        } else {
+            b += 1;
         }
     }
     let mut all = Vec::new();
-    for (index, one) in kept.iter().enumerate() {
-        let Some(train) = found.get(&index) else {
+    for one in kept {
+        let Some(train) = found.get(&whole(&one["train"])?) else {
             continue;
         };
         let line = |one: &Value| Some((one[0].as_u64()?, number(&one[1])?, number(&one[2])?));
