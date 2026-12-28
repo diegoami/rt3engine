@@ -28,7 +28,7 @@
 - The pointer says the grade of the track under it, how much runs there, and whether a building or a train earns.
 - **Where the graphics card draws the 3D view the world is the original's** (below): grey land, and tinted track, buildings and trains. In the other views track is a
   band and a building or a train a round mark over the world, and the ground keeps its colours.
-- *Declared:* A tender is not counted as a vehicle. A bought company's track begins at nothing; that of a game taken over from a save has what the save counted ([ledger-v1.md](ledger-v1.md#beside-the-running-original)). The colours are the original's usual ones; it has others for those who cannot tell these apart. The colours are the original's usual ones; it has others for those who cannot tell these apart.
+- *Declared:* a tender is not counted as a vehicle. A bought company's track begins at nothing; that of a game taken over from a save has what the save counted ([ledger-v1.md](ledger-v1.md#beside-the-running-original)). The colours are the original's usual ones; it has others for those who cannot tell these apart.
 
 ## How it looks
 
