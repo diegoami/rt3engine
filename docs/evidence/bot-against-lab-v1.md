@@ -17,6 +17,8 @@ So this is a test of our claims. *There* is the other game: the original 1.05 fi
 - **Five years,** the last two with no orders at all.
 - **Three maps:** *South East USA*, *Germantown* (with other companies) and *Ireland*.
 
+**How far one game is from itself.** Track E had the original play the same orders twice from the same start with the same chance: equal for ten months, $21 apart in the eleventh, and some $40,000 to $140,000 apart in years three to five, either way. So two books that differ by that much on a company of this size say nothing, and one start decides nothing.
+
 **What is read** from one save at the end, and from the same books here (`mirror table`), year by year: the company's cash, revenue of passengers, mail and troops, revenue of freight, loads, the profit of industry, costs (track, stations, trains, fuel, overhead) and book value.
 
 **Judged by four of them,** over the five years, each as the ratio of theirs to ours for the same start: **revenue of travellers and freight together, loads, the profit of industry, and book value.** The others are shown and explain; they judge nothing.

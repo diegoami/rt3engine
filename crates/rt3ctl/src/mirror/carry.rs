@@ -1,6 +1,7 @@
 //! Carries a list of orders out in a game of this engine by the places they name, as another
 //! game's adapter does there (`docs/mirror-protocol.md`): so the same list can be played in
-//! both (`docs/evidence/bot-against-lab-v1.md`, level 1).
+//! both (`docs/evidence/bot-against-lab-v1.md`, level 1). With no help: what is refused where it
+//! was wanted is refused.
 
 use std::collections::BTreeMap;
 
@@ -15,10 +16,8 @@ use serde_json::{json, Value};
 use super::{date_of, point, station, MONTH};
 use crate::player::mirrored::run_on;
 
-/// So far from where it was wanted a thing may be put, in world units: a cell. And so far apart
-/// are the spots that are tried.
+/// A thing that is named by its place is looked for within a cell of it, in world units.
 const NEAR: f64 = 92.0;
-const STEP: f64 = 23.0;
 /// The ticks a train stands at a stop, as the window's do.
 const DWELL: u64 = 5;
 
@@ -138,16 +137,9 @@ impl Carrier {
                     return Err(last.expect("both sides were tried"));
                 }
                 let heading = order["heading"].as_f64().unwrap_or(0.0);
-                let mut first = None;
-                for at in around(at) {
-                    let order = SessionOrder::BuildTracksideStation { at, heading, size };
-                    match apply(game, order) {
-                        Ok(()) => return Ok(landed(game)),
-                        Err(No("money", said)) => return Err(No("money", said)),
-                        Err(why) => first = first.or(Some(why)),
-                    }
-                }
-                Err(first.expect("the place itself was tried"))
+                let order = SessionOrder::BuildTracksideStation { at, heading, size };
+                apply(game, order)?;
+                Ok(landed(game))
             }
             "lay-track" => {
                 let word = |name: &str| order[name].as_str().unwrap_or_default();
@@ -321,19 +313,10 @@ impl Carrier {
                 let kind = order["file"].as_str().unwrap_or_default().to_string();
                 let heading = order["heading"].as_f64().unwrap_or(0.0);
                 let at = point(&order["at"]).ok_or_else(|| nothing("the place"))?;
-                let mut first = None;
-                for at in around(at) {
-                    let kind = kind.clone();
-                    match apply(game, SessionOrder::BuildIndustry { kind, at, heading }) {
-                        Ok(()) => {
-                            let built = game.built_industries().last().map(|one| one.works);
-                            self.works.extend(built.map(|works| (number, works)));
-                            return Ok(json!({"at": at}));
-                        }
-                        Err(why) => first = first.or(Some(why)),
-                    }
-                }
-                Err(first.expect("the place itself was tried"))
+                apply(game, SessionOrder::BuildIndustry { kind, at, heading })?;
+                let built = game.built_industries().last().map(|one| one.works);
+                self.works.extend(built.map(|works| (number, works)));
+                Ok(json!({"at": at}))
             }
             "take-down-building" => {
                 let at = point(&order["building"]["at"]).ok_or_else(|| nothing("the place"))?;
@@ -438,14 +421,4 @@ fn landed(game: &Session) -> Value {
     named["heading"] = json!(one.heading);
     named["stop"] = json!(station_track(one.at, one.heading)[1]);
     json!({"station": named})
-}
-
-/// A place and those round it within a cell, the nearest first.
-fn around(at: WorldPoint) -> Vec<WorldPoint> {
-    let reach = (NEAR / STEP) as i32;
-    let steps = (-reach..=reach).flat_map(|x| (-reach..=reach).map(move |z| [x, z]));
-    let places = steps.map(|step| [0, 1].map(|axis| at[axis] + f64::from(step[axis]) * STEP));
-    let mut places: Vec<WorldPoint> = places.filter(|one| distance(*one, at) <= NEAR).collect();
-    places.sort_by(|a, b| distance(*a, at).total_cmp(&distance(*b, at)));
-    places
 }
