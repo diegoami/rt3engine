@@ -379,6 +379,7 @@ pub struct SessionHost {
     now_ms: u64,
     /// The clock that smoke goes by.
     wind: on_card::Wind,
+    shift: on_card::Shift,
     glow: on_card::Glow,
     trees_aside: bool,
 }
@@ -709,6 +710,7 @@ impl SessionHost {
             solids: RefCell::default(),
             now_ms: 0,
             wind: on_card::Wind::default(),
+            shift: on_card::Shift::default(),
             glow: on_card::Glow::default(),
             trees_aside: false,
         };
@@ -795,11 +797,13 @@ impl SessionHost {
         }
     }
 
-    /// The masts over the electric track that stood as the game began: nobody lays any.
-    fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
+    /// The masts and the wire over the electric track that stood as the game began: nobody
+    /// lays any.
+    fn overhead(&self, sight: &world::Sight) -> (Vec<ModelInput>, Vec<raster3d::Strip>) {
+        use engine::bridge::BridgeKind;
         use engine::standing::Carrier;
         let Some(assets) = &self.assets else {
-            return Vec::new();
+            return Default::default();
         };
         let network = self.session.network();
         let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
@@ -810,16 +814,26 @@ impl SessionHost {
         let others = self.session.others().iter().flat_map(|one| &one.lines);
         let others = others.map(|line| (line.points(), line.pieces().to_vec()));
         let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
-            let leg = |one: &engine::standing::Piece| {
-                (one.electric && one.carrier == Carrier::Ground, one.double)
+            let leg = |one: &engine::standing::Piece| world::WiredLeg {
+                electric: one.electric,
+                on: match one.carrier {
+                    Carrier::Ground => world::Under::Ground,
+                    Carrier::Built(BridgeKind::Tunnel) => world::Under::Tunnel,
+                    Carrier::Ramp | Carrier::Built(_) => world::Under::Bridge,
+                },
+                double: one.double,
+                begins: one.begins,
             };
             let line = world::Wired {
                 points,
                 legs: pieces.iter().map(leg).collect(),
             };
-            world::masts(&line, &assets.bridges, self.terrain.as_ref(), Some(sight))
+            let terrain = self.terrain.as_ref();
+            let masts = world::masts(&line, &assets.bridges, terrain, Some(sight));
+            (masts, world::wires(&line, terrain, Some(sight)))
         };
-        own.chain(others).flat_map(of).collect()
+        let (masts, wires): (Vec<_>, Vec<_>) = own.chain(others).map(of).unzip();
+        (masts.concat(), wires.concat())
     }
 
     /// The buildings that a sight has, and the dwellings of the towns.
@@ -1144,6 +1158,7 @@ impl SessionHost {
         if let Some(months) = self.months_run() {
             self.glow.own = self.grade();
             self.glow.pass(passed, months);
+            self.shift.pass(passed, months * 28.0 * 1440.0);
         }
         self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
@@ -4627,7 +4642,8 @@ impl SessionHost {
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
-            input.models.extend(self.masts(&sight));
+            let (masts, wires) = self.overhead(&sight);
+            input.models.extend(masts);
             let scene = self.built(&input);
             let things = things(&input.models, &input.aside);
             // Trains ask only how high raised track is, a stretch at a time.
@@ -4649,7 +4665,7 @@ impl SessionHost {
             on_card::Made {
                 scene,
                 things,
-                rest: raised.collect(),
+                rest: (raised.collect(), wires),
             }
         };
         let trains = |track: &[PlayerPathInput], sight| {
@@ -4705,6 +4721,7 @@ impl SessionHost {
             crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
+            worked: self.shift.minutes(),
             light: self.months_run().map(|months| {
                 let builds = matches!(self.core.tool(), Tool::Track | Tool::Station);
                 self.glow.light(months, builds)

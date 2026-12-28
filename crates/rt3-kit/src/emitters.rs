@@ -30,8 +30,6 @@ pub struct Emitter {
     /// How it rises: below nought for water, ore and coal, which fall, and the greater the
     /// larger a building's smoke is. In what unit is not known.
     pub rise: f32,
-    /// Milliseconds between two times, for what is there now and then: 9,958 for a spark.
-    pub rest: f32,
 }
 
 fn word(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
@@ -73,7 +71,6 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Emitter>> {
                 fading: real(168)?,
                 dense: real(180)?,
                 rise: real(164)?,
-                rest: real(192)?,
             })
         })
         .collect()
@@ -209,7 +206,6 @@ mod tests {
         // Red comes first here: ore is reddish and water is not.
         let [ore, water] = ["BBauxiteA", "WaterfountainA"].map(|name| of(name).colours[0]);
         assert!(ore[0] > ore[2] && water[0] < water[2], "{ore:?} {water:?}");
-        assert!(of("TsparksA").rest > 9000.0);
         // Smoke and steam rise; ore and coal fall.
         for one in &kinds {
             match one.particle.as_str() {

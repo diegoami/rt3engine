@@ -3,7 +3,7 @@
 use client_core::scene::{Model, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
 use raster3d::{Solid, Strip, EDGE, SKIRT_DEPTH};
 
-use crate::{Motion, Part};
+use crate::Part;
 
 /// A corner has its place, its normal, its place on the texture and its paint:
 /// a colour and, in the last byte, the flags of the shader.
@@ -125,22 +125,13 @@ pub fn foot(at: [f64; 3], along: [f64; 2], sieve: bool) -> [u8; FOOT_BYTES as us
     bytes
 }
 
-/// The same of a part that moves, and how it does.
-pub const PART_BYTES: u64 = FOOT_BYTES + 48;
+/// The same of a part that moves, and how it is turned and has gone.
+pub const PART_BYTES: u64 = FOOT_BYTES + 36;
 
 pub fn part(of: &Part) -> Vec<u8> {
-    let Motion {
-        hub,
-        turn,
-        shift,
-        going,
-        rest,
-        back,
-    } = of.motion;
     // The world has the height second.
     let three = |[across, along, up]: [f32; 3]| [across, up, along];
-    let time = [going.max(1e-3), rest.max(0.0), f32::from(u8::from(back))];
-    let numbers = [three(hub), three(turn), three(shift), time].concat();
+    let numbers = [of.hub, of.turn, of.shift].map(three).concat();
     let mut bytes = foot(of.thing.at, of.thing.along, of.thing.sieve).to_vec();
     bytes.extend(numbers.iter().flat_map(|number| number.to_le_bytes()));
     bytes

@@ -19,7 +19,7 @@ use raster2d::{Frame, Rgb};
 use raster3d::{Camera3, Grove, Laid, Planted};
 
 use crate::assets::TrackArt;
-use crate::world::{self, Cleared, Round, Sight};
+use crate::world::{self, Cleared, Round, Sight, Working};
 use crate::{overlay, text, SessionHost};
 
 /// Trees are drawn as far off as they are so many pixels high, and what is
@@ -113,6 +113,32 @@ impl Wind {
 
     pub fn seconds(&self) -> f64 {
         self.ms as f64 / 1000.0
+    }
+}
+
+/// The minutes that the works of buildings go by: the game's, but no faster than they can.
+/// The original takes one step a picture at the most, of some sixty minutes.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Shift {
+    minutes: f64,
+    /// The game's minute when it last went on.
+    game: Option<f64>,
+}
+
+/// Declared: thirty pictures a second.
+const MINUTES_A_SECOND: f64 = 1800.0;
+
+impl Shift {
+    /// So many milliseconds have passed, and the game is at this minute.
+    pub fn pass(&mut self, ms: u64, game: f64) {
+        let passed = game - self.game.unwrap_or(game);
+        let most = ms.min(LEAP_MS) as f64 / 1000.0 * MINUTES_A_SECOND;
+        self.minutes += passed.clamp(0.0, most);
+        self.game = Some(game);
+    }
+
+    pub fn minutes(&self) -> f64 {
+        self.minutes
     }
 }
 
@@ -239,7 +265,11 @@ impl Trails {
             let much = one.life * (LONGEST_TRAIL / long).min(1.0);
             one.drift = speed.map(|part| -part * much);
             going.insert(key, Going { at, when, speed });
-            all.push(one);
+            // An engine that stands gives no sparks.
+            let stands = speed[0].hypot(speed[1]) < 1.0;
+            if one.picture != gpu3d::Puff::Spark || !stands {
+                all.push(one);
+            }
         }
         self.0 = going;
         all
@@ -260,13 +290,15 @@ pub(crate) struct World<'a> {
     pub light: Option<gpu3d::Daylight>,
     /// Of the clock that smoke goes by, which stands while the game does.
     pub blown: f64,
+    /// The minutes that the works of buildings go by.
+    pub worked: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
     pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
     pub still: &'a dyn Fn(Sight) -> Made<Standing>,
-    pub track: &'a dyn Fn(Sight) -> Made<Vec<PlayerPathInput>>,
+    pub track: &'a dyn Fn(Sight) -> Made<(Vec<PlayerPathInput>, Vec<raster3d::Strip>)>,
     /// Where the earth is worn, everywhere on the map.
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
     /// The trains now, on this track and as far as a sight has them, and the moment: while
@@ -279,7 +311,7 @@ pub(crate) struct World<'a> {
 /// What there is with what stands still: all that is built, and what is about it.
 pub(crate) struct Standing {
     pub built: SceneInput,
-    pub parts: Vec<gpu3d::Part>,
+    pub parts: Vec<Working>,
     pub smoke: Vec<gpu3d::Smoke>,
     pub lamps: Vec<gpu3d::Lamp>,
 }
@@ -309,6 +341,9 @@ struct Given {
     wet: HashSet<[i64; 2]>,
     /// Where the earth is worn, for all that is built.
     worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
+    /// The parts of buildings that move, and the minutes they were last put at.
+    working: Vec<Working>,
+    worked: Option<f64>,
     trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
@@ -520,6 +555,8 @@ impl OnCard {
                 track: Vec::new(),
                 moved: None,
                 worn: None,
+                working: Vec::new(),
+                worked: None,
                 wet: HashSet::new(),
                 trails: Trails::default(),
             })),
@@ -644,8 +681,17 @@ impl Given {
                 strips.stops.iter().filter_map(stop)
             }));
             self.card.lay(&things, &solids)?;
-            self.card.rail(&strips.faces)?;
-            self.track = made.rest;
+            // The wire is on the same sheet, and there is none without it.
+            let (track, wires) = made.rest;
+            let mut faces = strips.faces;
+            faces.extend(
+                world
+                    .track_art
+                    .into_iter()
+                    .flat_map(|_| wires.iter().copied()),
+            );
+            self.card.rail(&faces)?;
+            self.track = track;
             self.moved = None;
             self.laid = Some(now);
         }
@@ -658,6 +704,15 @@ impl Given {
             let smoke = self.trails.of(smoke, world.blown);
             self.card.trail(&smoke, &lamps)?;
             self.moved = Some(now);
+        }
+        if self.worked != Some(world.worked) {
+            let parts: Vec<_> = self
+                .working
+                .iter()
+                .map(|one| one.now(world.worked))
+                .collect();
+            self.card.work(&parts)?;
+            self.worked = Some(world.worked);
         }
         self.card.blow(world.blown);
         self.card.lit(world.light.unwrap_or_default());
@@ -690,9 +745,9 @@ impl Given {
                 trees = all.filter(shows).copied().collect();
             }
         }
+        (self.working, self.worked) = (made.rest.parts, None);
         self.card.stand(&Still {
             things: &made.things,
-            parts: &made.rest.parts,
             solids: &solids,
             kinds,
             trees: &trees,

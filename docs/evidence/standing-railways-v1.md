@@ -126,7 +126,7 @@ A game that began before keeps its books as they were.
 - Until `money` 4 the running year of a map's company began at nothing, its finished years stood as last year's and the years before, and its year of founding was the map's. **None of that is the original's**: see below.
 - Trains start from rest. One that stood between stops goes on to its next one.
 - A station reaches for towns by its size, small, medium or large: 1, 1.6 and 2.4 times as far as one that the player builds.
-- Wires are not drawn. Double track is drawn double since #427 ([building-structures-v1.md](building-structures-v1.md)). The start card counts miles of line; a goal counts double track twice, as the original does.
+- Wires and their masts are drawn on the card since 2026-12-28 ([gpu3d-v1.md](gpu3d-v1.md#tunnels-and-electric-track)). Double track is drawn double since #427 ([building-structures-v1.md](building-structures-v1.md)). The start card counts miles of line; a goal counts double track twice, as the original does.
 - Portals, dashes, overpasses and the ends of steel and stone bridges are the engine's own simple shapes. The steel bridge's faces are drawn
   from both sides, since its model has them on the outside alone.
 - Mean speeds since the founding count from the start of the game.

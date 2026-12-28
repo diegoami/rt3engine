@@ -41,7 +41,7 @@ struct View {
 // The water's own, at noon: the sea's measured, the river's as in raster3d. So much of the
 // sea's bed is seen through it, which each map has painted its own way.
 const SEA = vec3f(0.02, 0.345, 0.53);
-const CLEAR = 0.5;
+const CLEAR = 0.3;
 const RIVER = vec3f(0.278, 0.373, 0.282);
 // Trees are this much lighter than their pictures; by eye beside the original.
 const TREE_LIGHT = 1.28;
@@ -89,25 +89,15 @@ fn stood(
   return stood(place, normal, uv, paint, foot, stands);
 }
 
-// How a part of a building moves, `Motion` of lib.rs, with the height second.
-struct Motion {
+// How a part of a building is turned about its hub and has gone, with the height second.
+struct Pose {
   @location(6) hub: vec3f,
   @location(7) turn: vec3f,
   @location(8) shift: vec3f,
-  // The seconds it goes and rests, and whether it goes back the same way.
-  @location(9) time: vec3f,
 };
 
 fn quarter(p: vec2f, by: f32) -> vec2f {
   return vec2f(p.x * cos(by) - p.y * sin(by), p.x * sin(by) + p.y * cos(by));
-}
-
-// How far into its round it is, 0 to 1. No two places are at the same moment.
-fn share_of(how: Motion, foot: vec3f) -> f32 {
-  let whole = how.time.x * (1.0 + how.time.z) + how.time.y;
-  let now = fract(view.eye.w / whole + fract((foot.x + foot.z) * 0.0137)) * whole / how.time.x;
-  if (how.time.z > 0.5) { return max(1.0 - abs(1.0 - now), 0.0); }
-  return min(now, 1.0);
 }
 
 fn spun(own: vec3f, turn: vec3f) -> vec3f {
@@ -120,19 +110,17 @@ fn spun(own: vec3f, turn: vec3f) -> vec3f {
 
 @vertex fn part(
   @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
-  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f, how: Motion,
+  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f, how: Pose,
 ) -> Seen {
-  let share = share_of(how, foot);
-  let own = spun(place - how.hub, how.turn * share) + how.hub + how.shift * share;
-  return stood(own, spun(normal, how.turn * share), uv, paint, foot, stands);
+  let own = spun(place - how.hub, how.turn) + how.hub + how.shift;
+  return stood(own, spun(normal, how.turn), uv, paint, foot, stands);
 }
 
 @vertex fn part_shade(
   @location(0) place: vec3f, @location(2) uv: vec2f, @location(4) foot: vec3f,
-  @location(5) stands: vec3f, how: Motion,
+  @location(5) stands: vec3f, how: Pose,
 ) -> Shade {
-  let share = share_of(how, foot);
-  let own = spun(place - how.hub, how.turn * share) + how.hub + how.shift * share;
+  let own = spun(place - how.hub, how.turn) + how.hub + how.shift;
   var out: Shade;
   out.clip = vec4f(in_the_sun(turned(own, stands.xy) + foot), 1.0);
   out.uv = uv;
@@ -330,6 +318,7 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
   var piece = vec2f(0.5, 0.5);
   if (layer == 1u) { piece = vec2f(0.25, 0.25); }
   if (layer == 2u) { piece = vec2f(0.0, 0.25); }
+  if (layer == 3u) { piece = vec2f(0.0, 0.5); }
   let dx = dpdx(in.uv) * vec2f(1.0, piece.y);
   let dy = dpdy(in.uv) * vec2f(1.0, piece.y);
   let room = clamp(0.5 * max(abs(dx.y), abs(dy.y)) + 0.001, 0.001, 0.5 * piece.y);
@@ -434,7 +423,7 @@ fn spark(corner: vec2f, place: vec4f, how: vec4f, first: vec3f, last: vec3f, on:
   let at = place.xyz + vec3f(lean.x + goes.x * age, age * place.w, lean.y + goes.y * age);
   let half = mix(how.x, how.y, age);
   if (how.w > 1.5) {
-    let on = (age - chance.x * 0.9) * goes.z / place.w;
+    let on = (age - chance.x * max(1.0 - place.w / goes.z, 0.0)) * goes.z / place.w;
     return spark(corner, place, how, first, last, select(on, -1.0, nth >= puffs));
   }
   // A puff has its own turn on its middle.
