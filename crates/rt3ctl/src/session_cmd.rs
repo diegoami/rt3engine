@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 36] = [
+const BOOT_FIELDS: [&str; 37] = [
     LEVEL,
     COUNTS,
     "save",
@@ -110,6 +110,7 @@ const BOOT_FIELDS: [&str; 36] = [
     "standing",
     "track_limit",
     "build_bars",
+    "map_upgrades",
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
@@ -1029,7 +1030,8 @@ enum BootSource {
     /// `services` towers and sheds alone give trains water, sand and oil. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
     /// With `track_limit` the company lays no more track than the map's events let it, and
-    /// with `build_bars` it builds what the map lets it alone. With
+    /// with `build_bars` it builds what the map lets it alone. With `map_upgrades` the
+    /// industries that stand upgraded on the map are so. With
     /// `rivals` the other companies of the map do business, and from version 2 on found
     /// others and lay lines, and from version 3 on everybody deals in their shares and the
     /// player can buy them. From version 2 of `money` on the player's own company can end.
@@ -1054,6 +1056,7 @@ enum BootSource {
         standing: bool,
         track_limit: bool,
         build_bars: bool,
+        map_upgrades: bool,
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
@@ -1360,6 +1363,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             standing,
             track_limit,
             build_bars,
+            map_upgrades,
             rivals,
             computer_players,
             towns,
@@ -1432,6 +1436,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map bars nothing, and where it was not heeded.
             if *build_bars {
                 value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
+            }
+            // Absent where none stands on the map, and where it was not heeded.
+            if *map_upgrades {
+                value["boot"]["map_upgrades"] = json!(engine::carriage::MAP_UPGRADES_VERSION);
             }
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
@@ -1893,6 +1901,11 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 build_bars: versioned(
                     "build_bars",
                     u64::from(engine::session::BUILD_BARS_VERSION),
+                )?
+                .is_some(),
+                map_upgrades: versioned(
+                    "map_upgrades",
+                    u64::from(engine::carriage::MAP_UPGRADES_VERSION),
                 )?
                 .is_some(),
                 rivals,
@@ -3184,6 +3197,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             standing,
             track_limit,
             build_bars,
+            map_upgrades,
             rivals,
             computer_players,
             towns,
@@ -3214,6 +3228,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 standing: *standing,
                 track_limit: *track_limit,
                 build_bars: *build_bars,
+                map_upgrades: *map_upgrades,
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
@@ -3787,6 +3802,7 @@ fn new_map_game(
             build_bars: whole
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
+            map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             // A sandbox has no companies with money.
             rivals,
             computer_players,
