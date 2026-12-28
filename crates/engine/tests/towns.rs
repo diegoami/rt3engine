@@ -78,6 +78,7 @@ fn plan(density: f64, seed: u64) -> Plan {
         economy: 2,
         density,
         year: 1839,
+        campaign: false,
     };
     Plan {
         land: land(),

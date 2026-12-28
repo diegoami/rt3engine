@@ -33,6 +33,21 @@ fn there(runs: &Path, save: &str) -> Option<PathBuf> {
     Some(path)
 }
 
+/// A map of the installation, or a copy without the campaign's mark.
+fn map_of(home: &Path, map: &str, single: bool) -> PathBuf {
+    let path = home.join(format!("maps/{map}.gmp"));
+    if !single {
+        return path;
+    }
+    let mut bytes = fs::read(path).expect("a map");
+    bytes[0x28] = 0;
+    let folder = std::env::temp_dir().join(format!("rt3-single-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a folder");
+    let copy = folder.join(format!("{map}.gmp"));
+    fs::write(&copy, bytes).expect("a copy");
+    copy
+}
+
 /// The sizes of the towns that are no regions, by the list of a map or a save.
 fn sizes(path: &Path) -> Vec<(bool, f32)> {
     let bytes = fs::read(path).expect("a map or save");
@@ -58,11 +73,11 @@ fn towns_open_with_the_sizes_of_the_originals() {
         return;
     };
     for (map, save, number, towns) in [
-        ("Germantown", "germantown/g1", 314, 69),
-        ("British Isles", "new-games/n1", 314, 44),
-        ("British Isles", "new-games/n2", 1620, 44),
+        ("Germantown", "start-saves/st-Germantown-1.gms", 4485, 69),
+        ("British Isles", "new-games/n1/start.gms", 314, 44),
+        ("British Isles", "new-games/n2/start.gms", 1620, 44),
     ] {
-        let Some(path) = there(&runs, &format!("{save}/start.gms")) else {
+        let Some(path) = there(&runs, save) else {
             continue;
         };
         let theirs = sizes(&path);
@@ -154,6 +169,43 @@ fn towns_open_with_the_buildings_of_the_originals() {
             677,
             677,
         ),
+        // Maps of the campaign, whose towns vary less.
+        ("Britain", "start-saves/st-Britain-1.gms", 4485, 566, 566),
+        (
+            "Crossing the Alps",
+            "start-saves/st-Crossing_the_Alps-2.gms",
+            4867,
+            382,
+            382,
+        ),
+        (
+            "Germantown",
+            "start-saves/st-Germantown-3.gms",
+            1887,
+            1047,
+            1047,
+        ),
+        (
+            "Orient Express",
+            "start-saves/st-Orient_Express-1.gms",
+            4485,
+            956,
+            956,
+        ),
+        (
+            "Britain",
+            "start-saves/campaign/person_Britain_2005.gmc",
+            1620,
+            548,
+            548,
+        ),
+        (
+            "Crossing the Alps",
+            "start-saves/campaign/person_Alps_1.gmc",
+            1620,
+            356,
+            356,
+        ),
         // One that parts, with standing track.
         (
             "East Coast, USA",
@@ -168,7 +220,9 @@ fn towns_open_with_the_buildings_of_the_originals() {
         };
         let original = load(&path, &home).expect("a save").map.buildings;
         let drawn = OpeningDraws::of(OPENING_VERSION, Some(number), 0);
-        let ours = load_corrected(&home.join(format!("maps/{map}.gmp")), &home, true);
+        // This one was begun as a single scenario, with the campaign's mark cleared.
+        let single = save.starts_with("germantown/");
+        let ours = load_corrected(&map_of(&home, map, single), &home, true);
         let ours = ours.expect("a map").settled(0, drawn);
         let same = |(ours, theirs): &(&Placed, &Placed)| {
             let near = |a: f64, b: f64| (a - b).abs() < 0.01;

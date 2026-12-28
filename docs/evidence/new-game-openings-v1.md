@@ -128,7 +128,9 @@ The second rule was looked for because six of them still parted, so these are no
 
 *East Coast, USA* now parts at the 320th building, and 395 of its 403 stand where the original's do; they were 192.
 
-**Not explained:** twelve starts of *Britain*, *Crossing the Alps*, *Germantown* and *Orient Express*. Their towns differ from the map's by whole parts of a hundred, as they should, but no number gives them, nor for one of them any of the 4,294,967,296 states of the generator. They were begun with a number put in from outside, which may be what they do not have in common with a player's game.
+**The towns of a campaign map vary less** (`0x0043814f`). Sixteen of the 41 maps bear the campaign's mark, byte `0x28` of the file: *Argentina Opens Up*, *Britain*, *California Island*, *Central Pacific*, *Crossing the Alps*, *Dutchlantis*, *Germantown*, *Go West!*, *Greenland Growing*, *Japan Trembles*, *Orient Express*, *Rhodes Unfinished*, *State of Germany*, *Texas Tea*, *Third Republic* and *War Effort*. There the size of a town is drawn within 9.9 % of the map's instead of 22, with the same factors for large and small ones and 3 % at the least. The starts of *Germantown* above had the mark cleared to be begun as single scenarios, so they did not show it.
+
+Twelve scripted starts of four such maps had fitted no number before; **with this all twelve are whole.** So are four of seven campaigns that were begun by hand, with the number 1620 each time but in the second game of a session. The other three part at the 3rd, the 29th and the 126th building, where a turn lies so near to a whole degree that the rounding decides. Reckoned in single precision one of them is whole, and another that was whole is not. **Inferred:** the campaign shows its rooms in 3D first, which puts the processor into single precision. It was not followed: such a start is as good as any other.
 
 **In the engine** `opening: 2`, for new games. Kept ones open as they did.
 
