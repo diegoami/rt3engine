@@ -21,6 +21,7 @@ Made by hand in the running game of 1.05, on *Normal*, then saved. Each is one m
 | `weg` | *War Effort* | the first day (2026-12-28): the ten works that the map has upgraded are so in the new game, and no other |
 | `wef`, `wefg`, `wefh`, `wefp` | *War Effort* | the first day with its goods; four loads of ammunition brought to *Norfolk*; the same trip with its times; and with cars allowed at the port |
 | `wxcalm`, `wxstorm` | *Coast to Coast* | one train under way, in clear weather and in a storm |
+| `inn` | *Germantown* | two hotels, taverns and restaurants at Madison, eleven months |
 | `cab` | *Germantown* | a caboose and a dining car, told and put on |
 | `elg` | *Germantown*, its date set to August 1910 | electric track: all of it, a drag along a line, and the undo |
 | `stp` | *Germantown* | the player's train to another company's station and back with goods from there |

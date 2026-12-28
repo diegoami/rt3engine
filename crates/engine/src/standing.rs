@@ -12,7 +12,7 @@ use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
 use crate::carriage::Extras;
-use crate::track::{distance, WorldPoint};
+use crate::track::{distance, nearest_on_segment, WorldPoint};
 
 /// The version of these rules a new game is started with.
 pub const STANDING_VERSION: u32 = 1;
@@ -152,6 +152,17 @@ impl Line {
     /// is between them.
     pub(crate) fn is_far_from(&self, points: &[WorldPoint], reach: f64) -> bool {
         crate::track::far_apart(&self.corners, points, reach)
+    }
+
+    /// How the track is laid at a place that lies within `reach` of the line.
+    pub(crate) fn layout_near(&self, at: WorldPoint, reach: f64) -> Option<Layout> {
+        let away = |leg: &usize| {
+            let ends = [self.points[*leg], self.points[leg + 1]];
+            distance(nearest_on_segment(at, ends[0], ends[1]), at)
+        };
+        let legs = 0..self.pieces.len();
+        let leg = legs.min_by(|a, b| away(a).total_cmp(&away(b)))?;
+        (away(&leg) <= reach).then(|| self.pieces[leg].layout)
     }
 
     /// Where its whole pieces begin along the line, in turn.

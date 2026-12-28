@@ -81,8 +81,7 @@ it gets a week back a month (read). **A post office** within 7 terrain cells of 
 (read; the manual says the same).
 
 **Hotels, taverns and restaurants** do nothing for the passengers (read, `0x00467a10`; the manual agrees). They earn when a group sets out, changes
-or arrives at a station with one: $1,800, $300 and $600, by chances of 10 to 40 %. Nothing builds them for a town, so
-they need a company that buys them, which this version does not offer.
+or arrives at a station with one. Nothing builds them for a town; the player's company can since 2026-12-28 ([hotels-v1.md](hotels-v1.md)).
 
 ## Which train they take
 
@@ -213,7 +212,7 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 
 ## Missing
 
-- Hotels, taverns, restaurants and post offices to buy; named trains.
+- Named trains.
 - The fares of *Go West!* stay as they are until the owner decides.
 - What the original counts of speeds, for express and freight apart, came with
   [speeds-and-lines-v1.md](speeds-and-lines-v1.md).

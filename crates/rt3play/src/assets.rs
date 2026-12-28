@@ -489,6 +489,11 @@ pub struct Assets {
 }
 
 impl Assets {
+    /// The installation they are from.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Opens the installation's archives and catalogues, and reads a model
     /// for each building type in `buildings` and for the default station.
     /// `None` when an archive or a catalogue is missing: the view then

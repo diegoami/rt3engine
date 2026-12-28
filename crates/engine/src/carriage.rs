@@ -948,6 +948,13 @@ impl Carriage {
         freight
     }
 
+    /// Whether passengers left money at a house near a station that nobody took yet. It does
+    /// not bring the freight up to date: that is done where something changes in it, and more
+    /// often would be another game.
+    pub(crate) fn was_visited(&self) -> bool {
+        self.freight.get().was_visited()
+    }
+
     /// Counts the industries' books as part of the game's state.
     pub fn keep_books(&mut self) {
         self.freight.get().keep_books();

@@ -112,7 +112,7 @@ impl Freight {
                 let _ = writeln!(out, "rival-profit {company} {:016x}", profit.to_bits());
             }
             for (index, works) in self.works.iter().enumerate() {
-                if !self.map.kinds[works.kind].industry {
+                if !self.keeps_accounts(works.kind) {
                     continue;
                 }
                 let books = &works.books;

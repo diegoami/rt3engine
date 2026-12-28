@@ -34,6 +34,18 @@ pub(super) struct Order {
     turned: bool,
 }
 
+/// The colour of a curve, by the column it is of.
+fn curve_ink(column: usize) -> Rgb {
+    const INKS: [Rgb; 5] = [
+        [30, 60, 170],
+        [20, 110, 50],
+        [150, 40, 130],
+        [190, 40, 30],
+        [160, 100, 0],
+    ];
+    INKS[column.saturating_sub(1) % INKS.len()]
+}
+
 impl Chrome {
     /// The book, while it is open.
     pub(super) fn ledger_rect(&self) -> Option<Rect> {
@@ -72,7 +84,19 @@ impl Chrome {
         self.cargo.ledger.then_some(self.cargo.page)
     }
 
+    /// The company that a page is of.
+    pub fn ledger_of(&self) -> Option<u32> {
+        self.cargo.of
+    }
+
     pub(super) fn turn_ledger(&mut self, page: LedgerPage) {
+        let again = page == self.cargo.page && page.is_of_a_company();
+        if again {
+            let all = &self.railway.holders;
+            let here = all.iter().position(|one| one.0 == self.cargo.of);
+            let next = here.map_or(0, |nth| (nth + 1) % all.len().max(1));
+            self.cargo.of = all.get(next).and_then(|one| one.0);
+        }
         (self.cargo.page, self.cargo.order, self.cargo.first) = (page, None, 0);
     }
 
@@ -120,7 +144,17 @@ impl Chrome {
         let names = self.line_height() + self.art(22.0);
         match self.cargo.page {
             LedgerPage::Accounts => names,
-            _ => names + 2 * self.line_height() + self.art(8.0),
+            page => {
+                let title = i64::from(page.is_of_a_company()) * self.line_height();
+                names + title + self.curves_height() + 2 * self.line_height() + self.art(8.0)
+            }
+        }
+    }
+
+    fn curves_height(&self) -> i64 {
+        match self.cargo.page {
+            LedgerPage::Shares => self.art(250.0),
+            _ => 0,
         }
     }
 
@@ -367,7 +401,62 @@ impl Chrome {
         }
     }
 
+    /// The curves of a page over its rows, each in the colour of its heading.
+    fn draw_curves(&self, frame: &mut Frame, page: Rect) {
+        let curves = &self.railway.lists.curves;
+        let above = self.line_height() * 2 + self.art(26.0);
+        let room = Rect {
+            y: page.y + above,
+            h: self.curves_height() - self.art(24.0),
+            ..page
+        };
+        paint::edge(frame, room, RULE);
+        let all = curves.iter().flat_map(|(_, curve)| curve).copied();
+        let (low, high) = all.fold((0.0_f64, 1.0_f64), |(low, high), one| {
+            (low.min(one), high.max(one))
+        });
+        let pad = self.art(8.0);
+        let place = |nth: usize, count: usize, value: f64| {
+            let wide = (room.w - 2 * pad) as f64;
+            let x = wide * nth as f64 / (count.max(2) - 1) as f64;
+            let y = (high - value) / (high - low) * (room.h - 2 * pad) as f64;
+            (
+                room.x + pad + x.round() as i64,
+                room.y + pad + y.round() as i64,
+            )
+        };
+        // Where nothing is.
+        let (from, to) = (place(0, 2, 0.0), place(1, 2, 0.0));
+        paint::line(frame, room, from, to, RULE);
+        for (column, curve) in curves {
+            let ink = curve_ink(*column);
+            for nth in 1..curve.len() {
+                let from = place(nth - 1, curve.len(), curve[nth - 1]);
+                let to = place(nth, curve.len(), curve[nth]);
+                for down in 0..self.art(3.0).max(1) {
+                    let [from, to] = [from, to].map(|(x, y)| (x, y + down));
+                    paint::line(frame, room, from, to, ink);
+                }
+            }
+        }
+        if curves.iter().all(|(_, curve)| curve.len() < 2) {
+            let words = "The curves begin after two years.";
+            self.centred(frame, Face::Body, words, room, DARK);
+        }
+    }
+
     fn draw_book_list(&self, frame: &mut Frame, page: Rect) {
+        if self.cargo.page.is_of_a_company() {
+            let title = Rect {
+                y: page.y + self.line_height() + self.art(14.0),
+                h: self.line_height(),
+                ..page
+            };
+            self.centred(frame, Face::Body, &self.railway.lists.title, title, HEAD);
+        }
+        if self.cargo.page == LedgerPage::Shares {
+            self.draw_curves(frame, page);
+        }
         let columns = self.columns(page);
         let (line, room) = (self.line_height(), self.rows_room(page));
         let write = |frame: &mut Frame, words: &str, (end, y): (i64, i64), ink: Rgb| {
@@ -388,7 +477,12 @@ impl Chrome {
             };
             let by = self.cargo.order.is_some_and(|order| order.column == column);
             let hover = self.hover == Some(Control::SortLedger(column));
-            let ink = if by || hover { HEAD } else { DARK };
+            let curved = self.railway.lists.curves.iter().any(|one| one.0 == column);
+            let ink = match by || hover {
+                true => HEAD,
+                false if curved => curve_ink(column),
+                false => DARK,
+            };
             let lines = head.iter().rev().filter(|words| !words.is_empty());
             for (nth, words) in lines.enumerate() {
                 let y = room.y - self.art(8.0) - (nth as i64 + 1) * line;
@@ -435,7 +529,8 @@ impl Chrome {
         if self.railway.lists.lines.is_empty() {
             let words = match self.cargo.page {
                 LedgerPage::Trains => "The company has no train yet.",
-                _ => "The company has no station yet.",
+                LedgerPage::Stations => "The company has no station yet.",
+                _ => &self.railway.lists.none,
             };
             self.centred(frame, Face::Body, words, Rect { h: line, ..room }, DARK);
         }

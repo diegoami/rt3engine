@@ -112,6 +112,24 @@ pub(crate) fn mark(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
     }
 }
 
+/// A round mark with a dark edge, larger than [`mark`]: a building or a train in an overview.
+pub(crate) fn sign(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
+    let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+    for row in -7..=7_i64 {
+        for col in -7..=7_i64 {
+            let away = row * row + col * col;
+            if away <= 50 {
+                plot(
+                    frame,
+                    x + col,
+                    y + row,
+                    if away > 30 { EDGE } else { colour },
+                );
+            }
+        }
+    }
+}
+
 /// A load that lies somewhere: a dark box, as wide as it is full.
 pub(crate) fn box_of(frame: &mut Frame, at: (f64, f64), full: f32) {
     let (x, y) = (at.0.round() as i64, at.1.round() as i64);
