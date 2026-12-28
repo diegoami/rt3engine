@@ -36,6 +36,22 @@ All numbers here are *declared*, and none was changed after a game.
 
 "Fast" is about two months a second, and "very fast" at most eight. The old script, which nobody watches, can think much longer: 6 minutes in one game of *Eastern Canada*.
 
+## The maps are harder with it
+
+Twelve starts each, seeds 7 to 18, on the program of b0d3e9a0 ([table](bot-trials/2026-12-28-houses-starts-seeds-7-18.tsv)), beside those that are on record from before houses stood in the way ([bot-joined-v1.md](bot-joined-v1.md)):
+
+| | Gold | Silver | Bronze | None |
+| --- | ---: | ---: | ---: | ---: |
+| *Central Pacific*, `scripted`, before | 1 | 7 | 0 | 4 |
+| *Central Pacific*, `scripted`, now | 3 | 2 | 0 | 7 |
+| *Rhodes Unfinished*, `scripted`, before | 0 | 0 | 1 | 11 |
+| *Rhodes Unfinished*, `scripted`, now | 0 | 0 | 0 | 12 |
+| *Rhodes Unfinished*, `objective`, now | 0 | 2 | 1 | 9 |
+| *Eastern Canada*, `scripted`, now | 7 | 4 | 0 | 1 |
+
+**Recorded plays that end otherwise since** (`crates/rt3play/tests/player.rs`): *Eastern Canada* is shown by seed 11, a gold, for seed 7 comes to silver alone; *Central Pacific* seed 7 is lost for silver; and the medal that is given from a year on is shown by the bot that counts with seed 13, a silver of April 1932,
+for the script loses that map on all twelve starts.
+
 ## The round
 
 *Written before it was played.* It takes the place of the games of [bot-joined-v1.md](bot-joined-v1.md), which were stopped a second time when this rule came: 23 games on Track C's 2ceb902c, all of the bot on maps that bind track
