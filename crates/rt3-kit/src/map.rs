@@ -23,7 +23,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::formats::{new_in_1_06, V9701, V9901};
+use crate::formats::{new_in_1_06, V9609, V9610, V9701, V9901};
 use crate::profile::Rules;
 
 /// Total size of the fixed map record after the version word.
@@ -95,25 +95,23 @@ impl GmpMap {
         Self::from_bytes(path, &bytes)
     }
 
-    /// Peeks at the version word without parsing the prelude. Older
-    /// shipped maps use 9609/9610 with a different layout (unsupported
-    /// here; the ladder is recorded in the evidence doc).
+    /// Peeks at the version word without parsing the prelude.
     pub fn peek_version(bytes: &[u8]) -> Option<u32> {
         (bytes.len() >= 4).then(|| u32::from_le_bytes(bytes[0..4].try_into().unwrap()))
     }
 
-    /// Parses a map image held in memory, of version 9701.
+    /// Parses a map image held in memory, of version 9701 or one of the two before.
     pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
         Self::from_bytes_by(Rules::V105, path, bytes)
     }
 
-    /// Parses a map that a run of these rules can play: beside version 9701 one that the
+    /// Parses a map that a run of these rules can play: beside version 9701 and before one that the
     /// community patch wrote, for a run of 1.06, if it has nothing that is new there
     /// ([`crate::formats::new_in_1_06`]).
     pub fn from_bytes_by(rules: Rules, path: &Path, bytes: &[u8]) -> Result<GmpMap, MapError> {
         let whole = Self::parse(path, bytes)?;
         let new = match whole.version {
-            V9701 => return Ok(whole),
+            V9609 | V9610 | V9701 => return Ok(whole),
             V9901 if rules == Rules::Community106 => new_in_1_06(bytes),
             version => {
                 return Err(MapError {
@@ -363,14 +361,13 @@ mod tests {
             let (start, current) = check_calendar(&map_name, &bytes);
             distinct_dates += usize::from(start != current);
             match GmpMap::peek_version(&bytes) {
-                Some(v @ 9609..=9610) => {
-                    assert!((9609..=9610).contains(&v), "{}", path.display());
-                    legacy += 1;
-                }
-                Some(9701) => {
+                Some(version @ (9609 | 9610 | 9701)) => {
                     let map = GmpMap::from_bytes(path, &bytes).unwrap_or_else(|e| panic!("{e}"));
                     assert!(map.tail_len > 0, "{}", path.display());
-                    parsed += 1;
+                    match version {
+                        9701 => parsed += 1,
+                        _ => legacy += 1,
+                    }
                 }
                 other => panic!("{}: unexpected version {other:?}", path.display()),
             }

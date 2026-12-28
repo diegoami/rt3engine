@@ -133,7 +133,7 @@ const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 39] = [
+pub const OFFERS: [Offer; 40] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_SILVER),
@@ -173,6 +173,7 @@ pub const OFFERS: [Offer; 39] = [
     offer(GOLD_OR_NOTHING, "", None),
     offer("France", "", None),
     offer("Greenland Growing", "", None),
+    offer("Pacific Coastal", "", None),
 ];
 
 /// Its silver, its bronze and its loss ask for the year the game *began* and never come, in

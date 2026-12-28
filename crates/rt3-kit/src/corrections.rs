@@ -13,6 +13,11 @@ use crate::tiles;
 
 /// A map is one of a campaign where this byte is set, and gets other corrections.
 const CAMPAIGN_AT: usize = 0x28;
+
+/// Whether a map is one of the campaign.
+pub fn of_the_campaign(bytes: &[u8]) -> bool {
+    bytes.get(CAMPAIGN_AT).is_some_and(|mark| *mark != 0)
+}
 /// Units along the side of a terrain cell.
 const CELL: f32 = 92.0;
 

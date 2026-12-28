@@ -2,6 +2,7 @@
 //! (`docs/evidence/new-game-openings-v1.md`, #616): `0x004235c0`, `0x00422ee0` and
 //! `0x00419860`. Everything is counted in single precision where the original keeps it so.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rt3_kit::quarters::{Quarters, QUARTERS};
@@ -179,6 +180,15 @@ impl Body {
     }
 }
 
+/// A turn that is no less than nothing, by whole circles added to it (`0x004199d0`): some of
+/// those that stand on a map have one the other way round.
+fn turned_up(mut turn: f32) -> f32 {
+    while turn < 0.0 {
+        turn = single(f64::from(turn) + CIRCLE);
+    }
+    turn
+}
+
 /// A turn in whole degrees, of a circle.
 fn whole_degrees(turn: f32) -> i32 {
     (f64::from(turn) * 180.0 / PI_LONG) as i32 % 360
@@ -237,6 +247,9 @@ pub(super) struct Plot {
     pub heights: Vec<f32>,
     pub streets: Quarters,
     pub taken: Quarters,
+    /// The terrain cells with a bridge, a tunnel or an overpass of a railway that stands, or a
+    /// ramp of one.
+    pub raised: BTreeSet<(i32, i32)>,
     /// By the index of [`super::Settlement::models`].
     pub bodies: Vec<Arc<Body>>,
     /// What the installation calls each of them, likewise.
@@ -285,6 +298,8 @@ const CELLS_DRAWN: usize = 120;
 /// Pi as the original writes it for degrees, and in single precision elsewhere.
 #[allow(clippy::approx_constant)]
 const PI_LONG: f64 = 3.14159265359;
+#[allow(clippy::approx_constant)]
+const CIRCLE: f64 = 6.28318530718;
 const PI_SINGLE: f64 = std::f32::consts::PI as f64;
 const TURN_SINGLE: f64 = std::f32::consts::TAU as f64;
 
@@ -302,6 +317,10 @@ struct Site<'a> {
     owners: &'a [u16],
     streets: Quarters,
     taken: Quarters,
+    /// Those of the buildings alone, by which the ground is made even (`0x00414d44`): track that
+    /// stands is not among them. The first version took all that is taken.
+    built: Quarters,
+    raised: &'a BTreeSet<(i32, i32)>,
     /// Terrain cells under a farm's field.
     fields: Vec<bool>,
     heights: Vec<f32>,
@@ -400,7 +419,12 @@ impl Site<'_> {
 
     /// The quarters a building would take, or why it cannot be there.
     fn under(&self, one: &Try) -> Result<Vec<(i32, i32, Under)>, Refused> {
-        let circle = self.circle[whole_degrees(one.turn).unsigned_abs() as usize];
+        let turn = match self.version {
+            // It was taken for the same turn the right way round.
+            1 => one.turn.abs(),
+            _ => turned_up(one.turn),
+        };
+        let circle = self.circle[whole_degrees(turn) as usize];
         let mut quarters = Vec::new();
         let mut look = |x, z, under| {
             self.allows(one, x, z, under)?;
@@ -461,6 +485,14 @@ impl Site<'_> {
             x: bounds(|quarter| quarter.0, cols),
             z: bounds(|quarter| quarter.1, rows),
         };
+        if self.version > 1 && one.town.is_some() {
+            // A cell more before it and after (`0x004166dd`, `0x00494240`).
+            let near = |of: [i32; 2]| of[0] - 1..=of[1] + 1;
+            let mut near_by = near(span.z).flat_map(|z| near(span.x).map(move |x| (x, z)));
+            if !self.raised.is_empty() && near_by.any(|cell| self.raised.contains(&cell)) {
+                return Err(Refused);
+            }
+        }
         let in_town = one.town.is_some_and(|town| !town.region);
         if in_town && !one.crop {
             let mut on_map = span.cells().filter(|(x, z)| *x < cols && *z < rows);
@@ -522,6 +554,7 @@ impl Site<'_> {
         for &(x, z, under) in &quarters {
             if under != Under::Nothing || one.town.is_none() {
                 self.taken.set(x, z);
+                self.built.set(x, z);
             }
         }
         let field = shape.map(|shape| Field {
@@ -549,7 +582,7 @@ impl Site<'_> {
         let middle = |[from, to]: [i32; 2]| (from + to) >> 1;
         let level = self.heights[self.corner(middle(span.x), middle(span.z))];
         for (x, z) in span.cells() {
-            let taken = (0..4).any(|dz| (0..4).any(|dx| self.taken.at(x * 4 + dx, z * 4 + dz)));
+            let taken = (0..4).any(|dz| (0..4).any(|dx| self.built.at(x * 4 + dx, z * 4 + dz)));
             if taken && !self.even[self.corner(x, z)] {
                 for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                     let corner = self.corner(x + dx, z + dz);
@@ -566,7 +599,7 @@ impl Site<'_> {
             let mut near: Option<f32> = None;
             for (dx, dz) in (-4..4).flat_map(|dz| (-4..4).map(move |dx| (dx, dz))) {
                 let (at_x, at_z) = (x * 4 + dx, z * 4 + dz);
-                if at_x > 0 && at_z > 0 && self.taken.at(at_x, at_z) {
+                if at_x > 0 && at_z > 0 && self.built.at(at_x, at_z) {
                     let [dx, dz] = [dx, dz].map(|by| f64::from(by) + 0.5);
                     let away = f64::from(single((dx * dx + dz * dz).sqrt())) / 4.0;
                     if near.is_none_or(|near| f64::from(near) > away) {
@@ -652,7 +685,7 @@ pub(super) fn raise(
     let mut rng = Original {
         state: drawn.number,
     };
-    let sizes = original_sizes(rules, &mut rng);
+    let sizes = original_sizes(rules, drawn.version, &mut rng);
     let mut builder = Builder {
         land,
         ground,
@@ -671,6 +704,11 @@ pub(super) fn raise(
         owners: &rules.owners,
         streets: plot.streets.clone(),
         taken: plot.taken.clone(),
+        built: match drawn.version {
+            1 => plot.taken.clone(),
+            _ => Quarters::none(plot.taken.cols, plot.taken.rows),
+        },
+        raised: &plot.raised,
         fields: vec![false; land.cols * land.rows],
         heights: plot.heights.clone(),
         even: vec![false; plot.heights.len()],
@@ -930,6 +968,7 @@ mod tests {
             economy: 2,
             density: 1.0,
             year: 1830,
+            campaign: false,
         };
         let middle = 48 - 8..48 + 8;
         let parts = middle
@@ -941,6 +980,7 @@ mod tests {
             heights: vec![10.0; (SIDE + 1) * (SIDE + 1)],
             streets,
             taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
+            raised: BTreeSet::new(),
             bodies: vec![Arc::new(body)],
             names: Vec::new(),
             crops: vec![String::new()],

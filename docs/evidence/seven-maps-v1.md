@@ -10,7 +10,7 @@
 | *France* | the electricity that a company's power plants make was not counted (kinds 868 to 871), and every medal asks for it | **offered:** it is counted since `rules` 12, [below](#the-electricity-of-france) |
 | *Greenland Growing* | the land that is seeded was not counted (kind 872), nor the stations a train has visited (kind 122) | **offered:** both are counted since `rules` 12, [below](#the-seeds-of-greenland-growing) |
 | *State of Germany* | the choice of a country: it gives the player one of three companies that stand on the map and ends the other two | not yet |
-| *Pacific Coastal* | its file is of an older version, 9610, which the reader refuses | not yet |
+| *Pacific Coastal* | its file is of an older version, 9610, which the reader refused | **offered:** [it is laid out alike](#the-older-file-of-pacific-coastal) |
 
 ## How they were tried
 
@@ -22,12 +22,13 @@ Each was begun from the start screen with costs, given its first line and a trai
 | *Southern Pacific* | dragged out of the station at Los Angeles that stands on the map, round what is in the way, and a station put on its end | 12 | $382,000 |
 | *Alternate USA* | the same, out of a first station of one's own | 7 | $480,000 |
 | *France* | two stations, then *Route* | 10 | $489,000 |
+| *Pacific Coastal* | two stations, then *Route* | 17 | $632,000 |
 
 *Greenland Growing* is another kind of game and was played to its end: [below](#the-seeds-of-greenland-growing).
 
 *Southern Pacific* and *Alternate USA* want **all track to join** what the company has, so a second station cannot stand by itself there. The game says so as it refuses one.
 
-**The bot wins neither of the first two,** and did not play *Alternate USA*, *France* and *Greenland Growing*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
+**The bot wins neither of the first two,** and did not play *Alternate USA*, *France*, *Greenland Growing* and *Pacific Coastal*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
 
 ## The electricity of *France*
 
@@ -63,6 +64,16 @@ A railway of two parts stands there with one train. No station, train or locomot
 **As built:** `rules` 12, for this map alone. The window draws the eight cars and the woods that come up behind them, full grown at the month's end: the steps of growing are left out. The Train tool opens on the train there is, for none can be bought. A save of the original that is gone on with begins its count at nothing.
 
 *Not here:* the days that pass by the hour. The original shows 1 January 2050 and an hour of the day, and a month here is a month there.
+
+## The older file of *Pacific Coastal*
+
+**The original treats it as the newer ones.** As it reads a map it asks for the version at ten places, and the highest number among them is 9608 (`0x00443e3c`). So 9609 and 9610 are read as 9701 is. One tag is another, that before the terrain (`0x2ee1` for `0x2ee2`), which the reader here has known for long.
+
+**Held against the original,** where the map was begun for it: the same date, the same $2,200,000 and the same question, whether the company runs on diesel or on steam; all 46 towns of the sizes that the number 314 gives; the prices, the demand and what lies in all 16,640 cells within 2 % and nearly all alike; and all 677 buildings at their places ([what that took](new-game-openings-v1.md#the-second-version-ports)).
+
+**Gold asks for 20 loads of coal *or* 10 of uranium.** The goal said *and*; it says *or* now, and one of the two fills both circles. No other map has such a choice in its goal.
+
+Maps that others made with the program before 1.05 are read since too, if they have one of the two versions. The two maps of the original's tutorial are, and are not offered: their lessons are not here.
 
 ## What had to be mended for *Alternate USA*
 

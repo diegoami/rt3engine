@@ -24,6 +24,11 @@ pub const V9701: u32 = 9701;
 /// What 1.05 writes in place of 9701 where a train has one of eight
 /// locomotives. One function writes both, and lays them out alike.
 pub const V9801: u32 = 9801;
+/// What the program wrote before 1.05, and three of the maps are that the game came with. The
+/// original asks for a version at eight places as it reads one, and for none above 9608
+/// (`0x00443e3c`), so these are laid out as 9701, but for the tag of their terrain.
+pub const V9609: u32 = 9609;
+pub const V9610: u32 = 9610;
 /// What the community patch writes, always.
 pub const V9901: u32 = 9901;
 
@@ -78,9 +83,8 @@ pub fn reading(rules: Rules, file: File, version: u32) -> Reading {
             Reading::State
         }
         (V9801, File::Save, _) => Reading::Inventory,
-        // The three oldest maps the game came with.
-        (9609 | 9610, File::Map, _) => Reading::Inventory,
-        (V9801 | 9609 | 9610, _, _) => Reading::Refused(Why::Unchecked),
+        (V9609 | V9610, File::Map, _) => Reading::World,
+        (V9801 | V9609 | V9610, _, _) => Reading::Refused(Why::Unchecked),
         _ => Reading::Refused(Why::Unknown),
     }
 }
@@ -304,7 +308,7 @@ mod tests {
                 Refused(Why::OriginalRefuses),
             ),
             (NEW, 9901, World, State),
-            (OLD, 9610, Inventory, Refused(Why::Unchecked)),
+            (OLD, 9610, World, Refused(Why::Unchecked)),
             (NEW, 9902, Refused(Why::Unknown), Refused(Why::Unknown)),
             (OLD, 0, Refused(Why::Unknown), Refused(Why::Unknown)),
         ] {
