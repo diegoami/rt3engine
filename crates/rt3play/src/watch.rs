@@ -372,7 +372,11 @@ impl Watch {
             ended: None,
             lines: 0,
             ridden: None,
-            eye: Eye { at, zoom },
+            eye: Eye {
+                at,
+                zoom,
+                lean: [0.0; 2],
+            },
             away: None,
             by_hand: false,
             film: false,
@@ -683,12 +687,14 @@ impl Watch {
         }
         let to = Eye {
             zoom: shots::AROUND,
+            lean: [0.0; 2],
             ..self.eye
         };
         self.by_hand = false;
         self.eye = Eye {
             at: host.middle(),
             zoom: host.zoom(),
+            lean: host.lean(),
         };
         self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
     }
@@ -1124,9 +1130,15 @@ impl Watch {
             Scene::Beside(..) if quiet => shots::NEAR,
             Scene::Place(_) | Scene::Beside(..) => shots::BESIDE,
         };
+        let lean = match &shot.scene {
+            Scene::Here => self.eye.lean,
+            Scene::Place(at) => host.clear_lean(*at, zoom),
+            _ => [0.0; 2],
+        };
         let to = Eye {
             at: start_of(&shot).unwrap_or(self.eye.at),
             zoom,
+            lean,
         };
         let flight = Flight::new(self.eye, to, wide);
         let [least, view, most] = LINE_MS;
@@ -1203,6 +1215,7 @@ impl Watch {
             }
             let to = Eye {
                 zoom: shots::AROUND,
+                lean: [0.0; 2],
                 ..self.eye
             };
             self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
@@ -1254,6 +1267,7 @@ impl Watch {
         self.show_near(host);
         if eye != self.eye {
             self.eye = eye;
+            host.set_lean(eye.lean);
             host.look_from(eye.at, eye.zoom);
         }
     }
@@ -1281,11 +1295,13 @@ fn whole(host: &SessionHost) -> Eye {
     }
     let Some([low, high]) = ends else {
         let (at, zoom) = (host.view().centre(), shots::FAR);
-        return Eye { at, zoom };
+        let lean = [0.0; 2];
+        return Eye { at, zoom, lean };
     };
     // It is seen aslant, and with room at its edges.
     let cells = 1.5 * distance(low, high).max(CELL_WORLD_UNITS) / CELL_WORLD_UNITS;
     Eye {
+        lean: [0.0; 2],
         at: [0, 1].map(|axis| (low[axis] + high[axis]) / 2.0),
         zoom: (host.wide() / cells)
             .log2()

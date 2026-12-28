@@ -941,7 +941,12 @@ fn watch_in(
         let host = &game.host;
         sea = self::sea(screen, host, sea);
         let now = (
-            (*host.view(), size, host.lens(), drawing.shown(host)),
+            (
+                *host.view(),
+                size,
+                (host.lens(), host.lean()),
+                drawing.shown(host),
+            ),
             host.projection(),
             (
                 host.session().tick(),
@@ -1121,7 +1126,12 @@ fn play_in(
         let chrome_shown = chrome.shown();
         sea = self::sea(screen, &host, sea);
         let shown_state = (
-            (*host.view(), size, host.lens(), drawing.shown(&host)),
+            (
+                *host.view(),
+                size,
+                (host.lens(), host.lean()),
+                drawing.shown(&host),
+            ),
             host.projection(),
             (
                 host.session().tick(),

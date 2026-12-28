@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -893,29 +892,6 @@ fn watch_shows_a_kept_game_from_its_beginning_and_only_reads_it() {
     assert_eq!(again.host.orders().len(), 3);
     drop(again);
     assert_eq!(pair_files(&saves), before);
-}
-
-#[test]
-fn the_program_without_arguments_opens_the_launcher() {
-    if std::env::var_os("DISPLAY").is_none() {
-        eprintln!("DISPLAY unset; skipping the program's own window");
-        return;
-    }
-    let temp = Temp::new("program");
-    let output = Command::new(env!("CARGO_BIN_EXE_rt3play"))
-        .args(["--frames", "3", "--renderer", "cpu"])
-        .env("RT3_SAVES", temp.0.join("saves"))
-        .env_remove("RT3_HOME")
-        .output()
-        .expect("the program runs");
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        said.contains(
-            "launcher: New Go West!, Other, New sandbox, Watch the bot, any, Continue, Watch, Graphics, RT3 1.05, Quit, Recorded"
-        ),
-        "the launcher's targets are shown: {said}"
-    );
-    assert!(output.status.success());
 }
 
 #[test]

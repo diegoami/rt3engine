@@ -230,9 +230,20 @@ impl InputCallback for Hears {
     }
 }
 
+/// Tells the game that the window is gone, however that came: a game whose window failed ends
+/// and is kept, and does not wait for ever.
+struct Closes<'a>(&'a Link);
+
+impl Drop for Closes<'_> {
+    fn drop(&mut self) {
+        lock(self.0).open = false;
+    }
+}
+
 /// Shows what the game draws and tells it of the mouse and the keys, until the game is done or
 /// the window is closed.
 fn attend(window: &mut Window, link: &Link, done: &dyn Fn() -> bool) {
+    let _closes = Closes(link);
     let heard = Rc::new(RefCell::new(Heard::default()));
     window.set_input_callback(Box::new(Hears(Rc::clone(&heard))));
     // The window draws from this for as long as it has no other.
@@ -288,7 +299,6 @@ fn attend(window: &mut Window, link: &Link, done: &dyn Fn() -> bool) {
         }
         std::thread::sleep(LOOKS);
     }
-    lock(link).open = false;
 }
 
 /// The mouse and the keys after an update of the window.

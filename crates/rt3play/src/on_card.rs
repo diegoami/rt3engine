@@ -444,6 +444,20 @@ pub(crate) struct OnCard {
 }
 
 impl OnCard {
+    /// The trees so near to a point as the card has them.
+    pub(crate) fn trees_near(&self, grove: &Grove, at: WorldPoint, reach: f64) -> Vec<Tree> {
+        let given = self.given.borrow();
+        let all = given.iter().filter_map(|given| given.trees.as_ref());
+        let near = all.flat_map(|(_, trees)| trees);
+        let near = near.filter(|tree| engine::track::distance(foot(tree), at) < reach);
+        let near = near.filter_map(|tree| {
+            let model = grove.kinds().get(usize::from(tree.model))?.as_ref()?;
+            let (wide, high) = size(model);
+            Some((foot(tree), wide, high))
+        });
+        near.collect()
+    }
+
     pub fn with(card: Card) -> OnCard {
         OnCard {
             draws: Cell::new(true),
@@ -640,6 +654,19 @@ impl Given {
 
 fn foot(tree: &Planted) -> WorldPoint {
     [tree.foot[0], tree.foot[2]].map(|at| at as f64 / FIXED_PER_UNIT as f64)
+}
+
+/// What can stand before something else: where it is, how far it reaches, and how high.
+pub(crate) type Tree = (WorldPoint, f64, f64);
+
+/// How far a tree of a model reaches to its sides, and how high.
+fn size(model: &client_core::scene::Model) -> (f64, f64) {
+    let most = |axis: usize| {
+        let all = model.positions.iter().map(|at| at[axis].abs());
+        all.max().unwrap_or(0) as f64 / FIXED_PER_UNIT as f64
+    };
+    // A model stands along its third axis.
+    (most(0).max(most(1)), most(2))
 }
 
 /// The trees that nothing has been built in place of, and that stand in no water.
