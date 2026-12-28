@@ -299,6 +299,11 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
     let mut repeats = window.get_keys_pressed(KeyRepeat::Yes);
     // The press itself is among those that were heard.
     repeats.retain(|key| !pressed.contains(key));
+    // Borrowed once: two borrows in the value below would both last to its end.
+    let (fresh, text) = {
+        let mut heard = heard.borrow_mut();
+        (std::mem::take(&mut heard.fresh), std::mem::take(&mut heard.text))
+    };
     Input {
         at: window
             .get_unscaled_mouse_pos(MouseMode::Discard)
@@ -306,8 +311,8 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
         buttons: [MouseButton::Left, MouseButton::Middle, MouseButton::Right]
             .map(|button| window.get_mouse_down(button)),
         wheel: window.get_scroll_wheel().map_or(0.0, |(_, y)| y),
-        fresh: std::mem::take(&mut heard.borrow_mut().fresh),
-        text: std::mem::take(&mut heard.borrow_mut().text),
+        fresh,
+        text,
         repeats,
         ctrl: window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl),
     }
