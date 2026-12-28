@@ -49,7 +49,7 @@ use client_core::session_scene::{
 };
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
-use engine::carriage::{CargoChoice, Goods, MOST_CARS};
+use engine::carriage::{CargoChoice, Extras, Goods, MOST_CARS};
 use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
 use engine::market;
 use engine::money::Deal;
@@ -322,8 +322,9 @@ pub struct SessionHost {
     goal: RefCell<Option<ReadGoal>>,
     /// What the radar shows of everybody's railways, and what it was read for.
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
-    /// The company's track as lines, by how many orders there were, where it has a wire.
-    wired: RefCell<Option<(usize, Vec<engine::standing::Line>)>>,
+    /// The company's track as lines, by how many orders and how many pieces of track there
+    /// were, where it has a wire.
+    wired: RefCell<Option<([usize; 2], Vec<engine::standing::Line>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
@@ -356,6 +357,8 @@ pub struct SessionHost {
     /// The locomotive the player chose for the next purchase, by its catalogue
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
+    /// The train that the train window finds another locomotive for.
+    replacing: Option<usize>,
     /// How many cars it is to have, once the player chose, and the last train that broke
     /// down when that was told last.
     cars: Option<usize>,
@@ -471,7 +474,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
-        End::Join(Join::Another { .. }) => "a branch off another company's track",
+        End::Join(Join::Another { .. }) => "another company's track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -648,6 +651,7 @@ impl SessionHost {
         let terrain = scene::build(&scene_input(&session, &saved)).terrain;
         let borders = borders(&session);
         let mut host = SessionHost {
+            replacing: None,
             session,
             saved,
             core,
@@ -816,16 +820,19 @@ impl SessionHost {
         }
     }
 
-    /// The player's lines, if any track of theirs has a wire, with how many orders there were.
-    fn own_wired(&self) -> std::cell::Ref<'_, Option<(usize, Vec<engine::standing::Line>)>> {
-        let orders = self.session.orders().len();
+    /// The player's lines, if any track of theirs has a wire, with how many orders and how
+    /// many pieces of track there were.
+    fn own_wired(&self) -> std::cell::Ref<'_, Option<([usize; 2], Vec<engine::standing::Line>)>> {
+        // What an event takes away is no order.
+        let pieces = self.session.track_pieces(None);
+        let now = [self.session.orders().len(), pieces];
         let known = self.wired.borrow().as_ref().map(|(at, _)| *at);
-        if known != Some(orders) {
+        if known != Some(now) {
             let lines = match self.session.has_wire() {
                 true => self.session.own_lines(),
                 false => Vec::new(),
             };
-            *self.wired.borrow_mut() = Some((orders, lines));
+            *self.wired.borrow_mut() = Some((now, lines));
         }
         self.wired.borrow()
     }
@@ -1774,7 +1781,7 @@ impl SessionHost {
         self.route_notice = None;
         self.wanted = None;
         self.leave_siting();
-        self.placing = None;
+        (self.placing, self.replacing) = (None, None);
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
@@ -1882,13 +1889,87 @@ impl SessionHost {
             ..self.laid_as
         };
         let look = engine::session::Look::Cheapest;
-        match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
+        let stations = self.session.built_stations();
+        let ends = [stations[from - 1].id, stations[to - 1].id];
+        if self.joined_over_others(&self.session, ends) {
+            let words = "These stations are joined already, over the track of another company";
+            self.route_notice = Some(words.to_string());
+            return;
+        }
+        let found = rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look);
+        // One's own line first: another's gets its part of every trip for ever.
+        let own = found.as_ref().map(|order| {
+            let mut tried = self.session.clone();
+            tried.apply(order.clone())
+        });
+        let own = match own {
+            Ok(Ok(())) => None,
+            Ok(Err(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => Some(format!(
+                "A line of your own costs {}. ",
+                money(short.cost as f64)
+            )),
+            _ => Some(String::new()),
+        };
+        if let Some(own) = own {
+            if self.lay_over_others(ends, laying, &own) {
+                return;
+            }
+        }
+        match found {
             Ok(order) => {
                 let round = self.goes_round(&order, from, to);
                 self.lay_found(order, round);
             }
             Err(error) => self.route_notice = Some(error),
         }
+    }
+
+    /// Whether two stations hang together, but not over the company's own track alone.
+    fn joined_over_others(&self, session: &Session, ends: [usize; 2]) -> bool {
+        let parts = session.station_parts();
+        let part = |id: usize| parts.iter().find(|one| one.0 == id).map(|one| one.1);
+        let places = session.station_places();
+        let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
+        let [a, b] = ends;
+        part(a).is_some() && part(a) == part(b) && chain(a) != chain(b)
+    }
+
+    /// Joins two stations over another company's line, where the company can pay for that.
+    fn lay_over_others(
+        &mut self,
+        ends: [usize; 2],
+        laying: engine::laying::Laying,
+        own: &str,
+    ) -> bool {
+        let Some(over) = self.session.way_over_others(ends, laying) else {
+            return false;
+        };
+        let mut tried = self.session.clone();
+        let mut orders = Vec::new();
+        for path in over.paths {
+            let order = tried.order_for(path, laying);
+            if tried.apply(order.clone()).is_err() {
+                return false;
+            }
+            orders.push(order);
+        }
+        if !self.joined_over_others(&tried, ends) {
+            return false;
+        }
+        for order in orders {
+            if self.apply(order).is_err() {
+                break;
+            }
+        }
+        self.core.adopt_session(&self.session);
+        let whose = self.company_called(over.company);
+        self.route_notice = Some(format!(
+            "Route laid over the track of the {}, for {}. {own}It gets a part \
+             of each trip",
+            whose.as_deref().unwrap_or("other company"),
+            money(over.cost)
+        ));
+        true
     }
 
     /// Whether a way between two stations is far longer than a straight line.
@@ -1955,6 +2036,177 @@ impl SessionHost {
         Some(bought)
     }
 
+    /// Opens the train window to choose another locomotive for the train it is on.
+    pub fn choose_replacement(&mut self) -> bool {
+        let train = self.player_train().filter(|_| self.several_trains());
+        let Some(train) = train else {
+            return false;
+        };
+        self.select_tool(Tool::Train);
+        (self.replacing, self.engine, self.cars) = (Some(train), None, None);
+        true
+    }
+
+    /// Puts the chosen locomotive before the train that the window is open for.
+    pub fn replace_locomotive(&mut self) -> Option<Result<usize, ActionError>> {
+        let train = self.replacing?;
+        let locomotive = self.next_train().locomotive;
+        let done = self
+            .flush()
+            .and_then(|()| self.apply(SessionOrder::ReplaceLocomotive { train, locomotive }));
+        Some(done.map(|()| train))
+    }
+
+    /// What the window says of the train that gets another locomotive, and why the chosen one
+    /// cannot be had.
+    fn replacement(&self) -> Option<(String, Option<(String, String)>)> {
+        let id = self.replacing?;
+        let trains = self.session.trains();
+        let train = trains.iter().find(|train| train.id == id)?;
+        let old = self.engine_title(&train.consist.locomotive);
+        let age = match (train.haul, self.session.date()) {
+            (Some(haul), Some(date)) => match date.year as i32 - haul.bought {
+                0 => ", bought this year,".to_string(),
+                1 => ", a year old,".to_string(),
+                age => format!(", {age} years old,"),
+            },
+            _ => String::new(),
+        };
+        let words = format!(
+            "For {}. The {old}{age} goes, and nothing is paid for it. The train keeps its stops, \
+             its cars and what it carries.",
+            self.train_called(id)
+        );
+        let chosen = self.next_train().locomotive;
+        let refused = self.session.check_replace(id, &chosen).err();
+        let refused = refused.map(|why| words::refusal(&SessionRefusal::Replace(why)));
+        Some((words, refused))
+    }
+
+    /// Buys a train like another: the same locomotive and cars, with its stops, what it takes
+    /// on and its priority.
+    pub fn copy_train(&mut self, id: usize) -> Result<usize, ActionError> {
+        self.flush()?;
+        let trains = self.session.trains();
+        let Some(train) = trains.iter().find(|train| train.id == id) else {
+            return Ok(id);
+        };
+        let bought = SessionOrder::BuyTrain {
+            locomotive: train.consist.locomotive.clone(),
+            cars: train.consist.cars.clone(),
+        };
+        let (choices, least) = (train.choices.cloned(), train.least.cloned());
+        let priority = train.priority.filter(|one| *one != Priority::Stopped);
+        let stops = self.session.stops_of(id);
+        let stops = stops.map(|(stops, dwell)| (stops.to_vec(), dwell));
+        self.apply(bought)?;
+        let train = self.session.player_train_id();
+        self.chosen = Some(train);
+        // What it does not have to be told: every order stands in the game's log.
+        let usual = self.session.trains();
+        let usual = usual.iter().find(|one| one.id == train);
+        let usual = (
+            usual.and_then(|one| one.choices.cloned()),
+            usual.and_then(|one| one.least.cloned()),
+            usual.and_then(|one| one.priority),
+        );
+        if let Some((stops, dwell_ticks)) = stops {
+            self.apply(SessionOrder::AssignSchedule {
+                train,
+                stops,
+                dwell_ticks,
+            })?;
+        }
+        if let (Some(told), Some(usual)) = (choices, usual.0) {
+            let all = (told.all != usual.all).then_some((None, told.all));
+            let at = told.at.into_iter();
+            let at = at.map(|(station, cargo)| (Some(station), cargo));
+            for (station, cargo) in all.into_iter().chain(at) {
+                self.apply(SessionOrder::ChooseCargo {
+                    train,
+                    station,
+                    cargo,
+                })?;
+            }
+            let all = told.most.all.map(|cars| (None, cars)).into_iter();
+            let at = told.most.at.into_iter();
+            for (station, cars) in all.chain(at.map(|(station, cars)| (Some(station), cars))) {
+                self.apply(SessionOrder::TakeCars {
+                    train,
+                    station,
+                    cars,
+                })?;
+            }
+            let all = (told.extra.all != usual.extra.all).then_some((None, told.extra.all));
+            let at = told.extra.at.into_iter();
+            for (station, extras) in all
+                .into_iter()
+                .chain(at.map(|(station, extras)| (Some(station), extras)))
+            {
+                self.apply(SessionOrder::AddCars {
+                    train,
+                    station,
+                    extras,
+                })?;
+            }
+        }
+        if let (Some(told), Some(usual)) = (least, usual.1) {
+            let all = (told.all != usual.all).then_some((None, told.all));
+            let at = told.at.into_iter();
+            for (station, cars) in all
+                .into_iter()
+                .chain(at.map(|(station, cars)| (Some(station), cars)))
+            {
+                self.apply(SessionOrder::WaitForCars {
+                    train,
+                    station,
+                    cars,
+                })?;
+            }
+        }
+        if let Some(priority) = priority.filter(|one| Some(*one) != usual.2) {
+            self.apply(SessionOrder::SetPriority { train, priority })?;
+        }
+        Ok(train)
+    }
+
+    /// The question before another train like the chosen one, and whether it can be had.
+    fn copy_words(&self) -> Option<(Vec<String>, bool)> {
+        let train = self.train().filter(|_| self.several_trains())?;
+        let consist = train.consist;
+        let title = format!(
+            "{} with {} cars",
+            self.engine_title(&consist.locomotive),
+            consist.cars.len()
+        );
+        let price = match self
+            .session
+            .price_of_train(&consist.locomotive, &consist.cars)
+        {
+            Ok(price) => price,
+            Err(why) => {
+                let (what, how) = words::refusal(&SessionRefusal::Buy(why));
+                return Some((vec![title, format!("{what}. {how}")], false));
+            }
+        };
+        let costs = match self.session.prices() {
+            Some(_) => format!(" It costs {}.", money(price)),
+            None => String::new(),
+        };
+        let keeps = match self.session.stops_of(train.id) {
+            Some((stops, _)) => {
+                let names = stops.iter().map(|id| short_label(&self.station_label(*id)));
+                let names: Vec<String> = names.collect();
+                format!(
+                    "It goes to {} as this one does, with the same cargo and priority.",
+                    standing::row(names)
+                )
+            }
+            None => "It has no stops yet, as this one.".to_string(),
+        };
+        Some((vec![format!("{title}.{costs}"), keeps], true))
+    }
+
     /// The Retire button: the chosen train goes, in a game with several.
     pub fn retire_train(&mut self, train: usize) -> Result<(), ActionError> {
         self.flush()?;
@@ -2011,6 +2263,22 @@ impl SessionHost {
             train,
             station,
             cars,
+        })
+    }
+
+    /// Says which cars that carry nothing a train leaves with, all of its stops or one of its
+    /// stations.
+    pub fn add_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        extras: Extras,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::AddCars {
+            train,
+            station,
+            extras,
         })
     }
 
@@ -2703,7 +2971,8 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let parts = self.session.station_parts();
+        // Those of a company whose track is joined are as good to go to.
+        let parts = self.session.stops();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
@@ -2714,7 +2983,7 @@ impl SessionHost {
             .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
             0 => return self.two_towns(),
-            1 => return self.second_town(),
+            1 if !line => return self.second_town(),
             _ if !line && self.too_far() => {
                 "Next: these stations are too far apart for your money. Build a nearer one."
             }
@@ -2792,8 +3061,65 @@ impl SessionHost {
             .chain(bridges)
             .chain(grade)
             .chain(shore)
+            .chain(
+                self.joined_at_pointer()
+                    .map(|name| format!("into the track of the {name}")),
+            )
             .collect();
         (!parts.is_empty()).then(|| capital(&parts.join(", ")))
+    }
+
+    /// The name of another company, by its number.
+    fn company_called(&self, company: u32) -> Option<String> {
+        let others = self.session.others().iter();
+        let mut others = others.filter(|one| one.company == company);
+        others.next().map(|one| one.name.clone())
+    }
+
+    /// The company whose line the track tool would join where the pointer is.
+    fn joined_at_pointer(&self) -> Option<String> {
+        match self.track_preview()?.end {
+            End::Join(Join::Another { company }) => self.company_called(company),
+            _ => None,
+        }
+    }
+
+    /// What the stops that are chosen will cost where the way leads over another company's
+    /// line, and whether a whole trip between two of them brings nothing.
+    fn shared_way(&self) -> Option<(String, bool)> {
+        let tool = self.core.train();
+        let parts = self.session.share_of_others(tool.picked()?, tool.stops())?;
+        let whole = |part: &f64| *part > 0.995;
+        let most = parts.iter().copied().fold(0.0, f64::max);
+        if most < 0.005 {
+            return None;
+        }
+        if parts.iter().all(whole) {
+            let words = "All of this way is another company's track: it gets all that the train \
+                         brings, and you nothing. Add a stop on your own track.";
+            return Some((words.to_string(), true));
+        }
+        if let Some(at) = parts.iter().position(whole) {
+            let stops = tool.stops();
+            let name = |at: usize| short_label(&self.station_label(stops[at % stops.len()]));
+            let (from, to) = (name(at), name(at + 1));
+            let words = format!(
+                "From {from} to {to} all is another company's track: what that trip brings goes \
+                 to it, and you get nothing."
+            );
+            return Some((words, true));
+        }
+        let least = parts.iter().copied().fold(1.0, f64::min);
+        let [least, most] = [least, most].map(|part| (part * 100.0).round() as i64);
+        let part = match least == most {
+            true => format!("{most}%"),
+            false => format!("{least}% to {most}%"),
+        };
+        let words = format!(
+            "{part} of what a trip brings goes to the company whose track it uses. Its trains go \
+             first there."
+        );
+        Some((words, false))
     }
 
     /// Whether water keeps the drag from the pointer: it would end at the shore.
@@ -2872,6 +3198,7 @@ impl SessionHost {
                 serves: station.serves.clone(),
                 joined: joined(station.id),
                 size: station.size,
+                owner: None,
                 loads: self.station_loads(station.id),
                 goods: self.station_goods(station.id),
             })
@@ -2954,7 +3281,12 @@ impl SessionHost {
                     size: station.size,
                     ..StationView::default()
                 };
-                theirs.map(|(_, station, _)| view(station)).collect()
+                let of = |owner: u32| self.company_called(owner);
+                let named = theirs.map(|(owner, station, _)| StationView {
+                    owner: of(owner),
+                    ..view(station)
+                });
+                named.collect()
             },
             others: {
                 let lines = session.others().iter().flat_map(|one| &one.lines);
@@ -2994,6 +3326,11 @@ impl SessionHost {
             }),
             drafting: tool.picked().is_some(),
             draft: tool.stops().to_vec(),
+            shared: self.shared_way(),
+            replacing: self.replacement(),
+            copy: self.copy_words(),
+            replaceable: !session.bars_now().replacing,
+            retirable: !session.bars_now().retiring,
             blocked,
             route,
             status: self.roster(),
@@ -3971,6 +4308,9 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::ReplaceLocomotive { train, .. } => {
+                format!("gave train {train} another locomotive")
+            }
             SessionOrder::SetPriority { train, priority } => match priority {
                 Priority::Stopped => format!("stopped train {train}"),
                 _ => format!("gave train {train} a {} priority", priority.word()),
@@ -3995,6 +4335,9 @@ impl SessionHost {
             }
             SessionOrder::TakeCars { train, .. } => {
                 format!("set how many cars train {train} takes")
+            }
+            SessionOrder::AddCars { train, .. } => {
+                format!("set the caboose and the dining car of train {train}")
             }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
@@ -4192,6 +4535,13 @@ impl SessionHost {
                             "Pointer on {}",
                             end_name(preview.end, self.session.network())
                         ));
+                        if let Some(name) = self.joined_at_pointer() {
+                            lines.pop();
+                            lines.push(format!(
+                                "Into the track of the {name}: you may. It gets a part of what \
+                                 each trip over it brings."
+                            ));
+                        }
                         if let Some((percent, _)) = preview.grade {
                             lines.push(format!("Grade {percent:.1}%, {}", steepness(percent)));
                         }
@@ -4943,8 +5293,18 @@ impl SessionHost {
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
             let of_goal = |place: &&Place| goal.cities.contains(&place.name);
+            // Nor is one far to seek that pays who connects it.
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
+            let of_offer = |place: &&Place| offers.contains_key(place.name.as_str());
             let places = self.session.places().iter();
-            let (first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
+            let (mut first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
+            let (paying, others): (Vec<&Place>, Vec<&Place>) =
+                others.into_iter().partition(of_offer);
+            first.extend(paying);
             let order = if self.in_perspective() {
                 // The objective's first, and the nearest of each.
                 let (mut first, mut others) = (first, others);
@@ -4959,11 +5319,6 @@ impl SessionHost {
             } else {
                 first
             };
-            let offers: BTreeMap<&str, i64> = self
-                .session
-                .city_offers()
-                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
-                .collect();
             for place in order {
                 let named = of_goal(&place);
                 // What it pays who connects it stands behind its name, as in the original.

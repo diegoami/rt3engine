@@ -5,11 +5,10 @@
 //! train window's stops, and has what that one has: the stop it is about with an arrow
 //! to either side, any cargo, any freight or any express, and each cargo by name.
 //! Declared: it stands on the original's dialog frame with this client's lettered
-//! buttons, a train can be told several cargoes, and the caboose
-//! and the dining car are not offered. The least and the most cars stand in a row of numbers
-//! each. The second is the ledger, in a file of its own (`ledger.rs`).
+//! buttons, and a train can be told several cargoes. The least and the most cars stand in a
+//! row of numbers each, and the caboose and the dining car below them. The second is the ledger, in a file of its own (`ledger.rs`).
 
-use engine::carriage::{CargoChoice, MOST_CARS};
+use engine::carriage::{CargoChoice, Extras, MOST_CARS};
 use raster2d::Frame;
 use rt3_kit::typed::plain_name;
 
@@ -26,6 +25,7 @@ const KINDS: &str = "Freight: goods. Express: people, mail, troops.";
 const BRIGHT: &str = "Bright: waits at a stop now. Dark: none there.";
 const NO_STOPS: &str = "Add its stops first to see what waits there.";
 
+const ALONG: &str = "Takes along";
 const LEAST: &str = "Leaves with at least";
 const MOST: &str = "Takes at most";
 
@@ -93,7 +93,7 @@ impl Chrome {
 
     /// Its rows of buttons under the title.
     fn choice_rows(&self) -> i64 {
-        1 + 2 * i64::from(self.counts())
+        1 + 3 * i64::from(self.counts())
     }
 
     /// The order a click on the sheet stands for: the train, the station and what it
@@ -237,7 +237,24 @@ impl Chrome {
                     .places
                     .get(self.choice_place())
                     .map_or(0, |one| one.most);
-                let rows = [(MOST_CARS, true), (most, false)].into_iter().enumerate();
+                if view.counts {
+                    let row = self.numbers(sheet, 2);
+                    let kinds = [Control::Caboose, Control::DiningCar].into_iter();
+                    let w = (row.w - gap) / 2;
+                    placed.extend(kinds.enumerate().map(|(nth, control)| Placed {
+                        control,
+                        rect: Rect {
+                            x: row.x + nth as i64 * (w + gap),
+                            w,
+                            ..row
+                        },
+                        label: places::label(control).to_string(),
+                    }));
+                }
+                let extras =
+                    (view.places.get(self.choice_place())).map_or(0, |one| one.extras.count());
+                let rows = [(MOST_CARS - extras, true), (most, false)];
+                let rows = rows.into_iter().enumerate();
                 for (nth, (last, takes)) in rows.filter(|_| view.counts) {
                     let row = self.numbers(sheet, nth as i64);
                     // One below the other, by the original's nine.
@@ -313,6 +330,18 @@ impl Chrome {
             .min(last);
     }
 
+    /// The train and the stop that the sheet is about, and what goes along there once a
+    /// button for that is clicked.
+    pub(super) fn chosen_extras(&self, button: Control) -> Option<(usize, Option<usize>, Extras)> {
+        let (train, station) = self.chosen_place()?;
+        let mut extras = self.choice()?.places.get(self.choice_place())?.extras;
+        match button {
+            Control::Caboose => extras.caboose = !extras.caboose,
+            _ => extras.dining = !extras.dining,
+        }
+        Some((train, station, extras))
+    }
+
     /// Whether what a button of the sheet stands for is chosen.
     pub(super) fn is_taken(&self, control: Control) -> bool {
         let Some(view) = self.choice() else {
@@ -327,6 +356,8 @@ impl Chrome {
                 return place.is_some_and(|place| place.least.min(place.most) == cars)
             }
             Control::TakeAtMost(cars) => return place.is_some_and(|place| place.most == cars),
+            Control::Caboose => return place.is_some_and(|place| place.extras.caboose),
+            Control::DiningCar => return place.is_some_and(|place| place.extras.dining),
             _ => {}
         }
         match (control, choice) {
@@ -365,7 +396,7 @@ impl Chrome {
                 Some(_) if place.least > 0 => (waits_for(place.least), paint::NOTE),
                 Some(_) => (BRIGHT.to_string(), paint::INK),
             };
-            let rows = [(0, MOST), (1, LEAST)];
+            let rows = [(0, MOST), (1, LEAST), (2, ALONG)];
             for (nth, words) in rows.into_iter().filter(|_| self.counts()) {
                 let row = self.numbers(sheet, nth);
                 let at = (page.x, row.y + (row.h - line) / 2);

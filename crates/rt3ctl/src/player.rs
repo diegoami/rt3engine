@@ -69,6 +69,7 @@ use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
 use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
+use crate::offers::offers;
 use engine::schedule::Consist;
 use serde_json::{json, Value};
 use sight::Sight;
@@ -121,6 +122,8 @@ const TICKS_A_YEAR: f64 = 360.0;
 const DWELL: u64 = 5;
 /// The longest a play is watched, in months: past every date the maps name.
 const MONTHS: u32 = 1_200;
+/// The years before a goal's date in which it is worked on with all there is.
+const NEAR: f64 = 8.9;
 
 /// The most trains one person looks after, declared.
 pub const MOST_TRAINS: usize = 60;
@@ -2188,7 +2191,8 @@ impl Player {
         self.buy_rights(&goal, left);
         self.kept_back = 0;
         self.note_what_it_may_lay();
-        let saving = self.work_for_the_goal(&goal, left);
+        let offered = self.work_on_offers();
+        let saving = offered + self.work_for_the_goal(&goal, left);
         self.feed_the_works(&goal);
         if self.session.month().is_multiple_of(3) {
             self.move_poor_trains(left);
@@ -2282,6 +2286,38 @@ impl Player {
             self.apart.clear();
             self.look_round();
         }
+    }
+
+    /// Joins the towns for whose line somebody has promised it a right it lacks, or at least as
+    /// much money as the line costs, before all else ([`offers`]). What is to be kept for them.
+    fn work_on_offers(&mut self) -> f64 {
+        if !self.visible_objectives {
+            return 0.0;
+        }
+        let mut keep = 0.0;
+        for offer in offers(&self.session) {
+            let ends = offer.towns.each_ref().map(|name| self.town(name));
+            let [Some(a), Some(b)] = ends else {
+                continue;
+            };
+            let rights = self.session.rights();
+            let lacks = |id: &i32| rights.is_some_and(|all| all.lacking_in(*id).is_some());
+            let opens = offer.rights.iter().any(lacks);
+            let chains = self.chains();
+            let Some(way) = self.way(a, b) else {
+                continue;
+            };
+            let hops = self.led_from_its_own(self.hops(&way, &chains), [a, b], &chains);
+            let rest = self.rest_of(&hops, &chains);
+            if !rest.is_finite() || !(opens || offer.cash >= rest) {
+                continue;
+            }
+            // As a line whose date is near: with all it has.
+            let hurries = self.hurries;
+            keep += self.work_on_line([a, b], NEAR);
+            self.hurries = hurries;
+        }
+        keep
     }
 
     /// Does what the goal asks beyond money, and says how many dollars are to be
@@ -3375,6 +3411,37 @@ mod tests {
         assert!((1..=4).contains(&houses), "{houses} houses");
         assert_eq!(orders.iter().filter(|one| gone(one)).count(), houses);
         assert_eq!(player.session.built_stations().len(), 2);
+    }
+
+    /// *California Island* opens two towns and tells the player that their line opens the rest,
+    /// whose right costs $100M. The bot does what is offered first.
+    #[test]
+    fn what_a_map_offers_for_a_line_is_done_first() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "California Island", 18, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 2050);
+        player.visible_objectives = true;
+        player.look_at_engines();
+        player.look_round();
+        player.look_at_the_sea();
+        let closed = |player: &Player| {
+            let towns = player.towns.iter();
+            towns.filter(|town| town.closed.is_some()).count()
+        };
+        assert!(closed(&player) > 15);
+        let offered = crate::offers::offers(&player.session);
+        assert_eq!(offered.len(), 1, "{offered:?}");
+        assert_eq!(offered[0].towns, ["Santa Rosa", "Winnefred"]);
+        assert!(offered[0].cash == 1e6 && offered[0].rights.len() == 1);
+        assert_eq!(player.work_on_offers(), 0.0, "it could be paid");
+        assert!(player.session.cities_joined("Santa Rosa", "Winnefred"));
+        assert!(crate::offers::offers(&player.session).is_empty());
+        player.wait(30);
+        player.look_round();
+        assert_eq!(closed(&player), 0, "the map keeps its word");
     }
 
     #[test]

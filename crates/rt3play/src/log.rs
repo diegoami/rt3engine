@@ -6,7 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use engine::money::Deal;
 use engine::services::Serves;
-use engine::session::{IndustryView, Outcome, Priority, ScenarioDate, Session, SessionOrder};
+use engine::session::{
+    CityNews, CompanyNews, IndustryView, Outcome, Priority, ScenarioDate, Session, SessionOrder,
+    Voice,
+};
 use engine::track::{distance, WorldPoint, TERRAIN_CELL_UNITS as CELL_UNITS};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
@@ -121,6 +124,8 @@ pub struct Log {
     /// The last mishap that was read.
     mishap: Option<(u64, usize)>,
     month: Option<u32>,
+    /// Whether a storm slows the trains, once the weather was looked at.
+    storm: Option<bool>,
     /// The locomotives on sale.
     engines: Option<BTreeSet<String>>,
     reached: Option<BTreeSet<usize>>,
@@ -203,7 +208,9 @@ impl Log {
     fn read_what_came(&mut self, session: &Session) {
         let (all, new) = session.arrivals_after(self.arrivals);
         if all > self.arrivals {
-            for station in session.built_stations() {
+            let theirs = session.stations_of_others().into_iter();
+            let theirs = theirs.map(|(_, station, _)| station);
+            for station in session.built_stations().iter().chain(theirs) {
                 let known = self.stations.get(&station.id);
                 if known.is_none_or(|(name, _)| !station.label.starts_with(name.as_str())) {
                     let name = station.label.trim_end_matches(" Station").to_string();
@@ -253,6 +260,7 @@ impl Log {
             let last = self.events.last_mut().expect("just added");
             let said = &session.news()[index];
             (last.tick, last.date) = (said.tick, Some(said.date));
+            last.at = place_of_news(session, said.voice);
         }
         self.news = session.news().len();
 
@@ -269,6 +277,17 @@ impl Log {
                 }
             }
         }
+        let storms = session.weather().map(|weather| weather.slows() < 1.0);
+        if let (Some(now), Some(before)) = (storms, self.storm) {
+            if now != before {
+                let words = match now {
+                    true => "A storm: every train goes a fifth slower",
+                    false => "The storm is over",
+                };
+                self.add(session, Topic::Trains, words, None, Of::Other);
+            }
+        }
+        self.storm = storms.or(self.storm);
         let month = session.month();
         if self.month.replace(month) != Some(month) {
             self.read_month(session, month);
@@ -416,6 +435,17 @@ impl Log {
                 let words = format!("Train {train} is retired");
                 (Topic::Trains, words, None, Of::Other)
             }
+            SessionOrder::ReplaceLocomotive { train, locomotive } => {
+                let name = train_called(session, *train);
+                let title = session.on_sale().and_then(|all| {
+                    let mut all = all.into_iter().filter(|one| one.name == *locomotive);
+                    all.next().map(|one| one.title)
+                });
+                let title = title.unwrap_or_else(|| locomotive.clone());
+                let price = session.paid_for(*train).map_or(String::new(), paid);
+                let words = format!("{name} has a new locomotive: {}{price}", title.trim());
+                (Topic::Trains, words, None, Of::Other)
+            }
             SessionOrder::BuyIndustry { works } => {
                 let Some(one) = session.industry(*works) else {
                     return;
@@ -503,6 +533,7 @@ impl Log {
             | SessionOrder::ChooseCargo { .. }
             | SessionOrder::WaitForCars { .. }
             | SessionOrder::TakeCars { .. }
+            | SessionOrder::AddCars { .. }
             | SessionOrder::SetHorizon { .. } => return,
         };
         self.add(session, topic, words, at, of);
@@ -669,6 +700,20 @@ fn place_of_train(session: &Session, id: usize) -> Option<WorldPoint> {
     let train = trains.iter().find(|one| one.id == id)?;
     let (_, [x, y, _]) = train.drawn?.movement.position();
     Some([x, y])
+}
+
+/// Where the news is of that a message in the corner tells: there is no more to read of it.
+fn place_of_news(session: &Session, voice: Voice) -> Option<WorldPoint> {
+    let town = match voice {
+        Voice::City(
+            CityNews::Offers { city, .. }
+            | CityNews::Paid { city, .. }
+            | CityNews::NotYet { city, .. },
+        ) => city,
+        Voice::Company(CompanyNews::Opened { towns, .. }) => towns[1],
+        _ => return None,
+    };
+    session.places().get(town).map(|place| place.at)
 }
 
 /// The date of a tick that is not long over.

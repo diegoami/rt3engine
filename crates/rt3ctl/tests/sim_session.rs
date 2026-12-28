@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 8);
+    assert_eq!(checkpoint["boot"]["save_state"], 9);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -259,6 +259,9 @@ fn a_new_game_has_the_upgrades_that_stand_on_its_map() {
         boot.insert("rivals".to_string(), json!(11)),
         Some(json!(12))
     );
+    // It let the player replace locomotives and retire trains, whatever the map bars.
+    let bars = boot.insert("build_bars".to_string(), json!(1));
+    assert_eq!(bars, Some(json!(2)));
     boot.remove("obstacles");
     let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "rules": 11,
         "services": 1, "towns": 2, "trains": 9});

@@ -6,6 +6,7 @@ mod common;
 use client_core::session_scene::drawn_trains;
 use client_core::Tool;
 use common::*;
+use engine::carriage::Extras;
 use engine::session::Session;
 use rt3play::chrome::{Control, List};
 use rt3play::clock::Speed;
@@ -417,4 +418,82 @@ fn a_new_train_whose_stops_are_changed_goes_at_its_own_speed() {
     assert!(fastest > 20.0, "{fastest}");
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A train like another goes by the same stops at the same price, once the player says so; and
+/// a train gets another locomotive in the train window, and keeps its stops.
+#[test]
+fn a_train_is_copied_and_gets_another_locomotive() {
+    let mut window = two_trains();
+    window.click_control(Control::AllTrains, 3_000);
+    window.click_control(Control::Train(1), 3_100);
+    settle(&mut window, 3_150);
+    let stops = |window: &Window, id: usize| {
+        let stops = window.host.session().stops_of(id);
+        stops.map(|(stops, dwell)| (stops.to_vec(), dwell))
+    };
+    let caboose = Extras {
+        caboose: true,
+        dining: false,
+    };
+    let both = Extras {
+        dining: true,
+        ..caboose
+    };
+    let first = stops(&window, 1).expect("stops").0[0];
+    window.host.add_cars(1, None, caboose).expect("a caboose");
+    window.host.add_cars(1, Some(first), both).expect("a diner");
+    window.click_control(Control::Copy, 3_200);
+    settle(&mut window, 3_250);
+    let orders = window.host.orders().len();
+    window.click_control(Control::KeepTrain, 3_300);
+    settle(&mut window, 3_350);
+    assert_eq!(window.host.orders().len(), orders, "Close is no order");
+    window.click_control(Control::Copy, 3_400);
+    settle(&mut window, 3_450);
+    window.click_control(Control::CopyNow, 3_500);
+    settle(&mut window, 3_550);
+    assert_eq!(ids(&window), [1, 2, 3]);
+    assert!(stops(&window, 1).is_some());
+    assert_eq!(stops(&window, 3), stops(&window, 1));
+    let trains = window.host.session().trains();
+    let extra = |id| {
+        let train = trains.iter().find(|train| train.id == id);
+        train
+            .and_then(|train| train.choices)
+            .map(|told| &told.extra)
+    };
+    let told = extra(3).expect("it was told");
+    assert_eq!((told.all, told.at(first)), (caboose, both));
+    assert_eq!(extra(3), extra(1));
+    assert_eq!(window.host.player_train(), Some(3));
+
+    window.click_control(Control::Replace, 3_600);
+    settle(&mut window, 3_650);
+    let (words, refused) = window.host.railway().replacing.expect("it is told");
+    assert!(
+        words.starts_with("For Train 3. ") && refused.is_none(),
+        "{words}"
+    );
+    for control in [Control::Buy, Control::AddNext, Control::Cars(1)] {
+        assert_eq!(window.chrome.rect_of(control), None);
+    }
+    // Cancel goes back to the train.
+    window.click_control(Control::LeaveTrain, 3_700);
+    settle(&mut window, 3_750);
+    assert!(window.host.railway().replacing.is_none());
+    window.click_control(Control::Replace, 3_800);
+    settle(&mut window, 3_850);
+    window.click_control(Control::ReplaceNow, 3_900);
+    settle(&mut window, 3_950);
+    assert_eq!(ids(&window), [1, 2, 3]);
+    assert_eq!(stops(&window, 3), stops(&window, 1));
+    let log = window.host.log();
+    let log = log.borrow();
+    let last = &log.events().last().expect("an event").words;
+    assert!(last.starts_with("Train 3 has a new locomotive: "), "{last}");
+    drop(log);
+    let digest = window.host.session().state_digest();
+    let again = Session::replay(game(), window.host.orders(), window.host.session().tick());
+    assert_eq!(again.expect("replayed").state_digest(), digest);
 }

@@ -6,7 +6,8 @@ use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
     BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
-    Pace, Refusal, TakeDownRefusal, TrainStatus, UndoRefusal, WireRefusal,
+    Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
+    WireRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -43,6 +44,8 @@ pub(crate) fn bars(bars: BuildBars) -> Option<String> {
         (bars.track, "lay track"),
         (bars.stations, "build stations"),
         (bars.trains, "buy trains"),
+        (bars.replacing, "replace locomotives"),
+        (bars.retiring, "retire trains"),
     ];
     let named: Vec<&str> = (named.iter())
         .filter(|(barred, _)| *barred)
@@ -235,6 +238,8 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
     })
 }
 
+const STORM: &str = "a storm slows every train";
+
 /// How fast a train goes, and why no faster. `None` while it stands at a stop.
 pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
     if let Some(trouble) = pace.trouble {
@@ -257,7 +262,7 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
         (1.0 - pace.bends, "the track bends"),
         (pace.deck, "it is on a bridge"),
         (if steam_is_dry { 0.5 } else { 1.0 }, "it is out of water"),
-        (pace.weather, "the weather is bad"),
+        (pace.weather, STORM),
     ];
     let least = parts.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
     let slow = least.0 < 0.95;
@@ -272,8 +277,13 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
         (false, true) => least.1.to_string(),
         (false, false) => "that is all it can do".to_string(),
     };
+    // It is said beside whatever slows the train more.
+    let storm = match pace.weather < 1.0 && least.1 != STORM {
+        true => " A storm slows every train by a fifth.",
+        false => "",
+    };
     Some(format!(
-        "{:.0} of {:.0} miles an hour: {why}.",
+        "{:.0} of {:.0} miles an hour: {why}.{storm}",
         pace.speed, pace.top
     ))
 }
@@ -333,6 +343,25 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Choose a steam or diesel locomotive.",
         ),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
+        Refusal::Replace(ReplaceRefusal::Buy(reason)) => match reason {
+            BuyRefusal::TooExpensive(_) => ("You cannot pay for that locomotive", EARN),
+            other => return self::refusal(&Refusal::Buy(other.clone())),
+        },
+        Refusal::Retire(RetireRefusal::Barred) => {
+            ("This map lets nobody retire trains", USE_WHAT_STANDS)
+        }
+        Refusal::Replace(ReplaceRefusal::Barred) => {
+            ("This map lets nobody replace locomotives", USE_WHAT_STANDS)
+        }
+        Refusal::Replace(ReplaceRefusal::BrokenDown { .. }) => (
+            "The train is broken down",
+            "Its locomotive can be replaced once it runs again.",
+        ),
+        Refusal::Replace(ReplaceRefusal::NoElectricTrack) => (
+            "Not all of this train's way is electric track",
+            "Choose a steam or diesel locomotive.",
+        ),
+        Refusal::Replace(_) => ("That locomotive cannot be replaced", ""),
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
         Refusal::Money(reason) => return deal(reason),

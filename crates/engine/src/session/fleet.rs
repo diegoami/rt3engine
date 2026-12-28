@@ -16,7 +16,7 @@ use std::cell::{OnceCell, RefCell};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
-use crate::carriage::{MostCars, MOST_CARS};
+use crate::carriage::{ExtraCars, Extras, MostCars, MOST_CARS};
 use crate::pull::{Haul, BRAKED_OVER, BRAKES_OVER};
 use crate::rng::SplitMix64;
 use crate::services::Supply;
@@ -694,8 +694,7 @@ impl Owned {
         let here = trip.schedule.stops.get(next.checked_sub(1)?)?;
         let most = self
             .choices
-            .most
-            .at(here.station.slot, self.consist.car_count());
+            .cars_at(here.station.slot, self.consist.car_count());
         let told = self.least.at(here.station.slot).min(most);
         Some(told.max(usize::from(self.waits && next == 1)))
     }
@@ -1684,8 +1683,24 @@ impl Session {
         Some(carriage.worth(&train.aboard, self.tick))
     }
 
+    /// The stops a train was told, as an `AssignSchedule` has them. `None` before it has any.
+    pub fn stops_of(&self, train: usize) -> Option<(&[usize], u64)> {
+        let owned = self.fleet.as_ref()?.get(train)?;
+        let (stops, dwell) = owned.stops.as_ref()?;
+        Some((stops, *dwell))
+    }
+
     /// Checks a `RetireTrain` as [`Session::apply`] would, without applying it.
     pub fn check_retire(&self, train: usize) -> Result<(), RetireRefusal> {
+        self.has_train(train)?;
+        match self.bars_now().retiring {
+            true => Err(RetireRefusal::Barred),
+            false => Ok(()),
+        }
+    }
+
+    /// Whether the company has the train, in a game with several.
+    pub(super) fn has_train(&self, train: usize) -> Result<(), RetireRefusal> {
         let fleet = self.fleet.as_ref().ok_or(RetireRefusal::OneTrain)?;
         let found = fleet.position(train);
         found
@@ -1790,6 +1805,28 @@ impl Session {
         }
     }
 
+    /// Tells a train which cars that carry nothing it leaves a stop with, or all of them.
+    pub(super) fn add_cars(&mut self, id: usize, station: Option<usize>, extras: Extras) {
+        let Some(fleet) = &mut self.fleet else {
+            return;
+        };
+        let Some(index) = fleet.position(id) else {
+            return;
+        };
+        let extra = &mut fleet.trains[index].choices.extra;
+        match station {
+            Some(station) => {
+                extra.at.insert(station, extras);
+            }
+            None => {
+                *extra = ExtraCars {
+                    all: extras,
+                    ..ExtraCars::default()
+                }
+            }
+        }
+    }
+
     pub(super) fn set_priority(&mut self, id: usize, priority: Priority) {
         if let Some(fleet) = &mut self.fleet {
             if let Some(index) = fleet.position(id) {
@@ -1855,6 +1892,25 @@ impl Session {
         let fleet = self.fleet.as_ref()?;
         let train = &fleet.trains[fleet.position(self.player_train_id)?];
         Some((train.status(fleet.version() >= WAITS_FOR_CARS), &train.trip))
+    }
+
+    /// How much of each way between the stops of a schedule, and back to the first, would lie
+    /// on other companies' lines, 0 to 1: that part of what the trip brings is theirs
+    /// ([`Over`]). `None` where there is no such way, and where no track is joined to another's.
+    /// It changes nothing.
+    pub fn share_of_others(&self, train: usize, stops: &[usize]) -> Option<Vec<f64>> {
+        let legs = self.legs_of_others();
+        if legs.is_empty() {
+            return None;
+        }
+        let route = self.way_of(train, stops, 0).ok()?;
+        let (path, schedule) = &route.way;
+        let ways = schedule.stops.windows(2).map(|pair| {
+            let mut over = Over::default();
+            over.add(path, (pair[0].distance, pair[1].distance), &legs);
+            over.parts().map(|(_, part)| part).sum()
+        });
+        Some(ways.collect())
     }
 
     /// The way of a train through `stops`, by the rules of the game.
@@ -2048,6 +2104,9 @@ impl Session {
                     owned.choices.at.insert(*stop, choice);
                 }
             }
+            let extras = ids.iter().zip(&train.extras);
+            let extras = extras.filter(|(_, extras)| **extras != Extras::default());
+            (owned.choices.extra.at).extend(extras.map(|(stop, extras)| (*stop, *extras)));
             if waits {
                 let room = owned.consist.car_count().min(MOST_CARS);
                 let told = ids
@@ -2115,6 +2174,7 @@ impl Session {
             trip.movement.speed = carriage.a_tick(train.speed).min(trip.movement.cruise);
         }
         owned.aboard = carriage.taken_over(self.tick, &train.goods, (last, run));
+        owned.aboard.extras = train.along;
         self.stand_at_a_stop(owned, None);
     }
 
@@ -2139,6 +2199,70 @@ impl Session {
                 self.trains_go_on(None);
             }
         }
+        self.set_speeds();
+    }
+
+    /// Checks a `ReplaceLocomotive` as [`Session::apply`] would, without applying it: what the
+    /// new one costs. The old one brings nothing.
+    pub fn check_replace(&self, train: usize, locomotive: &str) -> Result<f64, ReplaceRefusal> {
+        let fleet = self.fleet.as_ref().ok_or(ReplaceRefusal::OneTrain)?;
+        let owned = fleet.get(train);
+        let owned = owned.ok_or(ReplaceRefusal::UnknownTrain { train })?;
+        if self.bars_now().replacing {
+            return Err(ReplaceRefusal::Barred);
+        }
+        // `0x004a71d0`, `RT3.lng` 594.
+        if owned
+            .pulled
+            .as_ref()
+            .is_some_and(|one| one.haul.trouble.is_some())
+        {
+            return Err(ReplaceRefusal::BrokenDown { train });
+        }
+        let price = self.engine_price(locomotive).map_err(ReplaceRefusal::Buy)?;
+        let electric = self.market().is_some_and(|all| all.is_electric(locomotive));
+        if electric {
+            let route = owned.route.as_ref();
+            let ways = route.map(|route| &route.way.0).into_iter();
+            let trip = owned.trip.as_ref().map(|trip| &trip.movement.path);
+            if !ways.chain(trip).all(|way| self.wire_over(way)) {
+                return Err(ReplaceRefusal::NoElectricTrack);
+            }
+        }
+        Ok(price)
+    }
+
+    /// Puts another locomotive before a train where it is (`0x004aefb0`): new, with all it takes
+    /// along, and for its whole price. The train keeps its stops, its cars and what it carries.
+    /// What was paid for the old one leaves the books as a loss.
+    pub(super) fn replace_locomotive(&mut self, id: usize, locomotive: &str, price: f64) {
+        let year = self.present_year();
+        let Some(mut fleet) = self.fleet.take() else {
+            return;
+        };
+        if let Some(index) = fleet.position(id) {
+            let train = &mut fleet.trains[index];
+            let old = std::mem::replace(&mut train.paid, price);
+            train.consist.locomotive = locomotive.to_string();
+            if let Some(trip) = &mut train.trip {
+                trip.consist.locomotive = locomotive.to_string();
+            }
+            let load = self.load_of(locomotive, &train.aboard);
+            if let Some(pulled) = &mut train.pulled {
+                pulled.haul.renew(year);
+                // One that has not left a stop yet is weighed as it does.
+                if let Some(load) = load.filter(|_| pulled.haul.weight > 0.0) {
+                    pulled.haul.weight = load.weight();
+                    pulled.load = load;
+                }
+            }
+            if self.prices.is_some() {
+                self.player.cash -= price;
+                self.player.costs += old;
+                self.note_line(rt3_kit::companies::Line::MiscCosts, -old);
+            }
+        }
+        self.fleet = Some(fleet);
         self.set_speeds();
     }
 
@@ -2183,6 +2307,8 @@ impl Session {
             let kept = |station: &usize, _: &mut usize| stops.contains(station);
             train.least.at.retain(kept);
             train.choices.most.at.retain(kept);
+            let extra = &mut train.choices.extra.at;
+            extra.retain(|station, _| stops.contains(station));
             train
                 .choices
                 .at
@@ -2690,6 +2816,7 @@ impl Session {
             train.aboard = Aboard::default();
             train.choices.at.clear();
             train.choices.most.at.clear();
+            train.choices.extra.at.clear();
             train.least.at.clear();
             self.fleet = Some(fleet);
             return Fate::Waits;
@@ -2864,6 +2991,13 @@ impl Fleet {
                 }
                 for (station, cars) in &most.at {
                     write!(out, " at {station} {cars}").unwrap();
+                }
+            }
+            let extra = &train.choices.extra;
+            if *extra != ExtraCars::default() {
+                write!(out, " extra {}", extra.all.text()).unwrap();
+                for (station, extras) in &extra.at {
+                    write!(out, " at {station} {}", extras.text()).unwrap();
                 }
             }
             if train.least != LeastCars::default() {

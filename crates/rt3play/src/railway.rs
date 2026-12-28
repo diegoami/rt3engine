@@ -3,7 +3,7 @@
 //! with nothing of its own.
 
 use client_core::{roster, WorldPoint};
-use engine::carriage::CargoChoice;
+use engine::carriage::{CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 use engine::session::{Priority, StationSize};
@@ -23,6 +23,8 @@ pub struct StationView {
     /// The loads of goods that lie there, and of passengers and mail that can go somewhere by
     /// the company's track. Read while the list is open; `None` without freight.
     pub loads: Option<[f64; 2]>,
+    /// Whose it is, where it is not the company's own.
+    pub owner: Option<String>,
     /// The goods among them in words: `6 ammunition, 4 cheese`.
     pub goods: Option<String>,
 }
@@ -251,8 +253,10 @@ pub struct ChoicePlace {
     pub loses: Option<String>,
     /// With how many cars that hold something it leaves there at the least.
     pub least: usize,
-    /// And with how many at the most, 0 to 8.
+    /// And with how many at the most, 0 to 8 with those that carry nothing.
     pub most: usize,
+    /// Which cars that carry nothing it leaves there with.
+    pub extras: Extras,
 }
 
 /// What a train can be told to take on.
@@ -397,6 +401,18 @@ pub struct Railway {
     pub drafting: bool,
     pub draft: Vec<usize>,
     pub blocked: Option<(String, String)>,
+    /// What the chosen stops will cost for another company's track on the way, and whether a
+    /// trip brings nothing for it.
+    pub shared: Option<(String, bool)>,
+    /// What is said of the train that gets another locomotive, while one is chosen for it, and
+    /// why the one that is chosen cannot be had.
+    pub replacing: Option<(String, Option<(String, String)>)>,
+    /// Whether the map lets the player put another locomotive before a train.
+    pub replaceable: bool,
+    /// Whether it lets the player retire one.
+    pub retirable: bool,
+    /// What another train like this one is, and whether it can be bought.
+    pub copy: Option<(Vec<String>, bool)>,
     /// The active service: its stops in order, and what the train is doing.
     pub route: Vec<StopView>,
     pub status: Option<String>,
@@ -469,7 +485,14 @@ impl Railway {
     pub fn name(&self, id: usize) -> String {
         self.stations
             .iter()
+            .chain(&self.theirs)
             .find(|station| station.id == id)
             .map_or_else(|| format!("Station {id}"), |station| station.name.clone())
+    }
+
+    /// Whose a station is that the company's trains may stop at and that is not its own.
+    pub fn owner(&self, id: usize) -> Option<&str> {
+        let one = self.theirs.iter().find(|station| station.id == id)?;
+        Some(one.owner.as_deref().unwrap_or("another company"))
     }
 }

@@ -150,6 +150,8 @@ pub struct Stop {
     pub least_cars: u8,
     pub most_cars: u8,
     pub cargo: Choice,
+    /// Whether it leaves with a caboose, and with a dining car.
+    pub extras: [bool; 2],
 }
 
 /// The cargo a train takes on at a stop (`0x0041e260`).
@@ -297,7 +299,7 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
                 .map(|vehicle| text(vehicle.type_id))
                 .collect(),
             stops: stops
-                .map(|(stop, (least, most, cargo))| Stop {
+                .map(|(stop, (least, most, cargo, extras))| Stop {
                     station: match stop {
                         TrainDestination::Station(slot) => Some(u32::from(*slot)),
                         TrainDestination::Track(_) => None,
@@ -305,6 +307,7 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
                     least_cars: *least,
                     most_cars: *most,
                     cargo: *cargo,
+                    extras: *extras,
                 })
                 .collect(),
             next: routes[index].current_destination,

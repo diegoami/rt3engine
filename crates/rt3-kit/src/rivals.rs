@@ -34,7 +34,8 @@ const SEAT_BYTES: usize = 9;
 /// So many bytes before the seats begins a byte for each character from nought: whether a seat
 /// that names none can get this one (`RT3.lng` 1710; `docs/evidence/rivals-building-v1.md`).
 const CHECKED_BEFORE: usize = 81;
-const CHARACTERS: usize = 41;
+/// How many characters the original has, nought among them.
+pub const CHARACTERS: usize = 41;
 /// What the strings of the characters begin with in `RT3.lng`: nought is *Unassigned*.
 pub const CHARACTER_NAMES: i64 = 2730;
 const OPTIONAL: usize = 1;
