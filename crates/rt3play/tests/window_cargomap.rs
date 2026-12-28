@@ -140,7 +140,12 @@ fn the_pointer_reads_what_a_small_station_would_list() {
             assert!(words.contains("how far they go"), "{name}: {words}");
         } else if let Some(goods) = there {
             priced += 1;
-            let price = format!("${}K a load.", (f64::from(goods.price) / 1_000.0).round());
+            // Nothing is paid where nobody wants a cargo: on this map cotton in 234, 1,597 and
+            // 482 of the 4,096 places of three games the original began.
+            let price = match goods.price {
+                0 => "$0 a load.".to_string(),
+                price => format!("${}K a load.", (f64::from(price) / 1_000.0).round()),
+            };
             let loads = format!("a small station would have {:.1}.", goods.loads);
             assert!(
                 words.starts_with(&price) && words.ends_with(&loads),
