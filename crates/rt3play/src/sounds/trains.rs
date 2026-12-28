@@ -42,6 +42,9 @@ const FAR: f64 = 64.0 * NEAR;
 const CHUG: f64 = 0.35;
 /// So much of it has either ear for a sound straight ahead: a whistle 219 units away had 0.175.
 pub(super) const EAR: f64 = 0.42;
+/// And of one that has no place, which the original puts at the ear itself: measured of a wood
+/// at two places.
+pub(super) const ALL_ROUND: f64 = 0.23;
 /// So many trains are heard at a time, the loudest.
 pub const HEARD: usize = 12;
 

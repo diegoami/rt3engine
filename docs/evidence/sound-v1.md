@@ -19,7 +19,8 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **Rain and thunder** are heard where the 3D view of a graphics card draws them.
 - **Words are spoken** for the 16 maps of the original's campaign: as a new game begins, when it is won and when it is lost. The music waits for them.
   They have a loudness of their own, and are remembered as *speech*.
-- **Not there yet:** trains of others, breakdowns, the sounds of birds, forests, rivers and the sea, and those of the start screen.
+- **The country** is heard about the eye: woods, marshes, mountains, rivers and the sea, the wind high up, crickets at night, and creatures now and then.
+- **Not there yet:** trains of others, breakdowns, and the sounds of the start screen.
 
 ## The original's music
 
@@ -90,8 +91,30 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 - *Declared:* the words come in the game itself, for it has no campaign screen; in the original they are spoken there, and a loss is what won less than was asked.
   The music's factor of 0.32 is taken for them too. At most 12 buildings at a time, the loudest. Bolts stand elsewhere than in the original, and so far off thunder
   is by the bolts that are drawn. Not read: the many other remarks among the files of voices, and what the tutorial says.
-- Heard in our window on Linux: the words of *Go West!* at 0.256, the music after them, and in a storm over Boston the rain at 0.177 with thunder.
+- Heard in our window on Linux: the words of *Go West!* at 0.256, the music after them, and in a storm over Boston the rain with thunder (at 0.177; 0.099 since the factor for sounds without a place was measured, below).
   While the machine was busy with the whole test suite there were gaps of a second in it.
+
+## Nature
+
+All of it is `0x0040b920`, with the tables `0x005ed088` (16 creatures of 27 bytes) and `0x005ed23c` (8 steady sounds of 32).
+
+| What | Rule | In the running original |
+| --- | --- | --- |
+| What there is about the eye | every second cell within 32, each with 32 less its distance for a weight | |
+| Wood, jungle, swamp | trees / 4, or (trees + 0.5) / 4.5 in a swamp, by how the block of 4 x 4 cells is painted; quieter by night | the wood near London 0.114 and 0.115, near Xinxiang 0.051 |
+| Mountains | painted so | near Xinxiang 0.013 |
+| River, sea | the river 2.2 for its cells and more within 15; the sea more at its shore | not listened to |
+| Crickets | open country and woods, by night; night from 18:25 to 20:51 and until 6:51 | not listened to |
+| Wind | from 2,000 units over the ground; all others fade from 100 to 3,600 | not listened to |
+| Creatures | each in its country and its time of day, where it lives, and not at the same time as another | none came in 200 s |
+
+- **How the blocks are painted** stands in the map's file, four bytes a block behind the per-cell map: 0 mild, 1 swamp, 2 jungle, 3 mountains, 4 a desert without
+  a sound. It reads in all shipped maps; *Rhodes Unfinished* has all five.
+- **How loud:** these sounds are placed at the ear itself. By the rule the wood near London is 0.45 to 0.5 of the whole, and near Xinxiang 0.22 to 0.25 with mountains
+  a quarter of it, as heard. So 0.23 of a file is for each ear; the places were read off the small map, to some 5 cells. Rain has the same.
+- That no creature came fits the rule: a picture counts for a tenth of a second at the most, and here the original draws a few in a second.
+- *Declared:* the height that lets the ground fade is taken for the eye's over the ground. The hour is that of our light: noon in the middle of the sixth month.
+- Heard in our window over Boston: the wood at 0.134, the sea at 0.056, the port at 0.059, two birds and a hawk in 75 s.
 
 ## How it is done
 
