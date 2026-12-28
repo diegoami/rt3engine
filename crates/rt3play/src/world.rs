@@ -34,6 +34,7 @@ use engine::bridge::{Raised, PIECE};
 use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
+use rt3_kit::motions::Motion;
 use rt3_kit::three_dp::Light;
 
 use crate::assets::{TrackArt, VehicleModel};
@@ -60,12 +61,22 @@ pub struct BuildingModels {
     models: HashMap<String, Rc<Model>>,
     /// The station drawn for a station whose own type has no model.
     station: Option<Rc<Model>>,
-    /// Where the models smoke, for those that do.
-    chimneys: Vec<(Rc<Model>, Vec<Chimney>)>,
-    lamps: Vec<(Rc<Model>, Vec<Light>)>,
+    /// What the models have about them.
+    fittings: Vec<(Rc<Model>, Fittings)>,
 }
 
-/// A place of a model that smokes or steams.
+/// What a model has about it: where it smokes, its lamps, and its parts that move.
+#[derive(Debug, Clone, Default)]
+pub struct Fittings {
+    pub chimneys: Vec<Chimney>,
+    pub lamps: Vec<Light>,
+    /// A part whose motion is not known stands still.
+    pub parts: Vec<(Rc<Model>, Option<gpu3d::Motion>)>,
+    /// What is built on to it when it is upgraded.
+    pub later: Option<(Rc<Model>, Box<Fittings>)>,
+}
+
+/// A place of a model that smokes, steams or sparks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chimney {
     /// Across, along and up, in the model's own space.
@@ -84,21 +95,20 @@ impl BuildingModels {
                 .map(|(name, model)| (name.to_ascii_lowercase(), model))
                 .collect(),
             station,
-            chimneys: Vec::new(),
-            lamps: Vec::new(),
+            fittings: Vec::new(),
         }
     }
 
-    /// Lets models smoke.
-    pub fn with_chimneys(mut self, chimneys: Vec<(Rc<Model>, Vec<Chimney>)>) -> BuildingModels {
-        self.chimneys = chimneys;
+    /// Gives models what they have about them.
+    pub fn with_fittings(mut self, fittings: Vec<(Rc<Model>, Fittings)>) -> BuildingModels {
+        self.fittings = fittings;
         self
     }
 
-    /// Gives models their lamps.
-    pub fn with_lamps(mut self, lamps: Vec<(Rc<Model>, Vec<Light>)>) -> BuildingModels {
-        self.lamps = lamps;
-        self
+    /// What a model has about it.
+    pub fn fittings(&self, model: &Rc<Model>) -> Option<&Fittings> {
+        let mut all = self.fittings.iter();
+        Some(&all.find(|(own, _)| Rc::ptr_eq(own, model))?.1)
     }
 
     /// The model of a saved building type: its own; for a station without
@@ -823,13 +833,88 @@ pub fn worn(standing: &[ModelInput]) -> Vec<gpu3d::Worn> {
     standing.iter().filter_map(one).collect()
 }
 
-/// The smoke over the chimneys of models of buildings.
-pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smoke> {
-    let of = |one: &ModelInput| {
-        let own = (models.chimneys.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
-        own.map(|(_, chimneys)| smoke_over(one, chimneys))
+/// What is about buildings that stand.
+#[derive(Debug, Default)]
+pub struct About {
+    /// What was built on, and the parts that stand still.
+    pub things: Vec<gpu3d::Thing>,
+    pub parts: Vec<gpu3d::Part>,
+    pub smoke: Vec<gpu3d::Smoke>,
+    pub lamps: Vec<gpu3d::Lamp>,
+}
+
+impl About {
+    /// About models of buildings, of which some are upgraded, by the slot of their footprint.
+    pub fn of(
+        standing: &[ModelInput],
+        models: &BuildingModels,
+        upgraded: &dyn Fn(usize) -> bool,
+    ) -> About {
+        let mut about = About::default();
+        for one in standing {
+            let Some(fittings) = models.fittings(&one.model) else {
+                continue;
+            };
+            about.add(one, fittings);
+            let Beside::Footprint { slot } = one.beside else {
+                continue;
+            };
+            if let Some((model, later)) = fittings.later.as_ref().filter(|_| upgraded(slot)) {
+                let one = ModelInput {
+                    model: Rc::clone(model),
+                    ..one.clone()
+                };
+                about.things.push(gpu3d::Thing::of(&one, false));
+                about.add(&one, later);
+            }
+        }
+        about
+    }
+
+    fn add(&mut self, one: &ModelInput, fittings: &Fittings) {
+        self.smoke.extend(smoke_over(one, &fittings.chimneys));
+        self.lamps.extend(lamps_on(one, &fittings.lamps));
+        for (model, motion) in &fittings.parts {
+            let thing = gpu3d::Thing {
+                model: Rc::clone(model),
+                ..gpu3d::Thing::of(one, false)
+            };
+            match *motion {
+                Some(motion) => self.parts.push(gpu3d::Part { thing, motion }),
+                None => self.things.push(thing),
+            }
+        }
+    }
+}
+
+/// How the original has a part move: a step that goes on by itself, among those of the part.
+/// `None` where it goes in turn with others, or from a place it is set to first: how those
+/// wait for each other is not followed.
+pub fn motion(steps: &[Motion], hub: [f32; 3]) -> Option<gpu3d::Motion> {
+    let set_first = |step: &Motion| step.flags & 0x14 == 4;
+    let step = (steps.iter()).find(|step| step.is_alone())?;
+    if steps.iter().any(set_first) || step.each == 0 {
+        return None;
+    }
+    let each = [step.turn, step.shift].concat();
+    let whole = [step.turns, step.shifts].concat();
+    let times = |(each, whole): (&f32, &f32)| {
+        let times = whole / each;
+        (times.is_finite() && times > 0.0).then_some(times)
     };
-    standing.iter().filter_map(of).flatten().collect()
+    let most = each.iter().zip(&whole).filter_map(times).reduce(f32::max);
+    // Without an end it goes round, and begins again where it was.
+    let turns = step.turn.iter().map(|turn| turn.abs()).reduce(f32::max)?;
+    let round = (turns > 0.0).then_some(360.0 / turns);
+    let times = most.or(round)?;
+    Some(gpu3d::Motion {
+        hub,
+        turn: step.turn.map(|turn| (turn * times).to_radians()),
+        shift: step.shift.map(|shift| shift * times),
+        going: times * step.each as f32 / 1000.0,
+        rest: step.rest as f32 / 1000.0,
+        back: step.goes_back(),
+    })
 }
 
 /// A farm's field: the first of its 8 by 8 cells, column and row, and which of them are sown.
@@ -850,15 +935,6 @@ impl Sown {
         let all = (0..8).flat_map(|dz| (0..8).map(move |dx| [dx, dz]));
         all.filter(sown).map(move |[dx, dz]| [col + dx, row + dz])
     }
-}
-
-/// The lamps of models of buildings.
-pub fn lamps(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Lamp> {
-    let of = |one: &ModelInput| {
-        let own = (models.lamps.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
-        own.map(|(_, lights)| lamps_on(one, lights))
-    };
-    standing.iter().filter_map(of).flatten().collect()
 }
 
 /// The lamps that a model has, where it stands. A light of the second kind has a cone: two
@@ -901,8 +977,13 @@ pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
         let kind = &chimney.kind;
         let [across, on, up] = chimney.place.map(f64::from);
         let [x, z] = place(across, on);
-        let steam = kind.particle == "steam";
         let [first, last] = kind.colours;
+        let picture = match kind.particle.as_str() {
+            "steam" => gpu3d::Puff::Steam,
+            "sparkle" => gpu3d::Puff::Spark,
+            _ => gpu3d::Puff::Smoke,
+        };
+        let steam = picture == gpu3d::Puff::Steam;
         // Three kinds have hardly any, and would go up without an end.
         let fading = Some(f64::from(kind.fading)).filter(|fading| *fading >= 0.05);
         let fading = fading.unwrap_or(CHIMNEY_FADING);
@@ -911,7 +992,7 @@ pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
             Beside::Train { id } => id as f64 * 0.618,
             _ => x * 0.137 + z * 0.311,
         };
-        gpu3d::Smoke {
+        let smoke = gpu3d::Smoke {
             at: [x, one.base + up, z],
             // It goes up as a cone, not as a ball.
             tall: (f64::from(kind.rise) / fading * RISE).max(2.0 * f64::from(kind.sizes[1])),
@@ -919,13 +1000,23 @@ pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
             // Steam is black at its end in the file, where it is gone.
             colours: [first, if steam { first } else { last }],
             dense: f64::from(kind.dense),
-            steam,
+            picture,
             // By eye: the puffs of one place run into each other, and one behind an engine
             // is seen for a while.
             life: (1.0 / fading).max(2.0),
             puffs: (f64::from(kind.rate) / fading).clamp(12.0, f64::from(gpu3d::PUFFS)) as u32,
             drift: [0.0; 2],
             own: (own + nth as f64 * 0.37).fract().abs(),
+        };
+        match picture {
+            gpu3d::Puff::Spark => gpu3d::Smoke {
+                // Gone at once, and then for ten seconds or so there is none.
+                tall: 1.0 / fading,
+                life: f64::from(kind.rest) / 1000.0 + 1.0 / fading,
+                puffs: 1,
+                ..smoke
+            },
+            _ => smoke,
         }
     };
     chimneys.iter().enumerate().map(over).collect()
@@ -1330,13 +1421,26 @@ mod tests {
             fading: 0.5,
             dense: 0.8,
             rise: 2.0,
+            rest: 0.0,
         };
         let chimneys = ["smoke", "steam"].map(|particle| Chimney {
             place: [30.0, 40.0, 50.0],
             kind: kind(particle),
         });
+        let later = Fittings {
+            chimneys: chimneys[..1].to_vec(),
+            ..Fittings::default()
+        };
+        let fittings = Fittings {
+            chimneys: chimneys.to_vec(),
+            parts: vec![(Rc::clone(&model), None)],
+            later: Some((Rc::clone(&model), Box::new(later))),
+            ..Fittings::default()
+        };
         let models = BuildingModels::new([("mill".to_string(), Rc::clone(&model))], None)
-            .with_chimneys(vec![(Rc::clone(&model), chimneys.to_vec())]);
+            .with_fittings(vec![(Rc::clone(&model), fittings)]);
+        let smoke =
+            |one: &ModelInput| About::of(std::slice::from_ref(one), &models, &|_| false).smoke;
         let mut input = ModelInput {
             beside: Beside::Footprint { slot: 1 },
             model,
@@ -1347,19 +1451,72 @@ mod tests {
         let one = worn(std::slice::from_ref(&input))[0];
         assert_eq!(one.at, [1010.0, 2010.0]);
         assert_eq!(one.half, [20.0 + WORN, 30.0 + WORN]);
-        let all = smoke(std::slice::from_ref(&input), &models);
+        let all = smoke(&input);
         assert_eq!(all[0].at, [1030.0, 57.0, 2040.0]);
         assert_eq!(all[0].tall, 16.0, "twice a puff at its end");
         assert_eq!(all[0].colours, [[200; 3], [0; 3]]);
-        assert!(all[1].steam && all[1].colours == [[200; 3]; 2]);
+        assert!(all[1].picture == gpu3d::Puff::Steam && all[1].colours == [[200; 3]; 2]);
         // What was north goes east: the right hand of that is south.
         input.along = [2.0, 0.0];
-        let turned = smoke(std::slice::from_ref(&input), &models);
+        let turned = smoke(&input);
         assert_eq!(turned[0].at, [1040.0, 57.0, 1970.0]);
         assert_eq!(worn(std::slice::from_ref(&input))[0].at, [1010.0, 1990.0]);
         input.along = [0.0, 0.0];
         assert!(worn(std::slice::from_ref(&input)).is_empty());
-        assert!(smoke(&[input], &models).is_empty());
+        assert!(smoke(&input).is_empty());
+        // What is built on later has its own smoke, and the part that stands still is there.
+        input.along = [0.0, 1.0];
+        let all = About::of(&[input], &models, &|slot| slot == 1);
+        assert_eq!(
+            (all.smoke.len(), all.things.len(), all.parts.len()),
+            (3, 2, 0)
+        );
+    }
+
+    #[test]
+    fn a_part_moves_by_the_step_that_goes_on_by_itself() {
+        let still = Motion {
+            part: 1,
+            turn: [0.0; 3],
+            turns: [0.0; 3],
+            shift: [0.0; 3],
+            shifts: [0.0; 3],
+            each: 48,
+            rest: 0,
+            flags: 0x300,
+        };
+        let sails = Motion {
+            turn: [0.0, 3.0, 0.0],
+            ..still
+        };
+        let round = motion(&[sails], [1.0, 2.0, 3.0]).expect("it turns");
+        assert_eq!(round.hub, [1.0, 2.0, 3.0]);
+        assert!((round.turn[1] - std::f32::consts::TAU).abs() < 1e-5);
+        assert!((round.going - 5.76).abs() < 1e-4 && !round.back);
+        let pump = Motion {
+            shift: [0.0, 0.0, 0.5],
+            shifts: [0.0, 0.0, 6.0],
+            each: 60,
+            rest: 20,
+            flags: 0x281,
+            ..still
+        };
+        let up = motion(&[pump], [0.0; 3]).expect("it pumps");
+        assert_eq!((up.shift, up.back), ([0.0, 0.0, 6.0], true));
+        assert!((up.going - 0.72).abs() < 1e-5 && (up.rest - 0.02).abs() < 1e-6);
+        // One that waits for others, one that is set first, and one that does nothing.
+        let told = Motion {
+            flags: 0x296,
+            ..pump
+        };
+        let set = Motion {
+            flags: 0x284,
+            ..pump
+        };
+        assert_eq!(motion(&[told], [0.0; 3]), None);
+        assert_eq!(motion(&[set, pump], [0.0; 3]), None);
+        assert_eq!(motion(&[still], [0.0; 3]), None);
+        assert_eq!(motion(&[], [0.0; 3]), None);
     }
 
     #[test]

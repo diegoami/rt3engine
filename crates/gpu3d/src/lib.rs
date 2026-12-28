@@ -58,14 +58,14 @@ pub struct Country {
     pub ripple: Option<Rc<Texture>>,
     /// The original's sheet of rails, sleepers and gravel.
     pub track: Option<Rc<Texture>>,
-    /// The original's sheet of particles: smoke in its first quarter, steam beside it.
+    /// The original's sheet of particles: smoke in its first quarter, steam and a spark beside it.
     pub smoke: Option<Rc<Texture>>,
 }
 
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-pub use air::{Lamp, Smoke, Worn, PUFFS};
+pub use air::{Lamp, Puff, Smoke, Worn, PUFFS};
 pub use daylight::Daylight;
 pub use river::course;
 
@@ -95,8 +95,10 @@ impl Thing {
 }
 
 /// What stands still in the world but for the track, for [`Card::stand`].
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Still<'a> {
     pub things: &'a [Thing],
+    pub parts: &'a [Part],
     pub solids: &'a [raster3d::Solid],
     /// The kinds of trees, and those that stand near enough to be seen.
     pub kinds: &'a [Option<Rc<Model>>],
@@ -104,6 +106,29 @@ pub struct Still<'a> {
     pub smoke: &'a [Smoke],
     pub lamps: &'a [Lamp],
     pub lines: &'a [Line],
+}
+
+/// How a part of a building moves, over and over, about its own place in the model. The axes
+/// are the model's: across, along and up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    /// What it turns about.
+    pub hub: [f32; 3],
+    /// How far it turns in one round, in radians, and how far it goes.
+    pub turn: [f32; 3],
+    pub shift: [f32; 3],
+    /// The seconds that takes, and those it rests at the end.
+    pub going: f32,
+    pub rest: f32,
+    /// Whether it goes back the same way, or begins again.
+    pub back: bool,
+}
+
+/// A part that moves, of a model in its place.
+#[derive(Debug, Clone)]
+pub struct Part {
+    pub thing: Thing,
+    pub motion: Motion,
 }
 
 /// Where the time of a picture went.

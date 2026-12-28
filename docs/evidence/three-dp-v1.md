@@ -164,7 +164,8 @@ the nine tests fail, that one among them.
   vertical coordinate runs down the image, as stored, as it does for the
   original's renderer: a wheel quad's coordinates land on the wheel
   ([m10-assets-v1.md](m10-assets-v1.md)).
-- **The `*_anim.3dp` container** is not read.
+- **The `*_anim.3dp` container** says how the parts of a building move. It is read since
+  2026-12-28 ([gpu3d-v1.md](gpu3d-v1.md#what-moves-on-buildings)).
 
 ## Reproduce
 
