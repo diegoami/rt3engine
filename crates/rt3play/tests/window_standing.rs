@@ -922,13 +922,41 @@ fn an_electric_line_that_does_not_pay_is_told_so() {
         train
     };
     let first = send(&mut session);
-    let mut window = over(session.clone());
-    let next = window.host.guide().next;
+    let next = over(session.clone()).host.guide().next;
     match session.next_service(first, Serves::Tower) {
         Some(_) => assert!(next.ends_with("needs sand."), "{next}"),
         None => assert!(!next.contains("sand"), "{next}"),
     }
     assert!(!next.contains("water"), "{next}");
+
+    // With all it wants the next line is too dear: what lies there could earn.
+    let mut served = session.clone();
+    while let Some((serves, (spot, flipped))) = Serves::ALL
+        .into_iter()
+        .find_map(|serves| Some((serves, served.next_service(first, serves)?)))
+    {
+        let (path, at) = (spot.path, spot.at);
+        let post = SessionOrder::BuildService {
+            serves,
+            path,
+            at,
+            flipped,
+        };
+        served.apply(post).expect("a tower or a shed");
+    }
+    let cash = served.player().cash;
+    let window = over(served.clone());
+    let next = window.host.guide().next;
+    assert!(
+        next.starts_with("Next: buy industry (Industry). "),
+        "{next}"
+    );
+    assert!(next.ends_with(" last year."), "{next}");
+    let dearest = served.industries().into_iter().filter(|one| {
+        let named = next.contains(&format!("). {}", one.label));
+        named && one.price.is_some_and(|price| price as f64 <= cash)
+    });
+    assert!(dearest.count() > 0, "{next} for {cash}");
 
     // More trains than the line has goods for, and nothing left over.
     while session.player().cash > 300_000.0 {
@@ -951,8 +979,7 @@ fn an_electric_line_that_does_not_pay_is_told_so() {
     }
     let books = session.books().expect("books");
     assert!(books.profit(1) < Some(0.0) && books.profit(2) < Some(0.0));
-    window = over(session);
-    let next = window.host.guide().next;
+    let next = over(session).host.guide().next;
     assert!(next.starts_with("Next: stop the losses, $"), "{next}");
     assert!(next.ends_with("Most went for keeping trains."), "{next}");
 }

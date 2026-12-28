@@ -89,6 +89,8 @@ On Windows `Alt+F4` does not close the window. Its cross does, and `Esc`, *Quit*
   At 1920 x 1080 up to 110, at 2560 x 1440 up to 125. Windows counts a scaled screen smaller: one of
   2560 x 1440 at 150 per cent is 1707 x 960 for the program.
 - The options have the speed too, and which events are told in the upper left.
+- **The view moves** while the pointer rests at the window's edge, unless a button lies there or a sheet
+  is open. *The pointer at the window's edge* in the options turns that off.
 
 Everything that is set is kept beside the saved games, in `%APPDATA%\rt3engine\saves`.
 

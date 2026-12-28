@@ -428,6 +428,9 @@ pub(super) struct Owned {
     pub(super) years: (Option<f64>, f64),
     /// The accounts of the years before this one, the last first. The same.
     past: Vec<TrainOperating>,
+    /// Its mean speed in miles an hour, to which each month's end adds a tenth
+    /// (`0x004a8ec0`), and the month it was last added to. The same.
+    pace: (f64, u32),
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -551,6 +554,8 @@ pub struct TrainStatus<'a> {
     pub profits: Option<(Option<f64>, f64)>,
     /// The accounts of its years before this one, the last first.
     pub past: &'a [TrainOperating],
+    /// Its mean speed in miles an hour, by the months' ends.
+    pub mean_speed: Option<f64>,
     /// What it takes along of water, sand and oil and what has gone wrong with it, in a
     /// game where locomotives differ in pull.
     pub haul: Option<&'a Haul>,
@@ -689,6 +694,7 @@ impl Owned {
             operating: Some(self.operating),
             profits: Some((self.years.0, self.years.1 + self.operating.profit())),
             past: &self.past,
+            mean_speed: self.pulled.as_ref().map(|_| self.pace.0),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -764,6 +770,43 @@ impl Owned {
         self.past.truncate(YEARS_OF_TRAINS - 1);
     }
 
+    /// Takes over the accounts of the years before the game began.
+    fn keep_accounts(&mut self, books: &crate::standing::TrainBooks, year: Option<i32>) {
+        let one = |[revenue, upkeep, fuel]: [f64; 3]| TrainOperating {
+            revenue,
+            fuel: -fuel,
+            upkeep: -upkeep,
+        };
+        let bought = self.pulled.as_ref().map(|pulled| pulled.haul.bought);
+        let age = year.zip(bought).map_or(0, |(year, bought)| year - bought);
+        let age = usize::try_from(age).unwrap_or(0);
+        let mut years = books.years.iter().copied().map(one).take(age + 1);
+        self.operating = years.next().unwrap_or_default();
+        self.past = years.take(YEARS_OF_TRAINS - 1).collect();
+        self.years = (
+            self.past.first().map(TrainOperating::profit),
+            books.before.iter().sum(),
+        );
+        self.pace.0 = books.pace;
+    }
+
+    /// A month is over: its speed now is a tenth of its mean speed.
+    fn end_month(&mut self, month: u32, rule: Option<&Rule>) {
+        let (mean, last) = self.pace;
+        if month <= last {
+            return;
+        }
+        let trip = self.trip.as_ref();
+        let speed = trip.filter(|trip| !trip.dwelling()).zip(rule);
+        let speed = speed.map_or(0.0, |(trip, rule)| rule.mph(trip.movement.speed));
+        let mean = if mean < 0.001 {
+            speed
+        } else {
+            speed * 0.1 + mean * 0.9
+        };
+        self.pace = (mean, month);
+    }
+
     fn served(&self) -> bool {
         let pulled = self.pulled.as_ref();
         pulled.is_some_and(|pulled| pulled.haul.is_served())
@@ -811,6 +854,15 @@ impl Owned {
 impl Fleet {
     pub(super) fn passed(&self) -> &Passed {
         &self.passed
+    }
+
+    /// What ran over the track before the game began.
+    pub(super) fn ran_before(&mut self, line: &crate::standing::Line, month: u32) {
+        let flat = |[x, z]: [f64; 2]| [x, z, 0.0];
+        for ([a, b], count) in line.passed() {
+            self.passed
+                .put(in_order(key(&flat(a)), key(&flat(b))), count, month);
+        }
     }
 
     /// The stations its trains stop at, each as often as one does.
@@ -1669,6 +1721,7 @@ impl Session {
                 profits: None,
                 haul: None,
                 past: &[],
+                mean_speed: None,
             });
             return one.into_iter().collect();
         };
@@ -2048,6 +2101,7 @@ impl Session {
     pub(super) fn add_train(&mut self, consist: Consist, paid: f64) {
         let id = self.player_train_id;
         let pulled = self.new_pulled();
+        let month = self.month();
         if let Some(fleet) = &mut self.fleet {
             fleet.trains.push(Owned {
                 id,
@@ -2071,6 +2125,7 @@ impl Session {
                 operating: TrainOperating::default(),
                 years: (None, 0.0),
                 past: Vec::new(),
+                pace: (0.0, month),
                 waits: false,
             });
         }
@@ -2088,6 +2143,7 @@ impl Session {
         let mut lost = 0;
         self.follow_double();
         let ground = self.over_all(Ground::of);
+        let year = self.date().map(|date| date.year as i32);
         for train in trains {
             self.player_train_id += 1;
             let consist = Consist {
@@ -2105,6 +2161,9 @@ impl Session {
                 let haul = &mut pulled.haul;
                 (haul.bought, haul.water) = (train.bought, train.water);
                 (haul.sand, haul.oil) = (train.sand, train.oil);
+            }
+            if self.saved_calendar.is_some() {
+                owned.keep_accounts(&train.books, year);
             }
             let ids: Option<Vec<usize>> = train.stops.iter().map(|stop| stops[*stop]).collect();
             let ids = ids.filter(|ids| !ids.is_empty());
@@ -2498,8 +2557,9 @@ impl Session {
             &self.line_of_others(&fleet),
         );
         let month = self.month();
-        for train in &fleet.trains {
+        for train in &mut fleet.trains {
             fleet.passed.count(train, month);
+            train.end_month(month, rule.as_ref());
         }
         let (week_ends, by_the_week) = (self.week_ends(), fleet.by_the_week());
         // Another company's trains look for the best way on.

@@ -280,6 +280,23 @@ impl Session {
                 }
             }
         }
+        let month = self.month();
+        if let Some(fleet) = &mut self.fleet {
+            for line in &own.lines {
+                fleet.ran_before(line, month);
+            }
+        }
+        let over = self
+            .date()
+            .map_or(0, |date| u32::from(date.month).saturating_sub(1));
+        let known = self.saved_calendar.is_some() && self.guest.is_none();
+        if let Some(carriage) = self.carriage.as_mut().filter(|_| known) {
+            for (id, years) in ids.iter().zip(&own.building_moved) {
+                if let Some(id) = id {
+                    carriage.moved_before(*id, years, over);
+                }
+            }
+        }
         self.without_works = self.own_works(&own.works);
         self.without_way = self.put_trains(&own.trains, &ids);
     }

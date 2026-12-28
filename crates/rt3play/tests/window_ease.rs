@@ -412,3 +412,49 @@ fn names_give_way_under_a_caption() {
     window.host.set_captions(Vec::new());
     assert_eq!(bare.rgba, window.host.frame().expect("the world").rgba);
 }
+
+/// The pointer that rests at the window's edge moves the view that way: not at once, not where a
+/// button lies, not behind another window, and not where the option says so.
+#[test]
+fn the_view_moves_with_the_pointer_at_the_edge() {
+    use rt3play::chrome::MenuDo;
+    use rt3play::edge::Edge;
+    let mut window = over(session());
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 100);
+    let (width, _) = window.chrome.size();
+    let right = (width as f32 - 1.0, 200.0);
+    let mut now = 1_000;
+    // Half a second of polls with the pointer there: how far the view's middle went.
+    let mut rest = |window: &mut Window, at: (f32, f32), active: bool| {
+        let mut edge = Edge::default();
+        let before = window.host.view().centre();
+        for _ in 0..11 {
+            now += 50;
+            let poll = pointer(Some(at), false, 0.0, now);
+            let (chrome, host) = (&window.chrome, &mut window.host);
+            edge.look(chrome, host, (&poll.pointer, now), active);
+            window.poll(&poll);
+        }
+        let after = window.host.view().centre();
+        [after[0] - before[0], after[1] - before[1]]
+    };
+    let gone = rest(&mut window, right, true);
+    assert!(gone[0].hypot(gone[1]) > 100.0, "{gone:?}");
+    let back = rest(&mut window, (0.0, 200.0), true);
+    for (one, other) in gone.iter().zip(back) {
+        assert!((one + other).abs() < 1.0, "{gone:?} {back:?}");
+    }
+    let still = |gone: [f64; 2]| assert_eq!(gone, [0.0; 2]);
+    still(rest(&mut window, right, false));
+    still(rest(&mut window, (width as f32 - 10.0, 200.0), true));
+    // A button at the top edge, where there is one.
+    let menu = Control::Menu(MenuDo::Show(rt3play::chrome::MenuPage::Main));
+    if let Some(rect) = window.chrome.rect_of(menu).filter(|rect| rect.y < 16) {
+        still(rest(&mut window, (rect.x as f32 + 5.0, 0.0), true));
+    }
+    let mut options = window.chrome.options();
+    options.edge = false;
+    window.chrome.set_options(options);
+    still(rest(&mut window, right, true));
+}
