@@ -663,10 +663,14 @@ impl Kinds<'_> {
             "recycling plant" => Special::Recycling,
             _ => Special::None,
         };
+        let serves = industry.class == BuildingClass::StationSupport;
         self.draws.push(Draw {
             wants: industry.express.map(|[wants, _]| wants),
             sends: industry.express.map(|[_, sends]| sends),
             post: industry.support_kind == 3,
+            // Their numbers are those of the chances; a restaurant has 0, as all others.
+            inn: Some(usize::from(industry.support_kind))
+                .filter(|kind| serves && *kind < super::express::INNS.len()),
         });
         self.traits.push(Traits {
             traits: Trait {

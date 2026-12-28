@@ -63,6 +63,7 @@ mod industry;
 mod level;
 mod money;
 mod names;
+mod overview;
 mod progress;
 mod pull;
 mod quick;
@@ -92,9 +93,10 @@ pub use fleet::{
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
+pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
+pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
@@ -4718,6 +4720,7 @@ impl Session {
         self.step_fleet();
         self.take_profits();
         self.step_rivals();
+        self.take_visits();
         self.step_builders();
         self.follow_others();
         // Four weeks to a month, as the original's. A period's end is judged

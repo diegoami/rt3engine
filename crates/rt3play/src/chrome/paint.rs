@@ -372,6 +372,9 @@ impl Chrome {
             Control::OwnWorks(own) => self.own_works == own,
             Control::Train(id) => self.railway.owned == Some(id),
             Control::MapCargo(index) => self.is_mapped(index),
+            Control::Overlook(what) => self
+                .overlooked()
+                .is_some_and(|open| std::mem::discriminant(&open) == std::mem::discriminant(&what)),
             Control::OtherBuildings => self.railway.siting,
             Control::Size(size) => {
                 let other = self.railway.siting || self.railway.placing.is_some();
@@ -476,7 +479,7 @@ impl Chrome {
             self.draw_industry_row(frame, index, r, look);
             return;
         }
-        if let Control::MapCargo(_) = placed.control {
+        if let Control::MapCargo(_) | Control::Overlook(_) = placed.control {
             self.draw_map_name(frame, placed, look);
             return;
         }

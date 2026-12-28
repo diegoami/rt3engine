@@ -54,6 +54,7 @@ pub mod railway;
 pub mod screen;
 mod shots;
 pub mod skin;
+pub mod sounds;
 pub mod store;
 mod text;
 pub mod watch;

@@ -463,9 +463,7 @@ impl Session {
         }
         if let Some(fleet) = &mut self.fleet {
             for train in fleet.all_mut() {
-                let profit = train.operating.profit();
-                train.years = (Some(profit), train.years.1 + profit);
-                train.operating = super::TrainOperating::default();
+                train.end_year();
             }
         }
         self.end_industry_year();
@@ -629,6 +627,10 @@ impl Session {
                 ) => self.has_money(),
                 Action::Modifier("merger-premium") => self.deals_in_others(),
                 Action::Modifier(what) if crate::effects::of_pull(what) => self.has_pull(),
+                Action::Modifier(what) if crate::effects::of_inns(what) => {
+                    self.industry.is_some()
+                        && (self.freight()).is_some_and(|freight| freight.has_express())
+                }
                 _ => true,
             }
     }

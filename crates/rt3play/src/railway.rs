@@ -285,16 +285,32 @@ pub struct LedgerRow {
 pub enum LedgerPage {
     #[default]
     Accounts,
+    Balance,
+    Shares,
     Trains,
     Stations,
+    Industry,
+    Cargo,
+    Players,
 }
 
 impl LedgerPage {
-    pub const ALL: [LedgerPage; 3] = [
+    pub const ALL: [LedgerPage; 8] = [
         LedgerPage::Accounts,
+        LedgerPage::Balance,
+        LedgerPage::Shares,
         LedgerPage::Trains,
         LedgerPage::Stations,
+        LedgerPage::Industry,
+        LedgerPage::Cargo,
+        LedgerPage::Players,
     ];
+
+    /// Whether it is of one company, the player's or another: each further click on its name
+    /// goes to the next.
+    pub fn is_of_a_company(self) -> bool {
+        matches!(self, LedgerPage::Balance | LedgerPage::Shares)
+    }
 }
 
 /// A cell of a list in the ledger: what it says, and what it is sorted by. One without a value
@@ -320,6 +336,12 @@ pub struct LedgerLine {
 pub struct LedgerLists {
     pub heads: Vec<[String; 2]>,
     pub lines: Vec<LedgerLine>,
+    /// What stands above it: whose it is.
+    pub title: String,
+    /// What stands in place of rows where there are none.
+    pub none: String,
+    /// Curves over its rows, from the first year on: each with the column it is of.
+    pub curves: Vec<(usize, Vec<f64>)>,
 }
 
 /// A page of the company's money, or of the player's.
@@ -409,6 +431,8 @@ pub struct Railway {
     pub replacing: Option<(String, Option<(String, String)>)>,
     /// Whether the map lets the player put another locomotive before a train.
     pub replaceable: bool,
+    /// Every company with something on the map, the player's (`None`) first, by its name.
+    pub holders: Vec<(Option<u32>, String)>,
     /// Whether it lets the player retire one.
     pub retirable: bool,
     /// What another train like this one is, and whether it can be bought.

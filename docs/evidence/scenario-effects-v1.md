@@ -90,9 +90,9 @@ buildings and variables stand at their first kind.
 | 98 | oil-use | 1 | 1 | 0 | 0 | game | yes |
 | 99 | sand-use | 1 | 1 | 0 | 0 | game | yes |
 | 100 | water-use | 1 | 1 | 0 | 0 | game | yes |
-| 102 | hotel-revenue | 1 | 1 | 0 | 0 | tested | no |
-| 103 | tavern-revenue | 1 | 1 | 0 | 0 | tested | no |
-| 104 | restaurant-revenue | 1 | 1 | 0 | 0 | tested | no |
+| 102 | hotel-revenue | 1 | 1 | 0 | 0 | tested | yes |
+| 103 | tavern-revenue | 1 | 1 | 0 | 0 | tested | yes |
+| 104 | restaurant-revenue | 1 | 1 | 0 | 0 | tested | yes |
 | 105 | all-cargo-prices | 17 | 11 | 6 | 1 | game, tested | yes |
 | 106 | a cargo's price | 104 | 22 | 58 | 13 | companies, game, tested | yes; 9 of passengers, mail or troops change nothing, as there |
 | 177 | all-cargo-production | 32 | 12 | 11 | 3 | game, tested | yes |
@@ -210,7 +210,6 @@ that was said, and *How the game stands*, the map's own status page. A game open
 | --- | --- |
 | human control | a choice of company. What a merger's premium is multiplied by is applied since #433 ([mergers-v1.md](mergers-v1.md)). Other companies and players are ended, and their track, stations and trains destroyed, since #429 ([rivals-v1.md](rivals-v1.md)). The player's cash, the price of shares, credit and the prime rate are applied since #403 |
 | *Confiscate* of all, of buildings, and of track or stations alone | no map asks for it. Trains, and track with its stations, are handed over since `events` 3, and what is destroyed is since `events` 2 ([event-property-v1.md](event-property-v1.md)) |
-| hotels, taverns and restaurants | not sold |
 | kind 29 | what it does is **unknown** |
 
 *Earthquake* and *electric-track-cost* have nothing to apply: the original changes nothing by them ([event-property-v1.md](event-property-v1.md), #585, #586).
