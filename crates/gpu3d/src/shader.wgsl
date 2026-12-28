@@ -192,6 +192,24 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   return vec4f(hazy(texel.rgb, in.world), alpha);
 }
 
+// Track, from the original's sheet: gravel in its lower right quarter, and strips of
+// sleepers and of rails one over the other at its upper left. Each piece begins again where
+// it ends, which the card cannot do by itself on a part of a sheet.
+@fragment fn track(in: Seen) -> @location(0) vec4f {
+  let layer = in.paint & 3u;
+  var piece = vec2f(0.5, 0.5);
+  if (layer == 1u) { piece = vec2f(0.25, 0.25); }
+  if (layer == 2u) { piece = vec2f(0.0, 0.25); }
+  let dx = dpdx(in.uv) * vec2f(1.0, piece.y);
+  let dy = dpdy(in.uv) * vec2f(1.0, piece.y);
+  let room = clamp(0.5 * max(abs(dx.y), abs(dy.y)) + 0.001, 0.001, 0.5 * piece.y);
+  let along = piece.x + clamp(fract(in.uv.y) * piece.y, room, piece.y - room);
+  let texel = textureSampleGrad(tex, smooth_, vec2f(in.uv.x, along), dx, dy);
+  let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
+  let light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
+  return vec4f(hazy(texel.rgb * light, in.world), texel.a);
+}
+
 struct Line { @builtin(position) clip: vec4f, @location(0) colour: vec4f };
 
 // A line on the ground may lie a little under what is drawn there.

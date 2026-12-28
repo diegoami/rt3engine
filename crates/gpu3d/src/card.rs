@@ -101,6 +101,7 @@ struct Land {
     wet: TextureView,
     sky: BindGroup,
     smoke: Option<BindGroup>,
+    track: Option<BindGroup>,
     /// How many cells there are to a row and to a column.
     cells: (u32, u32),
     /// The map's picture as it was given.
@@ -127,6 +128,7 @@ struct Pipelines {
     surf: RenderPipeline,
     stream: RenderPipeline,
     smoke: RenderPipeline,
+    track: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -163,6 +165,8 @@ pub struct Card {
     moving: Stood,
     trees: Feet,
     smoke: Option<(Buffer, u32)>,
+    /// The strips of the track.
+    strips: Option<(Buffer, u32)>,
     /// The smoke of what moves.
     trails: Option<(Buffer, u32)>,
     /// The seconds of the smoke's clock.
@@ -332,6 +336,7 @@ impl Card {
             lines: None,
             smoke: None,
             trails: None,
+            strips: None,
             blown: 0.0,
             canvas: None,
             clock,
@@ -406,6 +411,7 @@ impl Card {
         (self.still, self.laid) = (Stood::default(), Stood::default());
         (self.moving, self.trees) = (Stood::default(), Feet::default());
         (self.lines, self.smoke, self.trails) = (None, None, None);
+        self.strips = None;
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
             || cols < 2
@@ -445,6 +451,11 @@ impl Card {
             let group = self.group([&seen, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
         };
+        let sheet = |sheet: &Rc<Texture>| {
+            let seen = self.texture(sheet);
+            self.group([&seen, &self.white, &self.white, &self.white])
+        };
+        let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
         let waves = laid(&of.surf, shore::waves);
         let streams = laid(&of.stream, river::ribbons);
         let cells = (cols as u32 - 1, rows as u32 - 1);
@@ -466,10 +477,8 @@ impl Card {
             sky: self.group([&clouds, &self.white, &self.white, &self.white]),
             waves,
             streams,
-            smoke: (of.smoke.as_ref()).map(|sheet| {
-                let seen = self.texture(sheet);
-                self.group([&seen, &self.white, &self.white, &self.white])
-            }),
+            smoke,
+            track,
             ripple,
             coloured: None,
             grain,
@@ -611,6 +620,12 @@ impl Card {
     /// drawn or grows.
     pub fn lay(&mut self, things: &[Thing], solids: &[Solid]) -> Result<(), String> {
         self.laid = self.stood(things, solids, Stood::default());
+        self.sound()
+    }
+
+    /// The strips of the track from now on, drawn with the map's own sheet for them.
+    pub fn rail(&mut self, strips: &[raster3d::Strip]) -> Result<(), String> {
+        self.strips = self.kept(place::strips(strips).bytes, place::CORNER_BYTES);
         self.sound()
     }
 
@@ -874,6 +889,13 @@ impl Card {
                     pass.draw(0..*count, 0..1);
                 }
             }
+        }
+        let sheet = self.land.as_ref().and_then(|land| land.track.as_ref());
+        if let Some(((strips, count), sheet)) = self.strips.as_ref().zip(sheet) {
+            pass.set_pipeline(&all.track);
+            pass.set_bind_group(1, sheet, &[]);
+            pass.set_vertex_buffer(0, strips.slice(..));
+            pass.draw(0..*count, 0..1);
         }
         pass.set_pipeline(&all.model);
         for stood in [&self.still, &self.laid, &self.moving] {
@@ -1331,6 +1353,11 @@ fn pipelines(
         cache: None,
     });
     Pipelines {
+        track: make(How {
+            names: ["thing", "track"],
+            rows: &things,
+            ..on_water("track")
+        }),
         smoke: make(How {
             names: ["puff_at", "puff"],
             rows: &puffs,

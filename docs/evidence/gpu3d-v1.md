@@ -66,14 +66,16 @@ the objective's near ones; the original writes them one over the other. Its **st
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
 | Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place (south west, 43 degrees high) and all sizes are declared. Hills and track throw none |
-| Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
+| Track | from 20 pixels a cell on, the original's own sheet (`TrackTexture`): a bank of gravel, sleepers on it and rails on those, on the ground through every bend; and its own buffer stop at an end that meets nothing (`TrackCapST_Cap`, for two tracks `TrackCapDT_Cap`, with the sheet of the bridges). The colours of grades and of owners show from afar, and on what is being laid | the bank's section: that model has it, level to 11.88 units on either side, down 2.15 to 15.38, and into the ground to 19.25. The scale of the sheet: its rails set 6 units apart as the wheels are, and the bank's 38.5 units across half of it. Held beside the original at Gloucester. The bank's top lies 1.4 units over the ground, and the rails 2, where the trains' wheels are: declared, and lower than the original's |
+| Ramps to bridges | gravel on top, and slopes in one tone of it | declared; the original has walls of stone on its sheet, which are not used yet |
+| Drafts, boxes, far track | the faces of the processor's view | as there |
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: the sky by the hour, track with the original's texture.
+Not done yet: the sky by the hour; of the track the original's own picture of a switch, its wires for electric engines, tunnels, and the stone walls of raised track.
 
 ### Worn earth
 
@@ -133,7 +135,7 @@ second line of *F9* will tell, *wait* and *card* above all.
 
 | | |
 | --- | --- |
-| `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn |
+| `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn; its strips lie in their order over hills and through a bend, each on its place on the sheet, and free ends are found |
 | `crates/gpu3d/src/shore.rs` | waves lie along the shore and come in from the sea, round an island too; none on a lake, in a river or across its mouth |
 | `crates/gpu3d/src/river.rs` | a band becomes one stream along its middle that comes to the sea; as wide as said; rivers that meet stay joined; no rivers, no ribbons |
 | `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a thing, one that moves too, throws its shadow away from the sun, and none where its texture is clear; waves go by the clock; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |

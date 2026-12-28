@@ -18,7 +18,8 @@ use gpu3d::{Card, Country, Line, Still};
 use raster2d::{Frame, Rgb};
 use raster3d::{Camera3, Grove, Laid, Painted, Planted};
 
-use crate::world::{Cleared, Round, Sight};
+use crate::assets::TrackArt;
+use crate::world::{self, Cleared, Round, Sight};
 use crate::{overlay, text, SessionHost};
 
 /// Trees are drawn as far off as they are so many pixels high, and what is
@@ -173,6 +174,7 @@ impl Trails {
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
+    pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
@@ -509,8 +511,21 @@ impl Given {
         if self.laid.as_ref() != Some(&now) {
             let made = (world.track)(Sight::round(near.round()));
             let around = near.camera().ok_or("a view without a camera")?;
-            let solids = raster3d::solids(&made.scene, Laid::Track, world.terrain, &around);
-            self.card.lay(&made.things, &solids)?;
+            let (solids, strips) = match world.track_art {
+                Some(_) => raster3d::track_in_strips(&made.scene, world.terrain, &around),
+                None => {
+                    let what = Laid::Track;
+                    let solids = raster3d::solids(&made.scene, what, world.terrain, &around);
+                    (solids, Default::default())
+                }
+            };
+            let mut things = made.things;
+            things.extend(world.track_art.into_iter().flat_map(|art| {
+                let stop = |stop: &raster3d::Stop| world::stop(stop, art);
+                strips.stops.iter().filter_map(stop)
+            }));
+            self.card.lay(&things, &solids)?;
+            self.card.rail(&strips.faces)?;
             self.track = made.rest;
             self.moved = None;
             self.laid = Some(now);
