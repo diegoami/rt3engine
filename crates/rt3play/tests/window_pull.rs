@@ -363,7 +363,12 @@ fn a_line_over_the_alps_says_what_its_grade_means() {
             })
             .collect::<Vec<_>>()
     };
-    let from = near(0.0..700.0, town.at)[0];
+    // As near the town as one can stand, for the train to have something to load: from an
+    // empty stop it goes at once.
+    let from = near(0.0..700.0, town.at)
+        .into_iter()
+        .min_by(|a, b| distance(*a, town.at).total_cmp(&distance(*b, town.at)))
+        .expect("room by the town");
     let climb = |at: &[f64; 2]| (world.height(*at) - world.height(from)).abs();
     let to = near(1_000.0..1_500.0, from)
         .into_iter()
