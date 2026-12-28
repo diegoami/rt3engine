@@ -65,7 +65,7 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea | the map's water table; see below. **Its bed is seen through it**, by a half; the rest is a blue of its own. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above; a faint unrest from the original's `OCEAN101` | table and bed: the map. Colours: held beside the original at Shanghai, Portsmouth and Fuji at *Ultra High*, 2026-12-28. The share of the bed and the rest by eye |
+| Sea | the map's water table; see below. **Its bed is seen through it**, by 0.3; the rest is a blue of its own. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above; a faint unrest from the original's `OCEAN101` | table and bed: the map. Colours: held beside the original at Shanghai, Portsmouth and Fuji at *Ultra High*, 2026-12-28. The share of the bed was taken from the Channel by Portsmouth, where 0.2 to 0.35 fits, and the bay by Shizuoka, where 0.35 does; the rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
@@ -101,16 +101,18 @@ Not done yet: what mirrors in the water beside the sky.
 | 4, 8, 12 | degrees it turns each time, about the axis along, up and across |
 | 16, 20, 24 | degrees in all; nought where it has no end |
 | 64 to 84 | the same for how far it goes |
-| 124, 144 | the milliseconds of a time, and of a rest at the end |
-| 140 | flags: 1 it goes back the same way; 2, 4, 16 and 32 where it is one step of several |
+| 124, 144 | the minutes of the game that a time takes, and in hundreds of them a rest at the end |
+| 140 | flags: 1 it goes back the same way; 2 it waits until it is set going; 4 it goes once and then waits; 16 it hands on to its part's next step; 32 it sets others going |
+| 152 to 164 | those others, four at most |
 
-- **The checksum** is the CRC-32 of the name in capitals, begun at nought and mixed with `0x59bec6da`. It was found from the numbers alone, and gives the right part in 23 of the 25 files that were tried by their first record; the other two begin with another part.
+- **The checksum** is the CRC-32 of the name in capitals, begun at nought and mixed with `0x59bec6da`. It was found from the numbers alone.
 - **The axes** were read from the shapes: a mine's wheel is thin across, the sails are thin along, and an oil well's rod goes up.
-- **Held beside the original** over the port by Brighton, 2026-12-28: four of the eight birds, in five pictures of a running game, fit the shape, its place and its size within 0.75 dots where they go *with* the clock from above, as here, and within 4.5 at best the other way. In a pause they stand still.
-- **The card turns them by itself**, by the clock of the smoke, which stands in a pause. They cost the processor nothing.
-- *Not known:* whether they go faster with a faster game. The original was drawn slowly here and turned its birds slower than its file says.
-- *Declared:* they move evenly and not by steps, and no two buildings are at the same moment of it.
-- *Not followed:* parts that go in turn with others, as in a steel mill, and those set to a place first. They stand still as their model has them.
+- **The rules** were read in the program (`0x0045a9c0`, `0x0045a0d0`, `0x00459d00`) and are worked out once for each kind of building, as a cycle for each group of parts that have to do with each other (`Works`). All parts of all 26 come round, among them the cranes of the steel mill and the four carts of the car factory; but for the service tower's water, which goes with
+  its trains and is not drawn.
+- **They go by the game's minutes** (`+0x15` of the running game), so that a faster game has faster works, and by one step a picture at the most. In a pause they stand.
+- **A rest** is over sooner than written, for all that has passed since it began is taken off it again in every picture.
+- **Held beside the original** over the port by Brighton, 2026-12-28: four of the eight birds, in five pictures of a running game, fit the shape, its place and its size within 0.75 dots where they go *with* the clock from above, as here, and within 4.5 at best the other way. In a pause they stand still. The cranes were not looked at there.
+- *Declared:* a picture has 22 minutes for the rests, and the works take no more than 1,800 minutes in a second; parts move evenly and not by steps; and no two buildings are at the same moment of it.
 
 ### What is built on later
 
@@ -118,7 +120,8 @@ An industry that is upgraded has more walls, `<building>_Upgrade1.3dp`, with the
 
 ### Sparks
 
-20 electric engines have a place `TsparksA`: a star of 7.7 units that is gone in a quarter of a second, and a number of 9,958, taken for the milliseconds until the next. It flashes at a moment of its own in each such time (declared). The nuclear and the electric power plant have small ones, for welding. The picture is
+20 electric engines have a place `TsparksA` at the head of their pantograph: a yellow star of 7.7 units that is gone in a quarter of a second. **Held beside the original**, with a *Brenner E412* under way by Guildford, 2026-12-28: it sits where the pantograph meets the lower wire, there is one every 0.4 to 0.5 seconds while the train drives, none while it
+stands in a station, and in a pause it stays as it is. The nuclear and the electric power plant have small ones, for welding, which were not looked at. The picture is
 the original's: `Data/Other/Particles.dat` says where on the sheet each particle lies, by the CRC-32 of its name in capitals.
 
 The colours of `emitters.dat` have blue first. They were read the other way round until 2026-12-28, which hardly showed in grey smoke.
@@ -139,12 +142,16 @@ Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
 
 - **A tunnel** is the original's own pieces, a mouth at either end that opens outward and sections between them, all the way through: the hill hides those that are under it, and over the mouth a few show. They are of concrete from 1920
   on and of brick before. The original has both, and by what it chooses was not found: that is declared. By Fuji, 1964, it has concrete. The dashes over the hill between two mouths, which the processor's view has, are not on the card, nor in the original.
-- **Electric track** has masts with an arm over the rails, `LCatenaryST` and its like, and no wire between them, as there. The original has seven on 964 units of its track, unevenly, some in pairs. Here is one in four pieces of track, on the outer side of
-  a bend and on the right elsewhere: declared. They stand on the ground alone. On the card only.
+- **Electric track** has masts with an arm over the rails, `LCatenaryST` and its like, and a wire.
+  - **Where the masts stand** was read in the program (`0x00493960`, `0x00491170`): on the first piece with a wire, on the last, and on every sixth piece between, by the piece's number; none in a station, at a switch or a crossing, on a bridge or in a tunnel. All stand on the right of the line as its pieces follow each other. *R* and *L* in the
+    models' names are for the first piece, and for all others: the mast is at the one or the other end of its piece.
+  - **The wire** is a ribbon that stands over the middle of the track, with the picture for it on the original's sheet of track: the wire at its foot and the one it hangs from at its top, with eight droppers in a piece. Its height is measured on a line that was laid near Guildford in the original, 2026-12-28: the upper one goes where the masts' arms end, at 32.4,
+    and the lower one is 5.2 below. It is not seen from far, and until that day this page said that there was none.
+  - *Declared:* pieces are counted along a line, for theirs have no numbers here; a mast is left out only on bridges and in tunnels; the wire goes straight over a bridge. On the card only.
 
 ### The shore
 
-The bed of the sea is painted in the map's picture, by each map in its own way: sand and deep blue in *Britain*, a green in *Eastern China*, and in *Japan Trembles* white shores and emerald shallows, with ships and a whale in the deep. The original's water lets it be seen, and so each map has a sea of its own colour. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
+The bed of the sea is painted in the map's picture, by each map in its own way: sand and deep blue in *Britain*, a green in *Eastern China*, and in *Japan Trembles* white shores and emerald shallows, with ships and a whale in the deep. The original's water lets it be seen, and so each map has a sea of its own colour. The dark deep with a hard edge south of Portsmouth is painted so. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
 corners of bays, a cell or three wide, at capes the water comes up to the land, and the edge is smooth. Here the sea at a cell goes by the share of water in the 7 by 7 cells about it, against the most that any near it has: it begins at 0.57 and is
 whole at 0.95. That is by eye; the program was not read for it. Rivers keep their streams, and lakes have the same soft edge.
 

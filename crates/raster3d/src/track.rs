@@ -821,7 +821,7 @@ impl Layer<'_, '_, '_> {
     fn sheeted(&mut self, leg: &Leg, layer: Sheet, low: (f64, i64, f64), high: (f64, i64, f64)) {
         let long = match layer {
             Sheet::Gravel => GRAVEL_LONG,
-            Sheet::Sleepers | Sheet::Rails => RAIL_LONG,
+            Sheet::Sleepers | Sheet::Rails | Sheet::Wire => RAIL_LONG,
         };
         let side = normal(leg.along);
         // The pieces are counted from the line's beginning, and numbers stay small.
