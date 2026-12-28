@@ -88,23 +88,25 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 
 ### What is still not as the original's
 
-As of 2026-12-28, the most felt by one who plays first. The order is a judgement, not a measurement.
+As of 2026-12-28, the most felt by one who plays first. The order is a judgement, not a measurement. Held beside the running original that night on *Eastern China*, 1953, at *Ultra High*.
 
 | # | In the original | Here | How sure |
 | --- | --- | --- | --- |
 | 1 | It runs smoothly | On the owner's card a picture took 31 ms at 1707 x 651 before that was mended (*Why*, below). Since then **not known**; the aim is 30 pictures a second at 1920 x 1080 | waits for the owner's *F9* |
-| 2 | Trains of other companies have their money too, and a building one red sign for each $100,000 of its price | The player's trains alone, and one sign for a building | sure |
-| 3 | A line being laid shows its bridges, perhaps | A sketch of a frame until it is laid | not looked at in the original |
+| 2 | **The land is mirrored in the sea:** hills, the larger buildings and trees near the shore, broken up by the waves | The sky alone | seen at Bo Hai, Qinhuangdao and Qingdao |
+| 3 | A train at full speed draws its smoke behind it for some four lengths of its engine and more, and each puff stays where it was let out | No longer than 150 units (`LONGEST_TRAIL`), in a straight line behind | seen |
 | 4 | Farms of a saved game, of the map itself, and later ones have fields | Only those that the game drew as it opened | sure |
-| 5 | Land and things may mirror in the water | The sky alone | not looked at from near |
-| 6 | The ground a player's track, town or works changed keeps small slopes about it | Flat, with an edge; and what is gone leaves its ground flat until the window is opened again | sure |
+| 5 | Trains of other companies have their money too, and a building one red sign for each $100,000 of its price | The player's trains alone, and one sign for a building | read in the program |
+| 6 | The ground that track, towns or works changed keeps small slopes about it | Flat, with an edge; and what is gone leaves its ground flat until the window is opened again | sure |
 | 7 | The track lies higher over the ground | 1.4 units for the bank and 2 for the rails | sure, by how much is not measured |
-| 8 | Volcanoes, vents of steam and mist, on the maps that have them | None | kinds for them are in `emitters.dat`; not looked at |
-| 9 | Hills may throw shadows | Only things and trees do | not looked at |
-| 10 | Rivers of their own width and pace, forks that join smoothly, trees along them | 94 units everywhere; arms run into each other; a stream's trees stand as the map's | course sure, width by eye |
-| 11 | Lamps may light the ground about them; trees may sway | Neither | not looked at |
+| 8 | Volcanoes, fireworks and mist, where a map or an event has them (`0x00474030`) | None | the kinds are in `emitters.dat`; not looked at |
+| 9 | Rivers of their own width and pace, forks that join smoothly, trees along them | 94 units everywhere; arms run into each other; a stream's trees stand as the map's | course sure, width by eye |
+| 10 | A line being laid may show its bridges as they will be | A sketch of a frame until it is laid | **not found out:** no line would cross the river in six tries. Buffer stops are there while one draws, in their own colours |
+| 11 | Lamps may light the ground about them | They do not | not found out |
 
-**Drawn, but never held beside the original:** a breakdown, the service tower's arm and water, falling coal and ore, welding sparks, the map's edge from near, the trail of a train at full speed, and the haze.
+**Held beside the original that night, and alike:** a breakdown's one black column over the middle of the locomotive; the service tower's arm at rest beside the track and over the locomotive while it is served, with thin blue water; one red dollar sign
+that rises out of the middle of what was built, while its dust can hardly be seen. Trees do not sway there either, and no hill was seen to throw a shadow.
+**Drawn, but never held beside it:** the green signs over a paid train, falling coal and ore, welding sparks, the map's edge from near, and the haze.
 **Ours alone:** coins over industries, names that do not cover each other, and the objective's town written larger.
 **On the card only:** nearly all of this page. Without a card the plain view stays, with the map's picture and trees, and without perspective, sky, weather, shadows and smoke.
 The sounds are in [`sound-v1.md`](sound-v1.md), and nobody has heard them on Windows yet. The panels of the window are not of this page.
@@ -234,7 +236,7 @@ A card draws no more than 64 puffs for one place. Sparks keep the pace they had.
 
 **A crash** (`0x0045cc90`, `0x004752d0`) lets out steam, *FlamespoutB* and *Crash_SmokeA* at three places along the locomotive, and **a breakdown** (`0x0045cf40`) *BrokenDown_Smoke*
 and *BrokenDown_Steam* at one. How large they are goes by the size of the model. In a picture of the original's crash on *China* the three fires stood 37 hundredths of the
-locomotive's length before and behind its middle, and that place and the size are taken from it. A breakdown was not held beside the original.
+locomotive's length before and behind its middle, and that place and the size are taken from it. A breakdown is as in the original, seen on 2026-12-28.
 
 **Money** (`0x004adf30`, `0x004a8720`): a train that arrives and is paid lets out *CargoMoney_DollarSign* over its locomotive: one sign for each $50,000, rounded, and one at the least. They come 1.2 seconds
 apart, rise 4.6 units a second for 26 seconds and turn about, in 64 pictures, 35 a second. The sound of money goes by the same number, ten at the most. Here no train has more than 40.
@@ -243,11 +245,10 @@ apart, rise 4.6 units a second for 26 seconds and turn about, in 64 pictures, 35
 It is so for all that is put up while the game runs, houses that a town builds too. Its size is 0.007 of a number of the model's that is taken for half its diagonal: declared.
 
 **The service tower**: `ServiceTower_Anim1.3dp` is the arm, and `ServiceTower_Anim.3dp` turns it by 90 degrees. `Servicetower_Anim2`, `3` and `4#water.3dp` hold a point each, which lie
-under its three spouts once it is turned (`0x0040ef10`, `0x00475650`). Looked at in a game of ours, *Italy*, at two towers; not held beside the original.
+under its three spouts once it is turned (`0x0040ef10`, `0x00475650`). Looked at in a game of ours, *Italy*, at two towers, and in the original on *Eastern China*, where it does the same.
 
 The engine at Gloucester (`line.gms`, 2026-12-28, the game at its slowest) let out puff after puff while it stood at the end of its track, and they rose from where they were let out.
-Here a puff stays behind in the same way, by the engine's speed in the last quarter of a second or so, and a trail is no longer than 150 units. The original's trail at full speed was
-not looked at, nor whether its smoke goes faster in a faster game; here it does not.
+Here a puff stays behind in the same way, by the engine's speed in the last quarter of a second or so, and a trail is no longer than 150 units. The original's trail at full speed is much longer (above); not looked at was whether its smoke goes faster in a faster game; here it does not.
 
 Smoke has a clock of its own, which stands while the game does, as in the original.
 
