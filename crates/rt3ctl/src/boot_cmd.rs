@@ -1055,6 +1055,18 @@ pub(crate) fn start_map_session(
     let counts = scenario.as_ref().map_or(0, |scenario| scenario.version);
     let sown = counts >= engine::session::RULES_COUNTING_POWER && rt3_kit::trade::seeds_land(bytes);
     let barren = sown.then(|| barren(bytes, &world.terrain));
+    let seats = (counts >= engine::session::RULES_COUNTING_POWER)
+        .then(|| rt3_kit::seats::read(bytes))
+        .flatten()
+        .map(|seats| {
+            let seat = |one: rt3_kit::seats::Seat| engine::session::Seat {
+                company: one.company,
+                player: one.player,
+                name: one.name,
+                access: one.access,
+            };
+            seats.into_iter().map(seat).collect()
+        });
     Session::from_map(world, map.start_year(), rules)
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
@@ -1162,6 +1174,10 @@ pub(crate) fn start_map_session(
             };
             let session = match barren {
                 Some(barren) => session.with_seeding(barren?)?,
+                None => session,
+            };
+            let session = match seats {
+                Some(seats) => session.with_seats(seats)?,
                 None => session,
             };
             let session = match rivals {

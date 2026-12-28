@@ -445,12 +445,22 @@ fn played(home: &Path, map: &str, years: u32) {
     settle(&mut window, 10);
     picture(&window.frame(), &format!("{map}-1-briefing"));
     window.click_control(Control::Start, 50);
+    if map == "State of Germany" {
+        settle(&mut window, 60);
+        picture(&window.frame(), &format!("{map}-1-question"));
+        // The second country.
+        window.click_control(Control::Answer(1), 80);
+    }
     window.read_on(100);
     // A question of the map's is answered with the first answer.
     while window.host.session().asked().is_some() {
         window.click_control(Control::Answer(1), 200);
         window.read_on(300);
     }
+    let seat = window.host.session().seat().map(|seat| seat.name.clone());
+    let hannover = Some("Hannover National Railway");
+    assert_eq!(seat.as_deref().or(hannover), hannover, "the second answer");
+    assert_eq!(seat.is_some(), map == "State of Germany");
     // One that begins with less than a line costs borrows the rest.
     if window.host.session().player().cash < 500_000.0 {
         window.click_control(Control::Bank(BankPage::Company), 400);
@@ -539,6 +549,51 @@ fn southern_pacific_is_played_with_the_mouse() {
 #[test]
 fn alternate_usa_is_played_with_the_mouse() {
     home().inspect(|home| played(home, "Alternate USA", 4));
+}
+
+/// Each answer of *State of Germany* gives the player the company of that country, which may
+/// build there and nowhere else, as in the original. A replay of the orders comes to the same.
+#[test]
+fn a_country_is_chosen_with_the_company_that_stands_there() {
+    let Some(home) = home() else { return };
+    let begin = || {
+        let map = "State of Germany";
+        rt3ctl::session_cmd::new_map_session(&home, map, 1_200, 7, true).expect("a game")
+    };
+    for (answer, name, territory) in [
+        (1, "Prussian National Railway", 1),
+        (2, "Hannover National Railway", 3),
+        (3, "Bavarian National Railway", 2),
+    ] {
+        let mut session = begin();
+        assert!(session.seat().is_none());
+        assert_eq!(session.rivals().len(), 2);
+        let event = session.asked().expect("the question").event.id;
+        let order = engine::session::SessionOrder::AnswerChoice { event, answer };
+        session.apply(order).expect("an answer");
+        let seat = session.seat().expect("a company");
+        assert_eq!((seat.name.as_str(), seat.company), (name, answer as u32));
+        let rights = session.rights().expect("rights");
+        let open: Vec<i32> = (1..=23)
+            .filter(|id| rights.lacking_in(*id).is_none())
+            .collect();
+        assert_eq!(open, [territory]);
+        assert!(session.left_out().is_some_and(|left| left.is_empty()));
+        // Nobody else runs a company or has shares of one: the two others ended.
+        let standings = session.personal_standings();
+        assert_eq!(standings.len(), 1, "{standings:?}");
+        assert!(session.rivals().is_empty());
+        session.step_ticks(40);
+        let again = Session::replay(begin(), session.orders(), 40).expect("a replay");
+        assert_eq!(again.state_digest(), session.state_digest());
+        assert_eq!(again.rivals().len(), 0);
+    }
+}
+
+/// The question of a country is answered with *Hannover*, and the first line is laid there.
+#[test]
+fn state_of_germany_is_played_with_the_mouse() {
+    home().inspect(|home| played(home, "State of Germany", 4));
 }
 
 #[test]
