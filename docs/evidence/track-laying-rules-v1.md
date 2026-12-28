@@ -217,6 +217,8 @@ In this engine only the buildings that the map file holds are in the way. The ho
 
 **Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
 
+**A drag in our window does the first two alike** (2026-12-28, `TrackTool::led`): where its line runs into a building it is led past it by one point beside the building, on the side where it stays shorter and as near as it may, up to 12 steps of a quarter of a cell. Declared, not the original's search at `0x0049cc40`, which was not read through: only that it bends, and to which end, was seen. **It differs in the third:** a drag that ends at a house lays nothing here and says what is in the way, where the original lays the track up to it. A drag that would have to pass several houses on different sides lays nothing either. Points laid by single clicks are kept as they are set. Test: `a_drag_bends_round_a_house` in `crates/rt3play/tests/window_drag.rs`.
+
 ## Bridges
 
 **Played 2026-12-26** over a river and two lakes, in 1850 and 1896:
