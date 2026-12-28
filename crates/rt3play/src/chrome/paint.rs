@@ -21,6 +21,10 @@ pub(super) const REFUSED: Rgb = [255, 132, 116];
 pub(super) const KEPT: Rgb = [132, 226, 150];
 pub(super) const MUTED: Rgb = [172, 186, 170];
 const HELP_INK: Rgb = [208, 200, 186];
+/// What an arrival brought.
+pub(super) const PAID: Rgb = [176, 232, 160];
+/// Under a row that the pointer is on.
+pub(super) const FELT_EDGE: Rgb = [40, 104, 68];
 const FIGURE: Rgb = [36, 196, 48];
 pub(super) const DARK: Rgb = [38, 28, 12];
 /// The plain look: wood, felt, a brass button and its edge.
@@ -114,6 +118,33 @@ fn span(frame: &Frame, r: Rect, y: i64) -> std::ops::Range<usize> {
     at(r.x)..at(r.right())
 }
 
+/// Draws in a part of the frame, and lets what was there show through: `share` of `all` is
+/// what is drawn.
+pub(super) fn faded(
+    frame: &mut Frame,
+    r: Rect,
+    share: u32,
+    all: u32,
+    draw: impl FnOnce(&mut Frame),
+) {
+    if share >= all {
+        return draw(frame);
+    }
+    let r = Rect {
+        h: r.h.min(i64::from(frame.height) - r.y).max(0),
+        ..r
+    };
+    let under = keep(frame, r);
+    draw(frame);
+    for (y, row) in (r.y..).zip(under) {
+        let at = span(frame, r, y);
+        for (over, under) in frame.rgba[at].iter_mut().zip(row) {
+            let mixed = u32::from(*over) * share + u32::from(under) * (all - share);
+            *over = (mixed / all) as u8;
+        }
+    }
+}
+
 /// Darkens a button that can be clicked all the same.
 pub(super) fn darken(frame: &mut Frame, rect: Rect) {
     wash(frame, rect, WOOD_EDGE, 104);
@@ -161,7 +192,8 @@ impl Chrome {
     pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_pointer_note(frame);
         self.draw_banner(frame);
-        self.draw_corner(frame);
+        let top = self.draw_corner(frame);
+        self.draw_latest(frame, top);
         self.draw_bodies(frame);
         if let Some(overview) = &self.overview {
             self.draw_overview(frame, overview, state);
@@ -228,6 +260,7 @@ impl Chrome {
             self.draw_control(frame, &placed, state);
         }
         self.draw_watching(frame, state);
+        self.draw_log(frame, state);
         self.draw_sheets(frame, state);
         self.draw_tip(frame, state);
     }
@@ -301,6 +334,7 @@ impl Chrome {
             Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
+            Control::Log => self.log_open(),
             Control::Focus(index) => self.selected == Some(index),
             Control::Only(_) => true,
             Control::Follow => self.railway.following,

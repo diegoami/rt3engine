@@ -534,6 +534,20 @@ fn a_recording_is_taken_over_as_a_new_game_and_stays_as_it_was() {
 
 /// The bot plays while it is watched, to the very state it comes to alone, and what was
 /// watched is a kept game.
+/// What the log of a game says.
+fn logged(host: &SessionHost) -> Vec<String> {
+    let log = host.log();
+    let log = log.borrow();
+    let words = log.events().iter().map(|one| {
+        let when = one.when();
+        format!(
+            "{} {when}: {}. {} {:?}",
+            one.tick, one.words, one.why, one.at
+        )
+    });
+    words.collect()
+}
+
 fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping");
@@ -592,6 +606,8 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     let watched = seat.host.session().state_digest();
     let orders = seat.host.orders().to_vec();
     assert!(!orders.is_empty(), "the bot builds");
+    let logged = logged(&seat.host);
+    assert!(logged.len() > 5, "{logged:?}");
     drop(seat);
 
     // The same start without a window.
@@ -611,7 +627,11 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     let view = rt3play::window::opening_view;
     let (files, root) = ((checkpoint.clone(), log.clone()), Some(home.clone()));
     let again = store::open_declared(files.0, files.1, root, view, 640, 480);
-    assert_eq!(again.expect("it opens").session().state_digest(), watched);
+    let again = again.expect("it opens");
+    assert_eq!(again.session().state_digest(), watched);
+    // Its log goes back to the beginning, and says the same with the same reasons.
+    assert_eq!(self::logged(&again), logged);
+    drop(again);
     let mut seat = Seat::at(&checkpoint, &log, &home, false);
     seat.wait(1);
     assert_eq!(seat.watch.failure(), None);

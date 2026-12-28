@@ -320,6 +320,8 @@ pub struct SessionHost {
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
+    /// What happened so far. The window's panel shows it.
+    log: Rc<std::cell::RefCell<crate::log::Log>>,
     /// The tower or the shed the station pane places beside the track.
     placing: Option<Serves>,
     /// What a train runs short of, by the orders and the month it was looked for at.
@@ -621,6 +623,7 @@ impl SessionHost {
             companies: false,
             borders,
             dealing: works::Dealing::default(),
+            log: Rc::default(),
             placing: None,
             advice: RefCell::default(),
             works_clicks: ClickRecogniser::default(),
@@ -682,6 +685,9 @@ impl SessionHost {
     /// Writes the towns' names over the world with `skin`'s lettering.
     pub fn with_skin(mut self, skin: Rc<Skin>) -> SessionHost {
         self.skin = Some(skin);
+        // The news is told in the original's own words where it has them.
+        self.written.forget_words();
+        self.log.borrow_mut().forget_words();
         self
     }
 
@@ -920,6 +926,8 @@ impl SessionHost {
         }
         host.skin = skin;
         (host.card, host.corner) = (card.for_another_map(), corner);
+        host.log = Rc::clone(&self.log);
+        host.read_log();
         *self = host;
         self.kept = Kept::Reopened(self.session.tick());
         Ok(())
@@ -954,6 +962,14 @@ impl SessionHost {
         self.session.orders()
     }
 
+    /// The log reads a month as it begins, as it does when a kept game is worked out again.
+    fn note_the_month(&mut self) {
+        let month = u64::from(self.session.rules().ticks_per_month);
+        if self.session.tick().is_multiple_of(month) {
+            self.read_log();
+        }
+    }
+
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         let before = self.session.tick();
@@ -963,12 +979,16 @@ impl SessionHost {
             let told = self.session.news().len();
             for _ in 0..ticks {
                 self.session.step();
+                self.note_the_month();
                 if self.session.news().len() > told {
                     break;
                 }
             }
         } else {
-            self.session.step_ticks(ticks);
+            for _ in 0..ticks {
+                self.session.step();
+                self.note_the_month();
+            }
         }
         self.read_industries();
         let waits = self.session.asked().is_some();
@@ -2800,6 +2820,13 @@ impl SessionHost {
         let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
         let cell = client_core::scene::CELL_UNITS as f64;
         raster3d::DISTANCES.map(|away| (focal / away * cell).log2())
+    }
+
+    /// Moves the view to a place of the log, near enough to see what is there.
+    pub(crate) fn show_place(&mut self, at: WorldPoint) {
+        let zoom = self.zoom().clamp(5.0, 7.0);
+        self.look_from(at, zoom);
+        self.drop_lens();
     }
 
     /// The ground in the middle of the picture.

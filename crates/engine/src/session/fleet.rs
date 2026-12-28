@@ -1998,7 +1998,15 @@ impl Session {
             let brought = self.carriage.as_ref();
             let brought = brought.map_or(0.0, |carriage| carriage.loads_of(&aboard));
             self.with_aboard(&mut aboard, |session| {
-                train.operating.revenue += session.work_stops(&trip, before, &train.choices);
+                let mut paid = session.work_stops(&trip, before, &train.choices);
+                train.operating.revenue += paid;
+                let arrived = calls(&trip).0 != before.0 && session.guest.is_none();
+                if let Some(stop) = trip.stops.last().filter(|_| arrived) {
+                    if session.carriage.is_none() && trip.finished() {
+                        paid = session.declared_fare(&trip);
+                    }
+                    session.note_arrival(train.id, stop.slot, paid);
+                }
                 if trip.finished() {
                     let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
                     receipt = session.settle_trip(true, train.id, &trip, cargo);

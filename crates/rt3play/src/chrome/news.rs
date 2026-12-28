@@ -409,12 +409,13 @@ impl Chrome {
     }
 
     /// A message in the upper left corner of the world, as the original has it.
-    pub(super) fn draw_corner(&self, frame: &mut Frame) {
-        let Some(words) = self.corner_words() else {
-            return;
-        };
+    /// Where the world is free under it.
+    pub(super) fn draw_corner(&self, frame: &mut Frame) -> i64 {
         let v = self.viewport;
         let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
+        let Some(words) = self.corner_words() else {
+            return v.y + pad;
+        };
         let room = v.w * 2 / 5;
         let lines = self.skin.wrap(&self.board, Face::Body, words, room);
         let widths = lines.iter();
@@ -433,6 +434,7 @@ impl Chrome {
             self.skin
                 .write(frame, &self.board, Face::Body, line, at, ink, note.right());
         }
+        note.bottom() + pad / 2
     }
 
     /// The open sheet with its words; its buttons are drawn over it.
@@ -498,7 +500,7 @@ impl Chrome {
     }
 
     /// Words cut to a width, with dots for what is left out.
-    fn cut(&self, words: &str, w: i64) -> String {
+    pub(super) fn cut(&self, words: &str, w: i64) -> String {
         let fits = |words: &str| self.skin.width(&self.board, Face::Body, words) <= w;
         if fits(words) {
             return words.to_string();

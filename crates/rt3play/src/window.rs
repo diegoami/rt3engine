@@ -106,7 +106,9 @@ pub fn poll(
     if !waits && !clock.paused() || due > 0 {
         host.follow();
     }
+    host.read_log();
     let state = tell(chrome, host, clock);
+    chrome.set_log(host.log(), poll.t_ms);
     (routed, state)
 }
 
