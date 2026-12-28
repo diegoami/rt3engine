@@ -12,7 +12,7 @@
 
 1. **Things to build and buy:** *all here since 2026-12-28:* electric track, hotels and post offices, cabooses and dining cars, a new locomotive for an old train.
 2. *(done)* **Things to see:** four of the five overviews, and half of the ledger.
-3. **Sound:** the music plays ([sound-v1.md](sound-v1.md), 2026-12-28); window, trains, buildings and weather sound; nature is silent.
+3. **Sound:** the music plays ([sound-v1.md](sound-v1.md), 2026-12-28); window, trains, buildings, weather and nature sound.
 4. **What is around the game:** campaign, tutorial, high scores, multiplayer, map editor.
 
 ## What to do first
@@ -25,7 +25,7 @@
 | 4 | *(done, [hotels-v1.md](hotels-v1.md))* **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
 | 5 | *(done, [overviews-v1.md](overviews-v1.md))* **The other overviews:** profitability, grade, traffic, and what each company holds | B | middle | Traffic says where a second track is worth it; grade why a train crawls. Neither is told otherwise |
 | 6 | *(done, [ledger-v1.md](ledger-v1.md))* **The ledger's other half:** the balance sheet, the industries, the cargoes, the players, the price of a share as a curve | B | middle | Ours has the accounts by the year with what each cargo brought, the trains and the stations |
-| 7 | **Sound:** birds, forests, rivers and the sea (music, window, trains, buildings, weather and spoken words are there since 2026-12-28) | B | large | Heard in every minute of the original. Needs a program part to play sound and MP3, the first such dependency, so the owner decides |
+| 7 | *(done, [sound-v1.md](sound-v1.md))* **Sound** | B | large | Heard in every minute of the original. Needs a program part to play sound and MP3, the first such dependency, so the owner decides |
 | 8 | **The campaign:** 16 scenarios in order, with its own three levels | B | middle | The maps are here and can be played one by one. How a campaign's map plays is open ([#529](https://github.com/diegoami/rt3engine/issues/529)) |
 
 **My advice is that order.** 2 and 3 are the cheapest gain, and 1 the greatest.

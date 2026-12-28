@@ -87,6 +87,7 @@ use crate::railway::{
     StopView,
 };
 use crate::skin::Skin;
+use crate::sounds::nature::Land;
 use crate::store::StoreSink;
 use crate::{
     assets::{Assets, VehicleModel, STATIONS},
@@ -382,6 +383,8 @@ pub struct SessionHost {
     /// The coins on the frame that was drawn last: the industry and the pixels.
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
+    /// What the map says of its cells, for the ear, once it was asked for.
+    land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
@@ -731,6 +734,7 @@ impl SessionHost {
             line: RefCell::default(),
             hung: RefCell::default(),
             ends: RefCell::default(),
+            land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
             corner_room: 0,
@@ -782,6 +786,7 @@ impl SessionHost {
     /// in the 3D view (milestone 10 claim C3), from `assets`.
     pub fn with_assets(mut self, assets: Rc<Assets>) -> SessionHost {
         self.assets = Some(assets);
+        self.land = std::cell::OnceCell::new();
         self.level();
         self
     }

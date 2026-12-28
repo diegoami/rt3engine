@@ -18,6 +18,7 @@ use super::SessionHost;
 use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
 use crate::sounds::around::{Site, Weather};
+use crate::sounds::nature::{Land, Place};
 use crate::sounds::speech::{Moment, Story};
 use crate::sounds::trains::{Listener, Running};
 
@@ -202,6 +203,24 @@ impl SessionHost {
         Weather {
             rain,
             bolt: bolt.filter(|_| rain > 0.9),
+        }
+    }
+
+    /// What the map says of its cells; nothing without the original's files.
+    pub fn land(&self) -> &Land {
+        self.land.get_or_init(|| {
+            let assets = self.assets.as_ref();
+            assets.map_or_else(Land::default, |assets| assets.land())
+        })
+    }
+
+    /// Where who listens is over the country. A game without a calendar stays at noon.
+    pub fn heard_from(&self, ear: &Listener) -> Place {
+        let ground = self.terrain.as_ref();
+        let ground = ground.and_then(|all| raster3d::ground_at(all, ear.eye[0], ear.eye[2]));
+        Place {
+            ground: ground.unwrap_or(0.0),
+            hour: self.months_run().map_or(12.0, |run| self.glow.hour(run)),
         }
     }
 
