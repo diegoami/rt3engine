@@ -349,6 +349,8 @@ pub struct SessionHost {
     /// The locomotive the player chose for the next purchase, by its catalogue
     /// name, and those that were on sale in the month they were looked at last.
     engine: Option<String>,
+    /// The train that the train window finds another locomotive for.
+    replacing: Option<usize>,
     /// How many cars it is to have, once the player chose, and the last train that broke
     /// down when that was told last.
     cars: Option<usize>,
@@ -638,6 +640,7 @@ impl SessionHost {
         let terrain = scene::build(&scene_input(&session, &saved)).terrain;
         let borders = borders(&session);
         let mut host = SessionHost {
+            replacing: None,
             session,
             saved,
             core,
@@ -1653,7 +1656,7 @@ impl SessionHost {
         self.route_notice = None;
         self.wanted = None;
         self.leave_siting();
-        self.placing = None;
+        (self.placing, self.replacing) = (None, None);
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
@@ -1832,6 +1835,163 @@ impl SessionHost {
             self.chosen = Some(self.session.player_train_id());
         }
         Some(bought)
+    }
+
+    /// Opens the train window to choose another locomotive for the train it is on.
+    pub fn choose_replacement(&mut self) -> bool {
+        let train = self.player_train().filter(|_| self.several_trains());
+        let Some(train) = train else {
+            return false;
+        };
+        self.select_tool(Tool::Train);
+        (self.replacing, self.engine, self.cars) = (Some(train), None, None);
+        true
+    }
+
+    /// Puts the chosen locomotive before the train that the window is open for.
+    pub fn replace_locomotive(&mut self) -> Option<Result<usize, ActionError>> {
+        let train = self.replacing?;
+        let locomotive = self.next_train().locomotive;
+        let done = self
+            .flush()
+            .and_then(|()| self.apply(SessionOrder::ReplaceLocomotive { train, locomotive }));
+        Some(done.map(|()| train))
+    }
+
+    /// What the window says of the train that gets another locomotive, and why the chosen one
+    /// cannot be had.
+    fn replacement(&self) -> Option<(String, Option<(String, String)>)> {
+        let id = self.replacing?;
+        let trains = self.session.trains();
+        let train = trains.iter().find(|train| train.id == id)?;
+        let old = self.engine_title(&train.consist.locomotive);
+        let age = match (train.haul, self.session.date()) {
+            (Some(haul), Some(date)) => match date.year as i32 - haul.bought {
+                0 => ", bought this year,".to_string(),
+                1 => ", a year old,".to_string(),
+                age => format!(", {age} years old,"),
+            },
+            _ => String::new(),
+        };
+        let words = format!(
+            "For {}. The {old}{age} goes, and nothing is paid for it. The train keeps its stops, \
+             its cars and what it carries.",
+            self.train_called(id)
+        );
+        let chosen = self.next_train().locomotive;
+        let refused = self.session.check_replace(id, &chosen).err();
+        let refused = refused.map(|why| words::refusal(&SessionRefusal::Replace(why)));
+        Some((words, refused))
+    }
+
+    /// Buys a train like another: the same locomotive and cars, with its stops, what it takes
+    /// on and its priority.
+    pub fn copy_train(&mut self, id: usize) -> Result<usize, ActionError> {
+        self.flush()?;
+        let trains = self.session.trains();
+        let Some(train) = trains.iter().find(|train| train.id == id) else {
+            return Ok(id);
+        };
+        let bought = SessionOrder::BuyTrain {
+            locomotive: train.consist.locomotive.clone(),
+            cars: train.consist.cars.clone(),
+        };
+        let (choices, least) = (train.choices.cloned(), train.least.cloned());
+        let priority = train.priority.filter(|one| *one != Priority::Stopped);
+        let stops = self.session.stops_of(id);
+        let stops = stops.map(|(stops, dwell)| (stops.to_vec(), dwell));
+        self.apply(bought)?;
+        let train = self.session.player_train_id();
+        self.chosen = Some(train);
+        // What it does not have to be told: every order stands in the game's log.
+        let usual = self.session.trains();
+        let usual = usual.iter().find(|one| one.id == train);
+        let usual = (
+            usual.and_then(|one| one.choices.cloned()),
+            usual.and_then(|one| one.least.cloned()),
+            usual.and_then(|one| one.priority),
+        );
+        if let Some((stops, dwell_ticks)) = stops {
+            self.apply(SessionOrder::AssignSchedule {
+                train,
+                stops,
+                dwell_ticks,
+            })?;
+        }
+        if let (Some(told), Some(usual)) = (choices, usual.0) {
+            let all = (told.all != usual.all).then_some((None, told.all));
+            let at = told.at.into_iter();
+            let at = at.map(|(station, cargo)| (Some(station), cargo));
+            for (station, cargo) in all.into_iter().chain(at) {
+                self.apply(SessionOrder::ChooseCargo {
+                    train,
+                    station,
+                    cargo,
+                })?;
+            }
+            let all = told.most.all.map(|cars| (None, cars)).into_iter();
+            let at = told.most.at.into_iter();
+            for (station, cars) in all.chain(at.map(|(station, cars)| (Some(station), cars))) {
+                self.apply(SessionOrder::TakeCars {
+                    train,
+                    station,
+                    cars,
+                })?;
+            }
+        }
+        if let (Some(told), Some(usual)) = (least, usual.1) {
+            let all = (told.all != usual.all).then_some((None, told.all));
+            let at = told.at.into_iter();
+            for (station, cars) in all
+                .into_iter()
+                .chain(at.map(|(station, cars)| (Some(station), cars)))
+            {
+                self.apply(SessionOrder::WaitForCars {
+                    train,
+                    station,
+                    cars,
+                })?;
+            }
+        }
+        if let Some(priority) = priority.filter(|one| Some(*one) != usual.2) {
+            self.apply(SessionOrder::SetPriority { train, priority })?;
+        }
+        Ok(train)
+    }
+
+    /// The question before another train like the chosen one, and whether it can be had.
+    fn copy_words(&self) -> Option<(Vec<String>, bool)> {
+        let train = self.train().filter(|_| self.several_trains())?;
+        let consist = train.consist;
+        let title = format!(
+            "{} with {} cars",
+            self.engine_title(&consist.locomotive),
+            consist.cars.len()
+        );
+        let price = match self.session.check_replace(train.id, &consist.locomotive) {
+            Ok(price) => price,
+            Err(engine::session::ReplaceRefusal::Buy(why)) => {
+                let (what, how) = words::refusal(&SessionRefusal::Buy(why));
+                return Some((vec![title, format!("{what}. {how}")], false));
+            }
+            Err(_) => return None,
+        };
+        let costs = match self.session.prices() {
+            Some(_) => format!(" It costs {}.", money(price)),
+            None => String::new(),
+        };
+        let keeps = match self.session.stops_of(train.id) {
+            Some((stops, _)) => {
+                let names = stops.iter().map(|id| short_label(&self.station_label(*id)));
+                let names: Vec<String> = names.collect();
+                format!(
+                    "It goes to {} as this one does, with the same cargo and priority.",
+                    standing::row(names)
+                )
+            }
+            None => "It has no stops yet, as this one.".to_string(),
+        };
+        Some((vec![format!("{title}.{costs}"), keeps], true))
     }
 
     /// The Retire button: the chosen train goes, in a game with several.
@@ -2938,6 +3098,8 @@ impl SessionHost {
             drafting: tool.picked().is_some(),
             draft: tool.stops().to_vec(),
             shared: self.shared_way(),
+            replacing: self.replacement(),
+            copy: self.copy_words(),
             blocked,
             route,
             status: self.roster(),
@@ -3914,6 +4076,9 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::ReplaceLocomotive { train, .. } => {
+                format!("gave train {train} another locomotive")
+            }
             SessionOrder::SetPriority { train, priority } => match priority {
                 Priority::Stopped => format!("stopped train {train}"),
                 _ => format!("gave train {train} a {} priority", priority.word()),

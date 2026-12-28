@@ -1166,6 +1166,9 @@ pub enum SessionOrder {
     /// Retires a train, in a game with several: it goes with what it carries,
     /// and its value leaves the books. Nothing is paid back for it.
     RetireTrain { train: usize },
+    /// Puts another locomotive before a train, in a game with several, wherever it is. It costs
+    /// its whole price; the old one brings nothing. The stops and what is aboard stay.
+    ReplaceLocomotive { train: usize, locomotive: String },
     /// Says what a train takes on, in a game with passengers, mail and troops: at all
     /// of its stops, or at one of its stations. It holds from its next loading on.
     ChooseCargo {
@@ -1284,6 +1287,9 @@ impl SessionOrder {
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
+            SessionOrder::ReplaceLocomotive { train, locomotive } => {
+                format!("replace-locomotive {train} {locomotive}")
+            }
             SessionOrder::TakeDownTrack { stretches } => {
                 let mut text = format!("take-down-track {}", stretches.len());
                 for Stretch { path, from, to } in stretches {
@@ -1559,6 +1565,8 @@ pub enum Refusal {
     Station(StationRefusal),
     /// `RetireTrain` or `SetPriority` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// `ReplaceLocomotive` was refused, for the named reason.
+    Replace(ReplaceRefusal),
     /// `NameTrain` or `NameStation` was refused, for the named reason.
     Name(NameRefusal),
     /// Something was not taken down, for the named reason.
@@ -1592,6 +1600,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::Replace(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
@@ -1669,6 +1678,35 @@ impl RetireRefusal {
         match self {
             RetireRefusal::OneTrain => "OneTrain",
             RetireRefusal::UnknownTrain { .. } => "UnknownTrain",
+        }
+    }
+}
+
+/// Why a `ReplaceLocomotive` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplaceRefusal {
+    /// The game has one train at a time, which a purchase replaces.
+    OneTrain,
+    /// The company has no such train.
+    UnknownTrain { train: usize },
+    /// It has broken down or crashed (`RT3.lng` 594).
+    BrokenDown { train: usize },
+    /// The new one cannot be bought.
+    Buy(BuyRefusal),
+    /// It needs electric track, and the train's way is not all of it. Declared: the
+    /// original's would stand without a way.
+    NoElectricTrack,
+}
+
+impl ReplaceRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ReplaceRefusal::OneTrain => "OneTrain",
+            ReplaceRefusal::UnknownTrain { .. } => "UnknownTrain",
+            ReplaceRefusal::BrokenDown { .. } => "BrokenDown",
+            ReplaceRefusal::Buy(reason) => reason.name(),
+            ReplaceRefusal::NoElectricTrack => "NoElectricTrack",
         }
     }
 }
@@ -3421,6 +3459,12 @@ impl Session {
             return Err(BuyRefusal::Barred);
         }
         check_purchase(locomotive, cars)?;
+        self.engine_price(locomotive)
+    }
+
+    /// What a locomotive costs that is sold now; 0 in a sandbox.
+    fn engine_price(&self, locomotive: &str) -> Result<f64, BuyRefusal> {
+        check_purchase(locomotive, &[])?;
         let offered = match self.on_sale() {
             None => None,
             Some(offers) => {
@@ -4316,6 +4360,14 @@ impl Session {
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
+            }
+            SessionOrder::ReplaceLocomotive {
+                train,
+                ref locomotive,
+            } => {
+                let price = self.check_replace(train, locomotive);
+                let price = price.map_err(Refusal::Replace)?;
+                self.replace_locomotive(train, locomotive, price);
             }
             SessionOrder::BuyTrain {
                 ref locomotive,

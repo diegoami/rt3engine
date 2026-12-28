@@ -736,6 +736,13 @@ impl Haul {
         }
     }
 
+    /// Another locomotive takes the place of the old one: bought in this year, with all it takes
+    /// along (`0x004aefb0`).
+    pub(crate) fn renew(&mut self, year: i32) {
+        self.bought = year;
+        (self.water, self.sand, self.oil) = (1.0, 1.0, 1.0);
+    }
+
     /// The chance of a breakdown on each piece of track (`0x004ac460`).
     pub fn risk(&self, puller: &Puller, cars: f64) -> f64 {
         let age = puller.age;

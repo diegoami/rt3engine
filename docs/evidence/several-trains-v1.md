@@ -68,6 +68,15 @@ write-off. Replacing the locomotive does the same with the old one (`0x004aefb0`
 engine takes the price from the book value. It is not in the costs that a map's rules
 count as the company's profit.
 
+## Another locomotive, and a train like another (the original)
+
+Read in the program of 1.05, 2026-12-28; not played there.
+
+- **Another locomotive** (manual, page 53; `0x004aefb0`, for the rivals called by `0x00409300`): the new one costs its **whole price**, taken from the cash and put among the trains' value. **The old one brings nothing:** what it stood for in the books goes to *misc. costs*. It is bought in this year, and water, sand and oil are full (`+0xd4`, `+0xdc` to `+0xe4`). Stops, cars and cargo are not touched, and the function asks nothing about where the train is.
+- **Not while it is broken down** or crashed (`0x004a71d0` in the window's handler at `0x00514d50`, `RT3.lng` 594). A map may bar it (`+0x4a97`, `RT3.lng` 2570): *Greenland Growing* and *War Effort* do.
+- **A copy** (`0x00436820`) opens the window for a new train with the same locomotive, stops, cargo and priority filled in; the player buys it there. For a crashed train the same window comes behind *Would you like to replace this train?* (`RT3.lng` 342).
+- *Not read:* whether the purchase of the new locomotive is refused where the cash falls short. Here it is, as every train is.
+
 ## In a session
 
 **Orders.** `BuyTrain` and `AssignSchedule` keep their form; the second now takes the
@@ -76,6 +85,7 @@ number of any train the company has. One is new:
 | Order | Log form | Refused |
 |---|---|---|
 | `RetireTrain {train}` | `{"retire-train":{"train":2}}` | `UnknownTrain`; `OneTrain` in a game without the field. The command line says `RetireRefused` |
+| `ReplaceLocomotive {train, locomotive}` | `{"replace-locomotive":{"locomotive":"Planet Loco","train":2}}` | `OneTrain`, `UnknownTrain`, `BrokenDown`, then what a purchase is refused for (`NotOnSale`, `NoPrice`, `TrainTooExpensive`), then `NoElectricTrack`: declared, where not all of the train's way has a wire. The command line says `ReplaceRefused` |
 
 A number is never given twice.
 
@@ -128,6 +138,8 @@ at any speed has the digest of one that was not.
 - **The train hammer** offers another train, made like the one the pane was about. One that
   was bought and has no stops is taken up again, and the guide's *Next* names it.
 - A train that waits or stands at a stop is drawn on every other pixel.
+
+**A train's pane has two more buttons.** *New locomotive* opens the train window with what is on sale, says how old the present one is and that nothing is paid for it, and *Replace* does it. *Copy train* asks once, with the price and the stops, and then gives the orders one by one (`BuyTrain`, `AssignSchedule`, and what cargo, how many cars and which priority the other was told): no order of its own.
 
 ## How fast
 
@@ -283,8 +295,7 @@ The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7
 
 ## Missing
 
-- Priorities, and replacing a
-  train's locomotive.
+- *Greenland Growing* and *War Effort* bar the player from replacing locomotives, and here they do not yet ([map-conditions-v1.md](map-conditions-v1.md)).
 - What the original does with trains that cross or meet at a junction. Here trains on two
   branches do not see each other before they are on the same line.
 - Breakdowns, fuel and age came with #413 ([train-movement-v1.md](train-movement-v1.md)). Nobody gets past a train that has broken down.

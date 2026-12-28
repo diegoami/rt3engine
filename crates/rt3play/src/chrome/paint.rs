@@ -547,7 +547,11 @@ impl Chrome {
         if places::FILE.contains(&placed.control)
             || matches!(
                 placed.control,
-                Control::Buy | Control::Dispatch | Control::PickTrain | Control::LeaveTrain
+                Control::Buy
+                    | Control::ReplaceNow
+                    | Control::Dispatch
+                    | Control::PickTrain
+                    | Control::LeaveTrain
             )
         {
             self.centred(frame, Face::Body, &placed.label, r, DARK);
@@ -1584,6 +1588,9 @@ impl Chrome {
                 "Drag for a new line. Click a line of yours, or drag along it, for a second track.",
             ),
             Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
+            Tool::Train if self.railway.replacing.is_some() => {
+                line("Another locomotive", "Choose one from the list, then Replace.")
+            }
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),
         }
     }
@@ -1763,7 +1770,14 @@ impl Chrome {
                 ),
                 None => "It goes for good, and what it carries is lost.".to_string(),
             };
-            let words = [(format!("Retire train {train}?"), NOTE), (books, INK)];
+            let words = match (self.retiring, &self.railway.copy) {
+                (Some(super::OfTrain::Copy), Some((lines, _))) => {
+                    let title = format!("Another train like train {train}?");
+                    let lines = lines.iter().map(|line| (line.clone(), INK));
+                    std::iter::once((title, NOTE)).chain(lines).collect()
+                }
+                _ => vec![(format!("Retire train {train}?"), NOTE), (books, INK)],
+            };
             self.page(frame, self.sheet_page(sheet), &words);
         }
         if let (Some(sheet), Some([asks, name, empty])) = (self.name_rect(), self.name_words()) {

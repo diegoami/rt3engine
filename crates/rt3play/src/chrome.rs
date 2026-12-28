@@ -214,6 +214,13 @@ impl Pane {
     }
 }
 
+/// What is asked about a train.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OfTrain {
+    Retire,
+    Copy,
+}
+
 /// What a click on a control does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
@@ -305,6 +312,12 @@ pub enum Control {
     /// Asks whether to retire the train the pane is about, does it, or not.
     Retire,
     RetireNow,
+    /// Chooses another locomotive for the train, and puts it there.
+    Replace,
+    ReplaceNow,
+    /// Asks whether to buy another train like it, and buys it.
+    Copy,
+    CopyNow,
     KeepTrain,
     /// Asks for a name, gives it, or not.
     Name(Named),
@@ -462,7 +475,7 @@ impl Control {
         if self != Control::Quit {
             chrome.unsaved = false;
         }
-        chrome.retiring = false;
+        chrome.retiring = None;
         let naming = chrome.naming.take();
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
@@ -662,8 +675,12 @@ impl Control {
                 }
             }
             Control::LeaveTrain => {
+                let replacing = chrome.railway.replacing.is_some();
                 host.select_tool(Tool::Select);
                 chrome.set_tool(Tool::Select);
+                if replacing {
+                    (chrome.list, chrome.one_train) = (Some(List::Trains), true);
+                }
             }
             Control::List(list) => {
                 host.select_tool(Tool::Select);
@@ -695,7 +712,32 @@ impl Control {
             Control::SortBy(field) => chrome.sort_by(field),
             Control::SortValue(index) => chrome.sort_value(index),
             Control::EveryTrain => chrome.every_train(),
-            Control::Retire => chrome.retiring = host.player_train().is_some(),
+            Control::Retire => {
+                chrome.retiring = host.player_train().map(|_| OfTrain::Retire);
+            }
+            Control::Copy => chrome.retiring = host.player_train().map(|_| OfTrain::Copy),
+            Control::CopyNow => {
+                let copied = host.player_train().map(|train| host.copy_train(train));
+                if let Some(Ok(train)) = copied {
+                    chrome.announce(&format!("Train {train} is bought"), now_ms);
+                    host.choose_train(train);
+                }
+            }
+            Control::Replace => {
+                if host.choose_replacement() {
+                    chrome.set_tool(Tool::Train);
+                    (chrome.list, chrome.engine_page) = (None, None);
+                }
+            }
+            Control::ReplaceNow => {
+                if let Some(Ok(train)) = host.replace_locomotive() {
+                    chrome.announce(&format!("Train {train} has a new locomotive"), now_ms);
+                    host.select_tool(Tool::Select);
+                    chrome.set_tool(Tool::Select);
+                    host.choose_train(train);
+                    (chrome.list, chrome.one_train) = (Some(List::Trains), true);
+                }
+            }
             Control::RetireNow => {
                 if let Some(train) = host.player_train() {
                     if host.retire_train(train).is_ok() {
@@ -1101,7 +1143,7 @@ pub struct Shown {
     tool: Tool,
     list: (Option<List>, bool, usize),
     naming: Option<Naming>,
-    train: [bool; 2],
+    train: (bool, Option<OfTrain>),
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
     cargo_map: Option<String>,
@@ -1193,7 +1235,7 @@ pub struct Chrome {
     /// Whether the pane is about one train of several, not the list of them,
     /// and whether it asks if that one is to be retired.
     one_train: bool,
-    retiring: bool,
+    retiring: Option<OfTrain>,
     /// The box that asks for a name, while it is open.
     naming: Option<Naming>,
     /// Whether the list of industry shows the company's own, and not what is for sale.
@@ -1416,7 +1458,7 @@ impl Chrome {
             scrolled: 0,
             one_train: false,
             own_works: false,
-            retiring: false,
+            retiring: None,
             naming: None,
             roster: roster::Roster::default(),
             cargo_map: None,
@@ -1794,7 +1836,11 @@ impl Chrome {
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::Continue])
         } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
-            Some(vec![Control::RetireNow, Control::KeepTrain])
+            Some(vec![
+                Control::RetireNow,
+                Control::CopyNow,
+                Control::KeepTrain,
+            ])
         } else if self.name_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::NameNow, Control::LeaveName])
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
@@ -2159,7 +2205,7 @@ impl Chrome {
             banner: self.banner().map(str::to_string),
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
-            train: [self.one_train, self.retiring],
+            train: (self.one_train, self.retiring),
             naming: self.naming.clone(),
             roster: self.roster.clone(),
             cargo_map: self.cargo_map.clone(),
@@ -2293,7 +2339,7 @@ impl Chrome {
 
     /// The question whether to retire a train, while it is asked.
     pub fn retire_rect(&self) -> Option<Rect> {
-        (self.retiring && self.showing() == Pane::Service).then(|| self.sheet(110.0))
+        (self.retiring.is_some() && self.showing() == Pane::Service).then(|| self.sheet(110.0))
     }
 
     /// Its two answers, side by side over the sheet's lower edge.
@@ -2302,11 +2348,21 @@ impl Chrome {
             return Vec::new();
         };
         let aside = self.art(105.0);
-        [(Control::RetireNow, -aside), (Control::KeepTrain, aside)]
+        let buttons = match self.retiring {
+            Some(OfTrain::Copy) if self.railway.copy.as_ref().is_some_and(|copy| copy.1) => {
+                vec![(Control::CopyNow, -aside), (Control::KeepTrain, aside)]
+            }
+            Some(OfTrain::Copy) => vec![(Control::KeepTrain, 0)],
+            _ => vec![(Control::RetireNow, -aside), (Control::KeepTrain, aside)],
+        };
+        buttons
             .into_iter()
             .map(|(control, by)| {
                 let mut placed = self.sheet_button(sheet, control);
                 placed.rect.x += by;
+                if control == Control::KeepTrain && self.retiring == Some(OfTrain::Copy) {
+                    placed.label = "Close".to_string();
+                }
                 placed
             })
             .collect()
@@ -2942,6 +2998,7 @@ impl Chrome {
                     let last: Vec<Control> =
                         [Control::AllTrains].into_iter().chain(cargo).collect();
                     placed.extend(self.row(row(2), &last));
+                    placed.extend(self.row(row(3), &[Control::Replace, Control::Copy]));
                 } else {
                     placed.extend(self.row(row(1), &[Control::PickTrain]));
                 }

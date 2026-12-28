@@ -1682,6 +1682,13 @@ impl Session {
         Some(carriage.worth(&train.aboard, self.tick))
     }
 
+    /// The stops a train was told, as an `AssignSchedule` has them. `None` before it has any.
+    pub fn stops_of(&self, train: usize) -> Option<(&[usize], u64)> {
+        let owned = self.fleet.as_ref()?.get(train)?;
+        let (stops, dwell) = owned.stops.as_ref()?;
+        Some((stops, *dwell))
+    }
+
     /// Checks a `RetireTrain` as [`Session::apply`] would, without applying it.
     pub fn check_retire(&self, train: usize) -> Result<(), RetireRefusal> {
         let fleet = self.fleet.as_ref().ok_or(RetireRefusal::OneTrain)?;
@@ -1855,7 +1862,6 @@ impl Session {
         Some((train.status(fleet.version() >= WAITS_FOR_CARS), &train.trip))
     }
 
-    /// The way of a train through `stops`, by the rules of the game.
     /// How much of each way between the stops of a schedule, and back to the first, would lie
     /// on other companies' lines, 0 to 1: that part of what the trip brings is theirs
     /// ([`Over`]). `None` where there is no such way, and where no track is joined to another's.
@@ -1875,6 +1881,7 @@ impl Session {
         Some(ways.collect())
     }
 
+    /// The way of a train through `stops`, by the rules of the game.
     pub(super) fn way_of(
         &self,
         train: usize,
@@ -2140,6 +2147,67 @@ impl Session {
                 self.trains_go_on(None);
             }
         }
+        self.set_speeds();
+    }
+
+    /// Checks a `ReplaceLocomotive` as [`Session::apply`] would, without applying it: what the
+    /// new one costs. The old one brings nothing.
+    pub fn check_replace(&self, train: usize, locomotive: &str) -> Result<f64, ReplaceRefusal> {
+        let fleet = self.fleet.as_ref().ok_or(ReplaceRefusal::OneTrain)?;
+        let owned = fleet.get(train);
+        let owned = owned.ok_or(ReplaceRefusal::UnknownTrain { train })?;
+        // `0x004a71d0`, `RT3.lng` 594.
+        if owned
+            .pulled
+            .as_ref()
+            .is_some_and(|one| one.haul.trouble.is_some())
+        {
+            return Err(ReplaceRefusal::BrokenDown { train });
+        }
+        let price = self.engine_price(locomotive).map_err(ReplaceRefusal::Buy)?;
+        let electric = self.market().is_some_and(|all| all.is_electric(locomotive));
+        if electric && self.standing.is_some() {
+            let route = owned.route.as_ref();
+            let ways = route.map(|route| &route.way.0).into_iter();
+            let trip = owned.trip.as_ref().map(|trip| &trip.movement.path);
+            if !ways.chain(trip).all(|way| self.wire_over(way)) {
+                return Err(ReplaceRefusal::NoElectricTrack);
+            }
+        }
+        Ok(price)
+    }
+
+    /// Puts another locomotive before a train where it is (`0x004aefb0`): new, with all it takes
+    /// along, and for its whole price. The train keeps its stops, its cars and what it carries.
+    /// What was paid for the old one leaves the books as a loss.
+    pub(super) fn replace_locomotive(&mut self, id: usize, locomotive: &str, price: f64) {
+        let year = self.present_year();
+        let Some(mut fleet) = self.fleet.take() else {
+            return;
+        };
+        if let Some(index) = fleet.position(id) {
+            let train = &mut fleet.trains[index];
+            let old = std::mem::replace(&mut train.paid, price);
+            train.consist.locomotive = locomotive.to_string();
+            if let Some(trip) = &mut train.trip {
+                trip.consist.locomotive = locomotive.to_string();
+            }
+            let load = self.load_of(locomotive, &train.aboard);
+            if let Some(pulled) = &mut train.pulled {
+                pulled.haul.renew(year);
+                // One that has not left a stop yet is weighed as it does.
+                if let Some(load) = load.filter(|_| pulled.haul.weight > 0.0) {
+                    pulled.haul.weight = load.weight();
+                    pulled.load = load;
+                }
+            }
+            if self.prices.is_some() {
+                self.player.cash -= price;
+                self.player.costs += old;
+                self.note_line(rt3_kit::companies::Line::MiscCosts, -old);
+            }
+        }
+        self.fleet = Some(fleet);
         self.set_speeds();
     }
 

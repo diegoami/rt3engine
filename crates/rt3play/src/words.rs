@@ -6,7 +6,7 @@ use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
     BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
-    Pace, Refusal, TakeDownRefusal, TrainStatus, UndoRefusal,
+    Pace, Refusal, ReplaceRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -309,6 +309,19 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             "Choose a steam or diesel locomotive.",
         ),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
+        Refusal::Replace(ReplaceRefusal::Buy(reason)) => match reason {
+            BuyRefusal::TooExpensive(_) => ("You cannot pay for that locomotive", EARN),
+            other => return self::refusal(&Refusal::Buy(other.clone())),
+        },
+        Refusal::Replace(ReplaceRefusal::BrokenDown { .. }) => (
+            "The train is broken down",
+            "Its locomotive can be replaced once it runs again.",
+        ),
+        Refusal::Replace(ReplaceRefusal::NoElectricTrack) => (
+            "Not all of this train's way is electric track",
+            "Choose a steam or diesel locomotive.",
+        ),
+        Refusal::Replace(_) => ("That locomotive cannot be replaced", ""),
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
         Refusal::Money(reason) => return deal(reason),

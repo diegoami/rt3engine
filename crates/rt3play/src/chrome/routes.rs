@@ -168,7 +168,9 @@ impl Chrome {
         let corner = self.train_corner();
         let railway = &self.railway;
         let mut controls = vec![
-            if railway.drafting {
+            if railway.replacing.is_some() {
+                Control::ReplaceNow
+            } else if railway.drafting {
                 Control::Dispatch
             } else if railway.owned.is_some() && !railway.several {
                 Control::PickTrain
@@ -190,6 +192,13 @@ impl Chrome {
             },
         ];
         controls.push(Control::AddNext);
+        // The stops are not in question there.
+        if railway.replacing.is_some() {
+            let stops = [Control::AddNext, Control::RemoveStop, Control::Cargo];
+            controls.retain(|control| {
+                !stops.contains(control) && !matches!(control, Control::Closed(_))
+            });
+        }
         let mut placed: Vec<Placed> = controls
             .into_iter()
             .filter_map(|control| self.bound(control, corner))
@@ -317,7 +326,8 @@ impl Chrome {
     /// locomotive.
     fn car_controls(&self) -> Vec<Placed> {
         let railway = &self.railway;
-        if railway.cars.is_none() || railway.engines.is_empty() || railway.drafting {
+        let fixed = railway.drafting || railway.replacing.is_some();
+        if railway.cars.is_none() || railway.engines.is_empty() || fixed {
             return Vec::new();
         }
         let facts = self.in_train_window(&places::FACTS);
@@ -482,6 +492,14 @@ impl Chrome {
             vec![("Choose a locomotive:".to_string(), paint::MUTED)]
         };
         self.paragraphs(frame, engines, &head);
+        if let Some((words, refused)) = &railway.replacing {
+            let mut words = vec![(words.clone(), paint::INK)];
+            if let Some((reason, remedy)) = refused {
+                words = vec![(format!("{reason}. {remedy}"), paint::REFUSED)];
+            }
+            self.paragraphs(frame, stops, &words);
+            return;
+        }
         let draft: Vec<(String, Rgb)> = if railway.draft.is_empty() {
             // Before it is bought, a click on a station does nothing.
             let words = match railway.drafting {

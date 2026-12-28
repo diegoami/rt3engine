@@ -428,6 +428,8 @@ pub enum Refusal {
     UndoRefused(String),
     /// The engine refused a `RetireTrain` or a `SetPriority`.
     RetireRefused(String),
+    /// The engine refused a `ReplaceLocomotive`.
+    ReplaceRefused(String),
     /// The engine refused a `NameTrain` or a `NameStation`.
     NameRefused(String),
     /// The engine refused an order that takes something down.
@@ -465,6 +467,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::ReplaceRefused(detail) => ("ReplaceRefused", detail),
             Refusal::NameRefused(detail) => ("NameRefused", detail),
             Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
@@ -2130,6 +2133,9 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::ReplaceLocomotive { train, locomotive } => {
+            json!({"replace-locomotive": {"locomotive": locomotive, "train": train}})
+        }
         SessionOrder::SetPriority { train, priority } => {
             json!({"set-priority": {"priority": priority.word(), "train": train}})
         }
@@ -2611,6 +2617,18 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             };
             Ok(SessionOrder::RetireTrain {
                 train: whole(train, "train")?,
+            })
+        }
+        "replace-locomotive" => {
+            let [locomotive, train] = members(fields, &["locomotive", "train"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::ReplaceLocomotive {
+                train: whole(train, "train")?,
+                locomotive: locomotive
+                    .as_str()
+                    .ok_or_else(|| format!("bad locomotive {locomotive}"))?
+                    .to_string(),
             })
         }
         "set-priority" => {
@@ -4304,6 +4322,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Replace(refusal) => Refusal::ReplaceRefused(format!("{refusal:?}")),
         OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
         OrderRefusal::Double(refusal) => {
             Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -5528,6 +5547,10 @@ mod tests {
             },
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
+            SessionOrder::ReplaceLocomotive {
+                train: 3,
+                locomotive: "Planet \"L\"".to_string(),
+            },
             SessionOrder::TakeDownTrack {
                 stretches: vec![
                     Stretch {
@@ -5847,6 +5870,13 @@ mod tests {
             (
                 SessionOrder::RetireTrain { train: 2 },
                 r#"{"retire-train":{"train":2}}"#,
+            ),
+            (
+                SessionOrder::ReplaceLocomotive {
+                    train: 2,
+                    locomotive: "Planet Loco".to_string(),
+                },
+                r#"{"replace-locomotive":{"locomotive":"Planet Loco","train":2}}"#,
             ),
             (
                 SessionOrder::ChooseCargo {

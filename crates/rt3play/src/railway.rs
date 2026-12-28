@@ -397,6 +397,11 @@ pub struct Railway {
     /// What the chosen stops will cost for another company's track on the way, and whether a
     /// trip brings nothing for it.
     pub shared: Option<(String, bool)>,
+    /// What is said of the train that gets another locomotive, while one is chosen for it, and
+    /// why the one that is chosen cannot be had.
+    pub replacing: Option<(String, Option<(String, String)>)>,
+    /// What another train like this one is, and whether it can be bought.
+    pub copy: Option<(Vec<String>, bool)>,
     /// The active service: its stops in order, and what the train is doing.
     pub route: Vec<StopView>,
     pub status: Option<String>,

@@ -431,6 +431,17 @@ impl Log {
                 let words = format!("Train {train} is retired");
                 (Topic::Trains, words, None, Of::Other)
             }
+            SessionOrder::ReplaceLocomotive { train, locomotive } => {
+                let name = train_called(session, *train);
+                let title = session.on_sale().and_then(|all| {
+                    let mut all = all.into_iter().filter(|one| one.name == *locomotive);
+                    all.next().map(|one| one.title)
+                });
+                let title = title.unwrap_or_else(|| locomotive.clone());
+                let price = session.paid_for(*train).map_or(String::new(), paid);
+                let words = format!("{name} has a new locomotive: {}{price}", title.trim());
+                (Topic::Trains, words, None, Of::Other)
+            }
             SessionOrder::BuyIndustry { works } => {
                 let Some(one) = session.industry(*works) else {
                     return;

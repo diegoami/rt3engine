@@ -346,7 +346,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::TakeDown => place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717]),
         Control::Expand(true) => place("StationList", 25006, [0.9463, 0.6692, 0.0381, 0.03]),
         Control::Expand(false) => place("StationList", 25005, REDUCE),
-        Control::Buy | Control::Dispatch | Control::PickTrain => {
+        Control::Buy | Control::ReplaceNow | Control::Dispatch | Control::PickTrain => {
             place("TrainBuy", 11002, [0.2706, 0.7608, 0.0906, 0.0617])
         }
         Control::LeaveTrain => place("TrainBuy", 11003, [0.3819, 0.7608, 0.0906, 0.0617]),
@@ -465,6 +465,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::TakeOver) => "Take over",
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
+        Control::Replace => "New locomotive",
+        Control::ReplaceNow => "Replace",
+        Control::Copy => "Copy train",
+        Control::CopyNow => "Buy",
         Control::KeepTrain => "Keep it",
         Control::Name(_) => "Rename",
         Control::NameNow => "OK",
@@ -892,6 +896,19 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Retire this train",
             "Take it out of service for good. You are asked once more.",
         ),
+        Control::Replace => (
+            "Another locomotive for this train",
+            "It keeps its stops and its cars. An old one breaks down more and costs more.",
+        ),
+        Control::ReplaceNow => (
+            "Replace the locomotive",
+            "The new one is paid for at once. The old one brings nothing.",
+        ),
+        Control::Copy => (
+            "Another train like this one",
+            "With its stops, its cargo and its priority. You are asked once more.",
+        ),
+        Control::CopyNow => ("Buy it", "It goes at once by the same stops."),
         Control::RetireNow => (
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
