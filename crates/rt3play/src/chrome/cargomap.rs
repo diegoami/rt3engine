@@ -14,20 +14,48 @@ const COLUMNS: usize = 5;
 impl Chrome {
     /// The cargo whose map is open: `None` for no map, and `Some(None)` for that of all.
     pub fn mapped(&self) -> Option<Option<&str>> {
-        (self.showing() == Pane::CargoMap).then(|| {
+        let cargoes = self.showing() == Pane::CargoMap && self.overlook.is_none();
+        cargoes.then(|| {
             let name = self.cargo_map.as_ref()?;
             let known = self.railway.cargo_names.contains(name);
             known.then_some(name.as_str())
         })
     }
 
+    /// The other overview that is open in place of a cargo's map.
+    pub fn overlooked(&self) -> Option<Overlook> {
+        self.overlook.filter(|_| self.showing() == Pane::CargoMap)
+    }
+
+    /// The four others beside *All*, as in the original's list of them. *Holdings* is that of
+    /// the player's company first, and then of the next each time.
+    fn overlooks(&self) -> [(usize, Overlook, String); 4] {
+        let companies = &self.railway.holders;
+        let shown = match self.overlook {
+            Some(Overlook::Holdings(of)) => companies.iter().position(|one| one.0 == of),
+            _ => None,
+        };
+        let next = shown.map_or(0, |nth| (nth + 1) % companies.len().max(1));
+        let next = companies.get(next).and_then(|one| one.0);
+        [
+            (0, Overlook::Grade, "Track grade".to_string()),
+            (1, Overlook::Traffic, "Traffic".to_string()),
+            (3, Overlook::Holdings(next), "Holdings".to_string()),
+            (4, Overlook::Profit, "Profit".to_string()),
+        ]
+    }
+
     /// Chooses a cargo by its place among the names; the one that is chosen goes back to all.
     pub(super) fn map_cargo(&mut self, index: Option<usize>) {
+        self.overlook = None;
         let name = index.and_then(|index| self.railway.cargo_names.get(index).cloned());
         self.cargo_map = name.filter(|name| self.cargo_map.as_ref() != Some(name));
     }
 
     pub(super) fn is_mapped(&self, index: Option<usize>) -> bool {
+        if self.overlook.is_some() {
+            return false;
+        }
         let chosen = self.mapped().flatten();
         match index {
             None => chosen.is_none(),
@@ -53,10 +81,14 @@ impl Chrome {
         let each = each.map(|(index, name)| (Some(index), plain_name(name).to_string()));
         // The first stands over the middle one of the second row.
         let places = std::iter::once(COLUMNS / 2).chain(COLUMNS..);
-        places
-            .zip(all.chain(each))
-            .map(|(nth, (index, label))| Placed {
-                control: Control::MapCargo(index),
+        let cargoes = places.zip(all.chain(each));
+        let cargoes = cargoes.map(|(nth, (index, label))| (nth, Control::MapCargo(index), label));
+        let others = self.overlooks().into_iter();
+        let others = others.map(|(nth, what, label)| (nth, Control::Overlook(what), label));
+        cargoes
+            .chain(others)
+            .map(|(nth, control, label)| Placed {
+                control,
                 rect: Rect {
                     x: pane.x + edge + (nth % COLUMNS) as i64 * w,
                     y: top + (nth / COLUMNS) as i64 * h,
@@ -71,8 +103,10 @@ impl Chrome {
     /// One of the names, on the felt: its picture after it, as in the original, and the one
     /// that is chosen in a frame.
     pub(super) fn draw_map_name(&self, frame: &mut Frame, placed: &Placed, look: Look) {
-        let Control::MapCargo(index) = placed.control else {
-            return;
+        let index = match placed.control {
+            Control::MapCargo(index) => index,
+            Control::Overlook(_) => None,
+            _ => return,
         };
         let r = placed.rect;
         if look.active {
@@ -83,9 +117,17 @@ impl Chrome {
         let name = name.map(String::as_str);
         let line = self.skin.line(&self.board, Face::Body);
         let y = r.y + (r.h - line) / 2;
-        let picture = self.skin.cargo_width(&self.board, name);
+        // The other overviews have no picture.
+        let cargo = matches!(placed.control, Control::MapCargo(_));
+        let picture = if cargo {
+            self.skin.cargo_width(&self.board, name)
+        } else {
+            0
+        };
         let end = r.right() - self.art(6.0) - picture;
-        self.skin.cargo(frame, &self.board, name, (end, y), line);
+        if cargo {
+            self.skin.cargo(frame, &self.board, name, (end, y), line);
+        }
         let words = self.skin.width(&self.board, Face::Body, &placed.label);
         let end = end - self.art(4.0);
         let at = ((end - words).max(r.x + self.art(2.0)), y);

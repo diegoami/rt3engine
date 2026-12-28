@@ -48,6 +48,8 @@ pub(super) struct CargoDesk {
     /// Whether the ledger is open, at which page, and how that is sorted.
     pub(super) ledger: bool,
     pub(super) page: LedgerPage,
+    /// The company whose page it is, `None` for the player's.
+    pub(super) of: Option<u32>,
     pub(super) order: Option<super::ledger::Order>,
     /// The first row that shows, of the names or of the ledger's lines, and of the
     /// table over the pane.

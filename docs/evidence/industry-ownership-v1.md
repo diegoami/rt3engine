@@ -167,7 +167,7 @@ orders as `NoIndustry`, and replay to their digests.
 
 ## Not here yet
 
-- Hotels, taverns, post offices and customs houses, which the same list has in the original.
+- Hotels, taverns, restaurants and post offices are here since 2026-12-28 ([hotels-v1.md](hotels-v1.md)).
 - Towns whose size changes. Since #494 industries close and others come, but none that a company owns ([town-change-v1.md](town-change-v1.md#what-the-engine-has-of-it)). Rivals that buy ([what the original's do](rivals-building-v1.md#a-second-track-and-industry)).
 - Events that destroy or confiscate industries. Those that build them or change their prices came with #397.
 - The original's list of the company's industries (`RT3.lng` 1199).

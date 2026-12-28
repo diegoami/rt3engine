@@ -218,7 +218,8 @@ impl SessionHost {
     pub(super) fn next_service(&self) -> Option<String> {
         let Advised { train, serves, .. } = self.advised()?;
         let (what, wants) = match serves {
-            Serves::Tower => ("service tower", "water"),
+            Serves::Tower if self.is_steam(train) => ("service tower", "water"),
+            Serves::Tower => ("service tower", "sand"),
             Serves::Shed => ("maintenance shed", "oil"),
         };
         let price = self.session.service_price(serves);
@@ -231,6 +232,16 @@ impl SessionHost {
             ),
             None => format!("Next: a {what} (station hammer): train {train} needs {wants}."),
         })
+    }
+
+    /// Whether a train needs water: what a tower gives the others is sand, for the hills.
+    fn is_steam(&self, train: usize) -> bool {
+        let trains = self.session.trains();
+        let engine = trains.iter().find(|one| one.id == train).and_then(|one| {
+            let stock = self.session.stock()?;
+            stock.engine(&one.consist.locomotive)
+        });
+        engine.is_none_or(|engine| engine.power == rt3_kit::typed::Power::Steam)
     }
 
     /// What the train's pane adds to how fast it goes: what it is low on and finds

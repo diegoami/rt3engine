@@ -152,12 +152,14 @@ pub(crate) fn tell(
     chrome.set_activity(&host.tool_panel());
     chrome.set_drafts(host.drafts());
     host.read_ledger(chrome.wants_ledger());
+    host.read_ledger_of(chrome.ledger_of());
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));
     host.show_own_works(chrome.own_works());
     host.read_stations(chrome.list() == Some(List::Stations) || chrome.tool() == Tool::Train);
     host.read_companies(chrome.list() == Some(List::Companies));
     host.read_cargo_map(chrome.mapped());
+    host.read_overlook(chrome.overlooked());
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());

@@ -786,3 +786,173 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
     settle(&mut window, 350);
     assert_eq!(window.host.orders().len(), session.orders().len() + laid);
 }
+
+/// The four overviews beside those of the cargoes, by mouse over a railway and another's: each
+/// draws over the world, says what it shows, and gives way to a cargo's map.
+#[test]
+fn the_other_overviews_are_opened_beside_the_cargoes() {
+    use engine::session::Overlook;
+    use rt3play::chrome::List;
+    let mut window = over(game());
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    let digest = window.host.session().state_digest();
+    let plain = window.frame();
+    window.click_control(Control::List(List::Cargoes), 100);
+    settle(&mut window, 110);
+    let mut t_ms = 200;
+    let mut open = |window: &mut Window, what: Overlook| {
+        window.click_control(Control::Overlook(what), t_ms);
+        settle(window, t_ms + 20);
+        t_ms += 100;
+        assert_eq!(window.chrome.overlooked(), Some(what));
+        assert_eq!(window.chrome.mapped(), None);
+        let (title, words) = window
+            .host
+            .chrome_state(true)
+            .cargo_here
+            .expect("it says what it shows");
+        assert!(!words.is_empty());
+        no_keys(&words);
+        (title, words)
+    };
+    assert_eq!(open(&mut window, Overlook::Grade).0, "Track grade");
+    let grade = window.frame();
+    assert_ne!(grade, plain);
+    assert_eq!(open(&mut window, Overlook::Traffic).0, "Traffic");
+    // One's own first, and with another click the other company's.
+    let (_, words) = open(&mut window, Overlook::Holdings(None));
+    assert!(words.starts_with("Your company: "), "{words}");
+    let own = window.frame();
+    let (_, words) = open(&mut window, Overlook::Holdings(Some(2)));
+    assert!(words.starts_with("Rival & Sons: "), "{words}");
+    assert_eq!(window.chrome.banner(), Some("Rival & Sons"));
+    assert_ne!(window.frame(), own);
+    assert_eq!(open(&mut window, Overlook::Profit).0, "Profit");
+    window.click_control(Control::MapCargo(None), 900);
+    settle(&mut window, 920);
+    assert_eq!(window.chrome.overlooked(), None);
+    assert!(window.chrome.mapped().is_some());
+    assert_eq!(window.host.session().state_digest(), digest);
+}
+
+/// In the installed *Italy*, from Rome to L'Aquila under a wire: a locomotive says what drives it,
+/// an electric one is told to lack sand and not water, and a railway that has lost money for two
+/// years and has little left is told so.
+#[test]
+fn an_electric_line_that_does_not_pay_is_told_so() {
+    use engine::services::Serves;
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping a line that does not pay");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Italy", 400, 7, true);
+    let mut session = made.expect("a new game");
+    let answer = |session: &mut Session| {
+        while let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+    };
+    session.step();
+    answer(&mut session);
+    for town in ["Rome", "L'Aquila"] {
+        let mut places = session.places().iter();
+        let place = places.find(|place| place.name == town);
+        let at = place.expect("the town").at;
+        let built = (0..500).find_map(|nth| {
+            let (far, way) = (
+                f64::from(nth / 12) * 12.0,
+                f64::from(nth % 12) * std::f64::consts::FRAC_PI_6,
+            );
+            let mut tried = session.clone();
+            let station = SessionOrder::BuildTracksideStation {
+                at: [at[0] + far * way.cos(), at[1] + far * way.sin()],
+                heading: way,
+                size: Default::default(),
+            };
+            tried.apply(station).ok().map(|()| tried)
+        });
+        session = built.expect("a station");
+    }
+    let line = rt3ctl::session_cmd::route_order(&session, 1, 2).expect("a way");
+    session.apply(line).expect("the line");
+    let stretches = session.all_track();
+    let wire = SessionOrder::Electrify { stretches };
+    session.apply(wire).expect("the wire");
+
+    let mut window = over(session.clone());
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    window.click_control(Control::Tool(Tool::Train), 100);
+    settle(&mut window, 150);
+    let engines = window.host.railway().engines;
+    let says = |kind: &str| {
+        let of = |one: &&rt3play::railway::EngineView| {
+            one.facts.iter().any(|fact| fact.starts_with(kind))
+        };
+        engines.iter().filter(of).count()
+    };
+    let [steam, diesel, electric] = ["Steam, ", "Diesel, ", "Electric, "].map(says);
+    assert_eq!(steam + diesel + electric, engines.len());
+    assert!(steam > 0 && electric > 0, "{steam} {diesel} {electric}");
+    assert_eq!(says("It needs a wire all of its way."), electric);
+    let spark = engines
+        .iter()
+        .find(|one| one.facts.iter().any(|fact| fact.starts_with("Electric")));
+    let spark = spark.expect("an electric one").name.clone();
+
+    let stops: Vec<usize> = session.built_stations().iter().map(|one| one.id).collect();
+    let send = |session: &mut Session| {
+        let locomotive = spark.clone();
+        let cars = vec!["Boxcar".to_string(); 4];
+        session
+            .apply(SessionOrder::BuyTrain { locomotive, cars })
+            .expect("a train");
+        let train = session.player_train_id();
+        let stops = stops.clone();
+        let send = SessionOrder::AssignSchedule {
+            train,
+            stops,
+            dwell_ticks: 5,
+        };
+        session.apply(send).expect("it goes");
+        train
+    };
+    let first = send(&mut session);
+    let mut window = over(session.clone());
+    let next = window.host.guide().next;
+    match session.next_service(first, Serves::Tower) {
+        Some(_) => assert!(next.ends_with("needs sand."), "{next}"),
+        None => assert!(!next.contains("sand"), "{next}"),
+    }
+    assert!(!next.contains("water"), "{next}");
+
+    // More trains than the line has goods for, and nothing left over.
+    while session.player().cash > 300_000.0 {
+        send(&mut session);
+    }
+    while session.month() < 36 {
+        answer(&mut session);
+        for serves in Serves::ALL {
+            if let Some((spot, flipped)) = session.next_service(first, serves) {
+                let (path, at) = (spot.path, spot.at);
+                let _ = session.apply(SessionOrder::BuildService {
+                    serves,
+                    path,
+                    at,
+                    flipped,
+                });
+            }
+        }
+        session.step();
+    }
+    let books = session.books().expect("books");
+    assert!(books.profit(1) < Some(0.0) && books.profit(2) < Some(0.0));
+    window = over(session);
+    let next = window.host.guide().next;
+    assert!(next.starts_with("Next: stop the losses, $"), "{next}");
+    assert!(next.ends_with("Most went for keeping trains."), "{next}");
+}

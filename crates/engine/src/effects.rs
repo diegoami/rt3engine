@@ -14,6 +14,7 @@ use std::fmt::Write;
 use rt3_kit::events::kind::{scope, Action, Belongings, Owner};
 use rt3_kit::events::scenario::{Operation, Target};
 
+use crate::freight::INNS;
 use crate::rules::{Change, Subject};
 
 /// The version of these rules a new game is started with. From the second on an event
@@ -222,7 +223,10 @@ impl Standing {
     /// The sums as text for a digest.
     pub fn canonical(&self) -> String {
         let mut out = String::new();
-        for ((key, (owner, id)), sum) in &self.sums {
+        // Those on hotels and the like were not kept before a company could have one. What they
+        // do shows in the money it earns.
+        let told = self.sums.iter().filter(|((key, _), _)| !of_inns(key));
+        for ((key, (owner, id)), sum) in told {
             writeln!(out, "standing {owner} {id} {} {sum}", key.replace(' ', "_")).unwrap();
         }
         out
@@ -293,6 +297,11 @@ pub fn of_pull(modifier: &str) -> bool {
         )
 }
 
+/// Whether an effect is on what passengers leave at hotels, taverns and restaurants.
+pub fn of_inns(modifier: &str) -> bool {
+    INNS.iter().any(|(key, _)| *key == modifier)
+}
+
 /// Whether the engine has the thing a standing change changes. Those of one cargo
 /// and of buildings are the session's to say. An earthquake and the cost of electric
 /// track change nothing in the original either (`0x0043bc00`, `0x0048ad72`), so there is
@@ -351,6 +360,7 @@ pub fn has(action: Action) -> bool {
                     | "diesel-available"
                     | "electric-available"
             ) || of_pull(what)
+                || of_inns(what)
         }
         _ => false,
     }

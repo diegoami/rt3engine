@@ -10,15 +10,22 @@ use client_core::Tool;
 use common::*;
 use engine::carriage::{CargoChoice, Opening};
 use engine::freight::{Draw, Freight, Placed};
+use engine::industry::{IndustryRules, IndustryType};
 use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
+use engine::track::distance;
 use rt3play::chrome::{Closed, Control, List, Rect};
 use rt3play::log::Topic;
 use rt3play::railway::LedgerPage;
-use rt3play::{HostKey, PointerState, Poll};
+use rt3play::{Ground, HostKey, PointerState, Poll};
 
 /// The shared map's pit and market with a street of houses in each town, whose people
 /// and letters go to the other, and so many further cargoes to name.
 fn towns(more: usize) -> Opening {
+    towns_by(more, false)
+}
+
+/// And with a hotel among the types of buildings, that nobody has put up.
+fn towns_by(more: usize, hotel: bool) -> Opening {
     let mut opening = ore();
     let mut map = opening.freight.map().clone();
     let template = map.cargo[0].clone();
@@ -34,7 +41,11 @@ fn towns(more: usize) -> Opening {
     }
     let mut house = map.kinds[1].clone();
     (house.name, house.recipes) = ("House".to_string(), Vec::new());
-    map.kinds.push(house);
+    map.kinds.push(house.clone());
+    if hotel {
+        (house.name, house.cost) = ("Hotel".to_string(), 100_000.0);
+        map.kinds.push(house);
+    }
     // More than a walk apart, each in its station's cell.
     for (town, x, z) in [(1, 8.0, 12.5), (2, 23.0, 15.5)] {
         map.buildings.push(Placed {
@@ -50,9 +61,16 @@ fn towns(more: usize) -> Opening {
         wants: [1.0; 3],
         sends: [60.0, 40.0, 0.0],
         post: false,
+        inn: None,
     };
     let mut draws = vec![Draw::default(); 3];
     draws.push(street);
+    if hotel {
+        draws.push(Draw {
+            inn: Some(1),
+            ..Draw::default()
+        });
+    }
     freight.let_travel(draws, 5);
     freight.warm_up();
     opening.freight = freight;
@@ -140,6 +158,112 @@ fn a_station_lists_who_waits_for_where_and_what_they_pay() {
         assert_eq!(row[3], "to Eastburg");
     }
     assert!(!sheet.foot.contains("no line of yours"), "{}", sheet.foot);
+}
+
+/// A hotel is on top of the list of the other buildings, says which stations it serves before
+/// it is paid, and what it earned on its sheet.
+#[test]
+fn a_hotel_is_built_by_a_station_by_mouse_and_lives_by_its_passengers() {
+    let hotel = IndustryType {
+        name: "Hotel".to_string(),
+        label: "Hotel".to_string(),
+        cost: 100_000,
+        base: 100_000,
+        upgrade: None,
+        first_year: 1830,
+        offered: true,
+        can_build: true,
+        can_buy: true,
+        model: "Hotel".to_string(),
+        half: [40.0, 40.0],
+    };
+    let rules = IndustryRules {
+        types: vec![IndustryType {
+            name: "Forge".to_string(),
+            label: "Forge".to_string(),
+            ..hotel.clone()
+        }],
+        houses: vec![hotel],
+        ..IndustryRules::default()
+    };
+    let session = session().with_freight(towns_by(0, true));
+    let session = session.and_then(|one| one.with_industry(rules));
+    let session = session.and_then(Session::with_trains).expect("a game");
+    let mut window = over(session.clone());
+    window.click_control(Control::Start, 50);
+    // Before there is a station it is no use anywhere.
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::OtherBuildings, 200);
+    window.click_control(Control::PickIndustry(0), 300);
+    let v = window.chrome.viewport();
+    let middle = ((v.x + v.w / 2) as f32, (v.y + v.h / 3) as f32);
+    window.poll(&pointer(Some(middle), false, 0.0, 400));
+    let said = window.host.tool_panel().lines;
+    assert_eq!(said[2], "No station stands near enough: it is no use here.");
+
+    let mut window = over(session);
+    dispatched(&mut window);
+    window.click_control(Control::Tool(Tool::Station), 2_000);
+    window.click_control(Control::OtherBuildings, 2_100);
+    settle(&mut window, 2_150);
+    let rows = window.host.railway().industries;
+    let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(labels, ["Hotel", "Forge"]);
+    let does = "Lives by passengers, most where they change trains";
+    assert_eq!(rows[0].trade, does);
+    window.click_control(Control::PickIndustry(0), 2_200);
+    // A place by a station that nothing stands on.
+    let session = window.host.session();
+    let west = session.built_stations()[0].clone();
+    let near = {
+        let v = window.chrome.viewport();
+        let ground = window.host.ground().expect("ground");
+        let spots = (100..v.h - 60).step_by(6);
+        let mut spots = spots.flat_map(|y| (150..v.w - 150).step_by(6).map(move |x| (x, y)));
+        spots.find_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let near = distance(west.at, at) < 6.0 * 92.0;
+            let fits = near && session.check_build_industry("Hotel", at, 0.0).is_ok();
+            fits.then_some(((x + v.x) as f32, (y + v.y) as f32))
+        })
+    };
+    let near = near.expect("a place");
+    window.poll(&pointer(Some(near), false, 0.0, 2_400));
+    let said = window.host.tool_panel().lines;
+    let serves = format!("It serves {}.", west.label);
+    assert_eq!((said[1].as_str(), &said[2]), (does, &serves));
+    window.click(near, 2_500);
+    settle(&mut window, 2_600);
+    let asked = window.host.railway().site.expect("a question");
+    assert!(asked.lines.contains(&serves), "{:?}", asked.lines);
+    let needs = asked
+        .lines
+        .iter()
+        .any(|line| line.contains("loads of passengers a year"));
+    assert!(needs, "{:?}", asked.lines);
+    window.click_control(Control::DealNow, 2_700);
+    settle(&mut window, 2_800);
+    assert_eq!(window.host.session().industries_owned(), 1);
+
+    let end = window.host.session().tick() + 30 * 24;
+    while window.host.session().tick() < end {
+        window.host.advance(end - window.host.session().tick());
+        window.read_on(2_900);
+    }
+    let one = window.host.session().industries().pop().expect("the hotel");
+    let earned: f32 = one.books.revenue.iter().sum();
+    assert!(earned > 0.0 && earned % 1_800.0 == 0.0, "{earned}");
+    window.click_control(Control::Tool(Tool::Select), 3_000);
+    window.click(near, 3_100);
+    settle(&mut window, 3_200);
+    let sheet = window.host.railway().works.expect("its sheet");
+    assert!(sheet.title.starts_with("Hotel near "), "{}", sheet.title);
+    assert_eq!(sheet.lines[..2], [format!("{does}."), serves]);
+    assert!(!sheet.lines.iter().any(|line| line.contains("loads a year")));
+    if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
+        let png = raster2d::png(&window.frame());
+        std::fs::write(std::path::Path::new(&dir).join("hotel.png"), png).expect("png");
+    }
 }
 
 #[test]
@@ -1016,4 +1140,111 @@ fn esc_closes_what_is_open_and_then_opens_the_menu() {
     settle(&mut window, 3_460);
     assert!(window.clock.paused());
     assert!(!window.chrome.quitting());
+}
+
+/// Every page of the ledger in the installed *Britain*, some years on: what it says is what
+/// the books say, no two columns lie on each other, and a further click on a page that is of
+/// one company goes to the next.
+#[test]
+fn every_page_of_the_ledger_is_read() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the pages of the ledger");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    let mut session = made.expect("a new game");
+    while session.month() < 38 {
+        if let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+        session.step();
+    }
+    let rivals: Vec<(String, f64)> = session
+        .rivals()
+        .iter()
+        .map(|one| {
+            (
+                one.name.to_string(),
+                one.books.book_value(0).expect("its worth"),
+            )
+        })
+        .collect();
+    assert!(!rivals.is_empty());
+    let digest = session.state_digest();
+    let mut window = over(session);
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    window.click_control(Control::Ledger, 100);
+    settle(&mut window, 120);
+    let mut t_ms = 200;
+    for page in LedgerPage::ALL {
+        window.click_control(Control::TurnLedger(page), t_ms);
+        settle(&mut window, t_ms + 20);
+        t_ms += 100;
+        window.frame();
+        let lists = window.host.railway().lists;
+        for line in &lists.lines {
+            assert_eq!(line.cells.len(), lists.heads.len(), "{page:?}");
+        }
+        // The headings are as wide as what stands under them.
+        let heads = (0..lists.heads.len()).map(|column| {
+            window
+                .chrome
+                .rect_of(Control::SortLedger(column))
+                .expect("a heading")
+        });
+        let heads: Vec<_> = heads.collect();
+        for pair in heads.windows(2) {
+            assert!(pair[0].right() <= pair[1].x + 12, "{page:?}: {pair:?}");
+        }
+        match page {
+            LedgerPage::Balance => {
+                assert_eq!(lists.title, "Your company");
+                assert_eq!(lists.lines.len(), 4, "now and three years");
+                let now: Vec<f64> = lists.lines[0]
+                    .cells
+                    .iter()
+                    .filter_map(|one| one.value)
+                    .collect();
+                let has: f64 = now[1..7].iter().sum();
+                assert!((has - now[7]).abs() < 1.0, "{now:?}");
+                for (name, worth) in &rivals {
+                    window.click_control(Control::TurnLedger(page), t_ms);
+                    settle(&mut window, t_ms + 20);
+                    t_ms += 100;
+                    let lists = window.host.railway().lists;
+                    assert_eq!(&lists.title, name);
+                    assert_eq!(lists.lines[0].cells[7].value, Some(*worth));
+                }
+                window.click_control(Control::TurnLedger(page), t_ms);
+                settle(&mut window, t_ms + 20);
+                t_ms += 100;
+                assert_eq!(window.host.railway().lists.title, "Your company");
+            }
+            LedgerPage::Shares => {
+                assert!(
+                    lists.title.starts_with("Your company: $"),
+                    "{}",
+                    lists.title
+                );
+                assert_eq!(lists.lines.len(), 3);
+                assert_eq!(lists.curves.len(), 5);
+                // The last year stands first in the rows and last in the curves.
+                let last = lists.curves[0].1.last().copied();
+                assert_eq!(lists.lines[0].cells[1].value, last);
+            }
+            LedgerPage::Cargo => {
+                let names = window.host.railway().cargo_names.len();
+                assert_eq!(lists.lines.len(), names);
+            }
+            LedgerPage::Players => {
+                assert_eq!(lists.lines[0].cells[0].words, "You");
+                assert!(lists.lines.len() > rivals.len());
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(window.host.session().state_digest(), digest);
 }

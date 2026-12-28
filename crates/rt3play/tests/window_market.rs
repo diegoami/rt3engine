@@ -113,7 +113,7 @@ fn a_locomotive_is_chosen_by_mouse_and_bought_at_the_price_shown() {
     assert_eq!(first.price.as_deref(), Some("$12K"));
     let facts = [
         "It costs $12K, then $6,000 a year.",
-        "Top speed 30 miles an hour.",
+        "Steam, top speed 30 miles an hour.",
     ];
     assert_eq!(first.facts, facts);
     assert!(shown(&window).contains(&4));

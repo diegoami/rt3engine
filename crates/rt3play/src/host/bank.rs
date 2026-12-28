@@ -821,7 +821,7 @@ impl SessionHost {
 
 /// A company's name as short as a button takes it: without the word all of them have, and
 /// both towns cut where they are long.
-fn shortened(name: &str) -> String {
+pub(super) fn shortened(name: &str) -> String {
     const ROOM: usize = 16;
     let name = name.strip_suffix(" Railway").unwrap_or(name);
     if name.chars().count() <= ROOM {

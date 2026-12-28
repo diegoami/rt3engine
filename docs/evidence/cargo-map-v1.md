@@ -33,6 +33,6 @@ The same button opens it, before anything is built, with the clock stopped, and 
 - It is worked out as it opens and as a month begins; the numbers under the pointer are of the moment.
 - Looking changes nothing in the session.
 - *Declared:* a cell has six boxes at the most; the triangles do not flash; *Troops* is listed where the original did not list it; houses that use up a cargo have no triangle.
-- *Not built:* the other overviews of that button.
+- The other overviews of that button have [a page of their own](overviews-v1.md).
 
 **Time**, release build, *Crossing the Alps* at 1920 × 1080: 2 ms to work it out, 250 ms for the first picture, 43 ms for each after it.

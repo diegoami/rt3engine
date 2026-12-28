@@ -9,6 +9,7 @@
 use client_core::Tool;
 use engine::laying::BridgeChoice;
 use engine::services::Serves;
+use engine::session::Overlook;
 use engine::session::StationSize;
 
 use super::{Control, List, MapMove, Viewing};
@@ -499,7 +500,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Enlarge(..) => "Enlarge",
         Control::AllTrains => "All trains",
         // The cargo's name stands on it.
-        Control::MapCargo(_) => "",
+        Control::MapCargo(_) | Control::Overlook(_) => "",
         Control::SortTrains(_)
         | Control::ShowTrains
         | Control::SortBy(_)
@@ -599,6 +600,11 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
+        Control::TurnLedger(LedgerPage::Balance) => "Balance",
+        Control::TurnLedger(LedgerPage::Shares) => "Shares",
+        Control::TurnLedger(LedgerPage::Industry) => "Industry",
+        Control::TurnLedger(LedgerPage::Cargo) => "Cargo",
+        Control::TurnLedger(LedgerPage::Players) => "Players",
         Control::TurnLedger(LedgerPage::Trains) => "Trains",
         Control::TurnLedger(LedgerPage::Stations) => "Stations",
         Control::SortLedger(_) | Control::LedgerRow(_) => "",
@@ -966,10 +972,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LeaveRights => ("Not now", "Close this and pay nothing."),
         Control::OtherBuildings => (
             "Other buildings",
-            "Choose a factory to build. It is yours, with what it earns and loses.",
+            "Choose a hotel, a post office or a factory to build. It is yours, with what it earns and loses.",
         ),
         Control::PickIndustry(_) => (
-            "Place this factory",
+            "Place this building",
             "Then point at the map. You are asked once more before you pay.",
         ),
         Control::Serve(Serves::Tower) => (
@@ -1031,6 +1037,22 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::List(List::Cargoes) => (
             "Overview mode",
             "See where each cargo lies and what it is worth.",
+        ),
+        Control::Overlook(Overlook::Grade) => (
+            "How steep the track is",
+            "Green is flat, yellow a climb, and red steep: there trains crawl.",
+        ),
+        Control::Overlook(Overlook::Traffic) => (
+            "How much runs over the track",
+            "Red is the busiest you have, be it much or little. A second track helps where trains wait.",
+        ),
+        Control::Overlook(Overlook::Holdings(_)) => (
+            "Who has what",
+            "Green is what the company has, red what others have. Click again for the next one.",
+        ),
+        Control::Overlook(Overlook::Profit) => (
+            "What earns",
+            "Buildings and trains: green earn well, yellow come out even, red lose money.",
         ),
         Control::MapCargo(None) => ("All cargo", "Boxes show where loads of anything lie."),
         Control::MapCargo(Some(_)) => (
@@ -1136,6 +1158,26 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::TurnLedger(LedgerPage::Accounts) => (
             "Accounts",
             "What came in by the year, what it was for, and what it cost.",
+        ),
+        Control::TurnLedger(LedgerPage::Balance) => (
+            "Balance sheet",
+            "What a company has and owes, by the year. Click again for the next company.",
+        ),
+        Control::TurnLedger(LedgerPage::Shares) => (
+            "What a share stood for",
+            "Price, worth, revenue, profit and dividend. Click again for the next company.",
+        ),
+        Control::TurnLedger(LedgerPage::Industry) => (
+            "List of industries",
+            "Those your company owns, and what they earn.",
+        ),
+        Control::TurnLedger(LedgerPage::Cargo) => (
+            "List of cargoes",
+            "How much of each lies on the map, and what a load is worth.",
+        ),
+        Control::TurnLedger(LedgerPage::Players) => (
+            "Who owns how much",
+            "You and the others: cash, shares, and both together.",
         ),
         Control::TurnLedger(LedgerPage::Trains) => (
             "List of trains",

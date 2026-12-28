@@ -21,6 +21,8 @@ const DENSITY_AT: usize = 0xbe2;
 const DENSITY_NOW_AT: usize = 0xbde;
 /// Two of the scenario's special conditions (`RT3.lng` 2551 and 2552, tested at
 /// `0x00509d80` and `0x004b6fe0`).
+/// `RT3.lng` 2549, *Disable Building Hotel/Restaurant/Tavern/Post Office* (`0x0050a1f9`).
+const BARS_HOUSES_AT: usize = 0x4ab7;
 const BARS_BUILDING_AT: usize = 0x4abf;
 const BARS_BUYING_AT: usize = 0x4ac3;
 /// Another: companies lay only as many pieces of track as its events let them
@@ -76,6 +78,8 @@ pub struct ScenarioTrade {
     pub bars_building: bool,
     /// Companies may not buy the industries that stand.
     pub bars_buying: bool,
+    /// Companies may not build hotels, taverns, restaurants and post offices.
+    pub bars_houses: bool,
 }
 
 impl ScenarioTrade {
@@ -207,6 +211,7 @@ pub(crate) fn read_any(bytes: &[u8]) -> Option<ScenarioTrade> {
         industries: industries(bytes)?,
         bars_building: u32_at(object, BARS_BUILDING_AT)? != 0,
         bars_buying: u32_at(object, BARS_BUYING_AT)? != 0,
+        bars_houses: u32_at(object, BARS_HOUSES_AT)? != 0,
     })
 }
 

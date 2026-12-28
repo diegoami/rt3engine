@@ -292,7 +292,7 @@ impl Session {
                 let map = freight.map();
                 map.buildings.iter().position(|placed| {
                     let there = [placed.x * CELL_UNITS, placed.z * CELL_UNITS];
-                    map.kinds[placed.kind].industry && distance(there, *at) < 1.0
+                    freight.keeps_accounts(placed.kind) && distance(there, *at) < 1.0
                 })
             });
             match found.filter(|_| self.industry.is_some()) {
