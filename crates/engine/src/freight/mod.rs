@@ -270,8 +270,9 @@ pub struct Freight {
     slots: Option<Vec<Option<usize>>>,
     /// Loads last year and the house-size allowance, by the town that has the buildings.
     town_loads: Option<BTreeMap<u16, f64>>,
-    /// All cargo was made before the game ([`Freight::make_once`]).
-    once: bool,
+    /// All cargo was made before the game ([`Freight::make_once`]): the cells of the stations
+    /// where no train takes anything on.
+    once: Option<Vec<usize>>,
 }
 
 impl Freight {
@@ -366,7 +367,7 @@ impl Freight {
             change: None,
             slots: None,
             town_loads: None,
-            once: false,
+            once: None,
             map,
         };
         freight.survey();
@@ -461,7 +462,7 @@ impl Freight {
     /// a quarter of the buildings. A long way in one call is quicker than in
     /// many, and comes to the same.
     fn advance_to(&mut self, quarter: u64) {
-        if self.once {
+        if self.once.is_some() {
             // Nothing is made, used, moved or wasted any more.
             self.quarter = quarter;
             self.stops.quarter = quarter;

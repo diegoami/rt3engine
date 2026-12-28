@@ -150,9 +150,9 @@ A game that began before keeps its books as they were.
 | **Before the game** each building does its work as often as byte 913 says, whatever it would need for it. What is made from something counts in loads, and several ways to make things share the number; a warehouse gives what its type stores | read (`0x00410227`, `0x00410bb3`, `0x00410f16`, `0x00411062`); **the first day here is the original's save, station by station and to the load** |
 | **After that nothing is made, used, moved or wasted** | read (`0x00410227`, `0x00450051`) |
 | **A train takes whatever lies at the stop,** whatever it earns: ammunition, weapons and diesel before the rest, by how much there is of a load. No passengers, mail or troops board | read (`0x0047fb98`; the three are told by name where `+0x4afb` is set). Seen: four loads of ammunition went from *Petersburg* to *Norfolk*, and the map's page counted them |
-| **A switch at each station** keeps trains from loading there; it shows on this map alone | read (`+0x5c9`, `0x00506140`). Not here: a train can be told to take no car at a stop |
+| **At the two ports, *New York Crossing* and *Norfolk*, a train takes nothing on.** It puts down what it brings, and it stays there | read (`0x0047fb8a`): the map has byte `+0x5c9` of these two stations set, and of no other on any map. The switch for it is on the station's window in the map's editor (`0x005069b2`, `0x00506140`) |
 
-**For it the player can say how many cars a train takes at the most,** 0 to 8 at each stop, as in the original ([least-cars-v1.md](least-cars-v1.md)). A new stop has 4 there too. Without that a train carries back from the port what it has just brought.
+**For it the player can say how many cars a train takes at the most,** 0 to 8 at each stop, as in the original ([least-cars-v1.md](least-cars-v1.md)). A new stop has 4 there too.
 
 **Played by orders alone it is won for gold** (`crates/rt3ctl/tests/war_effort_gold.rs`): a simple script that sends each empty train to the goods that count most for the way, and with them to the nearer port, has it in April 1947 with 63 orders, three locomotives and 20 months to spare. Nothing is built or bought.
 

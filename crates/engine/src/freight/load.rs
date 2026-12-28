@@ -52,6 +52,8 @@ pub(crate) struct Rails {
     stations: Vec<([f64; 2], usize)>,
     /// The towers and sheds.
     posts: Vec<[f64; 2]>,
+    /// The stations where the map lets no train take anything on.
+    pub(crate) unload_only: Vec<[f64; 2]>,
 }
 
 impl Rails {
@@ -65,6 +67,9 @@ impl Rails {
         };
         for one in &map.stations {
             let at = one.at.map(|at| at / CELL_UNITS);
+            if one.unloads_only {
+                rails.unload_only.push(at);
+            }
             match crate::standing::service(&one.kind) {
                 Service::Station(size) => rails.stations.push((at, size)),
                 Service::Tower | Service::Shed => rails.posts.push(at),
@@ -158,6 +163,7 @@ impl Loaded {
         }
         if once {
             freight.make_once(&self.first_loads);
+            freight.was_made_once(&self.rails.unload_only);
         }
         if early_rails {
             self.rails.warm_up(&mut freight);

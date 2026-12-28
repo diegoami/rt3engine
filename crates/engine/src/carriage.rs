@@ -350,7 +350,7 @@ impl Opening {
             .open_saved(&save.tiles, calendar, seed, density)
             .map_err(|error| WorldError::new(path, error))?;
         if from.first_loads && rt3_kit::buildings::is_made_once(bytes) {
-            freight.was_made_once();
+            freight.was_made_once(&loaded.rails.unload_only);
         }
         if from.waiting {
             let unread = || WorldError::new(path, "who waits in the save does not read");
@@ -1741,6 +1741,9 @@ fn premium(years: i32, open_country: bool) -> f64 {
 /// (`0x0047f910`): one of more than `floor`. Among equals the first by name.
 fn choose(freight: &Freight, (from, to): (usize, usize), admits: u64, floor: f32) -> Option<usize> {
     let (mut best, mut most) = (None, floor);
+    if freight.gives_nothing(from) {
+        return None;
+    }
     let mut weigh = |cargo: usize, loads: f32, gain: f32| {
         if loads >= LEAST_LOADS && (gain > most || gain == most && best > Some(cargo)) {
             (best, most) = (Some(cargo), gain);

@@ -11,10 +11,8 @@ const THREE: [&str; 3] = ["Diesel", "Weapons", "Ammunition"];
 
 impl Freight {
     /// Lets buildings do their work once, each as often as the map says and whatever it would
-    /// need for it, into empty cells. From then on nothing is made, used, moved or wasted
-    /// (`0x00410227`, `0x00410bb3`, `0x00450051`), and trains take on whatever a stop has.
+    /// need for it, into empty cells (`0x00410bb3`).
     pub(super) fn make_once(&mut self, works: &[(usize, u8)]) {
-        self.once = true;
         for &(index, times) in works {
             let works = &self.works[index];
             let (cell, kind) = (works.cell, self.map.kinds[works.kind].clone());
@@ -38,20 +36,33 @@ impl Freight {
         }
     }
 
-    /// The same of a game that is taken over: its cells have what is left.
-    pub(crate) fn was_made_once(&mut self) {
-        self.once = true;
+    /// From now on nothing is made, used, moved or wasted, and trains take on whatever a stop
+    /// has, but for the stations at these places: those the map keeps what is brought to
+    /// (`0x0047fb8a`). A game that is taken over has what is left in its cells.
+    pub(crate) fn was_made_once(&mut self, unload_only: &[[f64; 2]]) {
+        let ground = &self.map.ground;
+        let cells = unload_only
+            .iter()
+            .filter_map(|at| ground.cell_at(at[0], at[1]));
+        self.once = Some(cells.collect());
+    }
+
+    /// Whether trains take nothing on at a station, whatever it has.
+    pub fn gives_nothing(&self, station: usize) -> bool {
+        let kept = self.once.as_deref().unwrap_or_default();
+        self.stop_cell(station)
+            .is_some_and(|cell| kept.contains(&cell))
     }
 
     /// Whether all cargo was made before the game.
     pub fn is_made_once(&self) -> bool {
-        self.once
+        self.once.is_some()
     }
 
     /// In such a game, what a load counts for a train that chooses: it takes any, whatever it
     /// earns. `None` in all others.
     pub(crate) fn boards_whatever_it_earns(&self, cargo: usize) -> Option<f32> {
         let first = THREE.contains(&&*self.map.cargo[cargo].name);
-        self.once.then_some(if first { FIRST } else { ANY })
+        self.once.as_ref().map(|_| if first { FIRST } else { ANY })
     }
 }

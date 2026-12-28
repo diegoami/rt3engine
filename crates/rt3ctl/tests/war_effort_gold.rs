@@ -214,11 +214,6 @@ impl Player {
                 station: Some(station),
                 cars: 8,
             },
-            SessionOrder::TakeCars {
-                train,
-                station: Some(port),
-                cars: 0,
-            },
         ];
         for order in orders {
             session.apply(order).expect("an order");
@@ -281,7 +276,7 @@ fn gold_is_won_by_orders_alone() {
 }
 
 /// The first trip as it was given in the original (1.05): the train that stands at Richmond
-/// is sent to Petersburg for its ammunition and on to Norfolk, where it is to take nothing.
+/// is sent to Petersburg for its ammunition and on to Norfolk.
 /// There it loaded from 7:25 to 8:01 and came in at 10:06, 2.7 hours after it began to load, and
 /// the map's page counted four loads. An hour of that clock is a month of the map's eight years.
 /// The way to Petersburg before that took 1.4; here the train begins at its first stop.
@@ -305,11 +300,6 @@ fn the_first_trip_takes_as_long_as_in_the_original() {
             stops: vec![from, port],
             dwell_ticks: 1,
         },
-        SessionOrder::TakeCars {
-            train: 1,
-            station: Some(port),
-            cars: 0,
-        },
     ] {
         session.apply(order).expect("an order");
     }
@@ -320,7 +310,7 @@ fn the_first_trip_takes_as_long_as_in_the_original() {
     assert_eq!(brought(&session, "Ammunition"), 4.0);
     let months = session.tick() as f64 / 30.0;
     assert!((2.4..=3.0).contains(&months), "{months}");
-    // Nothing goes back with it, though what it brought lies there.
+    // Nothing goes back with it, though what it brought lies there: the map has the ports so.
     session.step_ticks(60);
     assert_eq!(session.trains()[0].loaded, 0);
     assert_eq!(stock(&session, port)["Ammunition"], 4.0);
