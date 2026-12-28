@@ -680,6 +680,7 @@ impl SessionHost {
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),
         };
+        host.glow.spell = host.spell();
         host.news_read();
         host.read_industries();
         host
@@ -870,13 +871,19 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, ten in a second: with another one there is
-    /// another picture, in a game that stands still too.
+    /// A step of the sea on the card, ten in a second, and thirty while it rains: with
+    /// another one there is another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
+            true if self.rains() => self.now_ms / 33,
             true => self.now_ms / 100,
             false => 0,
         }
+    }
+
+    fn rains(&self) -> bool {
+        let light = self.months_run().map(|months| self.glow.light(months));
+        light.is_some_and(|light| light.rain > 0.0)
     }
 
     /// Keeps the names in the world from under words that the window shows over it.
@@ -4133,6 +4140,15 @@ impl SessionHost {
         ))
     }
 
+    /// When the game's spell of storms begins, in months of its round: by the size of its map
+    /// and the year that it begins in, so that a game has it where it had it before.
+    fn spell(&self) -> f64 {
+        let year = self.session.scenario_start().map_or(0, |start| start.year);
+        let sides = self.terrain().map_or([0, 0], |land| [land.cols, land.rows]);
+        let odd = year as usize * 7 + sides[0] * 3 + sides[1] * 5;
+        (odd % gpu3d::daylight::MONTHS) as f64
+    }
+
     /// How many months the game has run, between two ticks too.
     fn months_run(&self) -> Option<f64> {
         let month = 28.0 * 1440.0;
@@ -4150,9 +4166,10 @@ impl SessionHost {
     }
 
     /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
-    /// so many percent brighter.
-    pub fn set_light(&mut self, noon: bool, brighter: u32) {
-        self.glow.set(noon, f64::from(brighter) / 100.0);
+    /// so many percent brighter. A grade of weather, 0 clear to 8 storms, may be held too.
+    pub fn set_light(&mut self, noon: bool, brighter: u32, weather: Option<u32>) {
+        let held = weather.map(f64::from);
+        self.glow.set(noon, f64::from(brighter) / 100.0, held);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.

@@ -9,7 +9,8 @@ use client_core::scene::{
 };
 use client_core::view::ViewState;
 use gpu3d::{
-    Camera3, Card, Country, Daylight, Frame, Lamp, Line, Planted, Smoke, Still, Thing, Which, Worn,
+    daylight, Camera3, Card, Country, Daylight, Frame, Lamp, Line, Planted, Smoke, Still, Thing,
+    Which, Worn,
 };
 use raster3d::{Layer, Rgb, Solid, Strip};
 
@@ -951,5 +952,38 @@ fn lamps_and_windows_are_lit_at_night() {
         assert!(beside.1 < beside.0, "and dark beside it: {beside:?}");
         let pane = (spot(&noon, -60.0, 20.0), spot(&night, -60.0, 20.0));
         assert!(pane.1 > pane.0 + 100, "a window: {pane:?}");
+    }
+}
+
+/// Streaks of rain that move, lightning in a storm now and then, and neither from far out,
+/// in clear weather or over a map of colours.
+#[test]
+fn it_rains_near_by_and_lightning_strikes() {
+    let storm = Daylight::after(6.5).with(0.0, daylight::STORM);
+    let dry = Daylight { rain: 0.0, ..storm };
+    for mut card in cards() {
+        let terrain = level(0);
+        card.country(&terrain, &meadow([40, 60, 40])).unwrap();
+        // The dots that the rain or a flash lies over.
+        let mut wet = |zoom: u32, seconds: f64, least: u8| {
+            let camera = camera(&terrain, zoom, 0, 1);
+            let [bare, seen] = [dry, storm].map(|light| {
+                card.lit(light);
+                card.draw(&camera, seconds).unwrap().rgba
+            });
+            let pairs = bare.chunks(4).zip(seen.chunks(4));
+            pairs
+                .filter(|(a, b)| b[0] > a[0].saturating_add(1) && b[0] >= least)
+                .count()
+        };
+        let rain = wet(64, 20.0, 60);
+        assert!(rain > 20, "{rain} dots of rain");
+        let white = [20.0, 14.1].map(|seconds| wet(64, seconds, 240));
+        assert!(white[0] == 0 && white[1] > 20, "lightning: {white:?}");
+        assert_eq!(wet(4, 14.1, 0), 0, "from far out");
+        card.lit(storm);
+        let camera = camera(&terrain, 64, 0, 1);
+        let [one, next] = [20.0, 20.1].map(|at| card.draw(&camera, at).unwrap());
+        assert!(one != next, "it falls");
     }
 }

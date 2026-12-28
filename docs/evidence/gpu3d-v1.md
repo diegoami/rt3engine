@@ -56,8 +56,8 @@ the objective's near ones; the original writes them one over the other. Its **st
 ## Which of the original's settings it is held beside
 
 **Until 2026-12-28 the copy of the original here ran at *Visual Detail: Low*,** which was found only then (`F6`, *Graphics*). All pairs of pictures from before show that setting. At *Ultra High* the sea mirrors
-the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth were measured at *Low*, and
-have still to be checked. *Night Extra Brightness* stood at 0 %.
+the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth had been measured at *Low*, and hold: the light month by month in
+[`daylight-v1.md`](daylight-v1.md), and in the picture of the ground in a save of *Britain* made at *Ultra High* the earth has the same shape under 332 places, and the same 60 at the most in the fourth value. *Night Extra Brightness* stood at 0 %.
 
 ## What is drawn
 
@@ -80,10 +80,10 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees, in a plain light at any hour | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
-| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
+| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: rain; the crops round farms; of the track the original's wires for electric engines, and tunnels.
+Not done yet: the crops round farms; of the track the original's wires for electric engines, and tunnels.
 
 ### Worn earth
 
@@ -115,7 +115,7 @@ Smoke has a clock of its own, which stands while the game does, as in the origin
 
 The sea moves in a paused game too, as the original's does: in the running original, paused, the waves at Qingdao changed from one picture to the next
 while the date and the smoke of a chimney stood still (three pictures, 2 and 3 seconds apart, 2026-12-28). For the sea alone the window draws ten pictures a
-second, and none while it is not in front.
+second, thirty while it rains, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
 far as it is 3 pixels large, trees as far as 1.5, and again when the view has left that place by half its distance from the ground (500 units at the
