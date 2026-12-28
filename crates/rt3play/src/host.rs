@@ -48,7 +48,7 @@ use client_core::session_scene::{
 use client_core::view::ViewState;
 use client_core::{ClientCore, Tool, WorldPoint};
 use engine::carriage::{CargoChoice, Goods, MOST_CARS};
-use engine::industry::IndustryRefusal;
+use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
 use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
@@ -4419,15 +4419,23 @@ impl SessionHost {
             input.footprints.retain(|one| !slots.contains(&one.slot));
             (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
             let known = self.assets.as_ref().map(|assets| &assets.buildings);
-            let smoke = known.map(|known| world::smoke(&models, known));
-            let lamps = known.map(|known| world::lamps(&models, known));
+            let upgraded = |slot: usize| {
+                let works = slot.checked_sub(BUILT_WORKS_BASE);
+                let one = works.and_then(|works| self.session.industry(works));
+                one.is_some_and(|one| one.upgraded)
+            };
+            let about = known.map(|known| world::About::of(&models, known, &upgraded));
+            let about = about.unwrap_or_default();
+            let mut things = things(&models, &input.aside);
+            things.extend(about.things);
             on_card::Made {
                 scene: self.built(&input),
-                things: things(&models, &input.aside),
+                things,
                 rest: on_card::Standing {
                     built: whole,
-                    smoke: smoke.unwrap_or_default(),
-                    lamps: lamps.unwrap_or_default(),
+                    parts: about.parts,
+                    smoke: about.smoke,
+                    lamps: about.lamps,
                 },
             }
         };
@@ -4673,7 +4681,12 @@ impl SessionHost {
                 };
                 let style = match self.in_perspective() {
                     true => {
-                        (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))
+                        (self.nearness(place.at)).and_then(|near| {
+                            // So wide is a cell there, and so far off is it.
+                            let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
+                            let away = focal * scene::CELL_UNITS as f64 / (detail * near);
+                            Style::at(near, away, named)
+                        })
                     }
                     false => Some(Style::flat(named)),
                 };

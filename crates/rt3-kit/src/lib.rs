@@ -61,6 +61,7 @@ pub mod install;
 pub mod locomotives;
 pub mod map;
 pub mod money;
+pub mod motions;
 pub mod pk4;
 pub mod players;
 pub mod profile;

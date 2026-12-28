@@ -28,48 +28,71 @@ pub(crate) struct Mark<'a> {
 }
 
 /// How a town's name is written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Style {
-    pub large: bool,
+    pub size: Size,
     /// How much of it shows, of 256.
     pub shows: u32,
-    /// Close over its town, as a small one in perspective.
-    pub close: bool,
+}
+
+/// How large it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Size {
+    /// One of two, where all towns are as near.
+    Flat { large: bool },
+    /// So many times the original's smallest, 1 or more.
+    Grown(f64),
 }
 
 impl Style {
     /// For a town of the objective, or another, where all are as near.
     pub fn flat(goal: bool) -> Style {
         Style {
-            large: goal,
+            size: Size::Flat { large: goal },
             shows: 256,
-            close: false,
         }
     }
 
-    /// In perspective, for a town that is drawn so large beside one in the middle: as the
-    /// original has them, large near by, small farther off, and paler toward the horizon.
-    /// Beyond that there is none. `detail` is how many pixels wide a cell in the middle is:
-    /// from far out all are small.
-    pub fn at(nearness: f64, detail: f64, goal: bool) -> Option<Style> {
-        let near = nearness >= if goal { SMALL_FROM } else { LARGE_FROM };
-        let large = near && detail >= FAR_OUT;
-        let shows = (nearness - LAST) / (SMALL_FROM - LAST);
+    /// In perspective, for a town so many world units from the eye that is drawn so large
+    /// beside one in the middle: as the original has them, larger the nearer they are, and
+    /// paler toward the horizon. Beyond that there is none. One of the objective is never as
+    /// small as others.
+    pub fn at(nearness: f64, away: f64, goal: bool) -> Option<Style> {
+        let least = if goal { GOAL } else { 1.0 };
+        let shows = (nearness - LAST) / (PALE_FROM - LAST);
         (shows > 0.0).then(|| Style {
-            large,
+            size: Size::Grown((SMALL_FROM / away.max(1.0)).sqrt().clamp(least, LARGEST)),
             shows: (PALEST + (256.0 - PALEST) * shows.min(1.0)) as u32,
-            close: !large,
         })
+    }
+
+    fn grown(&self) -> Option<f64> {
+        match self.size {
+            Size::Flat { .. } => None,
+            Size::Grown(times) => Some(times),
+        }
+    }
+
+    /// Whether the plain letters are the large ones, where there are no others.
+    fn is_large(&self) -> bool {
+        match self.size {
+            Size::Flat { large } => large,
+            Size::Grown(times) => times > 1.5,
+        }
     }
 }
 
-/// A name is large from this nearness on, small and whole from the next, and the last
-/// there is is at the third, with so much of 256 of it to be seen.
-const LARGE_FROM: f64 = 0.75;
-const SMALL_FROM: f64 = 0.3;
+/// From so many world units on the original's names have their smallest size, and nearer by
+/// they are larger by the root of it (measured, `docs/evidence/town-stars-v1.md`).
+const SMALL_FROM: f64 = 4096.0;
+/// Nearer than that a town is over the picture's upper edge.
+const LARGEST: f64 = 4.0;
+const GOAL: f64 = 1.25;
+/// A name is whole from this nearness on, and the last there is is at the next, with so much
+/// of 256 of it to be seen.
+const PALE_FROM: f64 = 0.3;
 const LAST: f64 = 0.05;
 const PALEST: f64 = 70.0;
-const FAR_OUT: f64 = 12.0;
 
 /// The room between two names, in pixels.
 const APART: i64 = 3;
@@ -78,9 +101,9 @@ const APART: i64 = 3;
 const STARS: &str = "CityStars.imb";
 const IN_A_STAR: f64 = 30.0;
 const IMAGES: usize = 150;
-/// How large they are against their own size, under a large name and under a small one:
-/// measured on its pictures.
-const STAR_SIZE: [f64; 2] = [0.85, 0.405];
+/// How large they are against their own size, under a name of the smallest size: measured on
+/// its pictures. They grow with the name.
+const STAR_SIZE: f64 = 0.405;
 
 impl<'a> Mark<'a> {
     /// With so many stars under its name, in place of the mark.
@@ -93,7 +116,7 @@ impl<'a> Mark<'a> {
         let Some((wide, high)) = skin.size(board, STARS, image) else {
             return self;
         };
-        let size = STAR_SIZE[usize::from(!self.style.large)];
+        let size = STAR_SIZE * self.style.grown().unwrap_or(1.0);
         let [wide, high] = [wide, high].map(|side| ((side as f64 * size).round() as i64).max(1));
         let [left, top, name_wide, name_high] = self.label;
         let at = [left + (name_wide - wide) / 2, top + name_high];
@@ -109,7 +132,7 @@ impl<'a> Mark<'a> {
         (x, y): (i64, i64),
         style: Style,
     ) -> Option<Mark<'a>> {
-        let goal = style.large;
+        let large = style.is_large();
         let (width, height) = (i64::from(frame.width), i64::from(frame.height));
         if !(0..width).contains(&x) || !(0..height).contains(&y) {
             return None;
@@ -120,14 +143,20 @@ impl<'a> Mark<'a> {
         let (wide, high, up) = match &skin {
             // Over the town's roofs, which stand about the mark.
             Some((skin, board)) => {
-                let face = face(goal);
-                let wide = skin.width(board, face, name);
-                let up = if style.close { 8 } else { width / 28 };
-                (wide, skin.line(board, face), up)
+                let face = face(style.size);
+                let grown = style.grown().unwrap_or(1.0);
+                let grow = |side: i64| (side as f64 * grown).round() as i64;
+                let wide = grow(skin.width(board, face, name));
+                // A small one is close over its town.
+                let up = match style.size {
+                    Size::Flat { .. } => width / 28,
+                    Size::Grown(times) => 8 + ((times - 1.0) * width as f64 / 40.0) as i64,
+                };
+                (wide, grow(skin.line(board, face)), up)
             }
             None => {
-                let wide = text::width(name, scale(goal)) + 2 * PADDING;
-                (wide, 7 * scale(goal) + 2 * PADDING, 7)
+                let wide = text::width(name, scale(large)) + 2 * PADDING;
+                (wide, 7 * scale(large) + 2 * PADDING, 7)
             }
         };
         let left = (x - wide / 2).clamp(0, (width - wide).max(0));
@@ -200,12 +229,20 @@ impl<'a> Mark<'a> {
             text::rect(frame, x - 2, y - 2, 5, 5, INK);
         }
         if let Some((skin, board)) = &self.skin {
-            for (dx, dy, ink) in [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, WHITE)] {
+            let inks = [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, WHITE)];
+            if self.style.grown().is_some_and(|times| times > 1.02) {
+                let letters = Letters::of(skin, board, self.name, [wide, high]);
+                for (dx, dy, ink) in inks {
+                    letters.over(frame, (left + dx, top + dy), ink);
+                }
+                return;
+            }
+            for (dx, dy, ink) in inks {
                 let at = (left + dx, top + dy);
                 skin.write(
                     frame,
                     board,
-                    face(self.style.large),
+                    face(self.style.size),
                     self.name,
                     at,
                     ink,
@@ -220,7 +257,7 @@ impl<'a> Mark<'a> {
             self.name,
             left + PADDING,
             top + PADDING,
-            scale(self.style.large),
+            scale(self.style.is_large()),
             INK,
             i64::MAX,
         );
@@ -397,12 +434,98 @@ pub(crate) fn coin(frame: &mut Frame, (x, y): (i64, i64), coin: Coin) {
     text::draw(frame, "$", x - 2, y - 3, 1, DARK, i64::MAX);
 }
 
-fn face(goal: bool) -> Face {
-    if goal {
-        Face::Large
-    } else {
-        Face::Body
+/// The face a name is written in, or measured by where it is grown.
+fn face(size: Size) -> Face {
+    match size {
+        Size::Flat { large: true } => Face::Large,
+        Size::Flat { large: false } => Face::Body,
+        Size::Grown(_) => Face::Small,
     }
+}
+
+/// A name in the large letters, brought to a size of its own: how much of each pixel they
+/// cover, 0 to 255.
+struct Letters {
+    wide: usize,
+    high: usize,
+    cover: Vec<u8>,
+}
+
+impl Letters {
+    fn of(skin: &Skin, board: &Board, name: &str, size: [i64; 2]) -> Letters {
+        let side = |side: i64| side.clamp(1, 4096) as usize;
+        let own = [
+            skin.width(board, Face::Large, name),
+            skin.line(board, Face::Large),
+        ];
+        let ([w, h], [wide, high]) = (own.map(side), size.map(side));
+        let mut frame = Frame::new(w as u32, h as u32, [0; 3]);
+        let (at, ink) = ((0, 0), [255; 3]);
+        skin.write(&mut frame, board, Face::Large, name, at, ink, i64::MAX);
+        // Down first, then across.
+        let (rows, columns) = (shares(h, high), shares(w, wide));
+        let mut half = vec![0.0f32; w * high];
+        for (row, shares) in half.chunks_mut(w).zip(&rows) {
+            for (from, share) in shares {
+                let line = &frame.rgba[from * w * 4..][..w * 4];
+                for (to, dot) in row.iter_mut().zip(line.chunks(4)) {
+                    *to += f32::from(dot[0]) * share;
+                }
+            }
+        }
+        let across = |row: &[f32]| {
+            let one = |shares: &Vec<(usize, f32)>| {
+                let all = shares.iter().map(|(from, share)| row[*from] * share);
+                all.sum::<f32>().round() as u8
+            };
+            columns.iter().map(one).collect::<Vec<u8>>()
+        };
+        Letters {
+            wide,
+            high,
+            cover: half.chunks(w).flat_map(across).collect(),
+        }
+    }
+
+    fn over(&self, frame: &mut Frame, (left, top): (i64, i64), ink: Rgb) {
+        let (width, height) = (i64::from(frame.width), i64::from(frame.height));
+        for (row, line) in (top..).zip(self.cover.chunks(self.wide)).take(self.high) {
+            for (column, cover) in (left..).zip(line) {
+                let inside = (0..height).contains(&row) && (0..width).contains(&column);
+                if *cover == 0 || !inside {
+                    continue;
+                }
+                let at = (row * width + column) as usize * 4;
+                for (under, ink) in frame.rgba[at..at + 3].iter_mut().zip(ink) {
+                    let share = u32::from(*cover);
+                    let mixed = u32::from(ink) * share + u32::from(*under) * (255 - share);
+                    *under = (mixed / 255) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// Which of `from` dots each of `to` is made of, and how much of each, for a line that is
+/// drawn longer or shorter.
+fn shares(from: usize, to: usize) -> Vec<Vec<(usize, f32)>> {
+    let step = from as f32 / to as f32;
+    // As far as the next to each side, and as a dot where it grows.
+    let reach = step.max(1.0);
+    let one = |nth: usize| {
+        let middle = (nth as f32 + 0.5) * step - 0.5;
+        let near = (middle - reach).ceil().max(0.0) as usize..from;
+        let share = |dot: usize| (dot, 1.0 - (dot as f32 - middle).abs() / reach);
+        let all = near
+            .map(share)
+            .take_while(|(dot, _)| *dot as f32 <= middle + reach);
+        let all: Vec<_> = all.filter(|(_, share)| *share > 0.0).collect();
+        let sum: f32 = all.iter().map(|(_, share)| share).sum();
+        all.into_iter()
+            .map(|(dot, share)| (dot, share / sum))
+            .collect()
+    };
+    (0..to).map(one).collect()
 }
 
 fn scale(goal: bool) -> i64 {
@@ -447,23 +570,44 @@ mod tests {
 
     #[test]
     fn names_in_perspective_grow_small_and_pale_with_distance() {
-        let at = |nearness| Style::at(nearness, 32.0, false);
-        assert_eq!(at(1.0), Some(Style::flat(true)));
-        let small = Style {
-            close: true,
-            ..Style::flat(false)
+        let grown = |away| {
+            Style::at(1.0, away, false)
+                .expect("a name")
+                .grown()
+                .unwrap()
         };
-        assert_eq!(at(0.5), Some(small));
-        assert_eq!(Style::at(1.0, 8.0, true), Some(small), "from far out");
-        assert_eq!(
-            Style::at(0.5, 32.0, true),
-            Some(Style::flat(true)),
-            "the objective's"
-        );
-        let shows = [0.29, 0.2, 0.1, 0.06].map(|near| at(near).expect("a pale one").shows);
+        // The original's by Guildford: 110, 86, 73 and 64 dots, 57.6 being the least.
+        let measured = [
+            (1097.0, 110.0),
+            (1825.0, 86.0),
+            (2584.0, 73.0),
+            (3484.0, 64.0),
+        ];
+        for (away, wide) in measured {
+            let ours = grown(away) * 57.6;
+            assert!((ours - wide).abs() < 3.0, "{ours} for {wide}");
+        }
+        assert_eq!((grown(4096.0), grown(15_000.0)), (1.0, 1.0));
+        let goal = Style::at(1.0, 15_000.0, true).expect("the objective's");
+        assert_eq!(goal.grown(), Some(GOAL));
+        let at = |nearness| Style::at(nearness, 1e4, false);
+        let shows = [0.3, 0.2, 0.1, 0.06].map(|near| at(near).expect("a pale one").shows);
         assert!(shows.windows(2).all(|two| two[0] > two[1]), "{shows:?}");
-        assert!(shows[3] >= 70 && !at(0.1).expect("one").large);
+        assert!(shows[0] == 256 && shows[3] >= 70);
         assert_eq!((at(0.05), at(0.0)), (None, None));
+    }
+
+    #[test]
+    fn a_line_is_made_longer_and_shorter_and_keeps_its_light() {
+        for (from, to) in [(10, 5), (10, 7), (10, 10), (10, 23), (1, 4)] {
+            let all = shares(from, to);
+            assert_eq!(all.len(), to);
+            for one in &all {
+                let sum: f32 = one.iter().map(|(_, share)| share).sum();
+                assert!((sum - 1.0).abs() < 1e-4 && one.iter().all(|(dot, _)| *dot < from));
+            }
+        }
+        assert_eq!(shares(3, 3), [[(0, 1.0)], [(1, 1.0)], [(2, 1.0)]]);
     }
 
     #[test]
@@ -491,7 +635,7 @@ mod tests {
         assert_ne!(half.pixel(corner.0, corner.1), ground);
         // At the frame's corner it is cut off, and does not fail.
         let mut small = Frame::new(20, 20, ground);
-        let style = Style::at(0.1, 32.0, false).expect("a pale one");
+        let style = Style::at(0.1, 1e4, false).expect("a pale one");
         let mark = Mark::of(&small, None, "Lowell", (1, 1), style).expect("in the frame");
         mark.draw(&mut small);
     }

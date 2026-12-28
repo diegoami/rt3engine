@@ -85,6 +85,46 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 
 Not done yet: what mirrors in the water beside the sky.
 
+### What moves on buildings
+
+26 of the original's buildings have parts of their own, `<building>_Anim1.3dp` and so on: the sails of a windmill, the wheels over a mine, the pump of an oil well, a crane, birds over a port. Until 2026-12-28 none of them was drawn.
+
+**Where a part turns** is the origin in its own header ([`three-dp-v1.md`](three-dp-v1.md)): for the windmill it is the hub, 135 up.
+
+**How it moves** is in `<building>_anim.3dp` (`rt3_kit::motions`):
+
+| At | What |
+|---|---|
+| 0 | the mark `0xbabe`, the bytes of a record (360), the records, the parts |
+| 16 | three words for each part |
+| then, in each record: 0 | the part, by a checksum of its entry's name |
+| 4, 8, 12 | degrees it turns each time, about the axis along, up and across |
+| 16, 20, 24 | degrees in all; nought where it has no end |
+| 64 to 84 | the same for how far it goes |
+| 124, 144 | the milliseconds of a time, and of a rest at the end |
+| 140 | flags: 1 it goes back the same way; 2, 4, 16 and 32 where it is one step of several |
+
+- **The checksum** is the CRC-32 of the name in capitals, begun at nought and mixed with `0x59bec6da`. It was found from the numbers alone, and gives the right part in 23 of the 25 files that were tried by their first record; the other two begin with another part.
+- **The axes** were read from the shapes: a mine's wheel is thin across, the sails are thin along, and an oil well's rod goes up.
+- **Held beside the original** over the port by Brighton, 2026-12-28: four of the eight birds, in five pictures of a running game, fit the shape, its place and its size within 0.75 dots where they go *with* the clock from above, as here, and within 4.5 at best the other way. In a pause they stand still.
+- **The card turns them by itself**, by the clock of the smoke, which stands in a pause. They cost the processor nothing.
+- *Not known:* whether they go faster with a faster game. The original was drawn slowly here and turned its birds slower than its file says.
+- *Declared:* they move evenly and not by steps, and no two buildings are at the same moment of it.
+- *Not followed:* parts that go in turn with others, as in a steel mill, and those set to a place first. They stand still as their model has them.
+
+### What is built on later
+
+An industry that is upgraded has more walls, `<building>_Upgrade1.3dp`, with their own chimneys, lamps and parts that move. They stand beside the first ones, not in their place: a port's second pier lies clear of the first, and none of 25 kinds has walls in each other. On the card only.
+
+### Sparks
+
+20 electric engines have a place `TsparksA`: a star of 7.7 units that is gone in a quarter of a second, and a number of 9,958, taken for the milliseconds until the next. It flashes at a moment of its own in each such time (declared). The nuclear and the electric power plant have small ones, for welding. The picture is
+the original's: `Data/Other/Particles.dat` says where on the sheet each particle lies, by the CRC-32 of its name in capitals.
+
+The colours of `emitters.dat` have blue first. They were read the other way round until 2026-12-28, which hardly showed in grey smoke.
+
+*Left out:* the falling coal, ore and water of a few buildings, less than a unit wide, and fire.
+
 ### The fields of farms
 
 A farm that the game drew as it opened has its field, in the shape that was drawn for it ([`town-change-v1.md`](town-change-v1.md#the-fields-of-farms)). Its plants are the original's: each crop is a wood of its own in the tables of
