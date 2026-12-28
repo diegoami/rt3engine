@@ -529,6 +529,7 @@ fn only_looks(control: Control) -> bool {
             | Control::CloseBank
             | Control::BankScroll(_)
             | Control::Log
+            | Control::Panels
             | Control::LogTopic(_)
             | Control::LogRow(_)
             | Control::LogScroll(_)

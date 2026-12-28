@@ -51,6 +51,7 @@ pub fn poll(
     keys: &mut dyn FnMut(&mut SessionHost) -> bool,
 ) -> (Routed, ChromeState) {
     let routed = chrome.route(poll);
+    let room = chrome.viewport();
     let was = ((clock.paused(), clock.speed()), host.kept().clone());
     host.poll(&routed.world);
     if keys(host) {
@@ -61,6 +62,11 @@ pub fn poll(
     }
     if let Some(point) = routed.overview {
         chrome.navigate(point, host);
+    }
+    // The world has the room that the panels leave it.
+    if chrome.viewport() != room {
+        let room = chrome.viewport();
+        host.resize(room.w as u32, room.h as u32);
     }
     // Say what the clock or the file menu just did.
     chrome.tick(poll.t_ms);

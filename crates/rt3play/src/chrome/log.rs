@@ -129,7 +129,11 @@ impl Chrome {
     }
 
     pub(super) fn turn_log(&mut self) {
-        self.book.open = !self.book.open;
+        self.open_log(!self.book.open);
+    }
+
+    pub(super) fn open_log(&mut self, open: bool) {
+        self.book.open = open;
         self.book.first = 0;
         // A tall list has the same place.
         self.expanded &= !self.book.open;
@@ -174,7 +178,7 @@ impl Chrome {
         let v = self.viewport;
         let pad = self.art(12.0);
         let w = self.art(WIDE).min(v.w * 2 / 5);
-        let bottom = match self.folds() {
+        let bottom = match self.folds() || self.bare() {
             true => v.bottom(),
             false => self.pane().y - self.art(56.0),
         };
