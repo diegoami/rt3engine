@@ -56,7 +56,7 @@ fn a_tower_goes_where_it_ends_no_travel() {
         eprintln!("RT3_HOME unset; skipping where a tower goes");
         return;
     };
-    let new = new_map_session(&home, "Louisiana", 600, 7, true).expect("a game");
+    let new = new_map_session(&home, "Louisiana", 600, 8, true).expect("a game");
     let places = new.places();
     let of = |name: &str| places.iter().find(|one| one.name == name).unwrap().at;
     let (houston, beaumont) = (of("Houston"), of("Beaumont"));

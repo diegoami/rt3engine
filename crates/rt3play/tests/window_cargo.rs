@@ -154,7 +154,8 @@ fn ireland_shows_its_goods_and_the_loads_it_asks_for() {
         action: rt3ctl::session_cmd::Action::InitMap {
             map: "Ireland".to_string(),
             months: 600,
-            seed: 7,
+            // Here no house stands where its stations and its line go.
+            seed: 13,
             costs: true,
             computer_players: 0,
         },

@@ -369,7 +369,8 @@ fn a_new_train_whose_stops_are_changed_goes_at_its_own_speed() {
         action: rt3ctl::session_cmd::Action::InitMap {
             map: "Louisiana".to_string(),
             months: 600,
-            seed: 7,
+            // Here no house stands where its stations go.
+            seed: 10,
             costs: true,
             computer_players: 0,
         },

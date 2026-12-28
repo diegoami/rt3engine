@@ -180,7 +180,37 @@ unit of height, however it is spread.
 - A piece whose direction is more than **0.6 rad** off the one it is held against ends the track (`0x0049eab2`).
 - From an end that has a neighbour, a target nearer than **2.715 cells** and more than **45°** and less than **135°** off its direction lays nothing (`0x0049d587` to `0x0049d6ee`).
 
-So a sharp bend can be laid by short drags, and of our joints about one in a thousand is over 0.6. Not tried in the running game: any of the three numbers above.
+Of our joints about one in a thousand is over 0.6. *Corrected 2026-12-28:* this said that a sharp bend can be laid by short drags. In the running game short drags lay nothing.
+
+**The shortest drag that lays anything, and why, is not known** (Track E, vanilla 1.05, *Britain*, 2026-12-28, a fresh load for each drag). From the middle of the end piece:
+
+| Where | Turn | Nothing at, in cells | Laid at |
+|---|---:|---|---|
+| Flat open land, end (226.91, 132.56) | 0 | 0.70 | 0.80 to 1.30, two pieces at least |
+| | 0.35 rad | | 0.90, 1.00, 1.10 |
+| End (208.38, 51.87), no building within 1.5 cells | 0 | 0.93 to 1.20 | 1.30 to 1.60, three pieces at least |
+| | −0.3 rad | 0.93 to 1.31 | 1.40 to 1.60 |
+
+So the limit goes by the place. No drag laid a single piece. Where nothing was laid the end piece stayed the same to the byte.
+
+**Seen from far above, longer drags lay nothing either.** Before it lays, the program looks for a piece of track near the target, and returns if that is the end the drag starts from (`0x0049d720`, `0x00494cb0`). How near goes by the distance from the point of view to the target (`0x004918e0`). Tried from the second end of the table, straight ahead:
+
+| Point of view above the target, in units | Nothing at, in cells | Laid at |
+|---|---|---|
+| 150 | 1.20 | 1.30, 1.60, 2.10 |
+| 3,000 | 1.20 | 1.30, 1.60 |
+| 9,000 | 1.20, 1.30, 1.60, 2.00, 2.60 | |
+
+At 9,000 units that is more than the reading gives, which has the limit at 1.6 to 2.0 cells there.
+
+**Read of the laying itself, without finding the reason** (2026-12-28, `0x0049e4d0` to `0x0049f880`):
+
+- The first piece is always tried, and another as long as the target is more than one piece (0.362 cells) from the last one's middle. By this alone a drag of 0.70 cells would lay one piece, one of 0.80 two, one of 1.20 three.
+- After each piece it is asked whether it may stay (`0x004a3810`: its height over the ground, a bridge, a tunnel), whether it is too steep, and whether its edges are on a building's ground. One that may not is taken away and the drag ends.
+- So nothing is left where the first piece may not stay, or where a lone piece is taken back later. On the flat land the second would fit the limit between 0.70 and 0.80. It does not fit the other end, where 1.20 lays nothing though three pieces have room.
+- **Open:** what refuses it at that end, and why Dorchester's no. 22 bent its end piece and gave up. To see which way out the program takes, it would have to be watched as it runs.
+
+*Withdrawn the same day:* that this is why the short drags above laid nothing. They were all made from 150 units, where the reading gives 0.23 cells, and laid again with the camera near and far they came out the same, piece for piece. That it parted the first 36 drags was chance.
 
 **Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
 
@@ -193,9 +223,46 @@ In this engine only the buildings that the map file holds are in the way. The ho
 | *Italy* 7 | 18 | 11 | 23 |
 
 **Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): looked up by Track E in its save of January 1840, which is another start than ours (its seed 1 is not our seed 1). Near Ayr a house stands 1.0 cell straight before the end where even a drag straight ahead laid nothing. Near Portsmouth one stands 0.3 cells beside the recorded way, just where every drag laid nothing. *Not tried:* the same drags with the houses taken away.
-**To be mended** by a rule of its own.
+**In the engine since `obstacles` 1** (2026-12-28), a boot field that new games but *Go West!* have:
+
+- The ground of each building a game drew is kept in quarters of a cell, from the body of its `.bty` grid. Track is asked at the far edge of each piece and halfway along it, at both sides, 16.7 units off its middle; not in a tunnel. A line that meets one is refused as a whole, `CrossesFootprint`, where the original stops before it. Stations, towers and works are refused on such ground too.
+- The search for a way leads round. Where it finds none in whole cells it looks again in half ones, in games with this rule alone; an older game refuses what it refused (`crates/engine/tests/route_between_houses.rs`).
+- A building that nobody owns can be taken down ([taking-down-v1.md](taking-down-v1.md)).
+- **Held against the original's files first.** Of the 6,269 pieces of track on *War Effort* one has a corner on a building's body; 122 would if the same track lay 1.25 cells off, and 15 if the buildings were turned the other way.
+- **How a building stands.** Each of the opening has the type and the turn that the original's own drawing gives it, which this engine reproduces ([new-game-openings-v1.md](new-game-openings-v1.md)): a quarter from none to three, one more for each try, any angle from the 26th try on. Its ground is counted by the same sum as when it was placed (`0x004197e0`). Of one that a town adds later only the place, the kind and the size are known. *Declared:* its type is one of those that the town's style has and its turn a quarter from none to three, both by its number; no draw of chance is taken for them. The window shows both as they stand. The buildings of the map itself are in the way with the whole rectangle of their body, as before.
+- **A game taken over from an original save** has it since `save_state` 7: the save's own buildings by their bodies, turned as they stand there, and those that come later as in a new game. Of the track in five saves, 14,077 looks at pieces that the original laid itself, 1 lies on a building, on *War Effort*; 254 would if it lay 1.25 cells aside. (3 and 251 before the ground was counted by the original's own sum.)
+
+**It answers why rivals built too much.** Rivals ask the same world. The original's one game against means of this engine, nothing fitted:
+
+| | The original | Without the rule | With it |
+|---|---:|---:|---:|
+| *Southern Pacific*, 4 years, 8 games: stations | 22 | 23.9 | 21.1 |
+| miles | 1,230 | 1,423 | 1,201 |
+| *Germantown* from the same start, 5 years, 30 games: stations | 8 | 8.7 | 8.5 |
+| miles | 315 | 376 | 358 |
+| *Germantown*, 10 years, 8 games: stations | 9 | 9.5 | 8.9 |
+| miles | 386 | 464 | 399 |
+
+Played on 2026-12-28 with the buildings as they were drawn, both columns by the same `main` otherwise. While every building still lay unturned, *Germantown* came out nearer: 342 miles after 5 years and 384 after 10. So the rule explains most of the surplus on *Southern Pacific* and after ten years at *Germantown*, and after five years there less than a third of it. What makes the rest is not known.
+
+**What it does to the scripted player that did not know of it** (ten plays, before and after): *Britain* bronze three times as before; *Third Republic* gold twice, three years later; *Italy* gold, and silver for gold; *Eastern Canada* silver for gold, and lost for gold; *Mexico* lost for gold.
 
 **Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
+
+**Two lines of ours laid in the original: the prediction failed** (2026-12-28, Track E, vanilla 1.05, its own game of *Britain* in January 1840). Our search found both ways among that save's own houses. Said beforehand: both are laid to their end, and each costs within 8 % of ours, for the same corners and without stations. Laid twice, the same both times:
+
+| Line | Said | Paid | Off by | Drags that laid nothing |
+|---|---:|---:|---:|---|
+| Ayr to Glasgow | $168,680 | $222,156 | +31.7 % | 2 of 9 |
+| Dorchester to Portsmouth | $267,814 | $280,077 | +4.6 % | 3 of 27, and one more that was needless by then |
+
+- **Both failed**, and the second line's price is no success, for the course is not ours either. After each drag that laid nothing the next began in another direction and swung wide.
+- **Four of the five were short**, 0.56 to 0.99 cells, and left the end piece the same to the byte. No house was in their way. Why nothing is laid is not known, see above.
+- **The fifth is open** (Dorchester's no. 22, 3.57 cells, 0.78 rad): the end was bent and then given up, with two houses near.
+- **The price is not the difference:** our rule over the 74 pieces that were laid from Ayr gives $213,601 for the $222,156 paid, 4 % less.
+- **Not shown by this:** that a line of ours can be laid with longer drags.
+
+**A drag in our window does the first two alike** (2026-12-28, `TrackTool::led`): where its line runs into a building it is led past it by one point beside the building, on the side where it stays shorter and as near as it may, up to 12 steps of a quarter of a cell. Declared, not the original's search at `0x0049cc40`, which was not read through: only that it bends, and to which end, was seen. **It differs in the third:** a drag that ends at a house lays nothing here and says what is in the way, where the original lays the track up to it. A drag that would have to pass several houses on different sides lays nothing either. Points laid by single clicks are kept as they are set. Test: `a_drag_bends_round_a_house` in `crates/rt3play/tests/window_drag.rs`.
 
 ## Bridges
 

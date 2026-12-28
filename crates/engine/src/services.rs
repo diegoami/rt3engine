@@ -6,8 +6,8 @@ use crate::bridge::PIECE;
 use crate::site::rectangle;
 use crate::standing::Service;
 use crate::track::{
-    crossed_owner, distance, polygons_overlap, segment_crosses_polygon, Network, StationRefusal,
-    TrackSpot, TrackWorld, WorldPoint, CONTACT_TOLERANCE,
+    building_under, crossed_owner, distance, polygons_overlap, segment_crosses_polygon, Network,
+    StationRefusal, TrackSpot, TrackWorld, WorldPoint, CONTACT_TOLERANCE,
 };
 
 /// The version of these rules a new game is started with.
@@ -226,6 +226,12 @@ pub fn check_service(
     }
     if let Some(none) = world.no_rights(at) {
         return Err(StationRefusal::NoRights(none));
+    }
+    if let Some((slot, building_type)) = building_under(&polygon, world) {
+        return Err(StationRefusal::OverlapsBuilding {
+            slot,
+            building_type,
+        });
     }
     for footprint in world.footprints() {
         if polygons_overlap(&polygon, &footprint.polygon) {

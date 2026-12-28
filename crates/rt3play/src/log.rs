@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{IndustryView, Outcome, Priority, ScenarioDate, Session, SessionOrder};
-use engine::track::{distance, WorldPoint};
+use engine::track::{distance, WorldPoint, TERRAIN_CELL_UNITS as CELL_UNITS};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
 
@@ -467,6 +467,19 @@ impl Log {
             SessionOrder::TakeDownService { .. } => {
                 let words = "A service building is taken down".to_string();
                 (Topic::Building, words, None, Of::Other)
+            }
+            SessionOrder::TakeDownBuilding { building } => {
+                // Its place in the list stays its own when it is gone.
+                let gone = session.freight().and_then(|freight| {
+                    let map = freight.map();
+                    let one = map.buildings.get(*building)?;
+                    let at = [one.x, one.z].map(|at| at * CELL_UNITS);
+                    Some((map.kinds[one.kind].name.clone(), at))
+                });
+                let (name, at) = gone.unzip();
+                let name = name.unwrap_or_else(|| "Building".to_string());
+                let words = format!("{name} taken down");
+                (Topic::Building, words, at, Of::Other)
             }
             SessionOrder::BuyAccess { territory } => {
                 let one = session.territories().and_then(|map| map.get(*territory));

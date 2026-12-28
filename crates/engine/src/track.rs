@@ -14,6 +14,8 @@ use std::sync::Arc;
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trees::Trees;
 
+use crate::bridge::BridgeKind;
+use crate::freight::{Covered, HALF_TRACK};
 use crate::laying::{self, As, Crossing, Deck, Laying};
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
 use crate::pieces::Factors;
@@ -363,6 +365,16 @@ fn check_site(
     {
         return Err(StationRefusal::NoRights(none));
     }
+    if world.has_obstacles() {
+        let building = building_under(&polygon, world);
+        let building = building.or_else(|| building_in_the_way(track, world).map(|way| way.1));
+        if let Some((slot, building_type)) = building {
+            return Err(StationRefusal::OverlapsBuilding {
+                slot,
+                building_type,
+            });
+        }
+    }
     for footprint in world.footprints() {
         let crossed = track
             .windows(2)
@@ -393,6 +405,113 @@ fn check_site(
         Some(owner) => Err(StationRefusal::OverlapsOthersTrack { owner }),
         None => Ok(()),
     }
+}
+
+/// The buildings that a game drew are named in a refusal from this number on.
+pub const DRAWN_BASE: usize = 300_000;
+
+fn named((building, kind): (usize, &str)) -> (usize, String) {
+    (DRAWN_BASE + building, kind.to_string())
+}
+
+/// The first building of those a game drew that a path would run over, and the path's
+/// segment there. Asked as the original does at the far edge of each piece, on both sides,
+/// and halfway along them (`0x0049ed16` to `0x0049ee22`); not in a tunnel.
+fn building_in_the_way(
+    points: &[WorldPoint],
+    world: &dyn TrackWorld,
+) -> Option<(usize, (usize, String))> {
+    if points.len() < 2 || !world.has_obstacles() {
+        return None;
+    }
+    let ends = crate::bridge::vertex_distances(points);
+    let length = ends[ends.len() - 1];
+    let count = (length / crate::bridge::PIECE).ceil();
+    if !(count >= 1.0 && count.is_finite()) {
+        return None;
+    }
+    let half = length / count / 2.0;
+    let mut under = None;
+    (1..=count as usize * 2).find_map(|nth| {
+        let along = nth as f64 * half;
+        let segment = ends[1..].partition_point(|end| *end < along);
+        let segment = segment.min(points.len() - 2);
+        let at = crate::bridge::point_at(points, &ends, along);
+        let found = beside(at, points[segment], points[segment + 1], world)?;
+        let tunnels = under.get_or_insert_with(|| {
+            let raised = crate::bridge::raised(points, world).into_iter();
+            let tunnels = raised.filter(|one| one.bridge == Some(BridgeKind::Tunnel));
+            tunnels
+                .map(|one| [one.from(), one.to()])
+                .collect::<Vec<_>>()
+        });
+        let below = tunnels
+            .iter()
+            .any(|[from, to]| (*from..=*to).contains(&along));
+        (!below).then(|| (segment, named(found)))
+    })
+}
+
+/// The building under either edge of track at a place, that runs as from `a` to `b`.
+fn beside(
+    at: WorldPoint,
+    a: WorldPoint,
+    b: WorldPoint,
+    world: &dyn TrackWorld,
+) -> Option<(usize, &str)> {
+    let long = distance(a, b);
+    if long <= 0.0 {
+        return None;
+    }
+    let side = [(a[1] - b[1]) / long, (b[0] - a[0]) / long].map(|part| part * HALF_TRACK);
+    let left = world.building_at([at[0] + side[0], at[1] + side[1]]);
+    left.or_else(|| world.building_at([at[0] - side[0], at[1] - side[1]]))
+}
+
+/// Whether some building that a game drew stands in the way of a straight stretch, for the
+/// search of a way: whether its middle or either edge runs over any ground of one. A path is
+/// asked at some places of these lines alone, so what passes here passes there.
+pub(crate) fn is_built_over(a: WorldPoint, b: WorldPoint, world: &dyn TrackWorld) -> bool {
+    let long = distance(a, b);
+    if !world.has_obstacles() || long <= 0.0 {
+        return false;
+    }
+    let side = [(a[1] - b[1]) / long, (b[0] - a[0]) / long];
+    [-HALF_TRACK, 0.0, HALF_TRACK].into_iter().any(|aside| {
+        let [from, to] = [a, b].map(|at| [at[0] + side[0] * aside, at[1] + side[1] * aside]);
+        // Where the line goes from one quarter of a cell into the next.
+        const QUARTER: f64 = TERRAIN_CELL_UNITS / rt3_kit::quarters::QUARTERS as f64;
+        let mut parts = vec![0.0, 1.0];
+        for axis in 0..2 {
+            let (low, high) = (from[axis].min(to[axis]), from[axis].max(to[axis]));
+            let first = (low / QUARTER).ceil() as i64;
+            let lines = (first..).map(|line| line as f64 * QUARTER);
+            let crossed = lines.take_while(|line| *line < high);
+            parts.extend(crossed.map(|line| (line - from[axis]) / (to[axis] - from[axis])));
+        }
+        parts.sort_by(f64::total_cmp);
+        let on = |part: f64| [0, 1].map(|axis| from[axis] + (to[axis] - from[axis]) * part);
+        // Between two such places it stays in one.
+        let within = parts.windows(2).map(|pair| (pair[0] + pair[1]) / 2.0);
+        let mut places = within.chain([0.0, 1.0]);
+        places.any(|part| world.building_at(on(part)).is_some())
+    })
+}
+
+/// The building of those a game drew that has ground under a rectangle.
+pub(crate) fn building_under(
+    corners: &[WorldPoint],
+    world: &dyn TrackWorld,
+) -> Option<(usize, String)> {
+    let [a, b, _, d] = corners else { return None };
+    const STEP: f64 = 11.5;
+    let [across, down] = [b, d].map(|to| (distance(*a, *to) / STEP).ceil().max(1.0) as usize);
+    let mut all = (0..=across).flat_map(|i| (0..=down).map(move |j| (i, j)));
+    all.find_map(|(i, j)| {
+        let (u, w) = (i as f64 / across as f64, j as f64 / down as f64);
+        let at = [0, 1].map(|k| a[k] + (b[k] - a[k]) * u + (d[k] - a[k]) * w);
+        world.building_at(at).map(named)
+    })
 }
 
 /// The other company whose track something with these corners lies across, by its
@@ -500,6 +619,15 @@ pub trait TrackWorld {
     /// The tunnels and overpasses of a path laid so.
     fn decks(&self, _points: &[WorldPoint]) -> Vec<Deck> {
         Vec::new()
+    }
+    /// The building that a game drew on whose ground a place lies, by its place in the list,
+    /// and what it is.
+    fn building_at(&self, _at: WorldPoint) -> Option<(usize, &str)> {
+        None
+    }
+    /// Whether a game's own buildings are in the way at all.
+    fn has_obstacles(&self) -> bool {
+        false
     }
     /// The steepest ground plain track may lie on, over the length of a piece; `None` where
     /// it lies on any.
@@ -2226,6 +2354,8 @@ pub struct SessionTrackWorld<'a> {
     pub build_bars: BuildBars,
     /// The steepest ground plain track may lie on, in a game that has a bound.
     pub steepest: Option<f64>,
+    /// The ground of the buildings a game drew, where it is in the way.
+    pub covered: Option<&'a Covered>,
 }
 
 /// Which cells of a map hold open water, by the original's own table
@@ -2480,6 +2610,12 @@ impl TrackWorld for SessionTrackWorld<'_> {
     fn steepest(&self) -> Option<f64> {
         self.steepest
     }
+    fn building_at(&self, at: WorldPoint) -> Option<(usize, &str)> {
+        self.covered?.at(at)
+    }
+    fn has_obstacles(&self) -> bool {
+        self.covered.is_some()
+    }
 }
 
 /// The rules a draft must already meet while it is being laid: every rule
@@ -2522,6 +2658,14 @@ fn validate_geometry(
                 });
             }
         }
+    }
+    if let Some((segment, (slot, building_type))) = building_in_the_way(points, world) {
+        return Err(Refusal::CrossesFootprint {
+            slot,
+            building_type,
+            provenance: Provenance::Declared,
+            segment,
+        });
     }
     for (index, triple) in points.windows(3).enumerate() {
         let degrees = turn_degrees(triple[0], triple[1], triple[2]);
@@ -2712,6 +2856,7 @@ mod tests {
             track_left: None,
             build_bars: BuildBars::default(),
             steepest: None,
+            covered: None,
         };
         check(&world)
     }
@@ -2751,6 +2896,7 @@ mod tests {
                 track_left: None,
                 build_bars: BuildBars::default(),
                 steepest: None,
+                covered: None,
             };
             assert!(nan.is_water(at(0.6, 0.2)));
             assert!(!nan.is_water(at(0.2, 0.6)));

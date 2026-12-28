@@ -282,6 +282,12 @@ impl TrackWorld for As<'_> {
     fn steepest(&self) -> Option<f64> {
         self.world.steepest()
     }
+    fn building_at(&self, at: WorldPoint) -> Option<(usize, &str)> {
+        self.world.building_at(at)
+    }
+    fn has_obstacles(&self) -> bool {
+        self.world.has_obstacles()
+    }
 }
 
 /// The least a hill rises over the entrance of a tunnel, in world units.

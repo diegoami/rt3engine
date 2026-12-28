@@ -91,6 +91,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
         track_left: None,
         build_bars: Default::default(),
         steepest: None,
+        covered: None,
     };
     let next = |from: u32, seen: &BTreeSet<u32>| {
         let near = pieces[&from].neighbors.into_iter().flatten();

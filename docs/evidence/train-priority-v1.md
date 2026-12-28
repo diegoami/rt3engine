@@ -29,7 +29,7 @@
 - **The window:** the original's button before each train of the list and in the train's own pane, with what it does on the help strip; *Unloading* and *Loading* as states of their own; a line in the log for each order. A stopped train says *Stopped*, which the original leaves to the button.
 - **Rename** is a button in the pane of a train and at the foot of a station's sheet, where the original has Ctrl and a click. It opens a box in which the keys write, by the keyboard that the player has, and do nothing else until Enter, Esc or a button. What the player calls a train or a station is what the lists, the signs in the world and the log say from then on. In the row a name stands with a colon in place of the number and its bracket.
 - *Declared:* unloading is the first part of a stand at a stop and loading the rest, each as long as its own work takes ([train-movement-v1.md](train-movement-v1.md)).
-- **The lowest place for a train on another company's track has no case here** and is not made: no track of the player's or of another company may join another's (`Refusal::OthersTrack`), so no train ever runs on any. It belongs to the day when tracks are shared.
+- **The lowest place for a train on another company's track has no case here** and is not made: no track of the player's or of another company may join another's (`Refusal::OthersTrack`), so no train ever runs on any. In the original tracks can be shared: [shared-track-v1.md](shared-track-v1.md).
 - **Not made:** the place in the list; the famous trains' star.
 
 Tests: `crates/engine/tests/train_priority.rs`, `crates/rt3play/tests/window_priority.rs`.

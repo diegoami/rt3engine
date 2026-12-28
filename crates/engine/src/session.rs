@@ -70,6 +70,8 @@ mod standing;
 mod straight;
 mod takedown;
 mod towns;
+use towns::Obstacles;
+pub use towns::{Building, DrawnBuilding};
 mod ways;
 
 use confiscate::Aside;
@@ -88,7 +90,7 @@ pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
-pub use ways::NoWay;
+pub use ways::{Look, NoWay};
 
 use crate::laying::Laying;
 use crate::standing::Railways;
@@ -394,6 +396,8 @@ pub struct Session {
     water_by_table: bool,
     /// Whether plain track lies on no ground that is too steep.
     steep_ground: bool,
+    /// The ground of the buildings the game drew, where it is in the way of track.
+    obstacles: Option<Obstacles>,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1192,6 +1196,8 @@ pub enum SessionOrder {
     /// Takes down a service tower or a maintenance shed, by its place among the company's
     /// buildings: those of the railway the game began with, and those built or bought since.
     TakeDownService { building: usize },
+    /// Takes down a building that nobody owns, by its number, for what it would cost to buy.
+    TakeDownBuilding { building: usize },
     /// Builds a service tower or a maintenance shed beside track that is there: at the
     /// point `at` of path `path`, where trains that lack what it has stop for it. The
     /// building stands on one side of the line or, `flipped`, on the other.
@@ -1266,6 +1272,9 @@ impl SessionOrder {
             SessionOrder::TakeDownStation { station } => format!("take-down-station {station}"),
             SessionOrder::TakeDownService { building } => {
                 format!("take-down-service {building}")
+            }
+            SessionOrder::TakeDownBuilding { building } => {
+                format!("take-down-building {building}")
             }
             SessionOrder::ChooseCargo {
                 train,
@@ -1798,6 +1807,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             steep_ground: false,
+            obstacles: None,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1894,6 +1904,7 @@ impl Session {
             rivers: None,
             water_by_table: false,
             steep_ground: false,
+            obstacles: None,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2615,6 +2626,7 @@ impl Session {
             track_left: self.track_left,
             build_bars: self.bars_now(),
             steepest: self.steep_ground.then_some(crate::bridge::STEEPEST),
+            covered: self.obstacles.as_ref().map(|one| &*one.covered),
             pieces: self
                 .track_factors()
                 .zip(self.trade.as_ref().map(|trade| &trade.market.trees)),
@@ -4140,6 +4152,10 @@ impl Session {
                 self.take_down(&TakeDown::Service(building))
                     .map_err(Refusal::TakeDown)?;
             }
+            SessionOrder::TakeDownBuilding { building } => {
+                self.take_down(&TakeDown::Building(building))
+                    .map_err(Refusal::TakeDown)?;
+            }
             SessionOrder::SetPriority { train, priority } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
@@ -4922,6 +4938,9 @@ impl Session {
             }
             if self.has_express() {
                 writeln!(out, "express {EXPRESS_VERSION}").unwrap();
+            }
+            if self.obstacles.is_some() {
+                writeln!(out, "obstacles {}", crate::freight::OBSTACLES_VERSION).unwrap();
             }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
