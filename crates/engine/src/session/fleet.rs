@@ -418,7 +418,7 @@ pub(super) struct Owned {
     /// A reporting account rebuilt during replay, outside the state digest.
     pub(super) operating: TrainOperating,
     /// The profit of the year before, and of all years that are over. The same.
-    pub(super) over: (Option<f64>, f64),
+    pub(super) years: (Option<f64>, f64),
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -624,7 +624,7 @@ impl Owned {
             waits_for_cars: self.lacks_cars(),
             last: self.last.as_ref(),
             operating: Some(self.operating),
-            profits: Some((self.over.0, self.over.1 + self.operating.profit())),
+            profits: Some((self.years.0, self.years.1 + self.operating.profit())),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -1736,7 +1736,7 @@ impl Session {
                 loads_for: None,
                 last: None,
                 operating: TrainOperating::default(),
-                over: (None, 0.0),
+                years: (None, 0.0),
                 waits: false,
             });
         }
@@ -1882,7 +1882,7 @@ impl Session {
             train.id = self.player_train_id;
             train.last = None;
             train.operating = TrainOperating::default();
-            train.over = (None, 0.0);
+            train.years = (None, 0.0);
             if let Some(fleet) = &mut self.fleet {
                 fleet.trains.push(train);
             }
