@@ -63,7 +63,7 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-pub use air::{Smoke, Worn, PUFFS};
+pub use air::{Lamp, Smoke, Worn, PUFFS};
 pub use daylight::Daylight;
 
 /// A model in its place, standing upright. The card has each model once, and is told only
@@ -99,6 +99,7 @@ pub struct Still<'a> {
     pub kinds: &'a [Option<Rc<Model>>],
     pub trees: &'a [Planted],
     pub smoke: &'a [Smoke],
+    pub lamps: &'a [Lamp],
     pub lines: &'a [Line],
 }
 

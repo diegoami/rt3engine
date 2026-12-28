@@ -79,10 +79,10 @@ have still to be checked. *Night Extra Brightness* stood at 0 %.
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees, in a plain light at any hour | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
-| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
+| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: rain, and the lights in windows at night; of the track the original's wires for electric engines, and tunnels.
+Not done yet: rain; trees as far out as at *Ultra High*, and the crops round farms; of the track the original's wires for electric engines, and tunnels.
 
 ### Worn earth
 

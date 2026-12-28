@@ -21,7 +21,8 @@ struct View {
   horizon: vec4f,
   // The sky overhead, and how dark shadows are.
   zenith: vec4f,
-  // The same share for trees, water and track; for models; and how much of the stars shows.
+  // The same share for trees, water and track; for models; how much of the stars shows; and
+  // how far the lamps are lit.
   lights: vec4f,
 };
 @group(0) @binding(0) var<uniform> view: View;
@@ -147,8 +148,10 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let blue = mix(view.horizon.rgb, view.zenith.rgb, smoothstep(0.02, 0.55, way.y));
   // Clouds have some of the sky's colour, and at night little light.
   let foot = view.horizon.rgb;
-  let tone = mix(vec3f(1.0), foot / max(max(foot.r, max(foot.g, foot.b)), 0.01), 0.5);
-  let clouds = cloud.rgb * 0.92 * tone * smoothstep(0.0, 0.7, view.horizon.w);
+  let light = view.horizon.w;
+  let own = foot / max(max(foot.r, max(foot.g, foot.b)), 0.01);
+  let tone = mix(vec3f(1.0), own, 0.5 * smoothstep(0.3, 0.6, light));
+  let clouds = cloud.rgb * 0.92 * tone * mix(0.36, 1.0, smoothstep(0.25, 0.7, light));
   return mix(blue, clouds, cloud_share(way, cloud));
 }
 
@@ -195,7 +198,24 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   return clamp((alpha - 0.45) / max(wide, 0.0001) + 0.5, 0.0, 1.0);
 }
 
+// How much of a pane there is: of one texel, for between a wall and a hole the smoothing
+// makes half clear ones that are none. Farther off it looks at the sheet's second or third
+// picture.
+fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
+  if (view.lights.w == 0.0) { return 0.0; }
+  // Near by it is smooth where all about it is a pane, or its wall.
+  let four = textureGather(3, tex, smooth_, uv);
+  if (min(min(four.x, four.y), min(four.z, four.w)) > 0.5 && wide * f32(textureDimensions(tex, 0).x) < 1.0) {
+    return 1.0 - smoothed;
+  }
+  let level = clamp(i32(log2(max(wide * f32(textureDimensions(tex, 0).x), 1.0)) + 0.5), 0, min(2, i32(textureNumLevels(tex)) - 1));
+  let side = vec2i(textureDimensions(tex, level));
+  let alpha = textureLoad(tex, min(vec2i(fract(uv) * vec2f(side)), side - 1), level).a;
+  return select(0.0, 1.0 - alpha, alpha > 0.5);
+}
+
 @fragment fn model(in: Seen) -> @location(0) vec4f {
+  let texel_wide = max(length(dpdx(in.uv)), length(dpdy(in.uv)));
   let texel = textureSample(tex, smooth_, in.uv);
   let alpha = cut(texel.a, fwidth(texel.a));
   if (alpha < 0.1 || gone(in)) { discard; }
@@ -204,7 +224,10 @@ fn cut(alpha: f32, wide: f32) -> f32 {
     let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
     light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   }
-  let colour = texel.rgb * unpack4x8unorm(in.paint).rgb * light * view.lights.y;
+  // What is not quite whole of a texture is a window, and says how bright it is at night.
+  let window = pane(in.uv, texel_wide, texel.a) * 2.2 * view.lights.w;
+  let day = texel.rgb * unpack4x8unorm(in.paint).rgb * light * view.lights.y;
+  let colour = mix(day, vec3f(0.93, 0.92, 0.66), clamp(window, 0.0, 1.0));
   return vec4f(hazy(colour, in.world), alpha);
 }
 
@@ -337,6 +360,60 @@ struct Puff {
   return vec4f(texel.rgb * in.colour.rgb, texel.a * in.colour.a);
 }
 
+// A lamp's glow, or its cone of light: a flat thing that turns to the eye. How large and
+// how bright is by eye beside the original.
+struct Lit {
+  @builtin(position) clip: vec4f,
+  // Along the cone and across it; or both ways from the glow's middle.
+  @location(0) at: vec2f,
+  @location(1) colour: vec3f,
+  @location(2) @interpolate(flat) cone: f32,
+};
+
+@vertex fn lamp_at(
+  @builtin(vertex_index) index: u32, @location(0) place: vec4f, @location(1) goes: vec4f,
+  @location(2) colour: vec4f,
+) -> Lit {
+  var corners = array<vec2f, 6>(
+    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+    vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let corner = corners[index];
+  var out: Lit;
+  out.cone = step(0.001, goes.w);
+  let away = distance(place.xyz, view.eye.xyz);
+  let bright = place.w * view.lights.w;
+  if (out.cone > 0.5) {
+    let along = corner.y * 0.5 + 0.5;
+    let side = cross(goes.xyz, place.xyz + goes.xyz * 0.5 - view.eye.xyz);
+    let out_of = side / max(length(side), 0.001);
+    let at = place.xyz + goes.xyz * along + out_of * corner.x * goes.w * 0.5 * max(along, 0.03);
+    out.clip = on_lens(at, 3.0);
+    out.at = vec2f(corner.x, along);
+    out.colour = colour.rgb * bright * 0.65;
+  } else {
+    // Never less than a few pixels, and fainter where that is more than it is.
+    let own = 4.6 * (0.5 + 0.5 * place.w);
+    let least = away * 0.0045;
+    let half = max(own, least);
+    out.clip = on_lens(place.xyz, 8.0);
+    out.clip += vec4f(corner * half * view.lens.xy, 0.0, 0.0);
+    out.at = corner;
+    out.colour = colour.rgb * bright * mix(1.0, own / half, 0.7);
+  }
+  return out;
+}
+
+@fragment fn lamp(in: Lit) -> @location(0) vec4f {
+  var much = 0.0;
+  if (in.cone > 0.5) {
+    much = (1.0 - in.at.x * in.at.x) * pow(1.0 - in.at.y, 1.4);
+  } else {
+    let off = length(in.at);
+    much = 1.0 - smoothstep(0.1, 0.35, off) + 0.45 * pow(max(1.0 - off, 0.0), 2.0);
+  }
+  return vec4f(in.colour * much, 1.0);
+}
+
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };
 
 @vertex fn all_over(@builtin(vertex_index) index: u32) -> Sky {
@@ -356,7 +433,7 @@ fn star(way: vec3f) -> vec3f {
   let at = way.xz / (way.y + 0.35) * 38.0;
   let own = fract(sin(vec2f(dot(floor(at), vec2f(12.99, 78.23)), dot(floor(at), vec2f(39.35, 11.14)))) * 43758.5);
   let off = distance(fract(at), 0.2 + 0.6 * own);
-  let bright = step(0.72, fract(own.x * 7.3 + own.y * 3.1)) * (0.4 + 0.6 * own.y);
+  let bright = step(0.955, fract(own.x * 7.3 + own.y * 3.1)) * (0.4 + 0.6 * own.y);
   return vec3f(bright * view.lights.z * (1.0 - smoothstep(0.4 * wide, wide, off)));
 }
 

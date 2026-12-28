@@ -4142,9 +4142,10 @@ impl SessionHost {
         months.map_or(0, |months| self.glow.behind(months))
     }
 
-    /// Holds the light at noon, or lets it go by from dawn to night and on.
-    pub fn freeze_at_noon(&mut self, noon: bool) {
-        self.glow.freeze(noon);
+    /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
+    /// so many percent brighter.
+    pub fn set_light(&mut self, noon: bool, brighter: u32) {
+        self.glow.set(noon, f64::from(brighter) / 100.0);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.
@@ -4184,12 +4185,14 @@ impl SessionHost {
             (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
             let known = self.assets.as_ref().map(|assets| &assets.buildings);
             let smoke = known.map(|known| world::smoke(&models, known));
+            let lamps = known.map(|known| world::lamps(&models, known));
             on_card::Made {
                 scene: self.built(&input),
                 things: things(&models, &input.aside),
                 rest: on_card::Standing {
                     built: whole,
                     smoke: smoke.unwrap_or_default(),
+                    lamps: lamps.unwrap_or_default(),
                 },
             }
         };
@@ -4240,13 +4243,18 @@ impl SessionHost {
                 Some(all.into_iter().map(move |smoke| (id, smoke)))
             });
             let smoke = smoke.flatten().collect();
+            let lamps = models.iter().filter_map(|one| {
+                let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
+                Some(world::lamps_on(one, &vehicle.lamps))
+            });
+            let lamps = lamps.flatten().collect();
             // What models stand for has no boxes.
             input.trains.retain(|train| !ids.contains(&train.id));
             input.player_track = track.to_vec();
             on_card::Made {
                 scene: scene::build_trains(&input),
                 things,
-                rest: smoke,
+                rest: (smoke, lamps),
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
