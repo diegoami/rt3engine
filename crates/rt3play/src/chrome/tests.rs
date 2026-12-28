@@ -1850,3 +1850,20 @@ fn news_waits_for_the_card_that_is_read() {
     let close = at(&chrome, Control::CloseNews);
     assert_eq!(click(&mut chrome, close).clicks, [Control::CloseNews]);
 }
+
+#[test]
+fn the_wheel_turns_a_long_list() {
+    let mut chrome = mapped();
+    chrome.set_railway(long_lists(), None);
+    chrome.list = Some(List::Stations);
+    let (x, y) = chrome.list_rows()[0].1.centre();
+    let turn = |chrome: &Chrome, wheel: f32| {
+        let mut turned = poll(Some((x as f32, y as f32)), false, 0);
+        turned.pointer.wheel = wheel;
+        chrome.clone().route(&turned).clicks
+    };
+    assert_eq!(turn(&chrome, -1.0), [Control::Scroll(2)]);
+    assert_eq!(turn(&chrome, 1.0), [Control::Scroll(-2)]);
+    chrome.scroll(2);
+    assert_eq!(chrome.list_rows()[0].0, 2);
+}

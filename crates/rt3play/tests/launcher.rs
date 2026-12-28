@@ -494,6 +494,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
 fn a_new_game_is_on_the_chosen_level() {
     let Some(home) = home() else { return };
     let temp = Temp::new("level");
+    let played = home.clone();
     let mut screen = launcher(temp.shelf(), Ok(home));
     assert!(screen.rect_of(Target::Level).is_none(), "Go West!");
     another(&mut screen);
@@ -523,6 +524,13 @@ fn a_new_game_is_on_the_chosen_level() {
     assert_eq!(placed(&screen, Target::Level).label, "Level: Easy");
     click(&mut screen, Target::Level);
     assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
+    // The next start offers the scenario that was played last.
+    let search = rt3play::launch::Search {
+        path: Some(played),
+        ..rt3play::launch::Search::default()
+    };
+    let screen = Launcher::start((WIDTH, HEIGHT), Some(temp.shelf()), search, true);
+    assert_eq!(placed(&screen, Target::New).label, "New Eastern Canada");
 }
 
 /// The seed-7 notes agree with the recorded result for each scenario.

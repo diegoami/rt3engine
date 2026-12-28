@@ -195,6 +195,8 @@ pub(super) const TALL: Place = Place {
     id: 25001,
     rect: [0.4075, 0.064, 0.587, 0.876],
 };
+/// The button that reduces it.
+pub(super) const REDUCE: [f64; 4] = [0.9463, 0.0275, 0.0381, 0.03];
 /// The train window's felts and its map, from the window's corner.
 pub(super) const FACTS: Place = Place {
     window: "TrainBuy",
@@ -343,7 +345,7 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::LayDouble => place("tracklay", 39007, [0.4144, 0.7883, 0.1069, 0.0625]),
         Control::TakeDown => place("tracklay", 39008, [0.4144, 0.8633, 0.1069, 0.0717]),
         Control::Expand(true) => place("StationList", 25006, [0.9463, 0.6692, 0.0381, 0.03]),
-        Control::Expand(false) => place("StationList", 25005, [0.9463, 0.0275, 0.0381, 0.03]),
+        Control::Expand(false) => place("StationList", 25005, REDUCE),
         Control::Buy | Control::Dispatch | Control::PickTrain => {
             place("TrainBuy", 11002, [0.2706, 0.7608, 0.0906, 0.0617])
         }
@@ -1141,7 +1143,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Give this answer",
             "It is done at once and cannot be taken back. The clock waits until you answer.",
         ),
-        Control::Scroll(_) => ("Scroll the list", "One row at a time."),
+        Control::Scroll(_) => ("Scroll the list", "The wheel over the list does it too."),
         Control::Map(by) => match by {
             MapMove::In => ("Zoom in", "This map only: the world's view stays."),
             MapMove::Out => ("Zoom out", "This map only: the world's view stays."),

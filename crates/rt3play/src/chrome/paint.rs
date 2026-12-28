@@ -1576,9 +1576,9 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body);
         let pad = self.art(8.0);
         wash(frame, rect, [16, 10, 8], 190);
-        // A note of what the pointer is on refuses nothing.
-        let named = self.activity.notice.is_none() && !self.activity.note.is_empty();
-        edge(frame, rect, if named { BRASS } else { REFUSED });
+        // A note of what the pointer is on, or of what a drag comes to, refuses nothing.
+        let refused = self.activity.notice.is_some();
+        edge(frame, rect, if refused { REFUSED } else { BRASS });
         for (index, (words, ink)) in self.pointer_note().iter().enumerate() {
             let at = (rect.x + pad, rect.y + pad + index as i64 * line);
             self.skin.write(

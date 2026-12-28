@@ -25,6 +25,7 @@ mod bank;
 mod cargo;
 mod cargomap;
 mod clearing;
+mod in_the_way;
 mod laying;
 mod news;
 mod next;
@@ -1944,16 +1945,14 @@ impl SessionHost {
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
             let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
-            let keeps = format!("Keeping it takes {} a year", money(offer.upkeep));
             let mut facts = Vec::new();
             if costs {
-                let ages = if self.session.has_pull() {
-                    ", more with age"
-                } else {
-                    ""
-                };
-                facts.push(format!("It costs {}.", money(offer.price)));
-                facts.push(format!("{keeps}{ages}."));
+                // Each a line of its own: the table of its speeds stands below.
+                let [price, keeps] = [offer.price, offer.upkeep].map(money);
+                facts.push(format!("It costs {price}, then {keeps} a year."));
+                if self.session.has_pull() {
+                    facts.push("It costs more a year as it ages.".to_string());
+                }
             }
             facts.push(speed);
             facts.extend(self.breaks_down(&offer.name));
@@ -3449,6 +3448,7 @@ impl SessionHost {
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
         self.draw_banks(frame);
+        self.draw_in_the_way(frame);
         self.draw_industry(frame);
         self.draw_service(frame);
         self.draw_taking(frame);
@@ -3823,15 +3823,14 @@ impl SessionHost {
                         });
                         lines.extend(preview.reach.as_ref().map(in_reach));
                         let (notice, next) = spoken(preview.refusal.as_ref().map(words::station));
-                        let blocked = matches!(
-                            preview.refusal,
-                            Some(StationRefusal::OverlapsBuilding { .. })
-                        );
-                        let next = match blocked && !self.core.is_flexible() {
-                            true => Some("Move it, turn it, or click Flexible.".to_string()),
-                            false => next,
+                        let remedy = match self.core.is_flexible() {
+                            true => "Choose a site beside it",
+                            false => "Move or turn yours, click Flexible",
                         };
-                        (notice, next)
+                        match self.way_words(remedy) {
+                            Some((what, remedy)) => (Some(what), Some(remedy)),
+                            None => (notice, next),
+                        }
                     }
                     None if self.on_built() => {
                         lines.push("The station is built".to_string());
@@ -3894,7 +3893,8 @@ impl SessionHost {
                         }
                         lines.extend(self.draft_pull());
                         lines.extend(self.why_the_shore());
-                        spoken(preview.refusal.as_ref().map(words::track))
+                        let refused = preview.refusal.as_ref().map(words::track);
+                        spoken(self.way_words("Go round it").or(refused))
                     }
                     None => {
                         // A drag along track says beside the pointer what it does.
