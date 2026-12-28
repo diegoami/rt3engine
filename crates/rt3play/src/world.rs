@@ -35,7 +35,7 @@ use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
 
-use crate::assets::VehicleModel;
+use crate::assets::{TrackArt, VehicleModel};
 
 /// A building whose model would be smaller than this many pixels across is
 /// left as its declared box, and a town's house is left out (declared).
@@ -610,6 +610,27 @@ const WORN: f64 = 10.0;
 const RISE: f64 = 2.17;
 /// How soon the smoke of most chimneys is gone.
 const CHIMNEY_FADING: f64 = 0.15;
+
+/// Where the original's end of track has the top of its bank, under its own origin, and how
+/// far behind its origin the track is over, by its model.
+const STOP_BANK: f64 = 10.7;
+const STOP_BACK: f64 = 11.9;
+
+/// The original's end of a track that meets nothing.
+pub fn stop(stop: &raster3d::Stop, art: &TrackArt) -> Option<gpu3d::Thing> {
+    let model = art.stops[usize::from(stop.double)].as_ref()?;
+    let [x, height, z] = stop.at;
+    Some(gpu3d::Thing {
+        model: Rc::clone(model),
+        at: [
+            x - stop.along[0] * STOP_BACK,
+            height + STOP_BANK,
+            z - stop.along[1] * STOP_BACK,
+        ],
+        along: stop.along.map(|part| -part),
+        sieve: false,
+    })
+}
 
 /// The ways of a model that stands somewhere: from its own place, across and along, to one
 /// on the map.

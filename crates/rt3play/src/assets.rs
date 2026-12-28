@@ -65,6 +65,7 @@ const EARTH: &str = "CutEarth";
 const STREAM: &str = "RiverFlow";
 const RIPPLE: &str = "OCEAN101";
 const SMOKE: &str = "ParticlesTexture";
+const TRACK: &str = "TrackTexture";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
 
 /// The station drawn for a station whose saved building type has no record
@@ -336,6 +337,7 @@ pub fn ground(bytes: &[u8], terrain: &TerrainLayer) -> Option<Painted> {
 
 /// The original's models a session's 3D view draws.
 pub struct Assets {
+    pub track: Option<TrackArt>,
     /// The trees of the map ([`Assets::plant`]).
     pub grove: Option<Grove>,
     archives: Archives,
@@ -425,8 +427,10 @@ impl Assets {
             .collect();
         let station = model_of(DEFAULT_STATION);
         let bridges = bridge_models(root, &archives);
+        let track = track_art(root, &archives);
         Some(Assets {
             archives,
+            track,
             bridges,
             ground: None,
             grove: None,
@@ -456,6 +460,7 @@ impl Assets {
             stream: texture(STREAM),
             ripple: texture(RIPPLE),
             smoke: texture(SMOKE),
+            track: self.track.as_ref().map(|track| Rc::clone(&track.sheet)),
         }
     }
 
@@ -633,6 +638,30 @@ fn from_both_sides(mut mesh: Mesh) -> Mesh {
 
 /// The bridges' models; one that is missing is left out, and the view draws its
 /// own shape there.
+/// The original's art for its track.
+#[derive(Debug, Clone)]
+pub struct TrackArt {
+    pub sheet: Rc<Texture>,
+    /// What ends one track, and two.
+    pub stops: [Option<Rc<Model>>; 2],
+}
+
+fn track_art(root: &Path, archives: &Archives) -> Option<TrackArt> {
+    let sheet = Rc::new(archives.texture(TRACK)?);
+    let archive = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
+    // The ends have their picture from the sheet of the bridges.
+    let picture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
+    let stop = |tracks: &str| {
+        let archive = archive.as_ref()?;
+        let entry = archive.find(&format!("TrackCap{tracks}_Cap.3dp"))?;
+        let model = three_dp::read(&archive.read(entry).ok()?).ok()?;
+        let mesh = model.meshes().next()?.clone();
+        merged(&[mesh], Rc::clone(picture.as_ref()?)).map(Rc::new)
+    };
+    let stops = [stop("ST"), stop("DT")];
+    Some(TrackArt { sheet, stops })
+}
+
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
     let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);

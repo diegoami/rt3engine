@@ -247,3 +247,79 @@ fn the_camera_goes_the_way_of_the_originals() {
         assert!(off < 0.03, "{} high, not {height}", seen.eye[1]);
     }
 }
+
+/// With the original's sheet track lies on a bank, over hills and through a bend: gravel
+/// under sleepers under rails, each at its place on the sheet, and an end that meets
+/// nothing is given apart.
+#[test]
+fn track_is_laid_in_strips_of_the_originals_sheet() {
+    let terrain = hills();
+    let path = |path, points: Vec<[f64; 2]>| scene::PlayerPathInput {
+        path,
+        points,
+        grades: Vec::new(),
+        raised: Vec::new(),
+        double: Vec::new(),
+    };
+    let line = [[600.0, 800.0], [900.0, 900.0], [1200.0, 850.0]];
+    let side = [[900.0, 900.0], [900.0, 1200.0]];
+    let input = scene::SceneInput {
+        player_track: vec![path(0, line.to_vec()), path(1, side.to_vec())],
+        ..scene::SceneInput::default()
+    };
+    let scene = scene::build(&input);
+    let view = ViewState::at([900.0, 900.0], 64).unwrap();
+    let camera = Camera3::of(&view, 1000, 700).unwrap();
+    let camera = camera.with_lens(1.0, Some(&terrain));
+    let (solids, strips) = raster3d::track_in_strips(&scene, Some(&terrain), &camera);
+    assert!(solids.is_empty(), "no declared bed, rail, plate or buffer");
+    let unit = |value: i64| value as f64 / 16.0;
+    let mut high = [(f64::MAX, f64::MIN); 3];
+    let mut across = [(1.0f32, 0.0f32); 3];
+    for face in &strips.faces {
+        let nth = face.layer as usize;
+        for (corner, on) in face.corners.iter().zip(face.on) {
+            let [x, y, z] = corner.map(unit);
+            let ground = raster3d::ground_at(&terrain, x, z).expect("on the map");
+            let over = y - ground;
+            high[nth] = (high[nth].0.min(over), high[nth].1.max(over));
+            across[nth] = (across[nth].0.min(on[0]), across[nth].1.max(on[0]));
+            assert!(on[0].is_finite() && on[1].abs() < 60.0, "{on:?}");
+            // No farther from its line than the bank goes, or a bend's outer corner.
+            let from = [line[0], line[1], line[2], side[1]];
+            let near = [(from[0], from[1]), (from[1], from[2]), (from[1], from[3])]
+                .map(|(a, b)| {
+                    let by = [b[0] - a[0], b[1] - a[1]];
+                    let part =
+                        ((x - a[0]) * by[0] + (z - a[1]) * by[1]) / (by[0] * by[0] + by[1] * by[1]);
+                    let part = part.clamp(0.0, 1.0);
+                    (x - a[0] - by[0] * part).hypot(z - a[1] - by[1] * part)
+                })
+                .into_iter()
+                .fold(f64::MAX, f64::min);
+            assert!(
+                near < [20.5, 6.5, 6.5][nth],
+                "layer {nth} is {near} from the line"
+            );
+        }
+    }
+    let [gravel, sleepers, rails] = high;
+    assert!(gravel.0 >= 0.0 && gravel.1 < sleepers.0 + 0.1, "{high:?}");
+    assert!(sleepers.1 < rails.0 + 0.1 && rails.1 <= 2.2, "{high:?}");
+    assert!(
+        across[0].0 >= 0.5 && across[0].1 <= 1.0,
+        "gravel at {:?}",
+        across[0]
+    );
+    assert!(across[1].1 < 0.125 && across[2] == across[1], "{across:?}");
+    // The branch begins on the line, and three ends are free.
+    let mut ends: Vec<[f64; 2]> = strips
+        .stops
+        .iter()
+        .map(|one| [one.at[0], one.at[2]])
+        .collect();
+    ends.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(ends, [[600.0, 800.0], [900.0, 1200.0], [1200.0, 850.0]]);
+    let north = strips.stops.iter().find(|one| one.at[2] == 1200.0).unwrap();
+    assert_eq!((north.along, north.double), ([0.0, 1.0], false));
+}
