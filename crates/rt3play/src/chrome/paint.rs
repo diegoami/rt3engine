@@ -94,6 +94,11 @@ fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
     }
 }
 
+/// Makes the window darker under a menu.
+pub(super) fn dim(frame: &mut Frame, rect: Rect) {
+    wash(frame, rect, [16, 10, 8], 112);
+}
+
 /// A dark ground for words on the world.
 pub(super) fn shade(frame: &mut Frame, rect: Rect) {
     wash(frame, rect, [16, 10, 8], 176);
@@ -204,6 +209,7 @@ impl Chrome {
             self.draw_control(frame, &placed, state);
         }
         self.draw_tip(frame, state);
+        self.draw_menu(frame, state);
     }
 
     /// The bar, the strip, the pane and what hangs on them.
