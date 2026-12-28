@@ -193,7 +193,17 @@ Of our joints about one in a thousand is over 0.6. *Corrected 2026-12-28:* this 
 
 So the limit goes by the place. No drag laid a single piece. Where nothing was laid the end piece stayed the same to the byte.
 
-*Withdrawn the same day:* for an hour this page said that such a drag finds its own start, and that the camera's distance sets how near is too near (0.23 to 1.02 cells). The search it was read from is there (`0x0049d720`, `0x00494cb0`, `0x004918e0`), but it does not explain this: the script that laid these lines gives the tool a fixed 1.0 for that scale, by which the limit would be 0.38 cells everywhere, and neither the camera nor numbers from 0.25 to 4 changed what was laid. That it parted the first 36 drags was chance.
+**Seen from far above, longer drags lay nothing either.** Before it lays, the program looks for a piece of track near the target, and returns if that is the end the drag starts from (`0x0049d720`, `0x00494cb0`). How near goes by the distance from the point of view to the target (`0x004918e0`). Tried from the second end of the table, straight ahead:
+
+| Point of view above the target, in units | Nothing at, in cells | Laid at |
+|---|---|---|
+| 150 | 1.20 | 1.30, 1.60, 2.10 |
+| 3,000 | 1.20 | 1.30, 1.60 |
+| 9,000 | 1.20, 1.30, 1.60, 2.00, 2.60 | |
+
+At 9,000 units that is more than the reading gives, which has the limit at 1.6 to 2.0 cells there.
+
+*Withdrawn the same day:* that this is why the short drags above laid nothing. They were all made from 150 units, where the reading gives 0.23 cells, and laid again with the camera near and far they came out the same, piece for piece. That it parted the first 36 drags was chance.
 
 **Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
 
