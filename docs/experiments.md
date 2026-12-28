@@ -112,6 +112,10 @@ four times as fast.
 The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
 the industries and the news; its cross folds it again.
 
+Each line says why it was laid: what it should earn a year and what the next best plan would earn for
+its price, or what of the goal asks for it; each purchase says the same of the next best industry. Only
+what the bot could pay for then is compared. A recording made before 2026-12-27 has less to tell.
+
 What was seen often is only named: after six farms and mines, three stations and four new trains one
 of them is shown now and then. Every line is shown, and so is every part of the goal that is
 reached, with how many are left. The line at the bottom has the goal, how far it is and its year. At

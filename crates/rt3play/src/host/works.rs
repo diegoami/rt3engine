@@ -428,6 +428,7 @@ impl SessionHost {
             };
             let row = WorksRow {
                 works: one.works,
+                makes: one.trade.makes.clone(),
                 name: match paid {
                     true => {
                         let price = money(price as f64);
@@ -470,6 +471,7 @@ impl SessionHost {
         let paid = self.session.prices().is_some();
         let row = |one: &IndustryView| WorksRow {
             works: one.works,
+            makes: one.trade.makes.clone(),
             name: match worth(one).filter(|_| paid) {
                 Some(worth) => {
                     let place = self.near(one.at);
@@ -583,6 +585,7 @@ impl SessionHost {
                 price: paid.then(|| money(self.session.industry_cost(one) as f64)),
                 payable: !paid || self.session.industry_cost(one) as f64 <= cash,
                 trade: trade(&self.session.recipe_of(&one.name)),
+                makes: self.session.recipe_of(&one.name).makes,
             })
             .collect()
     }

@@ -39,7 +39,7 @@ const FOR_SALE: Rgb = [120, 230, 120];
 const TRAIN: Rgb = [255, 96, 64];
 /// A train of another company's there, paler than its track.
 const RIVALS_TRAIN: Rgb = [176, 132, 88];
-const CHOSEN_EDGE: Rgb = [226, 232, 206];
+pub(super) const CHOSEN_EDGE: Rgb = [226, 232, 206];
 
 /// The bag of the game window, and the images in it drawn without a
 /// control: the two bodies of the strip, the close tab, and the list
@@ -409,10 +409,15 @@ impl Chrome {
             self.draw_industry_row(frame, index, r, look);
             return;
         }
+        if let Control::MapCargo(_) = placed.control {
+            self.draw_map_name(frame, placed, look);
+            return;
+        }
         if let Control::Works(works) = placed.control {
             let rows = self.works_listed();
             if let Some(one) = rows.iter().find(|one| one.works == works) {
                 self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
+                self.draw_makes(frame, r, &one.makes);
             }
             return;
         }
@@ -594,6 +599,13 @@ impl Chrome {
         if matches!(placed.control, Control::Focus(_)) {
             words.x += r.h * 3 / 4;
             words.w -= r.h * 3 / 4;
+        }
+        if let Some(cargo) = self.cargo_of(placed.control) {
+            let picture = self.skin.cargo_width(&self.board, Some(cargo));
+            let at = (r.x + self.art(8.0), r.y);
+            self.skin.cargo(frame, &self.board, Some(cargo), at, r.h);
+            words.x += picture;
+            words.w -= picture;
         }
         self.centred(frame, Face::Body, &placed.label, words, DARK);
         if look.active {
@@ -867,6 +879,7 @@ impl Chrome {
             None => one.label.clone(),
         };
         self.draw_row(frame, r, look, [name, one.trade.clone()]);
+        self.draw_makes(frame, r, &one.makes);
     }
 
     /// One train of the list: what it is doing, its load and what it earned.
@@ -936,6 +949,18 @@ impl Chrome {
         }
     }
 
+    /// The pictures of what an industry makes, at the end of its row's first line.
+    fn draw_makes(&self, frame: &mut Frame, r: Rect, makes: &[String]) {
+        let line = self.skin.line(&self.board, Face::Body);
+        let mut end = r.right() - self.art(8.0);
+        for cargo in makes.iter().rev() {
+            end -= self.skin.cargo_width(&self.board, Some(cargo));
+            let at = (end, r.y + self.art(3.0));
+            self.skin.cargo(frame, &self.board, Some(cargo), at, line);
+            end -= self.art(6.0);
+        }
+    }
+
     /// The words of the cargo sheet that fit: its rows, how many are left out,
     /// and the lines of its foot.
     fn cargo_words(&self, sheet: &CargoSheet) -> (usize, Vec<String>) {
@@ -996,7 +1021,11 @@ impl Chrome {
         y += line;
         let first = self.table_first(rows);
         for [cargo, loads, price, more] in &sheet.rows[first..first + rows] {
-            write(frame, cargo, left, y, INK);
+            let picture = (self.skin).cargo(frame, &self.board, Some(cargo), (left, y), line);
+            // The names begin below each other, also one without a picture.
+            let own = picture.max(self.skin.cargo_width(&self.board, None));
+            let gap = if own > 0 { self.art(8.0) } else { 0 };
+            write(frame, cargo, left + own + gap, y, INK);
             // The figures end below each other.
             for (words, end) in [(loads, 0.30), (price, 0.46)] {
                 let w = self.skin.width(&self.board, Face::Body, words);
@@ -1206,6 +1235,17 @@ impl Chrome {
                         .write(frame, &self.board, face, words, place, ink, limit);
                 }
                 self.lamp(frame, x + indent / 2, at + step / 2, *done);
+                let wide = self.skin.width(&self.board, Face::Body, words);
+                let mut end = x + indent + wide + self.art(8.0);
+                let limit = room.x + (column as i64 + 1) * room.w / columns as i64;
+                for cargo in self.skin.cargoes_in(words) {
+                    if end + self.skin.cargo_width(&self.board, Some(cargo)) <= limit {
+                        end += self
+                            .skin
+                            .cargo(frame, &self.board, Some(cargo), (end, at), step);
+                        end += self.art(6.0);
+                    }
+                }
                 if self.rect_of(find).is_some() {
                     // Underlined, as what leads somewhere is.
                     let wide = self.skin.width(&self.board, Face::Body, words);
