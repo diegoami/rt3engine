@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # One part of the trial of the bot that plays by the mirror (docs/evidence/bot-mirrored-v1.md).
 #
-#   tools/bot-mirrored.sh COMMIT PART OUT     PART is 1 (seeds 331, 332) or 2 (333, 334),
-#                                             OUT a folder outside the repository
+#   tools/bot-mirrored.sh COMMIT PART OUT [LIST]     PART is the 1st or 2nd half of the list, OUT
+#                                                    a folder outside the repository, LIST a file
+#                                                    of docs/evidence/bot-trials in the commit
 #
 # Each game of the list is played straight and by the mirror, by the program of the commit. It
 # may be stopped and begun again: a game that is there is not played twice. RT3_BOT_JOBS games
 # run at the same time, 4 if it is not set. Look at nothing before both parts are whole.
 set -euo pipefail
-commit=${1:?a commit} part=${2:?a part} out=$(mkdir -p "${3:?a folder}" && cd "$3" && pwd)
+commit=${1:?a commit} part=${2:?a part} list=${4:-mirrored-games.txt} out=$(mkdir -p "${3:?a folder}" && cd "$3" && pwd)
 cd "$(dirname "$0")/.."
 : "${RT3_HOME:?begin with . .cache/env.sh}"
 commit=$(git rev-parse --verify "$commit^{commit}")
@@ -36,8 +37,9 @@ play() {
 export -f play
 export out
 all() {
-    awk -F'|' -v part="$part" 'int(($2 - 329) / 2) == part { print $0 "|"; print $0 "|mirrored" }' \
-        "$out/src/docs/evidence/bot-trials/mirrored-games.txt"
+    local file="$out/src/docs/evidence/bot-trials/$list"
+    awk -v part="$part" -v count="$(wc -l <"$file")" \
+        'int(2 * (NR - 1) / count) + 1 == part { print $0 "|"; print $0 "|mirrored" }' "$file"
 }
 all | xargs -d '\n' -P "${RT3_BOT_JOBS:-4}" -I{} bash -c 'play "$1"' _ {}
 all | python3 -c '

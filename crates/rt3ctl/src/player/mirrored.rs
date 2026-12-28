@@ -116,8 +116,10 @@ impl Player {
                 at = now;
             }
             self.work();
-            // A question that is open is answered there first.
-            run_on(&mut game, 0);
+            // The game goes on to the day of the orders, which is the first of a month: what comes in
+            // as the month turns is reckoned with. A question that is open is answered first.
+            let left = u64::from(kept.is_some());
+            run_on(&mut game, left);
             // What it tried and took back stays with the copy.
             let orders = &self.session.orders()[known..];
             let stays = shunned::undone(orders);
@@ -134,13 +136,8 @@ impl Player {
             }
             kept =
                 Some(serde_json::from_str(&self.keep().to_string()).expect("it was just written"));
-            // The first turn is on the first day, and every other on a month's last.
-            let ticks = if game.tick().is_multiple_of(month) {
-                month - 1
-            } else {
-                month
-            };
-            run_on(&mut game, ticks);
+            // To the month's last day, for the next save.
+            run_on(&mut game, month - 1);
             if let Some(goal) = goal(&game) {
                 steps = goal.steps;
             }
