@@ -3,6 +3,7 @@
 
 use super::paint::{INK, NOTE, REFUSED};
 use super::*;
+use crate::options::Options;
 use engine::session::StationSize;
 use raster2d::Frame;
 
@@ -802,8 +803,17 @@ fn the_date_the_cash_the_next_step_and_the_objective_are_written_in_their_places
 /// each of the window's own next steps whole beside the camera's buttons.
 #[test]
 fn the_guide_bar_has_room_for_the_towns_and_every_next_step() {
-    for (width, height) in SIZES {
+    let usual = SIZES.map(|window| (window, 100));
+    for ((width, height), size) in usual.into_iter().chain(windows_and_sizes()) {
+        // The smallest window has room for less than that.
+        if width < 800 {
+            continue;
+        }
         let mut chrome = Chrome::new(width, height);
+        chrome.set_options(Options {
+            size,
+            ..chrome.options()
+        });
         let named = |name: &str| Town {
             name: name.to_string(),
             at: [400.0, 400.0],
@@ -833,10 +843,89 @@ fn the_guide_bar_has_room_for_the_towns_and_every_next_step() {
             assert_ne!(
                 write(next).rgba,
                 write(short).rgba,
-                "{width} x {height}: {next:?} is cut"
+                "{width} x {height} at {size} %: {next:?} is cut"
             );
         }
     }
+}
+
+/// Windows as they are found, and every size of the panels that each has room for.
+fn windows_and_sizes() -> Vec<((u32, u32), u32)> {
+    let windows = [
+        (640, 480),
+        (800, 600),
+        (1024, 768),
+        (1280, 800),
+        (1366, 768),
+        (1920, 1080),
+        (2560, 1440),
+        (3440, 1440),
+        (3840, 2160),
+    ];
+    let sizes = |(w, h): (u32, u32)| {
+        let sizes = Board::SIZES.into_iter();
+        sizes.filter(move |size| Board::has_room(w, h, *size))
+    };
+    let all = windows.into_iter();
+    all.flat_map(|window| sizes(window).map(move |size| (window, size)))
+        .collect()
+}
+
+fn mapped_at((width, height): (u32, u32), size: u32) -> Chrome {
+    let mut chrome = mapped_in(width, height);
+    chrome.set_options(Options {
+        size,
+        ..chrome.options()
+    });
+    assert_eq!(chrome.panel_size(), size);
+    chrome
+}
+
+/// The panels grow and shrink with what is set, and the tallest sheets, the train's window
+/// and the menu's pages stay in the window with their buttons.
+#[test]
+fn everything_stays_in_the_window_at_every_size_of_the_panels() {
+    for (window, size) in windows_and_sizes() {
+        let mut chrome = mapped_at(window, size);
+        let named = format!("{window:?} at {size} %");
+        let all = whole(&chrome);
+        assert!(chrome.viewport().h * 5 > all.h * 2, "{named}: the world");
+        let sheet = chrome.sheet(430.0);
+        assert!(within(all, sheet), "{named}: {sheet:?}");
+        chrome.file = true;
+        assert!(within(all, chrome.file_rect().expect("open")), "{named}");
+        chrome.file = false;
+        chrome.tool = Tool::Train;
+        chrome.offers = Vec::new();
+        for page in [MenuPage::Main, MenuPage::Options, MenuPage::Shortcuts] {
+            chrome.menu.page = Some(page);
+            let menu = chrome.menu_rect().expect("open");
+            assert!(within(all, menu), "{named}: {page:?} {menu:?}");
+            for placed in chrome.menu_buttons() {
+                assert!(within(menu, placed.rect), "{named}: {placed:?}");
+                let words = chrome.skin.width(&chrome.board, Face::Body, &placed.label);
+                assert!(words < placed.rect.w, "{named}: {placed:?}");
+            }
+        }
+        chrome.menu.page = None;
+        for (control, rect) in chrome.controls() {
+            assert!(within(all, rect), "{named}: {control:?} {rect:?}");
+        }
+    }
+}
+
+/// A size that a window has no room for gives way to the nearest, and comes back with a
+/// window that has the room.
+#[test]
+fn a_size_without_room_gives_way_until_there_is_room() {
+    let mut chrome = mapped_at((2560, 1440), 125);
+    let wide = chrome.board.w;
+    chrome.resize(1920, 1080);
+    assert_eq!((chrome.panel_size(), chrome.options().size), (110, 125));
+    chrome.resize(640, 480);
+    assert_eq!(chrome.panel_size(), 100);
+    chrome.resize(2560, 1440);
+    assert_eq!((chrome.panel_size(), chrome.board.w), (125, wide));
 }
 
 /// A served town's lamp is lit in the guide bar and in the objective's

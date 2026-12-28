@@ -140,6 +140,40 @@ impl Board {
         }
     }
 
+    /// The board of a window with everything on it at one of [`Board::SIZES`], in percent.
+    pub fn sized(width: u32, height: u32, size: u32) -> Board {
+        let usual = Board::of(width, height);
+        let w = usual.w * f64::from(size) / 100.0;
+        let h = w * 3.0 / 4.0;
+        Board {
+            y: f64::from(height) - h,
+            w,
+            h,
+            ..usual
+        }
+    }
+
+    /// The sizes that the player chooses among.
+    pub const SIZES: [u32; 6] = [75, 90, 100, 110, 125, 150];
+
+    /// Whether a window has room for a size: the tallest sheet needs nine tenths of the
+    /// board's height, and under 640 pixels of width there is no lettering for it.
+    pub fn has_room(width: u32, height: u32, size: u32) -> bool {
+        let board = Board::sized(width, height, size);
+        size == 100
+            || (board.w >= 640.0
+                && board.w <= f64::from(width)
+                && board.h * 0.9 <= f64::from(height))
+    }
+
+    /// The size nearest to a chosen one that a window has room for.
+    pub fn nearest(width: u32, height: u32, size: u32) -> u32 {
+        let near = |one: &u32| one.abs_diff(size);
+        let sizes = Board::SIZES.into_iter();
+        let sizes = sizes.filter(|size| Board::has_room(width, height, *size));
+        sizes.min_by_key(near).unwrap_or(100)
+    }
+
     /// The window pixels of a rectangle given as fractions of the board:
     /// its left, top, width and height.
     pub fn place(&self, [x, y, w, h]: [f64; 4]) -> [i64; 4] {

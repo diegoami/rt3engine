@@ -116,7 +116,9 @@ the industries and the news; its cross folds it again.
 and the ways out, to the start screen or out of the program. `Esc` closes first what stands open. The
 options are who draws the world, whether the time of a picture shows, how fast the game goes, and which
 events are told in the corner. They are remembered beside the saved games, in `options.txt` and, for who
-draws, `drawing.txt`. The size of the panels follows the window and cannot be set.
+draws, `drawing.txt`. The panels follow the window's size, and can be set to 75, 90, 110, 125 or
+150 per cent of that, as far as the window has room: all sheets have to fit in it. At 1920 x 1080 that is
+75 to 110, at 2560 x 1440 up to 125.
 
 *Hide*, or the `Tab` key as in the original, puts all panels away, so that the world alone shows with
 what is told over it. `Tab` brings them back as they were, and so does the button that comes when the
