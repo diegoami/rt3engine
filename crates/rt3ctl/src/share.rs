@@ -225,6 +225,8 @@ pub struct Found {
     pub outcome: Option<String>,
     /// The content it was played with, by its profile's name.
     pub profile: Option<String>,
+    /// The digest of the state it ends with: two with the same are one game.
+    pub state: Option<String>,
 }
 
 impl Found {
@@ -259,12 +261,14 @@ impl Found {
                 .filter(|_| result.is_some()),
             outcome,
             profile: session["profile"]["id"].as_str().map(str::to_string),
+            state: session["state_sha256"].as_str().map(str::to_string),
         })
     }
 }
 
 /// The recorded games in some places and in each one's folder [`LAB`], wins first. In a place
-/// itself they lie at once or one folder down, in the other as deep as four.
+/// itself they lie at once or one folder down, in the other as deep as four. A game that lies
+/// there twice, as a file and as its folder, is one.
 pub fn find(places: &[PathBuf]) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -312,7 +316,15 @@ pub fn find(places: &[PathBuf]) -> Vec<Found> {
     };
     found.sort_by(|a, b| {
         let by = rank(a).cmp(&rank(b)).then_with(|| a.map.cmp(&b.map));
-        by.then_with(|| (a.seed, &a.path).cmp(&(b.seed, &b.path)))
+        // A file before the folder it was made of.
+        let place = |one: &Found| (one.seed, one.path.is_dir());
+        by.then_with(|| place(a).cmp(&place(b)))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    let mut games = std::collections::BTreeSet::new();
+    found.retain(|one| match &one.state {
+        Some(state) => games.insert((one.map.clone(), state.clone())),
+        None => true,
     });
     found
 }

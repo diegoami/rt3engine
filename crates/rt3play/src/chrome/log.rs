@@ -74,6 +74,12 @@ struct Row {
 impl Chrome {
     /// Tells the chrome what happened so far.
     pub fn set_log(&mut self, log: Rc<RefCell<Log>>, now_ms: u64) {
+        self.set_log_up_to(log, usize::MAX, now_ms);
+    }
+
+    /// The same, but what came of the orders after the first so many waits for its turn in the
+    /// corner: one who watches has not been shown it yet.
+    pub fn set_log_up_to(&mut self, log: Rc<RefCell<Log>>, orders: usize, now_ms: u64) {
         let lines = self.options().lines;
         let book = &mut self.book;
         if !Rc::ptr_eq(&book.log, &log) {
@@ -83,12 +89,16 @@ impl Chrome {
         book.now = now_ms;
         let log = book.log.borrow();
         let all = log.events().len();
-        let seen = book.seen.replace(all).unwrap_or(all);
+        let seen = book.seen.unwrap_or(all);
+        let fresh = log.events().iter().skip(seen);
+        let turn = fresh.take_while(|event| event.after() <= orders).count();
+        let to = all.min(seen + turn);
+        book.seen = Some(to);
         if all < seen {
             // One was taken back, or the game was opened again.
             book.latest.retain(|(index, _)| *index < all);
         }
-        for (index, event) in log.events().iter().enumerate().skip(seen) {
+        for (index, event) in log.events()[..to].iter().enumerate().skip(seen) {
             if book.open && book.first > 0 && !book.hidden.contains(&event.topic) {
                 // Whoever reads what is over keeps their place.
                 book.first += 1;
