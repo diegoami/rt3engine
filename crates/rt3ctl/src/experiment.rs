@@ -467,7 +467,7 @@ mod tests {
         ]
         .map(String::from);
         let c = Config::parse("batch", &args).unwrap();
-        assert_eq!(c.maps.len() * c.seeds.len(), 320);
+        assert_eq!(c.maps.len() * c.seeds.len(), 350);
         assert_eq!(c.keep, Some(3));
     }
 
