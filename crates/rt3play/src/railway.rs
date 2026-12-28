@@ -23,6 +23,8 @@ pub struct StationView {
     /// The loads of goods that lie there, and of passengers and mail that can go somewhere by
     /// the company's track. Read while the list is open; `None` without freight.
     pub loads: Option<[f64; 2]>,
+    /// The goods among them in words: `6 ammunition, 4 cheese`.
+    pub goods: Option<String>,
 }
 
 /// A car of a train, with something in it.

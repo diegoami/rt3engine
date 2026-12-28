@@ -956,6 +956,8 @@ pub struct ChromeState {
     pub unjudged: Option<String>,
     /// What the map keeps the company from building, in a sentence.
     pub bars: Option<String>,
+    /// The year in which the scenario is lost by its date, without a medal till then.
+    pub lost: Option<i32>,
     /// The conditions of a scenario judged by its map's own rules, and whether
     /// each holds; empty for another.
     pub steps: Vec<(String, bool)>,
@@ -1019,6 +1021,7 @@ impl Default for ChromeState {
             scenario: None,
             objective: None,
             medals: Vec::new(),
+            lost: None,
             unjudged: None,
             bars: None,
             steps: Vec::new(),
@@ -2766,7 +2769,10 @@ impl Chrome {
         };
         match self.showing() {
             Pane::Draft => Vec::new(),
-            Pane::CargoMap => self.map_buttons(),
+            Pane::CargoMap => {
+                let close = bound(&[Control::Tool(Tool::Select)]);
+                close.into_iter().chain(self.map_buttons()).collect()
+            }
             // The conditions with places to find, and the rights for sale at the
             // foot of the objective.
             Pane::Objective if self.folds() => {

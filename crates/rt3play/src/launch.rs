@@ -100,6 +100,7 @@ impl Offer {
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
+                _ if self.map == BY_ORDERS => "No building: give trains their orders".to_string(),
                 _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
                 "" => "Our test player won no medal here".to_string(),
                 GOLD => "No gold here, and our test player lost".to_string(),
@@ -115,6 +116,10 @@ impl Offer {
     }
 }
 
+/// The map on which nothing is built: its one train is given its stops and its goods. The bot
+/// does not know how.
+pub const BY_ORDERS: &str = "War Effort";
+
 const GOLD: &str = "Gold cannot be won in this version";
 const GOLD_AND_SILVER: &str = "Only bronze can be won in this version";
 /// Of a sandbox alone.
@@ -122,7 +127,7 @@ const EVERY: &str = "No medal can be won in this version";
 
 /// The scenarios, the first campaign's first one first and then those that can
 /// be judged most fully. `launcher.rs` checks the list against the maps.
-pub const OFFERS: [Offer; 33] = [
+pub const OFFERS: [Offer; 34] = [
     offer(SCENARIO, "", None),
     offer("Eastern Canada", "", WON_GOLD),
     offer("Italy", "", WON_SILVER),
@@ -156,6 +161,7 @@ pub const OFFERS: [Offer; 33] = [
     asks_for_own_money("California Island", EVERY, WON_BRONZE),
     asks_for_own_money("New Beginnings", EVERY, WON_SILVER),
     asks_for_own_money("Poland", GOLD, None),
+    offer(BY_ORDERS, "", None),
 ];
 
 const fn offer(map: &'static str, unjudged: &'static str, reached: Option<Medal>) -> Offer {
@@ -1567,10 +1573,10 @@ impl Launcher {
                 "Watch the bot",
                 match offer.map {
                     // Its one train and its own fares are not what the bot knows.
-                    SCENARIO => "in another scenario".to_string(),
+                    SCENARIO | BY_ORDERS => "in another scenario".to_string(),
                     _ => "play this scenario".to_string(),
                 },
-                ready && offer.map != SCENARIO,
+                ready && !matches!(offer.map, SCENARIO | BY_ORDERS),
             ),
             placed(
                 Target::Number,
@@ -1580,7 +1586,7 @@ impl Launcher {
                     number => number,
                 },
                 "game no.".to_string(),
-                ready && offer.map != SCENARIO,
+                ready && !matches!(offer.map, SCENARIO | BY_ORDERS),
             ),
             match self.of_the_original {
                 false => placed(

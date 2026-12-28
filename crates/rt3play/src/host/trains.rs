@@ -18,6 +18,8 @@ use crate::railway::{CarView, TrainLook, TrainView};
 pub(super) struct StationLoads {
     read: Option<(u64, usize)>,
     loads: BTreeMap<usize, [f64; 2]>,
+    /// The goods in words, those there are most of first.
+    goods: BTreeMap<usize, String>,
 }
 
 /// So many ticks what was read holds.
@@ -42,20 +44,36 @@ impl SessionHost {
             let part = parts.iter().find(|(station, _)| *station == id);
             part.map(|(_, part)| *part)
         };
+        let mut words = BTreeMap::new();
         let loads = self.session.built_stations().iter().map(|station| {
             let id = station.id;
-            let goods = self.session.goods(id);
-            let goods = goods.iter().map(|one| one.loads).sum();
+            let mut goods = self.session.goods(id);
+            goods.retain(|one| one.loads >= 0.05);
+            goods.sort_by(|a, b| b.loads.total_cmp(&a.loads));
+            let named = goods.iter().map(|one| {
+                let name = plain_name(&one.cargo).to_lowercase();
+                format!("{:.1} {name}", one.loads).replace(".0 ", " ")
+            });
+            words.insert(id, named.collect::<Vec<_>>().join(", "));
+            // The sum of nothing is written with a minus.
+            let goods = goods.iter().map(|one| one.loads).sum::<f64>() + 0.0;
             let own = chain(id);
             let mut people = self.session.travellers(id);
             people.retain(|one| own.is_some() && one.stations.iter().any(|to| chain(*to) == own));
-            let people = people.iter().map(|one| one.loads).sum();
+            let people = people.iter().map(|one| one.loads).sum::<f64>() + 0.0;
             (id, [goods, people])
         });
+        let loads = loads.collect();
         self.station_loads = StationLoads {
             read: Some(key),
-            loads: loads.collect(),
+            loads,
+            goods: words,
         };
+    }
+
+    /// The goods that lie at a station, in words, while it is read what lies there.
+    pub(super) fn station_goods(&self, id: usize) -> Option<String> {
+        self.station_loads.goods.get(&id).cloned()
     }
 
     pub(super) fn station_loads(&self, id: usize) -> Option<[f64; 2]> {

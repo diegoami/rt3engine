@@ -469,6 +469,25 @@ fn end_name(end: End, network: &Network) -> &'static str {
 pub(crate) use rt3ctl::goal::money;
 
 /// A refusal's reason and remedy as the panel takes them.
+/// Where goods lie once and are fetched against the clock: how many of those that are asked
+/// for have come, and how many months are left.
+fn loads_left(session: &Session, goal: &Goal) -> String {
+    let (mut there, mut wanted) = (0, 0);
+    for want in &goal.wants {
+        if let goal::What::Loads { count, now, .. } = &want.what {
+            (there, wanted) = (there + (*now).min(*count), wanted + count);
+        }
+    }
+    let left = goal.lost.zip(session.date()).map(|(year, date)| {
+        let months = (i64::from(year) - i64::from(date.year)) * 12 + 1 - i64::from(date.month);
+        format!(" {months} months are left.")
+    });
+    format!(
+        "{there} of {wanted} loads are there.{}",
+        left.unwrap_or_default()
+    )
+}
+
 fn spoken(words: Option<words::Words>) -> (Option<String>, Option<String>) {
     words.unzip()
 }
@@ -2383,7 +2402,13 @@ impl SessionHost {
         }
         let guide = self.guide_to(train, running);
         let ended = lost || guide.next.starts_with("You have won");
-        match self.next_service().filter(|_| running && !ended) {
+        // A train that stands without stops is seen by nobody, and loses most time of all.
+        let idle = self.idle_train().filter(|_| running && !ended);
+        let idle = idle.map(|id| {
+            let name = self.train_called(id);
+            format!("Next: {name} needs its stops (the train hammer).")
+        });
+        match idle.or_else(|| self.next_service().filter(|_| running && !ended)) {
             Some(next) => Guide { next, ..guide },
             None => guide,
         }
@@ -2411,6 +2436,10 @@ impl SessionHost {
                 }
                 (_, engine::session::Outcome::Lost { .. }) => self.lost_words(),
                 _ if running && rights.is_some() => rights.unwrap_or_default(),
+                (Some(goal), _) if running && self.goods_lie_once() => {
+                    let left = || loads_left(&self.session, &goal);
+                    self.short_train().unwrap_or_else(left)
+                }
                 _ if running && self.session.trains().len() > 1 => {
                     "Your trains are at work. See in the stations' list what pays where."
                         .to_string()
@@ -2556,6 +2585,9 @@ impl SessionHost {
             _ if !line && tool == Tool::Track => "Next: click Route to join the nearest stations.",
             _ if !line => "Next: join two near stations (the track hammer).",
             _ if self.session.trains().is_empty() => "Next: buy a train (the train hammer).",
+            _ if self.session.build_bars().trains => {
+                "Next: give a train its stops (the train hammer). Click a goal to find it."
+            }
             _ => "Next: give your train its stops, and earn.",
         }
         .to_string()
@@ -2705,6 +2737,7 @@ impl SessionHost {
                 joined: joined(station.id),
                 size: station.size,
                 loads: self.station_loads(station.id),
+                goods: self.station_goods(station.id),
             })
             .collect();
         // A saved station stands where its track does.
@@ -2955,6 +2988,9 @@ impl SessionHost {
             })
             .collect();
         let foot = match train.last {
+            _ if self.goods_lie_once() => {
+                "Nothing is paid for goods here: what counts is what comes to the port.".to_string()
+            }
             None if session.has_express() => {
                 "It is paid as it arrives: goods what they are worth more there than here, \
                  passengers and mail by their way."
@@ -3652,12 +3688,44 @@ impl SessionHost {
         true
     }
 
+    /// The first of the player's trains that has no stops.
+    fn idle_train(&self) -> Option<usize> {
+        let trains = self.session.trains();
+        trains
+            .iter()
+            .find(|train| train.route.is_none())
+            .map(|train| train.id)
+    }
+
+    /// Where only what is hauled counts: a train that nobody has told how many cars to take,
+    /// which takes as many as it was given and could take twice as many.
+    fn short_train(&self) -> Option<String> {
+        use engine::carriage::MOST_CARS;
+        let trains = self.session.trains();
+        let short = trains.iter().find(|train| {
+            let told = |stop: &engine::schedule::Stop| {
+                let most = train.choices.map(|choices| &choices.most);
+                most.is_some_and(|most| (0..=1).any(|own| most.at(stop.station.slot, own) != own))
+            };
+            let stops = train.route.map_or(&[][..], |(_, schedule)| &schedule.stops);
+            train.consist.cars.len() < MOST_CARS && !stops.is_empty() && !stops.iter().any(told)
+        })?;
+        let (name, cars) = (self.train_called(short.id), short.consist.cars.len());
+        Some(format!(
+            "Next: let {name} take {MOST_CARS} cars, not {cars} (its Cargo button)."
+        ))
+    }
+
+    /// Whether the map's goods lie there from the first day and none are made or paid for.
+    fn goods_lie_once(&self) -> bool {
+        let freight = self.session.freight();
+        freight.is_some_and(|freight| freight.is_made_once())
+    }
+
     /// Picks a train that was bought and has no stops yet, for the Train tool.
     /// `false`, and nothing changes, when there is none.
     pub fn pick_idle_train(&mut self) -> bool {
-        let trains = self.session.trains();
-        let idle = trains.iter().find(|train| train.route.is_none());
-        let Some(id) = idle.map(|train| train.id) else {
+        let Some(id) = self.idle_train() else {
             return false;
         };
         self.chosen = Some(id);
@@ -4048,7 +4116,12 @@ impl SessionHost {
         let mut guide = self.guide();
         // Everything stands ready and nothing moves: a new player looks for a fault.
         let pending = session.outcome() == engine::session::Outcome::Pending;
-        if paused && guide.running && pending && session.player().trips == 0 {
+        if paused
+            && guide.running
+            && pending
+            && session.player().trips == 0
+            && self.idle_train().is_none()
+        {
             guide.next = "Next: start the clock (the yellow lamp).".to_string();
         }
         ChromeState {
@@ -4072,6 +4145,7 @@ impl SessionHost {
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
             bars: crate::words::bars(session.build_bars()),
+            lost: goal.as_ref().filter(|_| pending).and_then(|goal| goal.lost),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
