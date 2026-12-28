@@ -1,6 +1,6 @@
 # The original's games behind the comparisons of 2026-12-26 and 27
 
-The saves are private: nothing of them is in Git. **On 2026-12-27 they were not on Drive either, and stood in one temporary container:** 418 saves in 57 folders, 2.3 GB packed. This page says which there were, so that they can be made again.
+The saves are private: nothing of them is in Git. **On 2026-12-27 they were not on Drive either, and stood in one temporary container:** 418 saves in 57 folders (since then one more, `weg`), 2.3 GB packed. This page says which there were, so that they can be made again.
 
 ## Beginnings
 
@@ -18,6 +18,7 @@ Made by hand in the running game of 1.05, on *Normal*, then saved. Each is one m
 | `eca`, `po2`, `gr2`, `ja2` | *Eastern Canada*, *Poland*, *Greenland Growing*, *Japan Trembles* | the first day and up to 60 days later |
 | `wt` | as `cc` and `wl` | the same with 2 as the least number of cars |
 | `sp` | *Southern Pacific* | the first day |
+| `weg` | *War Effort* | the first day (2026-12-28): the ten works that the map has upgraded are so in the new game, and no other |
 | `ju` | *Crossing the Alps* | a station taken down with its track left, without it, and another station then |
 
 ## Games

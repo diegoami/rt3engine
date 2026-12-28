@@ -348,7 +348,18 @@ fn a_line_over_the_alps_says_what_its_grade_means() {
         steps
             .map(|(x, z)| [from[0] + 46.0 * f64::from(x), from[1] + 46.0 * f64::from(z)])
             .filter(move |at| reach.contains(&distance(*at, from)))
-            .filter(|at| session.check_trackside_station(*at, 0.0).is_ok())
+            // A click is a little off, and no house stands so near.
+            .filter(|at| {
+                let around = [
+                    [0.0, 0.0],
+                    [12.0, 0.0],
+                    [-12.0, 0.0],
+                    [0.0, 12.0],
+                    [0.0, -12.0],
+                ];
+                let mut around = around.iter().map(|by| [at[0] + by[0], at[1] + by[1]]);
+                around.all(|at| session.check_trackside_station(at, 0.0).is_ok())
+            })
             .collect::<Vec<_>>()
     };
     let from = near(0.0..700.0, town.at)[0];

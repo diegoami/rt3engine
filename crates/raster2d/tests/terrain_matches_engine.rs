@@ -50,6 +50,7 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
         track_left: None,
         build_bars: Default::default(),
         steepest: None,
+        covered: None,
     };
     let scene = scene::build(&SceneInput {
         terrain: Some(TerrainInput {

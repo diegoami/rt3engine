@@ -33,7 +33,8 @@ use serde_json::{json, Value};
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
-    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, UPGRADES_SINCE,
+    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
+    UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -590,6 +591,8 @@ pub(crate) fn import_session(
     let driven = driven.flatten().unwrap_or_default();
     let bars = (state >= BARS_SINCE).then(|| rt3_kit::trade::build_bars(bytes));
     let bars = bars.flatten().unwrap_or_default();
+    let bodies = (state >= OBSTACLES_SINCE).then(|| freight.bodies.clone());
+    let bodies = bodies.flatten();
     Session::from_map(world, u32::from(calendar.start.year), rules)
         .and_then(|session| session.with_saved_calendar(calendar))
         .and_then(|session| session.with_saved_economy(driven))
@@ -645,6 +648,10 @@ pub(crate) fn import_session(
             None => Some(session),
         })
         .and_then(|session| session.with_build_bars(bars))
+        .and_then(|session| match bodies {
+            Some(bodies) => session.with_obstacles(bodies),
+            None => Some(session),
+        })
         .ok_or_else(|| fail("could not restore the saved state"))
 }
 
@@ -806,6 +813,8 @@ pub(crate) struct MapGame {
     pub standing: bool,
     pub track_limit: bool,
     pub build_bars: bool,
+    /// Whether the buildings the game draws are in the way.
+    pub obstacles: bool,
     pub map_upgrades: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
@@ -848,6 +857,7 @@ pub(crate) fn start_map_session(
         standing,
         track_limit,
         build_bars,
+        obstacles,
         map_upgrades,
         rivals,
         computer_players,
@@ -928,6 +938,8 @@ pub(crate) fn start_map_session(
         })
         .transpose()
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let bodies = freight.as_ref().filter(|_| obstacles);
+    let bodies = bodies.and_then(|opening| opening.bodies.clone());
     let territories = territories
         .then(|| {
             map_territories(bytes).ok_or_else(|| {
@@ -1067,6 +1079,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match build_bars {
             true => session.with_build_bars(rt3_kit::trade::build_bars(bytes)?),
+            false => Some(session),
+        })
+        .and_then(|session| match obstacles {
+            true => session.with_obstacles(bodies?),
             false => Some(session),
         })
         .and_then(|session| match money {

@@ -65,6 +65,54 @@ impl Body {
             parts,
         }
     }
+
+    /// The quarters it would take where it stands turned by so many radians, with what each
+    /// part asks for, as the original counts them (`0x004197e0`): by whole degrees.
+    fn parts_at(
+        &self,
+        at: [f32; 2],
+        [sine, cosine]: [f32; 2],
+    ) -> impl Iterator<Item = (i32, i32, Under)> + '_ {
+        let [sine, cosine] = [sine, cosine].map(f64::from);
+        let [half_x, half_z] = self.half.map(f64::from);
+        let [x4, z4] = at.map(|at| single(f64::from(at) * 4.0));
+        let west = single(f64::from(x4) - half_x);
+        let north = single(f64::from(z4) + half_z);
+        let middle_x = f64::from(single(half_x + f64::from(west)));
+        let middle_z = f64::from(single(f64::from(north) - half_z));
+        self.parts.iter().map(move |&(col, row, under)| {
+            let [u, w] = [col, row].map(|at| f64::from(single(f64::from(at) - half_x * 4.0)));
+            let x = f64::from(single(u * cosine - w * sine));
+            let z = f64::from(single(w * cosine + u * sine));
+            let (x, z) = ((x / 4.0 + middle_x) as i32, (middle_z - z / 4.0) as i32);
+            (x, z, under)
+        })
+    }
+
+    /// The quarters it covers with its body, likewise.
+    pub fn turned(&self, at: [f64; 2], turn: f32) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let parts = self.parts_at(at.map(single), degree(whole_degrees(turn)));
+        let body = parts.filter(|part| part.2 == Under::Land);
+        body.map(|(x, z, _)| (x, z))
+    }
+}
+
+/// A turn in whole degrees, of a circle.
+fn whole_degrees(turn: f32) -> i32 {
+    (f64::from(turn) * 180.0 / PI_LONG) as i32 % 360
+}
+
+/// The sine and cosine of a whole degree.
+fn degree(degree: i32) -> [f32; 2] {
+    let angle = f64::from(degree) * (1.0 / 180.0) * PI_SINGLE;
+    sine_and_cosine(angle).map(single)
+}
+
+/// Which model a drawn building is, by its index, and its turn in radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Stood {
+    pub model: usize,
+    pub turn: f32,
 }
 
 /// A building that stands on the map before a new game draws its own.
@@ -86,6 +134,8 @@ pub(super) struct Plot {
     pub taken: Quarters,
     /// By the index of [`super::Settlement::models`].
     pub bodies: Vec<Arc<Body>>,
+    /// What the installation calls each of them, likewise.
+    pub names: Vec<String>,
     pub standing: Vec<Standing>,
 }
 
@@ -207,20 +257,9 @@ impl Site<'_> {
 
     /// The quarters a building would take, or why it cannot be there.
     fn under(&self, one: &Try) -> Result<Vec<(i32, i32, Under)>, Refused> {
-        let degrees = (f64::from(one.turn) * 180.0 / PI_LONG) as i32 % 360;
-        let [sine, cosine] = self.circle[degrees.unsigned_abs() as usize].map(f64::from);
-        let [half_x, half_z] = one.body.half.map(f64::from);
-        let [x4, z4] = one.at.map(|at| single(f64::from(at) * 4.0));
-        let west = single(f64::from(x4) - half_x);
-        let north = single(f64::from(z4) + half_z);
-        let middle_x = f64::from(single(half_x + f64::from(west)));
-        let middle_z = f64::from(single(f64::from(north) - half_z));
+        let circle = self.circle[whole_degrees(one.turn).unsigned_abs() as usize];
         let mut quarters = Vec::new();
-        for &(col, row, under) in &one.body.parts {
-            let [u, w] = [col, row].map(|at| f64::from(single(f64::from(at) - half_x * 4.0)));
-            let x = f64::from(single(u * cosine - w * sine));
-            let z = f64::from(single(w * cosine + u * sine));
-            let (x, z) = ((x / 4.0 + middle_x) as i32, (middle_z - z / 4.0) as i32);
+        for (x, z, under) in one.body.parts_at(one.at, circle) {
             let [cols, rows] = self.side().map(|side| side * QUARTERS as i32);
             if x < 0 || z < 0 || x >= cols || z >= rows {
                 return Err(Refused);
@@ -476,7 +515,7 @@ pub(super) fn raise(
     rules: &Settlement,
     standing: Vec<Placed>,
     drawn: OpeningDraws,
-) -> Vec<Placed> {
+) -> (Vec<Placed>, Vec<Stood>) {
     let mut rng = Original {
         state: drawn.number,
     };
@@ -491,10 +530,6 @@ pub(super) fn raise(
         looks: LOOKS,
         shore_tries: PLACES[1],
         clear: None,
-    };
-    let degree = |degree: i32| {
-        let angle = f64::from(degree) * (1.0 / 180.0) * PI_SINGLE;
-        sine_and_cosine(angle).map(single)
     };
     let mut site = Site {
         land,
@@ -525,14 +560,15 @@ pub(super) fn raise(
         // One at the very edge takes no ground.
         let _ = site.put(&one, &mut aside);
     }
+    let mut stood = Vec::new();
     for (town, size) in rules.towns.iter().zip(sizes) {
-        build_up(&mut builder, &mut site, plot, town, size);
+        build_up((&mut builder, &mut stood), &mut site, plot, town, size);
     }
-    builder.placed
+    (builder.placed, stood)
 }
 
 fn build_up(
-    builder: &mut Builder<'_, Original>,
+    (builder, stood): (&mut Builder<'_, Original>, &mut Vec<Stood>),
     site: &mut Site,
     plot: &Plot,
     town: &Town,
@@ -569,12 +605,14 @@ fn build_up(
             };
             let house = class == Class::House;
             let built = place(builder, site, plot, (town, size, span), (kind, house));
-            left -= i64::from(built).max(1);
+            stood.extend(built);
+            let size = built.map_or(0, |one| rules.models[one.model].size);
+            left -= i64::from(size).max(1);
         }
     }
 }
 
-/// Puts one of a kind's models down and returns its size, or 0 when no place was found
+/// Puts one of a kind's models down and returns how it stands, or `None` when no place was found
 /// (`0x00422ee0`).
 fn place(
     builder: &mut Builder<'_, Original>,
@@ -582,14 +620,14 @@ fn place(
     plot: &Plot,
     (town, size, span): (&Town, f64, Span),
     (kind, house): (usize, bool),
-) -> u32 {
+) -> Option<Stood> {
     let rules = builder.rules;
     let has = |styles: u32| town.style > 31 || styles >> town.style & 1 == 1;
     let models: Vec<usize> = (0..rules.models.len())
         .filter(|&at| rules.models[at].kind == kind && has(rules.models[at].styles))
         .collect();
     if models.is_empty() {
-        return 0;
+        return None;
     }
     let fitting = f64::from(single(FITTING[range(size)][usize::from(house)]));
     let places = PLACES[usize::from(rules.traits[kind].at_shore)];
@@ -622,10 +660,7 @@ fn place(
         let base = single(f64::from(draws.between(0, 3)) / 4.0 * TURN_SINGLE);
         for attempt in 1..=places {
             let at = match town.region {
-                true => match in_region(site, town, span, draws) {
-                    Some(at) => at,
-                    None => return 0,
-                },
+                true => in_region(site, town, span, draws)?,
                 false if crop => outside_town(town, draws),
                 false => in_town(town, attempt, draws),
             };
@@ -649,11 +684,11 @@ fn place(
                     size,
                     town: town.id,
                 });
-                return size;
+                return Some(Stood { model, turn });
             }
         }
     }
-    0
+    None
 }
 
 /// Whether a model of a size suits a town that wants another.
@@ -776,15 +811,36 @@ mod tests {
             streets,
             taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
             bodies: vec![Arc::new(body)],
+            names: Vec::new(),
             standing: Vec::new(),
         };
         (land, ground, rules, plot)
     }
 
+    /// Each stands as it is said to: no two on the same quarter, by which each was placed.
+    #[test]
+    fn what_was_drawn_covers_what_it_was_placed_on() {
+        let (land, ground, rules, plot) = town(Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS));
+        for number in 100..120 {
+            let drawn = OpeningDraws::of(1, Some(number), 0).unwrap();
+            let (all, stood) = raise(&plot, &land, &ground, &rules, Vec::new(), drawn);
+            assert_eq!(all.len(), stood.len());
+            assert!(!all.is_empty());
+            let mut taken = std::collections::BTreeSet::new();
+            for (one, stood) in all.iter().zip(&stood) {
+                assert_eq!(rules.models[stood.model].kind, one.kind);
+                assert_eq!(rules.models[stood.model].size, one.size);
+                let body = plot.bodies[stood.model].turned([one.x, one.z], stood.turn);
+                let quarters: std::collections::BTreeSet<_> = body.collect();
+                assert!(quarters.iter().all(|quarter| taken.insert(*quarter)));
+            }
+        }
+    }
+
     fn raised(streets: Quarters, number: u32) -> Vec<Placed> {
         let (land, ground, rules, plot) = town(streets);
         let drawn = OpeningDraws::of(1, Some(number), 0).unwrap();
-        raise(&plot, &land, &ground, &rules, Vec::new(), drawn)
+        raise(&plot, &land, &ground, &rules, Vec::new(), drawn).0
     }
 
     #[test]

@@ -35,8 +35,9 @@ use crate::laying::{Crossing, Deck, Laying};
 use crate::pieces::{self, Factors};
 use crate::prices::{Funds, TRACK_PER_UNIT};
 use crate::track::{
-    distance, segment_crosses_polygon, steepest_grade, turn_degrees, validate_prefix, Footprint,
-    SnapTarget, TrackWorld, WorldPoint, MAX_TURN_DEGREES, TERRAIN_CELL_UNITS,
+    distance, is_built_over, segment_crosses_polygon, steepest_grade, turn_degrees,
+    validate_prefix, Footprint, SnapTarget, TrackWorld, WorldPoint, MAX_TURN_DEGREES,
+    TERRAIN_CELL_UNITS,
 };
 
 /// Declared: the distance between lattice vertices, in world units.
@@ -185,12 +186,9 @@ fn turn_allowed(a: usize, b: usize) -> bool {
 /// a little more than 45 degrees off the incoming direction rounds to the
 /// next compass step, and the session refuses the path as `TooSharp`
 /// (#323).
-fn last_turn(d: usize, here: WorldPoint, to: WorldPoint) -> f64 {
+fn last_turn(d: usize, here: WorldPoint, to: WorldPoint, grain: f64) -> f64 {
     let (di, dj) = DIRECTIONS[d];
-    let previous = [
-        here[0] - di as f64 * ROUTE_STEP,
-        here[1] - dj as f64 * ROUTE_STEP,
-    ];
+    let previous = [here[0] - di as f64 * grain, here[1] - dj as f64 * grain];
     turn_degrees(previous, here, to)
 }
 
@@ -260,10 +258,21 @@ pub fn find_route_between(
         over_land = find(Over::Land { longest }, margin);
     }
     let narrower = find(Over::Water { weight: RELUCTANCE }, margin);
-    [over_land, narrower, first]
+    let cheapest = [over_land, narrower, first]
         .into_iter()
         .flatten()
-        .min_by(|a, b| price(a).total_cmp(&price(b)))
+        .min_by(|a, b| price(a).total_cmp(&price(b)));
+    if cheapest.is_some() || !world.has_obstacles() {
+        return cheapest;
+    }
+    // Between the houses of a town the gaps can be narrower than a step.
+    let mut known = Known {
+        grain: ROUTE_STEP / 2.0,
+        ..Known::default()
+    };
+    let ends = [(from, leaving), (to, meeting)];
+    let over = Over::Water { weight: 1.0 };
+    search(world, ends, over, (MARGIN, usize::MAX, 1.0), &mut known)
 }
 
 /// A route as [`find_route_between`] finds one, by a single search within `bounds`: over
@@ -394,6 +403,15 @@ impl TrackWorld for Open<'_> {
     fn footprints(&self) -> Vec<Footprint> {
         self.0.footprints()
     }
+    fn building_at(&self, at: WorldPoint) -> Option<(usize, &str)> {
+        self.0.building_at(at)
+    }
+    fn has_obstacles(&self) -> bool {
+        self.0.has_obstacles()
+    }
+    fn steepest(&self) -> Option<f64> {
+        self.0.steepest()
+    }
     fn bridge_year(&self) -> Option<u32> {
         self.0.bridge_year()
     }
@@ -462,8 +480,9 @@ enum Over {
 }
 
 /// What one search has found out for the next with the same margin.
-#[derive(Default)]
 struct Known<'a> {
+    /// The distance between the vertices of its lattice.
+    grain: f64,
     margin: i64,
     /// What it keeps off, if anything.
     lines: Option<&'a Lines>,
@@ -474,6 +493,18 @@ struct Known<'a> {
     steps: Vec<f64>,
     /// How many steps a segment over water has.
     far: HashMap<usize, i64>,
+}
+
+impl Default for Known<'_> {
+    fn default() -> Self {
+        Known {
+            grain: ROUTE_STEP,
+            margin: 0,
+            lines: None,
+            steps: Vec::new(),
+            far: HashMap::new(),
+        }
+    }
 }
 
 const WET: f64 = f64::NEG_INFINITY;
@@ -492,16 +523,14 @@ fn search(
             turn_degrees([at[0] - out[0], at[1] - out[1]], at, next) <= MAX_TURN_DEGREES + 1e-6
         })
     };
+    let grain = known.grain;
     let obstacles = Obstacles::new(world.footprints());
-    let vertex = |i: i64, j: i64| {
-        [
-            from[0] + i as f64 * ROUTE_STEP,
-            from[1] + j as f64 * ROUTE_STEP,
-        ]
-    };
+    let in_the_way =
+        |a: WorldPoint, b: WorldPoint| obstacles.crossed(a, b) || is_built_over(a, b, world);
+    let vertex = |i: i64, j: i64| [from[0] + i as f64 * grain, from[1] + j as f64 * grain];
     let target = (
-        ((to[0] - from[0]) / ROUTE_STEP).round() as i64,
-        ((to[1] - from[1]) / ROUTE_STEP).round() as i64,
+        ((to[0] - from[0]) / grain).round() as i64,
+        ((to[1] - from[1]) / grain).round() as i64,
     );
     let (min_i, max_i) = (target.0.min(0) - margin, target.0.max(0) + margin);
     let (min_j, max_j) = (target.1.min(0) - margin, target.1.max(0) + margin);
@@ -513,15 +542,15 @@ fn search(
     // path is judged.
     let may_end = |i: i64, j: i64, d: usize| {
         let here = vertex(i, j);
-        distance(here, to) <= 1.5 * ROUTE_STEP
+        distance(here, to) <= 1.5 * grain
             && distance(here, to) > 0.0
             && (i, j) != (0, 0)
-            && last_turn(d, here, to) <= MAX_TURN_DEGREES
+            && last_turn(d, here, to, grain) <= MAX_TURN_DEGREES
             && runs_on(to, meeting, here)
             && world.inside_map(to)
             && !world.is_water(to)
             && !world.is_water([(here[0] + to[0]) / 2.0, (here[1] + to[1]) / 2.0])
-            && !obstacles.crossed(here, to)
+            && !in_the_way(here, to)
     };
     // The search ends nowhere else, so where none can it would look at all there is for
     // nothing: a building or water often stands before one end of a station's track.
@@ -553,6 +582,7 @@ fn search(
     };
     if known.margin != margin {
         *known = Known {
+            grain,
             margin,
             lines: known.lines,
             steps: vec![f64::NAN; total],
@@ -569,7 +599,7 @@ fn search(
         if !world.inside_map(next)
             || world.is_water(next)
             || world.is_water(middle)
-            || obstacles.crossed(here, next)
+            || in_the_way(here, next)
         {
             return WET;
         }
@@ -614,7 +644,7 @@ fn search(
         // Step by step: a long slanting segment's box holds many footprints.
         let blocked = |k| {
             let (a, b) = (there(k), there(k + 1));
-            obstacles.crossed(a, b) || closed(world, a, b)
+            in_the_way(a, b) || closed(world, a, b)
         };
         if (0..far).any(blocked) {
             return None;

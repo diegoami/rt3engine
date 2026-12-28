@@ -366,6 +366,8 @@ pub struct SessionHost {
     corner_room: i64,
     /// How the view leans beyond its steps ([`SessionHost::lean`]).
     lean: [f64; 2],
+    /// The buildings that can stand before what the view goes to.
+    solids: RefCell<Option<clearing::Solids>>,
     /// Where the window's own words stand over the world.
     captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
@@ -676,6 +678,7 @@ impl SessionHost {
             corner_room: 0,
             captions: Vec::new(),
             lean: [0.0; 2],
+            solids: RefCell::default(),
             now_ms: 0,
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),
@@ -775,6 +778,7 @@ impl SessionHost {
             .chain(
                 self.industry_footprints()
                     .into_iter()
+                    .chain(self.house_footprints())
                     .map(|(footprint, model)| (footprint.slot, model)),
             )
             // What the player built is drawn by its size; a station of a save has
@@ -3595,7 +3599,9 @@ impl SessionHost {
             SessionOrder::EnlargeStation { size, .. } => {
                 format!("made a station {}", size.name())
             }
-            SessionOrder::TakeDownService { .. } => "took down a building".to_string(),
+            SessionOrder::TakeDownService { .. } | SessionOrder::TakeDownBuilding { .. } => {
+                "took down a building".to_string()
+            }
             SessionOrder::BuildService { serves, .. } => match serves {
                 Serves::Tower => "built a service tower".to_string(),
                 Serves::Shed => "built a maintenance shed".to_string(),
@@ -4019,6 +4025,7 @@ impl SessionHost {
         let mut input = standing_input(&self.session, &self.saved);
         input.tints = self.cargo_tints();
         let industries = self.industry_footprints().into_iter();
+        let industries = industries.chain(self.house_footprints());
         input
             .footprints
             .extend(industries.map(|(footprint, _)| footprint));
