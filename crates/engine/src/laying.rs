@@ -16,6 +16,9 @@ use crate::track::{Footprint, SnapTarget, TrackWorld, WorldPoint};
 /// The first year of the steel bridge (`0x0050d2d0`).
 pub const STEEL_YEAR: u32 = 1865;
 
+/// The first year of electric track (`0x0050dc46`), and of the first electric locomotive.
+pub const WIRE_YEAR: u32 = 1904;
+
 /// A kind of bridge the player chooses. The suspension bridge is none of them: it is
 /// what open water takes that is too wide for these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -99,6 +102,8 @@ pub struct Laying {
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
     pub overpasses: bool,
+    /// Whether a wire hangs over all of it, for electric locomotives.
+    pub electric: bool,
     /// Whether the rivers that lie above sea level are water to it, by the map's own table,
     /// as all of the original's track has it. Here a rival's has, since `rivals` 9 (#538).
     pub rivers: bool,
@@ -130,6 +135,7 @@ impl Laying {
                 Tunnels::Never
             },
             overpasses: self.overpasses && has(BridgeKind::Overpass),
+            electric: self.electric,
             rivers: self.rivers,
         }
     }
@@ -139,8 +145,9 @@ impl Laying {
         let double = if self.double { "double" } else { "single" };
         let over = if self.overpasses { "over" } else { "level" };
         let rivers = if self.rivers { " rivers" } else { "" };
+        let wire = if self.electric { " wire" } else { "" };
         format!(
-            "{double} {} {} {over}{rivers}",
+            "{double} {} {} {over}{rivers}{wire}",
             self.bridge.name(),
             self.tunnels.name()
         )

@@ -10,6 +10,7 @@
 //! A world without [`TrackWorld::bridge_year`] has no bridges: its track lies
 //! on the water, as in every game made before there were any.
 
+use crate::laying::WIRE_YEAR;
 use crate::orders::BUILD_STEP_UNITS;
 use crate::prices::Funds;
 use crate::track::{distance, path_length, Refusal, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS};
@@ -261,8 +262,12 @@ pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
     found
 }
 
-/// Refuses a bridge that cannot be built yet.
+/// Refuses a bridge that cannot be built yet, and a wire.
 pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
+    let wired = |year: u32| year >= WIRE_YEAR;
+    if world.laying().electric && !world.bridge_year().is_some_and(wired) {
+        return Err(Refusal::WireNotYet { since: WIRE_YEAR });
+    }
     let Some(year) = world.bridge_year().filter(|year| *year < SUSPENSION_YEAR) else {
         return Ok(());
     };
