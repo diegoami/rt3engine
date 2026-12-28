@@ -171,9 +171,12 @@ impl Marks {
     }
 }
 
+/// How many steps an arm runs on where it meets others, so that they flow together.
+const RUN_ON: usize = 3;
+
 /// The middle lines of the map's rivers, in world units, each led on to the sea where it
-/// is near.
-fn streams(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<Vec<Spot>> {
+/// is near, and whether its two ends are free: they meet no other's.
+fn streams(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<(Vec<Spot>, [bool; 2])> {
     let (rows, cols) = (terrain.rows - 1, terrain.cols - 1);
     let on =
         (0..rows * cols).map(|at| rivers.get(at / cols * terrain.cols + at % cols) == Some(&true));
@@ -199,14 +202,14 @@ fn streams(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<Vec<Spot>> {
             continue;
         }
         let mut line: Vec<Spot> = line.into_iter().map(middle).collect();
-        for free in free.into_iter().rev() {
+        for is_free in free.into_iter().rev() {
             // The last end is led on first, and then, turned about, the first.
-            if free {
+            if is_free {
                 lead_on(&mut line, &sea);
             }
             line.reverse();
         }
-        streams.push(smooth(&line));
+        streams.push((smooth(&line), free));
     }
     streams
 }
@@ -246,9 +249,23 @@ fn smooth(line: &[Spot]) -> Vec<Spot> {
 /// ends.
 pub fn ribbons(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
     let mut out = Vec::new();
-    for line in streams(terrain, rivers) {
-        let points = spaced(&line, STEP);
+    for (line, free) in streams(terrain, rivers) {
+        let mut points = spaced(&line, STEP);
+        for is_free in free.into_iter().rev() {
+            let last = points.len() - 1;
+            if let (false, Some(before)) = (is_free, last.checked_sub(1)) {
+                let (from, end) = (points[before], points[last]);
+                let by = [end[0] - from[0], end[1] - from[1]];
+                let long = by[0].hypot(by[1]).max(1e-9);
+                let on =
+                    |nth: usize| [0, 1].map(|axis| end[axis] + by[axis] / long * STEP * nth as f64);
+                points.extend((1..=RUN_ON).map(on));
+            }
+            points.reverse();
+        }
         let last = points.len() - 1;
+        // A source begins slowly; an arm of a fork is whole up to it.
+        let faint = free.map(|free| if free { 4.0 } else { 2.0 });
         let row = |at: usize| -> Option<Vec<[f64; 7]>> {
             let (a, b) = (points[at.saturating_sub(1)], points[(at + 1).min(last)]);
             let by = [b[0] - a[0], b[1] - a[1]];
@@ -261,7 +278,8 @@ pub fn ribbons(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<f64> {
                     let z = points[at][1] + by[0] / long * off;
                     let height = raster3d::ground_at(terrain, x, z)?;
                     let along = at as f64 * STEP / (WIDE * PIECE);
-                    let shows = (at.min(last - at) as f64 / 4.0).min(1.0);
+                    let shows = (at as f64 / faint[0]).min((last - at) as f64 / faint[1]);
+                    let shows = shows.min(1.0);
                     Some([x, height + 1.0, z, part, along, 0.0, shows])
                 })
                 .collect()
@@ -321,13 +339,15 @@ mod tests {
         assert!(inland[30 * SIDE + 30], "and on land it is a river");
         let all = streams(&terrain, &inland);
         assert_eq!(all.len(), 1);
-        for [x, _] in &all[0] {
+        let (line, free) = &all[0];
+        assert_eq!(*free, [true; 2]);
+        for [x, _] in line {
             assert!(
                 (x - 30.0 * CELL).abs() < 0.8 * CELL,
                 "{x} is not the middle"
             );
         }
-        let ends = [all[0][0][1], all[0][all[0].len() - 1][1]];
+        let ends = [line[0][1], line[line.len() - 1][1]];
         let (south, north) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
         assert!(south < 15.0 * CELL && south > 9.0 * CELL, "{south}");
         assert!(north > 45.0 * CELL, "{north}");
@@ -356,7 +376,7 @@ mod tests {
         // Each piece ends at the sea, at a source, or where another one ends.
         let ends: Vec<Spot> = all
             .iter()
-            .flat_map(|line| [line[0], line[line.len() - 1]])
+            .flat_map(|(line, _)| [line[0], line[line.len() - 1]])
             .collect();
         let lone = ends.iter().enumerate().filter(|(at, end)| {
             let meets = |(other, to): (usize, &Spot)| {
@@ -365,6 +385,19 @@ mod tests {
             !ends.iter().enumerate().any(meets)
         });
         assert!(lone.count() <= 4);
+        // Where they meet there is water, and at its full strength.
+        let ribbon = ribbons(&terrain, &on_land(&terrain, &rivers));
+        let joined = all.iter().find_map(|(line, free)| {
+            let at = free.iter().position(|free| !free)?;
+            Some(line[[0, line.len() - 1][at]])
+        });
+        let fork = joined.expect("a fork");
+        let strong =
+            |one: &[f64]| one[6] == 1.0 && (one[0] - fork[0]).hypot(one[2] - fork[1]) < 40.0;
+        assert!(
+            ribbon.chunks(7).any(strong),
+            "the arms fade before the fork"
+        );
     }
 
     #[test]

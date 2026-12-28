@@ -205,6 +205,8 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   let room = clamp(0.5 * max(abs(dx.y), abs(dy.y)) + 0.001, 0.001, 0.5 * piece.y);
   let along = piece.x + clamp(fract(in.uv.y) * piece.y, room, piece.y - room);
   let texel = textureSampleGrad(tex, smooth_, vec2f(in.uv.x, along), dx, dy);
+  // What is clear hides nothing.
+  if (texel.a < 0.02) { discard; }
   let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
   let light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   return vec4f(hazy(texel.rgb * light, in.world), texel.a);
