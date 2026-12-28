@@ -28,6 +28,8 @@ pub(super) struct Pulling {
     draws: SplitMix64,
     /// What has gone wrong, the last first. A view, not in the digest.
     mishaps: Vec<Mishap>,
+    /// How many broke down and how many crashed in each year. The same.
+    by_year: BTreeMap<i32, [u32; 2]>,
 }
 
 /// A train that broke down or crashed.
@@ -513,7 +515,11 @@ impl Session {
 
     pub(super) fn note_mishap(&mut self, train: usize, crash: bool, locomotive: &str) {
         let tick = self.tick;
+        let year = self.date().map(|date| date.year as i32);
         if let Some(pulling) = &mut self.pulling {
+            if let Some(year) = year {
+                pulling.by_year.entry(year).or_default()[usize::from(crash)] += 1;
+            }
             let mishap = Mishap {
                 train,
                 crash,
@@ -660,7 +666,13 @@ impl Pulling {
             rails: Rails::default(),
             draws: SplitMix64::new(seed ^ APART),
             mishaps: Vec::new(),
+            by_year: BTreeMap::new(),
         }
+    }
+
+    /// How many trains broke down and how many crashed in each year.
+    pub(super) fn mishaps_by_year(&self) -> &BTreeMap<i32, [u32; 2]> {
+        &self.by_year
     }
 
     /// How far the numbers breakdowns are drawn from have come.

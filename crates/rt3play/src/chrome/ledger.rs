@@ -139,13 +139,18 @@ impl Chrome {
         }
     }
 
+    /// How deep the two rows of the pages' names are.
+    fn names_height(&self) -> i64 {
+        2 * (self.line_height() + self.art(6.0))
+    }
+
     /// How deep the names of the pages are, and with them the headings of a list.
     fn above_rows(&self) -> i64 {
-        let names = self.line_height() + self.art(22.0);
+        let names = self.names_height() + self.art(14.0);
         match self.cargo.page {
             LedgerPage::Accounts => names,
             page => {
-                let title = i64::from(page.is_of_a_company()) * self.line_height();
+                let title = i64::from(page.has_a_title()) * self.line_height();
                 names + title + self.curves_height() + 2 * self.line_height() + self.art(8.0)
             }
         }
@@ -233,13 +238,14 @@ impl Chrome {
             rect,
             label: places::label(control).to_string(),
         };
-        let w = page.w / LedgerPage::ALL.len() as i64;
+        let in_a_row = LedgerPage::IN_A_ROW;
+        let w = page.w / in_a_row as i64;
         for (nth, one) in LedgerPage::ALL.into_iter().enumerate() {
             let rect = Rect {
-                x: page.x + nth as i64 * w,
-                y: page.y,
+                x: page.x + (nth % in_a_row) as i64 * w,
+                y: page.y + (nth / in_a_row) as i64 * self.names_height() / 2,
                 w,
-                h: line + self.art(8.0),
+                h: self.names_height() / 2,
             };
             placed.push(place(Control::TurnLedger(one), rect));
         }
@@ -247,7 +253,9 @@ impl Chrome {
         let (fit, all) = self.ledger_rows(page);
         if self.cargo.page != LedgerPage::Accounts {
             let half = self.art(6.0);
-            for (column, (end, w)) in self.columns(page).into_iter().enumerate() {
+            let sorted = !self.cargo.page.is_a_table();
+            let columns = self.columns(page).into_iter();
+            for (column, (end, w)) in columns.enumerate().filter(|_| sorted) {
                 let rect = Rect {
                     x: end - w - half,
                     y: room.y - 2 * line - self.art(8.0),
@@ -404,7 +412,7 @@ impl Chrome {
     /// The curves of a page over its rows, each in the colour of its heading.
     fn draw_curves(&self, frame: &mut Frame, page: Rect) {
         let curves = &self.railway.lists.curves;
-        let above = self.line_height() * 2 + self.art(26.0);
+        let above = self.names_height() + self.line_height() + self.art(18.0);
         let room = Rect {
             y: page.y + above,
             h: self.curves_height() - self.art(24.0),
@@ -446,9 +454,9 @@ impl Chrome {
     }
 
     fn draw_book_list(&self, frame: &mut Frame, page: Rect) {
-        if self.cargo.page.is_of_a_company() {
+        if self.cargo.page.has_a_title() {
             let title = Rect {
-                y: page.y + self.line_height() + self.art(14.0),
+                y: page.y + self.names_height() + self.art(6.0),
                 h: self.line_height(),
                 ..page
             };
@@ -494,7 +502,9 @@ impl Chrome {
                     w,
                     h: self.art(2.0).max(1),
                 };
-                paint::fill(frame, under, ink);
+                if !self.cargo.page.is_a_table() {
+                    paint::fill(frame, under, ink);
+                }
             }
         }
         let h = self.ledger_row();

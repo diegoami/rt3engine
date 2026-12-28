@@ -94,7 +94,7 @@
 |---|---|---|
 | **Starting a company with as much of one's own money as one wants** | not here: the company stands when the game begins, with all of the player's money that goes in | B |
 | Bonds, bankruptcy, shares, dividend, merger, rights in territories | here | |
-| **Resigning; becoming chairman of another company by one's shares; another company after one's own is lost** | not here. Who loses the company has lost the game's means | A in games of money, rare in play |
+| **Resigning without a new chair; another company after one's own is lost** | not here, on purpose (2026-12-28): the whole window, the orders and the bot take a company for given, and what becomes of a player who was dismissed would change in every game. The manual itself advises against it. Becoming chairman of another company by one's shares is being built | A in games of money, rare in play |
 | Ledger: income statement, balance sheet | here, the balance sheet since 2026-12-28 ([ledger-v1.md](ledger-v1.md)) | |
 | Ledger: stock, industries, cargoes, companies, players and what they are like | here since 2026-12-28 ([ledger-v1.md](ledger-v1.md)), but for what the players are like; the companies in a list of their own | C |
 | The ledger opens at the end of each year | not here | C |
