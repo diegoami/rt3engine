@@ -16,7 +16,7 @@ New lines get theirs when the bot reckons again the next year. *Declared:* it kn
 
 ## How it is judged
 
-*Written before any of its games was played.* Seeds 321 to 328, which nothing was played on, by [the list](bot-trials/wire-games.txt): version 6, against version 6 with the wire. (Version 7 was left out, see [bot-bonus-v1.md](bot-bonus-v1.md).)
+*Written before any of its games was played.* Seeds 321 to 328, which nothing was played on, by [the list](bot-trials/wire-games.txt): version 6, against version 6 with the wire. (Version 7 was left out, see [bot-bonus-v1.md](bot-bonus-v1.md).) Both sides, 1b3ac934 and 28a63774, stand on `main` 3319f48f, before a locomotive could be replaced on its train (#732).
 
 The wire is not a thing of the maps from 1946 on alone: it is there from 1904, and *Chicago to New York* begins in 1905. So the line is drawn by when a map ends.
 
