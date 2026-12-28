@@ -104,6 +104,23 @@ impl Freight {
         }
     }
 
+    /// Gives the industries the upgrades that they have in a save, and how far they have come
+    /// to one, in the order of its buildings. `None` where one does not read.
+    pub(crate) fn go_on_with_upgrades(
+        &mut self,
+        saved: impl Iterator<Item = Option<(bool, [f32; 2])>>,
+    ) -> Option<()> {
+        let kinds = &self.map.kinds;
+        let buildings = self.works.iter_mut().zip(&self.map.buildings);
+        for ((works, placed), saved) in buildings.zip(saved) {
+            if kinds[placed.kind].industry {
+                (works.upgraded, [works.profit_score, works.supply_score]) = saved?;
+            }
+        }
+        self.survey();
+        Some(())
+    }
+
     /// The books of a building, by its place in [`super::FreightMap::buildings`].
     pub fn books(&self, building: usize) -> Option<&Books> {
         Some(&self.works.get(building)?.books)
@@ -112,6 +129,14 @@ impl Freight {
     /// Whether a building was upgraded, by itself or for money.
     pub fn is_upgraded(&self, building: usize) -> bool {
         self.works.get(building).is_some_and(|works| works.upgraded)
+    }
+
+    /// Upgrades a building: from now on it makes twice as much, and costs more to keep.
+    pub(crate) fn upgrade(&mut self, building: usize) {
+        if let Some(works) = self.works.get_mut(building) {
+            works.upgraded = true;
+            self.survey();
+        }
     }
 
     /// The recipes of a kind that run this year.

@@ -4,6 +4,8 @@
 //! frame: nothing of them is in the scene, is picked or is saved, and what they name
 //! keeps its size.
 
+use std::rc::Rc;
+
 use client_core::scene;
 use client_core::session_scene::{rivals_train, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
@@ -11,6 +13,7 @@ use client_core::{Tool, WorldPoint};
 use raster2d::Frame;
 
 use super::SessionHost;
+use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
 
 /// How far a plate is from what it names, in pixels, besides what that covers: about
@@ -143,6 +146,44 @@ impl SessionHost {
         let ends = self.train_ends().into_iter();
         let ends = ends.filter(|(id, _)| rivals_train(*id).is_some() == others);
         ends.map(|(_, [head, _])| head.map(step)).collect()
+    }
+}
+
+/// The orders, what others did, and the month: an industry can go as one begins.
+pub(super) type HoldingsKey = (usize, usize, u32);
+
+impl SessionHost {
+    /// Track, stations and industry of the company's and of others, for the radar.
+    pub(super) fn holdings(&self) -> Rc<Holdings> {
+        let session = &self.session;
+        let key = (
+            session.orders().len(),
+            session.changes_by_others(),
+            session.month(),
+        );
+        let mut kept = self.holdings.borrow_mut();
+        if let Some((at, holdings)) = kept.as_ref() {
+            if *at == key {
+                return Rc::clone(holdings);
+            }
+        }
+        let others = session.others().iter();
+        let lines = others.clone().flat_map(|one| &one.lines);
+        let stations = others.clone().flat_map(|one| one.stations());
+        let own = session.industries().into_iter();
+        let holdings = Rc::new(Holdings {
+            track: session.network().paths().to_vec(),
+            works: (own.filter(|one| one.owned.is_some()))
+                .map(|one| one.at)
+                .collect(),
+            others_track: lines.map(|line| line.points().to_vec()).collect(),
+            others_stations: stations.map(|station| station.at).collect(),
+            others_works: (others.flat_map(|one| &one.works))
+                .map(|(at, _)| *at)
+                .collect(),
+        });
+        *kept = Some((key, Rc::clone(&holdings)));
+        holdings
     }
 }
 

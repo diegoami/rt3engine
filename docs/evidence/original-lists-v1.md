@@ -57,4 +57,11 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 ## What our window has of it
 
 - **The cargoes' pictures**, on the map of a cargo as above, on the sheet of a station and of a train, in the choice of what a train takes on, in the ledger, in the lists of industries (what each makes) and beside the loads a goal asks for. One function draws them: `Skin::cargo`.
-- The lists of trains and of stations are still to be made like these.
+- **The list of trains** (`chrome/rows.rs`): number, next stop and what the train is doing; the locomotive and each car from the side, each body's own file naming its picture (`EngineTypes/*.car`: the bag at 192, the place at 252), the car being the one the rules load that cargo into in that year;
+  coins; gauge; the line of the way. The pointer says on each part what the original says there, as far as this game knows it.
+- **The list of stations:** picture by its size, name, freight and express. What lies there is read anew every ten ticks while the list is open. The pointer adds the towns it serves.
+- *Declared:* a coin is $10,000, as counted. The needle lies flat at 60 miles an hour, or at the locomotive's top speed if that is more; in the original it stood about a fifth round at 14. The line is red at 0, yellow at 14 and green from 28 on, by the colours seen up to 14.
+- **More than the original has, and kept:** what the last trip brought, or the profit when the list is sorted by it, beside the coins; our button to narrow and sort the list.
+
+**Missing, for the game behind the window has nothing of it:** the button for the priority, and with it a train that the player stops; new names for trains and stations; the famous trains and their star; *Unloading* as a state of its own, which here is *At the station*.
+**Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger's sorted lists are still to be made.

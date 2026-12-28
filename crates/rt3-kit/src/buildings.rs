@@ -74,6 +74,21 @@ pub fn books(record: &[u8]) -> Option<(u16, [[f32; YEARS_KEPT]; 3])> {
     read.then_some((built, lines))
 }
 
+/// Whether an industry was upgraded, by itself or for money (`0x004101e0` reads it so), and
+/// how well it has done towards that by its profit and by what it gets.
+const UPGRADED_OFFSET: usize = 0x246;
+const SCORES_OFFSET: usize = 0x296;
+
+/// How far an industry's upgrade has come: whether it has it, and its two scores. Of an
+/// industry's record only: other buildings keep other things there.
+pub fn upgrade(record: &[u8]) -> Option<(bool, [f32; 2])> {
+    let word = |at: usize| record.get(at..at + 4)?.try_into().ok();
+    let score = |at: usize| word(at).map(f32::from_le_bytes);
+    let scores = [score(SCORES_OFFSET)?, score(SCORES_OFFSET + 4)?];
+    let read = scores.iter().all(|score| score.is_finite());
+    read.then_some((u32::from_le_bytes(word(UPGRADED_OFFSET)?) != 0, scores))
+}
+
 /// The slot of the town or region a placed building belongs to, 0 for none.
 pub fn town_slot(record: &BuildingRecord) -> Option<usize> {
     let bytes = record.data.get(TOWN_OFFSET..TOWN_OFFSET + 2)?;

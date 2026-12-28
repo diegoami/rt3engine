@@ -308,12 +308,16 @@ pub struct SessionHost {
     outline_key: Option<(ViewState, Projection)>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
+    /// What the radar shows of everybody's railways, and what it was read for.
+    holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
     ledger: bool,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
+    /// What lies at each station, while they are listed.
+    station_loads: trains::StationLoads,
     cargo_maps: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
@@ -621,9 +625,11 @@ impl SessionHost {
             outline_read: Vec::new(),
             outline_key: None,
             goal: RefCell::new(None),
+            holdings: RefCell::new(None),
             wanted: None,
             ledger: false,
             cargo_map: None,
+            station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             bank: (None, None),
             companies: false,
@@ -1291,6 +1297,12 @@ impl SessionHost {
         if let Some(grab) = self.grab.as_mut() {
             (grab.state, grab.t_ms) = (state, t_ms);
         }
+    }
+
+    /// Whether something is being drawn that `Esc` gives up.
+    pub fn drafts(&self) -> bool {
+        let track = self.core.track().draft().is_some();
+        track || self.grab.is_some() || self.taking.holds()
     }
 
     /// Whether a drag is laying track now.
@@ -2493,6 +2505,8 @@ impl SessionHost {
                 at: station.at,
                 serves: station.serves.clone(),
                 joined: joined(station.id),
+                size: station.size,
+                loads: self.station_loads(station.id),
             })
             .collect();
         // A saved station stands where its track does.
@@ -2508,6 +2522,7 @@ impl SessionHost {
                     at,
                     serves: Vec::new(),
                     joined: true,
+                    ..StationView::default()
                 });
             }
         }
@@ -3488,6 +3503,7 @@ impl SessionHost {
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
             SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
+            SessionOrder::UpgradeIndustry { .. } => "upgraded an industry".to_string(),
             SessionOrder::AnswerChoice { .. } => "answered a question".to_string(),
             SessionOrder::Deal(deal) => lower(bank::done(*deal)),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
@@ -3788,6 +3804,7 @@ impl SessionHost {
             trains: self.train_marks(false),
             rivals: self.train_marks(true),
             works: self.works_marks(),
+            holdings: self.holdings(),
             needle: self.needle(),
             activity: self.activity(),
         }

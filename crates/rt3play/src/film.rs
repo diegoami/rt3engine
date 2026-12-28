@@ -41,6 +41,8 @@ pub struct Film {
     pub months: Option<u64>,
     /// Who draws the world.
     pub renderer: Renderer,
+    /// The world alone, with what is told over it, and no panels.
+    pub bare: bool,
 }
 
 /// What a film shows.
@@ -76,6 +78,8 @@ pub fn film(
     let (mut chrome, mut host, watch) = watch::begin(kept, written, skin, play)?;
     println!("{}", film.renderer.draw(&mut host));
     let mut watch = watch.for_film();
+    chrome.put_away(film.bare, 0);
+    chrome.nobody_is_there();
     // The film's own time is the clock's.
     let tick_ms = 1_000 / (u64::from(RATE) * film.ticks.max(1));
     let mut clock = SessionClock::new(tick_ms.max(1), false);

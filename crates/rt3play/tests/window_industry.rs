@@ -786,6 +786,16 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
     window.click(at, 2_400);
     settle(&mut window, 2_500);
     shot(&mut window, "owned");
+    window.click_control(Control::LeaveDeal, 2_600);
+    let mill = window.host.session().built_industries()[0].at;
+    let at = on_the_ground(&mut window, mill);
+    window.click(at, 2_700);
+    settle(&mut window, 2_800);
+    shot(&mut window, "mill");
+    // A mill has an upgrade, which is more than is left.
+    let lines = card(&window).lines;
+    let dear = |line: &String| line.starts_with("An upgrade costs $");
+    assert!(lines.iter().any(dear), "{lines:?}");
     window.host.save().expect("kept");
     let digest = window.host.session().state_digest();
     drop(window);
@@ -793,4 +803,76 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
     assert_eq!(window.host.session().state_digest(), digest);
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An industry of one's own is upgraded from its sheet: beside *Sell*, after a question.
+#[test]
+fn ones_own_industry_is_upgraded_after_a_question() {
+    let rules = || {
+        let mut rules = kinds();
+        for kind in &mut rules.types {
+            kind.upgrade = Some(130_000);
+        }
+        rules
+    };
+    let mut window = game(10_000_000.0, rules());
+    let at = pixel(&mut window, PIT_AT);
+    window.click(at, 100);
+    settle(&mut window, 200);
+    assert!(!has(&window, Control::Upgrade), "it is not one's own yet");
+    window.click_control(Control::Deal, 300);
+    window.click_control(Control::DealNow, 400);
+    settle(&mut window, 500);
+    let cash = window.host.session().player().cash;
+    let sheet = window.chrome.industry_rect().expect("the sheet");
+    let three = [Control::Deal, Control::Upgrade, Control::LeaveDeal];
+    let three = three.map(|control| rect_of(&window.chrome, control));
+    assert!(three[0].right() <= three[1].x && three[1].right() <= three[2].x);
+    assert!(sheet.x < three[0].x && three[2].right() < sheet.right());
+    shot(&mut window, "upgrade");
+
+    // It asks first, and nothing is done until it is told to.
+    let orders = window.host.orders().len();
+    window.click_control(Control::Upgrade, 600);
+    settle(&mut window, 650);
+    assert!(!has(&window, Control::Deal) && !has(&window, Control::DealNow));
+    let asked = card(&window).upgrade;
+    assert_eq!(asked[0], "Upgrade the pit?");
+    assert!(
+        asked[1].starts_with("It costs $130K. You have $"),
+        "{asked:?}"
+    );
+    window.click_control(Control::LeaveDeal, 700);
+    settle(&mut window, 750);
+    assert_eq!(window.host.orders().len(), orders);
+    assert!(has(&window, Control::Upgrade), "back at the sheet");
+    window.click_control(Control::Upgrade, 800);
+    window.click_control(Control::UpgradeNow, 900);
+    settle(&mut window, 950);
+    assert_eq!(window.chrome.banner(), Some("It is upgraded"));
+    let session = window.host.session();
+    assert_eq!(session.player().cash, cash - 130_000.0);
+    assert!(session.industry(PIT).unwrap().upgraded);
+    assert!(!has(&window, Control::Upgrade), "once is all");
+    let log = window.host.log();
+    let told = |words: &str| log.borrow().events().iter().any(|one| one.words == words);
+    assert!(told("The pit near Westville is upgraded"));
+    assert!(has(&window, Control::Deal));
+    let lines = card(&window).lines;
+    let large = "It was enlarged to twice its size.";
+    assert!(lines.iter().any(|line| line == large), "{lines:?}");
+
+    // What it would cost is said where it cannot be paid.
+    let price = window.host.session().industry(PIT).unwrap().owned.unwrap() - 130_000.0;
+    let mut window = game(price + 50_000.0, rules());
+    let at = pixel(&mut window, PIT_AT);
+    window.click(at, 100);
+    settle(&mut window, 200);
+    window.click_control(Control::Deal, 300);
+    window.click_control(Control::DealNow, 400);
+    settle(&mut window, 500);
+    assert!(!has(&window, Control::Upgrade));
+    let lines = card(&window).lines;
+    let dear = "An upgrade costs $130K, and you have $50K.";
+    assert!(lines.iter().any(|line| line == dear), "{lines:?}");
 }

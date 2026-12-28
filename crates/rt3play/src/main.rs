@@ -20,15 +20,17 @@ use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOption
 use rt3_kit::profile::Profile;
 use rt3play::{
     apply_to_view,
-    chrome::Chrome,
-    clock::SessionClock,
+    chrome::{Chrome, Wish},
+    clock::{SessionClock, Speed},
     draw_in,
     drawing::{Drawing, Remembered, Renderer},
     edition, film, ground,
+    keys::{self, Act},
     launch::{
         any_seed, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown,
         Started, Target, OFFERS,
     },
+    options::Kept as KeptOptions,
     pixels,
     skin::Skin,
     view_for, watch, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
@@ -39,13 +41,13 @@ const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view o
 Usage:
   rt3play [--profile <id>] [--path <install-root>] [--save <file.gms>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
-           [--renderer auto|cpu|gpu] [--frame-times]
+           [--renderer auto|cpu|gpu] [--frame-times] [--no-panels]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--renderer auto|cpu|gpu]
+           [--film-months <n>] [--renderer auto|cpu|gpu] [--no-panels]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -136,6 +138,11 @@ Usage:
   the map shows the medal or the loss; Continue dismisses it.
   The window can be made any size; without --size it opens nearly as large
   as the screen.
+  Esc opens a menu with the options, all shortcuts and the ways out; the game
+  waits meanwhile. What is set there is remembered beside the saved games, in
+  options.txt.
+  Tab puts all panels away, so that the world alone shows, and brings them
+  back, as Hide in the bar does; --no-panels begins so, and films so.
   H opens the log of all that happened in the game, and closes it.
   The graphics card draws the 3D view, in perspective as the original shows
   it, where the computer has one, and else the processor. A line says which.
@@ -203,6 +210,8 @@ struct Options {
     film_ticks: u64,
     /// Only so many months of it.
     film_months: Option<u64>,
+    /// The panels are put away at first, and in a film.
+    no_panels: bool,
     /// The recording to watch: its folder, or a kept game's checkpoint.
     watch: Option<PathBuf>,
     /// The scenario the bot is to play, and the number of the game.
@@ -235,6 +244,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         film: None,
         film_ticks: 3,
         film_months: None,
+        no_panels: false,
         watch: None,
         bot: None,
         seed: None,
@@ -296,6 +306,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
+            "--no-panels" => options.no_panels = true,
             "--renderer" => options.renderer = Some(value.parse()?),
             "--bot" => options.bot = Some(value.clone()),
             "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
@@ -373,33 +384,6 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     Ok(Some(options))
 }
 
-fn host_key(key: Key) -> HostKey {
-    match key {
-        Key::Left => HostKey::Left,
-        Key::Right => HostKey::Right,
-        Key::Up => HostKey::Up,
-        Key::Down => HostKey::Down,
-        Key::Equal | Key::NumPadPlus => HostKey::Plus,
-        Key::Minus | Key::NumPadMinus => HostKey::Minus,
-        Key::Enter | Key::NumPadEnter => HostKey::Enter,
-        Key::Escape => HostKey::Escape,
-        Key::F1 => HostKey::Tool(Tool::Select),
-        Key::F2 => HostKey::Tool(Tool::Track),
-        Key::F3 => HostKey::Tool(Tool::Train),
-        Key::F4 => HostKey::Tool(Tool::Station),
-        Key::T => HostKey::TurnStation(1),
-        Key::G => HostKey::TurnStation(-1),
-        Key::V => HostKey::ToggleView,
-        Key::I => HostKey::Industry,
-        Key::H => HostKey::Log,
-        Key::Q => HostKey::TurnLeft,
-        Key::E => HostKey::TurnRight,
-        Key::R => HostKey::TiltUp,
-        Key::F => HostKey::TiltDown,
-        other => HostKey::Other(other as u32),
-    }
-}
-
 /// Opens what the arguments ask for: a pair, a scenario, or the launcher.
 fn run(options: Options) -> Result<(), String> {
     if let Some(output) = options.film.clone() {
@@ -456,6 +440,7 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         height,
         ticks: options.film_ticks,
         months: options.film_months,
+        bare: options.no_panels,
         renderer: options
             .renderer
             .or_else(|| remembered().renderer())
@@ -588,6 +573,11 @@ fn remembered() -> Remembered {
     Remembered::beside(shelf.as_ref())
 }
 
+fn kept_options() -> KeptOptions {
+    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+    KeptOptions::beside(shelf.as_ref())
+}
+
 fn write_screenshot(path: &Path, frame: &raster2d::Frame) -> Result<(), String> {
     std::fs::write(path, raster2d::png(frame))
         .map_err(|error| format!("write {}: {error}", path.display()))?;
@@ -664,14 +654,13 @@ fn show(options: Options) -> Result<(), String> {
 /// The pointer's buttons, the keys and the clock as the window reports them now.
 fn poll_window(window: &Window, clock: &Instant) -> Poll {
     let ctrl = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
-    let mut keys = host_keys(
-        window.get_keys_pressed(KeyRepeat::Yes),
-        window.is_key_pressed(Key::V, KeyRepeat::No),
-        ctrl,
-    );
-    if window.is_key_pressed(Key::L, KeyRepeat::No) {
-        keys.push(HostKey::RouteObjective);
-    }
+    let pressed = |repeat| window.get_keys_pressed(repeat);
+    let acts = keys::acts(&pressed(KeyRepeat::Yes), &pressed(KeyRepeat::No), ctrl);
+    let host = |act| match act {
+        Act::Host(key) => Some(key),
+        _ => None,
+    };
+    let keys = acts.into_iter().filter_map(host).collect();
     Poll {
         pointer: PointerState {
             position: None,
@@ -704,71 +693,65 @@ fn typed(pressed: &[Key]) -> Vec<Option<u8>> {
     pressed.iter().filter_map(figure).collect()
 }
 
-/// The host keys of one poll. The keys pressed since the last poll come
-/// with repeat, as the arrows and the zoom keys want. A switch of the view
-/// is not among them: it is a toggle, read from `switch_view`, which the
-/// window reports once per press, so a `V` held down does not switch the
-/// view back and forth. The window also reads `L` once per press.
-fn host_keys(pressed: Vec<Key>, switch_view: bool, ctrl: bool) -> Vec<HostKey> {
-    let mut keys: Vec<HostKey> = pressed
-        .into_iter()
-        .filter(|key| *key != Key::L)
-        .map(|key| {
-            if ctrl && key == Key::Z {
-                HostKey::Undo
-            } else {
-                host_key(key)
-            }
-        })
-        .filter(|key| *key != HostKey::ToggleView)
-        .collect();
-    if switch_view {
-        keys.push(HostKey::ToggleView);
-    }
-    keys
+/// What the keys that do no more than once a press were pressed for.
+fn asked(window: &Window) -> Vec<Act> {
+    keys::acts(&[], &window.get_keys_pressed(KeyRepeat::No), false)
 }
 
 /// The keys for train actions, saving and pausing.
 /// Returns whether the player pressed the clock's pause key.
 fn buttons(window: &Window, host: &mut SessionHost) -> bool {
-    let pressed = |key| window.is_key_pressed(key, KeyRepeat::No);
-    if pressed(Key::S) {
-        match host.save() {
-            Ok(()) => println!("saved at tick {}", host.session().tick()),
-            Err(error) => eprintln!("rt3play: not saved: {error}"),
-        }
-    }
-    if host.core().tool() == Tool::Train {
-        if pressed(Key::B) {
-            host.buy_like_player();
-        }
-        if pressed(Key::Backspace) {
-            host.remove_last_stop();
-        }
-        if pressed(Key::D) {
-            host.dispatch();
-        }
-        let digits = [
-            Key::Key1,
-            Key::Key2,
-            Key::Key3,
-            Key::Key4,
-            Key::Key5,
-            Key::Key6,
-            Key::Key7,
-            Key::Key8,
-            Key::Key9,
-        ];
-        for (index, key) in digits.into_iter().enumerate() {
-            if pressed(key) {
+    let mut pauses = false;
+    for act in asked(window) {
+        match act {
+            Act::Pause => pauses = true,
+            Act::Save => match host.save() {
+                Ok(()) => println!("saved at tick {}", host.session().tick()),
+                Err(error) => eprintln!("rt3play: not saved: {error}"),
+            },
+            _ if host.core().tool() != Tool::Train => {}
+            Act::Buy => {
+                host.buy_like_player();
+            }
+            Act::RemoveStop => {
+                host.remove_last_stop();
+            }
+            Act::Dispatch => {
+                host.dispatch();
+            }
+            Act::AddStop(index) => {
                 if let Some(place) = host.offered_stops().get(index) {
                     let station = place.station;
                     host.add_stop(station);
                 }
             }
+            Act::Host(_) | Act::Drawer | Act::Times => {}
         }
     }
-    pressed(Key::P)
+    pauses
+}
+
+/// Does what the keys and the menu ask of the window itself, tells the menu how that stands,
+/// and remembers what was set.
+fn settle(
+    window: &Window,
+    (chrome, host): (&mut Chrome, &mut SessionHost),
+    drawing: &mut Drawing,
+    (speed, kept): (Speed, &mut KeptOptions),
+    now_ms: u64,
+) {
+    let wish = chrome.take_wish();
+    let acts = asked(window);
+    if acts.contains(&Act::Times) || wish == Some(Wish::Times) {
+        drawing.toggle_times(host);
+    }
+    if acts.contains(&Act::Drawer) || wish == Some(Wish::Drawer) {
+        let words = drawing.change(host);
+        chrome.announce_news(&words, now_ms);
+    }
+    let [times, _, card] = drawing.shown(host);
+    chrome.tell_menu(card, times, speed);
+    kept.keep(chrome.options());
 }
 
 /// The size of a session window: at least the size the controls fit in.
@@ -806,11 +789,48 @@ fn within(how: Play, screen: &Screen) -> Play {
     }
 }
 
-/// Opens the launcher, and plays the game it starts in the same window.
-/// `--frames` counts the launcher's frames and the game's together.
-fn launch(mut options: Options) -> Result<(), String> {
-    let how = how(&options)?;
+/// How a game in the window ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    Closed,
+    /// The player left it for the start screen.
+    ForStart,
+}
+
+/// Opens the launcher, and plays the game it starts in the same window, until the player
+/// leaves the program and not only a game. `--frames` counts the launcher's frames and the
+/// game's together.
+fn launch(options: Options) -> Result<(), String> {
     let mut screen = Screen::open(&options)?;
+    start_screen(&mut screen, options)
+}
+
+/// The start screen after a game that was opened without it, where the player asks for it.
+fn after(screen: &mut Screen, mut options: Options, ended: Ended) -> Result<(), String> {
+    match ended {
+        Ended::Closed => Ok(()),
+        Ended::ForStart => {
+            forget_start(&mut options);
+            start_screen(screen, options)
+        }
+    }
+}
+
+/// Who was to draw at the start held for that game alone. What was chosen since, in its menu
+/// or with a key, is remembered, and the start screen has that.
+fn forget_start(options: &mut Options) {
+    options.renderer = None;
+}
+
+fn start_screen(screen: &mut Screen, mut options: Options) -> Result<(), String> {
+    while launch_one(screen, &mut options)? == Ended::ForStart {
+        forget_start(&mut options);
+    }
+    Ok(())
+}
+
+fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, String> {
+    let how = how(options)?;
     // Reading the art and the saved games takes a moment.
     screen.wait()?;
     let mut size = screen.size();
@@ -863,20 +883,20 @@ fn launch(mut options: Options) -> Result<(), String> {
             // Once more, so that the words are on the screen for the wait.
             screen.present(&buffer, size)?;
             options.renderer = launcher.renderer();
-            let started = launcher.go_on_opening(within(how, &screen));
+            let started = launcher.go_on_opening(within(how, screen));
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
-                return watch_in(&mut screen, shown, launcher.places(), &options);
+                return watch_in(screen, shown, launcher.places(), options);
             }
             if let Some(started) = started {
                 options.frames = options.frames.map(|limit| limit - frames);
                 let Started { chrome, host, pair } = started;
-                return play_in(&mut screen, chrome, host, Some(&pair), &options);
+                return play_in(screen, chrome, host, Some(&pair), options);
             }
         }
     }
     println!("frames {frames}");
-    Ok(())
+    Ok(Ended::Closed)
 }
 
 /// The installation a session of the arguments' profile is opened with.
@@ -911,7 +931,8 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
         watch,
         pair: None,
     };
-    watch_in(&mut screen, shown, places, &options)
+    let ended = watch_in(&mut screen, shown, places, &options)?;
+    after(&mut screen, options, ended)
 }
 
 /// Lets the bot play a scenario by its name, and shows it.
@@ -936,7 +957,8 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
     println!("the bot plays {}, --seed {}", setup.map, setup.seed);
     let shelf = shelf.of(how.profile);
     let shown = shelf.let_the_bot_play(&root, setup, skin, within(how, &screen))?;
-    watch_in(&mut screen, shown, Some((shelf, root)), &options)
+    let ended = watch_in(&mut screen, shown, Some((shelf, root)), &options)?;
+    after(&mut screen, options, ended)
 }
 
 /// Shows a watched game in the window until it is closed, or taken over: then it is played
@@ -947,12 +969,18 @@ fn watch_in(
     mut game: Shown,
     places: Option<(Shelf, PathBuf)>,
     options: &Options,
-) -> Result<(), String> {
+) -> Result<Ended, String> {
     let edition = edition::name(options.profile.unwrap_or_default());
-    let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
+    let mut kept = kept_options();
+    let set = kept.options();
+    game.chrome.set_options(set);
+    let times = options.frame_times || set.times;
+    let mut drawing = Drawing::new(options.renderer, remembered(), times);
     println!("{}", drawing.begin(&mut game.host));
+    game.chrome.put_away(options.no_panels, 0);
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
+    pace.run(set.speed, 0);
     let mut screenshot = options.screenshot.clone();
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Vec::new());
     let (mut title, mut told) = (String::new(), false);
@@ -964,7 +992,7 @@ fn watch_in(
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
-        let pause = screen.window.is_key_pressed(Key::P, KeyRepeat::No);
+        let pause = asked(&screen.window).contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
             let handed = places
@@ -986,13 +1014,13 @@ fn watch_in(
                 Err(why) => game.chrome.announce_news(&why, poll.t_ms),
             }
         }
-        if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
-            drawing.toggle_times(&mut game.host);
-        }
-        if screen.window.is_key_pressed(Key::F8, KeyRepeat::No) {
-            let words = drawing.change(&mut game.host);
-            game.chrome.announce_news(&words, poll.t_ms);
-        }
+        settle(
+            &screen.window,
+            (&mut game.chrome, &mut game.host),
+            &mut drawing,
+            (pace.speed(), &mut kept),
+            poll.t_ms,
+        );
         let host = &game.host;
         sea = screen.sea(host, sea);
         let now = (
@@ -1036,7 +1064,14 @@ fn watch_in(
     println!("frames {shown} {}", held(&game.host));
     match game.watch.failure() {
         Some(why) => Err(why.to_string()),
-        None => Ok(()),
+        None => Ok(ended(&game.chrome)),
+    }
+}
+
+fn ended(chrome: &Chrome) -> Ended {
+    match chrome.leaves_for_start() {
+        true => Ended::ForStart,
+        false => Ended::Closed,
     }
 }
 
@@ -1068,7 +1103,8 @@ fn play(options: Options) -> Result<(), String> {
     screen.wait()?;
     let how = within(how, &screen);
     let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
-    play_in(&mut screen, chrome, host, None, &options)
+    let ended = play_in(&mut screen, chrome, host, None, &options)?;
+    after(&mut screen, options, ended)
 }
 
 /// Plays an open session in the window until it is closed or quit, and
@@ -1079,7 +1115,7 @@ fn play_in(
     mut host: SessionHost,
     pair: Option<&Pair>,
     options: &Options,
-) -> Result<(), String> {
+) -> Result<Ended, String> {
     println!(
         "{}",
         if host.models_loaded() {
@@ -1096,8 +1132,13 @@ fn play_in(
         }
     };
     let edition = edition::name(host.profile());
-    let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
+    let mut kept = kept_options();
+    let set = kept.options();
+    chrome.set_options(set);
+    let times = options.frame_times || set.times;
+    let mut drawing = Drawing::new(options.renderer, remembered(), times);
     println!("{}", drawing.begin(&mut host));
+    chrome.put_away(options.no_panels, 0);
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1107,6 +1148,9 @@ fn play_in(
     let clock = Instant::now();
     let mut session_clock =
         SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
+    let paused = session_clock.paused();
+    session_clock.run(set.speed, 0);
+    session_clock.set_paused(paused, 0);
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Vec::new();
@@ -1139,13 +1183,13 @@ fn play_in(
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, the trains between two ticks, the
         // orders, the pointer's rubber band, and what the controls show.
-        if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
-            drawing.toggle_times(&mut host);
-        }
-        if screen.window.is_key_pressed(Key::F8, KeyRepeat::No) {
-            let words = drawing.change(&mut host);
-            chrome.announce_news(&words, poll.t_ms);
-        }
+        settle(
+            &screen.window,
+            (&mut chrome, &mut host),
+            &mut drawing,
+            (session_clock.speed(), &mut kept),
+            poll.t_ms,
+        );
         let chrome_shown = chrome.shown();
         sea = screen.sea(&host, sea);
         let shown_state = (
@@ -1198,7 +1242,7 @@ fn play_in(
     host.save().map_err(|error| format!("not saved: {error}"))?;
     note(&host);
     println!("frames {shown} {}", held(&host));
-    Ok(())
+    Ok(ended(&chrome))
 }
 
 /// What the session holds, for the record of a run: a game is opened with
@@ -1398,44 +1442,8 @@ mod tests {
     }
 
     #[test]
-    fn the_turning_keys_map_to_turns_and_v_switches_the_view() {
-        assert_eq!(host_key(Key::Q), HostKey::TurnLeft);
-        assert_eq!(host_key(Key::E), HostKey::TurnRight);
-        assert_eq!(host_key(Key::R), HostKey::TiltUp);
-        assert_eq!(host_key(Key::F), HostKey::TiltDown);
-        assert_eq!(host_key(Key::V), HostKey::ToggleView);
-        assert_eq!(host_key(Key::I), HostKey::Industry);
-        assert_eq!(host_key(Key::H), HostKey::Log);
-    }
-
-    #[test]
-    fn v_switches_the_view_once_per_press_and_not_again_while_held() {
-        // Held down, the window reports V again on every repeat; a switch
-        // is a toggle, so only the press switches.
-        assert!(
-            host_keys(vec![Key::V, Key::V], false, false).is_empty(),
-            "a held V switches nothing"
-        );
-        assert_eq!(
-            host_keys(vec![Key::Q, Key::V], true, false),
-            vec![HostKey::TurnLeft, HostKey::ToggleView]
-        );
-        // The other keys keep their repeat, and undo is Ctrl+Z.
-        assert_eq!(
-            host_keys(vec![Key::Left, Key::Left], false, false),
-            vec![HostKey::Left, HostKey::Left]
-        );
-        assert_eq!(host_keys(vec![Key::Z], false, true), vec![HostKey::Undo]);
-    }
-
-    #[test]
     fn figures_are_typed_in_their_order_and_taken_back() {
         let keys = [Key::Key4, Key::A, Key::NumPad8, Key::Backspace, Key::Key0];
         assert_eq!(typed(&keys), [Some(4), Some(8), None, Some(0)]);
-    }
-
-    #[test]
-    fn a_held_l_is_left_out_of_the_repeating_keys() {
-        assert!(host_keys(vec![Key::L, Key::L], false, false).is_empty());
     }
 }

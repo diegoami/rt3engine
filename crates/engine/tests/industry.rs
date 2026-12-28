@@ -548,3 +548,113 @@ fn a_freight_state_with_books_goes_on_from_its_text() {
     assert_eq!(again.state(), one.state());
     assert_eq!(again.take_profits(), one.take_profits());
 }
+
+/// The mine of [`game`] with an upgrade for $130,000, 65 % of its base.
+fn game_with_upgrades(paid: bool) -> Session {
+    let mut rules = kinds();
+    rules.types[0].upgrade = Some(130_000);
+    let session = match paid {
+        true => plain().with_prices(prices()).expect("prices"),
+        false => plain(),
+    };
+    let session = session.with_freight(opening(6.0)).expect("freight");
+    session.with_industry(rules).expect("industry")
+}
+
+fn upgrade(works: usize) -> SessionOrder {
+    SessionOrder::UpgradeIndustry { works }
+}
+
+#[test]
+fn an_upgrade_doubles_what_an_industry_of_ones_own_makes_and_stands_in_the_books() {
+    let mut session = game_with_upgrades(true);
+    let mut plain = session.clone();
+    assert_eq!(
+        refused(&mut session, upgrade(PIT)).name(),
+        "IndustryNotOwned"
+    );
+    assert_eq!(refused(&mut session, upgrade(99)).name(), "UnknownIndustry");
+    for one in [&mut session, &mut plain] {
+        order(one, buy(PIT));
+    }
+    let (before, paid) = (session.assets(), session.assets().industry);
+    assert_eq!(session.check_upgrade_industry(PIT), Ok(130_000));
+    order(&mut session, upgrade(PIT));
+    let after = session.assets();
+    assert_eq!(after.cash, before.cash - 130_000.0);
+    assert_eq!(after.industry, paid + 130_000.0);
+    assert_eq!(after.book_value(), before.book_value());
+    assert_ne!(session.state_digest(), plain.state_digest());
+    let one = session.industry(PIT).unwrap();
+    assert!(one.upgraded);
+    assert_eq!(one.trade.capacity, 12.0);
+    assert_eq!(
+        refused(&mut session, upgrade(PIT)).name(),
+        "IndustryAlreadyUpgraded"
+    );
+
+    // Over a year it makes twice as much, and costs more to keep.
+    for one in [&mut session, &mut plain] {
+        one.step_ticks(12 * TPM);
+    }
+    let books = |session: &Session| session.industry(PIT).unwrap().books;
+    let (large, small) = (books(&session), books(&plain));
+    assert!(
+        large.revenue[1] > 1.5 * small.revenue[1],
+        "{large:?} {small:?}"
+    );
+    assert!(large.overhead[1] > small.overhead[1]);
+
+    // A sale brings half of all that was paid.
+    let half = (paid + 130_000.0) / 2.0;
+    assert_eq!(session.check_sell_industry(PIT), Ok(half as i64));
+
+    // The same orders come to the same state.
+    let mut again = game_with_upgrades(true);
+    order(&mut again, buy(PIT));
+    order(&mut again, upgrade(PIT));
+    again.step_ticks(5);
+    again.step_ticks(12 * TPM - 5);
+    assert_eq!(again.state_digest(), session.state_digest());
+}
+
+#[test]
+fn an_upgrade_may_overdraw_a_little_and_a_type_may_have_none() {
+    // One without an upgrade.
+    let mut session = game();
+    order(&mut session, buy(PIT));
+    assert_eq!(
+        refused(&mut session, upgrade(PIT)).name(),
+        "IndustryNoUpgrade"
+    );
+
+    // Its cash is brought to just the price less $500, and then a dollar less.
+    for (short, fits) in [(500.0, true), (501.0, false)] {
+        let mut rules = kinds();
+        rules.types[0].upgrade = Some(130_000);
+        let session = plain().with_prices(prices()).expect("prices");
+        let session = session.with_freight(opening(6.0)).expect("freight");
+        let mut session = session.with_industry(rules.clone()).expect("industry");
+        order(&mut session, buy(PIT));
+        let cost = (session.player().cash + short) as i64;
+        rules.types[0].upgrade = Some(cost);
+        let session = plain().with_prices(prices()).expect("prices");
+        let session = session.with_freight(opening(6.0)).expect("freight");
+        let mut session = session.with_industry(rules).expect("industry");
+        order(&mut session, buy(PIT));
+        if fits {
+            order(&mut session, upgrade(PIT));
+            assert_eq!(session.player().cash, -500.0);
+        } else {
+            let refusal = refused(&mut session, upgrade(PIT));
+            assert_eq!(refusal.name(), "IndustryTooExpensive");
+        }
+    }
+
+    // It is free in a sandbox.
+    let mut session = game_with_upgrades(false);
+    order(&mut session, buy(PIT));
+    assert_eq!(session.check_upgrade_industry(PIT), Ok(0));
+    order(&mut session, upgrade(PIT));
+    assert!(session.industry(PIT).unwrap().upgraded);
+}

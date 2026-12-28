@@ -1,15 +1,67 @@
 //! The company's trains as the window lists them, and what the list can be narrowed and
 //! sorted by (#485). It reads the session and changes nothing.
 
+use std::collections::BTreeMap;
+
 use client_core::roster::{Carried, Power, Status, Train};
 use engine::carriage::CargoLine;
 use engine::session::TrainStatus;
 use rt3_kit::typed::{self, plain_name};
 
 use super::{capital, money, short_label, train_state, SessionHost};
-use crate::railway::TrainView;
+use crate::railway::{CarView, TrainLook, TrainView};
+
+/// The loads that lie at the stations, by their ids: goods, and passengers and mail that can
+/// go somewhere. Asking for them all takes a while, so they are read some times a month and
+/// only while the list is open.
+#[derive(Default)]
+pub(super) struct StationLoads {
+    read: Option<(u64, usize)>,
+    loads: BTreeMap<usize, [f64; 2]>,
+}
+
+/// So many ticks what was read holds.
+const FRESH: u64 = 10;
 
 impl SessionHost {
+    /// Reads what lies at the stations, while their list is open.
+    pub fn read_stations(&mut self, open: bool) {
+        if !open || !self.session.has_freight() {
+            self.station_loads = StationLoads::default();
+            return;
+        }
+        let key = (
+            self.session.tick() / FRESH,
+            self.session.built_stations().len(),
+        );
+        if self.station_loads.read == Some(key) {
+            return;
+        }
+        let places = self.session.station_places();
+        let chain = |id: usize| {
+            let place = places.iter().find(|place| place.station == id);
+            place.map(|place| place.chain)
+        };
+        let loads = self.session.built_stations().iter().map(|station| {
+            let id = station.id;
+            let goods = self.session.goods(id);
+            let goods = goods.iter().map(|one| one.loads).sum();
+            let own = chain(id);
+            let mut people = self.session.travellers(id);
+            people.retain(|one| own.is_some() && one.stations.iter().any(|to| chain(*to) == own));
+            let people = people.iter().map(|one| one.loads).sum();
+            (id, [goods, people])
+        });
+        self.station_loads = StationLoads {
+            read: Some(key),
+            loads: loads.collect(),
+        };
+    }
+
+    pub(super) fn station_loads(&self, id: usize) -> Option<[f64; 2]> {
+        self.station_loads.loads.get(&id).copied()
+    }
+
     /// The rows of the trains' list.
     pub(super) fn train_views(&self) -> Vec<TrainView> {
         let shown = self.player_train();
@@ -25,9 +77,76 @@ impl SessionHost {
                 },
                 shown: Some(train.id) == shown,
                 facts: self.facts(&train, &aboard),
+                look: self.look_of(&train),
             }
         };
         self.session.trains().into_iter().map(view).collect()
+    }
+
+    /// What its row draws.
+    fn look_of(&self, train: &TrainStatus) -> TrainLook {
+        let session = &self.session;
+        let stops = train.route.map_or(&[][..], |(_, plan)| &plan.stops);
+        let mut look = TrainLook {
+            locomotive: train.consist.locomotive.clone(),
+            title: self.engine_title(&train.consist.locomotive),
+            year: session.date().map_or(1850, |date| date.year as i32),
+            // The way ends where it began.
+            stops: match stops {
+                [first, .., last] if first.station.slot == last.station.slot => stops.len() - 1,
+                _ => stops.len(),
+            },
+            ..TrainLook::default()
+        };
+        look.age = train.haul.map(|haul| (look.year - haul.bought).max(0));
+        let cars = session.cars_aboard(train.id).into_iter();
+        let cars = cars.map(|car| CarView {
+            cargo: plain_name(&car.cargo).to_string(),
+            loads: car.loads,
+            worth: car.dollars,
+        });
+        look.cars = cars.collect();
+        let pace = session.pace(train.id);
+        look.speed = pace.as_ref().map(|pace| [pace.speed, pace.top]);
+        let Some(trip) = train.trip else {
+            look.place = match stops.last() {
+                Some(stop) => short_label(&stop.station.label),
+                None => "No stops yet".to_string(),
+            };
+            return look;
+        };
+        let stands = trip.stops.last().filter(|stop| stop.departure.is_none());
+        let next = trip.stops.len() - usize::from(stands.is_some());
+        let plan = &trip.schedule.stops;
+        let name = |at: usize| plan.get(at).map(|stop| short_label(&stop.station.label));
+        look.place = name(next).unwrap_or_default();
+        // After the last stop comes the second: the trip begins where it ended.
+        look.after = name(next + 1)
+            .or_else(|| name(1))
+            .filter(|_| plan.len() > 1);
+        look.way = match (stands, plan.get(next)) {
+            (Some(_), _) => Some(1.0),
+            (None, Some(to)) if next > 0 => {
+                let from = plan[next - 1].distance.max(trip.start_distance);
+                let all = (to.distance - from).max(1.0);
+                Some(((trip.movement.distance - from) / all).clamp(0.0, 1.0))
+            }
+            _ => None,
+        };
+        let trouble = train.haul.is_some_and(|haul| haul.trouble.is_some());
+        let served = pace.is_some_and(|pace| pace.served);
+        look.doing = match stands {
+            _ if trouble => Some("Broken down".to_string()),
+            _ if train.waiting => Some("Waiting for the track to clear".to_string()),
+            Some(stop) if train.waits_for_cars => {
+                let least = train.least.map_or(0, |least| least.at(stop.slot));
+                Some(format!("Waiting for cars, {} of {least}", train.loaded))
+            }
+            Some(_) => Some("At the station".to_string()),
+            None if served => Some("Servicing".to_string()),
+            None => None,
+        };
+        look
     }
 
     fn load_words(&self, train: &TrainStatus, aboard: &[CargoLine]) -> String {

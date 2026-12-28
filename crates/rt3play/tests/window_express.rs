@@ -713,3 +713,180 @@ fn what_happened_is_told_in_the_corner_and_kept_in_the_log() {
     assert!(window.chrome.log_rect().is_none());
     assert_eq!(window.host.session().state_digest(), digest);
 }
+
+/// All panels are put away by one key and by one button, and are back as they were; what has to
+/// be seen comes all the same.
+#[test]
+fn the_panels_are_put_away_and_come_back_as_they_were() {
+    let mut window = game(0);
+    dispatched(&mut window);
+    window.click_control(Control::Tool(Tool::Select), 2_000);
+    window.click_control(Control::List(List::Trains), 2_050);
+    settle(&mut window, 2_100);
+    window.click_control(Control::Log, 2_150);
+    settle(&mut window, 2_200);
+    let key = |t_ms| Poll {
+        keys: vec![HostKey::Panels],
+        t_ms,
+        ..Poll::default()
+    };
+    let digest = window.host.session().state_digest();
+    let before = window.chrome.controls();
+    let (view, room) = (*window.host.view(), window.chrome.viewport());
+
+    window.poll(&key(3_000));
+    settle(&mut window, 3_050);
+    assert!(window.chrome.bare());
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        w: i64::from(WIDTH),
+        h: i64::from(HEIGHT),
+    };
+    assert_eq!(window.chrome.viewport(), whole, "the world has all of it");
+    let world = window.host.frame().expect("the world");
+    assert_eq!((world.width, world.height), (WIDTH, HEIGHT));
+    assert_eq!(window.chrome.banner(), Some("Tab brings the panels back"));
+    // The way back is all that is left, and goes after a while; it is there again for a pointer
+    // at the top.
+    let left = |window: &Window| -> Vec<Control> {
+        let left = window.chrome.controls().into_iter();
+        left.map(|(control, _)| control).collect()
+    };
+    assert_eq!(left(&window), [Control::Panels]);
+    settle(&mut window, 40_000);
+    assert_eq!(left(&window), []);
+    assert_eq!(window.chrome.banner(), None);
+    let at = |y: f32, t_ms| Poll {
+        pointer: PointerState {
+            position: Some((300.0, y)),
+            ..PointerState::default()
+        },
+        t_ms,
+        ..Poll::default()
+    };
+    window.poll(&at(10.0, 40_100));
+    assert_eq!(left(&window), [Control::Panels]);
+    // Where the strip was, the pointer is over the world now.
+    let below = window.poll(&at(HEIGHT as f32 - 20.0, 40_200));
+    assert!(below.world.pointer.position.is_some());
+    assert_eq!(left(&window), []);
+    // The log can be opened over the bare world.
+    let log = Poll {
+        keys: vec![HostKey::Log],
+        t_ms: 40_300,
+        ..Poll::default()
+    };
+    window.poll(&log);
+    settle(&mut window, 40_350);
+    let panel = window.chrome.log_rect().expect("the log");
+    assert!(panel.bottom() > room.bottom() && panel.bottom() <= i64::from(HEIGHT));
+    window.poll(&Poll {
+        t_ms: 40_400,
+        ..log
+    });
+
+    window.poll(&key(41_000));
+    settle(&mut window, 41_050);
+    assert!(!window.chrome.bare());
+    assert_eq!(window.chrome.viewport(), room);
+    assert_eq!(window.chrome.controls(), before);
+    assert_eq!(*window.host.view(), view);
+
+    // The button does it too.
+    window.click_control(Control::Panels, 42_000);
+    settle(&mut window, 42_050);
+    assert!(window.chrome.bare());
+    window.click_control(Control::Panels, 42_100);
+    settle(&mut window, 42_150);
+    assert!(!window.chrome.bare());
+    assert_eq!(window.host.session().state_digest(), digest);
+}
+
+/// `Esc` closes what is open, one after another, and then opens the menu: the game waits, all
+/// shortcuts are listed, what is set is kept, and it goes on as it was.
+#[test]
+fn esc_closes_what_is_open_and_then_opens_the_menu() {
+    use rt3play::chrome::{MenuDo, MenuPage, Wish};
+    let mut window = game(0);
+    dispatched(&mut window);
+    window.click_control(Control::Tool(Tool::Select), 2_000);
+    window.click_control(Control::List(List::Trains), 2_050);
+    window.click_control(Control::Log, 2_100);
+    window.click_control(Control::Clock { paused: false }, 2_150);
+    settle(&mut window, 2_200);
+    assert!(!window.clock.paused());
+    let press = |window: &mut Window, key, t_ms| {
+        window.poll(&Poll {
+            keys: vec![key],
+            t_ms,
+            ..Poll::default()
+        });
+        settle(window, t_ms + 5);
+    };
+    // The log first, then the list, and only then the menu.
+    press(&mut window, HostKey::Escape, 2_300);
+    assert!(!window.chrome.log_open() && !window.chrome.menu_open());
+    press(&mut window, HostKey::Escape, 2_400);
+    assert_eq!(window.chrome.list(), None);
+    assert!(!window.chrome.menu_open());
+    press(&mut window, HostKey::Escape, 2_500);
+    assert!(window.chrome.menu_open() && window.clock.paused());
+    whole(window.chrome.menu_rect().expect("the menu"));
+
+    // Nothing else answers, by pointer or key.
+    let tick = window.host.session().tick();
+    let menu = |what| Control::Menu(what);
+    let open = window.chrome.controls();
+    assert!(open.iter().all(|(one, _)| matches!(one, Control::Menu(_))));
+    let view = *window.host.view();
+    press(&mut window, HostKey::Left, 2_600);
+    press(&mut window, HostKey::Panels, 2_610);
+    press(&mut window, HostKey::Log, 2_620);
+    assert_eq!(*window.host.view(), view);
+    assert!(!window.chrome.bare() && !window.chrome.log_open());
+
+    // Each page is whole, with its buttons, and `Esc` leads back one step.
+    for (index, page) in [MenuPage::Options, MenuPage::Shortcuts]
+        .into_iter()
+        .enumerate()
+    {
+        let at = 2_700 + 100 * index as u64;
+        window.click_control(menu(MenuDo::Show(page)), at);
+        settle(&mut window, at + 20);
+        let sheet = window.chrome.menu_rect().expect("the page");
+        whole(sheet);
+        for (control, rect) in window.chrome.controls() {
+            let inside = rect.x >= sheet.x && rect.right() <= sheet.right();
+            assert!(inside && rect.bottom() <= sheet.bottom(), "{control:?}");
+        }
+        press(&mut window, HostKey::Escape, at + 50);
+        assert!(window.chrome.menu_open());
+    }
+    window.click_control(menu(MenuDo::Show(MenuPage::Options)), 3_000);
+    window.click_control(menu(MenuDo::Lines), 3_010);
+    window.click_control(menu(MenuDo::Faster), 3_020);
+    window.click_control(menu(MenuDo::Times), 3_030);
+    settle(&mut window, 3_050);
+    let lines = window.chrome.options().lines;
+    assert_eq!(lines, rt3play::options::Lines::WithoutArrivals);
+    assert_eq!(window.clock.speed(), rt3play::clock::Speed::Fast);
+    assert!(window.clock.paused(), "it waits all the same");
+    assert_eq!(window.chrome.take_wish(), Some(Wish::Times));
+    assert_eq!(window.chrome.take_wish(), None, "once");
+
+    press(&mut window, HostKey::Escape, 3_100);
+    assert_eq!(window.host.session().tick(), tick);
+    press(&mut window, HostKey::Escape, 3_200);
+    assert!(!window.chrome.menu_open());
+    assert!(!window.clock.paused(), "it goes on as it was");
+
+    // One that stood stands afterwards, and the way out is told from quitting.
+    window.click_control(Control::Clock { paused: true }, 3_300);
+    press(&mut window, HostKey::Escape, 3_400);
+    assert!(window.chrome.menu_open());
+    window.click_control(menu(MenuDo::GoOn), 3_440);
+    settle(&mut window, 3_460);
+    assert!(window.clock.paused());
+    assert!(!window.chrome.quitting());
+}

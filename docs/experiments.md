@@ -112,6 +112,16 @@ four times as fast.
 The pane at the bottom is folded to one line of what is asked for. Click it to open the pane, with
 the industries and the news; its cross folds it again.
 
+`Esc`, or *Menu* in the bar, opens the menu, and the game waits: the options, the list of all shortcuts,
+and the ways out, to the start screen or out of the program. `Esc` closes first what stands open. The
+options are who draws the world, whether the time of a picture shows, how fast the game goes, and which
+events are told in the corner. They are remembered beside the saved games, in `options.txt` and, for who
+draws, `drawing.txt`. The size of the panels follows the window and cannot be set.
+
+*Hide*, or the `Tab` key as in the original, puts all panels away, so that the world alone shows with
+what is told over it. `Tab` brings them back as they were, and so does the button that comes when the
+pointer is at the top. `--no-panels` begins so, and makes a film (`--film`) without them.
+
 What happened stands at the upper left for some seconds, the arrivals with what they earned too.
 *Log*, or the `H` key, opens all of it, back to the first day, with the reasons: the wheel turns to
 what is older, the buttons show and hide building, trains, money, news and arrivals (these are hidden

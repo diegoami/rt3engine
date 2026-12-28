@@ -73,10 +73,13 @@ impl Chrome {
         };
         let v = self.viewport;
         let pad = self.art(14.0);
-        let bodies = self.of_place(&places::SOLID[3]);
+        let bodies = match self.bare() {
+            true => v.x,
+            false => self.of_place(&places::SOLID[3]).right(),
+        };
         // The log at the right is not covered.
         let end = self.log_rect().map_or(v.right(), |panel| panel.x);
-        let free = end - bodies.right();
+        let free = end - bodies;
         let room = free - 4 * pad;
         let wide = |face, words: &str| self.skin.width(&self.board, face, words);
         let mut lines = match wide(Face::Large, &what) <= room {
@@ -98,8 +101,8 @@ impl Chrome {
         let y = (v.y + v.h * 7 / 10).min(v.bottom() - h - pad);
         // In the middle, unless a body stands there.
         let middle = v.x + (v.w - w) / 2;
-        let x = match middle < bodies.right() + pad || middle + w + pad > end {
-            true => bodies.right() + (free - w) / 2,
+        let x = match middle < bodies + pad || middle + w + pad > end {
+            true => bodies + (free - w) / 2,
             false => middle,
         };
         Some((lines, Rect { x, y, w, h }))
@@ -112,7 +115,11 @@ impl Chrome {
 
     /// The watcher's buttons, at the left of the bar.
     pub(super) fn watch_buttons(&self) -> Vec<Placed> {
-        let Some(watching) = self.watching.as_ref().filter(|one| !one.film) else {
+        let Some(watching) = self
+            .watching
+            .as_ref()
+            .filter(|one| !one.film && !self.bare())
+        else {
             return Vec::new();
         };
         let (pad, y) = (self.art(12.0), self.art(6.0));

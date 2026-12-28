@@ -47,6 +47,7 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         ticks: 30,
         months,
         renderer: rt3play::drawing::Renderer::Cpu,
+        bare: false,
     };
     let mut sizes = Vec::new();
     let mut last = Vec::new();

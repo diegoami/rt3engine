@@ -1,0 +1,358 @@
+//! The rows of the lists of trains and stations as the original has them (#693,
+//! `docs/evidence/original-lists-v1.md`): a train is drawn from its side, its locomotive and
+//! each car by its cargo, with coins for what it brings, a gauge for its speed and under all a
+//! line that grows from the right as it comes nearer to its stop. The pointer has something to
+//! say on each part.
+
+use raster2d::Frame;
+
+use super::paint::{self, Look, INK, MUTED, NOTE};
+use super::{Chrome, Rect};
+use crate::host::money;
+use crate::railway::{CarView, StationView, TrainView};
+use crate::skin::Face;
+use crate::text;
+
+const TRAIN_ICONS: &str = "TrainIcons.imb";
+const GAUGE: usize = 14;
+const COIN: usize = 16;
+const STATION_ICONS: &str = "StationIcons.imb";
+/// Six kinds of station in each size, the largest first; the first kind is the one this game
+/// builds.
+const STATION_KINDS: usize = 6;
+
+/// One coin stands for so many dollars, as counted in the original.
+const COIN_WORTH: f64 = 10_000.0;
+/// Declared: the gauge's needle lies flat at the right at this speed, in miles an hour, or at
+/// the most the locomotive makes, if that is more. In the original it stood a fifth of the way
+/// round at 14.
+const GAUGE_ENDS: f64 = 60.0;
+/// Declared, by the colours seen at 0 to 14 miles an hour: red for one that stands, yellow at
+/// this speed and green at twice that.
+const YELLOW: f64 = 14.0;
+
+/// What of a train's row the pointer is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Place,
+    Engine,
+    Car(usize),
+    Coins,
+    Gauge,
+}
+
+impl Chrome {
+    /// Where the train of a row is drawn, vehicle by vehicle: none without the installation's
+    /// pictures. A train that is too long for its row ends where the gauge begins.
+    fn vehicles(&self, train: &TrainView, r: Rect) -> Vec<(Part, (&str, usize), Rect)> {
+        let look = &train.look;
+        let Some(engine) = self.skin.engine_side(&look.locomotive) else {
+            return Vec::new();
+        };
+        let cars = look.cars.iter().enumerate().filter_map(|(nth, car)| {
+            let side = self.skin.car_side(&car.cargo, look.year)?;
+            Some((Part::Car(nth), side))
+        });
+        let mut x = r.x + self.art(12.0);
+        let end = self.gauge(r).x - self.art(8.0);
+        let mut placed = Vec::new();
+        for (part, (bag, place)) in std::iter::once((Part::Engine, engine)).chain(cars) {
+            let Some((w, h)) = self.skin.size(&self.board, bag, place) else {
+                continue;
+            };
+            if x + w > end {
+                break;
+            }
+            let y = r.bottom() - self.art(6.0) - h;
+            placed.push((part, (bag, place), Rect { x, y, w, h }));
+            x += w;
+        }
+        placed
+    }
+
+    fn gauge(&self, r: Rect) -> Rect {
+        let size = self.skin.size(&self.board, TRAIN_ICONS, GAUGE);
+        let (w, h) = size.unwrap_or((0, 0));
+        Rect {
+            x: r.right() - self.art(10.0) - w,
+            y: r.bottom() - self.art(8.0) - h,
+            w,
+            h,
+        }
+    }
+
+    /// Where the coins of a train lie: as many as its load will bring, the last one in part,
+    /// and no more than have room.
+    fn coins(&self, train: &TrainView, r: Rect) -> Option<(Rect, i64)> {
+        let worth: f64 = train.look.cars.iter().map(|car| car.worth).sum();
+        let (w, h) = self.skin.size(&self.board, TRAIN_ICONS, COIN)?;
+        let step = self.art(8.0).max(2);
+        let wide = (worth.max(0.0) / COIN_WORTH * step as f64).round() as i64;
+        let wide = wide.min(r.w / 4);
+        (wide > 0).then_some((
+            Rect {
+                x: r.right() - self.art(12.0) - wide,
+                y: r.y + self.art(8.0),
+                w: wide.max(w / 2),
+                h,
+            },
+            step,
+        ))
+    }
+
+    /// The first line of a train's row.
+    fn train_words(&self, train: &TrainView) -> String {
+        let look = &train.look;
+        match &look.doing {
+            Some(doing) => format!("{}) {} ({doing})", train.id, look.place),
+            None => format!("{}) {}", train.id, look.place),
+        }
+    }
+
+    /// One train of the list: the original's row, and beside its coins what the list is sorted
+    /// by or the last trip brought, which the original has not.
+    pub(super) fn draw_train_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
+        let trains = &self.railway.trains;
+        let Some(train) = trains.iter().find(|train| train.id == id) else {
+            return;
+        };
+        let earned = if self.roster.shows_profit() {
+            train.facts.profit.map_or_else(
+                || "no profit account".to_string(),
+                |profit| format!("profit {}", money(profit)),
+            )
+        } else {
+            train.earned.clone()
+        };
+        let vehicles = self.vehicles(train, r);
+        if vehicles.is_empty() {
+            // Without the installation's pictures the load is told in words.
+            let load = format!("{}; {earned}", crate::host::capital(&train.load));
+            self.draw_row(frame, r, look, [self.train_words(train), load]);
+        } else {
+            self.draw_row(frame, r, look, [self.train_words(train), String::new()]);
+            let y = r.y + self.art(3.0);
+            let wide = self.skin.width(&self.board, Face::Body, &earned);
+            let x = r.right() - r.w / 4 - self.art(24.0) - wide;
+            let taken = self
+                .skin
+                .width(&self.board, Face::Body, &self.train_words(train));
+            if r.x + self.art(24.0) + taken < x {
+                let end = r.right();
+                self.skin
+                    .write(frame, &self.board, Face::Body, &earned, (x, y), MUTED, end);
+            }
+            for (_, picture, at) in vehicles {
+                self.skin
+                    .image(frame, &self.board, picture, (at.x, at.y), None);
+            }
+        }
+        if let Some((at, step)) = self.coins(train, r) {
+            let mut x = at.right() - step;
+            while x > at.x - step {
+                self.skin.image(
+                    frame,
+                    &self.board,
+                    (TRAIN_ICONS, COIN),
+                    (x.max(at.x), at.y),
+                    None,
+                );
+                x -= step;
+            }
+        }
+        if let Some([speed, top]) = train.look.speed {
+            let gauge = self.gauge(r);
+            let shown = (self.skin).image(
+                frame,
+                &self.board,
+                (TRAIN_ICONS, GAUGE),
+                (gauge.x, gauge.y),
+                None,
+            );
+            if shown {
+                let share = (speed / top.max(GAUGE_ENDS)).clamp(0.0, 1.0);
+                needle(frame, gauge, share);
+            }
+        }
+        if let Some(way) = train.look.way {
+            let speed = train.look.speed.map_or(0.0, |[speed, _]| speed);
+            let wide = (r.w as f64 * way).round() as i64;
+            let thick = self.art(2.0).max(1);
+            text::rect(
+                frame,
+                r.right() - wide,
+                r.bottom() - thick,
+                wide,
+                thick,
+                line_colour(speed),
+            );
+        }
+    }
+
+    /// What the help strip says of the part of a train's row that the pointer is on.
+    pub(super) fn train_told(&self, id: usize) -> Option<(String, String)> {
+        const HERE: &str = "Click to look at this train.";
+        let train = self.railway.trains.iter().find(|one| one.id == id)?;
+        let r = self.rect_of(super::Control::Train(id))?;
+        let (x, y) = self.previous.position?;
+        let (x, y) = (f64::from(x), f64::from(y));
+        let vehicles = self.vehicles(train, r).into_iter();
+        let mut parts: Vec<(Part, Rect)> = vehicles.map(|(part, _, at)| (part, at)).collect();
+        parts.extend(self.coins(train, r).map(|(at, _)| (Part::Coins, at)));
+        parts.push((Part::Gauge, self.gauge(r)));
+        let words = self.train_words(train);
+        let line = self.skin.line(&self.board, Face::Body);
+        let place = Rect {
+            w: self.skin.width(&self.board, Face::Body, &words) + self.art(12.0),
+            h: line,
+            ..r
+        };
+        parts.push((Part::Place, place));
+        let on = parts.into_iter().find(|(_, at)| at.contains(x, y));
+        let look = &train.look;
+        let told = match on.map(|(part, _)| part) {
+            Some(Part::Engine) => {
+                let top = look.speed.map_or(String::new(), |[_, top]| {
+                    format!(", top speed {top:.0} miles an hour")
+                });
+                let age = match look.age {
+                    Some(1) => ", 1 year old".to_string(),
+                    Some(age) => format!(", {age} years old"),
+                    None => String::new(),
+                };
+                (format!("{}{top}{age}", look.title), HERE.to_string())
+            }
+            Some(Part::Car(nth)) => {
+                let CarView {
+                    cargo,
+                    loads,
+                    worth,
+                } = look.cars.get(nth)?;
+                let full = (loads * 100.0).round().min(100.0);
+                let words = format!(
+                    "This car is {full:.0}% full. It will bring {}.",
+                    money(*worth)
+                );
+                (cargo.clone(), words)
+            }
+            Some(Part::Coins) => {
+                let worth = look.cars.iter().map(|car| car.worth).sum::<f64>();
+                (format!("Its load will bring {}", money(worth)), HERE.into())
+            }
+            Some(Part::Gauge) if look.speed.is_some() => {
+                let [speed, _] = look.speed?;
+                let miles = match speed.round() as i64 {
+                    1 => "1 mile".to_string(),
+                    miles => format!("{miles} miles"),
+                };
+                (format!("{miles} an hour now"), HERE.to_string())
+            }
+            Some(Part::Place) if look.stops > 0 => {
+                let stops = match look.stops {
+                    1 => "It has 1 stop.".to_string(),
+                    stops => format!("It has {stops} stops."),
+                };
+                let after = look.after.as_ref().map_or(String::new(), |after| {
+                    format!(" The one after {} is {after}.", look.place)
+                });
+                (format!("{stops}{after}"), HERE.to_string())
+            }
+            _ => (format!("Train {id}: {}", train.state), HERE.to_string()),
+        };
+        Some(told)
+    }
+
+    /// One station of the list: its picture by its size, its name, and the loads that lie
+    /// there.
+    pub(super) fn draw_station_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
+        let stations = &self.railway.stations;
+        let Some(station) = stations.iter().find(|station| station.id == id) else {
+            return;
+        };
+        let track = if station.joined {
+            ""
+        } else {
+            " (no track yet)"
+        };
+        let name = format!("{}{track}", station.name);
+        let Some([goods, people]) = station.loads else {
+            self.draw_row(frame, r, look, [name, serves(station)]);
+            return;
+        };
+        self.draw_row(frame, r, look, [String::new(), String::new()]);
+        let line = self.skin.line(&self.board, Face::Body);
+        let y = r.y + (r.h - line) / 2;
+        let kind = (2 - station.size.min(2)) * STATION_KINDS;
+        let room = self.skin.size(&self.board, STATION_ICONS, 0);
+        let (room, _) = room.unwrap_or((0, 0));
+        if let Some((w, h)) = self.skin.size(&self.board, STATION_ICONS, kind) {
+            let at = (r.x + self.art(8.0) + (room - w) / 2, r.y + (r.h - h) / 2);
+            self.skin
+                .image(frame, &self.board, (STATION_ICONS, kind), at, None);
+        }
+        let write = |frame: &mut Frame, words: &str, x: i64, limit: i64, ink| {
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+        };
+        let [first, second] = [0.5, 0.75].map(|share| r.x + (r.w as f64 * share) as i64);
+        let ink = if look.active { NOTE } else { INK };
+        write(
+            frame,
+            &name,
+            r.x + self.art(20.0) + room,
+            first - self.art(8.0),
+            ink,
+        );
+        write(frame, &format!("Freight: {goods:.1}"), first, second, INK);
+        write(
+            frame,
+            &format!("Express: {people:.1}"),
+            second,
+            r.right(),
+            INK,
+        );
+    }
+
+    /// What the help strip says of a station's row.
+    pub(super) fn station_told(&self, id: usize) -> Option<(String, String)> {
+        let station = self.railway.stations.iter().find(|one| one.id == id)?;
+        let [goods, people] = station.loads?;
+        let words = format!(
+            "{} has {goods:.1} loads of freight and {people:.1} of passengers and mail to haul.",
+            station.name
+        );
+        Some((words, format!("{}. Click to go there.", serves(station))))
+    }
+}
+
+fn serves(station: &StationView) -> String {
+    match station.serves.is_empty() {
+        true => "Serves no town".to_string(),
+        false => format!("Serves {}", station.serves.join(", ")),
+    }
+}
+
+/// The colour of the line under a train, by its speed.
+fn line_colour(speed: f64) -> raster2d::Rgb {
+    let share = (speed / YELLOW).clamp(0.0, 2.0);
+    [
+        (255.0 * (2.0 - share).min(1.0)) as u8,
+        (255.0 * share.min(1.0)) as u8,
+        24,
+    ]
+}
+
+/// The gauge's needle: flat at the left at 0, upright at a half, flat at the right at 1.
+fn needle(frame: &mut Frame, gauge: Rect, share: f64) {
+    let turn = std::f64::consts::PI * share;
+    let long = (gauge.w as f64 / 2.0 - 2.0)
+        .min(gauge.h as f64 - 2.0)
+        .max(1.0)
+        * 0.8;
+    let foot = (gauge.x + gauge.w / 2, gauge.bottom() - 2);
+    let head = (
+        foot.0 - (turn.cos() * long).round() as i64,
+        foot.1 - (turn.sin() * long).round() as i64,
+    );
+    paint::line(frame, gauge, foot, head, paint::DARK);
+}
