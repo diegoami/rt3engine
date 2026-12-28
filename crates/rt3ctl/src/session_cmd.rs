@@ -1119,7 +1119,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = OBSTACLES_SINCE;
+const STATE_VERSION: u32 = SHARED_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1134,7 +1134,7 @@ pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// Since this one track may join another company's (`shared_track` 1), and does where it does
 /// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1),
 /// the weather goes on from the spell it is in (`weather` 1),
-/// and a map whose cargo was made once stays so (`first_loads` 1). No game has it yet.
+/// and a map whose cargo was made once stays so (`first_loads` 1).
 pub(crate) const SHARED_SINCE: u32 = 8;
 
 /// The rules of an imported game that have had one version so far, by their names in a
@@ -1876,7 +1876,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
-            let rivals = versioned("rivals", u64::from(engine::rivals::NEWEST_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
             let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
             let opening_number = match boot.get(OPENING_NUMBER) {
                 None => None,
@@ -3955,10 +3955,10 @@ fn new_map_game(
                 && costs
                 && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
             obstacles: whole,
-            // Trains do not run over another's track yet.
-            shared_track: false,
-            city_bonus: false,
-            weather: false,
+            shared_track: whole,
+            // A sandbox has no money to offer.
+            city_bonus: whole && costs,
+            weather: whole,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             first_loads: whole && rt3_kit::buildings::any_first_loads(&bytes),
             // A sandbox has no companies with money.
@@ -4055,32 +4055,32 @@ pub fn new_map_session_of_money(
         .map_err(|refusal| refusal.to_string())
 }
 
-/// [`new_map_session`] with weather that slows trains.
-pub fn new_map_session_with_weather(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
+/// [`new_map_session`] without one of the rules that a new game has since shared track, by
+/// its field in the record: a game to hold beside one that has it.
+pub fn new_map_session_but_for(
+    root: &Path,
+    map: &str,
+    (months, seed): (u32, u64),
+    rule: &str,
+) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
-    begun
-        .and_then(|mut recorded| {
-            if let BootSource::Map { weather, .. } = &mut recorded.source {
-                *weather = true;
-            }
-            boot(&recorded, Some(Source::plain(root.to_path_buf())))
-        })
-        .map_err(|refusal| refusal.to_string())
-}
-
-/// [`new_map_session`] in which cities offer a bonus to who connects them.
-pub fn new_map_session_with_bonus(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
-    let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
-    begun
-        .and_then(|mut recorded| {
-            if let BootSource::Map { city_bonus, .. } = &mut recorded.source {
-                *city_bonus = true;
-            }
-            boot(&recorded, Some(Source::plain(root.to_path_buf())))
-        })
-        .map_err(|refusal| refusal.to_string())
+    let begun = new_map_game(root, map, months, seed, true, Setup::default(), no_files);
+    let mut recorded = begun.map_err(|refusal| refusal.to_string())?;
+    if let BootSource::Map {
+        shared_track,
+        city_bonus,
+        weather,
+        ..
+    } = &mut recorded.source
+    {
+        *match rule {
+            "shared_track" => shared_track,
+            "city_bonus" => city_bonus,
+            "weather" => weather,
+            other => return Err(format!("{other} is no such rule")),
+        } = false;
+    }
+    boot(&recorded, Some(Source::plain(root.to_path_buf()))).map_err(|refusal| refusal.to_string())
 }
 
 /// The same by the rules of the other companies of a version, to hold two of them side by side.
@@ -4148,23 +4148,6 @@ fn imported_session(
     source.refuse_strange(&save, bytes, &label)?;
     let rules = ImportedRules::newest(source.rules(), &save, bytes).map_err(named)?;
     import_session(source, path, &save, bytes, rules, months, seed)
-        .map_err(|why| why.message().to_string())
-}
-
-/// [`new_imported_save_session`] where track joins another company's as it does in the save.
-pub fn new_imported_save_session_with_joints(
-    root: &Path,
-    path: &Path,
-    (months, seed): (u32, u64),
-) -> Result<Session, String> {
-    let bytes = fs::read(path).map_err(|why| format!("cannot read the save: {why}"))?;
-    let source = Source::plain(root.to_path_buf());
-    let save = state_of(source.rules(), &bytes)?;
-    let rules = ImportedRules {
-        state: SHARED_SINCE,
-        ..ImportedRules::newest(source.rules(), &save, &bytes)?
-    };
-    import_session(&source, path, &save, &bytes, rules, months, seed)
         .map_err(|why| why.message().to_string())
 }
 

@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 4 are built, and no game has them yet** ([below](#in-which-order)).
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 5 are built, and every new game has them** (`shared_track` 1; [below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -79,7 +79,7 @@ It is a change of the kind that several trains was, through engine, window and b
 
 ## In which order
 
-One number of its own, a boot field (`shared_track` 1 is a proposal; the number is to be given). **No new game gets it before step 4,** so steps 1 to 3 can go to main one by one without changing any game, and no game is ever kept with half of it.
+One number of its own, a boot field (`shared_track` 1). **No new game got it before step 5,** so no game was ever kept with half of it.
 
 | Step | What | Where | Shown by |
 |---|---|---|---|
@@ -116,15 +116,15 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - By the rules of 1.06 a load can bring a loss ([rules-106-v1.md](rules-106-v1.md), rule B). Then the owners bear their part of it: 1.06 has dropped the test there too. Read, not seen.
 - *Declared:* the way is that of the head of the train, not the sum of its vehicles' ways. Between two stations both come to the same, but for a part of a train's length.
 
-**Step 4, as built, but for new games:**
+**Step 4, as built:**
 
 - **Whose stations count** goes by the table above, for the player's company and for the others' alike, for cities and for territories.
-- **A save's joints are taken over** (`save_state` 8, not in use yet): where a piece of the player's is linked to one of another company's. The pieces meet only about there, so a joint may lie up to half a unit beside the other's line.
+- **A save's joints are taken over** (`save_state` 8): where a piece of the player's is linked to one of another company's. The pieces meet only about there, so a joint may lie up to half a unit beside the other's line.
 - **It agrees with the original on its own saves.** Four of the trials above, taken over: *Terre Haute* and *Lima* are joined in the save in which the original says *Connected*, and still are after the other company was ruined, and *Danville* and *Lima* are in none. In the save before the station of *Terre Haute* stood on the line neither pair is joined. Without the rule none is, but for the save in which the other company was bought.
 - **What another company built since the game began counts like what the map gave it.** Its stations and towers are at the line beside them. At first they were at none, so that nothing was connected over them and no guest took water there; found with the first bonus that should have been paid to another company.
 - **The bonus for connecting a city** goes by the same: [city-bonus-v1.md](city-bonus-v1.md).
 
-**Step 5, the window, as built, but for new games:**
+**Step 5, the window, as built:**
 
 - **A drag begins and ends on another's line as on one's own:** within the same few pixels, where that line is nearer than one's own, and it leaves or meets it along the way it runs. A free end or a station that is near goes first. What the pointer says is *a branch off another company's track*. In a game without shared track the same drag is refused, as before.
 - **The stations that hang together over another's line** are offered as stops for one train, and count as joined for travellers, for the next step that the window names and in the lists. The route's map shows the others' lines already.

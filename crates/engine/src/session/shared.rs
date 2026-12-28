@@ -10,8 +10,7 @@ use crate::standing::{Building, Railway, Service};
 use crate::track::shared::{beside, is_on};
 use crate::track::{distance, ChainPoint, Join, Network, WorldPoint, TERRAIN_CELL_UNITS};
 
-/// The rules by which track joins another company's, by their number in a game's boot. No new
-/// game has it yet: the window does not show it.
+/// The rules by which track joins another company's, by their number in a game's boot.
 pub const SHARED_TRACK_VERSION: u32 = 1;
 
 /// All track of a map by what hangs together: two parts with one number do.

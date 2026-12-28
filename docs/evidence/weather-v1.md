@@ -1,6 +1,6 @@
 # The weather: when it storms, and whom it slows (v1)
 
-2026-12-28, RT3 1.05. **Found in the program and held against 1,647 saves. Built as `weather` 1; no new game has it yet.** How the sky looks in it is in [daylight-v1.md](daylight-v1.md#weather).
+2026-12-28, RT3 1.05. **Found in the program and held against 1,647 saves. Built as `weather` 1, which every new game has.** How the sky looks in it is in [daylight-v1.md](daylight-v1.md#weather).
 
 ## The rule
 
@@ -41,6 +41,6 @@ Not seen in play: that a train is slower in it. The two places in the program ar
 
 - **Its draws are a stream of their own**, so that nothing else of a game moves by them. Until the first storm a game with weather is the same as one without (tested on *Ireland*).
 - **The window shows the game's own weather** in place of the round that was declared before, unless the player holds another grade, which stays a picture. A train's pane says *the weather is bad* where that is what holds it most.
-- **A save's spell is taken over** in a game begun by `save_state` 8 (not in use yet).
+- **A save's spell is taken over** in a game begun by `save_state` 8.
 - *Declared:* what begins or ends within a tick, some 22 hours of the calendar, does so at its end.
 - *Not here:* the event that starts a storm, and lightning or thunder in the rules, of which there is none.

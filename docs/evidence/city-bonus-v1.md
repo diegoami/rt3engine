@@ -1,6 +1,6 @@
 # The bonus of a city that wants to be connected (v1)
 
-2026-12-28. The original has it on every map. **It is built here as `city_bonus` 1, and no new game has it yet:** it is to come with the other changes of the rules for new games. It came up while looking at what counts as connected ([shared-track-v1.md](shared-track-v1.md)).
+2026-12-28. The original has it on every map. **It is built here as `city_bonus` 1, which every new game with costs has.** It came up while looking at what counts as connected ([shared-track-v1.md](shared-track-v1.md)).
 
 **What a player sees.** Now and then a city offers money to the first railroad that connects it: *"%1 has offered a %2 bonus to the first railroad to connect to it!"* (`RT3.lng` 264). The sum stands behind its name on the main map from then on, as in *Terre Haute ($100K)*. Whoever connects it first gets it (340), a rival too. A player can switch the message off, not the bonus (1931).
 
@@ -36,6 +36,6 @@ Three in the seven years to 1872, where the rule expects 1.2; one run is too few
 - **The payment** is looked at in the first tick after track or a station was placed, before the map's own events look, and after any other company built. From then on no undo reaches the track. Player and others are paid alike, in cash and *misc. revenue*. In the first three years of a *Germantown* where every city was made to offer something, each first line of the four others was paid for at both its ends.
 - **With shared track** (`shared_track` 1) a way over another's line counts, as in the original. Without it no line is joined to another's.
 - **The window** has the sum behind the city's name, *Terre Haute ($100K)*, and tells of an offer, of a payment to anybody and of a station that is not enough, in the original's words where the installation has them. The log keeps them as it does all news.
-- **A save's offers are taken over,** and which cities have paid, in a game begun by `save_state` 8 (not in use yet): *Springfield* and *Terre Haute* in a save of *Germantown*. Which cities the player was told about is not: that message may come once more.
+- **A save's offers are taken over,** and which cities have paid, in a game begun by `save_state` 8: *Springfield* and *Terre Haute* in a save of *Germantown*. Which cities the player was told about is not: that message may come once more.
 - *Declared:* the messages lie in the corner and do not stop the game, and there is no switch for them.
 - *Not built:* the bot does not look for such cities (`Session::city_offers` has them).

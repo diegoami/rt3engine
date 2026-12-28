@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use engine::carriage::CargoChoice;
 use engine::session::{Medal, Outcome, Session, SessionOrder};
 use engine::territory::Way;
-use engine::track::distance;
 use rt3_kit::events::kind::Period;
 use rt3ctl::session_cmd::new_map_session;
 
@@ -93,7 +92,7 @@ fn the_goods_of_the_first_day_are_the_originals() {
 }
 
 /// One who plays: each train that carries nothing is sent for the goods that are still wanted
-/// and bring most for the way there and to the nearer port.
+/// and bring most for the way there, by the track, and to the nearer port.
 #[derive(Default)]
 struct Player {
     ports: Vec<usize>,
@@ -116,6 +115,20 @@ fn brought(session: &Session, cargo: &str) -> f64 {
     let cargo = Some(cargo.as_bytes());
     let loads = session.hauled_by(5, Way::To, cargo, Period::LifeToDate);
     loads.expect("a game with territories")
+}
+
+/// How far a train has to go from where it is over two stops: tried on a copy of the game.
+fn way(session: &Session, train: usize, stops: [usize; 2]) -> Option<f64> {
+    let mut tried = session.clone();
+    let order = SessionOrder::AssignSchedule {
+        train,
+        stops: stops.to_vec(),
+        dwell_ticks: 1,
+    };
+    tried.apply(order).ok()?;
+    let trains = tried.trains();
+    let trip = trains.iter().find(|one| one.id == train)?.trip?;
+    Some(trip.schedule.stops.get(1)?.distance - trip.movement.distance)
 }
 
 impl Player {
@@ -146,15 +159,6 @@ impl Player {
 
     fn send(&mut self, session: &mut Session, train: usize) {
         let lacks = self.lacks(session);
-        let at = |id: usize| {
-            let stations = session.built_stations();
-            let one = stations.iter().find(|one| one.id == id);
-            one.expect("it stands").at
-        };
-        let trains = session.trains();
-        let one = trains.iter().find(|one| one.id == train).expect("it runs");
-        let trip = one.trip.map(|trip| trip.movement.position().1);
-        let here = trip.map(|[x, z, _]| [x, z]);
         let mut best: Option<Errand> = None;
         for station in session.built_stations() {
             let mut takes: Vec<(String, f64)> = Vec::new();
@@ -174,11 +178,15 @@ impl Player {
             if self.ports.contains(&station.id) || takes.is_empty() {
                 continue;
             }
-            let ports = self.ports.iter();
-            let ports = ports.map(|port| (*port, distance(at(*port), station.at)));
-            let (port, way) = ports.min_by(|a, b| a.1.total_cmp(&b.1)).expect("two");
-            let way = way + here.map_or(0.0, |here| distance(here, station.at)) + 2_000.0;
-            let worth = counts / way;
+            let ways = self
+                .ports
+                .iter()
+                .filter_map(|port| Some((*port, way(session, train, [station.id, *port])?)));
+            let Some((port, way)) = ways.min_by(|a, b| a.1.total_cmp(&b.1)) else {
+                continue;
+            };
+            // To load and unload takes as long as this way.
+            let worth = counts / (way + 4_500.0);
             if best.as_ref().is_none_or(|one| worth > one.worth) {
                 best = Some(Errand {
                     worth,
@@ -242,8 +250,8 @@ fn play(session: &mut Session, answers: &[(usize, usize)]) {
     }
 }
 
-/// The map's questions: the steam locomotive, then the one near Charlottsville, and at last
-/// faster trains in place of a third.
+/// The map's questions: the electric locomotive, then the one near Pittsburgh, and at last a
+/// third one. Its storms slow the trains like any other's.
 #[test]
 fn gold_is_won_by_orders_alone() {
     for seed in 1..=3 {
@@ -256,15 +264,15 @@ fn gold_is_won_by_orders_alone() {
             (session.built_stations().len(), pieces)
         };
         let stood = stands(&session);
-        play(&mut session, &[(2, 1), (10, 1), (11, 2)]);
+        play(&mut session, &[(2, 2), (10, 2), (11, 1)]);
         let Outcome::Medal { medal, date } = session.outcome() else {
             panic!("{:?} on {:?}", session.outcome(), session.date());
         };
-        // It is given in the last of the eight years, before its end.
-        assert_eq!((medal, date.year), (Medal::Gold, 1948), "{date:?}");
+        // It is given in the sixth of the eight years.
+        assert_eq!((medal, date.year), (Medal::Gold, 1946), "{date:?}");
         // Nothing was built or bought for it.
         assert_eq!(stands(&session), stood);
-        assert_eq!(session.trains().len(), 2);
+        assert_eq!(session.trains().len(), 3);
         let again = Session::replay(begun, session.orders(), session.tick()).expect("again");
         assert_eq!(again.state_digest(), session.state_digest());
     }
