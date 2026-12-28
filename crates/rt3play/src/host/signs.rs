@@ -85,7 +85,14 @@ impl SessionHost {
                 let named = (Names::Train { upright }, words.as_str());
                 Plate::of(frame, skin, named, at, away(TRAIN_REACH), &taken)
             });
-            if let Some(plate) = plate {
+            // Named over other names where it must be, but not under the window's own words.
+            // Seen from afar only the one train is: the others would cover the towns.
+            let must = near || Some(id) == shown;
+            let clear = |plate: &Plate| {
+                let taken = if must { &self.captions } else { &taken };
+                landmarks::has_room(plate.rect(), taken)
+            };
+            if let Some(plate) = plate.filter(clear) {
                 plate.draw(frame);
                 taken.push(plate.rect());
             }

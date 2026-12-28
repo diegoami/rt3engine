@@ -362,6 +362,8 @@ pub struct SessionHost {
     corner: Option<String>,
     /// What the panels need to the right of it.
     corner_room: i64,
+    /// Where the window's own words stand over the world.
+    captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
     /// The clock that smoke goes by.
@@ -655,6 +657,7 @@ impl SessionHost {
             card: OnCard::default(),
             corner: None,
             corner_room: 0,
+            captions: Vec::new(),
             now_ms: 0,
             wind: on_card::Wind::default(),
         };
@@ -852,6 +855,11 @@ impl SessionHost {
             true => self.now_ms / 100,
             false => 0,
         }
+    }
+
+    /// Keeps the names in the world from under words that the window shows over it.
+    pub fn set_captions(&mut self, captions: Vec<[i64; 4]>) {
+        self.captions = captions;
     }
 
     /// Keeps so many pixels free to the right of the lines in the corner.
@@ -4268,7 +4276,7 @@ impl SessionHost {
             }
         };
         self.draw_cargo_map(&mut frame);
-        let mut taken: Vec<[i64; 4]> = Vec::new();
+        let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();
         if let Some(goal) = self.goal().filter(|_| !flies) {
@@ -4318,7 +4326,8 @@ impl SessionHost {
                     true => named && !mark.gives_way(),
                     false => near || named,
                 };
-                if !always && !mark.has_room(&taken) {
+                let taken_from = if always { &self.captions } else { &taken };
+                if !mark.has_room(taken_from) {
                     continue;
                 }
                 mark.draw(&mut frame);

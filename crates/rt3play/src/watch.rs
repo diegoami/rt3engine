@@ -253,6 +253,9 @@ pub fn open_any(
     let shared = game
         .extension()
         .is_some_and(|ending| ending == share::ENDING);
+    // A shared file has the name of its map, in one word.
+    let name = game.file_stem().filter(|_| shared);
+    let name = name.map(|name| name.to_string_lossy().replace('_', " "));
     let files = match shared {
         true => Some(Shared::open(game)?.unpack(&std::env::temp_dir())?),
         false => None,
@@ -268,6 +271,7 @@ pub fn open_any(
         host,
         Watch {
             _files: files,
+            name: name.unwrap_or(watch.name),
             ..watch
         },
     ))
@@ -467,6 +471,7 @@ pub fn poll(
     chrome.lay_out();
     let room = chrome.viewport();
     host.resize(room.w as u32, room.h as u32);
+    host.set_captions(chrome.captions());
     // What to do next is not for one who watches.
     state.guide.next = match watch.film {
         true => watch.name.clone(),
@@ -548,6 +553,11 @@ fn only_looks(control: Control) -> bool {
 }
 
 impl Watch {
+    /// The same under the name that the bar has for it.
+    pub(crate) fn named(self, name: String) -> Watch {
+        Watch { name, ..self }
+    }
+
     /// Whether the game has come to its end.
     pub fn over(&self) -> bool {
         self.over
@@ -938,8 +948,10 @@ impl Watch {
         if let Some(shot) = day.first() {
             if self.by_hand {
                 self.eye.at = start_of(shot).unwrap_or(self.eye.at);
+                others.insert(0, (shot.words.clone(), true));
             }
-            others.insert(0, (shot.words.clone(), true));
+            // Large words over another place would seem to be about that: the corner and the
+            // log tell of what is not gone to.
         }
         for (words, weighty) in others {
             self.say(words, weighty);

@@ -2051,10 +2051,15 @@ impl Launcher {
         let root = Some(self.root.clone()?);
         let skin = Rc::clone(&self.skin);
         let (chrome, host, watch) = watch::open(checkpoint, log, root, skin, play)?;
+        let name = match (&game.about, game.bot) {
+            (Ok(about), Some(number)) => format!("{}, bot {number}", about.scenario),
+            (Ok(about), None) => about.scenario.clone(),
+            (Err(_), _) => game.pair.name.clone(),
+        };
         Ok(Shown {
             chrome,
             host,
-            watch,
+            watch: watch.named(name),
             pair: None,
         })
     }
@@ -2064,10 +2069,11 @@ impl Launcher {
         let win = win.ok_or("There is no such game.")?;
         let root = Some(self.root.clone()?);
         let (chrome, host, watch) = watch::open_any(&win.path, root, Rc::clone(&self.skin), play)?;
+        let [name, _] = crate::wins::row(win);
         Ok(Shown {
             chrome,
             host,
-            watch,
+            watch: watch.named(name),
             pair: None,
         })
     }

@@ -56,6 +56,8 @@ enum Of {
     Bond,
     /// The map's news, by its place in the session's. Its words come from the window's cards.
     News(usize),
+    /// A train that stands for a month.
+    Breakdown,
     Other,
 }
 
@@ -84,6 +86,11 @@ impl Event {
             let (month, year) = words.split_once(' ').unwrap_or((&words, ""));
             format!("{} {year}", &month[..3.min(month.len())])
         })
+    }
+
+    /// Whether a train broke down, which is over in a month.
+    pub(crate) fn breakdown(&self) -> bool {
+        self.of == Of::Breakdown
     }
 
     /// The place of the map's news it is, among the session's.
@@ -223,7 +230,8 @@ impl Log {
             let at = place_of_train(session, one.train);
             let words = words::mishap(one);
             let words = words.trim_end_matches('.');
-            self.add(session, Topic::Trains, words, at, Of::Other);
+            let of = if one.crash { Of::Other } else { Of::Breakdown };
+            self.add(session, Topic::Trains, words, at, of);
             let last = self.events.last_mut().expect("just added");
             last.tick = one.tick;
             last.date = date_of(session, one.tick);

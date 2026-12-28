@@ -207,8 +207,8 @@ impl Chrome {
     pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_pointer_note(frame);
         self.draw_banner(frame);
-        let top = self.draw_corner(frame);
-        self.draw_latest(frame, top);
+        self.draw_corner(frame);
+        self.draw_latest(frame);
         if !self.bare() {
             self.draw_panels(frame, state);
         }
@@ -1637,25 +1637,46 @@ impl Chrome {
         })
     }
 
+    /// The lines of the banner over the world and the strip they stand on, in the middle of
+    /// what the log leaves of the world.
+    fn banner_lines(&self) -> Option<(Vec<String>, Rect)> {
+        let words = self.banner()?;
+        let v = self.viewport;
+        let pad = self.art(14.0);
+        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let face = Face::Large;
+        let room = end - v.x - 4 * pad;
+        let lines = self.skin.wrap(&self.board, face, words, room);
+        let wide = lines
+            .iter()
+            .map(|line| self.skin.width(&self.board, face, line));
+        let w = wide.max()? + 2 * pad;
+        let rect = Rect {
+            x: v.x + (end - v.x - w) / 2,
+            y: v.y + v.h / 5,
+            w,
+            h: lines.len() as i64 * self.skin.line(&self.board, face) + pad,
+        };
+        Some((lines, rect))
+    }
+
+    /// Where the banner stands, while there is one.
+    pub fn banner_rect(&self) -> Option<Rect> {
+        self.banner_lines().map(|(_, rect)| rect)
+    }
+
     /// What the clock or the file menu just did, for a moment, over the
     /// world (U2).
     fn draw_banner(&self, frame: &mut Frame) {
-        let Some(words) = self.banner() else {
+        let Some((lines, rect)) = self.banner_lines() else {
             return;
         };
-        let v = self.viewport;
-        let row = Rect {
-            y: v.y + v.h / 5,
-            h: self.skin.line(&self.board, Face::Large),
-            ..v
-        };
-        for (x, y, ink) in [(2, 2, WOOD_EDGE), (0, 0, INK)] {
-            let row = Rect {
-                x: row.x + x,
-                y: row.y + y,
-                ..row
-            };
-            self.centred(frame, Face::Large, words, row, ink);
+        shade(frame, rect);
+        let h = self.skin.line(&self.board, Face::Large);
+        let mut y = rect.y + self.art(7.0);
+        for line in lines {
+            self.centred(frame, Face::Large, &line, Rect { y, h, ..rect }, INK);
+            y += h;
         }
     }
 
