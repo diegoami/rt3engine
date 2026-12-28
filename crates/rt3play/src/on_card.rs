@@ -125,15 +125,28 @@ pub(crate) struct Glow {
     noon: bool,
     /// How much brighter nights are than they were, 0 to 1.
     brighter: f64,
+    /// The grade of weather that it stands at, and the one that is held.
+    weather: Option<f64>,
+    held: Option<f64>,
+    /// When in its round the game's spell of storms begins, in months.
+    pub spell: f64,
 }
 
 /// So many months of light pass in a second, at the most.
 const MONTHS_A_SECOND: f64 = 12.0;
 const NOON: f64 = 6.5;
+/// And so many grades of weather.
+const GRADES_A_SECOND: f64 = 4.0;
 
 impl Glow {
-    pub fn set(&mut self, noon: bool, brighter: f64) {
-        (self.noon, self.brighter) = (noon, brighter);
+    /// Holds the light at noon, makes nights brighter, and holds a grade of weather.
+    pub fn set(&mut self, noon: bool, brighter: f64, held: Option<f64>) {
+        (self.noon, self.brighter, self.held) = (noon, brighter, held);
+    }
+
+    fn sky(&self, months: f64) -> f64 {
+        let own = gpu3d::daylight::weather(months, self.spell);
+        self.held.unwrap_or(own)
     }
 
     /// So many milliseconds have passed, and the game has run for so many months.
@@ -143,19 +156,26 @@ impl Glow {
         // The nearer way round, for what is a day off is the same light.
         let left = (to - self.at.unwrap_or(to)).rem_euclid(day);
         let left = if left > day / 2.0 { left - day } else { left };
-        let most = MONTHS_A_SECOND * ms.min(LEAP_MS) as f64 / 1000.0;
+        let seconds = ms.min(LEAP_MS) as f64 / 1000.0;
+        let most = MONTHS_A_SECOND * seconds;
         self.at = Some(to - left + left.clamp(-most, most));
+        let sky = self.sky(months);
+        let (now, most) = (self.weather.unwrap_or(sky), GRADES_A_SECOND * seconds);
+        self.weather = Some(now + (sky - now).clamp(-most, most));
     }
 
     /// How far it is from where it should be, in hundredths of a month; 0 once it is there.
     pub fn behind(&self, months: f64) -> i64 {
         let left = self.at.map_or(0.0, |at| self.goal(months) - at);
-        (left * 100.0).round() as i64
+        let sky = self.sky(months);
+        let clouds = self.weather.map_or(0.0, |now| (sky - now).abs());
+        // The two are no less than one together where either lacks something.
+        (left.abs() * 100.0).round() as i64 + (clouds * 100.0).round() as i64
     }
 
     pub fn light(&self, months: f64) -> gpu3d::Daylight {
         let light = gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)));
-        light.brighter(self.brighter)
+        light.with(self.brighter, self.weather.unwrap_or(self.sky(months)))
     }
 
     fn goal(&self, months: f64) -> f64 {
@@ -227,6 +247,8 @@ pub(crate) struct World<'a> {
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub grove: Option<&'a Grove>,
+    /// What stands on the fields of farms.
+    pub crops: &'a dyn Fn() -> Vec<Planted>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
     /// Its light, where the game has a calendar.
@@ -649,7 +671,8 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, &self.wet, &Cleared::of(&made.rest.built));
+                let cleared = Cleared::of(&made.rest.built);
+                let standing = standing(grove, &self.wet, &cleared, (world.crops)());
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -716,12 +739,18 @@ fn in_stream(course: &[WorldPoint]) -> HashSet<[i64; 2]> {
 
 /// The trees that stand: the map says which are gone at water, but for some where a stream
 /// is drawn.
-fn standing(grove: &Grove, wet: &HashSet<[i64; 2]>, cleared: &Cleared) -> Vec<Planted> {
-    let stands = |tree: &&Planted| {
-        let at = foot(tree);
-        !wet.contains(&square(at)) && !cleared.has(at)
-    };
-    grove.trees().filter(stands).copied().collect()
+fn standing(
+    grove: &Grove,
+    wet: &HashSet<[i64; 2]>,
+    cleared: &Cleared,
+    crops: Vec<Planted>,
+) -> Vec<Planted> {
+    let cell = |tree: &Planted| foot(tree).map(|at| (at / CELL_UNITS as f64).floor() as i64);
+    let sown: HashSet<[i64; 2]> = crops.iter().map(cell).collect();
+    let bare = |tree: &Planted| wet.contains(&square(foot(tree))) || cleared.has(foot(tree));
+    let wild = grove.trees().filter(|tree| !sown.contains(&cell(tree)));
+    let all = wild.chain(&crops);
+    all.filter(|tree| !bare(tree)).copied().collect()
 }
 
 /// The borders in parts, each lying on the ground.
@@ -811,14 +840,38 @@ mod tests {
         // Two years on it is the same light.
         glow.pass(16, 66.01);
         assert!((glow.at.unwrap() - 66.01).abs() < 1e-9);
-        glow.set(true, 0.0);
+        glow.set(true, 0.0, Some(0.0));
         for _ in 0..40 {
             glow.pass(50, 70.0);
         }
         assert_eq!(glow.light(70.0), gpu3d::Daylight::after(NOON));
         assert_eq!(glow.behind(70.0), 0);
-        glow.set(false, 0.0);
+        glow.set(false, 0.0, None);
         assert!(glow.behind(70.0) != 0);
+    }
+
+    #[test]
+    fn clouds_come_up_and_go_and_may_be_held() {
+        let mut glow = Glow {
+            spell: 5.0,
+            ..Glow::default()
+        };
+        glow.pass(16, 2.0);
+        assert_eq!(glow.light(2.0).rain, 0.0);
+        // The game leaps into the storm: the clouds take two seconds to come up.
+        glow.pass(200, 6.0);
+        let light = glow.light(6.0);
+        assert!(light.sunshine > 0.5 && light.rain == 0.0 && glow.behind(6.0) != 0);
+        for _ in 0..10 {
+            glow.pass(200, 6.0);
+        }
+        assert!(glow.light(6.0).rain == 1.0 && glow.behind(6.0) == 0);
+        glow.set(false, 0.0, Some(0.0));
+        assert!(glow.behind(6.0) != 0);
+        for _ in 0..12 {
+            glow.pass(200, 6.0);
+        }
+        assert_eq!(glow.light(6.0), gpu3d::Daylight::after(6.0));
     }
 
     #[test]
@@ -883,5 +936,27 @@ mod tests {
         assert!(line(spent).contains("(card 5.0)"), "{}", line(spent));
         (spent.shadows, spent.trees) = (ms(1), ms(2));
         assert!(line(spent).contains("(card 5.0, shadows 1.0, trees 2.0)"));
+    }
+
+    /// Wild trees make room for a field, and neither stands in a stream.
+    #[test]
+    fn a_field_takes_the_place_of_the_trees_in_its_cells() {
+        let tree = |x: i64, z: i64, model| Planted {
+            foot: [x, 0, z].map(|at| at * FIXED_PER_UNIT),
+            model,
+        };
+        let wild = vec![
+            tree(10, 10, 0),
+            tree(80, 80, 0),
+            tree(100, 10, 0),
+            tree(500, 10, 0),
+        ];
+        let grove = Grove::new(vec![None, None], wild);
+        let wet = in_stream(&[[500.0, 10.0]]);
+        let crops = vec![tree(40, 40, 1), tree(510, 10, 1)];
+        let cleared = Cleared::of(&Default::default());
+        let all = standing(&grove, &wet, &cleared, crops);
+        let feet: Vec<_> = all.iter().map(|one| (foot(one), one.model)).collect();
+        assert_eq!(feet, [([100.0, 10.0], 0), ([40.0, 40.0], 1)]);
     }
 }
