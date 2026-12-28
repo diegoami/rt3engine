@@ -83,7 +83,15 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: the crops round farms; what mirrors in the water beside the sky.
+Not done yet: what mirrors in the water beside the sky.
+
+### The fields of farms
+
+A farm that the game drew as it opened has its field, in the shape that was drawn for it ([`town-change-v1.md`](town-change-v1.md#the-fields-of-farms)). Its plants are the original's: each crop is a wood of its own in the tables of
+[`woods-v1.md`](woods-v1.md), six in a cell, in rows and full grown. Wild trees in the sown cells make room. Wheat and corn were held beside the original on *Britain*: wheat is a tenth lighter here. A farm of a save, of the map itself or a later
+one has no field known, and shows none. On the card only.
+
+The leaves of a plant have one side in its model and are seen from both; all of the corn's face north. Until 2026-12-28 half of the leaves of wild trees were missing from one side or another too.
 
 ### Tunnels, and electric track
 

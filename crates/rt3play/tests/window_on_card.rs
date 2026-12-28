@@ -117,6 +117,35 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     }
     let noon = light(&window.host.frame().expect("a picture"));
     assert!(noon * 10 > dawn * 12, "{dawn} at dawn and {noon} at noon");
+    // Wheat stands on the fields of its farms, and corn, whose leaves all face away.
+    let fields = window.host.session().fields();
+    assert!(!fields.is_empty(), "no farm has a field");
+    type Colour = fn([i32; 3]) -> bool;
+    let wheat: Colour = |dot| dot[0] > 150 && dot[0] > dot[2] + 70 && dot[0] > dot[1] + 30;
+    let corn: Colour = |dot| dot[1] > 120 && dot[1] > dot[2] + 70 && dot[1] > dot[0] + 5;
+    window.host.set_light(true, 0, Some(0));
+    for (crop, colour) in [("wheat1", wheat), ("corn", corn)] {
+        let Some((_, _, field)) = fields.iter().find(|(_, own, _)| own == crop) else {
+            continue;
+        };
+        let sown: Vec<_> = field.sown().collect();
+        let [col, row] = sown[sown.len() / 2].map(|cell| (f64::from(cell) + 0.5) * 92.0);
+        window.host.look_from([col, row], 128.0);
+        for step in 21..=40 {
+            window.host.poll(&Poll {
+                t_ms: 50 + step * 100,
+                ..Poll::default()
+            });
+        }
+        let frame = window.host.frame().expect("a picture");
+        dump(&format!("on-card-{crop}.png"), &frame);
+        let dots = frame
+            .rgba
+            .chunks(4)
+            .filter(|dot| colour([0, 1, 2].map(|part| i32::from(dot[part]))))
+            .count();
+        assert!(dots > 2_000, "{dots} dots of {crop}");
+    }
     // Trees make way for track where that is wanted, and stand again after.
     window.host.set_light(true, 0, Some(0));
     window.host.look_from(town, 30.0);

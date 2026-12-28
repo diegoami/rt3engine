@@ -4330,10 +4330,19 @@ impl SessionHost {
         });
     }
 
-    /// The fields of the farms that stand. None yet: the engine draws their shapes when a
-    /// game opens, and does not tell of them.
+    /// The fields of the farms that stand.
     fn fields(&self) -> Vec<world::Sown> {
-        Vec::new()
+        let fields = self.session.fields().into_iter();
+        let field = fields.map(|(_, crop, field)| {
+            let first = field.first.map(|cell| usize::try_from(cell).ok());
+            let [Some(col), Some(row)] = first else {
+                return None;
+            };
+            let first = [col, row];
+            let rows = field.rows;
+            Some(world::Sown { first, rows, crop })
+        });
+        field.flatten().collect()
     }
 
     /// When the game's spell of storms begins, in months of its round: by the size of its map
