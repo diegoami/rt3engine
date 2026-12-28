@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::CELL_WORLD_UNITS;
-use engine::session::TimedOrder;
+use engine::session::{SessionOrder, TimedOrder};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
@@ -190,6 +190,8 @@ pub struct Watch {
     hurry: Option<Hurry>,
     /// What was asked for that was reached once, from when that was first looked at.
     reached: Option<BTreeSet<usize>>,
+    /// The words of the last answer to a question of the map.
+    answer: Option<String>,
     /// How often each reason was told.
     reasons: BTreeMap<String, usize>,
     /// How many of a kind there were in all.
@@ -367,6 +369,7 @@ impl Watch {
             seen: BTreeMap::new(),
             hurry: None,
             reached: None,
+            answer: None,
             reasons: BTreeMap::new(),
             done: BTreeMap::new(),
             ended: None,
@@ -886,6 +889,9 @@ impl Watch {
             return Ok(());
         };
         let order = one.order.clone();
+        if let SessionOrder::AnswerChoice { answer, .. } = &order {
+            self.answer = crate::news::answer(host.session(), *answer);
+        }
         host.show_order(order.clone())?;
         host.read_log();
         let shown = !self.tries.contains(&self.next);
@@ -918,7 +924,12 @@ impl Watch {
             let of = of.find(|(index, shot)| {
                 Some(shot.kind) == kind && shot.after <= entry.after && !taken.contains(index)
             });
-            let (words, weighty) = (entry.words.clone(), entry.weighty);
+            let (mut words, weighty) = (entry.words.clone(), entry.weighty);
+            if words.starts_with(diary::ANSWERS) {
+                if let Some(answer) = self.answer.take() {
+                    words = format!("{}: {answer}.", diary::ANSWERS);
+                }
+            }
             let next = entry.next;
             host.explain(entry);
             self.told += 1;
