@@ -308,6 +308,8 @@ pub struct SessionHost {
     outline_key: Option<(ViewState, Projection)>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
+    /// What the radar shows of everybody's railways, and what it was read for.
+    holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
@@ -621,6 +623,7 @@ impl SessionHost {
             outline_read: Vec::new(),
             outline_key: None,
             goal: RefCell::new(None),
+            holdings: RefCell::new(None),
             wanted: None,
             ledger: false,
             cargo_map: None,
@@ -3795,6 +3798,7 @@ impl SessionHost {
             trains: self.train_marks(false),
             rivals: self.train_marks(true),
             works: self.works_marks(),
+            holdings: self.holdings(),
             needle: self.needle(),
             activity: self.activity(),
         }

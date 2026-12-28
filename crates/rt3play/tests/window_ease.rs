@@ -20,7 +20,7 @@ fn shot(window: &mut Window, name: &str) {
 /// The plate of a train, the amber of a station's, and a train on the radar.
 const BRASS: [u8; 3] = [250, 226, 140];
 const AMBER: [u8; 3] = [255, 206, 84];
-const ON_RADAR: [u8; 3] = [255, 96, 64];
+const ON_RADAR: [u8; 3] = [120, 240, 232];
 
 /// The pixels of a colour in the world's view, those that no control covers.
 fn seen(window: &mut Window, colour: [u8; 3]) -> Vec<(f32, f32)> {
