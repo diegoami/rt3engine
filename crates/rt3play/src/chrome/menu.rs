@@ -28,10 +28,15 @@ pub enum MenuDo {
     Drawer,
     Times,
     Lines,
+    Light,
     Slower,
     Faster,
     Smaller,
     Larger,
+    Weather,
+    Trees,
+    Darker,
+    Brighter,
 }
 
 /// What the window itself has to do, beyond the controls.
@@ -150,6 +155,19 @@ impl Chrome {
             MenuDo::Drawer => self.menu.wish = Some(Wish::Drawer),
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
+            MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
+            MenuDo::Trees => {
+                self.menu.options.trees_aside = !self.menu.options.trees_aside;
+            }
+            MenuDo::Weather => {
+                self.menu.options.weather = options::next_weather(self.menu.options.weather);
+            }
+            MenuDo::Darker => {
+                self.menu.options.night = self.menu.options.night.saturating_sub(10);
+            }
+            MenuDo::Brighter => {
+                self.menu.options.night = (self.menu.options.night + 10).min(100);
+            }
             MenuDo::Smaller | MenuDo::Larger => {
                 if let Some(size) = self.size_beside(what == MenuDo::Larger) {
                     self.menu.options.size = size;
@@ -220,6 +238,10 @@ impl Chrome {
             lines,
             times,
             speed,
+            noon,
+            night,
+            weather,
+            trees_aside,
             ..
         } = self.menu.options;
         // Between two buttons what is set stands with its name.
@@ -255,6 +277,22 @@ impl Chrome {
             (
                 "Events told in the corner".to_string(),
                 one(MenuDo::Lines, lines.words()),
+            ),
+            (
+                "Time cycles".to_string(),
+                one(MenuDo::Light, options::light_words(noon)),
+            ),
+            (
+                "Weather cycles".to_string(),
+                one(MenuDo::Weather, options::weather_words(weather)),
+            ),
+            (
+                format!("Night extra brightness: {night} %"),
+                two(MenuDo::Darker, MenuDo::Brighter),
+            ),
+            (
+                "Trees while track is laid".to_string(),
+                one(MenuDo::Trees, if trees_aside { "Hidden" } else { "Shown" }),
             ),
         ]
     }

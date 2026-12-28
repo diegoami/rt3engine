@@ -14,8 +14,8 @@ use wgpu::{
 };
 
 use crate::place;
-use crate::{air, river, shore};
-use crate::{Country, Smoke, Spent, Still, Thing, Which, Worn};
+use crate::{air, daylight, river, shore};
+use crate::{Country, Daylight, Lamp, Smoke, Spent, Still, Thing, Which, Worn};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -25,12 +25,14 @@ const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// The bytes of a row that is read back come in multiples of this.
 const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 /// The bytes of the card's two times of a picture.
-const TIMES: u64 = 16;
-/// Toward the light, as the rasteriser has it: from the south west.
-const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
+const TIMES: u64 = 48;
 /// The sea's clock begins again after so many seconds: all that moves in it does so in
 /// whole parts of them.
 const CLOCK: f64 = 720.0;
+/// The streaks of the hardest rain, and how far the eye is from the middle where they grow
+/// fewer and where there are none, in world units: by eye beside the original.
+const DROPS: u32 = 7000;
+const RAIN_TO: [f64; 2] = [3500.0, 9000.0];
 /// The haze begins so many units off, or so many times as far as the middle.
 const HAZE_FROM: f64 = 9000.0;
 const HAZE_TIMES: f64 = 2.0;
@@ -93,6 +95,7 @@ struct Land {
     waves: Option<(Buffer, u32, BindGroup)>,
     streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
+    clouds: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
     /// shown.
@@ -129,6 +132,9 @@ struct Pipelines {
     stream: RenderPipeline,
     smoke: RenderPipeline,
     track: RenderPipeline,
+    lamp: RenderPipeline,
+    rain: RenderPipeline,
+    bolt: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -167,10 +173,13 @@ pub struct Card {
     smoke: Option<(Buffer, u32)>,
     /// The strips of the track.
     strips: Option<(Buffer, u32)>,
+    /// The lamps of what stands and of what moves.
+    lamps: [Option<(Buffer, u32)>; 2],
     /// The smoke of what moves.
     trails: Option<(Buffer, u32)>,
     /// The seconds of the smoke's clock.
     blown: f64,
+    light: Daylight,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
     /// The card's own clock, where it has one: its two times, and how many nanoseconds a
@@ -229,7 +238,10 @@ impl Card {
 
     fn open(adapter: &wgpu::Adapter, name: String, samples: Option<u32>) -> Result<Card, String> {
         let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
-        let clock = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        let mut clock = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        if !clock.is_empty() {
+            clock |= adapter.features() & wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES;
+        }
         let wanted = wgpu::DeviceDescriptor {
             required_features: clock,
             required_limits: limits,
@@ -257,7 +269,7 @@ impl Card {
         });
         let ([per_view, per_sun], by_texture) = layouts(&device);
         let pipelines = pipelines(&device, [&per_view, &per_sun, &by_texture], samples);
-        let view = buffer(&device, 224, BufferUsages::UNIFORM);
+        let view = buffer(&device, 288, BufferUsages::UNIFORM);
         let shades = shades(&device);
         let shaded = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -296,11 +308,15 @@ impl Card {
             BufferUsages::VERTEX,
         );
         let white = picture(&device, &queue, COLOUR, (1, 1), &[&[255; 4]]);
+        let count = match clock.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES) {
+            true => 6,
+            false => 4,
+        };
         let clock = (!clock.is_empty()).then(|| {
             let times = device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: None,
                 ty: wgpu::QueryType::Timestamp,
-                count: 2,
+                count,
             });
             let kept = device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
@@ -337,12 +353,14 @@ impl Card {
             smoke: None,
             trails: None,
             strips: None,
+            lamps: [None, None],
             blown: 0.0,
+            light: daylight::PLAIN,
             canvas: None,
             clock,
             spent: Spent::default(),
         };
-        let plain = card.group([&card.white; 4]);
+        let plain = card.group([&card.white; 5]);
         card.groups.push(plain);
         card.sound()?;
         Ok(card)
@@ -373,7 +391,7 @@ impl Card {
         }
     }
 
-    fn group(&self, views: [&TextureView; 4]) -> BindGroup {
+    fn group(&self, views: [&TextureView; 5]) -> BindGroup {
         let entries: Vec<wgpu::BindGroupEntry> = (0..)
             .zip(views)
             .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -412,6 +430,7 @@ impl Card {
         (self.moving, self.trees) = (Stood::default(), Feet::default());
         (self.lines, self.smoke, self.trails) = (None, None, None);
         self.strips = None;
+        self.lamps = [None, None];
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
             || cols < 2
@@ -443,21 +462,21 @@ impl Card {
             None => self.whole(1, vec![vec![128, 128, 128, 255]]),
         };
         let rivers = river::on_land(terrain, &of.rivers);
-        let laid = |art: &Option<Rc<Texture>>, corners: fn(&TerrainLayer, &[bool]) -> Vec<f64>| {
+        let laid = |art: &Option<Rc<Texture>>, corners: &dyn Fn() -> Vec<f64>| {
             let art = art.as_ref()?;
-            let bytes = floats(corners(terrain, &rivers));
+            let bytes = floats(corners());
             let count = (bytes.len() / 28) as u32;
             let seen = self.texture(art);
-            let group = self.group([&seen, &self.white, &self.white, &self.white]);
+            let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
         };
         let sheet = |sheet: &Rc<Texture>| {
             let seen = self.texture(sheet);
-            self.group([&seen, &self.white, &self.white, &self.white])
+            self.group([&seen, &self.white, &self.white, &self.white, &self.white])
         };
         let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
-        let waves = laid(&of.surf, shore::waves);
-        let streams = laid(&of.stream, river::ribbons);
+        let waves = laid(&of.surf, &|| shore::waves(terrain, &rivers, &of.calm));
+        let streams = laid(&of.stream, &|| river::ribbons(terrain, &rivers));
         let cells = (cols as u32 - 1, rows as u32 - 1);
         let wet = place::water(terrain, &rivers);
         let format = TextureFormat::Rg8Unorm;
@@ -473,13 +492,14 @@ impl Card {
                 self.filled(&walls.bytes, BufferUsages::VERTEX),
                 walls.count(),
             ),
-            group: self.group([&land, &grain, &wet, &ripple]),
-            sky: self.group([&clouds, &self.white, &self.white, &self.white]),
+            group: self.group([&land, &grain, &wet, &ripple, &clouds]),
+            sky: self.group([&clouds, &self.white, &self.white, &self.white, &self.white]),
             waves,
             streams,
             smoke,
             track,
             ripple,
+            clouds,
             coloured: None,
             grain,
             wet,
@@ -499,7 +519,7 @@ impl Card {
         };
         let sides = [land.cells.0, land.cells.1].map(|count| f64::from(count) * CELL_UNITS as f64);
         let seen = self.whole(*side as u32, vec![air::wear(*side, rgba, sides, worn)]);
-        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple]);
+        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds]);
         if let Some(land) = &mut self.land {
             land.group = group;
         }
@@ -521,7 +541,7 @@ impl Card {
             let cells = rows.flat_map(|row| &row[..wide as usize]);
             let rgba: Vec<u8> = cells.flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect();
             let seen = picture(&self.device, &self.queue, COLOUR, land.cells, &[&rgba]);
-            self.group([&seen, &land.grain, &land.wet, &land.ripple])
+            self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds])
         });
         if let Some(land) = &mut self.land {
             land.coloured = coloured;
@@ -608,7 +628,7 @@ impl Card {
             return *found;
         }
         let seen = self.texture(&texture);
-        let group = self.group([&seen, &self.white, &self.white, &self.white]);
+        let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
         self.groups.push(group);
         self.held.push(texture);
         self.textures.insert(key, self.groups.len() - 1);
@@ -661,6 +681,7 @@ impl Card {
         });
         let lines = self.kept(floats(lines), 28);
         let smoke = self.kept(floats(air::smokes(still.smoke)), air::SMOKE_BYTES);
+        self.lamps[0] = self.kept(floats(air::lamps(still.lamps)), air::LAMP_BYTES);
         (self.lines, self.smoke) = (lines, smoke);
         self.sound()
     }
@@ -670,8 +691,9 @@ impl Card {
         (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count))
     }
 
-    /// The smoke of what moves from now on.
-    pub fn trail(&mut self, smoke: &[Smoke]) -> Result<(), String> {
+    /// The smoke and the lamps of what moves from now on.
+    pub fn trail(&mut self, smoke: &[Smoke], lamps: &[Lamp]) -> Result<(), String> {
+        self.lamps[1] = self.kept(floats(air::lamps(lamps)), air::LAMP_BYTES);
         self.trails = self.kept(floats(air::smokes(smoke)), air::SMOKE_BYTES);
         self.sound()
     }
@@ -680,6 +702,11 @@ impl Card {
     /// it stands still where the sea does not.
     pub fn blow(&mut self, seconds: f64) {
         self.blown = seconds;
+    }
+
+    /// The light from now on.
+    pub fn lit(&mut self, light: Daylight) {
+        self.light = light;
     }
 
     /// The world as `camera` sees it, with what moves in it. The camera has a
@@ -704,7 +731,12 @@ impl Card {
         let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
         let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.picture.is_some() && land.coloured.is_none());
-        let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
+        // A map of colours is seen in a plain light at any hour.
+        let light = match land.is_some_and(|land| land.coloured.is_some()) {
+            true => daylight::PLAIN,
+            false => self.light,
+        };
+        let long = light.sun.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
             let [right, up, forward] = [seen.right, seen.up, seen.forward];
             [right[axis], up[axis], forward[axis], 0.0]
@@ -725,7 +757,7 @@ impl Card {
                 NEAR,
                 HAZE_FROM.max(away * HAZE_TIMES),
             ])
-            .chain(SUN.map(|part| part / long))
+            .chain(light.sun.map(|part| part / long))
             .chain([seconds.rem_euclid(CLOCK)])
             .chain([
                 sides[0],
@@ -733,12 +765,18 @@ impl Card {
                 f64::from(u8::from(painted)),
                 f64::from(u8::from(streams)),
             ])
-            .chain(shade(&seen, away));
+            .chain(shade(&seen, away, light.sun))
+            .chain(light.numbers())
+            .chain([light.sunshine, light.rain, 0.0, 0.0]);
+        // Far out the eye is over the clouds.
+        let near = 1.0 - ((away - RAIN_TO[0]) / (RAIN_TO[1] - RAIN_TO[0])).clamp(0.0, 1.0);
+        let drops = (light.rain * near * f64::from(DROPS)) as u32;
+        let flash = flash(seconds).filter(|_| light.rain * near > 0.9);
         self.queue.write_buffer(&self.view, 0, &floats(view));
         let canvas = self.canvas.as_ref().ok_or("no canvas")?;
         let mut work = self.device.create_command_encoder(&Default::default());
         self.shade_pass(&mut work);
-        self.pass(&mut work, canvas);
+        self.pass(&mut work, canvas, drops, flash);
         let extent = wgpu::Extent3d {
             width: size.0,
             height: size.1,
@@ -757,9 +795,10 @@ impl Card {
             extent,
         );
         if let Some((times, kept, _)) = &self.clock {
-            work.resolve_query_set(times, 0..2, kept, 0);
+            work.resolve_query_set(times, 0..times.count(), kept, 0);
             let after = u64::from(canvas.row) * u64::from(size.1);
-            work.copy_buffer_to_buffer(kept, 0, &canvas.back, after, TIMES);
+            let long = u64::from(times.count()) * 8;
+            work.copy_buffer_to_buffer(kept, 0, &canvas.back, after, long);
         }
         self.queue.submit([work.finish()]);
         let told = began.elapsed();
@@ -772,17 +811,14 @@ impl Card {
         frame
     }
 
-    /// Has the card write down when a pass begins, or ends.
-    fn at_time(
-        &self,
-        begin: Option<u32>,
-        end: Option<u32>,
-    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+    /// Has the card write down when a pass begins and ends: the shadows' in the first two
+    /// places, the picture's in the next two.
+    fn at_time(&self, begin: u32) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let (times, ..) = self.clock.as_ref()?;
         Some(wgpu::RenderPassTimestampWrites {
             query_set: times,
-            beginning_of_pass_write_index: begin,
-            end_of_pass_write_index: end,
+            beginning_of_pass_write_index: Some(begin),
+            end_of_pass_write_index: Some(begin + 1),
         })
     }
 
@@ -798,7 +834,7 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.at_time(Some(0), None),
+            timestamp_writes: self.at_time(0),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.sun_group, &[]);
@@ -837,7 +873,13 @@ impl Card {
         }
     }
 
-    fn pass(&self, work: &mut wgpu::CommandEncoder, canvas: &Canvas) {
+    fn pass(
+        &self,
+        work: &mut wgpu::CommandEncoder,
+        canvas: &Canvas,
+        drops: u32,
+        flash: Option<u32>,
+    ) {
         let many = canvas.sampled.as_ref();
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -857,7 +899,7 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.at_time(None, Some(1)),
+            timestamp_writes: self.at_time(2),
             ..Default::default()
         });
         let all = &self.pipelines;
@@ -902,8 +944,16 @@ impl Card {
             self.faces(&mut pass, stood);
             self.models(&mut pass, &stood.feet);
         }
+        // When the trees begin and end, on a card that can say so within a pass.
+        let within = self.clock.as_ref().filter(|(times, ..)| times.count() == 6);
+        if let Some((times, ..)) = within {
+            pass.write_timestamp(times, 4);
+        }
         pass.set_pipeline(&all.tree);
         self.models(&mut pass, &self.trees);
+        if let Some((times, ..)) = within {
+            pass.write_timestamp(times, 5);
+        }
         if let Some((lines, count)) = &self.lines {
             pass.set_pipeline(&all.line);
             pass.set_vertex_buffer(0, lines.slice(..));
@@ -918,6 +968,24 @@ impl Card {
             pass.set_bind_group(1, sheet, &[]);
             pass.set_vertex_buffer(0, smoke.slice(..));
             pass.draw(0..6 * air::PUFFS, 0..*count);
+        }
+        if natural.is_some() && self.light.lamps > 0.0 {
+            pass.set_pipeline(&all.lamp);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            for (lamps, count) in self.lamps.iter().flatten() {
+                pass.set_vertex_buffer(0, lamps.slice(..));
+                pass.draw(0..6, 0..*count);
+            }
+        }
+        if let Some(nth) = flash.filter(|_| natural.is_some()) {
+            pass.set_pipeline(&all.bolt);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.draw(0..180, nth..nth + 1);
+        }
+        if natural.is_some() && drops > 0 {
+            pass.set_pipeline(&all.rain);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.draw(0..6, 0..drops);
         }
     }
 
@@ -938,7 +1006,7 @@ impl Card {
         (result.ok_or("no answer from the card")?).map_err(|error| error.to_string())?;
         let waited = began.elapsed();
         let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-        let mut card = None;
+        let (mut card, mut shadows, mut trees) = (None, None, None);
         {
             let seen = whole
                 .get_mapped_range()
@@ -946,13 +1014,16 @@ impl Card {
             for row in seen.chunks(canvas.row as usize).take(height as usize) {
                 rgba.extend_from_slice(&row[..width as usize * 4]);
             }
-            if let Some((_, _, step)) = &self.clock {
+            if let Some((times, _, step)) = &self.clock {
+                let count = times.count() as usize;
                 let after = canvas.row as usize * height as usize;
-                let times = seen[after..].as_chunks::<8>().0;
-                if let [from, to] = times[..] {
-                    let steps = u64::from_le_bytes(to).saturating_sub(u64::from_le_bytes(from));
-                    card = Some(Duration::from_nanos((steps as f64 * step) as u64));
-                }
+                let times = &seen[after..].as_chunks::<8>().0[..count];
+                let between = |from: usize, to: usize| {
+                    let [from, to] = [times.get(from)?, times.get(to)?];
+                    let steps = u64::from_le_bytes(*to).saturating_sub(u64::from_le_bytes(*from));
+                    Some(Duration::from_nanos((steps as f64 * step) as u64))
+                };
+                (card, shadows, trees) = (between(0, 3), between(0, 1), between(4, 5));
             }
         }
         canvas.back.unmap();
@@ -965,6 +1036,8 @@ impl Card {
             told: Duration::ZERO,
             waited,
             card,
+            shadows,
+            trees,
             copied: began.elapsed() - waited,
         };
         Ok((frame, spent))
@@ -1011,7 +1084,18 @@ impl Card {
 
 /// The sun's picture for a view that looks from so far off, as the shader wants
 /// it: 24 numbers.
-fn shade(seen: &raster3d::Sighted, away: f64) -> [f64; 24] {
+/// The lightning at these seconds, by its number: a flash in every nine seconds or so, each
+/// for a third of one. It lights nothing, and nothing flickers.
+fn flash(seconds: f64) -> Option<u32> {
+    const EACH: f64 = 9.0;
+    let nth = (seconds.max(0.0) / EACH).floor();
+    // Not one like the other: later in some, and in one of three none.
+    let odd = (nth * 0.618_034).fract();
+    let within = seconds.max(0.0) - nth * EACH - odd * 8.0;
+    ((0.0..0.33).contains(&within) && odd < 0.67).then_some(nth as u32 % 4096)
+}
+
+fn shade(seen: &raster3d::Sighted, away: f64, sun: [f64; 3]) -> [f64; 24] {
     let long = |v: [f64; 3]| v.iter().map(|part| part * part).sum::<f64>().sqrt();
     let unit = |v: [f64; 3]| v.map(|part| part / long(v));
     let cross = |a: [f64; 3], b: [f64; 3]| {
@@ -1023,7 +1107,7 @@ fn shade(seen: &raster3d::Sighted, away: f64) -> [f64; 24] {
     };
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     // Away from the sun, and two axes across.
-    let from = unit(SUN.map(|part| -part));
+    let from = unit(sun.map(|part| -part));
     let right = unit(cross([0.0, 1.0, 0.0], from));
     let up = cross(from, right);
     // In steps, so that the size does not change with each picture of a flight.
@@ -1203,7 +1287,7 @@ fn layouts(device: &Device) -> ([BindGroupLayout; 2], BindGroupLayout) {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
         ),
     ];
-    let by_texture = [0, 1, 2, 3].map(|binding| entry(binding, part, texture));
+    let by_texture = [0, 1, 2, 3, 4].map(|binding| entry(binding, part, texture));
     let views = [layout(&per_view), layout(&per_view[..3])];
     (views, layout(&by_texture))
 }
@@ -1247,6 +1331,8 @@ fn pipelines(
     let puff = wgpu::vertex_attr_array![
         0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
     ];
+    let lamp = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+    let lamps = [rows(air::LAMP_BYTES, Step::Instance, &lamp[..])];
     let puffs = [rows(air::SMOKE_BYTES, Step::Instance, &puff[..])];
     struct How<'a> {
         names: [&'a str; 2],
@@ -1257,9 +1343,20 @@ fn pipelines(
         line: bool,
         /// Mixed into what is there.
         mixed: bool,
+        /// Added to what is there, as light is.
+        adds: bool,
         /// Whether a face is seen from one side only.
         one_sided: bool,
     }
+    let added = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let light = wgpu::BlendState {
+        color: added,
+        alpha: added,
+    };
     let make = |how: How| {
         let topology = match how.line {
             true => wgpu::PrimitiveTopology::LineList,
@@ -1280,7 +1377,10 @@ fn pipelines(
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: COLOUR,
-                    blend: how.mixed.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: match how.adds {
+                        true => Some(light),
+                        false => how.mixed.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    },
                     write_mask: wgpu::ColorWrites::COLOR,
                 })],
             }),
@@ -1313,6 +1413,7 @@ fn pipelines(
         cut,
         line: false,
         mixed: false,
+        adds: false,
         one_sided: true,
     };
     let on_water = |fragment| How {
@@ -1323,6 +1424,7 @@ fn pipelines(
         cut: false,
         line: false,
         mixed: true,
+        adds: false,
         one_sided: false,
     };
     let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1353,6 +1455,23 @@ fn pipelines(
         cache: None,
     });
     Pipelines {
+        lamp: make(How {
+            names: ["lamp_at", "lamp"],
+            rows: &lamps,
+            adds: true,
+            ..on_water("lamp")
+        }),
+        rain: make(How {
+            names: ["rain_at", "rain"],
+            rows: &[],
+            ..on_water("rain")
+        }),
+        bolt: make(How {
+            names: ["bolt_at", "bolt"],
+            rows: &[],
+            adds: true,
+            ..on_water("bolt")
+        }),
         track: make(How {
             names: ["thing", "track"],
             rows: &things,
@@ -1373,6 +1492,7 @@ fn pipelines(
             cut: false,
             line: false,
             mixed: false,
+            adds: false,
             one_sided: false,
         }),
         ground: make(solid("ground", false)),
@@ -1388,6 +1508,7 @@ fn pipelines(
             cut: false,
             line: true,
             mixed: true,
+            adds: false,
             one_sided: false,
         }),
     }

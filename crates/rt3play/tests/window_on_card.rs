@@ -5,6 +5,7 @@
 
 mod common;
 
+use client_core::Tool;
 use common::*;
 use rt3play::chrome::{Control, List};
 use rt3play::{Poll, SessionHost};
@@ -76,4 +77,42 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     assert_eq!(window.host.card_failure(), None);
     assert_eq!(window.host.session().state_digest(), digest);
     let _ = std::fs::remove_dir_all(&dir);
+    // A game begins at dawn. Half a year later it is noon, and the map is brighter.
+    let light = |frame: &raster2d::Frame| -> u64 {
+        let all = frame.rgba.chunks(4).map(|one| u64::from(one[1]));
+        all.sum::<u64>() * 100 / (frame.rgba.len() as u64 / 4)
+    };
+    window.host.look_from(town, 5.0);
+    let dawn = light(&seen(&mut window.host));
+    let month = u64::from(window.host.session().rules().ticks_per_month);
+    let mut steps = 0;
+    while window.host.session().tick() < 6 * month && steps < 400 {
+        window.host.advance(1);
+        steps += 1;
+    }
+    assert!(window.host.session().tick() >= 6 * month, "half a year");
+    // The light glides there within a second.
+    for step in 1..=20 {
+        window.host.poll(&Poll {
+            t_ms: 50 + step * 100,
+            ..Poll::default()
+        });
+    }
+    let noon = light(&window.host.frame().expect("a picture"));
+    assert!(noon * 10 > dawn * 12, "{dawn} at dawn and {noon} at noon");
+    // Trees make way for track where that is wanted, and stand again after.
+    window.host.set_light(true, 0, Some(0));
+    window.host.look_from(town, 30.0);
+    let mut look = |tool: Tool, aside: bool| {
+        window.host.select_tool(tool);
+        window.host.set_trees_aside(aside);
+        window.host.frame().expect("a picture")
+    };
+    let _ = look(Tool::Select, false);
+    let wooded = look(Tool::Track, false);
+    let bare = look(Tool::Track, true);
+    assert!(wooded != bare, "the trees are gone");
+    let [with, without] = [false, true].map(|aside| look(Tool::Select, aside));
+    assert!(with == without, "only while track is laid");
+    assert_eq!(window.host.card_failure(), None);
 }

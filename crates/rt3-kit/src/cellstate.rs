@@ -47,6 +47,12 @@ impl CellState {
         Some(self.words.get(index)?[1] & 2 != 0)
     }
 
+    /// Whether no waves break at a cell: in bays and mouths of rivers (looked at beside the
+    /// running original, `docs/evidence/gpu3d-v1.md`).
+    pub fn is_calm(&self, index: usize) -> Option<bool> {
+        Some(self.words.get(index)?[2] & 0x10 != 0)
+    }
+
     /// The shore class of a cell.
     pub fn shore_class(&self, index: usize) -> Option<u8> {
         Some(self.words.get(index)?[0] & 7)

@@ -37,7 +37,7 @@ impl Chrome {
             }
         };
         add(!news.is_empty(), &news);
-        let ledger = self.wants_ledger();
+        let ledger = self.wants_ledger().is_some();
         add(ledger, "ledger");
         add(!ledger && self.cargo_desk_rect().is_some(), "cargo choice");
         if let (Some(page), deal) = self.wants_bank() {

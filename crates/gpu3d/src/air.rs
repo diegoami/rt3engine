@@ -1,4 +1,5 @@
-//! What is about a building: the earth worn under it, and the smoke over its chimneys.
+//! What is about a building: the earth worn under it, the smoke over its chimneys, and its
+//! lamps at night.
 
 use client_core::WorldPoint;
 
@@ -60,6 +61,51 @@ pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
         .concat()
     };
     all.iter().flat_map(one).collect()
+}
+
+/// A lamp, which is on at night: a point that glows, or a cone of light too.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lamp {
+    /// `[x, height, z]` in world units.
+    pub at: [f64; 3],
+    pub colour: [f64; 3],
+    /// How bright it is, 0 to 1.
+    pub strength: f64,
+    /// Where its cone goes to from there, and how wide the cone is at that end.
+    pub cone: Option<([f64; 3], f64)>,
+}
+
+/// The numbers of a glow or of a cone: twelve.
+pub(crate) const LAMP_BYTES: u64 = 48;
+
+/// All lamps for the card: a glow for each, and the cones after them.
+pub(crate) fn lamps(all: &[Lamp]) -> Vec<f64> {
+    let glows = all.iter().map(|lamp| (lamp, [0.0; 3], 0.0));
+    let cone = |lamp: &Lamp| {
+        let (to, wide) = lamp.cone?;
+        Some((to, wide.max(0.1)))
+    };
+    let cones = all
+        .iter()
+        .filter_map(|lamp| cone(lamp).map(|(to, wide)| (lamp, to, wide)));
+    let one = |(lamp, to, wide): (&Lamp, [f64; 3], f64)| {
+        let ([x, y, z], [r, g, b]) = (lamp.at, lamp.colour);
+        [
+            x,
+            y,
+            z,
+            lamp.strength,
+            to[0],
+            to[1],
+            to[2],
+            wide,
+            r,
+            g,
+            b,
+            0.0,
+        ]
+    };
+    glows.chain(cones).flat_map(one).collect()
 }
 
 /// Worn earth under a building: the box about it, in world units.

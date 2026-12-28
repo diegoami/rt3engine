@@ -70,7 +70,7 @@ impl SessionHost {
             all.extend(
                 now[same..]
                     .iter()
-                    .map(|said| news::card(said, session, skin)),
+                    .map(|said| news::card(said, session, skin, &|one| self.chairman(one))),
             );
             *before = now.to_vec();
         }

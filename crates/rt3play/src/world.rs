@@ -34,6 +34,7 @@ use engine::bridge::PIECE;
 use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
+use rt3_kit::three_dp::Light;
 
 use crate::assets::{TrackArt, VehicleModel};
 
@@ -61,6 +62,7 @@ pub struct BuildingModels {
     station: Option<Rc<Model>>,
     /// Where the models smoke, for those that do.
     chimneys: Vec<(Rc<Model>, Vec<Chimney>)>,
+    lamps: Vec<(Rc<Model>, Vec<Light>)>,
 }
 
 /// A place of a model that smokes or steams.
@@ -83,12 +85,19 @@ impl BuildingModels {
                 .collect(),
             station,
             chimneys: Vec::new(),
+            lamps: Vec::new(),
         }
     }
 
     /// Lets models smoke.
     pub fn with_chimneys(mut self, chimneys: Vec<(Rc<Model>, Vec<Chimney>)>) -> BuildingModels {
         self.chimneys = chimneys;
+        self
+    }
+
+    /// Gives models their lamps.
+    pub fn with_lamps(mut self, lamps: Vec<(Rc<Model>, Vec<Light>)>) -> BuildingModels {
+        self.lamps = lamps;
         self
     }
 
@@ -667,6 +676,66 @@ pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smo
     standing.iter().filter_map(of).flatten().collect()
 }
 
+/// A farm's field: the first of its 8 by 8 cells, column and row, and which of them are sown.
+/// The highest bit of a row is its first column.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sown {
+    pub first: [usize; 2],
+    pub rows: [u8; 8],
+    /// Its plant, as the installation names it.
+    pub crop: String,
+}
+
+impl Sown {
+    /// The cells that are sown, column and row.
+    pub fn cells(&self) -> impl Iterator<Item = [usize; 2]> + '_ {
+        let [col, row] = self.first;
+        let sown = |[dx, dz]: &[usize; 2]| self.rows[*dz] >> (7 - dx) & 1 == 1;
+        let all = (0..8).flat_map(|dz| (0..8).map(move |dx| [dx, dz]));
+        all.filter(sown).map(move |[dx, dz]| [col + dx, row + dz])
+    }
+}
+
+/// The lamps of models of buildings.
+pub fn lamps(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Lamp> {
+    let of = |one: &ModelInput| {
+        let own = (models.lamps.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
+        own.map(|(_, lights)| lamps_on(one, lights))
+    };
+    standing.iter().filter_map(of).flatten().collect()
+}
+
+/// The lamps that a model has, where it stands. A light of the second kind has a cone: two
+/// angles in degrees, taken for its bright and its whole width, and where it goes to.
+pub fn lamps_on(one: &ModelInput, lights: &[Light]) -> Vec<gpu3d::Lamp> {
+    let Some(place) = placed(one) else {
+        return Vec::new();
+    };
+    let at = |own: [f32; 3]| {
+        let [across, on, up] = own.map(f64::from);
+        let [x, z] = place(across, on);
+        [x, one.base + up, z]
+    };
+    let lamp = |light: &Light| {
+        let [inner, outer, strength, red, green, blue] = light.values.map(f64::from);
+        let from = at(light.position);
+        let cone = light.trailing.map(|to| {
+            let to = at(to);
+            let by: [f64; 3] = std::array::from_fn(|axis| to[axis] - from[axis]);
+            let long = by.iter().map(|part| part * part).sum::<f64>().sqrt();
+            let half = ((inner + outer) / 4.0).clamp(1.0, 60.0).to_radians();
+            (by, 2.0 * long * half.tan())
+        });
+        gpu3d::Lamp {
+            at: from,
+            colour: [red, green, blue].map(|part| part.clamp(0.0, 1.0)),
+            strength: strength.clamp(0.0, 1.0),
+            cone,
+        }
+    };
+    lights.iter().map(lamp).collect()
+}
+
 /// The smoke over the chimneys that a model has.
 pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
     let Some(place) = placed(one) else {
@@ -1135,6 +1204,54 @@ mod tests {
         input.along = [0.0, 0.0];
         assert!(worn(std::slice::from_ref(&input)).is_empty());
         assert!(smoke(&[input], &models).is_empty());
+    }
+
+    #[test]
+    fn a_field_begins_at_its_first_cell_and_the_highest_bit() {
+        let mut rows = [0; 8];
+        (rows[0], rows[7]) = (0b1000_0001, 0b0100_0000);
+        let field = Sown {
+            first: [10, 20],
+            rows,
+            crop: "wheat1".to_string(),
+        };
+        let cells: Vec<_> = field.cells().collect();
+        assert_eq!(cells, [[10, 20], [17, 20], [11, 27]]);
+    }
+
+    /// A lamp is on its building, turned as that is, and its cone goes where it says.
+    #[test]
+    fn lamps_go_with_the_building() {
+        let texture = Texture::new(vec![(1, vec![255; 4])]).expect("a texture");
+        let positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0]].map(|at| at.map(|v| v * FIXED_PER_UNIT));
+        let model = Model::new(
+            positions.to_vec(),
+            vec![[0, 1, 2]],
+            vec![[[0, 0]; 3]],
+            texture,
+        );
+        let input = ModelInput {
+            beside: Beside::Footprint { slot: 1 },
+            model: Rc::new(model.expect("a model")),
+            at: [1000.0, 2000.0],
+            base: 5.0,
+            // What was north goes east, and its right hand is south.
+            along: [3.0, 0.0],
+        };
+        let light = |trailing| Light {
+            kind: 1,
+            values: [40.0, 50.0, 0.8, 1.0, 0.9, 0.5],
+            position: [10.0, 20.0, 30.0],
+            trailing,
+        };
+        let all = lamps_on(&input, &[light(None), light(Some([10.0, 60.0, 0.0]))]);
+        assert_eq!(all[0].at, [1020.0, 35.0, 1990.0]);
+        assert_eq!(all[0].cone, None);
+        assert!((all[0].strength - 0.8).abs() < 1e-6 && all[0].colour[0] == 1.0);
+        let (to, wide) = all[1].cone.expect("a cone");
+        assert_eq!(to, [40.0, -30.0, 0.0]);
+        // 45 degrees over 50 units.
+        assert!((wide - 41.4).abs() < 0.1, "{wide}");
     }
 
     /// Every vehicle stands on a cut line where it stood on the whole one.

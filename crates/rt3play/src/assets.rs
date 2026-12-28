@@ -31,17 +31,18 @@ use client_core::scene::{
 };
 use engine::world::World;
 use raster3d::{Grove, Painted, Planted};
+use rt3_kit::cellstate::CellState;
 use rt3_kit::dds;
 use rt3_kit::emitters::{self, Emitter};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
-use rt3_kit::three_dp::{self, Face, Mesh};
+use rt3_kit::three_dp::{self, Chunk, Face, Light, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels, Chimney};
+use crate::world::{BridgeModels, BuildingModels, Chimney, Sown};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -93,6 +94,8 @@ pub struct VehicleModel {
     pub tender: Option<(Rc<VehicleModel>, f64)>,
     /// Where it smokes.
     pub chimneys: Vec<Chimney>,
+    /// Its lamps, in the vehicle's own frame.
+    pub lamps: Vec<Light>,
 }
 
 impl VehicleModel {
@@ -186,6 +189,23 @@ impl Archives {
         three_dp::read(&bytes).ok()
     }
 
+    /// The lamps of a model, those on its first truck too, which are the headlights.
+    fn lamps(&self, model: &str) -> Vec<Light> {
+        let named = |part: &str| {
+            let of = |nth: usize| self.model(&format!("{model}_{part}Light{nth}.3dp"));
+            (1..).map_while(of).collect::<Vec<_>>()
+        };
+        let all = [named(""), named("Truck1")].concat();
+        let light = |chunk: Chunk| match chunk {
+            Chunk::Light(light) => Some(light),
+            Chunk::Mesh(_) => None,
+        };
+        all.into_iter()
+            .flat_map(|model| model.chunks)
+            .filter_map(light)
+            .collect()
+    }
+
     /// Where a model smokes or steams, for those of `kinds` that do. What is built on later
     /// is left out, as its walls are.
     fn chimneys(&self, model: &str, kinds: &[Emitter]) -> Vec<Chimney> {
@@ -221,10 +241,48 @@ impl Archives {
     fn texture(&self, family: &str) -> Option<Texture> {
         texture_in(&self.textures, family)
     }
+
+    /// The texture of a model, whose windows are lit at night.
+    fn dress(&self, family: &str) -> Option<Texture> {
+        let levels = levels_in(&self.textures, family);
+        Texture::new(levels.into_iter().map(panes_only).collect())
+    }
+}
+
+/// Where a tree of a cell stands, in world units: its table has a block of 16 cells a side.
+fn planted_at(tree: &woods::Tree, row: usize, col: usize) -> [f64; 2] {
+    let block = 16.0 * f64::from(CELL_UNITS as i32);
+    let at = |axis: usize, cell: usize| (cell / 16) as f64 * block + f64::from(tree.place[axis]);
+    [at(0, col), at(1, row)]
 }
 
 /// The images of a texture family in these archives ([`Archives::texture`]).
+/// Lets only panes be half clear in a texture. The original has windows that are lit at
+/// night in its fourth value, between a half and all; where a railing or a truss ends in
+/// nothing its edge is half clear too, and is none.
+fn panes_only((side, mut rgba): (u32, Vec<u8>)) -> (u32, Vec<u8>) {
+    let wide = side as i64;
+    let holes: Vec<bool> = rgba.chunks(4).map(|texel| texel[3] < 100).collect();
+    if !holes.contains(&true) {
+        return (side, rgba);
+    }
+    let hole = |x: i64, y: i64| {
+        (0..wide).contains(&x) && (0..wide).contains(&y) && holes[(y * wide + x) as usize]
+    };
+    let near = |x: i64, y: i64| (-2..=2).any(|by| (-2..=2).any(|on| hole(x + on, y + by)));
+    for (at, texel) in (0..).zip(rgba.chunks_mut(4)) {
+        if (100..255).contains(&texel[3]) && near(at % wide, at / wide) {
+            texel[3] = 255;
+        }
+    }
+    (side, rgba)
+}
+
 fn texture_in(archives: &[Pk4Archive], family: &str) -> Option<Texture> {
+    Texture::new(levels_in(archives, family))
+}
+
+fn levels_in(archives: &[Pk4Archive], family: &str) -> Vec<(u32, Vec<u8>)> {
     let mut levels = Vec::new();
     for letter in 'A'..='H' {
         let read = |ending: &str| {
@@ -247,7 +305,7 @@ fn texture_in(archives: &[Pk4Archive], family: &str) -> Option<Texture> {
             None => break,
         }
     }
-    Texture::new(levels)
+    levels
 }
 
 /// An archive's entries by their names in lower case.
@@ -313,18 +371,27 @@ pub fn map_file(root: &Path, world: &World) -> Option<Vec<u8>> {
 /// Which cells of a map are a river's, each at the vertex it begins at; empty
 /// where the map does not say.
 fn rivers(bytes: &[u8], terrain: &TerrainLayer) -> Vec<bool> {
+    cells_that(bytes, terrain, CellState::is_flagged)
+}
+
+/// The cells of a map of which its table says so.
+fn cells_that(
+    bytes: &[u8],
+    terrain: &TerrainLayer,
+    is: fn(&CellState, usize) -> Option<bool>,
+) -> Vec<bool> {
     // Where things lie in the map's file: a session begun from a save has its
     // terrain from there, and so other places.
     let grid = rt3_kit::terrain::read_framed(bytes);
     let state = grid.and_then(|grid| rt3_kit::cellstate::read(bytes, &grid));
     let (rows, cols) = (terrain.rows, terrain.cols);
     // The table has a row and a column more than the terrain.
-    let rivers = state.map(|state| {
+    let cells = state.map(|state| {
         (0..rows * cols)
-            .map(|at| state.is_flagged(at / cols * (cols + 1) + at % cols) == Some(true))
+            .map(|at| is(&state, at / cols * (cols + 1) + at % cols) == Some(true))
             .collect()
     });
-    rivers.unwrap_or_default()
+    cells.unwrap_or_default()
 }
 
 /// The painted ground of a map, for the terrain as it is drawn. `None` where
@@ -340,6 +407,7 @@ pub struct Assets {
     pub track: Option<TrackArt>,
     /// The trees of the map ([`Assets::plant`]).
     pub grove: Option<Grove>,
+    woods: Option<Woods>,
     archives: Archives,
     /// Every `.car` record.
     cars: Vec<CarType>,
@@ -391,7 +459,7 @@ impl Assets {
         let kinds = std::fs::read(root.join("Data").join("Other").join("emitters.dat")).ok();
         let kinds = kinds.and_then(|bytes| emitters::read(&bytes));
         let kinds = kinds.unwrap_or_default();
-        let mut chimneys = Vec::new();
+        let (mut chimneys, mut lamps) = (Vec::new(), Vec::new());
         let mut model_of = |building_type: &str| {
             // A marker carries the third name of its type's record; the
             // display name stands in for a type named by that alone.
@@ -405,13 +473,14 @@ impl Assets {
             let mesh = archives.first_mesh(&format!("{}_body.3dp", record.names[2]))?;
             let texture = textures
                 .entry(record.names[4].to_ascii_lowercase())
-                .or_insert_with(|| archives.texture(&record.names[4]).map(Rc::new))
+                .or_insert_with(|| archives.dress(&record.names[4]).map(Rc::new))
                 .clone()?;
             let model = merged(&[mesh], texture).map(Rc::new)?;
             let smokes = archives.chimneys(&record.names[2], &kinds);
             if !smokes.is_empty() {
                 chimneys.push((Rc::clone(&model), smokes));
             }
+            lamps.push((Rc::clone(&model), archives.lamps(&record.names[2])));
             Some(model)
         };
         let named: BTreeSet<String> = buildings
@@ -434,11 +503,14 @@ impl Assets {
             bridges,
             ground: None,
             grove: None,
+            woods: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             asked: RefCell::default(),
             kinds,
             vehicles: RefCell::new(HashMap::new()),
-            buildings: BuildingModels::new(models, station).with_chimneys(chimneys),
+            buildings: BuildingModels::new(models, station)
+                .with_chimneys(chimneys)
+                .with_lamps(lamps),
             map: Vec::new(),
             root: root.to_path_buf(),
         })
@@ -453,6 +525,7 @@ impl Assets {
         gpu3d::Country {
             picture: picture.map(|picture| (picture.side, picture.rgba)),
             rivers: rivers(&self.map, terrain),
+            calm: cells_that(&self.map, terrain, CellState::is_calm),
             grain: texture(GRAIN),
             clouds: texture(CLOUDS),
             earth: self.archives.texture(EARTH).map(Rc::new),
@@ -471,7 +544,6 @@ impl Assets {
         let woods = Woods::new(&names)?;
         let grid = rt3_kit::terrain::read_framed(bytes)?;
         let stands = rt3_kit::trees::stands(bytes, &grid)?;
-        let block = 16.0 * f64::from(CELL_UNITS as i32);
         let mut trees = Vec::new();
         for stand in stands {
             for (nth, foot) in stand.feet.iter().enumerate() {
@@ -481,8 +553,7 @@ impl Assets {
                 if stand.bare >> tree.quarter & 1 == 1 {
                     continue;
                 }
-                let [x, z] = [(0, stand.col), (1, stand.row)]
-                    .map(|(axis, cell)| (cell / 16) as f64 * block + f64::from(tree.place[axis]));
+                let [x, z] = planted_at(&tree, stand.row, stand.col);
                 trees.push(Planted {
                     foot: [x, f64::from(*foot), z].map(to_fixed),
                     model: tree.name,
@@ -502,7 +573,29 @@ impl Assets {
             })
             .collect();
         self.grove = Some(Grove::new(models, trees));
+        self.woods = Some(woods);
         Some(())
+    }
+
+    /// The plants of a field, six in a cell, each where the original would have it.
+    pub fn sown(&self, field: &Sown, terrain: &TerrainLayer) -> Vec<Planted> {
+        let kind = woods::crop(&field.crop);
+        let Some((kind, woods)) = kind.zip(self.woods.as_ref()) else {
+            return Vec::new();
+        };
+        let plant = |[col, row]: [usize; 2], nth| {
+            let tree = woods.tree(kind, nth, row, col)?;
+            let [x, z] = planted_at(&tree, row, col);
+            let height = raster3d::ground_at(terrain, x, z)?;
+            Some(Planted {
+                foot: [x, height, z].map(to_fixed),
+                model: tree.name,
+            })
+        };
+        let cells = field
+            .cells()
+            .flat_map(|cell| (0..6).map(move |nth| (cell, nth)));
+        cells.filter_map(|(cell, nth)| plant(cell, nth)).collect()
     }
 
     /// The model of the vehicle type a train's locomotive or car names — by
@@ -583,7 +676,7 @@ impl Assets {
                 *position = [-position[0], -position[1], position[2]];
             }
         }
-        let model = Rc::new(merged(&meshes, self.archives.texture(&family)?)?);
+        let model = Rc::new(merged(&meshes, self.archives.dress(&family)?)?);
         let lowest = model
             .bounds()
             .map(|[[_, _, low], _]| f64::from(low as i32) / FIXED_PER_UNIT as f64)
@@ -599,8 +692,17 @@ impl Assets {
             couplers,
             tender: None,
             chimneys: self.archives.chimneys(id, &self.kinds),
+            lamps: self.archives.lamps(id),
         };
         // Turned about, as its vertices are.
+        for light in &mut own.lamps {
+            for place in [Some(&mut light.position), light.trailing.as_mut()] {
+                let Some([across, along, _]) = place else {
+                    continue;
+                };
+                (*across, *along) = (-*across, -*along);
+            }
+        }
         for chimney in &mut own.chimneys {
             let [across, along, up] = chimney.place;
             chimney.place = [-across, -along, up];
@@ -664,7 +766,7 @@ fn track_art(root: &Path, archives: &Archives) -> Option<TrackArt> {
 
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
-    let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
+    let texture = archives.dress(BRIDGE_TEXTURE).map(Rc::new);
     let (Some(archive), Some(texture)) = (opened, texture) else {
         return BridgeModels::default();
     };
@@ -730,6 +832,30 @@ mod tests {
         Texture::new(vec![(1, vec![255; 4])]).expect("a texture")
     }
 
+    /// A pane stays half clear, and the edge of a railing does not.
+    #[test]
+    fn only_panes_are_half_clear() {
+        const SIDE: usize = 16;
+        let texel = |at: usize| match (at % SIDE, at / SIDE) {
+            (2..5, 2..5) => 170,
+            (10, _) => 0,
+            (11, _) => 170,
+            _ => 255,
+        };
+        let rgba = (0..SIDE * SIDE)
+            .flat_map(|at| [9, 9, 9, texel(at)])
+            .collect();
+        let (side, seen) = panes_only((SIDE as u32, rgba));
+        assert_eq!(side, SIDE as u32);
+        for at in 0..SIDE * SIDE {
+            let wanted = match at % SIDE {
+                11 => 255,
+                _ => texel(at),
+            };
+            assert_eq!(seen[at * 4 + 3], wanted, "{at}");
+        }
+    }
+
     #[test]
     fn parts_are_merged_in_their_own_frame_and_in_fixed_point() {
         let body = mesh(
@@ -771,6 +897,7 @@ mod tests {
             couplers: Some((7.0, -3.0)),
             tender: None,
             chimneys: Vec::new(),
+            lamps: Vec::new(),
         };
         let engine = VehicleModel {
             model: Rc::clone(&model),
@@ -778,6 +905,7 @@ mod tests {
             couplers: Some((6.0, -10.0)),
             tender: Some((Rc::new(tender), 17.0)),
             chimneys: Vec::new(),
+            lamps: Vec::new(),
         };
         // Front coupler to the engine's origin 6, on to the tender's origin
         // 17 more, on to its rear coupler 3.
@@ -790,6 +918,7 @@ mod tests {
                 couplers: None,
                 tender: None,
                 chimneys: Vec::new(),
+                lamps: Vec::new(),
             }
             .length(),
             None
