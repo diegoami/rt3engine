@@ -732,7 +732,7 @@ impl Card {
         let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.picture.is_some() && land.coloured.is_none());
         // A map of colours is seen in a plain light at any hour.
-        let light = match land.is_some_and(|land| land.coloured.is_some()) {
+        let light = match self.coloured() {
             true => daylight::PLAIN,
             false => self.light,
         };
@@ -837,6 +837,10 @@ impl Card {
             timestamp_writes: self.at_time(0),
             ..Default::default()
         });
+        // Where nothing asks for shadows there is nothing to draw.
+        if self.light.shadows * self.light.sunshine == 0.0 && !self.coloured() {
+            return;
+        }
         pass.set_bind_group(0, &self.sun_group, &[]);
         pass.set_pipeline(&self.pipelines.shade);
         // Track lies on the ground: of what is laid the bridges alone throw a shadow.
@@ -847,6 +851,13 @@ impl Card {
             self.models(&mut pass, &stood.feet);
         }
         self.models(&mut pass, &self.trees);
+    }
+
+    /// Whether the ground has a map's colours, which are seen in a plain light at any hour.
+    fn coloured(&self) -> bool {
+        self.land
+            .as_ref()
+            .is_some_and(|land| land.coloured.is_some())
     }
 
     /// Draws faces that are in their place already, with what is set.

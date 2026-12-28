@@ -98,8 +98,26 @@ impl Chrome {
         if self.briefing {
             return None;
         }
+        // So does what the player is asked, or reads of an industry: news that came over it
+        // would take its clicks. The clock waits, and the news is shown after it.
+        if self.is_asked() {
+            return None;
+        }
         let new = desk.seen < desk.news.cards.len();
         new.then_some(Sheet::Card(desk.seen)).or(desk.reads)
+    }
+
+    /// Whether a sheet of the player's own is open that is drawn over the news.
+    fn is_asked(&self) -> bool {
+        [
+            self.retire_rect(),
+            self.name_rect(),
+            self.rights_rect(),
+            self.industry_rect(),
+            self.take_rect(),
+        ]
+        .iter()
+        .any(Option::is_some)
     }
 
     /// Whether the clock waits: the original's does while something is shown.

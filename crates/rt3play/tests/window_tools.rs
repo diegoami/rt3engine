@@ -110,7 +110,8 @@ fn a_refused_or_canceled_placement_leaves_the_log_and_digest_unchanged() {
         window.host.message()
     );
 
-    // The house: a station on it is refused by name.
+    // The house: a station on it, as it is pointed, is refused by name.
+    window.click_control(Control::Flexible(false), 350);
     let house = pixel(&mut window, HOUSE);
     window.poll(&pointer(Some(house), false, 0.0, 400));
     let preview = window.host.station_preview().expect("a preview");
