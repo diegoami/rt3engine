@@ -36,9 +36,19 @@ const TOWN: Rgb = [236, 236, 236];
 const STATION: Rgb = [255, 206, 84];
 /// An industry for sale and a train, on the radar.
 const FOR_SALE: Rgb = [120, 230, 120];
-const TRAIN: Rgb = [255, 96, 64];
-/// A train of another company's there, paler than its track.
-const RIVALS_TRAIN: Rgb = [176, 132, 88];
+const TRAIN: Rgb = [120, 240, 232];
+/// Track on the radar: the player's blue and another company's red, as the original has them
+/// (`docs/evidence/small-map-v1.md`). Its blue is darker; over this map, whose rivers are blue
+/// too, it could not be read.
+const TRACK: Rgb = [72, 104, 255];
+const RIVALS: Rgb = [206, 15, 15];
+/// The player's industries there.
+const OWN_WORKS: Rgb = [214, 120, 255];
+/// A train of another company's, paler than its track.
+const RIVALS_TRAIN: Rgb = [240, 150, 140];
+/// The colour of track in words, for on the help strip the map's own is too dark to read.
+const TRACK_IN_WORDS: Rgb = [120, 140, 255];
+const RIVALS_IN_WORDS: Rgb = [255, 110, 100];
 pub(super) const CHOSEN_EDGE: Rgb = [226, 232, 206];
 
 /// The bag of the game window, and the images in it drawn without a
@@ -1268,6 +1278,10 @@ impl Chrome {
             self.draw_asked(frame, state, strip);
             return;
         }
+        if self.on_radar && self.hover.is_none() {
+            self.draw_legend(frame, strip);
+            return;
+        }
         let (title, words) = self.help_text(state);
         let step = self.skin.line(&self.board, Face::Body);
         let step = step.min(strip.h / 2);
@@ -1332,6 +1346,39 @@ impl Chrome {
             let ink = if over || *done { INK } else { HELP_INK };
             write(frame, words, x, ink);
             x += wide(words);
+        }
+    }
+
+    /// What the colours of the radar stand for, each word in its own.
+    pub(super) fn legend() -> [Vec<(&'static str, Rgb)>; 2] {
+        [
+            vec![
+                ("Yours:", INK),
+                ("track,", TRACK_IN_WORDS),
+                ("stations,", STATION),
+                ("industry,", OWN_WORKS),
+                ("trains.", TRAIN),
+                ("Other companies.", RIVALS_IN_WORDS),
+                ("Towns.", TOWN),
+            ],
+            vec![("Click the map to look there.", HELP_INK)],
+        ]
+    }
+
+    fn draw_legend(&self, frame: &mut Frame, strip: Rect) {
+        let step = self.skin.line(&self.board, Face::Body).min(strip.h / 2);
+        let gap = self.art(6.0);
+        for (index, row) in Self::legend().into_iter().enumerate() {
+            let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+            let all: i64 = row.iter().map(|(words, _)| wide(words) + gap).sum();
+            let mut x = strip.x + ((strip.w - all + gap) / 2).max(0);
+            let y = strip.y + index as i64 * step;
+            for (words, ink) in row {
+                let limit = strip.right();
+                self.skin
+                    .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+                x += wide(words) + gap;
+            }
         }
     }
 
@@ -1868,6 +1915,20 @@ impl Chrome {
                 plot(frame, r, r.x + px as i64, r.y + py as i64, *colour);
             }
         }
+        let holdings = &state.holdings;
+        // Lines and marks are thicker on a larger map.
+        let thick = 1 + r.w / 200;
+        for (lines, ink) in [(&holdings.others_track, RIVALS), (&holdings.track, TRACK)] {
+            for pair in lines.iter().flat_map(|line| line.windows(2)) {
+                let ends = [pair[0], pair[1]].map(|at| self.overview_pixel(at));
+                let [Some((x0, y0)), Some((x1, y1))] = ends else {
+                    continue;
+                };
+                for (dx, dy) in (0..thick).flat_map(|dx| (0..thick).map(move |dy| (dx, dy))) {
+                    line(frame, r, (x0 + dx, y0 + dy), (x1 + dx, y1 + dy), ink);
+                }
+            }
+        }
         for at in &state.places {
             if let Some((x, y)) = self.overview_pixel(*at) {
                 plot(frame, r, x, y, TOWN);
@@ -1886,11 +1947,33 @@ impl Chrome {
                 line(frame, r, pair[0], pair[1], FOOTPRINT);
             }
         }
-        for at in &state.stations {
-            if let Some((x, y)) = self.overview_pixel(*at) {
-                for (dx, dy) in [(0, -1), (-1, 0), (0, 0), (1, 0), (0, 1)] {
-                    plot(frame, r, x + dx, y + dy, STATION);
+        // A diamond is a station and a square an industry, dark at the edge.
+        let reach = thick + 1;
+        let mark = |frame: &mut Frame, at: &client_core::WorldPoint, ink: Rgb, square: bool| {
+            let Some((x, y)) = self.overview_pixel(*at) else {
+                return;
+            };
+            for dx in -reach..=reach {
+                for dy in -reach..=reach {
+                    let away = match square {
+                        true => dx.abs().max(dy.abs()),
+                        false => dx.abs() + dy.abs(),
+                    };
+                    if away <= reach {
+                        let ink = if away == reach { WOOD_EDGE } else { ink };
+                        plot(frame, r, x + dx, y + dy, ink);
+                    }
                 }
+            }
+        };
+        for (all, ink, square) in [
+            (&holdings.others_works, RIVALS, true),
+            (&holdings.others_stations, RIVALS, false),
+            (&holdings.works, OWN_WORKS, true),
+            (&state.stations, STATION, false),
+        ] {
+            for at in all {
+                mark(frame, at, ink, square);
             }
         }
         for at in &state.works {

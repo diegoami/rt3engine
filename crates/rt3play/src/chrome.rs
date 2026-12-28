@@ -878,12 +878,25 @@ pub struct ChromeState {
     /// And those of other companies.
     pub rivals: Vec<WorldPoint>,
     pub works: Vec<WorldPoint>,
+    /// What stands of the company's and of others, for the radar too.
+    pub holdings: Rc<Holdings>,
     /// Which way the Station tool's station faces on the screen: across
     /// and down, for the pane's dial.
     pub needle: Option<(f64, f64)>,
     /// What the selected tool's panel shows. The window hands it to the
     /// chrome, which lays the panel out for its text.
     pub activity: Activity,
+}
+
+/// Track, stations and industry on the radar: the company's own and other companies'. It is
+/// read when something was built, and shared from one picture to the next.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Holdings {
+    pub track: Vec<Vec<WorldPoint>>,
+    pub works: Vec<WorldPoint>,
+    pub others_track: Vec<Vec<WorldPoint>>,
+    pub others_stations: Vec<WorldPoint>,
+    pub others_works: Vec<WorldPoint>,
 }
 
 impl Default for ChromeState {
@@ -915,6 +928,7 @@ impl Default for ChromeState {
             trains: Vec::new(),
             rivals: Vec::new(),
             works: Vec::new(),
+            holdings: Rc::default(),
             needle: None,
             activity: Activity::default(),
         }
@@ -1047,6 +1061,8 @@ pub struct Chrome {
     on_town: bool,
     /// The control the pointer is over, when no gesture is in flight.
     hover: Option<Control>,
+    /// Whether the pointer is over the radar.
+    on_radar: bool,
     /// What just happened, shown over the world until the time given.
     banner: Option<(String, u64)>,
     /// The map's ground, for the train window's route map.
@@ -1192,6 +1208,7 @@ impl Chrome {
             pressed: None,
             on_town: false,
             hover: None,
+            on_radar: false,
             banner: None,
             terrain: None,
             railway: Railway::default(),
@@ -2859,6 +2876,7 @@ impl Chrome {
             Some(Region::Control(control)) => Some(control),
             _ => None,
         };
+        self.on_radar = over == Some(Region::Overview);
         self.hover = if self.captured {
             match self.pressed {
                 Some(Region::Control(control)) => Some(control),
