@@ -905,7 +905,7 @@ impl Rivals {
     }
 
     /// Lets each company know how many of its shares players hold who do not run it.
-    pub(super) fn count_holders(&mut self) {
+    pub(in crate::session) fn count_holders(&mut self) {
         for one in &mut self.all {
             let held = self.stakes.all_in(one.id);
             if let Some(guest) = &mut one.guest {

@@ -87,7 +87,24 @@ impl Session {
         };
         seats.chosen = Some(at);
         let access = seats.seats[at].access.clone();
+        let whose: Vec<(u32, u32)> = seats
+            .seats
+            .iter()
+            .map(|one| (one.company, one.player))
+            .collect();
         self.may_build_in(access);
+        // The one is the player's now. The others end with nothing: they built nothing.
+        if let Some(rivals) = &mut self.rivals {
+            let seat = |company: u32| whose.iter().any(|one| one.0 == company);
+            let runs = |player: i32| whose.iter().any(|one| one.1 as i32 == player);
+            for (company, _) in &whose {
+                rivals.stakes.forget(*company);
+            }
+            rivals.all.retain(|one| !seat(one.id));
+            rivals.lone.retain(|one| !runs(one.id));
+            rivals.railways.retain(|one| !seat(one.company));
+            rivals.count_holders();
+        }
     }
 
     fn may_build_in(&mut self, access: Vec<bool>) {

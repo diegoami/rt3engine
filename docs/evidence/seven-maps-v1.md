@@ -84,7 +84,7 @@ Three companies stand on the map, the *Prussian*, the *Hannover* and the *Bavari
 
 **Held against the original,** begun once for each answer: the same company is left, with the same cash and the right in the same country, and the two others are *Liquidated*. All 1,873, 1,856 and 1,873 buildings stand where ours do.
 
-**As built:** `rules` 12. The player keeps the company they have and gets the seat's right of way; the two others never appear. Its name is not shown, as that of no company of the player's is.
+**As built:** `rules` 12. The player keeps the company they have, which is number 1 whatever they choose, and gets the seat's right of way; all else is alike but for name, colour and chairman. The two others end at the choice, as they had built nothing. No other map of the installation has this effect (kind 24), so no other game is touched. Its name is not shown, as that of no company of the player's is.
 
 ## What had to be mended for *Alternate USA*
 

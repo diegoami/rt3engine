@@ -567,6 +567,7 @@ fn a_country_is_chosen_with_the_company_that_stands_there() {
     ] {
         let mut session = begin();
         assert!(session.seat().is_none());
+        assert_eq!(session.rivals().len(), 2);
         let event = session.asked().expect("the question").event.id;
         let order = engine::session::SessionOrder::AnswerChoice { event, answer };
         session.apply(order).expect("an answer");
@@ -578,9 +579,14 @@ fn a_country_is_chosen_with_the_company_that_stands_there() {
             .collect();
         assert_eq!(open, [territory]);
         assert!(session.left_out().is_some_and(|left| left.is_empty()));
+        // Nobody else runs a company or has shares of one: the two others ended.
+        let standings = session.personal_standings();
+        assert_eq!(standings.len(), 1, "{standings:?}");
+        assert!(session.rivals().is_empty());
         session.step_ticks(40);
         let again = Session::replay(begin(), session.orders(), 40).expect("a replay");
         assert_eq!(again.state_digest(), session.state_digest());
+        assert_eq!(again.rivals().len(), 0);
     }
 }
 
