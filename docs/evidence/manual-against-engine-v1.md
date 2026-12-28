@@ -82,7 +82,7 @@
 |---|---|---|
 | Choosing a locomotive by its figures, a route on the map or from the list, another's stations | here | |
 | What a train takes: anything, express, freight, single cargoes; the least and the most cars at each stop | here | |
-| **Every car by itself** (*Custom Consist*: say 3 of oil, 2 of coal) | not here: kinds of cargo can be named, not how many cars of each | B |
+| **Every car by itself** (*Custom Consist*: say 3 of oil, 2 of coal) | here since 2026-12-28 ([express-v1.md](express-v1.md#what-a-train-takes)) | B |
 | A stop at a tower or at maintenance as part of the route | not here; trains go there when they are low, as the original's do | C |
 | **Caboose, dining car** | here since 2026-12-28 ([caboose-v1.md](caboose-v1.md)) | |
 | **Replacing the locomotive, copying the train** | here since 2026-12-28 ([several-trains-v1.md](several-trains-v1.md)) | |

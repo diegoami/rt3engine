@@ -5,10 +5,11 @@
 //! train window's stops, and has what that one has: the stop it is about with an arrow
 //! to either side, any cargo, any freight or any express, and each cargo by name.
 //! Declared: it stands on the original's dialog frame with this client's lettered
-//! buttons, and a train can be told several cargoes. The least and the most cars stand in a
+//! buttons, and a train can be told several cargoes. *Car by car* is the original's *Custom
+//! Consist*: the names add a car each, and a click on a car takes it out again. The least and the most cars stand in a
 //! row of numbers each, and the caboose and the dining car below them. The second is the ledger, in a file of its own (`ledger.rs`).
 
-use engine::carriage::{CargoChoice, Extras, MOST_CARS};
+use engine::carriage::{CarChoice, CargoChoice, Extras, MOST_CARS};
 use raster2d::Frame;
 use rt3_kit::typed::plain_name;
 
@@ -28,6 +29,8 @@ const NO_STOPS: &str = "Add its stops first to see what waits there.";
 const ALONG: &str = "Takes along";
 const LEAST: &str = "Leaves with at least";
 const MOST: &str = "Takes at most";
+const CARS: &str = "Its cars";
+const ADDS: &str = "Each click adds a car. A click on a car takes it out.";
 
 /// What waiting for cars means: the original has no limit of time either.
 fn waits_for(cars: usize) -> String {
@@ -36,6 +39,17 @@ fn waits_for(cars: usize) -> String {
         cars => format!("{cars} loaded cars"),
     };
     format!("Waits for {cars}, maybe for ever.")
+}
+
+/// A car's choice on its button, where there is no picture of it.
+fn short(car: &CarChoice) -> String {
+    match car {
+        CarChoice::Any => "Any".to_string(),
+        CarChoice::Goods => "Frt".to_string(),
+        // The original has no picture of its own for these.
+        CarChoice::Express => "Exp".to_string(),
+        CarChoice::One(name) => plain_name(name).to_string(),
+    }
 }
 
 /// The state of the two sheets.
@@ -106,7 +120,41 @@ impl Chrome {
     ) -> Option<(usize, Option<usize>, CargoChoice)> {
         let view = self.choice()?;
         let place = view.places.get(self.choice_place())?;
+        if let CargoChoice::Cars(cars) = &place.choice {
+            let mut cars = cars.clone();
+            let car = match control {
+                Control::TakeAny => CarChoice::Any,
+                Control::TakeGoods => CarChoice::Goods,
+                Control::TakeExpress => CarChoice::Express,
+                Control::TakeNamed(index) => CarChoice::One(view.cargo.get(index)?.clone()),
+                Control::DropCar(nth) if nth < cars.len() => {
+                    cars.remove(nth);
+                    return Some((view.train, place.station, CargoChoice::Cars(cars)));
+                }
+                Control::CarByCar => {
+                    return Some((view.train, place.station, CargoChoice::AsItComes));
+                }
+                _ => return None,
+            };
+            if cars.len() >= MOST_CARS - place.extras.count() {
+                return None;
+            }
+            cars.push(car);
+            return Some((view.train, place.station, CargoChoice::Cars(cars)));
+        }
         let choice = match control {
+            Control::CarByCar => {
+                // It begins as what the train takes there now.
+                let all = match &place.choice {
+                    CargoChoice::Goods => vec![CarChoice::Goods],
+                    CargoChoice::Express => vec![CarChoice::Express],
+                    CargoChoice::Named(names) => {
+                        names.iter().cloned().map(CarChoice::One).collect()
+                    }
+                    _ => vec![CarChoice::Any],
+                };
+                CargoChoice::Cars(all.into_iter().cycle().take(place.most).collect())
+            }
             Control::TakeAny => CargoChoice::AsItComes,
             Control::TakeGoods => CargoChoice::Goods,
             Control::TakeExpress => CargoChoice::Express,
@@ -223,8 +271,9 @@ impl Chrome {
                     }
                 }
                 let gap = self.art(8.0);
-                let w = (page.w - 2 * gap) / 3;
-                let kinds = [Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
+                let mut kinds = vec![Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
+                kinds.extend(view.counts.then_some(Control::CarByCar));
+                let w = (page.w + gap) / kinds.len() as i64 - gap;
                 placed.extend(kinds.into_iter().enumerate().map(|(nth, control)| Placed {
                     control,
                     rect: Rect {
@@ -257,7 +306,23 @@ impl Chrome {
                     (view.places.get(self.choice_place())).map_or(0, |one| one.extras.count());
                 let rows = [(MOST_CARS - extras, true), (most, false)];
                 let rows = rows.into_iter().enumerate();
-                for (nth, (last, takes)) in rows.filter(|_| view.counts) {
+                let cars = self.single_cars();
+                let given = cars.is_some();
+                for (nth, car) in cars.into_iter().flatten().enumerate() {
+                    let row = self.numbers(sheet, 0);
+                    let w = (row.w + gap) / MOST_CARS as i64 - gap;
+                    placed.push(Placed {
+                        control: Control::DropCar(nth),
+                        rect: Rect {
+                            x: row.x + nth as i64 * (w + gap),
+                            w,
+                            ..row
+                        },
+                        label: short(car),
+                    });
+                }
+                let rows = rows.filter(|(_, (_, takes))| view.counts && !(given && *takes));
+                for (nth, (last, takes)) in rows {
                     let row = self.numbers(sheet, nth as i64);
                     // One below the other, by the original's nine.
                     let count = MOST_CARS as i64 + 1;
@@ -317,6 +382,26 @@ impl Chrome {
         placed
     }
 
+    /// The cars of the stop the sheet is about, where they are chosen one by one.
+    fn single_cars(&self) -> Option<&[CarChoice]> {
+        let view = self.choice().filter(|view| view.counts)?;
+        match &view.places.get(self.choice_place())?.choice {
+            CargoChoice::Cars(cars) => Some(cars),
+            _ => None,
+        }
+    }
+
+    /// What a car's button has the picture of, `None` in it for that of any cargo. `None` for
+    /// one without a picture.
+    pub(super) fn picture_of_car(&self, nth: usize) -> Option<Option<&str>> {
+        match self.single_cars()?.get(nth)? {
+            CarChoice::One(name) => Some(Some(name)),
+            CarChoice::Any => Some(None),
+            CarChoice::Goods => Some(Some(crate::skin::FREIGHT)),
+            CarChoice::Express => None,
+        }
+    }
+
     /// Scrolls the open sheet by rows, no further than its end.
     pub(super) fn scroll_cargo(&mut self, by: i32) {
         if self.ledger_rect().is_some() {
@@ -363,6 +448,7 @@ impl Chrome {
             _ => {}
         }
         match (control, choice) {
+            (Control::CarByCar, CargoChoice::Cars(_)) => true,
             (Control::TakeAny, CargoChoice::AsItComes)
             | (Control::TakeGoods, CargoChoice::Goods)
             | (Control::TakeExpress, CargoChoice::Express) => true,
@@ -398,7 +484,9 @@ impl Chrome {
                 Some(_) if place.least > 0 => (waits_for(place.least), paint::NOTE),
                 Some(_) => (BRIGHT.to_string(), paint::INK),
             };
-            let rows = [(0, MOST), (1, LEAST), (2, ALONG)];
+            let given = self.single_cars().is_some();
+            let first = if given { CARS } else { MOST };
+            let rows = [(0, first), (1, LEAST), (2, ALONG)];
             for (nth, words) in rows.into_iter().filter(|_| self.counts()) {
                 let row = self.numbers(sheet, nth);
                 let at = (page.x, row.y + (row.h - line) / 2);
@@ -409,6 +497,7 @@ impl Chrome {
             // A loss that is coming is said in place of what the kinds are.
             let (first, ink) = match &place.loses {
                 Some(words) => (words.as_str(), paint::NOTE),
+                None if given => (ADDS, paint::NOTE),
                 None => (KINDS, paint::INK),
             };
             let lines = [(first, ink), (marks.as_str(), tone)];

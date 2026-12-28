@@ -593,11 +593,15 @@ pub(super) fn label(control: Control) -> &'static str {
             }
         }
         Control::TakeAny => "Any cargo",
+        Control::CarByCar => "Car by car",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
         Control::Caboose => "Caboose",
         Control::DiningCar => "Dining car",
-        Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
+        Control::TakeNamed(_)
+        | Control::DropCar(_)
+        | Control::LeaveWith(_)
+        | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Overview) => "Overview",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
@@ -1125,6 +1129,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::TurnChoice(_) => ("Another stop", "All stops together come first."),
         Control::TakeAny => ("Any cargo", "It takes what gains most, whatever that is."),
+        Control::CarByCar => (
+            "Car by car",
+            "Choose what each car takes, eight at the most. Off: the train takes any cargo again.",
+        ),
+        Control::DropCar(_) => ("One of its cars", "Click to take it out."),
         Control::TakeGoods => ("Any freight", "No passengers, mail or troops."),
         Control::TakeExpress => (
             "Any express",

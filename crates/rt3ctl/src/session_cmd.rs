@@ -25,7 +25,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use engine::carriage::{CargoChoice, Extras};
+use engine::carriage::{CarChoice, CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
@@ -2193,6 +2193,15 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
                 CargoChoice::Goods => json!("goods"),
                 CargoChoice::Express => json!("express"),
                 CargoChoice::Named(names) => json!(names),
+                CargoChoice::Cars(cars) => {
+                    let cars = cars.iter().map(|car| match car {
+                        CarChoice::Any => "any",
+                        CarChoice::Goods => "goods",
+                        CarChoice::Express => "express",
+                        CarChoice::One(name) => name,
+                    });
+                    json!({"cars": cars.collect::<Vec<_>>()})
+                }
             };
             json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
         }
@@ -2735,6 +2744,18 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                         return Err(format!(
                             "bad cargo {other:?}: any, goods, express or a list of names"
                         ))
+                    }
+                    None if cargo.is_object() => {
+                        let [cars] = members(cargo, &["cars"], "cargo")?[..] else {
+                            unreachable!("one member")
+                        };
+                        let car = |name: String| match name.as_str() {
+                            "any" => CarChoice::Any,
+                            "goods" => CarChoice::Goods,
+                            "express" => CarChoice::Express,
+                            _ => CarChoice::One(name),
+                        };
+                        CargoChoice::Cars(strings(cars, "cars")?.into_iter().map(car).collect())
                     }
                     None => CargoChoice::Named(strings(cargo, "cargo")?),
                 },
@@ -6010,6 +6031,22 @@ mod tests {
                     cargo: CargoChoice::Named(vec!["Meat".to_string()]),
                 },
                 r#"{"choose-cargo":{"cargo":["Meat"],"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::ChooseCargo {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cargo: CargoChoice::Cars(vec![
+                        CarChoice::One("Oil".to_string()),
+                        CarChoice::Any,
+                        CarChoice::Goods,
+                        CarChoice::Express,
+                    ]),
+                },
+                concat!(
+                    r#"{"choose-cargo":{"cargo":{"cars":["Oil","any","goods","express"]},"#,
+                    r#""station":1000000,"train":2}}"#
+                ),
             ),
             (
                 SessionOrder::ChooseCargo {

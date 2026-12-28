@@ -55,6 +55,9 @@ const FONT_WIDTHS: [u32; 5] = [640, 800, 1024, 1280, 1600];
 /// The pictures of the cargoes, and the one that stands for all of them.
 const CARGO_PICTURES: &str = "CargoIcons.imb";
 const ANY_CARGO: &str = "AnyCargo.imb";
+const ANY_FREIGHT: &str = "AnyFreight.imb";
+/// What a caller asks the picture of any freight by.
+pub const FREIGHT: &str = "any freight";
 
 /// Which picture each cargo has: its own file says so (`CargoTypes/*.cty`). A file that cannot
 /// be read leaves the names without pictures.
@@ -654,6 +657,9 @@ impl Skin {
         let Some(name) = cargo else {
             return Some((ANY_CARGO, 0));
         };
+        if name == FREIGHT {
+            return Some((ANY_FREIGHT, 0));
+        }
         let place = art.cargoes.get(&plain_name(name).to_ascii_lowercase())?;
         Some((CARGO_PICTURES, *place))
     }

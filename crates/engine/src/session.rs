@@ -1538,6 +1538,11 @@ fn choice_text(choice: &CargoChoice) -> String {
             let names: Vec<String> = names.iter().map(|name| escape(name)).collect();
             format!("named {} {}", names.len(), names.join(" "))
         }
+        CargoChoice::Cars(cars) => {
+            let cars = cars.iter().map(|car| choice_text(&car.for_all()));
+            let cars: Vec<String> = cars.collect();
+            format!("cars {} {}", cars.len(), cars.join(" "))
+        }
     }
 }
 

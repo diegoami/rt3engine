@@ -5,7 +5,7 @@ mod ore;
 
 use std::collections::BTreeMap;
 
-use engine::carriage::{CargoChoice, Extras, Opening};
+use engine::carriage::{CarChoice, CargoChoice, Extras, Opening};
 use engine::freight::{Draw, Freight, Output, Outside, Party, Placed, INNS};
 use engine::industry::{IndustryRules, IndustryType};
 use engine::prices::{LocomotivePrice, Prices};
@@ -612,6 +612,16 @@ fn a_choice_that_cannot_be_is_refused_and_changes_nothing() {
         ),
         (choose(1, None, named(&[])), CargoRefusal::NothingNamed),
         (
+            choose(1, None, CargoChoice::Cars(vec![CarChoice::Any; 9])),
+            CargoRefusal::TooManyCars,
+        ),
+        (
+            choose(1, None, CargoChoice::Cars(vec![one("Spice")])),
+            CargoRefusal::NotTraded {
+                cargo: "Spice".to_string(),
+            },
+        ),
+        (
             choose(1, None, named(&["Ore", "Spice"])),
             CargoRefusal::NotTraded {
                 cargo: "Spice".to_string(),
@@ -630,6 +640,63 @@ fn a_choice_that_cannot_be_is_refused_and_changes_nothing() {
     let reason = refused(older, choose(1, None, CargoChoice::Goods));
     assert_eq!(reason, CargoRefusal::GoodsAlone);
     assert!(!older.has_express() && older.travellers(MINE).is_empty());
+}
+
+fn one(cargo: &str) -> CarChoice {
+    CarChoice::One(cargo.to_string())
+}
+
+/// Two of ore and one of whatever travels: so many cars the train has, whatever pays more,
+/// and one place finds nothing without keeping the next empty.
+#[test]
+fn each_car_can_be_chosen_by_itself() {
+    // The most of each it left the mine with, and the most cars.
+    let left = |cars: Option<Vec<CarChoice>>| {
+        let boot = travelling(60.0, 60.0);
+        let mut session = boot.clone();
+        line(&mut session);
+        train(&mut session, 4, &[MINE, FAR]);
+        if let Some(cars) = cars {
+            order(&mut session, choose(1, Some(MINE), CargoChoice::Cars(cars)));
+            // From its next loading on.
+            session.step_ticks(TPM * 24);
+        }
+        let mut most = [0.0_f64; 3];
+        for _ in 0..TPM * 60 {
+            session.step_ticks(1);
+            let status = session.trains()[0];
+            let trip = status.trip.expect("a trip");
+            if trip.dwelling() || trip.stops.last().map(|stop| stop.slot) != Some(MINE) {
+                continue;
+            }
+            most[2] = most[2].max(status.loaded as f64);
+            for (nth, cargo) in ["Ore", "Passengers"].into_iter().enumerate() {
+                let lines = session.aboard();
+                let line = lines.iter().find(|line| line.cargo == cargo);
+                most[nth] = most[nth].max(line.map_or(0.0, |line| line.loads));
+            }
+        }
+        let again = Session::replay(boot, session.orders(), session.tick()).expect("replays");
+        assert_eq!(digest(&again), digest(&session));
+        most
+    };
+    let [ore, people, cars] = left(None);
+    assert!(ore > 2.0 || people > 1.0, "{ore} and {people}");
+    assert_eq!(cars, 4.0, "as many as it was bought with");
+    let [ore, people, cars] = left(Some(vec![
+        one("Mail"),
+        one("Ore"),
+        one("ore"),
+        CarChoice::Express,
+    ]));
+    assert!(ore > 1.0 && ore <= 2.0, "{ore}");
+    assert!(people > 0.0 && people <= 1.0, "{people}");
+    assert_eq!(cars, 3.0, "no mail travels");
+    // More cars than it was bought with, and none at all.
+    let [ore, people, cars] = left(Some(vec![CarChoice::Goods; 6]));
+    assert!(ore > 4.0 && people == 0.0, "{ore} and {people}");
+    assert_eq!(cars, 6.0);
+    assert_eq!(left(Some(Vec::new())), [0.0; 3]);
 }
 
 fn wait(train: usize, station: Option<usize>, cars: usize) -> SessionOrder {

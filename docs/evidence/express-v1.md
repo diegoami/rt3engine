@@ -105,6 +105,15 @@ filled with whatever pays (corroborated: the save's trains are all on this setti
 any cargo, any freight, any express, or one cargo by name; the least and the most cars; a caboose and a dining car. A
 *custom consist* gives each of the eight cars such a choice of its own.
 
+**Car by car** (2026-12-28; the same function, `0x004ac7e1` to `0x004ac8f2`, read and not played):
+
+- Bit 6 of the byte at `+0x28` of a stop's order turns it on. The number of cars is the byte at `+0x00`, their choices the eight words from `+0x01`, and the least cars a byte of their own, `+0x21`. The most cars do not count then.
+- **Whatever is aboard and loaded takes its place first:** the one that names its cargo, else one for freight or express, else one for any cargo.
+- **Then the places still empty are gone through in their order,** and the first that finds something worth taking by the usual rule gets a car. Then again from the start. A place that finds nothing stays empty and holds up none behind it.
+- So the train takes no more of a cargo than it has places for, even if another would pay more; and it never carries at a loss for being told to (in 1.06 it does, by the car).
+
+**Here:** `{"choose-cargo": {"cargo": {"cars": ["Oil", "Oil", "any", "goods", "express"]}, "station": null, "train": 2}}`, up to eight, or none for a train that runs empty. In the window it is the button *Car by car* on the cargo's sheet: each click on a name adds a car, a click on a car takes it out. No rule number: a game without the order is what it was. *Declared:* the least cars are one number for both ways of choosing, and never more than the cars chosen. *Not taken over yet:* such a choice in a save of the original, which is still noted as left out. Tests: `each_car_can_be_chosen_by_itself` (`crates/engine/tests/express.rs`), `a_player_chooses_each_car_by_mouse` (`crates/rt3play/tests/window_express.rs`).
+
 ## Against the original
 
 **What waits at an opening.** `express_against_save` puts a save's buildings on the map, runs the three years before the game and on to
@@ -201,7 +210,7 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 ## Declared
 
 - The looks' table is that of version 1.05. Terms and level are those of goods: *Easy*'s 1.37.
-- A train can be told **several cargoes at a stop**, and any car takes the best of them; the original gives each car one. The most cars
+- A train can be told **several cargoes at a stop**, and any car takes the best of them; the original gives each car one, and so can a player here, car by car. The most cars
   are not offered; the least are, since `trains` 9 ([least-cars-v1.md](least-cars-v1.md)).
 - The pieces of track are counted as the length of all lines over 33 units. Every station the player builds is small; one that a map starts with has its size (#420).
 - Who waits at a station that is taken away stays where it was. Who is aboard a train that is retired or gets new stops is lost with its goods.

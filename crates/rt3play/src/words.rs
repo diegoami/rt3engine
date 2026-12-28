@@ -458,6 +458,7 @@ pub(crate) fn cargo(refusal: &CargoRefusal) -> Words {
         CargoRefusal::UnknownTrain { .. } => ("There is no such train", "Buy one first."),
         CargoRefusal::NoStop { .. } => ("The train does not stop there", "Give it new stops."),
         CargoRefusal::NothingNamed => ("No cargo is chosen", "Choose at least one."),
+        CargoRefusal::TooManyCars => ("A train has eight cars at the most", "Take one out first."),
         CargoRefusal::NoWaiting => (
             "Trains leave with what they have in this game",
             "Begin a new one to have them wait.",

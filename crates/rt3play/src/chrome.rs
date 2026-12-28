@@ -410,6 +410,9 @@ pub enum Control {
     TakeGoods,
     TakeExpress,
     TakeNamed(usize),
+    /// Lets each car be chosen by itself, and no longer; takes the nth of them out.
+    CarByCar,
+    DropCar(usize),
     /// Lets the train leave with so many cars that hold something at the least.
     LeaveWith(usize),
     /// So many cars at the most, at the stop the sheet is about.
@@ -581,7 +584,9 @@ impl Control {
             Control::TakeAny
             | Control::TakeGoods
             | Control::TakeExpress
-            | Control::TakeNamed(_) => {
+            | Control::TakeNamed(_)
+            | Control::CarByCar
+            | Control::DropCar(_) => {
                 if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
                     let _ = host.choose_cargo(train, station, cargo);
                 }

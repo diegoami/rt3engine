@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use client_core::Tool;
 use common::*;
-use engine::carriage::{CargoChoice, Opening};
+use engine::carriage::{CarChoice, CargoChoice, Opening};
 use engine::freight::{Draw, Freight, Placed};
 use engine::industry::{IndustryRules, IndustryType};
 use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
@@ -264,6 +264,60 @@ fn a_hotel_is_built_by_a_station_by_mouse_and_lives_by_its_passengers() {
         let png = raster2d::png(&window.frame());
         std::fs::write(std::path::Path::new(&dir).join("hotel.png"), png).expect("png");
     }
+}
+
+/// The original's *Custom Consist*: the names add a car each, a click on a car takes it out,
+/// and with eight there is no place for more.
+#[test]
+fn a_player_chooses_each_car_by_mouse() {
+    let mut window = game(0);
+    let [west, _] = dispatched(&mut window);
+    window.click_control(Control::TakesOn, 2_000);
+    window.click_control(Control::TurnChoice(1), 2_050);
+    settle(&mut window, 2_100);
+    let place = window.chrome.rect_of(Control::DropCar(0));
+    assert!(place.is_none() && has(&window, Control::TakeAtMost(0)));
+    // It begins with as many cars as the train takes, of what it takes.
+    window.click_control(Control::CarByCar, 2_200);
+    let cars = |window: &Window| match told(window).1.first() {
+        Some((station, CargoChoice::Cars(cars))) if *station == west => cars.clone(),
+        other => panic!("{other:?}"),
+    };
+    let had = cars(&window);
+    assert!(!had.is_empty() && had.iter().all(|car| *car == CarChoice::Any));
+    assert!(!has(&window, Control::TakeAtMost(0)));
+    for nth in (0..had.len()).rev() {
+        let control = Control::DropCar(nth);
+        whole(rect_of(&window.chrome, control));
+        window.click_control(control, 2_300 + 50 * nth as u64);
+    }
+    assert_eq!(cars(&window), []);
+    let [ore, mail] = ["Ore", "Mail"].map(|name| named(&window, name));
+    for (nth, control) in [ore, ore, mail, Control::TakeGoods].into_iter().enumerate() {
+        window.click_control(control, 3_000 + 50 * nth as u64);
+    }
+    let one = |name: &str| CarChoice::One(name.to_string());
+    let four = [one("Ore"), one("Ore"), one("Mail"), CarChoice::Goods];
+    assert_eq!(cars(&window), four);
+    let takes = window.host.railway().takes.expect("it was told");
+    assert!(takes.contains("2 ore, 1 mail, 1 any freight"), "{takes}");
+    window.click_control(Control::DropCar(1), 3_300);
+    assert_eq!(cars(&window).len(), 3);
+    // It cannot be told to wait for more than those.
+    assert!(has(&window, Control::LeaveWith(3)) && !has(&window, Control::LeaveWith(4)));
+    for nth in 0..7 {
+        window.click_control(ore, 3_400 + 50 * nth);
+    }
+    assert_eq!(cars(&window).len(), 8);
+    settle(&mut window, 3_900);
+    let rects = (0..8).map(|nth| rect_of(&window.chrome, Control::DropCar(nth)));
+    let rects: Vec<Rect> = rects.collect();
+    rects.iter().for_each(|rect| whole(*rect));
+    assert!(rects.windows(2).all(|pair| pair[0].right() < pair[1].x));
+    // Off again: any cargo.
+    window.click_control(Control::CarByCar, 4_000);
+    assert_eq!(told(&window).1, [(west, CargoChoice::AsItComes)]);
+    assert!(has(&window, Control::TakeAtMost(0)));
 }
 
 #[test]
@@ -698,6 +752,17 @@ fn ireland_shows_its_passengers() {
     assert_eq!(words, "Waits for 2 loaded cars, maybe for ever.");
     assert!(fits, "{words}");
     shot(&mut window, "least-cars");
+    window.click_control(Control::CarByCar, 2_125);
+    for (nth, name) in ["Mail", "Coal", "Coal"].into_iter().enumerate() {
+        let control = named(&window, name);
+        window.click_control(control, 2_126 + nth as u64);
+    }
+    window.click_control(Control::TakeAny, 2_130);
+    window.click_control(Control::DropCar(0), 2_131);
+    window.click_control(Control::TakeGoods, 2_132);
+    settle(&mut window, 2_135);
+    shot(&mut window, "car-by-car");
+    window.click_control(Control::CarByCar, 2_136);
     window.click_control(Control::LeaveWith(0), 2_130);
     window.click_control(Control::LeaveCargo, 2_200);
     let carries = |window: &Window| {
