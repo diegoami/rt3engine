@@ -39,6 +39,8 @@ pub(super) struct Money {
     draws: SplitMix64,
     /// The year in which the shareholders warned the player last.
     warned: u32,
+    /// The player ran the company before the game began too: it goes on from a save.
+    of_the_player: bool,
 }
 
 impl Money {
@@ -57,6 +59,7 @@ impl Money {
             purse,
             draws: SplitMix64::new(seed ^ DRAWS),
             warned: 0,
+            of_the_player: false,
         }
     }
 
@@ -103,6 +106,17 @@ impl Money {
         self.version
     }
 
+    /// Whether the years before the game were the player's too.
+    pub fn of_the_player(&self) -> bool {
+        self.of_the_player
+    }
+
+    /// Takes over the warning that a saved company's record has, and its years.
+    pub(super) fn warned_as_saved(&mut self) {
+        self.warned = (self.opening.company.as_ref()).map_or(0, |(books, _)| books.warned_in);
+        self.of_the_player = true;
+    }
+
     /// Notes that the shareholders warn the player in a year. The year they did before.
     pub fn warn(&mut self, year: u32) -> u32 {
         std::mem::replace(&mut self.warned, year)
@@ -119,6 +133,18 @@ fn minutes(date: ScenarioDate, day: u32) -> i32 {
 }
 
 impl Session {
+    /// Has the warning stand that the shareholders gave the player in a save, and the years
+    /// before it count, a boot input: after its money and its railways, and before any order,
+    /// or `None`.
+    pub fn with_the_warning_of_the_save(mut self) -> Option<Session> {
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.money.as_mut()?.warned_as_saved();
+        self.boot_digest.take();
+        Some(self)
+    }
+
     /// Gives the game bonds, shares and a purse for its player, a boot input: on a map
     /// start with costs and the map's events, before any order, or `None`. The company
     /// starts with the cash it is founded with.
@@ -169,7 +195,12 @@ impl Session {
     /// The money before the first event.
     pub(super) fn restart_money(&mut self) {
         if let Some(money) = self.money.take() {
-            self.money = Some(Box::new(self.fresh_money(money.version, money.opening)));
+            let of_the_player = money.of_the_player;
+            let mut fresh = self.fresh_money(money.version, money.opening);
+            if of_the_player {
+                fresh.warned_as_saved();
+            }
+            self.money = Some(Box::new(fresh));
             self.player.cash = self.rules.company.initial_cash;
         }
     }
@@ -771,6 +802,9 @@ impl Session {
         write_state(out, money, &books);
         if money.version >= 2 {
             writeln!(out, "warned {}", money.warned).unwrap();
+            if money.of_the_player {
+                writeln!(out, "of the player before").unwrap();
+            }
         }
     }
 }

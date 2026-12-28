@@ -162,6 +162,8 @@ const TERRITORY_ACCOUNT_BYTES: usize = 0x38d;
 const SHARE_PRICE_EFFECT: usize = 0x37;
 const COMPANY_EFFECTS: usize = 0x35b;
 const TRACK_LEFT: usize = 0x7680;
+/// The year in which the shareholders warned the chairman last (`0x00429623`).
+const WARNED_IN: usize = 0x357;
 
 /// One issued bond.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -263,6 +265,8 @@ pub struct Finance {
     share_price_effect: i32,
     /// How many pieces of track the scenario still lets it lay; `None` for no limit.
     pub track_left: Option<usize>,
+    /// The year in which the shareholders warned the chairman last, 0 before the first time.
+    pub warned_in: u32,
 }
 
 /// What a share price depends on outside the company record.
@@ -445,6 +449,7 @@ impl Finance {
             variables,
             share_price_effect: i32_at(data, COMPANY_EFFECTS + SHARE_PRICE_EFFECT * 4)?,
             track_left: usize::try_from(i32_at(data, TRACK_LEFT)?).ok(),
+            warned_in: u32::try_from(i32_at(data, WARNED_IN)?).unwrap_or(0),
         })
     }
 

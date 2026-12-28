@@ -7,8 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use engine::freight::{load, load_corrected, OpeningDraws, Placed, OPENING_VERSION};
+use engine::money::Loss;
+use engine::session::Outcome;
 use engine::session::Session;
-use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, SessionStore};
+use rt3ctl::session_cmd::{
+    new_imported_save_session, new_map_session, new_map_session_opened, SessionStore,
+};
 use serde_json::Value;
 
 fn home() -> Option<PathBuf> {
@@ -229,4 +233,46 @@ fn a_kept_game_names_its_opening() {
         assert!(!checkpoint.exists());
     }
     fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The saves of *Italy* read: its list of building types is shorter, and the map is named with
+/// its folder. A chairman who was warned in a save is dismissed at the end of its first year, as
+/// the original's were on the same days.
+#[test]
+fn saves_of_the_first_lines_go_on_as_in_the_original() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the saves of the first lines");
+        return;
+    };
+    let Some(runs) = std::env::var_os("RT3_RIVALS_RUNS").map(PathBuf::from) else {
+        eprintln!("RT3_RIVALS_RUNS unset; skipping the saves of the first lines");
+        return;
+    };
+    let go_on = |save: &str| {
+        let path = there(&runs, save)?;
+        Some(new_imported_save_session(&home, &path, 240, 7).expect(save))
+    };
+    if let Some(session) = go_on("first-line/it003-7.gms") {
+        assert!(session.world().map_name.starts_with("Italy"));
+        assert_eq!(session.player().cash.round(), 422_107.0);
+    }
+    for (save, lost) in [
+        ("first-line/p4-1880.gms", 1880),
+        ("first-line/p5-1880.gms", 1880),
+        ("first-line/p5-1879.gms", 1880),
+        ("first-line/b5-1854.gms", 1854),
+    ] {
+        let Some(mut session) = go_on(save) else {
+            continue;
+        };
+        while session.outcome() == Outcome::Pending {
+            session.step();
+            assert!(session.date().expect("a date").year <= lost + 1, "{save}");
+        }
+        assert_eq!(session.company_lost(), Some(Loss::Dismissed), "{save}");
+        let Outcome::Lost { date } = session.outcome() else {
+            panic!("{save}: {:?}", session.outcome());
+        };
+        assert_eq!((date.year, date.month), (lost, 12), "{save}");
+    }
 }
