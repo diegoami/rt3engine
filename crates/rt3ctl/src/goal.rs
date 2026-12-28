@@ -796,6 +796,48 @@ pub fn money(sum: f64) -> String {
     format!("{sign}${grouped}{unit}")
 }
 
+/// Dollars as they are said to one who watches: `$493K` below a million, `$1.4M` from there.
+pub fn few_letters(sum: f64) -> String {
+    let thousands = (sum.abs() / 1_000.0).round();
+    let sign = if sum < 0.0 { "-" } else { "" };
+    match thousands {
+        few if few < 1.0 => format!("{sign}${:.0}", sum.abs()),
+        few if few < 1_000.0 => format!("{sign}${few:.0}K"),
+        many => format!("{sign}${:.1}M", many / 1_000.0),
+    }
+}
+
+/// `words` with each sum of thousands or millions in them as [`few_letters`] says it. A sum
+/// that `of` follows is what there is of a target: it is not rounded up, so that `$29.9M of
+/// $30M` is not taken for all of it. Whole millions stay as they are.
+pub fn shorter(words: &str) -> String {
+    let mut said = String::new();
+    let mut rest = words;
+    while let Some(at) = rest.find('$') {
+        said.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let end = rest[1..].find(|letter: char| !letter.is_ascii_digit() && letter != ',');
+        let end = end.map_or(rest.len(), |end| end + 1);
+        let sum = rest[1..end].replace(',', "").parse::<f64>();
+        let after = &rest[end..];
+        match (sum, after.strip_prefix('K')) {
+            (Ok(sum), Some(after)) if sum >= 1_000.0 => {
+                let sum = match after.starts_with(" of ") {
+                    true => (sum / 100.0).floor() * 100.0,
+                    false => sum,
+                };
+                said.push_str(&few_letters(sum * 1_000.0));
+                rest = after;
+            }
+            _ => {
+                said.push_str(&rest[..end]);
+                rest = after;
+            }
+        }
+    }
+    said + rest
+}
+
 pub fn capital(words: &str) -> String {
     let mut letters = words.chars();
     letters
@@ -817,4 +859,26 @@ pub fn grouped(value: i64) -> String {
         out.push(digit);
     }
     out
+}
+
+#[cfg(test)]
+mod money_tests {
+    use super::*;
+
+    #[test]
+    fn sums_are_said_in_one_form() {
+        for (words, short) in [
+            ("for $493K.", "for $493K."),
+            ("for $1019K.", "for $1.0M."),
+            ("for $1,694K, now", "for $1.7M, now"),
+            ("Book value $29,980K of $30M", "Book value $29.9M of $30M"),
+            ("Cash $1,200 of $2,500K", "Cash $1,200 of $2.5M"),
+            ("$12 a share and $", "$12 a share and $"),
+        ] {
+            assert_eq!(shorter(words), short);
+        }
+        assert_eq!(few_letters(999_600.0), "$1.0M");
+        assert_eq!(few_letters(-20_400.0), "-$20K");
+        assert_eq!(few_letters(80.0), "$80");
+    }
 }

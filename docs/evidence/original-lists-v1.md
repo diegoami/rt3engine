@@ -1,0 +1,60 @@
+# The original's lists of trains, stations, companies and cargoes (v1)
+
+2026-12-27, [#693](https://github.com/diegoami/rt3engine/issues/693). **Looked at in the running original 1.05,** at 800 x 600, in the bot's railway of *Britain* of January and February 1851, which has more than 34 trains. The pointer was rested on every part of a row
+and what the game then says was read; rows, headings and buttons were clicked. The pictures are private. Claim level: seen, unless something else is said.
+
+## The list of trains (`T`)
+
+Four rows, or fifteen when it is made tall. **The rows stand by the train's number; nothing sorts or filters them.** A row has two lines and is 35 pixels high.
+
+| Where | What | What the pointer says there |
+|---|---|---|
+| Left, over both lines | **A button for the priority:** a red triangle for *Normal*, a green tree for *High*, a stop sign for a train that the player has stopped. A click goes to the next; the words name a *Low* too | what the priority does, and what a click makes of it |
+| First line | **The number and the next stop:** *2) Guildford*, with what it is doing in brackets: *Servicing*, *Unloading*, *Can't reach next station*. A famous train has a yellow star and its name in place of the number | how many stops it has, and the stop after this one. The star: that passengers pay 20 % more |
+| Second line | **The train from its side:** its own locomotive and then every car, each with the picture of the kind of car its cargo has. An empty train is a locomotive alone | the locomotive: its name, top speed and age, *click to get more details on this locomotive*. **A car: its cargo, how full it is and what it will bring** (*Livestock. This car is 100% full, with a delivery value of $18K*) |
+| Right, first line | **Coins** beside each other, one for about $10,000, the last one cut | *Delivery Profit : $99K* |
+| Right, second line | **A gauge** with a needle | *Current Speed : 5 m.p.h.* |
+| Under the row | **A line that grows from the right end to the left** as the train comes nearer to its stop: whole when it is there. Red for a train that stands or crawls, orange at 7 miles an hour, yellow at 12 to 14 | nothing of its own |
+
+Anywhere else in a row: *Double-click for details on this train. Shift-click to lock the camera onto this train. Ctrl-click to rename this train.* One click alone marks the row and greys its words, and moves nothing. **A double click goes to the train** and opens its own window: stops, map, age, gauges for oil,
+water and sand, and revenue, upkeep, fuel and profit of this year, the last and altogether, with the row itself at the foot between two arrows for the train before and after.
+
+## The list of stations (`S`)
+
+One line a station: a small picture of a station whose roof tells its size (seen: red, in two widths), **its name, *Freight: 19.3* and *Express: 9.6*,** the loads that can be hauled. In the order they were built, as far as was seen. The pointer says the same as a sentence, and: *Double-click for details. Shift-click to center.
+Ctrl-click to rename.* One click marks the row. A double click goes there and opens the station's own window: the year it was built, and for each cargo its picture with the loads and the price, bright where something lies and grey where not.
+
+## The list of companies (`C`)
+
+The company's emblem, its name, and in the second line *Cash*, *Revenue* and *Profits*. One's own has a bright frame.
+
+## The ledger's lists (`L`)
+
+The ledger has four more, a page of nine rows each. **Every heading is underlined: a click sorts by it, the largest first, and another click turns that round.** Arrows at the foot go to the next page and back.
+
+| List | Columns |
+|---|---|
+| **Trains** | the locomotive's picture; years old; oil, water and sand in per cent; speed; **profit of this year, of the last, and altogether** |
+| **Stations** | name; year built; cargo out and in; revenue out and in |
+| **Industries** | type; year built; purchase price; profit; loads consumed and generated. The company's own |
+| **Cargoes** | the cargo's picture; its name; loads there are; new loads; loads used; average price |
+
+A click on a row of the trains goes to that train and opens its window beside the book.
+
+## The map of a cargo
+
+The panel of the overview has five tabs at its left (cargo; holdings by company; profitability; grade of the track; traffic). On the first the names stand on the felt: **all cargoes alone in the middle of the first row, then five beside each other in the order of the alphabet, each with its picture after the name.** The chosen one is greyed in a pale frame.
+
+## Where the pictures are in the installation
+
+| What | Bag |
+|---|---|
+| Cargoes | `CargoIcons.imb`, in the order of the last number of each `CargoTypes/*.cty`, which counts from one; `AnyCargo.imb` for all of them |
+| Locomotives and cars from the side | `CarSideView_1.imb` and `CarSideView_2.imb` |
+| Gauge, needle, coin and the priority's buttons | `TrainIcons.imb` |
+| Stations | `StationIcons.imb`: six in three sizes |
+
+## What our window has of it
+
+- **The cargoes' pictures**, on the map of a cargo as above, on the sheet of a station and of a train, in the choice of what a train takes on, in the ledger, in the lists of industries (what each makes) and beside the loads a goal asks for. One function draws them: `Skin::cargo`.
+- The lists of trains and of stations are still to be made like these.

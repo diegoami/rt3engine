@@ -5,6 +5,8 @@ use client_core::view::CELL_WORLD_UNITS;
 use engine::money::Deal;
 use engine::session::{Session, SessionOrder};
 use engine::track::{distance, WorldPoint};
+use rt3ctl::diary::share;
+use rt3ctl::goal::few_letters;
 
 /// Zooms, in powers of two of a cell's pixels: the whole neighbourhood, a town and its
 /// surroundings, a building, and a train to ride beside.
@@ -114,6 +116,8 @@ pub(crate) struct Bought {
     town: String,
     paid: Option<f64>,
     last: f64,
+    /// What came next to it, in words.
+    next: String,
 }
 
 /// Two ends of track this near to each other are of one line: a station lies between them.
@@ -141,7 +145,7 @@ fn bought(all: &[&Bought]) -> String {
     let Some(first) = all.first() else {
         return String::new();
     };
-    let money = |sum: f64| crate::host::money(sum);
+    let money = |sum: f64| few_letters(sum);
     let (it, what) = match all.len() {
         1 => ("It", format!("the {}", first.what)),
         many => {
@@ -159,7 +163,30 @@ fn bought(all: &[&Bought]) -> String {
         last if last <= -500.0 => format!(" {it} lost {} last year.", money(-last)),
         _ => String::new(),
     };
-    format!("Buys {what} near {}{price}.{last}", first.town)
+    let next = if all.len() == 1 { &first.next } else { "" };
+    format!("Buys {what} near {}{price}.{last}{next}", first.town)
+}
+
+impl Shot {
+    /// Says of an industry that was bought what the player could have had instead.
+    pub(crate) fn weigh(&mut self, next: Option<(usize, f64)>, session: &Session) {
+        let Some(one) = &mut self.bought else {
+            return;
+        };
+        one.next = match next {
+            None => " Nothing else it could pay for was worth it.".to_string(),
+            Some((works, part)) => {
+                let all = session.industries();
+                let other = all.iter().find(|other| other.works == works);
+                other.map_or_else(String::new, |other| {
+                    let (what, town) = (other.label.to_lowercase(), town(session, other.at));
+                    let much = share(part);
+                    format!(" For its price, the {what} near {town} would bring {much}.")
+                })
+            }
+        };
+        self.words = bought(&[one]);
+    }
 }
 
 fn plural(what: &str) -> String {
@@ -240,6 +267,7 @@ pub(crate) fn add(
                 town: town(session, one.at),
                 paid: one.owned,
                 last: one.last_year(),
+                next: String::new(),
             };
             shots.push(Shot {
                 kind: Kind::Industry,
@@ -526,6 +554,7 @@ mod tests {
             town: town.to_string(),
             paid,
             last,
+            next: String::new(),
         };
         let one = farm("grain farm", "Bath", Some(400_000.0), 61_000.0);
         assert_eq!(
