@@ -424,6 +424,9 @@ impl Session {
         let cars = carriage.cars_of(aboard);
         let cars = cars.map(|cargo| pulling.stock.car(cargo, year));
         let cars = cars.chain(pulling.stock.extra(aboard.extras, year));
+        let others = carriage.cars_of(aboard).count() + aboard.extras.count();
+        let seeder = pulling.stock.seeder(year);
+        let cars = cars.chain(std::iter::repeat_n(seeder, self.seeders(others)));
         Some(Load {
             caboose: aboard.extras.caboose,
             ..Load::of(engine, cars, VEHICLE_SPACE)

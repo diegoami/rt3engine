@@ -8,7 +8,7 @@
 | *Southern Pacific* | nothing. One effect of its events (kind 29) is unknown, and in the original's program it does nothing either: it has two texts fetched for it and no more | **offered** |
 | *Alternate USA* | nothing of ours. By the map's own fault silver, bronze and the loss never come ([why](named-maps-v1.md#a-fault-that-the-original-does-not-correct)) | **offered,** and the start screen says so |
 | *France* | the electricity that a company's power plants make was not counted (kinds 868 to 871), and every medal asks for it | **offered:** it is counted since `rules` 12, [below](#the-electricity-of-france) |
-| *Greenland Growing* | the land that is seeded is not counted (kind 872), nor the stations a train has visited (kind 122) | not yet |
+| *Greenland Growing* | the land that is seeded was not counted (kind 872), nor the stations a train has visited (kind 122) | **offered:** both are counted since `rules` 12, [below](#the-seeds-of-greenland-growing) |
 | *State of Germany* | the choice of a country: it gives the player one of three companies that stand on the map and ends the other two | not yet |
 | *Pacific Coastal* | its file is of an older version, 9610, which the reader refuses | not yet |
 
@@ -23,9 +23,11 @@ Each was begun from the start screen with costs, given its first line and a trai
 | *Alternate USA* | the same, out of a first station of one's own | 7 | $480,000 |
 | *France* | two stations, then *Route* | 10 | $489,000 |
 
+*Greenland Growing* is another kind of game and was played to its end: [below](#the-seeds-of-greenland-growing).
+
 *Southern Pacific* and *Alternate USA* want **all track to join** what the company has, so a second station cannot stand by itself there. The game says so as it refuses one.
 
-**The bot wins neither of the first two,** and did not play *Alternate USA* and *France*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
+**The bot wins neither of the first two,** and did not play *Alternate USA*, *France* and *Greenland Growing*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
 
 ## The electricity of *France*
 
@@ -42,6 +44,25 @@ Read in the original's program, and found in its saves.
 **As built:** `rules` 12, for new games of maps that ask for electricity and for no others. A kept game of *France* with `rules` 11 goes on without. The goal's pane has a line for it, *Electricity 0 of 8,500 GWh*. A save of the original that is gone on with begins its count at nothing.
 
 *Not here:* the original adds the electricity to what a building made in the year, by which a town that shrinks chooses what to close. Here only the loads count for that.
+
+## The seeds of *Greenland Growing*
+
+A railway of two parts stands there with one train. No station, train or locomotive can be bought, nothing is hauled, and 250 pieces of track are left to lay. **The train sows the land it passes,** and the medals go by its square miles: 10,000 for bronze, 18,000 for silver and 23,000 for gold, all by June 2053.
+
+**The rule,** read in the original's program and then looked at in it:
+
+- **Every train is filled up to eight cars** with a car that holds nothing and weighs 80 tons, the *Bio-Accelerator* (`0x004acb56`).
+- **Each of these sows as it moves** (`0x0044e7d0`): every cell of land whose middle is nearer than three and a half cells, once. No open water (`0x0044c570`). A cell counts for two square miles.
+- **Where a train turns round,** its cars stand beyond the station, on the rest of the track there, and sow that land too.
+- **A sown cell grows** to a wood in 30 steps: conifers above a height of 80, else mixed.
+
+**Held against the original:** after the first way of its train, from Fiskenaesset to Avigaat, its status page says 1,100 square miles, and its save has 550 sown cells. **The engine sows the same 550,** not one more and not one less. The length of a car with its coupling, 54 world units, is fitted to them.
+
+**Played with the mouse from the start screen to bronze** (`window_more_maps.rs`): one drag of 18 pieces joins the two parts near *Research Station - Bravo*, and the train is sent round to 14 stations. In June 2053 it has sown 14,220 square miles. Silver and gold need more ways than one, for much of the track lies off the shortest way between stations; they were not tried.
+
+**As built:** `rules` 12, for this map alone. The window draws the eight cars and the woods that come up behind them, full grown at the month's end: the steps of growing are left out. The Train tool opens on the train there is, for none can be bought. A save of the original that is gone on with begins its count at nothing.
+
+*Not here:* the days that pass by the hour. The original shows 1 January 2050 and an hour of the day, and a month here is a month there.
 
 ## What had to be mended for *Alternate USA*
 

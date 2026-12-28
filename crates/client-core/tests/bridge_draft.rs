@@ -206,6 +206,7 @@ fn a_train_keeps_to_its_own_of_two_tracks() {
         };
         let train = Train::new(consist, schedule, path).expect("a trip");
         let drawn = DrawnTrain {
+            seeders: 0,
             id: 1,
             train: &train,
             distance,
