@@ -20,7 +20,7 @@
 //!   and nothing more: they stand for no building of the game and for no
 //!   industry, and they give way to what the player builds.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use client_core::scene::{
@@ -30,7 +30,7 @@ use client_core::scene::{
     TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::WorldPoint;
-use engine::bridge::{Raised, PIECE};
+use engine::bridge::{self, Raised, PIECE};
 use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
@@ -332,7 +332,7 @@ impl Cleared {
 }
 
 /// The ground at a point, or 0 off the map.
-fn ground(terrain: Option<&TerrainLayer>, at: WorldPoint) -> f64 {
+pub(crate) fn ground(terrain: Option<&TerrainLayer>, at: WorldPoint) -> f64 {
     terrain
         .and_then(|terrain| raster3d::ground_at(terrain, at[0], at[1]))
         .unwrap_or(0.0)
@@ -482,8 +482,68 @@ const WIRES_ON_SHEET: [f32; 2] = [78.0 / 512.0, 118.0 / 512.0];
 /// What an electric line needs of itself for its masts and its wire.
 pub struct Wired<'a> {
     pub points: &'a [WorldPoint],
+    /// How high the ground or a bridge's deck is at each of them.
+    pub heights: Vec<f64>,
     /// Of each leg between two points.
     pub legs: Vec<WiredLeg>,
+}
+
+/// The pieces of track in a map's file, by where they are: which way each goes, its number and
+/// its mast.
+#[derive(Debug, Clone, Default)]
+pub struct SavedPieces(HashMap<[i64; 2], Vec<SavedPiece>>);
+
+#[derive(Debug, Clone, Copy)]
+struct SavedPiece {
+    middle: WorldPoint,
+    /// From the piece before it to the one after.
+    way: WorldPoint,
+    number: u32,
+    electric: bool,
+    /// Its mast, if one stands on it: whether that is the one for a first piece.
+    mast: Option<bool>,
+    /// Whether there is a wire over the piece before it and over the one after.
+    linked: [bool; 2],
+}
+
+/// The side of a square of pieces, and how far a line's piece is from the file's at the most.
+const PIECES_APART: f64 = 40.0;
+const SAME_PIECE: f64 = 12.0;
+
+impl SavedPieces {
+    pub fn new(pieces: &[rt3_kit::standing::Piece], masts: &BTreeMap<u32, bool>) -> SavedPieces {
+        let numbers: HashMap<u32, bool> = (pieces.iter())
+            .map(|piece| (piece.slot, piece.state.electric))
+            .collect();
+        let mut all = SavedPieces::default();
+        for piece in pieces {
+            let [a, b] = piece.ends;
+            let one = SavedPiece {
+                middle: [0, 1].map(|axis| (a[axis] + b[axis]) / 2.0),
+                way: [0, 1].map(|axis| b[axis] - a[axis]),
+                number: piece.slot,
+                electric: piece.state.electric,
+                mast: masts.get(&piece.slot).copied(),
+                linked: piece.state.neighbors.map(|other| {
+                    other.is_some_and(|other| numbers.get(&other).copied().unwrap_or(false))
+                }),
+            };
+            all.0
+                .entry(square(one.middle, PIECES_APART))
+                .or_default()
+                .push(one);
+        }
+        all
+    }
+
+    fn at(&self, middle: WorldPoint) -> Option<&SavedPiece> {
+        let [x, z] = square(middle, PIECES_APART);
+        let squares = (x - 1..=x + 1).flat_map(|x| (z - 1..=z + 1).map(move |z| [x, z]));
+        let near = squares.filter_map(|square| self.0.get(&square)).flatten();
+        let away = |one: &&SavedPiece| distance(one.middle, middle);
+        let found = near.min_by(|a, b| away(a).total_cmp(&away(b)));
+        found.filter(|one| away(one) < SAME_PIECE)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -504,13 +564,74 @@ pub enum Under {
     Tunnel,
 }
 
+/// A path that is only being drawn, as pieces with a wire, and how high its bridges are.
+pub fn drafted(
+    path: &PlayerPathInput,
+    terrain: Option<&TerrainLayer>,
+) -> (Vec<WorldPoint>, Vec<f64>, Vec<WiredLeg>) {
+    let mut points: Vec<WorldPoint> = path.points.first().copied().into_iter().collect();
+    // From piece to piece along it, and what is left at its end.
+    let mut left = PIECE;
+    for pair in path.points.windows(2) {
+        let far = distance(pair[0], pair[1]);
+        let mut at = left;
+        while at < far {
+            let share = at / far;
+            points.push([0, 1].map(|axis| pair[0][axis] + (pair[1][axis] - pair[0][axis]) * share));
+            at += PIECE;
+        }
+        left = at - far;
+    }
+    let last = path.points.last().copied();
+    if let Some(end) = last.filter(|end| points.last().is_some_and(|at| distance(*at, *end) > 1.0))
+    {
+        points.push(end);
+    }
+    let leg = |nth: usize| {
+        let middle = (nth as f64 + 0.5) * PIECE;
+        let raised = path.raised.iter();
+        let mut raised = raised.filter(|one| (one.from()..=one.to()).contains(&middle));
+        WiredLeg {
+            electric: true,
+            on: match raised.next().map(|one| one.bridge) {
+                None => Under::Ground,
+                Some(Some(bridge::BridgeKind::Tunnel)) => Under::Tunnel,
+                Some(_) => Under::Bridge,
+            },
+            double: path
+                .double
+                .iter()
+                .any(|[from, to]| (*from..=*to).contains(&middle)),
+            begins: true,
+        }
+    };
+    let legs = (0..points.len().saturating_sub(1)).map(leg).collect();
+    let height = |(nth, at): (usize, &WorldPoint)| {
+        let along = nth as f64 * PIECE;
+        let raised = path.raised.iter().flat_map(|one| one.points.windows(2));
+        let mut on = raised.filter(|pair| (pair[0].along..=pair[1].along).contains(&along));
+        on.next().map_or_else(
+            || ground(terrain, *at),
+            |pair| {
+                let share = (along - pair[0].along) / (pair[1].along - pair[0].along).max(1e-6);
+                pair[0].height + (pair[1].height - pair[0].height) * share
+            },
+        )
+    };
+    let heights = points.iter().enumerate().map(height).collect();
+    (points, heights, legs)
+}
+
 /// The masts along a line as the original has them: on the first piece with a wire and the
-/// last, at their outer ends, and on every sixth between, all on the right; and none on a
-/// bridge or in a tunnel. Pieces are counted along the line, for theirs have no numbers here.
+/// last, at their outer ends, and on every sixth between, by the piece's number; and none on
+/// a bridge or in a tunnel. All stand on the right of the way from each piece to the next. On
+/// track that had its wire on the map they stand as the map's file has them. A
+/// player's pieces follow each other back from where the line was drawn to, and are counted
+/// from there, for they have no numbers here.
 pub fn masts(
     line: &Wired,
+    saved: &SavedPieces,
     models: &BridgeModels,
-    terrain: Option<&TerrainLayer>,
     sight: Option<&Sight>,
 ) -> Vec<ModelInput> {
     // The legs of each piece.
@@ -521,15 +642,13 @@ pub fn masts(
             None => pieces.push(leg..leg + 1),
         }
     }
-    let electric = |piece: Option<&std::ops::Range<usize>>| {
+    let electric = |piece: Option<usize>| {
+        let piece = piece.and_then(|piece| pieces.get(piece));
         piece.is_some_and(|piece| line.legs[piece.start].electric)
     };
     let mast = |(nth, piece): (usize, &std::ops::Range<usize>)| {
         let own = line.legs[piece.start];
-        let first = !electric(nth.checked_sub(1).and_then(|before| pieces.get(before)));
-        let last = !electric(pieces.get(nth + 1));
-        let wanted = first || last || nth.is_multiple_of(MAST_EACH);
-        if !own.electric || own.on != Under::Ground || !wanted {
+        if !own.electric || own.on != Under::Ground {
             return None;
         }
         let (from, to) = (*line.points.get(piece.start)?, *line.points.get(piece.end)?);
@@ -537,13 +656,29 @@ pub fn masts(
         if far < 1e-6 {
             return None;
         }
+        let along = [0, 1].map(|axis| (to[axis] - from[axis]) / far);
+        let at = [0, 1].map(|axis| (from[axis] + to[axis]) / 2.0);
+        let saved = saved.at(at);
+        let with_the_line =
+            saved.is_some_and(|one| one.way[0] * along[0] + one.way[1] * along[1] > 0.0);
+        let number = saved.map_or(pieces.len() - 1 - nth, |one| one.number as usize);
+        let mut beside = [electric(nth.checked_sub(1)), electric(Some(nth + 1))];
+        if !with_the_line {
+            beside.reverse();
+        }
+        let linked = saved.map_or([false; 2], |one| one.linked);
+        let [first, last] = [0, 1].map(|side| !beside[side] && !linked[side]);
+        let first = match saved.filter(|one| one.electric) {
+            Some(one) => one.mast?,
+            None if first || last || number.is_multiple_of(MAST_EACH) => first,
+            None => return None,
+        };
         let set = match (&models.two, own.double) {
             (Some(two), true) => two.masts.as_ref()?,
             _ => models.masts.as_ref()?,
         };
         let model = &set[usize::from(first)];
-        let at = [0, 1].map(|axis| (from[axis] + to[axis]) / 2.0);
-        let base = ground(terrain, at);
+        let base = (line.heights.get(piece.start)? + line.heights.get(piece.end)?) / 2.0;
         let shows = sight.is_none_or(|sight| sight.shows(at, base, reach(model)));
         shows.then(|| ModelInput {
             beside: Beside::Bridge {
@@ -553,59 +688,27 @@ pub fn masts(
             model: Rc::clone(model),
             at,
             base,
-            // They look back along the line.
-            along: [0, 1].map(|axis| (from[axis] - to[axis]) / far),
+            // They look back along the way of the pieces.
+            along: along.map(|part| if with_the_line { -part } else { part }),
         })
     };
     pieces.iter().enumerate().filter_map(mast).collect()
 }
 
 /// The wire over a line: a ribbon that stands over each of its tracks, with the wire at its
-/// foot and the one it hangs from at its top. Over a bridge it goes straight from bank to bank.
-pub fn wires(
-    line: &Wired,
-    terrain: Option<&TerrainLayer>,
-    sight: Option<&Sight>,
-) -> Vec<raster3d::Strip> {
-    let legs = || line.points.windows(2).zip(&line.legs);
-    if !line.legs.iter().any(|leg| leg.electric) {
-        return Vec::new();
-    }
-    // How far along each point is, and how high, where it is on the ground.
-    let mut far = vec![0.0];
-    far.extend(legs().scan(0.0, |far, (pair, _)| {
-        *far += distance(pair[0], pair[1]);
-        Some(*far)
-    }));
-    let grounded = |at: usize| {
-        let beside = [at.checked_sub(1), Some(at)].map(|leg| line.legs.get(leg?));
-        beside.iter().flatten().all(|leg| leg.on != Under::Bridge)
-    };
-    let points = 0..far.len();
-    let banks: Vec<usize> = points.clone().filter(|at| grounded(*at)).collect();
-    let heights: Vec<f64> = points
-        .map(|at| {
-            let height = |at: usize| ground(terrain, line.points[at]);
-            let next = banks.partition_point(|bank| *bank < at);
-            match (
-                next.checked_sub(1).map(|before| banks[before]),
-                banks.get(next),
-            ) {
-                (_, Some(own)) if *own == at => height(at),
-                (Some(a), Some(b)) => {
-                    let share = (far[at] - far[a]) / (far[*b] - far[a]).max(1e-6);
-                    height(a) + (height(*b) - height(a)) * share
-                }
-                (Some(a), None) => height(a),
-                (None, Some(b)) => height(*b),
-                (None, None) => height(at),
-            }
-        })
-        .collect();
+/// foot and the one it hangs from at its top.
+pub fn wires(line: &Wired, sight: Option<&Sight>) -> Vec<raster3d::Strip> {
+    let legs = line.points.windows(2).zip(&line.legs).enumerate();
+    let mut far = 0.0;
     let mut strips = Vec::new();
-    for (nth, (pair, leg)) in legs().enumerate() {
-        let long = far[nth + 1] - far[nth];
-        let shows = sight.is_none_or(|sight| sight.shows(pair[0], heights[nth], long + 40.0));
+    for (nth, (pair, leg)) in legs {
+        let long = distance(pair[0], pair[1]);
+        let begin = far;
+        far += long;
+        let Some(heights) = line.heights.get(nth..nth + 2) else {
+            break;
+        };
+        let shows = sight.is_none_or(|sight| sight.shows(pair[0], heights[0], long + 40.0));
         if !leg.electric || leg.on == Under::Tunnel || long < 1e-6 || !shows {
             continue;
         }
@@ -620,8 +723,11 @@ pub fn wires(
                     pair[end][0] + along[1] * side,
                     pair[end][1] - along[0] * side,
                 ];
-                let place = [x, heights[nth + end] + WIRES[wire], z];
-                let on = [WIRES_ON_SHEET[wire], (far[nth + end] / PIECE) as f32];
+                let place = [x, heights[end] + WIRES[wire], z];
+                let on = [
+                    WIRES_ON_SHEET[wire],
+                    ((begin + long * end as f64) / PIECE) as f32,
+                ];
                 let fixed = place.map(|value| (value * FIXED_PER_UNIT as f64).round() as i64);
                 (fixed, on)
             };
@@ -1645,11 +1751,15 @@ mod tests {
                 begins: true,
             }
         };
-        let legs = (0..points.len() - 1).map(one).collect();
-        Wired { points, legs }
+        Wired {
+            points,
+            heights: vec![5.0; points.len()],
+            legs: (0..points.len() - 1).map(one).collect(),
+        }
     }
 
-    /// Masts stand at either end of the wire and on every sixth piece, and on no bridge.
+    /// Masts stand at either end of the wire and on every sixth piece, on the left of the way
+    /// that a player drew the line, and on no bridge.
     #[test]
     fn masts_stand_as_in_the_original() {
         let models = BridgeModels {
@@ -1657,35 +1767,109 @@ mod tests {
             ..BridgeModels::default()
         };
         let straight: Vec<WorldPoint> = (0..=20).map(|at| [f64::from(at) * PIECE, 0.0]).collect();
-        let stand = |leg: &dyn Fn(usize) -> (bool, Under)| {
-            let all = masts(&wired(&straight, leg), &models, None, None);
+        let stand = |leg: &dyn Fn(usize) -> (bool, Under), saved: &SavedPieces, way: f64| {
+            let all = masts(&wired(&straight, leg), saved, &models, None);
             all.into_iter()
                 .map(|one| {
-                    assert_eq!(one.along, [-1.0, 0.0]);
+                    assert_eq!((one.along, one.base), ([way, 0.0], 5.0));
                     let first = Rc::ptr_eq(&one.model, &models.masts.as_ref().unwrap()[1]);
                     ((one.at[0] / PIECE - 0.5).round() as usize, first)
                 })
                 .collect::<Vec<_>>()
         };
-        let whole = stand(&|_| (true, Under::Ground));
-        assert_eq!(
-            whole,
-            [(0, true), (6, false), (12, false), (18, false), (19, false)]
-        );
-        let later = stand(&|leg| (leg >= 7, Under::Ground));
-        assert_eq!(later, [(7, true), (12, false), (18, false), (19, false)]);
+        // Counted from its end, which is its first piece.
+        let none = SavedPieces::default();
+        let whole = stand(&|_| (true, Under::Ground), &none, 1.0);
+        let last = |nth| (nth, false);
+        assert_eq!(whole, [last(0), last(1), last(7), last(13), (19, true)]);
+        let later = stand(&|leg| (leg >= 9, Under::Ground), &none, 1.0);
+        assert_eq!(later, [last(9), last(13), (19, true)]);
         let under = |leg| {
-            if leg == 12 {
+            if leg == 13 {
                 Under::Bridge
             } else {
                 Under::Ground
             }
         };
-        assert_eq!(stand(&|leg| (true, under(leg))).len(), 4);
-        assert!(stand(&|_| (false, Under::Ground)).is_empty());
+        assert_eq!(stand(&|leg| (true, under(leg)), &none, 1.0).len(), 4);
+        assert!(stand(&|_| (false, Under::Ground), &none, 1.0).is_empty());
+
+        // Pieces of a file have their own way and their own numbers, and one that goes on into
+        // another line has no mast at that end.
+        let mut saved = SavedPieces::default();
+        for nth in 0..20u32 {
+            let middle = [(f64::from(nth) + 0.5) * PIECE, 3.0];
+            let one = SavedPiece {
+                middle,
+                way: [PIECE, 0.0],
+                number: nth + 100,
+                electric: false,
+                mast: (nth == 5).then_some(true),
+                linked: [true, nth < 19],
+            };
+            saved
+                .0
+                .entry(square(middle, PIECES_APART))
+                .or_default()
+                .push(one);
+        }
+        let there = stand(&|_| (true, Under::Ground), &saved, -1.0);
+        assert_eq!(there, [last(2), last(8), last(14), last(19)]);
+        // Those that had a wire have the masts that the file says.
+        let pieces = saved.0.values_mut().flatten();
+        pieces.for_each(|one| one.electric = true);
+        let there = stand(&|_| (true, Under::Ground), &saved, -1.0);
+        assert_eq!(there, [(5, true)]);
     }
 
-    /// The wire hangs over the track, goes straight over a bridge, and is in no tunnel.
+    /// A map's own masts, by its file.
+    #[test]
+    fn the_masts_of_japan_are_in_its_map() {
+        let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping the masts of a map");
+            return;
+        };
+        let map = home.join("maps").join("Japan Trembles.gmp");
+        let bytes = std::fs::read(map).expect("the map");
+        let track = rt3_kit::rail::track(&bytes).expect("its track");
+        let masts = rt3_kit::rail::track_masts(&track).expect("its masts");
+        assert_eq!(masts.len(), 264);
+        assert_eq!(masts.values().filter(|first| **first).count(), 62);
+        // By Fuji, three close together.
+        let three = [366, 522, 647].map(|piece| masts.get(&piece).copied());
+        assert_eq!(three, [Some(false), Some(false), Some(true)]);
+        let pieces = rt3_kit::standing::read(&bytes).expect("what stands").pieces;
+        let saved = SavedPieces::new(&pieces, &masts);
+        let one = saved.at([17_485.0, 4_843.0]).expect("the first of them");
+        assert!((one.number, one.mast, one.electric) == (366, Some(false), true));
+    }
+
+    /// What is being drawn has its wire already, in pieces of the usual length.
+    #[test]
+    fn a_draft_has_its_wire_too() {
+        let path = PlayerPathInput {
+            path: 0,
+            points: vec![[0.0, 0.0], [50.0, 0.0], [50.0, 120.0]],
+            grades: Vec::new(),
+            raised: Vec::new(),
+            double: vec![[0.0, 60.0]],
+        };
+        let (points, heights, legs) = drafted(&path, None);
+        assert_eq!((points.len(), heights.len(), legs.len()), (7, 7, 6));
+        assert_eq!((points[0], points[6]), ([0.0, 0.0], [50.0, 120.0]));
+        assert!((points[2][0] - 50.0).abs() < 1e-9 && (points[2][1] - 16.6).abs() < 1e-6);
+        assert!(legs
+            .iter()
+            .all(|leg| leg.electric && leg.on == Under::Ground));
+        assert_eq!(legs.iter().filter(|leg| leg.double).count(), 2);
+        let nothing = PlayerPathInput {
+            points: Vec::new(),
+            ..path
+        };
+        assert!(drafted(&nothing, None).2.is_empty());
+    }
+
+    /// The wire hangs over the track and over a bridge, and is in no tunnel.
     #[test]
     fn a_wire_goes_where_the_track_is_electric() {
         let points: Vec<WorldPoint> = (0..=6).map(|at| [f64::from(at) * PIECE, 0.0]).collect();
@@ -1697,17 +1881,17 @@ mod tests {
             Under::Tunnel,
             Under::Ground,
         ];
-        let strips = wires(&wired(&points, |leg| (leg < 5, on[leg])), None, None);
+        let strips = wires(&wired(&points, |leg| (leg < 5, on[leg])), None);
         assert_eq!(strips.len(), 8, "two faces on each of four legs");
         for strip in &strips {
             assert_eq!(strip.layer, raster3d::Layer::Wire);
             for (place, on) in strip.corners.iter().zip(strip.on) {
                 let [_, high, z] = place.map(|part| part as f64 / FIXED_PER_UNIT as f64);
                 let wire = usize::from(on[0] > 0.2);
-                assert!((high - WIRES[wire]).abs() < 0.1 && z == 0.0);
+                assert!((high - 5.0 - WIRES[wire]).abs() < 0.1 && z == 0.0);
             }
         }
-        assert!(wires(&wired(&points, |_| (false, Under::Ground)), None, None).is_empty());
+        assert!(wires(&wired(&points, |_| (false, Under::Ground)), None).is_empty());
     }
 
     /// A lamp is on its building, turned as that is, and its cone goes where it says.

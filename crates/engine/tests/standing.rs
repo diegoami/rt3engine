@@ -11,7 +11,9 @@ use engine::market::{Market, Model};
 use engine::session::{BuyRefusal, DispatchRefusal, Refusal, Session, SessionOrder, UndoRefusal};
 use engine::standing::{Goods, Layout, LeftOut, Memory, Piece, Railway, Railways, Train};
 use engine::territory::{Territories, Territory};
-use engine::track::{BuildTrackPath, Join, Refusal as TrackRefusal, StationRefusal, WorldPoint};
+use engine::track::{
+    BuildTrackPath, Join, OpenWater, Refusal as TrackRefusal, StationRefusal, Stretch, WorldPoint,
+};
 use old_line::*;
 use ore::*;
 use rt3_kit::trees::Trees;
@@ -446,6 +448,60 @@ fn an_electric_locomotive_needs_a_wire_all_the_way() {
     };
     let refused = Err(Refusal::Dispatch(DispatchRefusal::NoElectricTrack));
     assert_eq!(whole.apply(beyond), refused);
+}
+
+/// The same with the wire that the company hangs itself.
+#[test]
+fn a_wire_that_is_hung_later_takes_an_electric_train() {
+    let water = OpenWater::new(vec![false; ROWS * COLS], COLS).expect("dry");
+    let boot = boot_in(1910)
+        .with_bridges(water)
+        .and_then(|session| session.with_market(market()))
+        .and_then(|session| session.with_railways(railways(old_line())))
+        .expect("it stands");
+    let spark = SessionOrder::BuyTrain {
+        locomotive: "Spark".to_string(),
+        cars: vec!["Boxcar".to_string()],
+    };
+    let send = SessionOrder::AssignSchedule {
+        train: 2,
+        stops: vec![MINE, EAST],
+        dwell_ticks: 5,
+    };
+    let mut session = boot.clone();
+    let refused = Err(Refusal::Buy(BuyRefusal::NoElectricTrack));
+    assert_eq!(session.apply(spark.clone()), refused);
+    // All of the line but its last piece before the market: it can be bought, and not sent.
+    let part = vec![Stretch {
+        path: 0,
+        from: 0,
+        to: along(2_400.0) - 2,
+    }];
+    order(&mut session, SessionOrder::Electrify { stretches: part });
+    order(&mut session, spark);
+    let refused = Err(Refusal::Dispatch(DispatchRefusal::NoElectricTrack));
+    assert_eq!(session.apply(send.clone()), refused);
+    assert!(!session.is_wired([MINE, EAST]));
+    let stretches = session.all_track();
+    order(&mut session, SessionOrder::Electrify { stretches });
+    assert!(session.is_wired([MINE, EAST]));
+    order(&mut session, send);
+    session.step_ticks(TPM * 6);
+    let on_its_way = |session: &Session| {
+        let trains = session.trains();
+        let own = trains.iter().find(|train| train.id == 2).expect("it");
+        own.route.is_some()
+    };
+    assert!(on_its_way(&session));
+    // An undo does not take the wire from over it, and it goes where it is sent elsewhere.
+    let refused = Err(Refusal::Undo(UndoRefusal::TrainOnTrack { train: 2 }));
+    assert_eq!(session.apply(SessionOrder::RemoveLastBuild), refused);
+    let mut steam = session.clone();
+    order(&mut steam, SessionOrder::RetireTrain { train: 2 });
+    order(&mut steam, SessionOrder::RemoveLastBuild);
+    assert!(!steam.is_wired([MINE, EAST]));
+    let again = Session::replay(boot, session.orders(), session.tick()).expect("it replays");
+    assert_eq!(again.state_digest(), session.state_digest());
 }
 
 #[test]

@@ -113,6 +113,11 @@ pub fn plain() -> Session {
 
 /// [`plain`], with the ground as high as given at each column of the terrain.
 pub fn over(height: impl Fn(usize) -> f32) -> Session {
+    over_in(1840, height)
+}
+
+/// The same in a year.
+pub fn over_in(year: u32, height: impl Fn(usize) -> f32) -> Session {
     let heights = (0..ROWS * COLS).map(|cell| height(cell % COLS)).collect();
     let world = World {
         map_name: "synthetic".to_string(),
@@ -142,7 +147,7 @@ pub fn over(height: impl Fn(usize) -> f32) -> Session {
         name: name.to_string(),
         at,
     };
-    Session::from_map(world, 1840, rules)
+    Session::from_map(world, year, rules)
         .and_then(|session| {
             session.with_places(vec![place("Pit", MINE_AT), place("Market", TOWN_AT)])
         })

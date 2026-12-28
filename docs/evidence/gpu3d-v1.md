@@ -143,11 +143,13 @@ Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
 - **A tunnel** is the original's own pieces, a mouth at either end that opens outward and sections between them, all the way through: the hill hides those that are under it, and over the mouth a few show. They are of concrete from 1920
   on and of brick before. The original has both, and by what it chooses was not found: that is declared. By Fuji, 1964, it has concrete. The dashes over the hill between two mouths, which the processor's view has, are not on the card, nor in the original.
 - **Electric track** has masts with an arm over the rails, `LCatenaryST` and its like, and a wire.
-  - **Where the masts stand** was read in the program (`0x00493960`, `0x00491170`): on the first piece with a wire, on the last, and on every sixth piece between, by the piece's number; none in a station, at a switch or a crossing, on a bridge or in a tunnel. All stand on the right of the line as its pieces follow each other. *R* and *L* in the
-    models' names are for the first piece, and for all others: the mast is at the one or the other end of its piece.
+  - **On track that had its wire on the map** they stand where the map's file has them: each piece names its models (`track_masts`). *Japan Trembles* has 264, many more than the rule below gives, for a mast stays where the author's drags ended. Held beside the original by Fuji, mast for mast, 2026-12-28.
+  - **Where a new one stands** was read in the program (`0x00493960`, `0x00491170`): on the first piece with a wire, on the last, and on every sixth piece between, by the piece's number; none in a station, at a switch or a crossing, on a bridge or in a tunnel. It stands on the right of the way from each piece to the next. *R* and *L* in the models' names are for the
+    first piece, and for all others: the mast is at the one or the other end of its piece.
+  - **On track that a player lays** it is on the left of the way it is drawn, seen with four drags, single and double, east and west: such pieces follow each other backwards. The masts and the wire are there while one draws.
   - **The wire** is a ribbon that stands over the middle of the track, with the picture for it on the original's sheet of track: the wire at its foot and the one it hangs from at its top, with eight droppers in a piece. Its height is measured on a line that was laid near Guildford in the original, 2026-12-28: the upper one goes where the masts' arms end, at 32.4,
     and the lower one is 5.2 below. It is not seen from far, and until that day this page said that there was none.
-  - *Declared:* pieces are counted along a line, for theirs have no numbers here; a mast is left out only on bridges and in tunnels; the wire goes straight over a bridge. On the card only.
+  - *Declared:* a player's pieces are counted from the line's end, for they have no numbers here; a mast is left out only on bridges and in tunnels. On the card only.
 
 ### The shore
 

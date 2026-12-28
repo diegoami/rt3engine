@@ -11,7 +11,7 @@ use engine::laying::{BridgeChoice, Laying, Tunnels, STEEL_YEAR};
 use engine::market::Market;
 use engine::prices::Prices;
 use engine::session::{
-    DoubleRefusal, Refusal, Session, SessionOrder, SessionRules, TakeDown, UndoRefusal,
+    DoubleRefusal, Refusal, Session, SessionOrder, SessionRules, TakeDown, UndoRefusal, WireRefusal,
 };
 use engine::standing::Train;
 use engine::track::{
@@ -188,6 +188,7 @@ fn double_track_costs_the_tables_part_more_and_counts_twice() {
         bridge: BridgeChoice::Stone,
         tunnels: Tunnels::Common,
         overpasses: true,
+        electric: false,
         rivers: false,
     };
     let plain = session.order_for(straight(), all);
@@ -649,4 +650,104 @@ fn the_search_for_a_way_takes_a_slope_aslant_or_leads_round_it() {
         .any(|at| (46.0..=53.0).contains(&(at[1] / CELL)));
     assert!(through, "{round:?}");
     assert_eq!(engine::bridge::too_steep(&round, &high.track_world()), None);
+}
+
+/// Electric track: seen in the original in August 1910 on 164 pieces of plain ground, on a
+/// level where a company pays a tenth more. All of it was $162,360, and 17 pieces $16,830.
+#[test]
+fn a_wire_costs_what_it_does_in_the_original_and_half_as_much_again_later() {
+    let boot = map(1910, |_, _| PLAIN);
+    let wired = Laying {
+        electric: true,
+        ..Laying::default()
+    };
+    // At once $600 a piece, at nine tenths on Easy.
+    let mut session = boot.clone();
+    let plain = session.track_cost(&straight().points);
+    let paid = lay(&mut session, straight(), wired);
+    assert_eq!(paid, plain + 121.0 * 540.0);
+    assert_eq!(session.track_count(None).electric, 121);
+    assert_eq!(session.network().wire_over(0), [[0.0, 4_000.0]]);
+    assert_eq!(
+        session.check_wire(&session.all_track()),
+        Err(WireRefusal::NothingBare)
+    );
+    replays(&session, boot.clone());
+    // On double track $999.60.
+    let mut session = boot.clone();
+    let two = session.track_cost_for(&straight().points, double());
+    let both = Laying {
+        electric: true,
+        ..double()
+    };
+    let more = lay(&mut session, straight(), both) - two;
+    assert!((899.0..=900.0).contains(&(more / 121.0)), "{more}");
+
+    // Later 1.5 times the $540, which is $990 where a tenth more is paid.
+    let mut session = boot.clone();
+    lay(&mut session, straight(), Laying::default());
+    let before = session.clone();
+    let part = session.check_wire(&stretch(0, 10, 26)).expect("free to");
+    assert_eq!((part.pieces, part.cost), (17, 17.0 * 810.0));
+    assert!((part.upkeep[1] - part.upkeep[0] - 0.05 * part.cost).abs() < 1e-6);
+    let some = SessionOrder::Electrify {
+        stretches: stretch(0, 10, 26),
+    };
+    order(&mut session, some);
+    assert_eq!(session.player().cash, before.player().cash - part.cost);
+    assert_eq!(session.assets().track, before.assets().track + part.cost);
+    let stretches = session.all_track();
+    let rest = session.check_wire(&stretches).expect("the rest of it");
+    assert_eq!((rest.pieces, rest.cost), (104, 104.0 * 810.0));
+    order(&mut session, SessionOrder::Electrify { stretches });
+    assert_eq!(session.track_count(None).electric, 121);
+    // A second track beside it has a wire as well, and that is paid with it:
+    // (1,741 + 900 - 1,045 - 540) x 1.5.
+    let said = session.check_double(&stretch(0, 0, 0)).expect("free to");
+    assert!((1_582.0..=1_586.0).contains(&said.cost), "{}", said.cost);
+    replays(&session, boot.clone());
+    // What is taken down leaves the wire over the rest.
+    let mut cut = session.clone();
+    let down = SessionOrder::TakeDownTrack {
+        stretches: stretch(0, 50, 59),
+    };
+    order(&mut cut, down);
+    assert_eq!(cut.track_count(None).electric, 111);
+    assert!(cut.network().wires(0).iter().all(|wired| *wired));
+    // Undone one after the other.
+    order(&mut session, SessionOrder::RemoveLastBuild);
+    order(&mut session, SessionOrder::RemoveLastBuild);
+    assert_eq!(session.network(), before.network());
+    assert_eq!(session.assets(), before.assets());
+}
+
+#[test]
+fn a_wire_comes_in_1904_and_a_bridge_gets_it_as_a_whole() {
+    let since = 1904;
+    let mut early = river(since - 1);
+    let wired = Laying {
+        electric: true,
+        ..Laying::default()
+    };
+    let (path, laying) = (straight(), wired);
+    let laid = early.apply(SessionOrder::LayTrack { path, laying });
+    assert_eq!(laid, Err(Refusal::Track(Track::WireNotYet { since })));
+    lay(&mut early, straight(), Laying::default());
+    let all = early.all_track();
+    assert_eq!(early.check_wire(&all), Err(WireRefusal::NotYet { since }));
+
+    let mut session = river(since);
+    assert!(session.wire_is_known());
+    assert_eq!(session.check_wire(&[]), Err(WireRefusal::NothingNamed));
+    lay(&mut session, straight(), Laying::default());
+    let none = session.check_wire(&stretch(0, 0, 121));
+    assert_eq!(none, Err(WireRefusal::UnknownTrack));
+    // A wooden bridge takes no second track, and a wire like any other.
+    let world = session.track_world();
+    let raised = session.network().raised(0, &world);
+    let deck = raised.iter().find(|one| one.bridge.is_some());
+    let at = (deck.expect("a deck").from() / (4_000.0 / 121.0)) as usize + 2;
+    let said = session.check_wire(&stretch(0, at, at)).expect("free to");
+    assert_eq!(said.cost, said.pieces as f64 * 810.0);
+    assert!((11..=12).contains(&said.pieces), "{}", said.pieces);
 }

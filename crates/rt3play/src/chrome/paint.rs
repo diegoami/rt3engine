@@ -802,12 +802,17 @@ impl Chrome {
                 for placed in settings.filter(|_| there) {
                     let name = match placed.control {
                         Control::Tunnels => "Tunnels",
-                        _ => "Overpasses",
+                        Control::Overpasses => "Overpasses",
+                        Control::Electric => "Electric",
+                        _ => continue,
                     };
                     let line = self.skin.line(&self.board, Face::Small);
+                    // The button beside the last one has no name of its own.
+                    let w = self.board.place(places::HOW[0])[2];
                     let over = Rect {
                         y: placed.rect.y - line,
                         h: line,
+                        w,
                         ..placed.rect
                     };
                     self.centred(frame, Face::Small, name, over, INK);
@@ -1582,6 +1587,10 @@ impl Chrome {
             Tool::Track if self.railway.laying.double => line(
                 "Lay double track",
                 "Drag for a new line. Click a line of yours, or drag along it, for a second track.",
+            ),
+            Tool::Track if self.railway.laying.electric => line(
+                "Lay electric track",
+                "Drag for a new line. Click a line of yours, or drag along it, to hang a wire over it.",
             ),
             Tool::Track => line("Lay track", "Drag from your track or a station, and let go to lay it. Esc gives up."),
             Tool::Train => line("Your train", "Buy it, choose two stops, then Dispatch."),

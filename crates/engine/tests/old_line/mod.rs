@@ -131,6 +131,15 @@ pub fn boot_of(version: u32) -> Session {
 }
 
 fn boot_by(mines: f64, version: u32) -> Session {
+    boot_on(plain(), mines, version)
+}
+
+/// [`boot`] in a year.
+pub fn boot_in(year: u32) -> Session {
+    boot_on(crate::ore::over_in(year, |_| 10.0), 48.0, TRAINS_VERSION)
+}
+
+fn boot_on(ground: Session, mines: f64, version: u32) -> Session {
     let engine = |name: &str, price, upkeep| LocomotivePrice {
         name: name.to_string(),
         price,
@@ -146,7 +155,7 @@ fn boot_by(mines: f64, version: u32) -> Session {
             engine("Spark", 50_000.0, 6_000.0),
         ],
     };
-    plain()
+    ground
         .with_prices(prices)
         .and_then(|session| session.with_freight(opening(mines)))
         .and_then(|session| session.with_trains_of(version))

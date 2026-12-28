@@ -80,7 +80,9 @@ mod ways;
 pub use bonus::{CityNews, Start as CityOffers, CITY_BONUS_VERSION};
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
-pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
+pub use double::{
+    DoubleRefusal, Doubled, WireRefusal, Wired, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION,
+};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
@@ -1147,6 +1149,10 @@ pub enum SessionOrder {
     /// with the whole of every stone or steel bridge, tunnel and overpass they are on. What
     /// lies on wooden bridges stays single. `RemoveLastBuild` takes it back.
     DoubleTrack { stretches: Vec<Stretch> },
+    /// Hangs a wire over the pieces of some stretches of the network as it is now that have
+    /// none, with the whole of every bridge, tunnel and overpass they are on.
+    /// `RemoveLastBuild` takes it back.
+    Electrify { stretches: Vec<Stretch> },
     /// Binds a train to the chain its stops are on and runs it through the
     /// stops in order, each by the shortest way (design section 4, *Dispatch*). `stops` are station
     /// slots; the train dwells `dwell_ticks` at every stop but the last.
@@ -1293,6 +1299,13 @@ impl SessionOrder {
             }
             SessionOrder::DoubleTrack { stretches } => {
                 let mut text = format!("double-track {}", stretches.len());
+                for Stretch { path, from, to } in stretches {
+                    text.push_str(&format!(" {path}:{from}:{to}"));
+                }
+                text
+            }
+            SessionOrder::Electrify { stretches } => {
+                let mut text = format!("electrify {}", stretches.len());
                 for Stretch { path, from, to } in stretches {
                     text.push_str(&format!(" {path}:{from}:{to}"));
                 }
@@ -1565,6 +1578,8 @@ pub enum Refusal {
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
     Double(DoubleRefusal),
+    /// No wire was hung, for the named reason.
+    Wire(WireRefusal),
     /// `ChooseCargo`, `WaitForCars` or `TakeCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
@@ -1595,6 +1610,7 @@ impl Refusal {
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
+            Refusal::Wire(reason) => reason.name(),
             Refusal::Cargo(reason) => reason.name(),
             Refusal::Access(reason) => reason.name(),
             Refusal::Industry(reason) => reason.name(),
@@ -4043,6 +4059,7 @@ impl Session {
             SessionOrder::BuildTrackPath(_)
                 | SessionOrder::LayTrack { .. }
                 | SessionOrder::DoubleTrack { .. }
+                | SessionOrder::Electrify { .. }
                 | SessionOrder::BuildStation { .. }
                 | SessionOrder::BuildStationOnTrack { .. }
                 | SessionOrder::BuildTracksideStation { .. }
@@ -4084,6 +4101,9 @@ impl Session {
             }
             SessionOrder::DoubleTrack { ref stretches } => {
                 self.double(stretches).map_err(Refusal::Double)?;
+            }
+            SessionOrder::Electrify { ref stretches } => {
+                self.electrify(stretches).map_err(Refusal::Wire)?;
             }
             SessionOrder::BuildTrackPath(ref path) | SessionOrder::LayTrack { ref path, .. } => {
                 let laying = match order {
