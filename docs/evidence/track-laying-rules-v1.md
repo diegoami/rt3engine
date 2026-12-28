@@ -203,6 +203,13 @@ So the limit goes by the place. No drag laid a single piece. Where nothing was l
 
 At 9,000 units that is more than the reading gives, which has the limit at 1.6 to 2.0 cells there.
 
+**Read of the laying itself, without finding the reason** (2026-12-28, `0x0049e4d0` to `0x0049f880`):
+
+- The first piece is always tried, and another as long as the target is more than one piece (0.362 cells) from the last one's middle. By this alone a drag of 0.70 cells would lay one piece, one of 0.80 two, one of 1.20 three.
+- After each piece it is asked whether it may stay (`0x004a3810`: its height over the ground, a bridge, a tunnel), whether it is too steep, and whether its edges are on a building's ground. One that may not is taken away and the drag ends.
+- So nothing is left where the first piece may not stay, or where a lone piece is taken back later. On the flat land the second would fit the limit between 0.70 and 0.80. It does not fit the other end, where 1.20 lays nothing though three pieces have room.
+- **Open:** what refuses it at that end, and why Dorchester's no. 22 bent its end piece and gave up. To see which way out the program takes, it would have to be watched as it runs.
+
 *Withdrawn the same day:* that this is why the short drags above laid nothing. They were all made from 150 units, where the reading gives 0.23 cells, and laid again with the camera near and far they came out the same, piece for piece. That it parted the first 36 drags was chance.
 
 **Buildings stop track, and here most do not** (read 2026-12-27, `0x0049ed16` to `0x0049ee22`). Before a piece is laid the original looks up both ends of its far edge, and in places the middles of its sides, in the map's table of ground that buildings' bodies take (`0x00448af0`, a quarter of a cell a mark). Where one is taken the track ends. A drag first tries to bend round such ground (`0x0049cc40`).
@@ -229,12 +236,14 @@ In this engine only the buildings that the map file holds are in the way. The ho
 
 | | The original | Without the rule | With it |
 |---|---:|---:|---:|
-| *Southern Pacific*, 4 years, 8 games: stations | 22 | 24.5 | 21.2 |
-| miles | 1,230 | 1,492 | 1,199 |
-| *Germantown* from the same start, 5 years, 30 games: stations | 8 | 8.7 | 8.2 |
-| miles | 315 | 376 | 342 |
-| *Germantown*, 10 years, 8 games: stations | 9 | 9.5 | 8.5 |
-| miles | 386 | 464 | 384 |
+| *Southern Pacific*, 4 years, 8 games: stations | 22 | 23.9 | 21.1 |
+| miles | 1,230 | 1,423 | 1,201 |
+| *Germantown* from the same start, 5 years, 30 games: stations | 8 | 8.7 | 8.5 |
+| miles | 315 | 376 | 358 |
+| *Germantown*, 10 years, 8 games: stations | 9 | 9.5 | 8.9 |
+| miles | 386 | 464 | 399 |
+
+Played on 2026-12-28 with the buildings as they were drawn, both columns by the same `main` otherwise. While every building still lay unturned, *Germantown* came out nearer: 342 miles after 5 years and 384 after 10. So the rule explains most of the surplus on *Southern Pacific* and after ten years at *Germantown*, and after five years there less than a third of it. What makes the rest is not known.
 
 **What it does to the scripted player that did not know of it** (ten plays, before and after): *Britain* bronze three times as before; *Third Republic* gold twice, three years later; *Italy* gold, and silver for gold; *Eastern Canada* silver for gold, and lost for gold; *Mexico* lost for gold.
 
