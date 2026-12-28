@@ -141,6 +141,17 @@ pub trait OrderSink {
         Ok(())
     }
 
+    /// Keeps a copy of the session as it is now under a name of the player's. The session goes
+    /// on where it is kept.
+    fn keep_state(&mut self, _session: &Session, _title: &str) -> Result<(), String> {
+        Err("this session is not kept in a file".to_string())
+    }
+
+    /// The states of the scenario that have such names already, and the date of each.
+    fn states(&self, _session: &Session) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// The original's models the session is drawn with, when the sink read
     /// them: a reopened session draws with the same.
     fn models(&self) -> Option<Rc<Assets>> {
@@ -765,8 +776,7 @@ impl SessionHost {
     /// where it was, and what the map asks is the player's to answer.
     pub(crate) fn hand_over(&mut self, sink: Option<SessionStore>) {
         if let Some(store) = sink {
-            let sink = StoreSink::new(store).with_assets(self.assets.clone());
-            self.sink = Some(Box::new(sink));
+            self.keep_in(store);
         }
         self.following = false;
         self.between = 1.0;
@@ -775,6 +785,33 @@ impl SessionHost {
         self.drop_lens();
         self.leave_out(Vec::new(), None);
         self.news_read();
+    }
+
+    /// Keeps the session in `store` from here on.
+    pub(crate) fn keep_in(&mut self, store: SessionStore) {
+        let sink = StoreSink::new(store).with_assets(self.assets.clone());
+        self.sink = Some(Box::new(sink));
+    }
+
+    /// Keeps the game as it is now under a name, beside the game itself.
+    fn save_as(&mut self, title: &str) -> Result<(), ActionError> {
+        if title.is_empty() {
+            return Err(ActionError::NotSaved("it needs a name".to_string()));
+        }
+        self.save().map_err(ActionError::NotSaved)?;
+        let Some(sink) = self.sink.as_mut() else {
+            return Err(ActionError::NotSaved(
+                "this session is not kept in a file".to_string(),
+            ));
+        };
+        let kept = sink.keep_state(&self.session, title);
+        kept.map_err(ActionError::NotSaved)
+    }
+
+    /// The names under which states of this scenario are kept, and the date of each.
+    pub fn states(&self) -> Vec<(String, String)> {
+        let sink = self.sink.as_ref();
+        sink.map_or(Vec::new(), |sink| sink.states(&self.session))
     }
 
     pub fn with_projection(mut self, projection: Projection) -> SessionHost {
@@ -2316,6 +2353,7 @@ impl SessionHost {
         let name = match what {
             Named::Train(train) => self.session.train_name(train),
             Named::Station(station) => self.session.station_name(station),
+            Named::State => None,
         };
         name.unwrap_or_default().to_string()
     }
@@ -2323,6 +2361,9 @@ impl SessionHost {
     /// Gives it one, or with an empty one takes it back. The same again is no order.
     pub fn give_name(&mut self, what: Named, name: &str) -> Result<(), ActionError> {
         let name = name.trim().to_string();
+        if what == Named::State {
+            return self.save_as(&name);
+        }
         if name == self.given_name(what) {
             return Ok(());
         }
@@ -2330,6 +2371,7 @@ impl SessionHost {
         self.apply(match what {
             Named::Train(train) => SessionOrder::NameTrain { train, name },
             Named::Station(station) => SessionOrder::NameStation { station, name },
+            Named::State => return Ok(()),
         })
     }
 

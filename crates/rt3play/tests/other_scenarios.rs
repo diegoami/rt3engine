@@ -140,7 +140,11 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         if session.scenario_rules().is_some() {
             let cannot = [Medal::Gold, Medal::Silver, Medal::Bronze]
                 .into_iter()
-                .filter(|medal| !session.can_judge(Verdict::Won(*medal)))
+                .filter(|medal| {
+                    let verdict = Verdict::Won(*medal);
+                    let rules = &session.scenario_rules().expect("rules").rules;
+                    rules.verdicts().contains(&verdict) && !session.can_judge(verdict)
+                })
                 .count();
             let said = match offer.in_a_sandbox {
                 "" => 0,
@@ -181,8 +185,15 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
             words if words.contains("No medal") => 0,
             _ => 1,
         };
+        // One map has no silver, and one gives neither that nor bronze.
+        let said = match offer.map {
+            "Mexico" => 2,
+            rt3play::launch::GOLD_OR_NOTHING => 1,
+            _ => said,
+        };
         assert_eq!(goal.medals.len(), said, "{}: {goal:?}", offer.map);
-        assert_eq!(goal.unjudged.is_some(), said < 3, "{}", offer.map);
+        let less = said < 3 && offer.map != "Mexico";
+        assert_eq!(goal.unjudged.is_some(), less, "{}", offer.map);
         assert_eq!(window.host.objective_towns().len(), pair, "{}", offer.map);
         assert!(window.chrome.briefing_open());
         settle(&mut window, 10);

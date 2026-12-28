@@ -12,6 +12,10 @@ const ECONOMY_OUTPUT: [f64; 5] = [0.9, 0.95, 1.0, 1.05, 1.1];
 const ECONOMY_USE: [f64; 5] = [0.84, 0.92, 1.0, 1.08, 1.16];
 /// Months of demand a new building asks for at once.
 const OPENING_MONTHS: f64 = 10.0;
+/// Gigawatt-hours a power plant makes of a load (`0x00411428`), and how much more a nuclear
+/// one does (`0x004113ce`).
+const POWER: f64 = 20.0;
+const NUCLEAR: f64 = 6.0;
 /// Rates a factory's overhead runs at least at, dollars a load of capacity.
 const LEAST_OVERHEAD: f64 = 5_000.0;
 /// Both scores of a factory must pass this before it upgrades.
@@ -294,6 +298,20 @@ impl Freight {
                     Special::Electric => 70_000.0,
                     _ => 0.0,
                 };
+                if burnt > 0.0 && runs > 0.0 && pay > 0.0 && !opening && !self.warming_up() {
+                    // The loads of the recipes before count again, as in the money.
+                    let more = if kind.special == Special::Nuclear {
+                        NUCLEAR
+                    } else {
+                        1.0
+                    };
+                    let whose = match self.works[index].owner {
+                        IndustryOwner::Player => Some(0),
+                        IndustryOwner::Rival(company) => Some(company),
+                        IndustryOwner::Unowned => None,
+                    };
+                    *self.power.entry(whose).or_default() += (burnt * more * POWER) as f32;
+                }
                 if pay > 0.0 && runs > 0.0 {
                     let earned = (material * 1.6 + burnt * pay) / 2.0;
                     books.output_par += earned;
