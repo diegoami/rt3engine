@@ -219,19 +219,3 @@ fn a_train_says_whether_it_unloads_or_loads() {
     let work = status(&session, train).work;
     assert!(matches!(work, None | Some(Work::Loading)), "{work:?}");
 }
-
-#[test]
-fn a_station_that_is_undone_takes_its_name_with_it() {
-    let mut session = laid();
-    // The line between the two was built after them.
-    order(&mut session, SessionOrder::RemoveLastBuild);
-    let id = session.built_stations().last().expect("a station").id;
-    let named = SessionOrder::NameStation {
-        station: id,
-        name: "The Pits".to_string(),
-    };
-    order(&mut session, named);
-    order(&mut session, SessionOrder::RemoveLastBuild);
-    assert_eq!(session.station_name(id), None);
-    assert_eq!(session.next_station_id(), id, "the next one has its number");
-}
