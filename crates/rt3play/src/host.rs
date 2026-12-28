@@ -26,11 +26,13 @@ mod bank;
 mod cargo;
 mod cargomap;
 pub(crate) use cargomap::colour as on_scale;
+mod book;
 mod clearing;
 mod in_the_way;
 mod laying;
 mod news;
 mod next;
+mod overlook;
 mod rivals;
 mod services;
 mod signs;
@@ -67,6 +69,7 @@ use engine::track::{
 use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
+use rt3_kit::typed::Power;
 use rt3ctl::session_cmd::SessionStore;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -329,11 +332,17 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
     ledger: Option<LedgerPage>,
+    /// The company that its page is of.
+    ledger_of: Option<u32>,
+    /// The page of the cargoes, and the month it was worked out in.
+    cargo_book: RefCell<Option<(u32, crate::railway::LedgerLists)>>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
     station_loads: trains::StationLoads,
     cargo_maps: u64,
+    /// Another overview that is open, as it was worked out.
+    overlook: Option<overlook::Open>,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -697,9 +706,12 @@ impl SessionHost {
             wired: RefCell::new(None),
             wanted: None,
             ledger: None,
+            ledger_of: None,
+            cargo_book: Default::default(),
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
+            overlook: None,
             bank: (None, None),
             companies: false,
             borders,
@@ -786,6 +798,11 @@ impl SessionHost {
     /// Whether the 3D view draws the original's models.
     pub fn models_loaded(&self) -> bool {
         self.assets.is_some()
+    }
+
+    /// The installation that the models were loaded from.
+    pub fn installation(&self) -> Option<&std::path::Path> {
+        self.assets.as_ref().map(|all| all.root())
     }
 
     /// The models that stand still in the scene ([`crate::world`]): the
@@ -2444,17 +2461,27 @@ impl SessionHost {
         let costs = self.session.prices().is_some();
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
-            let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
+            let kind = match offer.power {
+                Power::Steam => "Steam",
+                Power::Diesel => "Diesel",
+                Power::Electric => "Electric",
+            };
+            let speed = format!("{kind}, top speed {:.0} miles an hour.", offer.top_speed);
             let mut facts = Vec::new();
             if costs {
                 // Each a line of its own: the table of its speeds stands below.
                 let [price, keeps] = [offer.price, offer.upkeep].map(money);
                 facts.push(format!("It costs {price}, then {keeps} a year."));
-                if self.session.has_pull() {
+                // Of an electric one there is more to say, and no room for this.
+                if self.session.has_pull() && offer.power != Power::Electric {
                     facts.push("It costs more a year as it ages.".to_string());
                 }
             }
             facts.push(speed);
+            // Else it is found out after it is paid for.
+            if offer.power == Power::Electric {
+                facts.push("It needs a wire all of its way.".to_string());
+            }
             facts.extend(self.breaks_down(&offer.name));
             EngineView {
                 pulls: match offer.name == chosen {
@@ -2628,6 +2655,12 @@ impl SessionHost {
     fn fail_to_keep(&mut self, error: String) -> ActionError {
         self.storage_error = Some(error.clone());
         ActionError::NotSaved(error)
+    }
+
+    /// What was refused last, while it stands.
+    pub fn refused(&self) -> Option<String> {
+        let by_session = self.session_refusal.as_ref().map(|why| format!("{why:?}"));
+        by_session.or_else(|| Some(format!("{:?}", self.core.last_refusal()?)))
     }
 
     /// The message area (S12): a failure to keep the session, else why the
@@ -2970,7 +3003,7 @@ impl SessionHost {
         let parts = self.session.stops();
         let tool = self.core.tool();
         if running {
-            return self.next_line(missing);
+            return self.losing().unwrap_or_else(|| self.next_line(missing));
         }
         let line = parts
             .iter()
@@ -2991,6 +3024,39 @@ impl SessionHost {
             _ => "Next: give your train its stops, and earn.",
         }
         .to_string()
+    }
+
+    /// Two years in a row that ended with a loss, where the company has little left for more of
+    /// them: nothing else says that the railway does not pay.
+    fn losing(&self) -> Option<String> {
+        const YEARS_LEFT: f64 = 10.0;
+        let books = self.session.books()?;
+        let [last, before] = [1, 2].map(|ago| books.profit(ago));
+        let (last, before) = (last?, before?);
+        let short = self.session.player().cash < -last * YEARS_LEFT;
+        // The years before the game began had no railway.
+        let ran = self.session.month() >= 24;
+        if !ran || !short || last >= 0.0 || before >= 0.0 {
+            return None;
+        }
+        use rt3_kit::companies::Line;
+        let costs = [
+            (Line::TrackMaintenance, "keeping track"),
+            (Line::StationMaintenance, "keeping stations"),
+            (Line::TrainMaintenance, "keeping trains"),
+            (Line::Fuel, "running trains"),
+            (Line::Interest, "interest"),
+            (Line::Overhead, "the office"),
+            (Line::Salaries, "salaries"),
+            (Line::IndustryProfits, "industry"),
+        ];
+        let cost = |line| books.line(line, 1).unwrap_or(0.0);
+        let most = costs.iter().min_by(|a, b| cost(a.0).total_cmp(&cost(b.0)));
+        Some(format!(
+            "Next: stop the losses, {} last year. Most went for {}.",
+            money(-last),
+            most?.1
+        ))
     }
 
     /// Whether the line the Route button last found, between the stations
@@ -3325,6 +3391,7 @@ impl SessionHost {
             replacing: self.replacement(),
             copy: self.copy_words(),
             replaceable: !session.bars_now().replacing,
+            holders: self.holders(),
             retirable: !session.bars_now().retiring,
             blocked,
             route,
@@ -4656,7 +4723,7 @@ impl SessionHost {
             }),
             message: self.notice(),
             territory: self.territory_under(),
-            cargo_here: self.cargo_here(),
+            cargo_here: self.cargo_here().or_else(|| self.overlooked_here()),
             footprint: self.outline.clone(),
             places: session.places().iter().map(|place| place.at).collect(),
             stations: session
@@ -5276,6 +5343,7 @@ impl SessionHost {
             }
         };
         self.draw_cargo_map(&mut frame);
+        self.draw_overlook(&mut frame);
         let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();

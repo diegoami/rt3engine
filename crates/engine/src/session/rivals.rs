@@ -48,8 +48,8 @@ mod shares;
 
 pub(super) use mergers::HandedLine;
 pub use mergers::{Outlook, Vote};
-pub use shares::ShareDeals;
 use shares::Stakes;
+pub use shares::{ShareDeals, Wealth};
 
 /// The rivals' own stream of random numbers, beside those of the seed.
 const DRAWS: u64 = 0x7269_7661_6c73_0429;

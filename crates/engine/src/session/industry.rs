@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rt3_kit::companies::Line;
 use rt3_kit::events::kind::Period;
 
+use super::overview::works_share;
 use super::Session;
 use crate::freight::IndustryOwner;
 use crate::freight::{Books, Freight, CELL_UNITS, INNS};
@@ -242,6 +243,19 @@ impl Session {
         let (books, upgraded) = (*freight.books(works)?, freight.is_upgraded(works));
         let dear = self.industry_dearness();
         (one.can_buy).then(|| price(&freight, one, &books, upgraded, dear))
+    }
+
+    /// How well an industry earns against its price, 0 to 1 ([`works_share`]).
+    pub fn works_earn(&self, works: usize) -> Option<f64> {
+        let industry = self.industry.as_deref()?;
+        let freight = self.freight()?;
+        let kind = freight.map().buildings.get(works)?.kind;
+        let one = industry.rules.get(&freight.map().kinds.get(kind)?.name)?;
+        let upgrade = one.upgrade.filter(|_| freight.is_upgraded(works));
+        let cost = (one.base + upgrade.unwrap_or(0)) as f64;
+        let over = (f64::from(freight.month()) - 1.0) / 12.0;
+        let books = freight.books(works)?;
+        Some(works_share(books, cost, freight.year(), over))
     }
 
     /// What events multiply the price of an industry by, bought or built.

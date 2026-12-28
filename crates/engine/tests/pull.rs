@@ -13,7 +13,7 @@ use engine::pull::{
     Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
 use engine::session::{
-    Priority, Refusal, ReplaceRefusal, Session, SessionOrder, TrainStatus, TRAINS_VERSION,
+    Overlook, Priority, Refusal, ReplaceRefusal, Session, SessionOrder, TrainStatus, TRAINS_VERSION,
 };
 use engine::track::BuildTrackPath;
 use ore::*;
@@ -972,4 +972,42 @@ fn another_locomotive_is_new_and_full_and_pulls_what_the_old_one_did() {
     }
     let broken = Refusal::Replace(ReplaceRefusal::BrokenDown { train: id });
     assert_eq!(session.apply(replace("Strong")), Err(broken));
+}
+
+/// What ran over the track is counted and fades by the month; what stands is whose it is; and
+/// looking changes nothing, nor does the count reach the digest.
+#[test]
+fn the_overviews_tell_traffic_and_holdings_and_change_nothing() {
+    let mut session = game(|_| 10.0);
+    let busy = |session: &Session| -> Vec<f64> {
+        let track = session.overlook(Overlook::Traffic).track;
+        track.into_iter().map(|(_, share)| share).collect()
+    };
+    let before = busy(&session);
+    assert!(!before.is_empty() && before.iter().all(|share| *share == 1.0));
+    let id = send(&mut session, "Strong", 4);
+    session.step_ticks(12 * TPM);
+    let digest = session.state_digest();
+    let after = busy(&session);
+    let least = after.iter().copied().fold(1.0, f64::min);
+    assert_eq!(least, 0.0, "the busiest is all red");
+    assert_eq!(session.state_digest(), digest);
+
+    // Without trains it fades, and once little is left the scale stands still.
+    order(&mut session, SessionOrder::RetireTrain { train: id });
+    session.step_ticks(240 * TPM);
+    let least = busy(&session).into_iter().fold(1.0, f64::min);
+    assert!(least > 0.9, "{least}");
+
+    let id = send(&mut session, "Strong", 4);
+    let own = session.overlook(Overlook::Holdings(None));
+    assert_eq!(own.places.len(), session.built_stations().len());
+    assert_eq!(own.trains, [((None, id), 1.0)]);
+    assert!(own.track.iter().all(|(_, share)| *share == 1.0));
+    let theirs = session.overlook(Overlook::Holdings(Some(2)));
+    assert!(theirs.track.iter().all(|(_, share)| *share == 0.0));
+    let grade = session.overlook(Overlook::Grade).track;
+    assert!(!grade.is_empty() && grade.iter().all(|(_, share)| *share == 1.0));
+    let profit = session.overlook(Overlook::Profit);
+    assert_eq!(profit.trains.len(), 1);
 }

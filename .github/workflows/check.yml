@@ -30,3 +30,19 @@ jobs:
           xvfb-run -a cargo test -p rt3play --test display
         env:
           RT3_DISPLAY_EXPECTED: "1"
+      # The loudspeaker is a feature on Linux (decision 0011), so nothing above compiles it.
+      - name: Sound
+        run: |
+          sudo apt-get install -y --no-install-recommends libasound2-dev
+          cargo clippy -p rt3play --features device --all-targets -- -D warnings
+
+  # Players build it on Windows, where the sound has a way of its own.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build -p rt3play
+      - name: Test the sound
+        run: cargo test -p sound

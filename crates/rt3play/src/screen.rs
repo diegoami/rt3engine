@@ -13,6 +13,7 @@ use minifb::{InputCallback, Key, KeyRepeat, MouseButton, MouseMode, Scale, Windo
 
 use crate::chrome::{Chrome, Typed};
 use crate::keys::{self, Act};
+use crate::sounds::Sounds;
 use crate::{PointerState, Poll};
 
 /// From one showing to the next.
@@ -143,6 +144,8 @@ pub struct Screen {
     /// What was typed by the last poll.
     typed: Typed,
     fresh: Vec<Key>,
+    /// What the window lets be heard.
+    pub sounds: Sounds,
 }
 
 /// Opens a window of a size, else as large as the screen holds `shape`, and has `game` play in
@@ -187,6 +190,7 @@ pub fn run<T: Send>(
         last: Instant::now(),
         typed: Typed::default(),
         fresh: Vec::new(),
+        sounds: Sounds::open(),
     };
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new()

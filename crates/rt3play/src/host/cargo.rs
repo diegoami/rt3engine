@@ -213,6 +213,11 @@ impl SessionHost {
         match self.ledger {
             Some(LedgerPage::Trains) => self.train_book(),
             Some(LedgerPage::Stations) => self.station_book(),
+            Some(LedgerPage::Balance) => self.balance_book(),
+            Some(LedgerPage::Shares) => self.share_book(),
+            Some(LedgerPage::Industry) => self.industry_book(),
+            Some(LedgerPage::Cargo) => self.cargo_book(),
+            Some(LedgerPage::Players) => self.player_book(),
             _ => LedgerLists::default(),
         }
     }
@@ -239,6 +244,7 @@ impl SessionHost {
                 head("Profit", "in all"),
             ],
             lines: Vec::new(),
+            ..LedgerLists::default()
         };
         for train in session.trains() {
             let haul = train.haul;
@@ -292,6 +298,7 @@ impl SessionHost {
                 head("Revenue", "in"),
             ],
             lines: Vec::new(),
+            ..LedgerLists::default()
         };
         for station in session.built_stations() {
             let went = session.traffic(station.id);
@@ -429,7 +436,7 @@ impl SessionHost {
 }
 
 /// A figure in a list of the ledger; one that is not known is a dash.
-fn number(value: Option<f64>, words: impl Fn(f64) -> String) -> LedgerCell {
+pub(super) fn number(value: Option<f64>, words: impl Fn(f64) -> String) -> LedgerCell {
     LedgerCell {
         words: value.map_or_else(|| "-".to_string(), words),
         value,

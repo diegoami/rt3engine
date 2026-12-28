@@ -897,7 +897,12 @@ fn everything_stays_in_the_window_at_every_size_of_the_panels() {
         chrome.file = false;
         chrome.tool = Tool::Train;
         chrome.offers = Vec::new();
-        for page in [MenuPage::Main, MenuPage::Options, MenuPage::Shortcuts] {
+        for page in [
+            MenuPage::Main,
+            MenuPage::Options,
+            MenuPage::Sound,
+            MenuPage::Shortcuts,
+        ] {
             chrome.menu.page = Some(page);
             let menu = chrome.menu_rect().expect("open");
             assert!(within(all, menu), "{named}: {page:?} {menu:?}");

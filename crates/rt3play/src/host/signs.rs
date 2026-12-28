@@ -4,17 +4,20 @@
 //! frame: nothing of them is in the scene, is picked or is saved, and what they name
 //! keeps its size.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::scene;
 use client_core::session_scene::{rivals_train, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
+use engine::session::TrainStatus;
 use raster2d::Frame;
 
 use super::SessionHost;
 use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
+use crate::sounds::trains::{Listener, Running};
 
 /// How far a plate is from what it names, in pixels, besides what that covers: about
 /// so many world units of a station and of a train.
@@ -147,6 +150,47 @@ impl SessionHost {
             *kept = (Some(now), trains.iter().filter_map(ends).collect());
         }
         kept.1.clone()
+    }
+
+    /// The trains as they are heard: those of the company, which alone tell how fast they go.
+    pub fn running(&self) -> Vec<Running> {
+        let ends: HashMap<usize, [WorldPoint; 2]> = self.train_ends().into_iter().collect();
+        let trains = self.session.trains();
+        let one = |status: &TrainStatus| {
+            let [head, _] = *ends.get(&status.id)?;
+            let terrain = self.terrain.as_ref();
+            let height = terrain.and_then(|all| raster3d::ground_at(all, head[0], head[1]));
+            let pace = self.session.pace(status.id);
+            Some(Running {
+                id: status.id,
+                locomotive: status.consist.locomotive.clone(),
+                at: [head[0], height.unwrap_or(0.0), head[1]],
+                speed: pace.map_or(0.0, |pace| pace.speed),
+                top: pace.map_or(0.0, |pace| pace.top),
+                at_stop: status.work.is_some(),
+            })
+        };
+        trains.iter().filter_map(one).collect()
+    }
+
+    /// Who hears them: the eye of the view, or a place over the middle of the map's.
+    pub fn listener(&self) -> Listener {
+        let sighted = self.camera().ok().and_then(|camera| camera.sighted());
+        if let Some(sighted) = sighted {
+            return Listener {
+                eye: sighted.eye,
+                right: sighted.right,
+            };
+        }
+        // As high as an eye that sees as much.
+        let view = self.core.view();
+        let ([x, z], cell) = (view.centre(), f64::from(view.px_per_cell()));
+        let high =
+            f64::from(self.height) * raster3d::FOCAL_HEIGHTS * scene::CELL_UNITS as f64 / cell;
+        Listener {
+            eye: [x, high, z],
+            right: [1.0, 0.0, 0.0],
+        }
     }
 
     /// Where the company's trains are, for the radar, or those of others.

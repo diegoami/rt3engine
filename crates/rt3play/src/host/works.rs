@@ -655,7 +655,10 @@ impl SessionHost {
             }
         };
         match self.is_house(kind) {
-            true => lines.push(self.house_serves(at)),
+            true => {
+                lines.push(self.house_serves(at));
+                lines.extend(self.house_needs(kind));
+            }
             false if !self.served(at) => {
                 lines.push("No station of yours reaches this place yet.".to_string());
             }
@@ -706,6 +709,26 @@ impl SessionHost {
             Some((one, [])) => format!("It serves {one}."),
             Some((one, more)) => format!("It serves {} and {one}.", more.join(", ")),
         }
+    }
+
+    /// How many passengers a house needs that takes money of them, and how many there were.
+    /// Declared: reckoned from what a group leaves and how often one does, half of them coming
+    /// and half going (`docs/evidence/hotels-v1.md`).
+    fn house_needs(&self, kind: &str) -> Option<String> {
+        let needs = match kind {
+            "Hotel" | "Saloon" => 2,
+            "Restaurant" => 3,
+            _ => return None,
+        };
+        let year = self.session.date()?.year as i32 - 1;
+        let takings = self.session.takings();
+        let last = takings.iter().find(|one| one.year == year);
+        let last = last.and_then(|one| one.lines.iter().find(|line| line.cargo == "Passengers"));
+        let loads = last.map_or(0.0, |line| line.loads);
+        Some(format!(
+            "It needs some {needs} loads of passengers a year to pay its keep. Your trains \
+             carried {loads:.1} in {year}."
+        ))
     }
 
     /// Whether a station sells from the cell of a place.

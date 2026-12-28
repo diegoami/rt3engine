@@ -53,6 +53,7 @@ use client_core::{Tool, WorldPoint};
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
 use engine::services::Serves;
+use engine::session::Overlook;
 use raster2d::Rgb;
 use rt3_kit::profile::Profile;
 
@@ -301,6 +302,9 @@ pub enum Control {
     AllTrains,
     /// Shows the map of a cargo by its place among the names, or of all.
     MapCargo(Option<usize>),
+    /// Another overview in place of the cargoes'; a second click on what somebody holds goes
+    /// to the next company.
+    Overlook(Overlook),
     /// Opens the page of what the trains' list can be narrowed and sorted by, or goes back to
     /// the trains; opens what there is to choose in a field of it; and chooses the nth.
     SortTrains(bool),
@@ -548,6 +552,16 @@ impl Control {
             Control::TurnLedger(page) => chrome.turn_ledger(page),
             Control::SortLedger(column) => chrome.sort_ledger(column),
             Control::LedgerRow(id) => {
+                let page = chrome.ledger_shown();
+                match page {
+                    LedgerPage::Industry => {
+                        host.show_industry(id);
+                        return;
+                    }
+                    // Nothing to go to.
+                    page if !matches!(page, LedgerPage::Trains | LedgerPage::Stations) => return,
+                    _ => {}
+                }
                 // The book stays open beside what it goes to, as in the original.
                 host.select_tool(Tool::Select);
                 chrome.set_tool(Tool::Select);
@@ -726,6 +740,14 @@ impl Control {
                 chrome.one_train = host.choose_train(id);
             }
             Control::MapCargo(index) => chrome.map_cargo(index),
+            Control::Overlook(what) => {
+                chrome.overlook = Some(what);
+                if let Overlook::Holdings(of) = what {
+                    let mut all = chrome.railway.holders.iter();
+                    let name = all.find(|one| one.0 == of).map(|one| one.1.clone());
+                    chrome.announce(&name.unwrap_or_default(), now_ms);
+                }
+            }
             Control::AllTrains => chrome.one_train = false,
             Control::SortTrains(open) => chrome.sort_trains(open),
             Control::ShowTrains => chrome.sort_trains(false),
@@ -1167,6 +1189,7 @@ pub struct Shown {
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
     cargo_map: Option<String>,
+    overlook: Option<Overlook>,
     rights: (bool, Option<i32>),
     industry: [bool; 3],
     offers: Vec<(usize, String)>,
@@ -1264,6 +1287,7 @@ pub struct Chrome {
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
     cargo_map: Option<String>,
+    overlook: Option<Overlook>,
     /// Whether the rights for sale are listed, and the territory whose rights
     /// the window asks about.
     rights: bool,
@@ -1482,6 +1506,7 @@ impl Chrome {
             naming: None,
             roster: roster::Roster::default(),
             cargo_map: None,
+            overlook: None,
             rights: false,
             asking: None,
             types: false,
@@ -2168,6 +2193,12 @@ impl Chrome {
         self.hover
     }
 
+    /// Where a control stands across the window, 0 at the left and 1 at the right.
+    pub fn across(&self, control: Control) -> Option<f32> {
+        let (x, _) = self.rect_of(control)?.centre();
+        Some(x as f32 / self.width as f32)
+    }
+
     /// The control a press began on and has not been released from.
     pub fn pressed(&self) -> Option<Control> {
         match self.pressed {
@@ -2230,6 +2261,7 @@ impl Chrome {
             naming: self.naming.clone(),
             roster: self.roster.clone(),
             cargo_map: self.cargo_map.clone(),
+            overlook: self.overlook,
             rights: (self.rights, self.asking),
             industry: [self.types, self.dealing, self.upgrading],
             offers: self.offers.clone(),
