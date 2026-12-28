@@ -10,7 +10,7 @@ use beside::*;
 use engine::money::Deal;
 use engine::rivals::Rivals;
 use engine::session::{Refusal, Session, SessionOrder};
-use engine::standing::Railways;
+use engine::standing::{Railway, Railways};
 use engine::track::{shared, BuildTrackPath, Join, Refusal as TrackRefusal, WorldPoint};
 use old_line::*;
 use ore::*;
@@ -460,4 +460,99 @@ fn a_guest_takes_water_at_the_owners_tower() {
     }
     assert!(filled, "it never took any");
     replays(&boot, &session);
+}
+
+/// A railway of the player's as a save has it, whose line of its own begins on the other's,
+/// a little beside it as the pieces of two companies meet in the original.
+#[test]
+fn a_joint_of_a_save_is_one_here() {
+    let line = |points: Vec<WorldPoint>| {
+        let count = points.len();
+        let pieces = vec![engine::standing::Piece::plain(); count - 1];
+        engine::standing::Line::new(points, vec![14.5; count], pieces, [None, None])
+    };
+    let own = [700.0, 2_200.0].map(|x| {
+        let end = [x, Z + 0.3];
+        line(vec![end, [x + 40.0, Z + 20.0], [x + 80.0, Z + 60.0]]).expect("a line")
+    });
+    let own = Railway {
+        company: 1,
+        lines: own.to_vec(),
+        buildings: Vec::new(),
+        trains: Vec::new(),
+        ..old_line()
+    };
+    let railways = |joints| Railways {
+        own: Some(own.clone()),
+        others: vec![old_railway()],
+        joints,
+        ..Railways::default()
+    };
+    let game = |shared: bool, joints| {
+        let game = boot();
+        let game = if shared {
+            game.with_shared_track().expect("it begins")
+        } else {
+            game
+        };
+        game.with_railways(railways(joints)).expect("they stand")
+    };
+    let joints = vec![(0, 0, OTHERS), (1, 0, OTHERS)];
+    let session = game(true, joints.clone());
+    assert!(hang_together(&session));
+    let named = session
+        .network()
+        .joins()
+        .iter()
+        .filter(|joins| joins[0] == Some(THEIRS));
+    assert_eq!(named.count(), 2);
+    assert_eq!(session.network().all_free_ends().len(), 2, "the far ends");
+    // Where the save has none, or the game not the rule, there is none.
+    for session in [game(true, Vec::new()), game(false, joints)] {
+        assert!(session
+            .network()
+            .joins()
+            .iter()
+            .flatten()
+            .all(Option::is_none));
+        assert_eq!(session.network().all_free_ends().len(), 4);
+    }
+}
+
+#[test]
+fn whose_stations_count_hangs_on_the_question() {
+    // One station of the player's by each town, and one joint: the pit's to their line.
+    let boot = boot_of_joints(Vec::new());
+    let mut session = boot.clone();
+    lay(&mut session, branch(700.0, Some(THEIRS)));
+    let station = SessionOrder::BuildStationOnTrack {
+        path: 0,
+        at: [900.0, Z + 290.0],
+        flipped: false,
+        size: engine::session::StationSize::Large,
+    };
+    lay(&mut session, station);
+    let own = &session.built_stations()[0].serves;
+    assert_eq!(*own, ["Pit"], "the player has no station by the market");
+    // Theirs is at the market, on the line that the branch is on.
+    assert!(
+        !session.cities_joined("Pit", "Market"),
+        "both must be the player's"
+    );
+    assert_eq!(session.connected_cities(), ["Pit"], "one may be anybody's");
+    // Without the joint the pit is joined to nothing.
+    let mut alone = boot.clone();
+    let mut track = branch(700.0, None);
+    if let SessionOrder::BuildTrackPath(path) = &mut track {
+        path.points.iter_mut().for_each(|at| at[1] += 110.0);
+    }
+    lay(&mut alone, track);
+    let station = SessionOrder::BuildStationOnTrack {
+        path: 0,
+        at: [900.0, Z + 400.0],
+        flipped: false,
+        size: engine::session::StationSize::Large,
+    };
+    lay(&mut alone, station);
+    assert_eq!(alone.connected_cities(), Vec::<String>::new());
 }

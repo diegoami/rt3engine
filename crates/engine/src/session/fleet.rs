@@ -1891,7 +1891,7 @@ impl Session {
     ) -> usize {
         let mut lost = 0;
         self.follow_double();
-        let ground = Ground::of(&self.rails());
+        let ground = self.over_all(Ground::of);
         for train in trains {
             self.player_train_id += 1;
             let consist = Consist {

@@ -22,6 +22,15 @@ pub struct Together {
     pub others: Vec<Vec<usize>>,
 }
 
+/// Whose stations a question about two cities is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asked {
+    Anybody,
+    /// The one whose place it is.
+    Own,
+    Another(u32),
+}
+
 impl Session {
     /// Lets track join another company's, a boot input: before any order, in a game with
     /// other companies' railways, or `None`.
@@ -106,27 +115,71 @@ impl Session {
         }
     }
 
-    /// Whether a station of the company's of the one kind hangs together with another of its
-    /// stations, of the other kind, over anybody's track (`0x004815d0`).
+    /// Every station on track, with whose it is (`None` for the company's own) and the part
+    /// of all track it hangs on.
+    fn all_stations(&self) -> Vec<(Option<u32>, &BuiltStation, usize)> {
+        let together = self.together();
+        let places = self.station_places();
+        let own = self.stations.iter().filter_map(|station| {
+            let place = places.iter().find(|place| place.station == station.id)?;
+            Some((None, station, together.own[place.chain]))
+        });
+        let mut all: Vec<_> = own.collect();
+        let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        for one in rivals {
+            let railways = self.others().iter().zip(&together.others);
+            let Some((railway, lines)) = railways.into_iter().find(|(r, _)| r.company == one.id)
+            else {
+                continue;
+            };
+            all.extend(one.seat.stations.iter().filter_map(|station| {
+                let mut buildings = railway.buildings.iter();
+                let (line, _) = buildings.find(|building| building.at == station.at)?.on?;
+                Some((Some(one.id), station, *lines.get(line)?))
+            }));
+        }
+        all
+    }
+
+    /// Whether a station of the one kind hangs together with another, of the other kind, over
+    /// anybody's track (`0x004815d0`). Where a company is asked, both are its own.
     pub(super) fn joined_over_all(
         &self,
+        asked: Asked,
         from: impl Fn(&BuiltStation) -> bool,
         to: impl Fn(&BuiltStation) -> bool,
     ) -> bool {
-        let together = self.together().own;
-        let places = self.station_places();
+        let all = self.all_stations();
+        let own = |owner: &Option<u32>| match asked {
+            Asked::Anybody => true,
+            Asked::Own => owner.is_none(),
+            Asked::Another(company) => *owner == Some(company),
+        };
         let parts = |of: &dyn Fn(&BuiltStation) -> bool| -> Vec<(usize, usize)> {
-            let stations = self.stations.iter().filter(|station| of(station));
-            stations
-                .filter_map(|station| {
-                    let place = places.iter().find(|place| place.station == station.id)?;
-                    Some((station.id, together[place.chain]))
-                })
-                .collect()
+            let all = all.iter().filter(|(owner, one, _)| own(owner) && of(one));
+            all.map(|(_, one, part)| (one.id, *part)).collect()
         };
         let to = parts(&to);
         let mut from = parts(&from).into_iter();
         from.any(|(a, part)| to.iter().any(|(b, other)| a != *b && part == *other))
+    }
+
+    /// The cities that a station of the company's (`None` for the player's) joins to some
+    /// other city (`0x00420030`): there the station may be anybody's.
+    pub(super) fn connected_over_all(&self, company: Option<u32>) -> Vec<String> {
+        let all = self.all_stations();
+        let joined = |city: &String| {
+            let own = all
+                .iter()
+                .filter(|(owner, one, _)| *owner == company && one.serves.contains(city));
+            own.into_iter().any(|(_, _, part)| {
+                all.iter().any(|(_, far, other)| {
+                    part == other && !far.serves.is_empty() && !far.serves.contains(city)
+                })
+            })
+        };
+        let cities = self.places.iter().map(|place| &place.name);
+        cities.filter(|city| joined(city)).cloned().collect()
     }
 
     /// The network of the company's that has all track its own hangs together with by a joint,
@@ -285,12 +338,12 @@ impl Session {
 
 /// A line with the points of it among `places` added, where it has none.
 fn cut_at(line: &[WorldPoint], places: &[WorldPoint]) -> Vec<WorldPoint> {
-    use crate::track::{distance, nearest_on_segment, CONTACT_TOLERANCE};
+    use crate::track::{distance, nearest_on_segment, shared::JOINT_REACH};
     let mut cut = vec![line[0]];
     for pair in line.windows(2) {
         let on = |at: &&WorldPoint| {
             let away = distance(nearest_on_segment(**at, pair[0], pair[1]), **at);
-            away <= CONTACT_TOLERANCE && **at != pair[0] && **at != pair[1]
+            away <= JOINT_REACH && **at != pair[0] && **at != pair[1]
         };
         let mut here: Vec<WorldPoint> = places.iter().filter(on).copied().collect();
         here.sort_by(|a, b| distance(*a, pair[0]).total_cmp(&distance(*b, pair[0])));

@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 3 are built, and no game has them yet** ([below](#in-which-order)).
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 4 are built, and no game has them yet** ([below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -95,7 +95,7 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 
 - A path's end names the other company (`Join::Another`), not the other's path: those get other numbers as the company builds. The other's line does not change, not even by a point.
 - It costs what the same track costs elsewhere, and leaves the line as a branch off one's own does. An undo takes it back.
-- *Company connects A and B* looks at all track that hangs together. The other questions of the table come with step 4.
+- *Company connects A and B* looks at all track that hangs together. The other questions of the table came with step 4.
 - Bought, the joint is a branch off one's own track. Wound up, it holds. Where an event destroys the track it is on, a free end is left, and no undo reaches past that.
 - *Declared:* no joint where the other's rails are off the ground, as with one's own.
 
@@ -115,6 +115,13 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - **A company that was wound up has its part as well,** as the original gives it to it.
 - By the rules of 1.06 a load can bring a loss ([rules-106-v1.md](rules-106-v1.md), rule B). Then the owners bear their part of it: 1.06 has dropped the test there too. Read, not seen.
 - *Declared:* the way is that of the head of the train, not the sum of its vehicles' ways. Between two stations both come to the same, but for a part of a train's length.
+
+**Step 4, as built, but for new games:**
+
+- **Whose stations count** goes by the table above, for the player's company and for the others' alike, for cities and for territories.
+- **A save's joints are taken over** (`save_state` 8, not in use yet): where a piece of the player's is linked to one of another company's. The pieces meet only about there, so a joint may lie up to half a unit beside the other's line.
+- **It agrees with the original on its own saves.** Four of the trials above, taken over: *Terre Haute* and *Lima* are joined in the save in which the original says *Connected*, and still are after the other company was ruined, and *Danville* and *Lima* are in none. In the save before the station of *Terre Haute* stood on the line neither pair is joined. Without the rule none is, but for the save in which the other company was bought.
+- **The bonus for connecting a city is not in this game at all,** with or without another's track: [city-bonus-v1.md](city-bonus-v1.md).
 
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 

@@ -2095,7 +2095,7 @@ impl Session {
         to: impl Fn(&BuiltStation) -> bool,
     ) -> bool {
         if self.shared_track {
-            return self.joined_over_all(from, to);
+            return self.joined_over_all(shared::Asked::Own, from, to);
         }
         self.rails().joined(from, to)
     }
@@ -2108,6 +2108,9 @@ impl Session {
 
     /// Their names, in the map's order.
     pub fn connected_cities(&self) -> Vec<String> {
+        if self.shared_track {
+            return self.connected_over_all(None);
+        }
         self.rails().connected(&self.places)
     }
 

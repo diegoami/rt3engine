@@ -1125,6 +1125,9 @@ pub(crate) const BARS_SINCE: u32 = 5;
 pub(crate) const UPGRADES_SINCE: u32 = 6;
 /// Since this one the save's buildings stop track (`obstacles` 1).
 pub(crate) const OBSTACLES_SINCE: u32 = 7;
+/// Since this one track may join another company's (`shared_track` 1), and does where it does
+/// in the save. No game has it yet.
+pub(crate) const SHARED_SINCE: u32 = 8;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -4058,6 +4061,23 @@ fn imported_session(
     source.refuse_strange(&save, bytes, &label)?;
     let rules = ImportedRules::newest(source.rules(), &save, bytes).map_err(named)?;
     import_session(source, path, &save, bytes, rules, months, seed)
+        .map_err(|why| why.message().to_string())
+}
+
+/// [`new_imported_save_session`] where track joins another company's as it does in the save.
+pub fn new_imported_save_session_with_joints(
+    root: &Path,
+    path: &Path,
+    (months, seed): (u32, u64),
+) -> Result<Session, String> {
+    let bytes = fs::read(path).map_err(|why| format!("cannot read the save: {why}"))?;
+    let source = Source::plain(root.to_path_buf());
+    let save = state_of(source.rules(), &bytes)?;
+    let rules = ImportedRules {
+        state: SHARED_SINCE,
+        ..ImportedRules::newest(source.rules(), &save, &bytes)?
+    };
+    import_session(&source, path, &save, &bytes, rules, months, seed)
         .map_err(|why| why.message().to_string())
 }
 

@@ -35,7 +35,9 @@ pub fn joint_near(
 
 /// Whether track may join that company's at exactly `at`.
 pub(super) fn is_joint(world: &dyn TrackWorld, company: u32, at: WorldPoint) -> bool {
-    world.shares_track() && line_at(world, company, at).is_some_and(|line| on_the_ground(line, at))
+    let exact = |line: &Line| distance(nearest_on(line.points(), at), at) <= CONTACT_TOLERANCE;
+    let line = line_at(world, company, at);
+    world.shares_track() && line.is_some_and(|line| exact(line) && on_the_ground(line, at))
 }
 
 /// The unit directions in which track leaves that company's line at `at`: along it, either
@@ -89,6 +91,24 @@ pub(super) fn check_leads(
 }
 
 impl Network {
+    /// Notes that an end of a line that stood as the game began joins a company's track.
+    pub(crate) fn stand_joint(&mut self, line: usize, end: u8, company: u32) {
+        let join = |network: &mut Network| {
+            if network.joins[line][usize::from(end)].is_none() {
+                network.joins[line][usize::from(end)] = Some(Join::Another { company });
+                let own = |one: &(WorldPoint, usize, u8)| (one.1, one.2) == (line, end);
+                network.live_ends.retain(|one| !own(one));
+            }
+        };
+        join(self);
+        if let Some(stood) = &self.stood {
+            let mut alone = stood.alone.clone();
+            join(&mut alone);
+            let lines = Arc::clone(&stood.lines);
+            self.stood = Some(Arc::new(Stood { lines, alone }));
+        }
+    }
+
     /// The network without the joints to a company's track that has gone where they are: an
     /// end like any other is left. As where track is taken down, no undo reaches past it.
     /// `None` where all of them hold.
@@ -114,10 +134,13 @@ impl Network {
     }
 }
 
-/// Whether a place is on a line.
+/// How far a joint may lie off the other's line. One that is laid is on it; in a save of the
+/// original the pieces of two companies meet only about there.
+pub(crate) const JOINT_REACH: f64 = 0.5;
+
+/// Whether a joint at a place is with a line.
 pub(crate) fn is_on(line: &Line, at: WorldPoint) -> bool {
-    !line.is_far_from(&[at], 1.0)
-        && distance(nearest_on(line.points(), at), at) <= CONTACT_TOLERANCE
+    !line.is_far_from(&[at], 1.0) && distance(nearest_on(line.points(), at), at) <= JOINT_REACH
 }
 
 fn line_at(world: &dyn TrackWorld, company: u32, at: WorldPoint) -> Option<&Line> {

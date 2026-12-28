@@ -96,7 +96,7 @@ impl Network {
                 let theirs = first(1).map(|(_, path)| now[1][*path]);
                 let onto = theirs
                     .map(|path| (nearest_segment(&network.paths[path], at).1, path))
-                    .filter(|(away, _)| *away <= CONTACT_TOLERANCE)
+                    .filter(|(away, _)| *away <= shared::JOINT_REACH)
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 network.joins[path][end] = onto.map(|(_, path)| Join::Branch { path });
                 match onto {

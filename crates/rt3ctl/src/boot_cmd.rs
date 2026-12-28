@@ -34,7 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
-    UPGRADES_SINCE,
+    SHARED_SINCE, UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -638,6 +638,10 @@ pub(crate) fn import_session(
         })
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
+        .and_then(|session| match state >= SHARED_SINCE {
+            true => session.with_shared_track(),
+            false => Some(session),
+        })
         .and_then(|session| session.with_railways(railways))
         .and_then(|session| match rivals {
             Some(rivals) => session.with_rivals(rivals),
