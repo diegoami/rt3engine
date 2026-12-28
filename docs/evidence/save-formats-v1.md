@@ -63,6 +63,15 @@ block of 264 behind the tag `0x3714`, which follows that list (written at
 `0x004450a9`). In a 9901 save it is found from the list's end. For 9701 the
 fixed place stays, and in all five private 9701 saves both ways lead to it.
 
+*Corrected 2026-12-28:* a map can have a shorter list. In every save of *Italy* the name is 819
+bytes earlier, and they were all refused. It is looked for behind the list in 9701 too now, and at
+the fixed place where the list does not read; never behind that place, so that a 9901 save that
+calls itself 9701 is still refused. The field has **the file the game was opened from**: with its
+path where the map was named to the program (`..\maps\Italy.gmp`), and where a save was opened and
+the game saved again, **that save's name** (`plan.gms`). Then the field of 51 bytes behind it says
+which map it is: in 634 of 635 saves at hand it is the map's file name without its ending, and the
+one other has none. Such saves were refused on every map.
+
 ## What was compared
 
 Three starts of one scenario, *British Isles*, January 1829, one by each

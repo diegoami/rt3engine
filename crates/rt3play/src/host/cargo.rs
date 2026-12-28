@@ -211,6 +211,9 @@ impl SessionHost {
     /// The list of the open page, in the order in which the company came to its rows.
     pub(super) fn ledger_lists(&self) -> LedgerLists {
         match self.ledger {
+            Some(LedgerPage::Overview) => self.overview_book(),
+            Some(LedgerPage::Haulage) => self.haulage_book(),
+            Some(LedgerPage::Companies) => self.company_book(),
             Some(LedgerPage::Trains) => self.train_book(),
             Some(LedgerPage::Stations) => self.station_book(),
             Some(LedgerPage::Balance) => self.balance_book(),
@@ -238,7 +241,7 @@ impl SessionHost {
                 head("", "Oil"),
                 head("", "Water"),
                 head("", "Sand"),
-                head("", "Speed"),
+                head("Mean", "speed"),
                 head("Profit", &this),
                 head("Profit", &last),
                 head("Profit", "in all"),
@@ -248,7 +251,8 @@ impl SessionHost {
         };
         for train in session.trains() {
             let haul = train.haul;
-            let part = |part: f64| number(Some(part * 100.0), |part| format!("{part:.0}%"));
+            let part =
+                |part: f64| number(Some((part * 100.0).floor()), |part| format!("{part:.0}%"));
             let none = || number(None, |_| String::new());
             let stores = match haul {
                 Some(haul) => [haul.oil, haul.water, haul.sand].map(part),
@@ -257,7 +261,7 @@ impl SessionHost {
             let old = haul
                 .zip(year)
                 .map(|(haul, year)| f64::from((year - haul.bought).max(0)));
-            let speed = session.pace(train.id).map(|pace| pace.speed);
+            let speed = train.mean_speed;
             let profit = train.operating.map(|one| one.profit());
             let (before, all) = train.profits.unzip();
             let paid = |sum: Option<f64>| number(sum.filter(|_| books), money);
@@ -275,7 +279,7 @@ impl SessionHost {
                     oil,
                     water,
                     sand,
-                    number(speed, |speed| format!("{speed:.0}")),
+                    number(speed.map(f64::floor), |speed| format!("{speed:.0}")),
                     paid(profit),
                     paid(before.flatten()),
                     paid(all),
@@ -351,7 +355,9 @@ impl SessionHost {
             takings.sort_by_key(|one| std::cmp::Reverse(one.year));
         }
         for year in takings {
-            let all: Vec<&CargoLine> = year.lines.iter().collect();
+            // What came in before the game was taken over from a save, which has it by kind only.
+            let before = self.brought_before(year.year);
+            let all: Vec<&CargoLine> = year.lines.iter().chain(&before).collect();
             let name = if Some(year.year) == now {
                 format!("{} so far: loads, paid", year.year)
             } else {
@@ -360,9 +366,17 @@ impl SessionHost {
             rows.push(row(true, name, &all));
             let express = |line: &&&CargoLine| self.session.is_express(&line.cargo);
             let one = |line: &&CargoLine| row(false, plain_name(&line.cargo).to_string(), &[line]);
-            rows.extend(all.iter().filter(express).map(one));
-            let goods: Vec<&CargoLine> =
-                all.iter().filter(|line| !express(line)).copied().collect();
+            let known: Vec<&CargoLine> = year.lines.iter().collect();
+            rows.extend(before.iter().map(|line| LedgerRow {
+                name: line.cargo.clone(),
+                ..row(false, String::new(), &[line])
+            }));
+            rows.extend(known.iter().filter(express).map(one));
+            let goods: Vec<&CargoLine> = known
+                .iter()
+                .filter(|line| !express(line))
+                .copied()
+                .collect();
             if goods.len() > 1 {
                 rows.push(row(false, "All goods".to_string(), &goods));
             }
@@ -384,6 +398,32 @@ impl SessionHost {
             });
         }
         rows
+    }
+
+    /// What the trains were paid in a year before the game was taken over from a save.
+    fn brought_before(&self, year: i32) -> Vec<CargoLine> {
+        use rt3_kit::companies::{Hauled, Line};
+        let Some((then, books)) = self.session.taken_over() else {
+            return Vec::new();
+        };
+        let Ok(ago) = usize::try_from(then - year) else {
+            return Vec::new();
+        };
+        let kinds = [
+            ("Passengers and mail", Hauled::Express, Line::ExpressRevenue),
+            ("Goods", Hauled::Goods, Line::FreightRevenue),
+        ];
+        let line = |(name, what, line): (&str, Hauled, Line)| {
+            let dollars = books.line(line, ago)?;
+            let [loads, _] = books.hauled(what, ago)?;
+            Some(CargoLine {
+                cargo: format!("{name}, before you came"),
+                loads,
+                dollars,
+            })
+        };
+        let lines = kinds.into_iter().filter_map(line);
+        lines.filter(|line| line.dollars.abs() >= 0.5).collect()
     }
 
     /// The passengers, mail and troops of a station: those whom track of the company's

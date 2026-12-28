@@ -12,14 +12,16 @@ use sound::Clip;
 
 use crate::chrome::{Chrome, Control, MenuDo};
 use crate::clock::Speed;
+use crate::launch::{Launcher, Target};
 use crate::SessionHost;
 
 /// The archives under `Data/Sound` that are read.
-pub const ARCHIVES: [&str; 4] = [
+pub const ARCHIVES: [&str; 5] = [
     "RT3SoundInterface.PK4",
     "RT3SoundTrains.PK4",
     "RT3SoundBuildings.PK4",
     "RT3SoundWeather.PK4",
+    "RT3SoundNature.PK4",
 ];
 
 /// One train's money rings once for so many dollars (`0x004adf30`), at most ten times, and so
@@ -61,6 +63,10 @@ pub enum Button {
     /// A line of a list.
     Row,
     Small,
+    /// The start screen's own: its large ones, its small ones, and a line of its lists.
+    Start,
+    StartSmall,
+    StartRow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,7 +95,7 @@ pub enum Effect {
 impl Effect {
     /// The original's own table (`0x005f0828`): how loud, and which file.
     fn row(self) -> (f32, &'static str) {
-        use Button::{Arrow, Dialog, Row, Small, Tool};
+        use Button::{Arrow, Dialog, Row, Small, Start, StartRow, StartSmall, Tool};
         match self {
             Effect::Down(Tool) => (1.0, "butmediumgamedown"),
             Effect::Up(Tool) => (1.0, "butmediumgameup"),
@@ -102,6 +108,12 @@ impl Effect {
             Effect::Up(Row) => (0.0, "selectlarge"),
             // It has the same for both. The table says 0.45, and 1.07 was measured of one.
             Effect::Down(Small) | Effect::Up(Small) => (1.0, "butsmallrectdown"),
+            Effect::Down(Start) => (1.0, "butbigsetupdown"),
+            Effect::Up(Start) => (1.0, "butbigsetupup"),
+            Effect::Down(StartSmall) => (0.7, "butsmallsetupdown"),
+            Effect::Up(StartSmall) => (0.7, "butsmallsetupup"),
+            Effect::Down(StartRow) => (1.0, "selectsmall"),
+            Effect::Up(StartRow) => (0.0, "selectsmall"),
             Effect::Time => (1.0, "game_time"),
             // 0.25 in the table, and two of them together were heard.
             Effect::Track => (0.5, "laytrack3"),
@@ -148,6 +160,27 @@ pub fn timed(heard: &[Heard], chance: &mut dyn FnMut(usize) -> usize) -> Vec<(He
         }
     }
     all
+}
+
+impl Effect {
+    /// What kind of sound it is, for a film to leave some out.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Effect::Rings(_) => "ching",
+            _ => self.file(),
+        }
+    }
+}
+
+impl Heard {
+    /// The same with so many rings of money at the most.
+    pub fn with_rings(self, most: usize) -> Heard {
+        let effect = match self.effect {
+            Effect::Rings(times) => Effect::Rings(times.min(most)),
+            other => other,
+        };
+        Heard { effect, ..self }
+    }
 }
 
 /// How often the money of a train rings.
@@ -254,6 +287,51 @@ struct Seen {
 #[derive(Debug, Clone, Default)]
 pub struct Ear {
     seen: Option<Seen>,
+}
+
+/// Listens to the start screen.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StartEar {
+    pressed: Option<Target>,
+}
+
+impl StartEar {
+    pub fn hear(&mut self, launcher: &Launcher, width: u32) -> Vec<Heard> {
+        let now = launcher.pressed();
+        let was = std::mem::replace(&mut self.pressed, now);
+        if was == now {
+            return Vec::new();
+        }
+        let at = |target: Target, effect: Effect| {
+            let rect = launcher.rect_of(target);
+            let across = rect.map(|rect| rect.centre().0 as f32 / width.max(1) as f32);
+            Heard {
+                effect,
+                across: across.unwrap_or(0.5),
+            }
+        };
+        let up = was.map(|one| at(one, Effect::Up(of_target(one))));
+        let down = now.map(|one| at(one, Effect::Down(of_target(one))));
+        let all = up.into_iter().chain(down);
+        all.filter(|one| one.effect.row().0 > 0.0).collect()
+    }
+}
+
+fn of_target(target: Target) -> Button {
+    match target {
+        Target::Offer(_) | Target::Game(_) | Target::Original(_) | Target::Win(_) => {
+            Button::StartRow
+        }
+        Target::Level
+        | Target::FewerComputerPlayers
+        | Target::MoreComputerPlayers
+        | Target::Number
+        | Target::Games
+        | Target::Originals
+        | Target::Newer
+        | Target::Older => Button::StartSmall,
+        _ => Button::Start,
+    }
 }
 
 impl Ear {
@@ -381,6 +459,9 @@ mod tests {
             Button::Arrow,
             Button::Row,
             Button::Small,
+            Button::Start,
+            Button::StartSmall,
+            Button::StartRow,
         ];
         let mut effects: Vec<Effect> = buttons.iter().map(|one| Effect::Down(*one)).collect();
         effects.extend(buttons.iter().map(|one| Effect::Up(*one)));

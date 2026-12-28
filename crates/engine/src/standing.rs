@@ -91,6 +91,8 @@ pub struct Line {
     /// What was paid for each of `pieces`, as far as the map says; nothing for the second
     /// half of one.
     paid: Vec<f64>,
+    /// How much ran over each of `pieces` before the game began. A view, not in the digest.
+    passed: Vec<f64>,
     /// Two corners of the box round its points.
     corners: [WorldPoint; 2],
 }
@@ -127,6 +129,7 @@ impl Line {
         (finite && fits && grows).then(|| Line {
             corners: corners(&points),
             paid,
+            passed: vec![0.0; pieces.len()],
             points,
             heights,
             along,
@@ -142,6 +145,21 @@ impl Line {
             self.paid = paid;
         }
         self
+    }
+
+    /// What ran over each of its legs before the game began, where anything did: on double track
+    /// over both together, of which the map counts each half (`0x0048a590`).
+    pub(crate) fn passed(&self) -> impl Iterator<Item = ([WorldPoint; 2], f64)> + '_ {
+        let legs = self.pieces.iter().zip(&self.passed).enumerate();
+        let both = |piece: &Piece| match piece.layout {
+            Layout::Double => 2.0,
+            _ => 1.0,
+        };
+        legs.filter(|(_, (_, count))| **count > 0.0)
+            .map(move |(leg, (piece, count))| {
+                let ends = [self.points[leg], self.points[leg + 1]];
+                (ends, count * both(piece))
+            })
     }
 
     pub fn points(&self) -> &[WorldPoint] {
@@ -200,6 +218,7 @@ impl Line {
             pieces: self.pieces[first..last].to_vec(),
             onto: [None; 2],
             paid: self.paid[first..last].to_vec(),
+            passed: self.passed[first..last].to_vec(),
         }
     }
 
@@ -382,6 +401,20 @@ pub struct Train {
     pub run: f64,
     /// What its cars hold.
     pub goods: Vec<Goods>,
+    /// Its accounts before the game began. A view, not in the digest.
+    pub books: TrainBooks,
+}
+
+/// What a train did before the game began: what it brought, its upkeep and its fuel, both less
+/// than nothing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrainBooks {
+    /// This year's and those before, back to the one it was bought in.
+    pub years: Vec<[f64; 3]>,
+    /// The sums of all years that are over.
+    pub before: [f64; 3],
+    /// Its mean speed in miles an hour.
+    pub pace: f64,
 }
 
 impl Train {
@@ -406,6 +439,7 @@ impl Train {
             along: _,
             speed: _,
             run: _,
+            books: _,
             goods: _,
         } = self;
         writeln!(
@@ -474,6 +508,9 @@ pub struct Railway {
     pub works: Vec<(WorldPoint, f64)>,
     /// What was paid for each of `buildings`, as far as the map says.
     pub building_paid: Vec<f64>,
+    /// The loads that came to each of them and left, and what they were paid, in the year the
+    /// game begins in and the one before. A view, not in the digest.
+    pub building_moved: Vec<[[f64; 4]; 2]>,
 }
 
 /// How many of each kind of piece a railway has, a double one once.
@@ -828,6 +865,7 @@ fn railway(
             .map(|one| (one.at, one.paid))
             .collect(),
         building_paid: stations.iter().map(|one| one.paid).collect(),
+        building_moved: stations.iter().map(|one| one.moved).collect(),
     }
 }
 
@@ -909,6 +947,11 @@ fn taken_over(
         paid: price,
         speed: train.speed.max(0.0),
         run: train.run,
+        books: TrainBooks {
+            years: train.years.to_vec(),
+            before: train.before,
+            pace: train.pace,
+        },
         goods: goods.collect(),
     }
 }
@@ -1060,7 +1103,7 @@ fn lines(
         let mut points = vec![place[&start]];
         let mut heights = vec![pieces[first].heights[first_end]];
         let mut kinds = Vec::new();
-        let mut paid = Vec::new();
+        let (mut paid, mut passed) = (Vec::new(), Vec::new());
         let mut at_end = start;
         for &(piece, end) in walk {
             let one = pieces[piece];
@@ -1079,9 +1122,11 @@ fn lines(
                     ..kind
                 });
                 paid.extend([f64::from(one.state.paid), 0.0]);
+                passed.extend([one.passed; 2]);
             } else {
                 kinds.push(kind);
                 paid.push(f64::from(one.state.paid));
+                passed.push(one.passed);
             }
             points.push(to);
             heights.push(height);
@@ -1092,7 +1137,10 @@ fn lines(
             [start, at_end].map(|node| through.get(&node).copied())
         };
         let line = Line::new(points, heights, kinds, onto).expect("pieces have a length");
-        found.push(line.with_paid(paid));
+        found.push(Line {
+            passed,
+            ..line.with_paid(paid)
+        });
     }
     (found, places)
 }
@@ -1140,6 +1188,7 @@ mod tests {
     /// A piece from `a` to `b` with its links.
     fn piece(slot: u32, a: WorldPoint, b: WorldPoint, links: [Option<u32>; 3]) -> kit::Piece {
         kit::Piece {
+            passed: 0.0,
             slot,
             ends: [a, b],
             heights: [10.0, 12.0],

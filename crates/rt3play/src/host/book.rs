@@ -1,6 +1,7 @@
 //! The ledger's other pages (#653, `docs/evidence/ledger-v1.md`): what a company has and
 //! owes, what its shares stood for, the industries, the cargoes, and who owns how much.
 
+use engine::session::Haulage;
 use rt3_kit::companies::{Finance, Line, LEDGER_YEARS};
 use rt3_kit::typed::plain_name;
 
@@ -22,6 +23,51 @@ fn words(words: impl Into<String>) -> LedgerCell {
 
 fn whole(sum: f64) -> LedgerCell {
     number(Some(sum), money)
+}
+
+/// A count without its fraction, which the original cuts too, with commas at the thousands.
+fn thousands(number: f64) -> String {
+    let number = number.trunc();
+    let digits = format!("{:.0}", number.abs());
+    let mut out = String::new();
+    for (nth, digit) in digits.chars().enumerate() {
+        if nth > 0 && (digits.len() - nth) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    match number <= -0.5 {
+        true => format!("-{out}"),
+        false => out,
+    }
+}
+
+/// What came in for each load a mile, cut as there; nothing where none went.
+fn per(paid: f64, miles: f64) -> String {
+    match miles >= 0.5 {
+        true => format!("${:.0}", (paid / miles).trunc()),
+        false => "-".to_string(),
+    }
+}
+
+/// The headings of a table by the year.
+fn heads_of(years: &[(usize, i32)], last: Option<&str>) -> Vec<[String; 2]> {
+    let years = years.iter().map(|(_, year)| head("", &year.to_string()));
+    let last = last.map(|words| head("", words));
+    std::iter::once(head("", ""))
+        .chain(years)
+        .chain(last)
+        .collect()
+}
+
+fn lines_of(rows: Vec<Vec<LedgerCell>>) -> Vec<LedgerLine> {
+    let rows = rows.into_iter().enumerate();
+    rows.map(|(id, cells)| LedgerLine {
+        id,
+        picture: None,
+        cells,
+    })
+    .collect()
 }
 
 impl SessionHost {
@@ -46,6 +92,183 @@ impl SessionHost {
             one.books.clone(),
             Some(one.share_price),
         ))
+    }
+
+    /// The years a table has: this one and two before it, as far as the company is that old.
+    fn years_of_a_table(&self) -> Vec<(usize, i32)> {
+        let now = self.session.date().map(|date| date.year as i32);
+        let founded = self.session.books().map(|books| books.founded_year);
+        let (Some(now), Some(founded)) = (now, founded) else {
+            return Vec::new();
+        };
+        let years = (0..3).map(|ago| (ago, now - ago as i32));
+        years
+            .filter(|(ago, year)| *ago == 0 || *year >= i32::from(founded))
+            .collect()
+    }
+
+    /// The year so far, with the two before, and in a line what the investors say.
+    pub(super) fn overview_book(&self) -> LedgerLists {
+        let session = &self.session;
+        let years = self.years_of_a_table();
+        let Some(books) = session.books().filter(|_| !years.is_empty()) else {
+            return LedgerLists {
+                none: "There are no books in this game.".to_string(),
+                ..LedgerLists::default()
+            };
+        };
+        let row = |name: &str, of: &dyn Fn(usize, i32) -> String| {
+            let figures = years.iter().map(|(ago, year)| words(of(*ago, *year)));
+            std::iter::once(words(name)).chain(figures).collect()
+        };
+        let known = |sum: Option<f64>, say: fn(f64) -> String| sum.map_or("-".to_string(), say);
+        let miles = |year: i32| session.haulage(Some(year)).miles.iter().sum::<f64>();
+        let rows: Vec<Vec<LedgerCell>> = vec![
+            row("Revenue", &|ago, _| known(books.revenue(ago), money)),
+            row("Profit", &|ago, _| known(books.profit(ago), money)),
+            row("Load miles", &|_, year| thousands(miles(year))),
+            row("Revenue a load mile", &|ago, year| {
+                per(books.revenue(ago).unwrap_or(0.0), miles(year))
+            }),
+            row("Cash at its end", &|ago, _| {
+                known(books.line(Line::Cash, ago), money)
+            }),
+            row("What it owed", &|ago, _| {
+                known(books.line(Line::Bonds, ago).map(|sum| -sum), money)
+            }),
+        ];
+        // `0x00429159`: thirteen words from the performance.
+        const SAY: [&str; 13] = [
+            "utterly outraged at",
+            "outraged at",
+            "quite fed up with",
+            "fed up with",
+            "highly annoyed with",
+            "annoyed with",
+            "neutral about",
+            "somewhat pleased with",
+            "pleased with",
+            "very pleased with",
+            "excited about",
+            "highly excited about",
+            "ecstatic about",
+        ];
+        const ECONOMY: [&str; 5] = ["Depression", "Recession", "Normal", "Prosperity", "Booming"];
+        let grade = ((books.performance + 58) / 9).clamp(0, 12) as usize;
+        let economy = session
+            .economy_state()
+            .and_then(|state| ECONOMY.get(state))
+            .map_or(String::new(), |state| format!(" Economy: {state}."));
+        let salary = match books.chairman_salary {
+            0 => String::new(),
+            salary => format!(" Your salary: {}.", money(f64::from(salary))),
+        };
+        LedgerLists {
+            title: format!("Investors are {} you.{economy}{salary}", SAY[grade]),
+            heads: heads_of(&years, None),
+            lines: lines_of(rows),
+            ..LedgerLists::default()
+        }
+    }
+
+    /// What the trains did, as the original's haulage report has it.
+    pub(super) fn haulage_book(&self) -> LedgerLists {
+        let session = &self.session;
+        let years = self.years_of_a_table();
+        let Some(books) = session.books().filter(|_| !years.is_empty()) else {
+            return LedgerLists {
+                none: "There are no books in this game.".to_string(),
+                ..LedgerLists::default()
+            };
+        };
+        let kinds = [Line::ExpressRevenue, Line::FreightRevenue];
+        // What came in in all, and of it for what travels and for goods.
+        let mut of: Vec<(Haulage, [f64; 3])> = Vec::new();
+        for (ago, year) in &years {
+            let [a, b] = kinds.map(|line| books.line(line, *ago).unwrap_or(0.0));
+            let all = books.revenue(*ago).unwrap_or(0.0);
+            of.push((session.haulage(Some(*year)), [all, a, b]));
+        }
+        let [a, b] = kinds.map(|line| books.line_lifetime(line));
+        let others = [Line::IndustryProfits, Line::MiscRevenue];
+        let others = others.map(|line| books.line_lifetime(line));
+        let all = a + b + others[0] + others[1];
+        of.push((session.haulage(None), [all, a, b]));
+        let row = |name: &str, say: &dyn Fn(&Haulage, [f64; 3]) -> String| {
+            let figures = of.iter().map(|(did, paid)| words(say(did, *paid)));
+            std::iter::once(words(name)).chain(figures).collect()
+        };
+        let sum = |both: [f64; 2]| both[0] + both[1];
+        let mut rows: Vec<Vec<LedgerCell>> = vec![
+            row("Loads", &|did, _| thousands(sum(did.loads))),
+            row("Load miles", &|did, _| thousands(sum(did.miles))),
+            row("Revenue", &|_, came| money(came[0])),
+            row("a load mile", &|did, came| per(came[0], sum(did.miles))),
+        ];
+        for (kind, name) in ["Passengers and mail", "Goods"].into_iter().enumerate() {
+            rows.push(row(name, &|_, came| money(came[kind + 1])));
+            rows.push(row("a load mile", &|did, came| {
+                per(came[kind + 1], did.miles[kind])
+            }));
+        }
+        rows.push(row("Breakdowns", &|did, _| thousands(did.breakdowns)));
+        rows.push(row("Crashes", &|did, _| thousands(did.crashes)));
+        // These are known as they are now.
+        let now = |name: &str, figure: String| {
+            let mut cells = vec![words(name), words(figure)];
+            cells.resize(of.len() + 1, words("-"));
+            cells
+        };
+        rows.push(now("Trains", session.trains().len().to_string()));
+        let miles = session.track_count(None).pieces / 2;
+        rows.push(now("Miles of track", thousands(miles as f64)));
+        LedgerLists {
+            heads: heads_of(&years, Some("In all")),
+            lines: lines_of(rows),
+            ..LedgerLists::default()
+        }
+    }
+
+    /// All companies there are: what came in this year, what was left, cash and track.
+    pub(super) fn company_book(&self) -> LedgerLists {
+        let session = &self.session;
+        let line = |id: usize, name: String, books: &Finance, miles: usize| LedgerLine {
+            id,
+            picture: None,
+            cells: vec![
+                words(name),
+                number(books.revenue(0), money),
+                number(books.profit(0), money),
+                whole(books.cash()),
+                number(Some(miles as f64), thousands),
+            ],
+        };
+        let own = session.books().map(|books| {
+            let miles = session.track_count(None).pieces / 2;
+            line(0, "Your company".to_string(), &books, miles)
+        });
+        let others = session.rivals().into_iter();
+        let others = others.filter(|one| one.ended.is_none());
+        let others = others.enumerate().map(|(nth, one)| {
+            let name = shortened(one.name);
+            // Cut as the original does, where others count half a mile as one.
+            let mut railways = session.others().iter();
+            let railway = railways.find(|railway| railway.company == one.id);
+            let miles = railway.map_or(one.miles, |railway| railway.count().pieces / 2);
+            line(nth + 1, name, &one.books, miles)
+        });
+        LedgerLists {
+            heads: vec![
+                head("", "Company"),
+                head("", "Revenue"),
+                head("", "Profit"),
+                head("", "Cash"),
+                head("Miles of", "track"),
+            ],
+            lines: own.into_iter().chain(others).collect(),
+            none: "There are no books in this game.".to_string(),
+            ..LedgerLists::default()
+        }
     }
 
     /// What the company had and owed at the end of each year, and has now.

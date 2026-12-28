@@ -7,7 +7,7 @@
 //! a scenario; with `--checkpoint` and `--log` it plays a session kept in
 //! that pair.
 
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
@@ -19,6 +19,7 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
+use rt3play::edge::Edge;
 use rt3play::{
     apply_to_view,
     chrome::{Chrome, Wish},
@@ -35,7 +36,10 @@ use rt3play::{
     pixels,
     screen::{self, Pixels, Screen},
     skin::Skin,
-    sounds::{effects::Ear, Sounds},
+    sounds::{
+        effects::{Ear, StartEar},
+        Sounds,
+    },
     view_for, watch, window, HostKey, Poll, Projection, SessionHost, Translator,
 };
 
@@ -50,7 +54,9 @@ Usage:
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--renderer auto|cpu|gpu] [--no-panels]
+           [--film-months <n>] [--film-fast] [--film-sound all|no-music|none]
+           [--renderer auto|cpu|gpu] [--no-panels]
+  rt3play --bot <scenario> --seed <n> --film <output.mp4> [and what goes with a film]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -181,8 +187,12 @@ Usage:
   --film <output.mp4> with --checkpoint and --log opens no window: it plays
   the kept game again from its first order, with the view on what is built,
   and gives the pictures to the program ffmpeg, which has to be installed.
-  The pair is only read. --film-ticks is how many ticks lie between two
+  The pair is only read. With --bot in their place the bot plays that game
+  first, which takes a minute or some, and it is kept nowhere. --film-fast
+  looks at less and shorter. --film-ticks is how many ticks lie between two
   pictures, of which there are 30 a second (default 3; a month has 30).
+  A film has the original's music and sounds, for your own use. One that is
+  to be shown to others should be made with --film-sound none.
 ";
 
 #[derive(Clone)]
@@ -211,8 +221,11 @@ struct Options {
     /// Where a film of the pair is written, and the ticks between two pictures of it.
     film: Option<PathBuf>,
     film_ticks: u64,
+    /// Less is looked at in it.
+    film_fast: bool,
     /// Only so many months of it.
     film_months: Option<u64>,
+    film_sound: film::Heard,
     /// The panels are put away at first, and in a film.
     no_panels: bool,
     /// The recording to watch: its folder, or a kept game's checkpoint.
@@ -246,7 +259,9 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         scale: Scale::X1,
         film: None,
         film_ticks: 3,
+        film_fast: false,
         film_months: None,
+        film_sound: film::Heard::default(),
         no_panels: false,
         watch: None,
         bot: None,
@@ -291,6 +306,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
             options.no_panels = true;
             continue;
         }
+        if arg == "--film-fast" {
+            options.film_fast = true;
+            continue;
+        }
         if arg == "--boxes" {
             options.boxes = true;
             continue;
@@ -325,6 +344,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                     .filter(|ticks| *ticks > 0)
                     .ok_or("--film-ticks needs a positive number")?
             }
+            "--film-sound" => options.film_sound = value.parse()?,
             "--film-months" => {
                 let months = value.parse().ok().filter(|months| *months > 0);
                 options.film_months = Some(months.ok_or("--film-months needs a positive number")?)
@@ -354,8 +374,11 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     if options.checkpoint.is_some() != options.log.is_some() {
         return Err("--checkpoint and --log go together".to_string());
     }
-    if options.film.is_some() && options.checkpoint.is_none() {
-        return Err("--film is of a kept game: name its --checkpoint and --log".to_string());
+    if options.film.is_some() && options.checkpoint.is_none() && options.bot.is_none() {
+        return Err(
+            "--film is of a kept game or of the bot's: name its --checkpoint and --log, or --bot"
+                .to_string(),
+        );
     }
     if options.seed.is_some() && options.bot.is_none() {
         return Err("--seed is the number of a game of --bot".to_string());
@@ -407,10 +430,23 @@ fn run(options: Options) -> Result<(), String> {
     }
 }
 
-/// Films a pair with ffmpeg. A file that is there is not written over.
+/// Films a pair, or a new game of the bot's, with ffmpeg. A file that is there is not written over.
 fn film(options: Options, output: &Path) -> Result<(), String> {
-    let (Some(checkpoint), Some(log)) = (options.checkpoint, options.log) else {
-        return Err("--film is of a kept game".to_string());
+    let profile = options.profile.unwrap_or_default();
+    let (game, path) = match (&options.bot, &options.checkpoint, &options.log) {
+        (Some(map), ..) => {
+            let map = scenario(map)?;
+            let seed = options.seed.unwrap_or_else(any_seed);
+            let root = root_of(&options, profile)?.ok_or("--bot needs --path or RT3_HOME")?;
+            println!("the bot plays {map}, --seed {seed}: it is filmed when it has ended");
+            (film::Game::Bots { map, seed }, Some(root))
+        }
+        (None, Some(checkpoint), Some(log)) => {
+            let (checkpoint, log) = (checkpoint.clone(), log.clone());
+            let kept = film::Game::Kept { checkpoint, log };
+            (kept, options.path.clone())
+        }
+        _ => return Err("--film is of a kept game".to_string()),
     };
     if output.exists() {
         return Err(format!("{} is there already", output.display()));
@@ -418,6 +454,15 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
     // The film's format wants even sides.
     let (width, height) = options.size.unwrap_or(SMALL);
     let (width, height) = (width & !1, height & !1);
+    // The pictures first and the sound beside them; both are put into one file at the end.
+    let heard = options.film_sound != film::Heard::None;
+    let [pictures_in, sound_in] =
+        ["pictures.mp4", "sound.wav"].map(|name| output.with_extension(name));
+    let first = if heard { &pictures_in } else { output };
+    let mut sound = match heard {
+        true => Some(Wave::create(&sound_in)?),
+        false => None,
+    };
     let mut ffmpeg = Command::new("ffmpeg")
         .args([
             "-n",
@@ -432,35 +477,49 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         .args(["-r", &film::RATE.to_string(), "-i", "-"])
         .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23"])
         .args(["-movflags", "+faststart"])
-        .arg(output)
+        .arg(first)
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|error| format!("--film needs the program ffmpeg: {error}"))?;
     let mut pictures = ffmpeg.stdin.take().ok_or("ffmpeg takes no pictures")?;
     let what = film::Film {
-        checkpoint,
-        log,
-        path: options.path,
+        game,
+        path,
         profile: options.profile,
         width,
         height,
         ticks: options.film_ticks,
+        fast: options.film_fast,
         months: options.film_months,
         bare: options.no_panels,
+        heard: options.film_sound,
         renderer: options
             .renderer
             .or_else(|| remembered().renderer())
             .unwrap_or(Renderer::Auto),
     };
-    let filmed = film::film(what, &mut |frame| {
+    let filmed = film::film(what, &mut |frame, moments| {
+        if let Some(sound) = &mut sound {
+            sound.write(moments)?;
+        }
         let written = pictures.write_all(&frame.rgba);
         written.map_err(|error| format!("ffmpeg takes no more pictures: {error}"))
     });
     drop(pictures);
     let ended = ffmpeg.wait().map_err(|error| error.to_string())?;
+    if let (Err(_), true) = (&filmed, heard) {
+        // Half a film is none, and its parts are of no use.
+        for part in [&pictures_in, &sound_in] {
+            let _ = std::fs::remove_file(part);
+        }
+    }
     let filmed = filmed?;
     if !ended.success() {
         return Err("ffmpeg could not write the film".to_string());
+    }
+    if let Some(sound) = sound {
+        sound.end()?;
+        join(&pictures_in, &sound_in, output)?;
     }
     println!(
         "{}: {} seconds, {} orders, {}",
@@ -470,6 +529,85 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         filmed.outcome
     );
     Ok(())
+}
+
+/// Puts the pictures and the sound of a film into one file, and takes the two away.
+fn join(pictures: &Path, sound: &Path, output: &Path) -> Result<(), String> {
+    let ended = Command::new("ffmpeg")
+        .args(["-n", "-loglevel", "error", "-i"])
+        .arg(pictures)
+        .arg("-i")
+        .arg(sound)
+        .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"])
+        .args(["-movflags", "+faststart"])
+        .arg(output)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !ended.success() {
+        return Err(format!(
+            "ffmpeg could not join the film; its parts are {} and {}",
+            pictures.display(),
+            sound.display()
+        ));
+    }
+    for part in [pictures, sound] {
+        std::fs::remove_file(part).map_err(|error| format!("{}: {error}", part.display()))?;
+    }
+    Ok(())
+}
+
+/// A wave file of two channels that is written as it comes.
+struct Wave {
+    file: std::io::BufWriter<std::fs::File>,
+    bytes: u32,
+}
+
+impl Wave {
+    const HEAD: u32 = 44;
+
+    fn create(path: &Path) -> Result<Wave, String> {
+        let file = std::fs::File::create_new(path);
+        let file = file.map_err(|error| format!("{}: {error}", path.display()))?;
+        let mut wave = Wave {
+            file: std::io::BufWriter::new(file),
+            bytes: 0,
+        };
+        wave.put(&[0; Wave::HEAD as usize])?;
+        Ok(wave)
+    }
+
+    fn put(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let written = self.file.write_all(bytes);
+        written.map_err(|error| format!("the film's sound: {error}"))
+    }
+
+    fn write(&mut self, moments: &[f32]) -> Result<(), String> {
+        let samples = moments.iter().map(|one| (one * 32_767.0) as i16);
+        let bytes: Vec<u8> = samples.flat_map(i16::to_le_bytes).collect();
+        self.bytes = self.bytes.saturating_add(bytes.len() as u32);
+        self.put(&bytes)
+    }
+
+    /// Writes the head, for now its length is known.
+    fn end(mut self) -> Result<(), String> {
+        let rate = film::SAMPLES;
+        let mut head = Vec::new();
+        head.extend(b"RIFF");
+        head.extend((self.bytes.saturating_add(Wave::HEAD - 8)).to_le_bytes());
+        head.extend(b"WAVEfmt ");
+        head.extend(16u32.to_le_bytes());
+        // Whole numbers, two channels of 16 bits.
+        head.extend([1u16, 2].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend([rate, rate * 4].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend([4u16, 16].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend(b"data");
+        head.extend(self.bytes.to_le_bytes());
+        let back = self.file.seek(std::io::SeekFrom::Start(0));
+        back.map_err(|error| format!("the film's sound: {error}"))?;
+        self.put(&head)?;
+        let flushed = self.file.flush();
+        flushed.map_err(|error| format!("the film's sound: {error}"))
+    }
 }
 
 /// The size of a picture that is drawn where no window tells one.
@@ -676,13 +814,7 @@ fn settle(
         let words = drawing.change(host);
         chrome.announce_news(&words, now_ms);
     }
-    let heard = ear.hear(chrome, host, clock);
-    sounds.play(&heard, chrome.options().sounds);
-    sounds.sites(host.sites_key(), || host.sites());
-    let percent = chrome.options().sounds;
-    let (trains, weather) = (host.running(), host.weather_heard());
-    sounds.world(&trains, weather, &host.listener(), now_ms, percent);
-    sounds.tell(&host.story(), chrome.options().speech);
+    sounds.hear(ear, (chrome, host), clock, now_ms);
     let sound = sound_keys(acts, sounds);
     if let Some(Wish::Silence) = wish {
         sounds.silence();
@@ -806,7 +938,8 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
     let mut drawn: Vec<u8> = Vec::new();
     let mut buffer = Pixels::default();
     let mut frames = 0u64;
-    let music = kept_options().options().music;
+    let set = kept_options().options();
+    let mut ear = StartEar::default();
     screen.sounds.in_game(false);
     screen.forget();
     while screen.is_open()
@@ -824,7 +957,9 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
         screen.sounds.from(root.as_deref());
         let asked = screen.asked();
         sound_keys(&asked, &mut screen.sounds);
-        screen.sounds.poll(poll.t_ms, music);
+        let heard = ear.hear(&launcher, size.0);
+        screen.sounds.play(&heard, set.sounds);
+        screen.sounds.poll(poll.t_ms, set.music);
         launcher.begin_early();
         let frame = launcher.draw();
         if frame.rgba != drawn || buffer.len() * 4 != frame.rgba.len() {
@@ -895,13 +1030,17 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
     })
 }
 
+/// A scenario of the launcher's list by its name.
+fn scenario(map: &str) -> Result<&'static str, String> {
+    let mut all = OFFERS.iter().map(|offer| offer.map);
+    all.find(|one| one.eq_ignore_ascii_case(map))
+        .ok_or_else(|| format!("--bot: there is no scenario {map:?} in the launcher's list"))
+}
+
 /// Lets the bot play a scenario by its name, and shows it.
 fn bot(options: Options, map: &str) -> Result<(), String> {
     let how = how(&options)?;
-    let offer = OFFERS
-        .iter()
-        .find(|offer| offer.map.eq_ignore_ascii_case(map))
-        .ok_or_else(|| format!("--bot: there is no scenario {map:?} in the launcher's list"))?;
+    let map = scenario(map)?;
     let root = root_of(&options, how.profile)?.ok_or("--bot needs --path or RT3_HOME")?;
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
     let shelf = shelf.ok_or("There is no folder for saved games. Set RT3_SAVES to one.")?;
@@ -909,7 +1048,7 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
         wait(screen)?;
         let skin = Rc::new(Skin::of(Some(&root), options.boxes));
         let setup = Setup {
-            map: offer.map,
+            map,
             level: Default::default(),
             computer_players: 0,
             seed: options.seed.unwrap_or_else(any_seed),
@@ -948,6 +1087,7 @@ fn watch_in(
     let mut screenshot = options.screenshot.clone();
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Pixels::default());
     let (mut title, mut told) = (String::new(), false);
+    let mut edge = Edge::default();
     let mut sea = 0;
     screen.forget();
     while screen.is_open()
@@ -957,6 +1097,12 @@ fn watch_in(
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
+        edge.look(
+            &game.chrome,
+            &mut game.host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let pause = screen.asked().contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
@@ -1126,6 +1272,7 @@ fn play_in(
     let mut open = None;
 
     let clock = Instant::now();
+    let mut edge = Edge::default();
     let mut session_clock =
         SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
     let paused = session_clock.paused();
@@ -1154,6 +1301,12 @@ fn play_in(
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the
         // session, and the chrome is told what the host shows now.
+        edge.look(
+            &chrome,
+            &mut host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let (routed, state) = window::poll(
             &mut chrome,
             &mut host,
@@ -1299,6 +1452,16 @@ mod tests {
             let options = parse(&args).expect("understood").expect("no help");
             assert!(options.no_panels && options.film == Some(PathBuf::from("a.mp4")));
         }
+    }
+
+    #[test]
+    fn a_film_can_be_of_a_game_of_the_bots() {
+        let of = |more: &[&str]| parse(&args(&[&["--film", "a.mp4"], more].concat()));
+        let options = of(&["--film-fast", "--bot", "Russia", "--seed", "318"]);
+        let options = options.expect("understood").expect("no help");
+        assert!(options.film_fast && options.bot.as_deref() == Some("Russia"));
+        assert_eq!(options.seed, Some(318));
+        assert!(of(&[]).is_err());
     }
 
     #[test]

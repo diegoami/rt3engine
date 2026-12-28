@@ -173,7 +173,7 @@ const HEARD_IN: f64 = 15.0;
 pub const HEARD: usize = 12;
 
 /// How loud the hardest rain is (`0x005ddb40`), for an ear: it comes from all sides.
-const RAIN: f64 = 0.43 * super::trains::EAR;
+const RAIN: f64 = 0.43 * super::trains::ALL_ROUND;
 /// Thunder is as loud as it can be up to here, and comes so many milliseconds later for each
 /// unit (`0x0054c900`).
 const THUNDER_NEAR: f64 = 3_000.0;

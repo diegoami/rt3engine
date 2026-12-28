@@ -20,7 +20,8 @@ only read.
    (`%APPDATA%\rt3engine\saves\rt3engine-lab`). You can also drop one on `tools\play.cmd`.
    No other program is needed. [How to make such a file](experiments.md#give-a-win-to-others).
 4. **Or let the bot play a new game**: choose a scenario with *Other*, then *Watch the bot*. This
-   game is kept, and *Watch* beside *Continue* shows it again.
+   game is kept, and *Watch* beside *Continue* shows it again. With a number typed beside it the bot
+   plays one certain game: [ten that are worth watching](games-worth-watching.md).
 5. **Or play yourself**: *New* and the scenario's name. *Take over* goes on with a game that you watch.
 
 ## Your first line
@@ -89,6 +90,8 @@ On Windows `Alt+F4` does not close the window. Its cross does, and `Esc`, *Quit*
   At 1920 x 1080 up to 110, at 2560 x 1440 up to 125. Windows counts a scaled screen smaller: one of
   2560 x 1440 at 150 per cent is 1707 x 960 for the program.
 - The options have the speed too, and which events are told in the upper left.
+- **The view moves** while the pointer rests at the window's edge, unless a button lies there or a sheet
+  is open. *The pointer at the window's edge* in the options turns that off.
 
 Everything that is set is kept beside the saved games, in `%APPDATA%\rt3engine\saves`.
 

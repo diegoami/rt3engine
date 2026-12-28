@@ -24,6 +24,19 @@ const WATER_AT: usize = 0xe0;
 const SAND_AT: usize = 0xe4;
 const SPEED_AT: usize = 0xcc;
 const RUN_AT: usize = 0x39;
+/// Its mean speed, to which each month's end adds a tenth (`0x004a8ec0`).
+const PACE_AT: usize = 0x18e;
+/// A train's accounts of ten years, this one first: what it brought, its upkeep and its fuel
+/// (`0x004a7270`), and what the years before came to of each (`0x004a72b0`).
+const TRAIN_YEARS_AT: [usize; 3] = [0x109, 0x131, 0x159];
+const TRAIN_BEFORE_AT: [usize; 3] = [0xfd, 0x101, 0x105];
+/// The same of a station: the loads that came and left, and what they were paid
+/// (`0x0047d7c0` to `0x0047d7f0`).
+const STATION_YEARS_AT: [usize; 4] = [0x4c4, 0x4ec, 0x514, 0x53c];
+/// How much ran over a piece of track (`0x0048dfe0`).
+const PASSED_AT: usize = 0x22a;
+/// The years of those accounts.
+pub const YEARS: usize = 10;
 /// The byte of a station's record that keeps its cargo there.
 const UNLOADS_ONLY_AT: usize = 0x5c9;
 /// The first of a station's five tables by cargo: the loads asked for, their price, when, the
@@ -65,6 +78,8 @@ pub struct Piece {
     /// The rails' height at each.
     pub heights: [f64; 2],
     pub state: TrackState,
+    /// How much ran over it, as the original counts: each month leaves 0.97 of it.
+    pub passed: f64,
 }
 
 /// A station, a service tower or a maintenance shed.
@@ -89,6 +104,8 @@ pub struct Station {
     /// Trains take nothing on there, by the map (`+0x5c9`). It holds only where cargo is made
     /// once, before the game ([`crate::buildings::is_made_once`]).
     pub unloads_only: bool,
+    /// The loads that came and left, and what they were paid, in this year and the last.
+    pub moved: [[f64; 4]; 2],
 }
 
 /// What a station remembers of a cargo (`docs/evidence/train-cargo-v1.md`): five tables of
@@ -128,6 +145,12 @@ pub struct Train {
     pub run: f64,
     /// What its cars hold, from the locomotive back. An empty car is left out.
     pub goods: Vec<Goods>,
+    /// What it brought, its upkeep and its fuel, both less than nothing: this year's and those
+    /// before, and the sums of all that are over.
+    pub years: [[f64; 3]; YEARS],
+    pub before: [f64; 3],
+    /// Its mean speed in miles an hour.
+    pub pace: f64,
 }
 
 /// What a car holds (`docs/evidence/train-cargo-v1.md`).
@@ -182,6 +205,11 @@ fn word(data: &[u8], at: usize) -> Option<i32> {
 fn float(data: &[u8], at: usize) -> Option<f64> {
     let value = f32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?);
     value.is_finite().then_some(f64::from(value))
+}
+
+/// A number that is only shown: nothing where the record has none.
+fn view(data: &[u8], at: usize) -> f64 {
+    float(data, at).unwrap_or(0.0)
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -239,6 +267,7 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
                 .data
                 .get(UNLOADS_ONLY_AT)
                 .is_some_and(|one| *one != 0),
+            moved: [0, 1].map(|ago| STATION_YEARS_AT.map(|at| view(&record.data, at + 4 * ago))),
         });
     }
     let mut works = Vec::new();
@@ -279,6 +308,7 @@ fn piece(record: &crate::sparse::SparseBlobRecord) -> Option<Piece> {
         ends: [middle(0, 1), middle(2, 3)],
         heights: state.rail_height.map(f64::from),
         state,
+        passed: view(&record.data, PASSED_AT),
     })
 }
 
@@ -322,6 +352,9 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
                 .iter()
                 .filter_map(|vehicle| goods(&cars, vehicle.car_slot))
                 .collect(),
+            years: std::array::from_fn(|ago| TRAIN_YEARS_AT.map(|at| view(data, at + 4 * ago))),
+            before: TRAIN_BEFORE_AT.map(|at| view(data, at)),
+            pace: view(data, PACE_AT),
         });
     }
     Some(trains)

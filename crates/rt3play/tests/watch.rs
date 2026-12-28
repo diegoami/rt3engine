@@ -581,10 +581,10 @@ fn logged(host: &SessionHost) -> Vec<String> {
     words.collect()
 }
 
-fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
+fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) -> Option<Vec<String>> {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping");
-        return;
+        return None;
     };
     let name = format!("rt3play-live-{}-{seed}", std::process::id());
     let folder = Temp(std::env::temp_dir().join(name));
@@ -652,6 +652,13 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     if months.is_none() {
         assert_eq!(watched, alone.state_digest());
         assert_eq!(orders.len(), alone.orders().len());
+        // One of the list is the game that the list means.
+        let list = include_str!("../../../docs/evidence/bot-trials/worth-watching.tsv");
+        let begins = format!("{map}\t{seed}\t");
+        if let Some(line) = list.lines().find(|line| line.starts_with(&begins)) {
+            let hex = watched.iter().map(|byte| format!("{byte:02x}"));
+            assert_eq!(line.rsplit('\t').next(), Some(&*hex.collect::<String>()));
+        }
     }
 
     // It is there again, and can be watched again with what the bot wrote.
@@ -669,6 +676,7 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) {
     seat.wait(1);
     assert_eq!(seat.watch.failure(), None);
     assert_eq!(shelf.games(None).len(), 1, "the diary is no game");
+    Some(logged)
 }
 
 #[test]
@@ -676,7 +684,25 @@ fn the_bot_is_watched_and_the_window_closed_in_the_middle() {
     the_bot_plays("Italy", 11, Some(8));
 }
 
-/// A whole game, where `RT3_WATCH_BOT` names a scenario of the launcher's list.
+/// Storms and breakdowns come within a month. The log has them on their day while one watches,
+/// and on the same day after the game was opened again.
+#[test]
+fn a_storm_has_the_same_day_in_a_game_that_is_opened_again() {
+    let Some(logged) = the_bot_plays("South East USA", 301, Some(21)) else {
+        return;
+    };
+    for words in ["A storm", "The storm is over", "has broken down"] {
+        let mut told = logged.iter().filter(|line| line.contains(words));
+        let within = told.any(|line| {
+            let tick = line.split(' ').next().and_then(|tick| tick.parse().ok());
+            tick.is_some_and(|tick: u64| !tick.is_multiple_of(30))
+        });
+        assert!(within, "{words}: {logged:?}");
+    }
+}
+
+/// A whole game, where `RT3_WATCH_BOT` names a scenario of the launcher's list, and
+/// `RT3_WATCH_SEED` its number if it is not 12.
 #[test]
 fn a_whole_game_of_the_bots_ends_as_it_does_alone() {
     let Ok(map) = std::env::var("RT3_WATCH_BOT") else {
@@ -684,7 +710,8 @@ fn a_whole_game_of_the_bots_ends_as_it_does_alone() {
         return;
     };
     let offer = OFFERS.iter().find(|offer| offer.map == map);
-    the_bot_plays(offer.expect("a scenario").map, 12, None);
+    let seed = std::env::var("RT3_WATCH_SEED").map_or(12, |seed| seed.parse().expect("a number"));
+    the_bot_plays(offer.expect("a scenario").map, seed, None);
 }
 
 /// A whole game of the bot's, with its diary, where one is named.

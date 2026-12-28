@@ -418,6 +418,7 @@ fn a_model_moves_and_is_seen_through_where_clear_on(mut card: Card) {
             at: [MIDDLE + by, 0.0, MIDDLE],
             along: [0.0, 1.0],
             sieve: false,
+            tint: None,
         }]
     };
     let camera = camera(&terrain, 64, 0, 1);
@@ -454,6 +455,7 @@ fn a_part_is_turned_about_its_hub_and_goes() {
                 at: [MIDDLE, 0.0, MIDDLE],
                 along: [0.0, 1.0],
                 sieve: false,
+                tint: None,
             },
             hub: [0.0, 0.0, 20.0],
             turn: *turn,
@@ -761,6 +763,7 @@ fn a_thing_throws_its_shadow_away_from_the_sun() {
         at: [MIDDLE, 0.0, MIDDLE],
         along: [0.0, 1.0],
         sieve: false,
+        tint: None,
     }];
     let frame = {
         card.set_moving(&trains, &[]).unwrap();
@@ -903,6 +906,7 @@ fn things_that_move_are_given_anew_and_may_be_seen_through() {
                 at: [MIDDLE - 160.0 + 80.0 * nth as f64, 0.0, MIDDLE],
                 along: [0.0, 1.0],
                 sieve,
+                tint: None,
             })
             .collect();
         card.set_moving(&things, &[]).unwrap();
@@ -1013,6 +1017,7 @@ fn lamps_and_windows_are_lit_at_night() {
         at: [MIDDLE - 60.0, 0.0, MIDDLE],
         along: [0.0, 1.0],
         sieve: false,
+        tint: None,
     };
     let lamp = Lamp {
         at: [MIDDLE + 40.0, 60.0, MIDDLE],
@@ -1088,4 +1093,42 @@ fn it_rains_near_by_and_lightning_strikes() {
         let [one, next] = [16.0, 16.1].map(|at| card.draw(&camera, at).unwrap());
         assert!(one != next, "it falls");
     }
+}
+
+#[test]
+fn a_plain_world_is_grey_and_a_thing_in_it_has_its_tint_or_is_dark() {
+    let Some(mut card) = card() else { return };
+    let terrain = level(0);
+    card.country(&terrain, &meadow([20, 160, 40])).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    let white = Texture::new(vec![(64, vec![255; 64 * 64 * 4])]).unwrap();
+    let model = Rc::new(board(white));
+    let camera = camera(&terrain, 64, 0, 1);
+    let mut colours = |tint: Option<Rgb>, plain: bool| {
+        let thing = Thing {
+            model: Rc::clone(&model),
+            at: [MIDDLE, 0.0, MIDDLE],
+            along: [0.0, 1.0],
+            sieve: false,
+            tint,
+        };
+        card.set_moving(&[thing], &[]).unwrap();
+        card.plainly(plain);
+        let frame = card.draw(&camera, 0.0).unwrap();
+        let on = [MIDDLE, 15.0, MIDDLE].map(|v| (v * FIXED_PER_UNIT as f64) as i64);
+        let (x, y) = camera.pixel(on);
+        [
+            at(&frame, x, y),
+            at(&frame, 4.0, f64::from(frame.height) - 4.0),
+        ]
+    };
+    let [red, land] = colours(Some([254, 0, 0]), true);
+    assert!(near(red, [255, 0, 0], 4), "{red:?}");
+    assert!(near(land, [125, 126, 120], 2), "{land:?}");
+    let [dark, _] = colours(None, true);
+    assert!(near(dark, [128, 128, 128], 4), "{dark:?}");
+    // As it was, without the tint.
+    let [thing, land] = colours(Some([254, 0, 0]), false);
+    assert!(thing[1] > 100, "{thing:?}");
+    assert!(land[1] > land[0] + 50, "{land:?}");
 }

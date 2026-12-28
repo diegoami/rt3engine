@@ -87,6 +87,7 @@ use crate::railway::{
     StopView,
 };
 use crate::skin::Skin;
+use crate::sounds::nature::Land;
 use crate::store::StoreSink;
 use crate::{
     assets::{Assets, VehicleModel, STATIONS},
@@ -354,6 +355,8 @@ pub struct SessionHost {
     cargo_maps: u64,
     /// Another overview that is open, as it was worked out.
     overlook: Option<overlook::Open>,
+    /// How many overviews were worked out.
+    overlooked: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -393,6 +396,8 @@ pub struct SessionHost {
     /// The coins on the frame that was drawn last: the industry and the pixels.
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
+    /// What the map says of its cells, for the ear, once it was asked for.
+    land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
@@ -412,6 +417,8 @@ pub struct SessionHost {
     shift: on_card::Shift,
     glow: on_card::Glow,
     trees_aside: bool,
+    /// How far the next poll moves the view's content, in pixels.
+    slide: Option<(f64, f64)>,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -726,6 +733,7 @@ impl SessionHost {
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             overlook: None,
+            overlooked: 0,
             bank: (None, None),
             companies: false,
             borders,
@@ -745,6 +753,7 @@ impl SessionHost {
             line: RefCell::default(),
             hung: RefCell::default(),
             ends: RefCell::default(),
+            land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
             corner_room: 0,
@@ -756,6 +765,7 @@ impl SessionHost {
             shift: on_card::Shift::default(),
             glow: on_card::Glow::default(),
             trees_aside: false,
+            slide: None,
         };
         host.glow.spell = host.spell();
         host.glow.own = host.grade();
@@ -822,6 +832,7 @@ impl SessionHost {
     /// in the 3D view (milestone 10 claim C3), from `assets`.
     pub fn with_assets(mut self, assets: Rc<Assets>) -> SessionHost {
         self.assets = Some(assets);
+        self.land = std::cell::OnceCell::new();
         self.level();
         self
     }
@@ -1285,14 +1296,6 @@ impl SessionHost {
         self.session.orders()
     }
 
-    /// The log reads a month as it begins, as it does when a kept game is worked out again.
-    fn note_the_month(&mut self) {
-        let month = u64::from(self.session.rules().ticks_per_month);
-        if self.session.tick().is_multiple_of(month) {
-            self.read_log();
-        }
-    }
-
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         let before = self.session.tick();
@@ -1302,7 +1305,7 @@ impl SessionHost {
             let told = self.session.news().len();
             for _ in 0..ticks {
                 self.session.step();
-                self.note_the_month();
+                self.read_log();
                 if self.session.news().len() > told {
                     break;
                 }
@@ -1310,7 +1313,7 @@ impl SessionHost {
         } else {
             for _ in 0..ticks {
                 self.session.step();
-                self.note_the_month();
+                self.read_log();
             }
         }
         self.read_industries();
@@ -1680,6 +1683,11 @@ impl SessionHost {
                 return;
             };
             let ground: &dyn crate::Ground = &ground;
+            if let Some((dx, dy)) = self.slide.take() {
+                let (dx_world, dz_world) = ground.drag(dx, dy);
+                let pan = InputEvent::Pan { dx_world, dz_world };
+                pending.push(Pending::Event(pan));
+            }
             self.pointer = poll
                 .pointer
                 .position
@@ -2875,6 +2883,7 @@ impl SessionHost {
                 train,
                 running,
                 next: format!("Next: give train {idle} its stops (the train hammer)."),
+                meanwhile: Vec::new(),
             };
         }
         let guide = self.guide_to(train, running);
@@ -2887,6 +2896,10 @@ impl SessionHost {
         });
         match idle.or_else(|| self.next_service().filter(|_| running && !ended)) {
             Some(next) => Guide { next, ..guide },
+            None if guide.next.starts_with("Next: save ") => Guide {
+                meanwhile: self.meanwhile(),
+                ..guide
+            },
             None => guide,
         }
     }
@@ -3014,6 +3027,7 @@ impl SessionHost {
             train,
             running,
             next,
+            meanwhile: Vec::new(),
         }
     }
 
@@ -5026,6 +5040,11 @@ impl SessionHost {
         ))
     }
 
+    /// Moves the view's content by so many pixels with the next poll, as a drag does.
+    pub fn slide(&mut self, dx: f64, dy: f64) {
+        self.slide = Some((dx, dy));
+    }
+
     /// Lets trees be gone while track is laid, or stand always.
     pub fn set_trees_aside(&mut self, aside: bool) {
         self.trees_aside = aside;
@@ -5124,7 +5143,12 @@ impl SessionHost {
             self.session.changes_by_others(),
         );
         let lays = self.core.tool() == Tool::Track;
-        let laid = (self.drawn_draft(), self.unlaid.clone(), lays);
+        let laid = (
+            self.drawn_draft(),
+            self.unlaid.clone(),
+            lays,
+            self.overlook_turn(),
+        );
         let terrain = self.terrain.as_ref();
         let country = || {
             let assets = self.assets.as_ref().zip(terrain);
@@ -5132,7 +5156,14 @@ impl SessionHost {
         };
         let things = |models: &[ModelInput], aside: &[usize]| {
             let of = |one: &ModelInput| match one.beside {
-                scene::Beside::Train { id } => gpu3d::Thing::of(one, aside.contains(&id)),
+                scene::Beside::Train { id } => gpu3d::Thing {
+                    tint: self.colour_of_train(id),
+                    ..gpu3d::Thing::of(one, aside.contains(&id))
+                },
+                scene::Beside::Footprint { .. } => gpu3d::Thing {
+                    tint: self.colour_of_place(one.at),
+                    ..gpu3d::Thing::of(one, false)
+                },
                 _ => gpu3d::Thing::of(one, false),
             };
             models.iter().map(of).collect::<Vec<_>>()
@@ -5140,7 +5171,16 @@ impl SessionHost {
         let still = |sight| {
             let mut input = self.whole_input();
             let whole = input.clone();
-            let models = self.buildings(&input, Some(&sight)).concat();
+            let [mut models, towns] = self.buildings(&input, Some(&sight));
+            // An overview has no dwellings.
+            match self.overlook_turn() {
+                0 => models.extend(towns),
+                _ => {
+                    let dwelling =
+                        |slot: usize| (engine::track::DRAWN_BASE..BUILT_WORKS_BASE).contains(&slot);
+                    input.footprints.retain(|one| !dwelling(one.slot));
+                }
+            }
             let slots: std::collections::HashSet<usize> = (models.iter())
                 .filter_map(|one| match one.beside {
                     scene::Beside::Footprint { slot } => Some(slot),
@@ -5157,7 +5197,8 @@ impl SessionHost {
                 one.is_some_and(|one| one.upgraded)
             };
             let about = known.map(|known| world::About::of(&models, known, &upgraded));
-            let about = about.unwrap_or_default();
+            let mut about = about.unwrap_or_default();
+            about.tint(&|at| self.colour_of_place(at));
             let mut things = things(&models, &input.aside);
             things.extend(about.things);
             on_card::Made {
@@ -5201,7 +5242,13 @@ impl SessionHost {
                 rest: (raised.collect(), wires),
             }
         };
-        let tints = || self.wired_at();
+        let tints = || -> on_card::Tinted<'_> {
+            if let Some(tints) = self.track_overlooked() {
+                return tints;
+            }
+            let wired = self.wired_at();
+            Box::new(move |part| Some(world::tint(part, &wired)))
+        };
         let trains = |track: &[PlayerPathInput], sight| {
             let mut input = self.trains_on(track, Some(&sight));
             let models = std::mem::take(&mut input.models);
@@ -5247,7 +5294,9 @@ impl SessionHost {
                     .collect()
             })
         };
-        let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+        let plain = self.overlook_turn();
+        let natural = self.assets.as_ref();
+        let natural = natural.filter(|_| self.cargo_map.is_none() && plain == 0);
         let of = on_card::World {
             terrain,
             levelled: &self.levelled.corners,
@@ -5265,7 +5314,8 @@ impl SessionHost {
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
-            tints: lays.then_some(&tints),
+            tints: (lays || plain != 0).then_some(&tints),
+            plain,
             track: &track,
             worn: &worn,
             trains: &trains,

@@ -543,6 +543,10 @@ mod tests {
         let events = vec![
             json!({"date":"January 1855","tick":0,"reason":"Highest return","route":["Pit","Market"],"estimated_cost":200,"budget":500,"after_seq":3}),
             json!({"seq":4,"date":"May 1855","tick":122,"action":{"buy-train":{"locomotive":"Quick","cars":["Boxcar"]}},"cash_before":100,"cash_after":50}),
+            json!({"seq":5,"date":"May 1855","tick":122,"action":{"replace-locomotive":{"train":3,"locomotive":"Mogul"}},"cash_before":100,"cash_after":50}),
+            json!({"seq":6,"date":"May 1855","tick":122,"action":{"add-cars":{"train":3,"station":null,"caboose":true,"dining":true}},"cash_before":100,"cash_after":50}),
+            json!({"seq":7,"date":"May 1855","tick":122,"action":{"electrify":{"stretches":[]}},"cash_before":100,"cash_after":50}),
+            json!({"seq":8,"date":"May 1855","tick":122,"action":{"take-down-building":{"building":346}},"cash_before":100,"cash_after":50}),
             json!({"refused":"cash","action":{"issue-bond":{}}}),
         ];
         let render = |v: &Value| guide::markdown(v, &events, &[]);
@@ -555,6 +559,10 @@ mod tests {
             "order 3",
             "Quick",
             "gold in May 1855",
+            "Give train 3 a new locomotive, Mogul",
+            "Send train 3 from every stop with a caboose and a dining car",
+            "Hang a wire over track that stands",
+            "Take down building 346",
         ] {
             assert!(s.contains(word), "{s}")
         }

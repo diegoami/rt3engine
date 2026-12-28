@@ -41,6 +41,7 @@ pub enum MenuDo {
     Larger,
     Weather,
     Trees,
+    Edge,
     Darker,
     Brighter,
     Quieter,
@@ -209,6 +210,7 @@ impl Chrome {
             MenuDo::Trees => {
                 self.menu.options.trees_aside = !self.menu.options.trees_aside;
             }
+            MenuDo::Edge => self.menu.options.edge = !self.menu.options.edge,
             MenuDo::Weather => {
                 self.menu.options.weather = options::next_weather(self.menu.options.weather);
             }
@@ -297,6 +299,7 @@ impl Chrome {
             night,
             weather,
             trees_aside,
+            edge,
             ..
         } = self.menu.options;
         // Between two buttons what is set stands with its name.
@@ -348,6 +351,17 @@ impl Chrome {
             (
                 "Trees while track is laid".to_string(),
                 one(MenuDo::Trees, if trees_aside { "Hidden" } else { "Shown" }),
+            ),
+            (
+                "The pointer at the window's edge".to_string(),
+                one(
+                    MenuDo::Edge,
+                    if edge {
+                        "Moves the view"
+                    } else {
+                        "Does nothing"
+                    },
+                ),
             ),
         ]
     }

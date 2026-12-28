@@ -549,7 +549,8 @@ fn route_is_not_led_over_a_river_and_back() {
         return;
     };
     let mut session = window.host.session().clone();
-    for at in [[23_374.0, 8_410.0], [21_422.7, 7_253.4]] {
+    // The first stood 46 to the east, where a house is since `opening` 2.
+    for at in [[23_328.0, 8_410.0], [21_422.7, 7_253.4]] {
         let order = SessionOrder::BuildTracksideStation {
             at,
             heading: std::f64::consts::FRAC_PI_4,

@@ -1015,6 +1015,9 @@ pub struct Guide {
     pub running: bool,
     /// What to do next.
     pub next: String,
+    /// What to do while one saves for that, at length and in short: the first the bar has room for
+    /// is said behind it.
+    pub meanwhile: Vec<String>,
 }
 
 /// A town of the scenario's objective, as the guide bar and the radar show

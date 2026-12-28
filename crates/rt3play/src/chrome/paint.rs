@@ -739,11 +739,18 @@ impl Chrome {
             .unwrap_or(left)
             - self.art(12.0);
         let line = self.skin.line(&self.board, Face::Body);
+        // What to do meanwhile is said where there is room for all of it.
+        let next = &state.guide.next;
+        let both = state.guide.meanwhile.iter();
+        let mut both = both.map(|words| format!("{next} {words}"));
+        let words =
+            both.find(|words| self.skin.width(&self.board, Face::Body, words) <= right - left);
+        let words = words.unwrap_or_else(|| next.clone());
         self.skin.write(
             frame,
             &self.board,
             Face::Body,
-            &state.guide.next,
+            &words,
             (left, (self.viewport.y - line) / 2),
             NOTE,
             right,

@@ -144,6 +144,12 @@ const LINE_DIVIDEND_PER_SHARE: usize = 32;
 /// What the state of the economy makes of a price.
 const ECONOMY: [f64; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
 
+/// The loads hauled, and the next line times their miles: of all, of what travels, of goods.
+const LOADS_HAULED: usize = 22;
+
+/// The trains that broke down, and the next line those that crashed.
+const BREAKDOWNS: usize = 19;
+
 const LINES: usize = 43;
 /// The current year and the ten before it.
 pub const LEDGER_YEARS: usize = 11;
@@ -186,6 +192,15 @@ impl Counter {
     pub fn lifetime(self) -> f32 {
         self.this_year + self.prior_years
     }
+}
+
+/// Which loads are asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hauled {
+    All = 0,
+    /// Passengers, mail and troops.
+    Express = 1,
+    Goods = 2,
 }
 
 /// How fast a company hauled, of one kind of cargo or of all (`0x0042a2e0`).
@@ -247,6 +262,9 @@ pub struct Finance {
     pub performance: i32,
     /// The year of the chairman's last bonus, 0 for none.
     pub bonus_year: i32,
+    /// This year's trains that broke down, and those that crashed (`0x00423fe0`,
+    /// `0x00423fd0`). No part of the books' text.
+    pub mishaps_now: [i32; 2],
     /// When stock was issued last and the time before, in minutes; `None` for
     /// never.
     pub issued: [Option<i32>; 2],
@@ -435,6 +453,7 @@ impl Finance {
             dividends_paid: f32_at(data, 0x53)?,
             performance: i32_at(data, 0x34b)?,
             bonus_year: i32_at(data, 0x34f)?,
+            mishaps_now: [i32_at(data, 0xd0b)?, i32_at(data, 0xd0f)?],
             issued: [issue_date(data, 0x16b)?, issue_date(data, 0x173)?],
             loads: hauled(0x323, 22)?,
             express_loads: hauled(0x32f, 24)?,
@@ -469,6 +488,44 @@ impl Finance {
     /// the balance lines, cash to bonds, it is the present balance.
     pub fn line_lifetime(&self, line: Line) -> f64 {
         self.lifetime[line as usize]
+    }
+
+    /// The loads the company hauled in a year, 0 years ago being the running one, and the same
+    /// times the miles they went; `None` beyond the ten years kept.
+    pub fn hauled(&self, what: Hauled, years_ago: usize) -> Option<[f64; 2]> {
+        let kind = what as usize;
+        if years_ago == 0 {
+            let loads = [self.loads, self.express_loads, self.freight_loads][kind];
+            return Some([loads.this_year, self.haste[kind].miles].map(f64::from));
+        }
+        let line = LOADS_HAULED + 2 * kind;
+        let year = |line: usize| self.ledger[line].get(years_ago).copied();
+        Some([year(line)?, year(line + 1)?])
+    }
+
+    /// The same since the founding.
+    pub fn hauled_in_all(&self, what: Hauled) -> [f64; 2] {
+        // The table has the finished years, and this one is counted apart (`0x0042a5d0`).
+        let line = LOADS_HAULED + 2 * what as usize;
+        let [loads, miles] = self.hauled(what, 0).unwrap_or_default();
+        [self.lifetime[line] + loads, self.lifetime[line + 1] + miles]
+    }
+
+    /// The trains that broke down and those that crashed in a year, or since the founding.
+    pub fn mishaps(&self, years_ago: Option<usize>) -> Option<[f64; 2]> {
+        let lines = [BREAKDOWNS, BREAKDOWNS + 1];
+        let now = self.mishaps_now.map(f64::from);
+        match years_ago {
+            None => {
+                let [down, crashed] = lines.map(|line| self.lifetime[line]);
+                Some([down + now[0], crashed + now[1]])
+            }
+            Some(0) => Some(now),
+            Some(ago) => {
+                let [down, crashed] = lines.map(|line| self.ledger[line].get(ago).copied());
+                Some([down?, crashed?])
+            }
+        }
     }
 
     fn sum(&self, lines: &[Line], years_ago: usize) -> Option<f64> {

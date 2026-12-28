@@ -44,6 +44,7 @@ use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
 use crate::level::Bodies;
+use crate::sounds::nature::Land;
 use crate::world::{BridgeModels, BuildingModels, Chimney, Fitting, Fittings, SavedPieces, Sown};
 
 /// The archive of models, and the archives of textures, under an
@@ -595,6 +596,31 @@ impl Assets {
             smoke: texture(SMOKE),
             track: self.track.as_ref().map(|track| Rc::clone(&track.sheet)),
         }
+    }
+
+    /// What the map says of its cells, for the ear.
+    pub fn land(&self) -> Land {
+        let read = || {
+            let grid = rt3_kit::terrain::read_framed(&self.map)?;
+            let state = rt3_kit::cellstate::read(&self.map, &grid)?;
+            let trees = rt3_kit::trees::read(&self.map, &grid)?;
+            let (rows, cols) = (grid.rows, grid.cols);
+            // The table has a row and a column more than the terrain.
+            let cell = |at: usize| at / cols * (cols + 1) + at % cols;
+            let sea = |at| matches!(state.shore_class(cell(at)), Some(1 | 3 | 4 | 5));
+            let river = |at| state.is_flagged(cell(at)) == Some(true);
+            let airs = rt3_kit::territories::read_airs(&self.map);
+            Some(Land {
+                rows,
+                cols,
+                sea: (0..rows * cols).map(sea).collect(),
+                river: (0..rows * cols).map(river).collect(),
+                trees: trees.counts,
+                block_cols: airs.as_ref().map_or(1, |airs| airs.cols),
+                blocks: airs.map_or_else(Vec::new, |airs| airs.blocks),
+            })
+        };
+        read().unwrap_or_default()
     }
 
     /// Reads the trees of a map, each where the original has it

@@ -206,7 +206,14 @@ kept game is made, and the recording stays as it was.
 
 ### As a film
 
-A recorded run can be made into a film. It is the window's own picture, played again from the
+A game of the bot's can be made into a film by its scenario and its number, in one command:
+
+```sh
+rt3play --bot "South East USA" --seed 301 --size 1920x1080 --film-ticks 8 --film-fast --no-panels --film win.mp4
+```
+
+The bot plays it first, in a minute or some, and it is kept nowhere. [Ten that are worth it](games-worth-watching.md) have
+their numbers there. A recorded run, or a kept game, is named by its two files instead. The film is the window's own picture, played again from the
 first order: the view goes to what is done as in *Watch a win*, and it ends with the medal. The program `ffmpeg` has to be installed.
 
 ```sh
@@ -218,7 +225,10 @@ cargo build --locked --release -p rt3play
 ```
 
 The recording is only read, and the film is refused where it does not come to the very state
-that was recorded. `--film-ticks` is how much of the game goes by from one picture to the next
+that was recorded. `--film-fast` goes to fewer things and stays there for a shorter time, as the window does at *fast*:
+*South East USA* 301 is four and a half minutes long with it and five and a half without. It rides beside a train that was just bought every
+quarter of a minute. In every film it stays day, for at that pace nights come and go in seconds. `--no-panels` shows the world and
+the words alone. `--film-ticks` is how much of the game goes by from one picture to the next
 where nothing is looked at: a month has 30 ticks, a second 30 pictures. `--film-months 12` films the
 first year alone, and then does not compare the end. Any game kept by the window can be filmed too. A
 film shows the original's own pictures, so it stays out of Git like the recordings.

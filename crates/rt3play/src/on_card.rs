@@ -35,9 +35,15 @@ const LEAST_REACH: f64 = 8000.0;
 /// month and what others built.
 pub(crate) type BuiltKey = (usize, u32, usize);
 
-/// What changes the track beside that: the track being drawn, and what of it a
-/// watcher is not shown yet.
-pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>, bool);
+/// What changes the track beside that: the track being drawn, what of it a watcher is not
+/// shown yet, whether some is laid, and which overview is open.
+pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>, bool, u64);
+
+/// How each part of the track is tinted.
+pub(crate) type Tinted<'a> = Box<dyn Fn(&raster3d::Stretch) -> Option<Rgb> + 'a>;
+
+/// What the trains were given for: the moment, the railway, the overview and the place.
+type MovedKey = ((u64, u64), (BuiltKey, u64), Near);
 
 /// The place that things are laid out round.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -209,6 +215,13 @@ impl Glow {
         light.with(brighter, self.weather.unwrap_or(self.sky(months)))
     }
 
+    /// The hour of the day of that light: it is noon in the middle of the sixth month, and a
+    /// day has as many hours as its round has months.
+    pub fn hour(&self, months: f64) -> f64 {
+        let at = self.at.unwrap_or(self.goal(months));
+        (at - NOON + 12.0).rem_euclid(24.0)
+    }
+
     fn goal(&self, months: f64) -> f64 {
         match self.noon {
             true => NOON,
@@ -300,8 +313,10 @@ pub(crate) struct World<'a> {
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
     pub still: &'a dyn Fn(Sight) -> Made<Standing>,
-    /// Where track has a wire, while track is tinted.
-    pub tints: Option<&'a dyn Fn() -> world::WiredAt>,
+    /// How track is tinted, while it is.
+    pub tints: Option<&'a dyn Fn() -> Tinted<'a>>,
+    /// Which overview is open over a plain world: 0 for none.
+    pub plain: u64,
     pub track: &'a dyn Fn(Sight) -> Made<(Vec<PlayerPathInput>, Vec<raster3d::Strip>)>,
     /// Where the earth is worn, everywhere on the map.
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
@@ -340,7 +355,7 @@ struct Given {
     map: Option<Vec<Line>>,
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
-    still: Option<(BuiltKey, (u64, bool), Near)>,
+    still: Option<(BuiltKey, (u64, bool, u64), Near)>,
     /// The squares that are in a stream.
     wet: HashSet<[i64; 2]>,
     /// Where the earth is worn, for all that is built.
@@ -355,8 +370,8 @@ struct Given {
     raised: usize,
     laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
-    /// The moment, the railway and the place that the trains were given for.
-    moved: Option<((u64, u64), BuiltKey, Near)>,
+    /// For what the trains were given.
+    moved: Option<MovedKey>,
 }
 
 /// Where the time of a picture went, part after part.
@@ -670,7 +685,7 @@ impl Given {
             self.worn = Some((built, worn));
         }
         // No tree stands in the way of a map's colours, or of track where that is wanted.
-        let now = (built, (turn, world.grove.is_some()), near);
+        let now = (built, (turn, world.grove.is_some(), world.plain), near);
         if self.still != Some(now) {
             self.stand(world, built, near)?;
             self.still = Some(now);
@@ -681,11 +696,8 @@ impl Given {
             let around = near.camera().ok_or("a view without a camera")?;
             let (solids, strips) = match world.track_art {
                 Some(_) => {
-                    let wired = world.tints.map(|wired| wired());
-                    let tint = |part: &raster3d::Stretch| {
-                        wired.as_ref().map(|wired| world::tint(part, wired))
-                    };
-                    let tints = wired.is_some().then_some(&tint as raster3d::Tints);
+                    let tints = world.tints.map(|tints| tints());
+                    let tints = tints.as_ref().map(|tints| &**tints as raster3d::Tints);
                     raster3d::track_in_strips(&made.scene, world.terrain, &around, tints)
                 }
                 None => {
@@ -714,7 +726,7 @@ impl Given {
             self.moved = None;
             self.laid = Some(now);
         }
-        let now = (world.when, built, near);
+        let now = (world.when, (built, world.plain), near);
         if self.moved != Some(now) {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
@@ -733,6 +745,7 @@ impl Given {
             self.card.work(&parts)?;
             self.worked = Some(world.worked);
         }
+        self.card.plainly(world.plain != 0);
         self.card.blow(world.blown);
         self.card.lit(world.light.unwrap_or_default());
         self.card.draw(camera, world.seconds)

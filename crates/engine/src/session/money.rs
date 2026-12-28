@@ -98,6 +98,11 @@ impl Money {
         &self.books
     }
 
+    /// The books of the company as the map or the save has them.
+    pub(super) fn first_books(&self) -> Option<&Finance> {
+        self.opening.company.as_ref().map(|(books, _)| books)
+    }
+
     pub fn books_mut(&mut self) -> &mut Finance {
         &mut self.books
     }

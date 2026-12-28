@@ -51,6 +51,8 @@ const LEAVES_MS: u64 = 4_500;
 const RIDE_TICK_MS: u64 = 200;
 const LOAD_TICK_MS: u64 = 64;
 const BETWEEN_RIDES_MS: u64 = 3_000;
+/// How long after one ride a fast film has the next: it goes along with no train otherwise.
+const FILM_RIDES_MS: u64 = 16_000;
 /// How long the view goes along with a train where nothing is built, and how long it waits
 /// for one that stands.
 const ALONG_MS: u64 = 14_000;
@@ -646,6 +648,15 @@ impl Watch {
         }
     }
 
+    /// Waits until the bot has played its game to the end.
+    pub(crate) fn hear_it_out(&mut self) -> Result<(), String> {
+        while self.feed.is_some() {
+            self.listen();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        self.failure.clone().map_or(Ok(()), Err)
+    }
+
     /// Whether the window has come up to the bot.
     fn waits(&self, host: &SessionHost) -> bool {
         self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known
@@ -978,14 +989,19 @@ impl Watch {
         let mut seen = self.seen.clone();
         // With no train to look at the view goes to all that is done.
         let no_trains = host.session().trains().is_empty();
+        let rides = self.film && speed == Speed::Fast;
         let shown = |shot: &Shot| {
             // What was seen often is only named, but now and then.
-            let (often, rests) = shots::known(shot.kind);
+            let (often, rests) = match shot.kind {
+                Kind::Train if rides => (1, FILM_RIDES_MS),
+                kind => shots::known(kind),
+            };
             let (count, at) = seen.entry(shot.kind).or_default();
             let news = *count < often || time >= *at + rests || no_trains;
             let in_time = match shot.kind {
                 Kind::Goal | Kind::Merger => true,
                 Kind::Line => first || late(apart[0]),
+                Kind::Train if rides => news,
                 _ => news && late(apart[1]),
             };
             let shown = !skips && (in_time || next);
@@ -999,7 +1015,14 @@ impl Watch {
             // What is not gone to is said when all that is has been seen.
             let named = others.into_iter().find(|(_, weighty)| *weighty);
             self.afterwards = named.map(|(words, _)| words).or(self.afterwards.take());
+            // A train is the least of a day, and what a film is of.
+            let least = looked
+                .iter()
+                .skip(most)
+                .find(|shot| shot.kind == Kind::Train);
+            let train = least.filter(|_| rides).cloned();
             looked.truncate(most);
+            looked.extend(train);
             if !self.waits_to_show() {
                 self.told_to = self.before;
             }
