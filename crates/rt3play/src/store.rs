@@ -250,6 +250,9 @@ pub(crate) fn host_of(
             let masts = track.and_then(|track| rt3_kit::rail::track_masts(&track));
             let masts = masts.unwrap_or_default();
             assets.saved_pieces = crate::world::SavedPieces::new(&pieces, &masts);
+            // A save has a ground of its own.
+            let grid = rt3_kit::terrain::read_framed(&bytes);
+            assets.flat = grid.is_some_and(|grid| grid != world.terrain);
             assets.map = bytes;
         }
         Some(assets)

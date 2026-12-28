@@ -11,7 +11,7 @@ use engine::session::{
 };
 use engine::track::{
     grade_band, steepest_grade, BuildTrackPath, Contact, Footprint, GradeBand, Join, Provenance,
-    Refusal as TrackRefusal, SnapTarget, TargetKind, TrackSite, TrackWorld, WorldPoint, RED_GRADE,
+    Refusal as TrackRefusal, SnapTarget, TargetKind, TrackSite, TrackWorld, WorldPoint, EASY_GRADE,
 };
 use engine::world::World;
 use rt3_kit::rail::{TrackGraph, TrackPiece};
@@ -262,22 +262,22 @@ fn the_synthetic_path_between_the_stations_is_applied() {
 
 /// Milestone 10, claim C6: the declared grade refusal is gone. The slope
 /// north of z = 2500 rises half a unit a unit, 50 %: a path up it is
-/// accepted, and its grade is measured and banded red, where milestone 9
+/// accepted, and its grade is measured and banded yellow, 3.7 % as shown, where milestone 9
 /// refused it as `TooSteep`.
 #[test]
-fn a_path_over_steep_ground_is_accepted_and_banded_red() {
+fn a_path_over_steep_ground_is_accepted_and_banded_yellow() {
     let mut session = session();
     let points = [CHAIN_END, [1090.0, 2900.0]];
     let grade = steepest_grade(points[0], points[1], &session.track_world());
-    assert!(grade > RED_GRADE, "{grade}");
-    assert_eq!(grade_band(grade), GradeBand::Red);
+    assert!(grade > EASY_GRADE, "{grade}");
+    assert_eq!(grade_band(grade), GradeBand::Yellow);
     session
         .apply(build(&points, [chain_end(3), None]))
         .expect("a steep path is not refused for its grade");
     assert_eq!(session.network().paths(), &[points.to_vec()]);
-    // A flat one is green, a gentle one yellow, with the same rule.
+    // A flat one is green, and one of more than 6 % as shown red, with the same rule.
     assert_eq!(grade_band(0.0), GradeBand::Green);
-    assert_eq!(grade_band(0.03), GradeBand::Yellow);
+    assert_eq!(grade_band(0.36), GradeBand::Red);
 }
 
 #[test]

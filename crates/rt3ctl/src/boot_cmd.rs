@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path as FsPath, PathBuf};
 use std::process::ExitCode;
 
-use engine::carriage::{Opening, SavedTowns, Wanted};
+use engine::carriage::{Extras, Opening, SavedTowns, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::industry::IndustryRules;
 use engine::level::Level;
@@ -33,8 +33,8 @@ use serde_json::{json, Value};
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
-    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, OBSTACLES_SINCE,
-    SHARED_SINCE, UPGRADES_SINCE,
+    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
+    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -550,8 +550,16 @@ pub(crate) fn import_session(
     // There may be none at all, as on *Eastern China*.
     let rivals = engine::rivals::Rivals::of_version(rivals, of_rivals);
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
-    let railways = engine::standing::read(bytes, &rail_catalogue)
+    let mut railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
+    if state < EXTRAS_SINCE {
+        let all = railways.own.iter_mut().chain(&mut railways.others);
+        let trains = all.flat_map(|railway| &mut railway.trains);
+        trains.for_each(|train| {
+            train.extras.clear();
+            train.along = Extras::default();
+        });
+    }
     let open = open_water(bytes, &world.terrain)
         .ok_or_else(|| fail("the saved shore state does not read"))?;
     let by_table = bridges >= engine::bridge::TABLE_VERSION;
@@ -591,7 +599,12 @@ pub(crate) fn import_session(
     let driven = (state >= ECONOMY_SINCE).then(|| rt3_kit::trade::economy_driven(bytes));
     let driven = driven.flatten().unwrap_or_default();
     let bars = (state >= BARS_SINCE).then(|| rt3_kit::trade::build_bars(bytes));
-    let bars = bars.flatten().unwrap_or_default();
+    // What a save's map says of replacing and retiring is not held in a game that begins from it.
+    let bars = rt3_kit::trade::BuildBars {
+        replacing: false,
+        retiring: false,
+        ..bars.flatten().unwrap_or_default()
+    };
     let bodies = (state >= OBSTACLES_SINCE).then(|| freight.bodies.clone());
     let bodies = bodies.flatten();
     Session::from_map(world, u32::from(calendar.start.year), rules)
@@ -820,7 +833,8 @@ pub(crate) struct MapGame {
     pub services: Option<u32>,
     pub standing: bool,
     pub track_limit: bool,
-    pub build_bars: bool,
+    /// By the rules of a version.
+    pub build_bars: Option<u32>,
     /// Whether the buildings the game draws are in the way.
     pub obstacles: bool,
     /// Whether track may join another company's.
@@ -1103,8 +1117,13 @@ pub(crate) fn start_map_session(
             false => Some(session),
         })
         .and_then(|session| match build_bars {
-            true => session.with_build_bars(rt3_kit::trade::build_bars(bytes)?),
-            false => Some(session),
+            Some(version) => {
+                let mut bars = rt3_kit::trade::build_bars(bytes)?;
+                bars.replacing &= version >= 2;
+                bars.retiring &= version >= 2;
+                session.with_build_bars(bars)
+            }
+            None => Some(session),
         })
         .and_then(|session| match obstacles {
             true => session.with_obstacles(bodies?),

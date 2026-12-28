@@ -248,6 +248,50 @@ fn the_camera_goes_the_way_of_the_originals() {
     }
 }
 
+/// What is being drawn is track too, with a tint for each of its pieces.
+#[test]
+fn a_draft_is_tinted_piece_by_piece() {
+    let terrain = hills();
+    let line = |from: f64| scene::PlayerPathInput {
+        path: 0,
+        points: vec![[from, 800.0], [from, 1000.0]],
+        grades: Vec::new(),
+        raised: Vec::new(),
+        double: Vec::new(),
+    };
+    let input = scene::SceneInput {
+        player_track: vec![line(800.0)],
+        draft_track: vec![line(950.0)],
+        ..scene::SceneInput::default()
+    };
+    let scene = scene::build(&input);
+    let view = ViewState::at([900.0, 900.0], 64).unwrap();
+    let camera = Camera3::of(&view, 1000, 700).unwrap();
+    let camera = camera.with_lens(1.0, Some(&terrain));
+    let asked = std::cell::RefCell::new(Vec::new());
+    let tints = |part: &raster3d::Stretch| {
+        asked.borrow_mut().push(*part);
+        Some([if part.draft { 200 } else { 100 }, 0, 0])
+    };
+    let (solids, strips) = raster3d::track_in_strips(&scene, Some(&terrain), &camera, Some(&tints));
+    assert!(solids.is_empty(), "no dashes");
+    let asked = asked.into_inner();
+    let drafts = asked.iter().filter(|part| part.draft);
+    assert_eq!((asked.len(), drafts.count()), (12, 6), "33 units each");
+    for part in &asked {
+        let [from, to] = part.ends;
+        assert!((to[2] - from[2] - 100.0 / 3.0).abs() < 0.1);
+        let ground = raster3d::ground_at(&terrain, from[0], from[2]).unwrap();
+        assert!((from[1] - ground).abs() < 0.5);
+    }
+    let red = |face: &raster3d::Strip| face.tint.map(|tint| tint[0]);
+    for face in &strips.faces {
+        let draft = face.corners[0][0] > 875 * 16;
+        assert_eq!(red(face), Some(if draft { 200 } else { 100 }));
+    }
+    assert_eq!(strips.stops.len(), 4);
+}
+
 /// With the original's sheet track lies on a bank, over hills and through a bend: gravel
 /// under sleepers under rails, each at its place on the sheet, and an end that meets
 /// nothing is given apart.
@@ -271,7 +315,7 @@ fn track_is_laid_in_strips_of_the_originals_sheet() {
     let view = ViewState::at([900.0, 900.0], 64).unwrap();
     let camera = Camera3::of(&view, 1000, 700).unwrap();
     let camera = camera.with_lens(1.0, Some(&terrain));
-    let (solids, strips) = raster3d::track_in_strips(&scene, Some(&terrain), &camera);
+    let (solids, strips) = raster3d::track_in_strips(&scene, Some(&terrain), &camera, None);
     assert!(solids.is_empty(), "no declared bed, rail, plate or buffer");
     let unit = |value: i64| value as f64 / 16.0;
     let mut high = [(f64::MAX, f64::MIN); 3];
@@ -351,7 +395,8 @@ fn a_ramp_stands_on_walls_that_reach_the_ground() {
         let view = ViewState::at([800.0, 800.0], 64).unwrap();
         let camera = Camera3::of(&view, 1000, 700).unwrap();
         let camera = camera.with_lens(1.0, Some(&flat));
-        let (_, strips) = raster3d::track_in_strips(&scene::build(&input), Some(&flat), &camera);
+        let (_, strips) =
+            raster3d::track_in_strips(&scene::build(&input), Some(&flat), &camera, None);
         // What of the bank does not lie on the track's own level.
         let unit = |corner: [i64; 3]| corner.map(|value| value as f64 / 16.0);
         let over = |[x, y, _]: [f64; 3]| (x - 600.0) / 400.0 * top - y;

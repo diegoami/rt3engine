@@ -22,7 +22,7 @@ in `crates/engine/src/track.rs` and `crates/engine/src/route.rs`; checked by
 - The grade is still measured (`steepest_grade`: heights sampled at most 30
   units apart along each segment), shown as a percentage (the window title's
   *draft grade*) and banded: green up to 2 %, yellow up to 5 %, red above
-  `RED_GRADE` (formerly `MAX_GRADE`, a refusal threshold). The path is drawn
+  `RED_GRADE` (since 2026-12-28 up to 3 % and 6 %, as the original shows grades) (formerly `MAX_GRADE`, a refusal threshold). The path is drawn
   in its bands in 2D and 3D.
 - The wording table of the client no longer has `TooSteep`.
 
@@ -40,6 +40,13 @@ is 0 or 45 degrees. Every vertex and the midpoint of every segment is on the
 map and out of water, and no segment crosses a footprint; a segment costs its
 length times `1 + 20 × grade`. It is a planning aid: it plays no part in any
 order, and the session judges the path it returns as it judges any other.
+
+The corners of what it finds are rounded (`curve::round`), each bend checked by
+itself. The session asks a path for buildings at some places alone, and those lie
+elsewhere in the whole line than in one bend, so a bend could run over a house and
+the line be refused. Since 2026-12-28, where every way would be refused and one of
+them for a building, its bends are made again with no ground of a building under them
+(`round_strictly`). A line that could be laid before comes out as it did.
 
 ## The route command
 

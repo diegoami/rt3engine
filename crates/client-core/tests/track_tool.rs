@@ -470,7 +470,7 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
 
     // A steep interval between flat ends (the bump at x 1490–1520) is no
     // longer refused (milestone 10, claim C6): the draft takes it, and its
-    // grade is measured and banded red.
+    // grade is measured, and banded yellow: it is shown as 5.7 %.
     let mut core = self::core();
     let outcomes = clicks(&mut core, &WORLD, &[[1400.0, 400.0], [1700.0, 400.0]], 0);
     assert!(outcomes.iter().all(Option::is_none), "{outcomes:?}");
@@ -483,7 +483,7 @@ fn each_rule_refuses_a_click_or_commit_by_name() {
     assert!((grade - 1.0 / 3.0).abs() < 1e-9, "{grade}");
     assert_eq!(
         engine::track::grade_band(grade),
-        engine::track::GradeBand::Red
+        engine::track::GradeBand::Yellow
     );
 
     // A sharp bend is refused at its click; the draft keeps its bends.

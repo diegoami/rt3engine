@@ -7,9 +7,10 @@ use std::collections::BTreeSet;
 use super::Session;
 use crate::laying::Laying;
 use crate::route::{self, Bounds, Lines, Route};
+use crate::standing::Railway;
 use crate::track::{
-    distance, BuildTrackPath, Join, Refusal, TargetKind, TrackWorld, WorldPoint, MOST_ON_TRACK,
-    TERRAIN_CELL_UNITS,
+    distance, nearest_on_segment, shared, BuildTrackPath, Join, Refusal, TargetKind, TrackWorld,
+    WorldPoint, MOST_ON_TRACK, TERRAIN_CELL_UNITS,
 };
 
 /// Where a station takes track: the point, the join a path there names, and the unit
@@ -58,6 +59,16 @@ pub enum NoWay {
     Taken { first: bool },
     /// The search finds none.
     NotFound,
+}
+
+/// A way between two stations over another company's line: what is to be laid for it, and what
+/// that costs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverOthers {
+    pub company: u32,
+    /// From either station to the line, but for one that hangs on it already.
+    pub paths: Vec<BuildTrackPath>,
+    pub cost: f64,
 }
 
 /// Puts the points of a path between its ends on a fine grid. What a rival lays is worked out
@@ -109,6 +120,97 @@ impl Session {
         self.look_for_a_way([from, to], laying, within)
     }
 
+    /// The cheapest way between two stations of the company that uses another's line, in a game
+    /// where track can join it. `None` where no line comes nearer to them than they are to each
+    /// other. Like every way it is planned with: the session judges the orders.
+    pub fn way_over_others(&self, stations: [usize; 2], laying: Laying) -> Option<OverOthers> {
+        /// So many railways are looked at, those nearest to both stations first.
+        const LOOKED_AT: usize = 2;
+        if !self.shares_track() {
+            return None;
+        }
+        let [Some(a), Some(b)] = stations.map(|id| self.stands_at(id)) else {
+            return None;
+        };
+        let near = |railway: &Railway, at: WorldPoint| {
+            let lines = railway.lines.iter();
+            let away = lines.flat_map(|line| line.points().windows(2));
+            away.map(|leg| distance(nearest_on_segment(at, leg[0], leg[1]), at))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let railways = self.others().iter().enumerate();
+        let mut railways: Vec<(f64, usize, &Railway)> = railways
+            .map(|(index, one)| (near(one, a) + near(one, b), index, one))
+            .filter(|(away, ..)| *away < distance(a, b))
+            .collect();
+        railways.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let together = self.together();
+        let parts = self.station_parts();
+        let ways = railways.into_iter().take(LOOKED_AT);
+        let ways = ways.filter_map(|(_, index, railway)| {
+            let mut over = OverOthers {
+                company: railway.company,
+                paths: Vec::new(),
+                cost: 0.0,
+            };
+            for id in stations {
+                let part = parts.iter().find(|(station, _)| *station == id);
+                if part.is_some_and(|(_, part)| together.others[index].contains(part)) {
+                    continue;
+                }
+                let path = self.way_onto(id, railway, laying)?;
+                over.cost += self.track_cost_for(&path.points, laying);
+                over.paths.push(path);
+            }
+            Some(over)
+        });
+        ways.min_by(|a, b| a.cost.total_cmp(&b.cost))
+    }
+
+    /// The path from a station to where it can best join another company's line.
+    fn way_onto(&self, id: usize, railway: &Railway, laying: Laying) -> Option<BuildTrackPath> {
+        /// So far apart are the places on the line that are looked at, and so many of them.
+        const STEP: f64 = 3.0 * TERRAIN_CELL_UNITS;
+        const COUNT: usize = 2;
+        let from = self.stands_at(id)?;
+        let world = self.track_world_for(laying);
+        let mut places: Vec<WorldPoint> = Vec::new();
+        for leg in railway
+            .lines
+            .iter()
+            .flat_map(|line| line.points().windows(2))
+        {
+            let count = (distance(leg[0], leg[1]) / STEP).ceil().max(1.0) as usize;
+            places.push(nearest_on_segment(from, leg[0], leg[1]));
+            places.extend((0..count).map(|nth| {
+                let part = (nth as f64 + 0.5) / count as f64;
+                [0, 1].map(|axis| leg[0][axis] + (leg[1][axis] - leg[0][axis]) * part)
+            }));
+        }
+        places.sort_by(|a, b| distance(*a, from).total_cmp(&distance(*b, from)));
+        let mut kept: Vec<WorldPoint> = Vec::new();
+        for at in places {
+            if kept.len() < COUNT && kept.iter().all(|one| distance(*one, at) >= STEP) {
+                kept.push(at);
+            }
+        }
+        let ends = kept.into_iter().flat_map(|near| {
+            let joint = shared::joint_near(&world, near, 1.0);
+            let joint = joint
+                .filter(|(_, join)| matches!(join, Join::Another { company } if *company == railway.company));
+            joint.into_iter().flat_map(|(at, join)| {
+                let ways = shared::ways(&world, railway.company, at).into_iter();
+                ways.map(move |way| (at, Some(join), Some(way), None))
+            })
+        });
+        let ends: Vec<End> = ends.collect();
+        let toward = ends.first()?.0;
+        let starts = joined(self.outlets(id, toward));
+        let path = self.look_everywhere([starts, ends], laying).ok()?;
+        let checked = self.network.check_order(&path, &world);
+        matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_))).then_some(path)
+    }
+
     /// The cheapest way between any end of the one and any of the other. The nearest two can
     /// lead over a river and back, where the others keep to one bank. But a line that is a
     /// little cheaper to lay and leaves from farther off makes every trip longer: it has to
@@ -129,7 +231,7 @@ impl Session {
         pairs.sort_by(|a, b| straight(&a[0], &a[1]).total_cmp(&straight(&b[0], &b[1])));
         let mut cheapest: Option<(f64, BuildTrackPath)> = None;
         for [start, end] in pairs {
-            let one = self.look_between([vec![start], vec![end]], laying, None);
+            let one = self.look_between([vec![start], vec![end]], laying, None, false);
             let Ok(path) = one else {
                 continue;
             };
@@ -160,7 +262,7 @@ impl Session {
         match cheapest {
             Some((_, path)) => Ok(path),
             // The reason why there is none is that of the nearest two.
-            None => self.look_between([starts, ends], laying, None),
+            None => self.look_between([starts, ends], laying, None, true),
         }
     }
 
@@ -180,7 +282,7 @@ impl Session {
         let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
         let starts = joined(self.outlets(from, middle));
         let ends = open_ends(stretch)?;
-        let usual = self.look_between([starts, ends.clone()], laying, within);
+        let usual = self.look_between([starts, ends.clone()], laying, within, true);
         if usual.is_ok() {
             return usual;
         }
@@ -188,7 +290,7 @@ impl Session {
         let further = joined(self.branches_further(from, middle));
         match further.is_empty() {
             true => usual,
-            false => self.look_between([further, ends], laying, within),
+            false => self.look_between([further, ends], laying, within, true),
         }
     }
 
@@ -247,7 +349,7 @@ impl Session {
         let [from, to] = stretches;
         let lines = Lines::new(std::iter::empty());
         let within = look.bounds().map(|bounds| (bounds, &lines));
-        self.look_between([open_ends(from)?, open_ends(to)?], laying, within)
+        self.look_between([open_ends(from)?, open_ends(to)?], laying, within, true)
     }
 
     /// The same with bounds to the search, in which a way that would be refused is none, nor
@@ -308,7 +410,7 @@ impl Session {
             return Err(NoWay::NotFound);
         };
         let ends = [self.outlets(from, b), self.outlets(to, a)];
-        self.look_between(ends.map(joined), laying, within)
+        self.look_between(ends.map(joined), laying, within, true)
     }
 
     fn look_between(
@@ -316,6 +418,7 @@ impl Session {
         [starts, ends]: [Vec<End>; 2],
         laying: Laying,
         within: Option<(Bounds, &Lines)>,
+        last: bool,
     ) -> Result<BuildTrackPath, NoWay> {
         let world = self.track_world_for(laying);
         if starts.is_empty() || ends.is_empty() {
@@ -364,7 +467,16 @@ impl Session {
                 }
             }
         };
+        let whole = |mut points: Vec<WorldPoint>, start: &End, end: &End| {
+            points.extend(end.3);
+            points.splice(0..0, start.3);
+            BuildTrackPath {
+                points,
+                joins: [start.1, end.1],
+            }
+        };
         let mut refused = None;
+        let mut over_houses = Vec::new();
         let found = pairs[..tries].iter().find_map(|(start, end)| {
             // The lattice's corners become bends, where there is room.
             let route = find(start, end)?;
@@ -372,14 +484,13 @@ impl Session {
             if within.is_some() {
                 on_the_grid(&mut points);
             }
-            points.extend(end.3);
-            points.splice(0..0, start.3);
-            let path = BuildTrackPath {
-                points,
-                joins: [start.1, end.1],
-            };
+            let path = whole(points, start, end);
             if laid(&path) {
                 return Some(path);
+            }
+            let checked = self.network.check_order(&path, &world);
+            if matches!(checked, Err(Refusal::CrossesFootprint { .. })) {
+                over_houses.push((route.points, start, end));
             }
             refused.get_or_insert(path);
             None
@@ -387,18 +498,23 @@ impl Session {
         if within.is_some() {
             return found.ok_or(NoWay::NotFound);
         }
+        // Where a bend alone runs over a house, a sharper one may do. Asked for only when
+        // all else is refused, so that no way that could be laid comes out differently.
+        let sharper = || {
+            let mut ways = over_houses.iter().filter(|_| last);
+            ways.find_map(|(points, start, end)| {
+                let points = crate::curve::round_strictly(points, start.2, end.2, &world);
+                Some(whole(points, start, end)).filter(laid)
+            })
+        };
+        let found = found.or_else(sharper);
         // A way that takes rights the company has not is the answer too, where there
         // is no other: the session says which. The nearest pair decides.
         let abroad = || {
             let (start, end) = pairs.first()?;
             let way = route::find_route_with_rights;
-            let mut points = way(&world, start.0, start.2, end.0, end.2)?.points;
-            points.extend(end.3);
-            points.splice(0..0, start.3);
-            Some(BuildTrackPath {
-                points,
-                joins: [start.1, end.1],
-            })
+            let points = way(&world, start.0, start.2, end.0, end.2)?.points;
+            Some(whole(points, start, end))
         };
         // With none that would do, the nearest pair's: the session says why not.
         let path = found.or(refused).or_else(abroad);

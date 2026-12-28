@@ -922,7 +922,7 @@ impl Session {
         Some(Supply::new(ways, offers.collect(), self.present_year()))
     }
 
-    fn present_year(&self) -> i32 {
+    pub(super) fn present_year(&self) -> i32 {
         self.date().map_or(0, |date| date.year as i32)
     }
 

@@ -36,7 +36,7 @@ pub(super) struct CargoMap {
 
 /// The original's colour of a price by its place on the scale (`0x0051dfc0`): red for the
 /// lowest, yellow in the middle and green for the highest.
-fn colour(share: f32) -> Rgb {
+pub fn colour(share: f32) -> Rgb {
     let part = |at: f32| -> f32 {
         if at < 0.333 {
             0.6 + 0.4 * at / 0.333

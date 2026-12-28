@@ -25,7 +25,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use engine::carriage::CargoChoice;
+use engine::carriage::{CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
@@ -428,6 +428,8 @@ pub enum Refusal {
     UndoRefused(String),
     /// The engine refused a `RetireTrain` or a `SetPriority`.
     RetireRefused(String),
+    /// The engine refused a `ReplaceLocomotive`.
+    ReplaceRefused(String),
     /// The engine refused a `NameTrain` or a `NameStation`.
     NameRefused(String),
     /// The engine refused an order that takes something down.
@@ -465,6 +467,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::ReplaceRefused(detail) => ("ReplaceRefused", detail),
             Refusal::NameRefused(detail) => ("NameRefused", detail),
             Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
@@ -1063,7 +1066,7 @@ enum BootSource {
         services: Option<u32>,
         standing: bool,
         track_limit: bool,
-        build_bars: bool,
+        build_bars: Option<u32>,
         obstacles: bool,
         shared_track: bool,
         city_bonus: bool,
@@ -1119,7 +1122,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = SHARED_SINCE;
+const STATE_VERSION: u32 = EXTRAS_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1136,6 +1139,8 @@ pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// the weather goes on from the spell it is in (`weather` 1),
 /// and a map whose cargo was made once stays so (`first_loads` 1).
 pub(crate) const SHARED_SINCE: u32 = 8;
+/// Since this one trains keep the caboose and the dining car they were told to take along.
+pub(crate) const EXTRAS_SINCE: u32 = 9;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -1459,8 +1464,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
                 value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
             }
             // Absent where the map bars nothing, and where it was not heeded.
-            if *build_bars {
-                value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
+            if let Some(version) = build_bars {
+                value["boot"]["build_bars"] = json!(version);
             }
             // Absent where track ran through the buildings a game drew.
             if *obstacles {
@@ -1946,8 +1951,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 build_bars: versioned(
                     "build_bars",
                     u64::from(engine::session::BUILD_BARS_VERSION),
-                )?
-                .is_some(),
+                )?,
                 obstacles: versioned("obstacles", u64::from(engine::freight::OBSTACLES_VERSION))?
                     .is_some(),
                 shared_track: versioned(
@@ -2138,6 +2142,9 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::ReplaceLocomotive { train, locomotive } => {
+            json!({"replace-locomotive": {"locomotive": locomotive, "train": train}})
+        }
         SessionOrder::SetPriority { train, priority } => {
             json!({"set-priority": {"priority": priority.word(), "train": train}})
         }
@@ -2193,6 +2200,16 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             station,
             cars,
         } => json!({"take-cars": {"cars": cars, "station": station, "train": train}}),
+        SessionOrder::AddCars {
+            train,
+            station,
+            extras,
+        } => json!({"add-cars": {
+            "caboose": extras.caboose,
+            "dining": extras.dining,
+            "station": station,
+            "train": train,
+        }}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2637,6 +2654,18 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 train: whole(train, "train")?,
             })
         }
+        "replace-locomotive" => {
+            let [locomotive, train] = members(fields, &["locomotive", "train"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::ReplaceLocomotive {
+                train: whole(train, "train")?,
+                locomotive: locomotive
+                    .as_str()
+                    .ok_or_else(|| format!("bad locomotive {locomotive}"))?
+                    .to_string(),
+            })
+        }
         "set-priority" => {
             let [priority, train] = members(fields, &["priority", "train"], name)?[..] else {
                 unreachable!("two members")
@@ -2716,6 +2745,27 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     train,
                     station,
                     cars,
+                },
+            })
+        }
+        "add-cars" => {
+            let names = ["caboose", "dining", "station", "train"];
+            let [caboose, dining, station, train] = members(fields, &names, name)?[..] else {
+                unreachable!("four members")
+            };
+            let flag = |value: &Value| {
+                let bad = || format!("bad add-cars {value} (true or false)");
+                value.as_bool().ok_or_else(bad)
+            };
+            Ok(SessionOrder::AddCars {
+                train: whole(train, "train")?,
+                station: match station {
+                    Value::Null => None,
+                    station => Some(whole(station, "station")?),
+                },
+                extras: Extras {
+                    caboose: flag(caboose)?,
+                    dining: flag(dining)?,
                 },
             })
         }
@@ -3975,9 +4025,9 @@ fn new_map_game(
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
-            build_bars: whole
-                && costs
-                && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
+            build_bars: build_bars(&bytes)
+                .filter(|bars| whole && costs && *bars != BuildBars::default())
+                .map(engine::session::build_bars_version),
             obstacles: whole,
             shared_track: whole,
             // A sandbox has no money to offer.
@@ -4328,6 +4378,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Replace(refusal) => Refusal::ReplaceRefused(format!("{refusal:?}")),
         OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
         OrderRefusal::Double(refusal) => {
             Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -5555,6 +5606,10 @@ mod tests {
             },
             SessionOrder::RemoveLastBuild,
             SessionOrder::RetireTrain { train: 3 },
+            SessionOrder::ReplaceLocomotive {
+                train: 3,
+                locomotive: "Planet \"L\"".to_string(),
+            },
             SessionOrder::TakeDownTrack {
                 stretches: vec![
                     Stretch {
@@ -5904,6 +5959,13 @@ mod tests {
                 r#"{"retire-train":{"train":2}}"#,
             ),
             (
+                SessionOrder::ReplaceLocomotive {
+                    train: 2,
+                    locomotive: "Planet Loco".to_string(),
+                },
+                r#"{"replace-locomotive":{"locomotive":"Planet Loco","train":2}}"#,
+            ),
+            (
                 SessionOrder::ChooseCargo {
                     train: 2,
                     station: Some(1_000_000),
@@ -5934,6 +5996,17 @@ mod tests {
                     cars: 0,
                 },
                 r#"{"take-cars":{"cars":0,"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::AddCars {
+                    train: 2,
+                    station: None,
+                    extras: Extras {
+                        caboose: true,
+                        dining: false,
+                    },
+                },
+                r#"{"add-cars":{"caboose":true,"dining":false,"station":null,"train":2}}"#,
             ),
             (
                 SessionOrder::SetPriority {

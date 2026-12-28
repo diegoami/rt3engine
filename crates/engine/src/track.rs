@@ -63,13 +63,23 @@ pub fn path_length(points: &[WorldPoint]) -> f64 {
 
 /// Declared: the sharpest turn allowed at a vertex, in degrees.
 pub const MAX_TURN_DEGREES: f64 = 45.0;
-/// Declared: grades above this are drawn red. A grade is measured, shown and
+/// The grade that is shown, in percent, of a slope of one: rise over run. The original counts
+/// 0.50928 for each unit that a piece of 33.3 rises (`0x0048a790`), so 6 % is a slope of 0.35.
+pub const SHOWN_GRADE: f64 = 0.509_28 * 100.0 / 3.0;
+
+/// What a slope, rise over run, is as a grade that is shown.
+pub fn shown_grade(slope: f64) -> f64 {
+    slope * SHOWN_GRADE
+}
+
+/// The slope from which on the original's colour of a grade is all red, 6 % as shown. A grade
+/// is measured, shown and
 /// banded, and never refused (milestone 10, claim C6: the original's track
 /// tool has no message for grade, `docs/evidence/track-refusals-v1.md`).
-pub const RED_GRADE: f64 = 0.05;
-/// Declared: grades up to this are drawn green; above it yellow, and red
-/// above [`RED_GRADE`].
-pub const EASY_GRADE: f64 = 0.02;
+pub const RED_GRADE: f64 = 6.0 / SHOWN_GRADE;
+/// Slopes up to this are drawn green, above it yellow, and red above [`RED_GRADE`]: 3 % as
+/// shown, where the original's colour is yellow.
+pub const EASY_GRADE: f64 = 3.0 / SHOWN_GRADE;
 
 /// Declared: a branch, or a path that closes a loop, may lie on track that is
 /// there for this many world units in all, near where it leaves it.

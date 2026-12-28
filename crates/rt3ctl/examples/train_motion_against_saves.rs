@@ -195,6 +195,7 @@ pub fn readings(
         let slopes = Slopes::from_pieces(1.0, unders);
         let parts = weights.iter().enumerate();
         let load = Load {
+            caboose: false,
             parts: parts
                 .map(|(index, weight)| (*weight, index as f64))
                 .collect(),

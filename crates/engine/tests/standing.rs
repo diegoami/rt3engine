@@ -8,7 +8,9 @@ mod ore;
 use std::collections::BTreeMap;
 
 use engine::market::{Market, Model};
-use engine::session::{BuyRefusal, DispatchRefusal, Refusal, Session, SessionOrder, UndoRefusal};
+use engine::session::{
+    BuyRefusal, DispatchRefusal, Refusal, ReplaceRefusal, Session, SessionOrder, UndoRefusal,
+};
 use engine::standing::{Goods, Layout, LeftOut, Memory, Piece, Railway, Railways, Train};
 use engine::territory::{Territories, Territory};
 use engine::track::{
@@ -423,8 +425,16 @@ fn an_electric_locomotive_needs_a_wire_all_the_way() {
     assert!(!part.is_wired([MINE, EAST]));
     let refused = Err(Refusal::Dispatch(DispatchRefusal::NoElectricTrack));
     assert_eq!(part.apply(send.clone()), refused);
+    // Nor does a train get one in place of its own.
+    let replace = SessionOrder::ReplaceLocomotive {
+        train: 1,
+        locomotive: "Spark".to_string(),
+    };
+    let refused = Err(Refusal::Replace(ReplaceRefusal::NoElectricTrack));
+    assert_eq!(part.apply(replace.clone()), refused);
     let mut whole = wired(1e6);
     assert!(whole.is_wired([MINE, EAST]));
+    order(&mut whole.clone(), replace);
     order(&mut whole, spark);
     order(&mut whole, send);
     // Track the player lays has none.

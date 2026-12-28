@@ -122,6 +122,7 @@ sorted, as everywhere in the log.
 | `BuyTrain` | `{"buy-train":{"cars":["…",…],"locomotive":"…"}}` |
 | `RemoveLastBuild` | `{"remove-last-build":{}}` |
 | `RetireTrain` | `{"retire-train":{"train":T}}`, in a game with several trains ([several-trains-v1.md](several-trains-v1.md), #383) |
+| `ReplaceLocomotive` | `{"replace-locomotive":{"locomotive":"…","train":T}}`, in a game with several trains ([several-trains-v1.md](several-trains-v1.md)) |
 | `AnswerChoice` | `{"answer-choice":{"answer":N,"event":E}}`, the answer from 1 of the event that is asked ([scenario-effects-v1.md](scenario-effects-v1.md), #397) |
 | `BuyAccess` | `{"buy-access":{"territory":T}}`, `T` the territory's id in the map ([territory-rules-v1.md](territory-rules-v1.md), #385) |
 | `BuildStation` | `{"build-station":{"at":[x,z],"heading":H}}`, the coordinates and the heading written as floats (M10 C5) |
@@ -280,6 +281,7 @@ there, are reported as plain errors without a name.
 | `BuyRefused` | the engine refuses a `BuyTrain`; the detail is its `BuyRefusal` |
 | `UndoRefused` | the engine refuses a `RemoveLastBuild`; the detail is its `UndoRefusal` |
 | `RetireRefused` | the engine refuses a `RetireTrain`; the detail is its `RetireRefusal` |
+| `ReplaceRefused` | the engine refuses a `ReplaceLocomotive`; the detail is its `ReplaceRefusal` |
 | `AccessRefused` | the engine refuses a `BuyAccess`; the detail is its `AccessRefusal` |
 | `ChoiceRefused` | the map asks something: the engine refuses any order but its answer or a longer horizon (`ChoiceOpen`), or the answer to what is not asked; the detail is its `ChoiceRefusal` (#397) |
 

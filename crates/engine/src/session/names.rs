@@ -91,8 +91,9 @@ impl Session {
     /// is kept. The original takes a number for a place in the list and moves the train there
     /// (`0x004ab730`), which this game does not.
     pub fn check_train_name(&self, train: usize, name: &str) -> Result<String, NameRefusal> {
-        self.check_retire(train).map_err(|why| match why {
-            RetireRefusal::OneTrain => NameRefusal::OneTrain,
+        self.has_train(train).map_err(|why| match why {
+            // No map bars names.
+            RetireRefusal::OneTrain | RetireRefusal::Barred => NameRefusal::OneTrain,
             RetireRefusal::UnknownTrain { train } => NameRefusal::UnknownTrain { train },
         })?;
         let name = check_name(name)?;

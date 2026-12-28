@@ -423,7 +423,11 @@ impl Session {
         let year = u32::try_from(self.year()).unwrap_or(0);
         let cars = carriage.cars_of(aboard);
         let cars = cars.map(|cargo| pulling.stock.car(cargo, year));
-        Some(Load::of(engine, cars, VEHICLE_SPACE))
+        let cars = cars.chain(pulling.stock.extra(aboard.extras, year));
+        Some(Load {
+            caboose: aboard.extras.caboose,
+            ..Load::of(engine, cars, VEHICLE_SPACE)
+        })
     }
 
     /// What there is to unload: nothing where nothing was put down, though before `trains` 8

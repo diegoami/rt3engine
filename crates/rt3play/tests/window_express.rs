@@ -663,6 +663,30 @@ fn a_train_is_told_to_wait_for_cars_and_is_seen_to_wait() {
         "{takes}"
     );
     window.click_control(Control::TurnChoice(-1), 2_140);
+    window.click_control(Control::TakeAtMost(8), 2_142);
+    // A caboose and a dining car, each in the place of a loaded one, and gone again.
+    let along = |window: &Window| {
+        let choice = window.host.railway().choice.expect("a train");
+        let place = &choice.places[0];
+        (place.most, place.extras.caboose, place.extras.dining)
+    };
+    for control in [Control::Caboose, Control::DiningCar] {
+        whole(rect_of(&window.chrome, control));
+    }
+    window.click_control(Control::Caboose, 2_143);
+    assert_eq!(along(&window), (7, true, false));
+    window.click_control(Control::DiningCar, 2_144);
+    assert_eq!(along(&window), (6, true, true));
+    assert!(!has(&window, Control::TakeAtMost(7)) && has(&window, Control::TakeAtMost(6)));
+    let takes = window.host.railway().takes.expect("it was told something");
+    assert!(takes.contains("; a caboose and a dining car"), "{takes}");
+    if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
+        let png = raster2d::png(&window.frame());
+        std::fs::write(std::path::Path::new(&dir).join("caboose.png"), png).expect("png");
+    }
+    window.click_control(Control::Caboose, 2_145);
+    window.click_control(Control::DiningCar, 2_146);
+    assert_eq!(along(&window), (8, false, false));
     window.click_control(Control::TakeAtMost(cars), 2_150);
     assert_eq!(most(&window, west), cars);
     // One stop is told something else, and all of them take that back.
