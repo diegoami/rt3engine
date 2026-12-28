@@ -707,7 +707,9 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
         eprintln!("RT3_HOME unset; skipping a route over another's track");
         return;
     };
-    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    // Since `opening` 2 the rival of start 7 joins Manchester to Liverpool, too short a line to
+    // be of use to anybody. That of 29 joins Birmingham to Liverpool.
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 29, true);
     let mut session = made.expect("a new game");
     while session.rivals().is_empty() {
         if let Some(event) = session.asked().map(|asked| asked.event.id) {
@@ -717,7 +719,7 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
         session.step();
     }
     let rival = session.rivals()[0].name.to_string();
-    for town in ["Northampton", "Leeds"] {
+    for town in ["Northampton", "Liverpool"] {
         let mut places = session.places().iter();
         let place = places.find(|place| place.name == town);
         let at = place.expect("the town").at;
