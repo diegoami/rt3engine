@@ -3632,6 +3632,7 @@ impl Session {
         self.player_train_id = 0;
         self.receipts.clear();
         self.arrivals = Default::default();
+        self.names = Names::default();
         self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         (self.moved, self.ended) = ([0.0; 2], None);
         self.carriage = self
