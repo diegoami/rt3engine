@@ -25,6 +25,7 @@ mod aiming;
 mod bank;
 mod cargo;
 mod cargomap;
+pub(crate) use cargomap::colour as on_scale;
 mod clearing;
 mod in_the_way;
 mod laying;
@@ -800,15 +801,8 @@ impl SessionHost {
         }
     }
 
-    /// The masts and the wire over electric track, and over what is being drawn with a wire.
-    fn overhead(&self, sight: &world::Sight) -> (Vec<ModelInput>, Vec<raster3d::Strip>) {
-        use engine::bridge::BridgeKind;
-        use engine::standing::Carrier;
-        /// So high are the rails over a deck in a line of standing track.
-        const RAILS_AT: f64 = 4.5;
-        let Some(assets) = &self.assets else {
-            return Default::default();
-        };
+    /// The player's lines, if any track of theirs has a wire, with how many orders there were.
+    fn own_wired(&self) -> std::cell::Ref<'_, Option<(usize, Vec<engine::standing::Line>)>> {
         let orders = self.session.orders().len();
         let known = self.wired.borrow().as_ref().map(|(at, _)| *at);
         if known != Some(orders) {
@@ -818,7 +812,33 @@ impl SessionHost {
             };
             *self.wired.borrow_mut() = Some((orders, lines));
         }
-        let own = self.wired.borrow();
+        self.wired.borrow()
+    }
+
+    /// Where the track that stands has a wire.
+    fn wired_at(&self) -> world::WiredAt {
+        let own = self.own_wired();
+        let own = own.iter().flat_map(|(_, lines)| lines);
+        let others = self.session.others().iter().flat_map(|one| &one.lines);
+        let mut all = world::WiredAt::default();
+        for line in own.chain(others) {
+            for (ends, piece) in line.points().windows(2).zip(line.pieces()) {
+                all.add(ends[0], ends[1], piece.electric);
+            }
+        }
+        all
+    }
+
+    /// The masts and the wire over electric track, and over what is being drawn with a wire.
+    fn overhead(&self, sight: &world::Sight) -> (Vec<ModelInput>, Vec<raster3d::Strip>) {
+        use engine::bridge::BridgeKind;
+        use engine::standing::Carrier;
+        /// So high are the rails over a deck in a line of standing track.
+        const RAILS_AT: f64 = 4.5;
+        let Some(assets) = &self.assets else {
+            return Default::default();
+        };
+        let own = self.own_wired();
         let own = own.iter().flat_map(|(_, lines)| lines);
         let others = self.session.others().iter().flat_map(|one| &one.lines);
         let terrain = self.terrain.as_ref();
@@ -4568,7 +4588,8 @@ impl SessionHost {
             self.session.month(),
             self.session.changes_by_others(),
         );
-        let laid = (self.drawn_draft(), self.unlaid.clone());
+        let lays = self.core.tool() == Tool::Track;
+        let laid = (self.drawn_draft(), self.unlaid.clone(), lays);
         let terrain = self.terrain.as_ref();
         let country = || {
             let assets = self.assets.as_ref().zip(terrain);
@@ -4645,6 +4666,7 @@ impl SessionHost {
                 rest: (raised.collect(), wires),
             }
         };
+        let tints = || self.wired_at();
         let trains = |track: &[PlayerPathInput], sight| {
             let mut input = self.trains_on(track, Some(&sight));
             let models = std::mem::take(&mut input.models);
@@ -4706,6 +4728,7 @@ impl SessionHost {
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
+            tints: lays.then_some(&tints),
             track: &track,
             worn: &worn,
             trains: &trains,

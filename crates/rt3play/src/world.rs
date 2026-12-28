@@ -476,6 +476,65 @@ const MAST_EACH: usize = 6;
 /// The wire over the track, and the one it hangs from, over the ground: where the masts' arms
 /// end, and by the picture of both on the sheet.
 const WIRES: [f64; 2] = [27.2, 32.4];
+/// How the original tints track while one lays some (`0x0048b660`): that of others, whether
+/// electric, whether double.
+const TINTS: [[[raster3d::Rgb; 2]; 2]; 2] = [
+    [
+        [[0x00, 0x00, 0x5f], [0x20, 0x28, 0x88]],
+        [[0x5f, 0x5f, 0xdf], [0x7f, 0x7f, 0xff]],
+    ],
+    [
+        [[0xdf, 0x6f, 0x6f], [0xef, 0x7f, 0x7f]],
+        [[0xff, 0xbf, 0xbf], [0xff, 0xcf, 0xcf]],
+    ],
+];
+/// The grade of a piece as the original shows it, in percent of its rise in world units
+/// (`0x0048a790`), and the grade that is all red (`0x0048a7f0`).
+const GRADE_SHOWN: f64 = 0.509_28;
+const GRADE_RED: f64 = 6.0;
+
+/// Which of the track that stands has a wire, by the middles of its pieces.
+#[derive(Debug, Clone, Default)]
+pub struct WiredAt(HashMap<[i64; 2], Vec<(WorldPoint, bool)>>);
+
+impl WiredAt {
+    fn square(at: WorldPoint) -> [i64; 2] {
+        at.map(|part| (part / PIECES_APART).floor() as i64)
+    }
+
+    pub fn add(&mut self, from: WorldPoint, to: WorldPoint, electric: bool) {
+        let middle = [0, 1].map(|axis| (from[axis] + to[axis]) / 2.0);
+        let square = self.0.entry(Self::square(middle)).or_default();
+        square.push((middle, electric));
+    }
+
+    /// Whether the piece nearest to a place has a wire.
+    fn at(&self, place: WorldPoint) -> bool {
+        let [x, z] = Self::square(place);
+        let near = (-1..=1).flat_map(|east| (-1..=1).map(move |north| [x + east, z + north]));
+        let near = near.filter_map(|square| self.0.get(&square)).flatten();
+        let nearest = near
+            .map(|(at, electric)| (distance(*at, place), *electric))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        nearest.is_some_and(|(far, electric)| electric && far <= PIECE)
+    }
+}
+
+/// The tint of a part of the track while the Track tool is in hand: what is being drawn by
+/// its grade, green when level, over yellow to red, and all else by what it is.
+pub fn tint(part: &raster3d::Stretch, wired: &WiredAt) -> raster3d::Rgb {
+    let [from, to] = part.ends;
+    let (from_at, to_at) = ([from[0], from[2]], [to[0], to[2]]);
+    if part.draft {
+        // The original's pieces are all as long.
+        let long = distance(from_at, to_at).max(1.0);
+        let grade = (to[1] - from[1]).abs() / long * PIECE * GRADE_SHOWN;
+        return crate::host::on_scale((1.0 - grade / GRADE_RED) as f32);
+    }
+    let electric = wired.at([0, 1].map(|axis| (from_at[axis] + to_at[axis]) / 2.0));
+    TINTS[usize::from(part.others)][usize::from(electric)][usize::from(part.double)]
+}
+
 /// Where they are on the original's sheet of track, across it.
 const WIRES_ON_SHEET: [f32; 2] = [78.0 / 512.0, 118.0 / 512.0];
 
@@ -736,6 +795,7 @@ pub fn wires(line: &Wired, sight: Option<&Sight>) -> Vec<raster3d::Strip> {
                 corners: corners.map(|(place, _)| place),
                 layer: raster3d::Layer::Wire,
                 on: corners.map(|(_, on)| on),
+                tint: None,
             }));
         }
     }
@@ -1842,6 +1902,27 @@ mod tests {
         let saved = SavedPieces::new(&pieces, &masts);
         let one = saved.at([17_485.0, 4_843.0]).expect("the first of them");
         assert!((one.number, one.mast, one.electric) == (366, Some(false), true));
+    }
+
+    /// The colours of the original's track while one lays some.
+    #[test]
+    fn track_is_tinted_by_its_grade_and_its_kind() {
+        let part = |draft, others, rise: f64| raster3d::Stretch {
+            draft,
+            others,
+            double: false,
+            ends: [[0.0, 10.0, 0.0], [0.0, 10.0 + rise, PIECE]],
+        };
+        let mut wired = WiredAt::default();
+        let grade = |rise| tint(&part(true, false, rise), &wired);
+        assert_eq!(grade(0.0), [0, 153, 0], "level");
+        assert_eq!(grade(3.0 / 0.509_28), [255, 255, 0], "3 % as shown");
+        assert_eq!(grade(-20.0), [153, 0, 0], "beyond 6 %, down too");
+        assert_eq!(tint(&part(false, false, 5.0), &wired), [0, 0, 0x5f]);
+        assert_eq!(tint(&part(false, true, 5.0), &wired), [0xdf, 0x6f, 0x6f]);
+        wired.add([0.0, 0.0], [0.0, 30.0], true);
+        wired.add([25.0, 0.0], [25.0, 30.0], false);
+        assert_eq!(tint(&part(false, false, 0.0), &wired), [0x5f, 0x5f, 0xdf]);
     }
 
     /// What is being drawn has its wire already, in pieces of the usual length.

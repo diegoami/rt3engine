@@ -938,6 +938,7 @@ fn track_has_its_layers_from_the_sheet() {
             corners: three.map(|nth| four[nth].0),
             layer,
             on: three.map(|nth| four[nth].1),
+            tint: None,
         })
     };
     let rails = strip(Layer::Rails, 2.0, 10.0, [0.0, 0.125]);

@@ -150,6 +150,16 @@ Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
   - **The wire** is a ribbon that stands over the middle of the track, with the picture for it on the original's sheet of track: the wire at its foot and the one it hangs from at its top, with eight droppers in a piece. Its height is measured on a line that was laid near Guildford in the original, 2026-12-28: the upper one goes where the masts' arms end, at 32.4,
     and the lower one is 5.2 below. It is not seen from far, and until that day this page said that there was none.
   - *Declared:* a player's pieces are counted from the line's end, for they have no numbers here; a mast is left out only on bridges and in tunnels. On the card only.
+- **With the Track tool in hand** track is tinted, as in the original (`0x0048b660`, `0x0048a7f0`, `0x0051dfc0`; seen running by Cardiff, 2026-12-28). The sheet is multiplied by the tint and not lit.
+  - **What is being drawn** is track at once, on its bank and with its buffers, each piece in the colour of its grade: dark green when level, bright green from 0.8 % as shown to the player, yellow at 3 %, no green from 5.2 %, dark red at 6 % and beyond ([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)). These are not the three bands of the window's note.
+  - **What stands** is blue, others' is pink:
+
+    | | single | double | electric | electric, double |
+    |---|---|---|---|---|
+    | the player's | `00005f` | `202888` | `5f5fdf` | `7f7fff` |
+    | others' | `df6f6f` | `ef7f7f` | `ffbfbf` | `ffcfcf` |
+  - Measured beside it: level draft 49 for 55 of green, laid track 27 to 35 for 31 to 37 of blue.
+  - *Declared:* the map's own track counts as others'. A bridge being drawn has a sketch for its frame; whether the original has its model there already was not looked at. The original's setting that keeps the tint on with every tool is not there. On the card only.
 
 ### The shore
 

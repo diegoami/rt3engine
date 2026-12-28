@@ -100,8 +100,13 @@ pub fn strips(strips: &[Strip]) -> Corners {
     for strip in sorted {
         let places = strip.corners.map(|corner| corner.map(unit));
         let normal = normal(places);
+        // The layer has two bits, a tint one, and each of its colours seven.
+        let tint = strip.tint.map_or(0, |tint| {
+            let [red, green, blue] = tint.map(|part| u32::from(part >> 1));
+            1 << 2 | red << 3 | green << 10 | blue << 17
+        });
         for (place, on) in places.into_iter().zip(strip.on) {
-            out.push(place, normal, on, strip.layer as u32);
+            out.push(place, normal, on, strip.layer as u32 | tint);
         }
     }
     out

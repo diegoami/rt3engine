@@ -19,7 +19,9 @@
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
 //! a digest are printed and none is written; for one that begins with `lay` a line is
-//! being drawn over ground that stands still. One that begins with `run` is written
+//! being drawn over ground that stands still. For one that begins with `drag` a line is laid
+//! from the lower middle up to the left, electric with an `e` after that and double with a
+//! `d`: `<name>.png` has it drawn, and `<name>-laid.png` laid. One that begins with `run` is written
 //! after the game has gone on for twelve ticks, and `m<two digits>` after so many
 //! months, for their light. The pictures show
 //! the original's art: they are private and are never committed.
@@ -152,6 +154,13 @@ fn main() -> Result<(), String> {
                 anchor_world: centre,
             });
         }
+        if let Some(how) = name.strip_prefix("drag") {
+            for (part, frame) in ["", "-laid"].iter().zip(drag(host, how)?) {
+                let file = folder.join(format!("{name}{part}.png"));
+                std::fs::write(&file, raster2d::png(&frame)).map_err(|e| e.to_string())?;
+            }
+            continue;
+        }
         if name.starts_with("fly") || name.starts_with("lay") {
             fly(host, name, centre, number(zoom)?)?;
             continue;
@@ -264,6 +273,28 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         times[20], times[36], digest[0], digest[1], digest[2], digest[3]
     );
     Ok(())
+}
+
+/// A line of track while it is drawn, and when it is laid.
+fn drag(mut host: SessionHost, how: &str) -> Result<[raster2d::Frame; 2], String> {
+    let begin = [0.43, 0.62];
+    host.set_light(true, 0, None);
+    host.frame().map_err(|e| format!("{e:?}"))?;
+    host.select_tool(client_core::Tool::Track);
+    if how.contains('e') {
+        host.turn_electric();
+    }
+    host.lay_double(how.contains('d'));
+    point(&mut host, begin, false, 1000);
+    for nth in 0..=10 {
+        let share = f64::from(nth) / 10.0;
+        let at = [begin[0] - 0.17 * share, begin[1] - 0.38 * share];
+        point(&mut host, at, true, 1100 + 50 * nth);
+    }
+    let drawn = host.frame().map_err(|e| format!("{e:?}"))?;
+    point(&mut host, [0.26, 0.24], false, 9000);
+    let laid = host.frame().map_err(|e| format!("{e:?}"))?;
+    Ok([drawn, laid])
 }
 
 /// The pointer at a share of the picture's width and height.

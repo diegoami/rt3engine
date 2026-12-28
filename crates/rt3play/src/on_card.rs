@@ -37,7 +37,7 @@ pub(crate) type BuiltKey = (usize, u32, usize);
 
 /// What changes the track beside that: the track being drawn, and what of it a
 /// watcher is not shown yet.
-pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>);
+pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>, bool);
 
 /// The place that things are laid out round.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -298,6 +298,8 @@ pub(crate) struct World<'a> {
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
     pub still: &'a dyn Fn(Sight) -> Made<Standing>,
+    /// Where track has a wire, while track is tinted.
+    pub tints: Option<&'a dyn Fn() -> world::WiredAt>,
     pub track: &'a dyn Fn(Sight) -> Made<(Vec<PlayerPathInput>, Vec<raster3d::Strip>)>,
     /// Where the earth is worn, everywhere on the map.
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
@@ -668,7 +670,14 @@ impl Given {
             let made = (world.track)(Sight::round(near.round()));
             let around = near.camera().ok_or("a view without a camera")?;
             let (solids, strips) = match world.track_art {
-                Some(_) => raster3d::track_in_strips(&made.scene, world.terrain, &around),
+                Some(_) => {
+                    let wired = world.tints.map(|wired| wired());
+                    let tint = |part: &raster3d::Stretch| {
+                        wired.as_ref().map(|wired| world::tint(part, wired))
+                    };
+                    let tints = wired.is_some().then_some(&tint as raster3d::Tints);
+                    raster3d::track_in_strips(&made.scene, world.terrain, &around, tints)
+                }
                 None => {
                     let what = Laid::Track;
                     let solids = raster3d::solids(&made.scene, what, world.terrain, &around);
