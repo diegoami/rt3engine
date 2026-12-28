@@ -357,6 +357,10 @@ impl Log {
                 let words = "A second track is laid".to_string();
                 (Topic::Building, words, None, Of::Other)
             }
+            SessionOrder::Electrify { .. } => {
+                let words = "A wire is hung over the track".to_string();
+                (Topic::Building, words, None, Of::Other)
+            }
             SessionOrder::BuildStation { at, .. }
             | SessionOrder::BuildTracksideStation { at, .. }
             | SessionOrder::BuildStationOnTrack { at, .. } => {

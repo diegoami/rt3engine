@@ -140,6 +140,7 @@ fn a_double_draft_is_what_the_session_lays() {
         bridge: BridgeChoice::Steel,
         tunnels: Tunnels::Average,
         overpasses: true,
+        electric: false,
         rivers: false,
     };
     let mut tool = TrackTool::default();

@@ -735,6 +735,10 @@ pub enum Refusal {
     BridgeNotYet {
         since: u32,
     },
+    /// Electric track comes only in a later year.
+    WireNotYet {
+        since: u32,
+    },
     /// The scenario lets nobody lay track.
     Barred,
     /// The scenario lets the company lay fewer pieces than the path takes.
@@ -777,6 +781,7 @@ impl Refusal {
             Refusal::OverTrack { .. } => "OverTrack",
             Refusal::OpenWater { .. } => "OpenWater",
             Refusal::BridgeNotYet { .. } => "BridgeNotYet",
+            Refusal::WireNotYet { .. } => "WireNotYet",
             Refusal::NoTrackLeft { .. } => "NoTrackLeft",
             Refusal::Barred => "TrackBarred",
             Refusal::OthersTrack { .. } => "OthersTrack",
@@ -880,6 +885,8 @@ enum Build {
     Path(BuildTrackPath, Laid),
     /// A second track beside pieces that were there.
     Second(Vec<(usize, Second)>),
+    /// A wire over pieces that were there.
+    Wire(Vec<(usize, Second)>),
     /// A station with its own track.
     Station {
         station: usize,
@@ -1108,6 +1115,7 @@ impl Network {
             match build {
                 Build::Path(path, laid) => network.record_laid(path, laid.clone()),
                 Build::Second(pieces) => network.record_second(pieces.clone()),
+                Build::Wire(pieces) => network.record_wire(pieces.clone()),
                 Build::Station {
                     station,
                     at,
@@ -1125,7 +1133,7 @@ impl Network {
     /// The station that is the last thing built, on track or with its own.
     pub fn last_station(&self) -> Option<usize> {
         match self.builds.last()? {
-            Build::Path(..) | Build::Second(_) | Build::Service { .. } => None,
+            Build::Path(..) | Build::Second(_) | Build::Wire(_) | Build::Service { .. } => None,
             Build::Station { station, .. } | Build::Stand { station, .. } => Some(*station),
         }
     }
