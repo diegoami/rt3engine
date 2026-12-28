@@ -9,6 +9,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use rt3_kit::companies::Line;
+use rt3_kit::events::kind::Period;
 
 use super::Session;
 use crate::freight::IndustryOwner;
@@ -71,6 +72,43 @@ impl Industry {
             write!(out, " {works} {:016x}", paid.to_bits()).unwrap();
         }
         out.push('\n');
+    }
+}
+
+/// The gigawatt-hours that power plants made (`0x00411444`, `0x00411470`).
+#[derive(Debug, Clone, Default)]
+pub(super) struct Power {
+    /// This year's and those of the years before: under `None` of all plants on the map, under
+    /// 0 of the player's and under its number of another company's, whoever has the plants
+    /// since.
+    made: BTreeMap<Option<u32>, [f32; 2]>,
+}
+
+impl Power {
+    /// Whole ones, as the original cuts them (`0x0042f903`).
+    pub(super) fn of(&self, whose: Option<u32>, period: Period) -> i64 {
+        let [year, before] = self.made.get(&whose).copied().unwrap_or_default();
+        (match period {
+            Period::YearToDate => year,
+            Period::LifeToDate => before + year,
+        }) as i64
+    }
+
+    fn add(&mut self, made: BTreeMap<Option<u32>, f32>) {
+        for (whose, made) in made {
+            self.made.entry(None).or_default()[0] += made;
+            if whose.is_some() {
+                self.made.entry(whose).or_default()[0] += made;
+            }
+        }
+    }
+
+    pub(super) fn write(&self, out: &mut String) {
+        for (whose, [year, before]) in &self.made {
+            let whose = whose.map_or(-1, i64::from);
+            let [year, before] = [year, before].map(|made| made.to_bits());
+            writeln!(out, "power {whose} {year:08x} {before:08x}").unwrap();
+        }
     }
 }
 
@@ -549,6 +587,7 @@ impl Session {
         if week(self.tick) == week(self.tick - 1) {
             return;
         }
+        self.take_power();
         let player = self.industry.as_deref().is_some_and(Industry::has_owned);
         let rivals = self.rivals_have_industry();
         if !player && !rivals {
@@ -599,7 +638,37 @@ impl Session {
         }
     }
 
+    /// The gigawatt-hours that the company's power plants made, this year or since the start.
+    /// `None` in a game that does not count them.
+    pub fn electricity(&self, this_year: bool) -> Option<i64> {
+        let period = match this_year {
+            true => Period::YearToDate,
+            false => Period::LifeToDate,
+        };
+        (self.counts_power()).then(|| self.power.of(Some(0), period))
+    }
+
+    /// Counts the electricity of the week, where the rules ask for it.
+    fn take_power(&mut self) {
+        if !self.counts_power() {
+            return;
+        }
+        let made = self.freight().map(|mut freight| freight.take_power());
+        self.power.add(made.unwrap_or_default());
+    }
+
+    fn counts_power(&self) -> bool {
+        let version = self
+            .scenario
+            .as_ref()
+            .map_or(0, |scenario| scenario.version);
+        version >= super::RULES_COUNTING_POWER
+    }
+
     pub(super) fn end_industry_year(&mut self) {
+        for made in self.power.made.values_mut() {
+            *made = [0.0, made[0] + made[1]];
+        }
         if let Some(industry) = &mut self.industry {
             industry.profits[1] += industry.profits[0];
             industry.profits[0] = 0.0;
@@ -608,6 +677,7 @@ impl Session {
 
     /// The industry before the first order.
     pub(super) fn restart_industry(&mut self) {
+        self.power = Power::default();
         if let (Some(industry), Some(carriage)) = (&mut self.industry, &mut self.carriage) {
             carriage.keep_books();
             industry.owned.clear();

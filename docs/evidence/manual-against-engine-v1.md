@@ -38,7 +38,7 @@
 |---|---|---|
 | Tutorial | not here. The words above the map say what to do next | C |
 | Campaign | not here, see above | B |
-| New scenario, level, computer players | here, for **37 of the 41 maps** ([seven-maps-v1.md](seven-maps-v1.md)). The start screen does not offer *France*, *Greenland Growing*, *Pacific Coastal*, *State of Germany* | A for *State of Germany*, *France* and *Greenland Growing*, whose rules are missing |
+| New scenario, level, computer players | here, for **38 of the 41 maps** ([seven-maps-v1.md](seven-maps-v1.md)). The start screen does not offer *Greenland Growing*, *Pacific Coastal*, *State of Germany* | A for *State of Germany*, *France* and *Greenland Growing*, whose rules are missing |
 | Another date to begin at, where a map allows one | not here: a game begins at the map's own | C |
 | Sandbox: building is free | here | |
 | Sandbox: shape the ground, plant, paint; all locomotives of all times; no towns that grow; breakdowns on or off | not here | C |
@@ -112,7 +112,7 @@
 | The manual | Here | Weight |
 |---|---|---|
 | Travellers with a place to go to, who change trains; goods that move without rails, by river, by sea, over mountains; factories; prices; the age of a station; the level | here, and held against the original on many pages | |
-| **Power plants that sell electricity** (not in the manual, but in the game) | not here. All medals of *France* ask for it | A on that map |
+| **Power plants that sell electricity** (not in the manual, but in the game) | here; what they make is counted since 2026-12-28 ([seven-maps-v1.md](seven-maps-v1.md#the-electricity-of-france)) | |
 
 ### 11 and 12: multiplayer and the map editor (pages 78 to 93)
 

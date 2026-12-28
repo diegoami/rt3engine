@@ -1452,6 +1452,7 @@ impl Session {
             Measure::CompanyProfit(_) => (company.revenue - company.costs) as i64,
             // None buys any.
             Measure::CompanyIndustryProfit(_) => 0,
+            Measure::CompanyElectricity(period) => self.power.of(Some(one.id), period),
             Measure::Loads(haul, period) | Measure::CargoLoads(haul, period, _) => {
                 let carriage = self.carriage.as_ref()?;
                 let place = match way(haul) {
