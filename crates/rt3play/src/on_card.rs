@@ -860,21 +860,21 @@ mod tests {
             ..Glow::default()
         };
         glow.pass(16, 2.0);
-        assert_eq!(glow.light(2.0).rain, 0.0);
+        assert_eq!(glow.light(2.0, false).rain, 0.0);
         // The game leaps into the storm: the clouds take two seconds to come up.
         glow.pass(200, 6.0);
-        let light = glow.light(6.0);
+        let light = glow.light(6.0, false);
         assert!(light.sunshine > 0.5 && light.rain == 0.0 && glow.behind(6.0) != 0);
         for _ in 0..10 {
             glow.pass(200, 6.0);
         }
-        assert!(glow.light(6.0).rain == 1.0 && glow.behind(6.0) == 0);
+        assert!(glow.light(6.0, false).rain == 1.0 && glow.behind(6.0) == 0);
         glow.set(false, 0.0, Some(0.0));
         assert!(glow.behind(6.0) != 0);
         for _ in 0..12 {
             glow.pass(200, 6.0);
         }
-        assert_eq!(glow.light(6.0), gpu3d::Daylight::after(6.0));
+        assert_eq!(glow.light(6.0, false), gpu3d::Daylight::after(6.0));
     }
 
     #[test]

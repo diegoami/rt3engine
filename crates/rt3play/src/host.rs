@@ -890,7 +890,9 @@ impl SessionHost {
     }
 
     fn rains(&self) -> bool {
-        let light = self.months_run().map(|months| self.glow.light(months));
+        let light = self
+            .months_run()
+            .map(|months| self.glow.light(months, false));
         light.is_some_and(|light| light.rain > 0.0)
     }
 
