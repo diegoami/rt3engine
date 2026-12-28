@@ -32,6 +32,7 @@ use client_core::scene::{
 use engine::world::World;
 use raster3d::{Grove, Painted, Planted};
 use rt3_kit::dds;
+use rt3_kit::emitters::{self, Emitter};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Face, Mesh};
@@ -40,7 +41,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels};
+use crate::world::{BridgeModels, BuildingModels, Chimney};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -63,6 +64,7 @@ const SURF: &str = "ShoreLine";
 const EARTH: &str = "CutEarth";
 const STREAM: &str = "RiverFlow";
 const RIPPLE: &str = "OCEAN101";
+const SMOKE: &str = "ParticlesTexture";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
 
 /// The station drawn for a station whose saved building type has no record
@@ -179,6 +181,29 @@ impl Archives {
             archives.find_map(|(archive, index)| Some((archive, *index.get(&name)?)))?;
         let bytes = archive.read(&archive.entries()[index]).ok()?;
         three_dp::read(&bytes).ok()
+    }
+
+    /// Where a model smokes or steams, for those of `kinds` that do. What is built on later
+    /// is left out, as its walls are.
+    fn chimneys(&self, model: &str, kinds: &[Emitter]) -> Vec<Chimney> {
+        let mut found: Vec<(&str, Chimney)> = Vec::new();
+        for (archive, _) in &self.models {
+            for entry in archive.entries() {
+                let Some(kind) = emitters::kind_of(kinds, model, &entry.name) else {
+                    continue;
+                };
+                let rises = ["smoke", "steam"].contains(&kind.particle.as_str()) && kind.rise > 0.0;
+                let known = found
+                    .iter()
+                    .any(|(name, _)| name.eq_ignore_ascii_case(&entry.name));
+                let bytes = archive.read(entry).ok().filter(|_| rises && !known);
+                if let Some(place) = bytes.and_then(|bytes| emitters::place(&bytes)) {
+                    let kind = kind.clone();
+                    found.push((&entry.name, Chimney { place, kind }));
+                }
+            }
+        }
+        found.into_iter().map(|(_, chimney)| chimney).collect()
     }
 
     /// The first mesh of a model of the model archive, the one that is
@@ -356,6 +381,11 @@ impl Assets {
         }
         // A family's texture is read once and shared by its types.
         let mut textures: HashMap<String, Option<Rc<Texture>>> = HashMap::new();
+        // An installation without them has no smoke.
+        let kinds = std::fs::read(root.join("Data").join("Other").join("emitters.dat")).ok();
+        let kinds = kinds.and_then(|bytes| emitters::read(&bytes));
+        let kinds = kinds.unwrap_or_default();
+        let mut chimneys = Vec::new();
         let mut model_of = |building_type: &str| {
             // A marker carries the third name of its type's record; the
             // display name stands in for a type named by that alone.
@@ -371,7 +401,12 @@ impl Assets {
                 .entry(record.names[4].to_ascii_lowercase())
                 .or_insert_with(|| archives.texture(&record.names[4]).map(Rc::new))
                 .clone()?;
-            merged(&[mesh], texture).map(Rc::new)
+            let model = merged(&[mesh], texture).map(Rc::new)?;
+            let smokes = archives.chimneys(&record.names[2], &kinds);
+            if !smokes.is_empty() {
+                chimneys.push((Rc::clone(&model), smokes));
+            }
+            Some(model)
         };
         let named: BTreeSet<String> = buildings
             .iter()
@@ -394,7 +429,7 @@ impl Assets {
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             asked: RefCell::default(),
             vehicles: RefCell::new(HashMap::new()),
-            buildings: BuildingModels::new(models, station),
+            buildings: BuildingModels::new(models, station).with_chimneys(chimneys),
             map: Vec::new(),
             root: root.to_path_buf(),
         })
@@ -415,6 +450,7 @@ impl Assets {
             surf: texture(SURF),
             stream: texture(STREAM),
             ripple: texture(RIPPLE),
+            smoke: texture(SMOKE),
         }
     }
 

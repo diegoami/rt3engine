@@ -89,6 +89,32 @@ impl Near {
     }
 }
 
+/// The clock that smoke goes by: it runs while the game does, at one pace whatever the
+/// game's, and stands in a pause, as the original's smoke.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Wind {
+    ms: u64,
+    /// The game's moment when it last ran.
+    moment: (u64, u64),
+}
+
+/// After a longer wait than this smoke does not leap.
+const LEAP_MS: u64 = 250;
+
+impl Wind {
+    /// So many milliseconds have passed, and the game is at this moment.
+    pub fn pass(&mut self, ms: u64, moment: (u64, u64)) {
+        if self.moment != moment {
+            self.ms += ms.min(LEAP_MS);
+            self.moment = moment;
+        }
+    }
+
+    pub fn seconds(&self) -> f64 {
+        self.ms as f64 / 1000.0
+    }
+}
+
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
@@ -97,16 +123,27 @@ pub(crate) struct World<'a> {
     pub grove: Option<&'a Grove>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
+    /// Of the clock that smoke goes by, which stands while the game does.
+    pub blown: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
     pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
-    pub still: &'a dyn Fn(Sight) -> Made<SceneInput>,
+    pub still: &'a dyn Fn(Sight) -> Made<Standing>,
     pub track: &'a dyn Fn(Sight) -> Made<Vec<PlayerPathInput>>,
-    /// The trains now, on this track and as far as a sight has them, and the moment: while it is the same, so are they.
+    /// Where the earth is worn, everywhere on the map.
+    pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
+    /// The trains now, on this track and as far as a sight has them, and the moment: while
+    /// it is the same, so are they.
     pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<()>,
     pub when: (u64, u64),
+}
+
+/// What there is with what stands still: all that is built, and what is about it.
+pub(crate) struct Standing {
+    pub built: SceneInput,
+    pub smoke: Vec<gpu3d::Smoke>,
 }
 
 /// What is made for the card: the scene of what no model stands for, and the models.
@@ -124,6 +161,8 @@ struct Given {
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
     still: Option<(BuiltKey, u64, Near)>,
+    /// Where the earth is worn, for all that is built.
+    worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
     laid: Option<(BuiltKey, LaidKey, Near)>,
@@ -302,6 +341,7 @@ impl OnCard {
                 laid: None,
                 track: Vec::new(),
                 moved: None,
+                worn: None,
             })),
         }
     }
@@ -382,6 +422,7 @@ impl Given {
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
             self.coloured = 0;
+            self.worn = None;
         }
         let (colours, turn) = world.colours;
         if self.coloured != turn {
@@ -389,6 +430,14 @@ impl Given {
             self.coloured = turn;
         }
         let (built, laid) = key;
+        if self.worn.as_ref().is_none_or(|(key, _)| *key != built) {
+            let worn = (world.worn)();
+            // The month is in the key, and most months nothing is built.
+            if self.worn.as_ref().map_or(&[][..], |(_, old)| old) != worn {
+                self.card.wear(&worn)?;
+            }
+            self.worn = Some((built, worn));
+        }
         // No tree stands in the way of a map's colours.
         let now = (built, turn, near);
         if self.still != Some(now) {
@@ -412,6 +461,7 @@ impl Given {
             self.card.set_moving(&made.things, &solids)?;
             self.moved = Some(now);
         }
+        self.card.blow(world.blown);
         self.card.draw(camera, world.seconds)
     }
 
@@ -428,7 +478,7 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, world.ground, &Cleared::of(&made.rest));
+                let standing = standing(grove, world.ground, &Cleared::of(&made.rest.built));
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -445,6 +495,7 @@ impl Given {
             solids: &solids,
             kinds,
             trees: &trees,
+            smoke: &made.rest.smoke,
             lines: self.map.as_deref().unwrap_or_default(),
         })
     }
@@ -507,5 +558,23 @@ pub(crate) fn write_corner(frame: &mut Frame, lines: &str) {
     for (nth, line) in (0..).zip(lines.lines()) {
         let y = y + nth * 11 * scale;
         text::draw(frame, line, x, y, scale, [240, 240, 220], right);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smoke_stands_in_a_pause_and_does_not_leap_after_a_wait() {
+        let mut wind = Wind::default();
+        wind.pass(16, (1, 0));
+        wind.pass(16, (1, 5));
+        assert_eq!(wind.seconds(), 0.032);
+        // The game stands.
+        wind.pass(9_000, (1, 5));
+        assert_eq!(wind.seconds(), 0.032);
+        wind.pass(9_000, (2, 0));
+        assert_eq!(wind.seconds(), 0.282);
     }
 }

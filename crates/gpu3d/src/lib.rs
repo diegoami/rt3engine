@@ -9,6 +9,7 @@
 //! No call here panics for want of a card, or for what a driver does: it gives
 //! the reason, and the caller draws with `raster3d` from then on.
 
+mod air;
 mod card;
 mod place;
 mod river;
@@ -52,10 +53,14 @@ pub struct Country {
     pub earth: Option<Rc<Texture>>,
     /// The unrest of the sea.
     pub ripple: Option<Rc<Texture>>,
+    /// The original's sheet of particles: smoke in its first quarter, steam beside it.
+    pub smoke: Option<Rc<Texture>>,
 }
 
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
+
+pub use air::{Smoke, Worn};
 
 /// A model in its place, standing upright. The card has each model once, and is told only
 /// where it stands and which way it faces.
@@ -89,6 +94,7 @@ pub struct Still<'a> {
     /// The kinds of trees, and those that stand near enough to be seen.
     pub kinds: &'a [Option<Rc<Model>>],
     pub trees: &'a [Planted],
+    pub smoke: &'a [Smoke],
     pub lines: &'a [Line],
 }
 
