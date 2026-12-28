@@ -66,6 +66,7 @@ impl Money {
         if let Some((books, held)) = &money.opening.company {
             money.books = books.clone();
             money.purse = Purse::of(money.opening.cash, *held);
+            money.warned = u32::try_from(books.warned_year).unwrap_or(0);
         } else {
             money.books.active = false;
             money.books.id = 0;

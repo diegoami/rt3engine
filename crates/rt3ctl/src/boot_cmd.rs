@@ -34,7 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
-    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE,
+    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -539,9 +539,12 @@ pub(crate) fn import_session(
         },
     )
     .map_err(|why| fail(&why.to_string()))?;
-    let money = rt3_kit::money::read_saved(bytes, save)
+    let mut money = rt3_kit::money::read_saved(bytes, save)
         .map(engine::money::Opening::from)
         .ok_or_else(|| fail("the saved player and company accounts do not read"))?;
+    if let Some((books, _)) = money.company.as_mut().filter(|_| state < WARNED_SINCE) {
+        books.warned_year = 0;
+    }
     // The player founds one as the game begins, as in a new game of the map.
     let founds =
         (money.company.is_none()).then(|| rt3_kit::trade::limits_track(bytes) == Some(true));

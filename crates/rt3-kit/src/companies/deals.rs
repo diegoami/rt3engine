@@ -232,6 +232,7 @@ impl Finance {
             dividends_paid: 0.0,
             performance: 0,
             bonus_year: 0,
+            warned_year: 0,
             issued: [None; 2],
             ledger: vec![[0.0; LEDGER_YEARS]; LINES],
             lifetime: vec![0.0; LINES],

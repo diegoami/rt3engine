@@ -150,3 +150,7 @@ same case as March begins, not a tick before, and nothing comes after. The case 
 ## Buildings in the way (`save_state` 7)
 
 Since 2026-12-28 the buildings of the save stop track, stations and works, each by the body of its type and turned as it stands, and those that the towns get later do so as in a new game. Nobody's can be taken down. A game kept with an earlier version goes on without. What it was held against: [track-laying-rules-v1.md](track-laying-rules-v1.md).
+
+## A warning that was given
+
+2026-12-28. The year in which the shareholders warned the chairman last is in the company's record (`+0x357`, written at `0x00429623`). Without it a game that went on from such a save warned once more, and the dismissal came a year late: seen in three of four saves that the original went on from. **Since `boot.save_state` 10 it stands.** A game kept with an older one goes on without it, to its old states.

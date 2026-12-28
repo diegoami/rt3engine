@@ -257,6 +257,9 @@ pub struct Finance {
     pub performance: i32,
     /// The year of the chairman's last bonus, 0 for none.
     pub bonus_year: i32,
+    /// The year in which the shareholders warned the chairman last (`0x00429623`), 0 for never.
+    /// It is told by whoever plays the company, and is no part of the books' text.
+    pub warned_year: i32,
     /// When stock was issued last and the time before, in minutes; `None` for
     /// never.
     pub issued: [Option<i32>; 2],
@@ -443,6 +446,7 @@ impl Finance {
             dividends_paid: f32_at(data, 0x53)?,
             performance: i32_at(data, 0x34b)?,
             bonus_year: i32_at(data, 0x34f)?,
+            warned_year: i32_at(data, 0x357)?,
             issued: [issue_date(data, 0x16b)?, issue_date(data, 0x173)?],
             loads: hauled(0x323, 22)?,
             express_loads: hauled(0x32f, 24)?,

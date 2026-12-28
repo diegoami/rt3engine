@@ -47,13 +47,24 @@ const NAME_IN_SETTINGS: usize = 17;
 /// Where a save of version 9901 has the source map's name: in the block of
 /// 264 bytes behind the tag that follows the scenario's list of building types
 /// (`0x00443f1a`). The list is longer there than 1.05's, and grows with the
-/// catalogue. In every save of version 9701 at hand the place is
-/// [`SOURCE_MAP_OFFSET`].
+/// catalogue. In most saves of version 9701 the place is [`SOURCE_MAP_OFFSET`].
 fn source_map_offset(bytes: &[u8]) -> Option<usize> {
     let (_, end) = crate::trade::industry_list(bytes)?;
     // The list's own end tag, which `industry_list` has checked, is before it.
     let tag = bytes.get(end + 4..end + 8)?;
     (tag == SETTINGS.to_le_bytes()).then_some(end + 8 + NAME_IN_SETTINGS)
+}
+
+/// The same of any version. In a save of 9701 the name is at [`SOURCE_MAP_OFFSET`] at the
+/// latest: *Italy* and other maps have a shorter list, and none a longer one. So a save of 9901
+/// that calls itself 9701 has no name of a map where it is looked for.
+fn map_name_at(bytes: &[u8]) -> Option<usize> {
+    let after_the_list = source_map_offset(bytes);
+    if GmpMap::peek_version(bytes)? == V9901 {
+        return after_the_list;
+    }
+    let earlier = after_the_list.filter(|at| *at <= SOURCE_MAP_OFFSET);
+    Some(earlier.unwrap_or(SOURCE_MAP_OFFSET))
 }
 
 /// How many bytes of a save [`heading`] needs.
@@ -73,8 +84,7 @@ pub struct Heading {
 pub fn heading(bytes: &[u8]) -> Option<Heading> {
     let version = GmpMap::peek_version(bytes)?;
     let name = match version {
-        V9701 | V9801 => SOURCE_MAP_OFFSET,
-        V9901 => source_map_offset(bytes)?,
+        V9701 | V9801 | V9901 => map_name_at(bytes)?,
         _ => return None,
     };
     Some(Heading {
@@ -101,7 +111,7 @@ pub fn sandbox(bytes: &[u8]) -> Option<bool> {
 /// The settings of a save's game, from behind their tag on.
 fn settings(bytes: &[u8]) -> Option<&[u8]> {
     let name = match GmpMap::peek_version(bytes)? {
-        V9701 | V9801 => SOURCE_MAP_OFFSET,
+        V9701 | V9801 | V9901 => map_name_at(bytes)?,
         _ => source_map_offset(bytes)?,
     };
     source_map_name(bytes, name)?;
@@ -110,22 +120,45 @@ fn settings(bytes: &[u8]) -> Option<&[u8]> {
     (tag == SETTINGS.to_le_bytes()).then(|| &bytes[settings..])
 }
 
-/// Reads the save-populated source-map basename at an offset. The 51-byte
-/// region ends where the following display-label field begins in the
-/// controlled save.
-fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
-    let field = bytes.get(offset..offset + SOURCE_MAP_REGION_LEN)?;
+/// The text at the start of a field that ends with a zero, if it can be printed.
+fn plain_text(field: &[u8]) -> Option<&str> {
     let end = field.iter().position(|&byte| byte == 0)?;
-    let name = std::str::from_utf8(&field[..end]).ok()?;
-    if name.is_empty()
-        || !name.to_ascii_lowercase().ends_with(".gmp")
-        || !name.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
-        || name.contains('/')
-        || name.contains('\\')
-    {
+    let text = std::str::from_utf8(&field[..end]).ok()?;
+    let printed = text.bytes().all(|byte| (0x20..=0x7e).contains(&byte));
+    (printed && !text.is_empty()).then_some(text)
+}
+
+/// The name of the map's file, from the 51 bytes at an offset that have the file the game was
+/// opened from, and the field behind them with the map's name for people.
+///
+/// - A game that was begun with a map named to the program has the way to it, as
+///   `..\maps\Italy.gmp`. Only the name counts: a map is looked for by that alone.
+/// - One that was opened from a save, and saved again, has that save's name there. Then the
+///   field behind says which map it is: in all but one of 635 saves at hand it is the file's
+///   name without its ending.
+fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
+    let last = |path: &str| {
+        path.rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let behind = offset + SOURCE_MAP_REGION_LEN;
+    let file = last(plain_text(bytes.get(offset..behind)?)?);
+    let ending = |ending: &str| {
+        // Neither nothing before the ending, nor a drive's letter left of the way.
+        file.to_ascii_lowercase().ends_with(ending) && file.len() > 4 && !file.contains(':')
+    };
+    if ending(".gmp") {
+        return Some(file);
+    }
+    if !ending(".gms") && !ending(".gmc") {
         return None;
     }
-    Some(name.to_owned())
+    let rest = &bytes[behind..];
+    let name = plain_text(&rest[..rest.len().min(SOURCE_MAP_REGION_LEN)])?;
+    // Nothing that could lead out of the folder of the maps.
+    (last(name) == name && !name.contains(':')).then(|| format!("{name}.gmp"))
 }
 
 /// Parses the version-9701 save container and all currently proven
@@ -140,7 +173,7 @@ pub fn from_bytes_or_why(bytes: &[u8]) -> Result<SaveGame, NotListed> {
     if GmpMap::peek_version(bytes) != Some(V9701) {
         return Err(NotListed::Unsupported);
     }
-    sections(bytes, SOURCE_MAP_OFFSET)
+    sections(bytes, map_name_at(bytes).ok_or(NotListed::Unsupported)?)
 }
 
 /// Reads a save whose state a session of these rules can begin from
@@ -173,8 +206,7 @@ pub enum NotListed {
 pub fn inventory(bytes: &[u8]) -> Result<Inventory, NotListed> {
     let version = GmpMap::peek_version(bytes).ok_or(NotListed::Unsupported)?;
     let save = match version {
-        V9701 | V9801 => sections(bytes, SOURCE_MAP_OFFSET),
-        V9901 => source_map_offset(bytes)
+        V9701 | V9801 | V9901 => map_name_at(bytes)
             .ok_or(NotListed::Unsupported)
             .and_then(|offset| sections(bytes, offset)),
         _ => return Err(NotListed::Unsupported),
@@ -452,8 +484,25 @@ mod tests {
         bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"not-a-map.txt\0\0\0\0");
         assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
 
-        bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"../ Isles.gmp\0\0\0\0");
-        assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
+        // The way to the map is not followed: only its name counts.
+        let name = |file: &[u8], behind: &[u8]| {
+            let mut bytes = vec![0u8; SOURCE_MAP_OFFSET + 2 * SOURCE_MAP_REGION_LEN];
+            bytes[SOURCE_MAP_OFFSET..][..file.len()].copy_from_slice(file);
+            bytes[SOURCE_MAP_OFFSET + SOURCE_MAP_REGION_LEN..][..behind.len()]
+                .copy_from_slice(behind);
+            source_map_name(&bytes, SOURCE_MAP_OFFSET)
+        };
+        let italy = || Some("Italy.gmp".to_string());
+        assert_eq!(name(b"..\\maps\\Italy.gmp", b"Italy"), italy());
+        assert_eq!(name(b"../Italy.gmp", b""), italy());
+        assert_eq!(name(b"../.gmp", b"Italy"), None);
+        assert_eq!(name(b"C:Italy.gmp", b"Italy"), None);
+        assert_eq!(name(b"plan.gms", b"C:Italy"), None);
+        // One that was opened from a save, and saved again.
+        assert_eq!(name(b"plan.gms", b"Italy"), italy());
+        assert_eq!(name(b"..\\saved games\\plan.GMS", b"Italy"), italy());
+        assert_eq!(name(b"plan.gms", b""), None);
+        assert_eq!(name(b"plan.gms", b"../Italy"), None);
 
         bytes.fill(0x20);
         assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
