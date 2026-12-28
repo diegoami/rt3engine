@@ -526,6 +526,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AddStop(_)
         | Control::Station(_)
         | Control::Train(_)
+        | Control::Priority(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
@@ -954,6 +955,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LogRow(_) => ("Go there", "The view goes to where it was."),
         Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
+        Control::Priority(_) => ("Priority", "Click for the next one."),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",

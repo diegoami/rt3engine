@@ -450,6 +450,10 @@ impl Chrome {
             self.draw_station_row(frame, id, r, look);
             return;
         }
+        if let Control::Priority(id) = placed.control {
+            self.draw_priority(frame, id, r, look);
+            return;
+        }
         if let Control::Train(id) = placed.control {
             self.draw_train_row(frame, id, r, look);
             return;
@@ -950,6 +954,18 @@ impl Chrome {
 
     /// A row of a list: its name over what there is to say of it.
     pub(super) fn draw_row(&self, frame: &mut Frame, r: Rect, look: Look, words: [String; 2]) {
+        self.draw_row_after(frame, r, look, words, 0);
+    }
+
+    /// The same with its words so much further to the right.
+    pub(super) fn draw_row_after(
+        &self,
+        frame: &mut Frame,
+        r: Rect,
+        look: Look,
+        words: [String; 2],
+        after: i64,
+    ) {
         if look.active {
             wash(frame, r, CHOSEN_EDGE, 50);
             edge(frame, r, CHOSEN_EDGE);
@@ -960,7 +976,7 @@ impl Chrome {
             wash(frame, r, [255, 250, 220], 30);
         }
         let line = self.skin.line(&self.board, Face::Body);
-        let x = r.x + self.art(12.0);
+        let x = r.x + self.art(12.0) + after;
         for (index, (words, ink)) in words.into_iter().zip([INK, MUTED]).enumerate() {
             let at = (x, r.y + self.art(3.0) + index as i64 * line);
             self.skin
@@ -1422,6 +1438,7 @@ impl Chrome {
             }
             let told = match control {
                 Control::Train(id) => self.train_told(id),
+                Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
                 _ => None,
             };

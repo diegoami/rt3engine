@@ -285,6 +285,8 @@ pub enum Control {
     /// Opens the pane of a train of the list, by its id, and goes back to the
     /// list.
     Train(usize),
+    /// Gives a train of the list its next priority.
+    Priority(usize),
     AllTrains,
     /// Shows the map of a cargo by its place among the names, or of all.
     MapCargo(Option<usize>),
@@ -639,6 +641,10 @@ impl Control {
             }
             Control::Works(works) => host.show_industry(works),
             Control::OwnWorks(own) => (chrome.own_works, chrome.scrolled) = (own, 0),
+            Control::Priority(id) => {
+                // A refusal says itself why.
+                let _ = host.next_priority(id);
+            }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
             }
@@ -2713,6 +2719,14 @@ impl Chrome {
                     rect: *rect,
                     label: String::new(),
                 }));
+                // Over the rows, so they come after them.
+                let own = rows
+                    .iter()
+                    .filter_map(|(index, rect)| match trains.get(*index) {
+                        Some(Control::Train(id)) => self.priority_button(*id, *rect),
+                        _ => None,
+                    });
+                placed.extend(own);
                 if rows.len() < self.listed() {
                     if let (Some((_, first)), Some((_, last))) = (first, last) {
                         let (w, h) = (self.art(40.0), self.art(48.0));
