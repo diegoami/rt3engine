@@ -1,8 +1,8 @@
-//! A film of a kept game: it is watched from its first order in the window's own picture, with
+//! A film of a kept game, or of one that the bot plays for it: it is watched from its first order in the window's own picture, with
 //! nobody at it. Nothing is written to the pair.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use engine::session::{Session, SessionOrder, TimedOrder};
@@ -12,9 +12,9 @@ use rt3ctl::diary;
 use rt3ctl::session_cmd::{Choice, Recording};
 
 use crate::chrome::Chrome;
-use crate::clock::SessionClock;
+use crate::clock::{SessionClock, Speed};
 use crate::drawing::Renderer;
-use crate::launch::Play;
+use crate::launch::{Play, Setup, Shelf};
 use crate::skin::Skin;
 use crate::store::{host_of, Drawn};
 use crate::{watch, window, Poll, Projection, SessionHost};
@@ -26,10 +26,18 @@ const LAST: u32 = 9 * RATE;
 /// Ticks in a month.
 const MONTH: u64 = 30;
 
+/// The game that is filmed.
+#[derive(Debug, Clone)]
+pub enum Game {
+    /// A pair, which is only read.
+    Kept { checkpoint: PathBuf, log: PathBuf },
+    /// One that the bot plays first, to its end. It is kept nowhere.
+    Bots { map: &'static str, seed: u64 },
+}
+
 /// What is filmed, and how.
 pub struct Film {
-    pub checkpoint: PathBuf,
-    pub log: PathBuf,
+    pub game: Game,
     /// The installation, else the profile's variable.
     pub path: Option<PathBuf>,
     pub profile: Option<Profile>,
@@ -37,6 +45,8 @@ pub struct Film {
     pub height: u32,
     /// Ticks from one picture to the next, where nothing is shown of near; a month has 30.
     pub ticks: u64,
+    /// Less is looked at, and shorter, as in a window whose clock runs fast.
+    pub fast: bool,
     /// Only the first so many months.
     pub months: Option<u64>,
     /// Who draws the world.
@@ -60,14 +70,6 @@ pub fn film(
     film: Film,
     out: &mut dyn FnMut(&Frame) -> Result<(), String>,
 ) -> Result<Filmed, String> {
-    let choice = Choice {
-        profile: film.profile,
-        ..Choice::default()
-    };
-    let written = diary::beside(&film.checkpoint);
-    let kept = Recording::read(film.checkpoint, film.log, film.path, choice)
-        .map_err(|refusal| refusal.to_string())?;
-    let skin = Rc::new(Skin::of(kept.root.as_deref(), false));
     let play = Play {
         width: film.width,
         height: film.height,
@@ -75,14 +77,41 @@ pub fn film(
         boxes: false,
         profile: film.profile.unwrap_or_default(),
     };
-    let (mut chrome, mut host, watch) = watch::begin(kept, written, skin, play)?;
+    // The window writes each order down as it is shown, until the film is done.
+    let mut _folder = None;
+    let (mut chrome, mut host, watch) = match film.game {
+        Game::Kept { checkpoint, log } => {
+            let choice = Choice {
+                profile: film.profile,
+                ..Choice::default()
+            };
+            let written = diary::beside(&checkpoint);
+            let kept = Recording::read(checkpoint, log, film.path, choice)
+                .map_err(|refusal| refusal.to_string())?;
+            let skin = Rc::new(Skin::of(kept.root.as_deref(), false));
+            watch::begin(kept, written, skin, play)?
+        }
+        Game::Bots { map, seed } => {
+            let root = film.path.ok_or("the bot needs an installation")?;
+            let (shown, kept) = of_the_bot(&root, map, seed, play)?;
+            _folder = Some(kept);
+            shown
+        }
+    };
     println!("{}", film.renderer.draw(&mut host));
     let mut watch = watch.for_film();
     chrome.put_away(film.bare, 0);
     chrome.nobody_is_there();
     // The film's own time is the clock's.
-    let tick_ms = 1_000 / (u64::from(RATE) * film.ticks.max(1));
-    let mut clock = SessionClock::new(tick_ms.max(1), false);
+    let tick_ms = (1_000 / (u64::from(RATE) * film.ticks.max(1))).max(1);
+    let mut clock = match film.fast {
+        // A fast clock has four ticks for one.
+        true => SessionClock::new(4 * tick_ms, false),
+        false => SessionClock::new(tick_ms, false),
+    };
+    if film.fast {
+        clock.run(Speed::Fast, 0);
+    }
     let end = film.months.map(|months| months * MONTH);
     let (mut frames, mut last) = (0, None);
     loop {
@@ -117,6 +146,42 @@ pub fn film(
         orders: host.orders().len(),
         outcome: host.chrome_state(false).outcome.unwrap_or_default(),
     })
+}
+
+/// Lets the bot play a new game to its end, on *Normal* and with no computer players added.
+/// The folder that it is written in has to stay while the game is shown.
+fn of_the_bot(
+    root: &Path,
+    map: &'static str,
+    seed: u64,
+    play: Play,
+) -> Result<((Chrome, SessionHost, watch::Watch), Folder), String> {
+    let folder =
+        Folder(std::env::temp_dir().join(format!("rt3play-bots-film-{}", std::process::id())));
+    let shelf = Shelf::new(folder.0.clone(), folder.0.display().to_string());
+    let setup = Setup {
+        map,
+        level: Default::default(),
+        computer_players: 0,
+        seed,
+    };
+    let skin = Rc::new(Skin::of(Some(root), false));
+    let profile = play.profile;
+    let shown = shelf
+        .of(profile)
+        .let_the_bot_play(root, setup, skin, play)?;
+    let mut watch = shown.watch;
+    watch.hear_it_out()?;
+    Ok(((shown.chrome, shown.host, watch), folder))
+}
+
+/// A folder that goes when it is let go of.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// A window's picture of a session that is kept nowhere: its controls, and its host.

@@ -646,6 +646,15 @@ impl Watch {
         }
     }
 
+    /// Waits until the bot has played its game to the end.
+    pub(crate) fn hear_it_out(&mut self) -> Result<(), String> {
+        while self.feed.is_some() {
+            self.listen();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        self.failure.clone().map_or(Ok(()), Err)
+    }
+
     /// Whether the window has come up to the bot.
     fn waits(&self, host: &SessionHost) -> bool {
         self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known

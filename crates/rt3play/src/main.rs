@@ -50,7 +50,8 @@ Usage:
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--renderer auto|cpu|gpu] [--no-panels]
+           [--film-months <n>] [--film-fast] [--renderer auto|cpu|gpu] [--no-panels]
+  rt3play --bot <scenario> --seed <n> --film <output.mp4> [and what goes with a film]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -181,7 +182,9 @@ Usage:
   --film <output.mp4> with --checkpoint and --log opens no window: it plays
   the kept game again from its first order, with the view on what is built,
   and gives the pictures to the program ffmpeg, which has to be installed.
-  The pair is only read. --film-ticks is how many ticks lie between two
+  The pair is only read. With --bot in their place the bot plays that game
+  first, which takes a minute or some, and it is kept nowhere. --film-fast
+  looks at less and shorter. --film-ticks is how many ticks lie between two
   pictures, of which there are 30 a second (default 3; a month has 30).
 ";
 
@@ -211,6 +214,8 @@ struct Options {
     /// Where a film of the pair is written, and the ticks between two pictures of it.
     film: Option<PathBuf>,
     film_ticks: u64,
+    /// Less is looked at in it.
+    film_fast: bool,
     /// Only so many months of it.
     film_months: Option<u64>,
     /// The panels are put away at first, and in a film.
@@ -246,6 +251,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         scale: Scale::X1,
         film: None,
         film_ticks: 3,
+        film_fast: false,
         film_months: None,
         no_panels: false,
         watch: None,
@@ -289,6 +295,10 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         }
         if arg == "--no-panels" {
             options.no_panels = true;
+            continue;
+        }
+        if arg == "--film-fast" {
+            options.film_fast = true;
             continue;
         }
         if arg == "--boxes" {
@@ -354,8 +364,11 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
     if options.checkpoint.is_some() != options.log.is_some() {
         return Err("--checkpoint and --log go together".to_string());
     }
-    if options.film.is_some() && options.checkpoint.is_none() {
-        return Err("--film is of a kept game: name its --checkpoint and --log".to_string());
+    if options.film.is_some() && options.checkpoint.is_none() && options.bot.is_none() {
+        return Err(
+            "--film is of a kept game or of the bot's: name its --checkpoint and --log, or --bot"
+                .to_string(),
+        );
     }
     if options.seed.is_some() && options.bot.is_none() {
         return Err("--seed is the number of a game of --bot".to_string());
@@ -407,10 +420,23 @@ fn run(options: Options) -> Result<(), String> {
     }
 }
 
-/// Films a pair with ffmpeg. A file that is there is not written over.
+/// Films a pair, or a new game of the bot's, with ffmpeg. A file that is there is not written over.
 fn film(options: Options, output: &Path) -> Result<(), String> {
-    let (Some(checkpoint), Some(log)) = (options.checkpoint, options.log) else {
-        return Err("--film is of a kept game".to_string());
+    let profile = options.profile.unwrap_or_default();
+    let (game, path) = match (&options.bot, &options.checkpoint, &options.log) {
+        (Some(map), ..) => {
+            let map = scenario(map)?;
+            let seed = options.seed.unwrap_or_else(any_seed);
+            let root = root_of(&options, profile)?.ok_or("--bot needs --path or RT3_HOME")?;
+            println!("the bot plays {map}, --seed {seed}: it is filmed when it has ended");
+            (film::Game::Bots { map, seed }, Some(root))
+        }
+        (None, Some(checkpoint), Some(log)) => {
+            let (checkpoint, log) = (checkpoint.clone(), log.clone());
+            let kept = film::Game::Kept { checkpoint, log };
+            (kept, options.path.clone())
+        }
+        _ => return Err("--film is of a kept game".to_string()),
     };
     if output.exists() {
         return Err(format!("{} is there already", output.display()));
@@ -438,13 +464,13 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         .map_err(|error| format!("--film needs the program ffmpeg: {error}"))?;
     let mut pictures = ffmpeg.stdin.take().ok_or("ffmpeg takes no pictures")?;
     let what = film::Film {
-        checkpoint,
-        log,
-        path: options.path,
+        game,
+        path,
         profile: options.profile,
         width,
         height,
         ticks: options.film_ticks,
+        fast: options.film_fast,
         months: options.film_months,
         bare: options.no_panels,
         renderer: options
@@ -895,13 +921,17 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
     })
 }
 
+/// A scenario of the launcher's list by its name.
+fn scenario(map: &str) -> Result<&'static str, String> {
+    let mut all = OFFERS.iter().map(|offer| offer.map);
+    all.find(|one| one.eq_ignore_ascii_case(map))
+        .ok_or_else(|| format!("--bot: there is no scenario {map:?} in the launcher's list"))
+}
+
 /// Lets the bot play a scenario by its name, and shows it.
 fn bot(options: Options, map: &str) -> Result<(), String> {
     let how = how(&options)?;
-    let offer = OFFERS
-        .iter()
-        .find(|offer| offer.map.eq_ignore_ascii_case(map))
-        .ok_or_else(|| format!("--bot: there is no scenario {map:?} in the launcher's list"))?;
+    let map = scenario(map)?;
     let root = root_of(&options, how.profile)?.ok_or("--bot needs --path or RT3_HOME")?;
     let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
     let shelf = shelf.ok_or("There is no folder for saved games. Set RT3_SAVES to one.")?;
@@ -909,7 +939,7 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
         wait(screen)?;
         let skin = Rc::new(Skin::of(Some(&root), options.boxes));
         let setup = Setup {
-            map: offer.map,
+            map,
             level: Default::default(),
             computer_players: 0,
             seed: options.seed.unwrap_or_else(any_seed),
@@ -1299,6 +1329,16 @@ mod tests {
             let options = parse(&args).expect("understood").expect("no help");
             assert!(options.no_panels && options.film == Some(PathBuf::from("a.mp4")));
         }
+    }
+
+    #[test]
+    fn a_film_can_be_of_a_game_of_the_bots() {
+        let of = |more: &[&str]| parse(&args(&[&["--film", "a.mp4"], more].concat()));
+        let options = of(&["--film-fast", "--bot", "Russia", "--seed", "318"]);
+        let options = options.expect("understood").expect("no help");
+        assert!(options.film_fast && options.bot.as_deref() == Some("Russia"));
+        assert_eq!(options.seed, Some(318));
+        assert!(of(&[]).is_err());
     }
 
     #[test]
