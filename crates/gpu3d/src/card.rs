@@ -29,6 +29,10 @@ const TIMES: u64 = 48;
 /// The sea's clock begins again after so many seconds: all that moves in it does so in
 /// whole parts of them.
 const CLOCK: f64 = 720.0;
+/// The streaks of the hardest rain, and how far the eye is from the middle where they grow
+/// fewer and where there are none, in world units: by eye beside the original.
+const DROPS: u32 = 7000;
+const RAIN_TO: [f64; 2] = [3500.0, 9000.0];
 /// The haze begins so many units off, or so many times as far as the middle.
 const HAZE_FROM: f64 = 9000.0;
 const HAZE_TIMES: f64 = 2.0;
@@ -129,6 +133,8 @@ struct Pipelines {
     smoke: RenderPipeline,
     track: RenderPipeline,
     lamp: RenderPipeline,
+    rain: RenderPipeline,
+    bolt: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -263,7 +269,7 @@ impl Card {
         });
         let ([per_view, per_sun], by_texture) = layouts(&device);
         let pipelines = pipelines(&device, [&per_view, &per_sun, &by_texture], samples);
-        let view = buffer(&device, 272, BufferUsages::UNIFORM);
+        let view = buffer(&device, 288, BufferUsages::UNIFORM);
         let shades = shades(&device);
         let shaded = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -760,12 +766,17 @@ impl Card {
                 f64::from(u8::from(streams)),
             ])
             .chain(shade(&seen, away, light.sun))
-            .chain(light.numbers());
+            .chain(light.numbers())
+            .chain([light.sunshine, light.rain, 0.0, 0.0]);
+        // Far out the eye is over the clouds.
+        let near = 1.0 - ((away - RAIN_TO[0]) / (RAIN_TO[1] - RAIN_TO[0])).clamp(0.0, 1.0);
+        let drops = (light.rain * near * f64::from(DROPS)) as u32;
+        let flash = flash(seconds).filter(|_| light.rain * near > 0.9);
         self.queue.write_buffer(&self.view, 0, &floats(view));
         let canvas = self.canvas.as_ref().ok_or("no canvas")?;
         let mut work = self.device.create_command_encoder(&Default::default());
         self.shade_pass(&mut work);
-        self.pass(&mut work, canvas);
+        self.pass(&mut work, canvas, drops, flash);
         let extent = wgpu::Extent3d {
             width: size.0,
             height: size.1,
@@ -862,7 +873,13 @@ impl Card {
         }
     }
 
-    fn pass(&self, work: &mut wgpu::CommandEncoder, canvas: &Canvas) {
+    fn pass(
+        &self,
+        work: &mut wgpu::CommandEncoder,
+        canvas: &Canvas,
+        drops: u32,
+        flash: Option<u32>,
+    ) {
         let many = canvas.sampled.as_ref();
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -959,6 +976,16 @@ impl Card {
                 pass.set_vertex_buffer(0, lamps.slice(..));
                 pass.draw(0..6, 0..*count);
             }
+        }
+        if let Some(nth) = flash.filter(|_| natural.is_some()) {
+            pass.set_pipeline(&all.bolt);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.draw(0..180, nth..nth + 1);
+        }
+        if natural.is_some() && drops > 0 {
+            pass.set_pipeline(&all.rain);
+            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.draw(0..6, 0..drops);
         }
     }
 
@@ -1057,6 +1084,17 @@ impl Card {
 
 /// The sun's picture for a view that looks from so far off, as the shader wants
 /// it: 24 numbers.
+/// The lightning at these seconds, by its number: a flash in every nine seconds or so, each
+/// for a third of one. It lights nothing, and nothing flickers.
+fn flash(seconds: f64) -> Option<u32> {
+    const EACH: f64 = 9.0;
+    let nth = (seconds.max(0.0) / EACH).floor();
+    // Not one like the other: later in some, and in one of three none.
+    let odd = (nth * 0.618_034).fract();
+    let within = seconds.max(0.0) - nth * EACH - odd * 8.0;
+    ((0.0..0.33).contains(&within) && odd < 0.67).then_some(nth as u32 % 4096)
+}
+
 fn shade(seen: &raster3d::Sighted, away: f64, sun: [f64; 3]) -> [f64; 24] {
     let long = |v: [f64; 3]| v.iter().map(|part| part * part).sum::<f64>().sqrt();
     let unit = |v: [f64; 3]| v.map(|part| part / long(v));
@@ -1422,6 +1460,17 @@ fn pipelines(
             rows: &lamps,
             adds: true,
             ..on_water("lamp")
+        }),
+        rain: make(How {
+            names: ["rain_at", "rain"],
+            rows: &[],
+            ..on_water("rain")
+        }),
+        bolt: make(How {
+            names: ["bolt_at", "bolt"],
+            rows: &[],
+            adds: true,
+            ..on_water("bolt")
         }),
         track: make(How {
             names: ["thing", "track"],
