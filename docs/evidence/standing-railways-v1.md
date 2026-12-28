@@ -163,6 +163,21 @@ A game that began before keeps its books as they were.
 | electric | near *Charlottsville* | either | gold twice, from March to July 1947; lost once |
 | either | near *Pittsburgh* | a third, or faster trains | bronze with a third, lost with faster trains |
 
+### A walkthrough
+
+A train goes through its stops from the first to the last and begins again, so one long list is a whole plan. Two of them, a new game from the
+start screen (seed 7), each train given its stops on the day it comes, *Takes at most* 8 at every stop, any cargo, and nothing said to a train again:
+
+| Medal | Answers | First train | Second train | Third train |
+|---|---|---|---|---|
+| **Gold, August 1948** | electric; near *Charlottsville* (August 1943); a new train (May 1945) | *Roanoke*, Norfolk, *Philadelphia*, New York, *Baltimore*, Norfolk, *Petersburg*, Norfolk, *Danville*, *Lynchburg*, Norfolk | *Winchester*, *Washington*, New York, *Lynchburg*, Norfolk, *Salisbury*, New York | *Washington*, Norfolk, *Baltimore*, *Dale City*, New York, *Harrisonburg* |
+| Bronze, December 1948 | electric; near *Charlottsville*; faster trains | *Philadelphia*, New York, *Baltimore*, *Philadelphia*, New York, *Dover*, *Salisbury*, New York, *Allentown*, *Lakewood*, New York | *Richmond*, *Petersburg*, Norfolk, *Washington*, *Dale City*, Norfolk, *Harrisonburg*, Norfolk, *Lynchburg*, Norfolk, *Roanoke*, *Danville*, Norfolk | |
+
+The bronze is a plain plan, thought out from what lies where: the first train has the north and the second the south, each to its own port. The gold was
+found by a search over some thousands of plans and is not to be seen by eye. It was played by the mouse from the start screen to the medal, and
+`window_standing.rs` plays it again; the bronze was played by orders alone. Both hold for this version and seed: with orders given a month later the
+trains are elsewhere, which was not tried.
+
 **The pace is the original's.** The same first trip in both, in months of the map's eight years (an hour of its clock is a month):
 
 | | At *Petersburg* | Leaves it | At *Norfolk* |

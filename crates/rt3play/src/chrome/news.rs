@@ -228,7 +228,9 @@ impl Chrome {
         let page = self.sheet_page(sheet);
         let line = self.skin.line(&self.board, Face::Body);
         let pad = self.art(8.0);
-        let mut bottom = sheet.bottom() - self.art(150.0);
+        // Above where Close stood on the sheet before: a click too many answers nothing.
+        let close = self.sheet_button(sheet, Control::CloseNews).rect;
+        let mut bottom = close.y;
         let mut placed: Vec<Placed> = (card.answers.iter().enumerate().rev())
             .map(|(index, answer)| {
                 let lines = self.answer_lines(&answer.words, page.w).len().max(1);
