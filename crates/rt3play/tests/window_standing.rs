@@ -786,3 +786,49 @@ fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
     settle(&mut window, 350);
     assert_eq!(window.host.orders().len(), session.orders().len() + laid);
 }
+
+/// The four overviews beside those of the cargoes, by mouse over a railway and another's: each
+/// draws over the world, says what it shows, and gives way to a cargo's map.
+#[test]
+fn the_other_overviews_are_opened_beside_the_cargoes() {
+    use engine::session::Overlook;
+    use rt3play::chrome::List;
+    let mut window = over(game());
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    let digest = window.host.session().state_digest();
+    let plain = window.frame();
+    window.click_control(Control::List(List::Cargoes), 100);
+    settle(&mut window, 110);
+    let mut t_ms = 200;
+    let mut open = |window: &mut Window, what: Overlook| {
+        window.click_control(Control::Overlook(what), t_ms);
+        settle(window, t_ms + 20);
+        t_ms += 100;
+        assert_eq!(window.chrome.overlooked(), Some(what));
+        assert_eq!(window.chrome.mapped(), None);
+        let (title, words) = window.host.chrome_state(true).cargo_here.expect("it says what it shows");
+        assert!(!words.is_empty());
+        no_keys(&words);
+        (title, words)
+    };
+    assert_eq!(open(&mut window, Overlook::Grade).0, "Track grade");
+    let grade = window.frame();
+    assert_ne!(grade, plain);
+    assert_eq!(open(&mut window, Overlook::Traffic).0, "Traffic");
+    // One's own first, and with another click the other company's.
+    let (_, words) = open(&mut window, Overlook::Holdings(None));
+    assert!(words.starts_with("Your company: "), "{words}");
+    let own = window.frame();
+    let (_, words) = open(&mut window, Overlook::Holdings(Some(2)));
+    assert!(words.starts_with("Rival & Sons: "), "{words}");
+    assert_eq!(window.chrome.banner(), Some("Rival & Sons"));
+    assert_ne!(window.frame(), own);
+    assert_eq!(open(&mut window, Overlook::Profit).0, "Profit");
+    window.click_control(Control::MapCargo(None), 900);
+    settle(&mut window, 920);
+    assert_eq!(window.chrome.overlooked(), None);
+    assert!(window.chrome.mapped().is_some());
+    assert_eq!(window.host.session().state_digest(), digest);
+}

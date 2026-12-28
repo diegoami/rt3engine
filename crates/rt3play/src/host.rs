@@ -30,6 +30,7 @@ mod in_the_way;
 mod laying;
 mod news;
 mod next;
+mod overlook;
 mod rivals;
 mod services;
 mod signs;
@@ -328,6 +329,8 @@ pub struct SessionHost {
     /// What lies at each station, while they are listed.
     station_loads: trains::StationLoads,
     cargo_maps: u64,
+    /// Another overview that is open, as it was worked out.
+    overlook: Option<overlook::Open>,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -689,6 +692,7 @@ impl SessionHost {
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
+            overlook: None,
             bank: (None, None),
             companies: false,
             borders,
@@ -3221,6 +3225,7 @@ impl SessionHost {
             replacing: self.replacement(),
             copy: self.copy_words(),
             replaceable: !session.bars_now().replacing,
+            holders: self.holders(),
             retirable: !session.bars_now().retiring,
             blocked,
             route,
@@ -4549,7 +4554,7 @@ impl SessionHost {
             }),
             message: self.notice(),
             territory: self.territory_under(),
-            cargo_here: self.cargo_here(),
+            cargo_here: self.cargo_here().or_else(|| self.overlooked_here()),
             footprint: self.outline.clone(),
             places: session.places().iter().map(|place| place.at).collect(),
             stations: session
@@ -5165,6 +5170,7 @@ impl SessionHost {
             }
         };
         self.draw_cargo_map(&mut frame);
+        self.draw_overlook(&mut frame);
         let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();

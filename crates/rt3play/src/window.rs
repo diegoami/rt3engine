@@ -158,6 +158,7 @@ pub(crate) fn tell(
     host.read_stations(chrome.list() == Some(List::Stations) || chrome.tool() == Tool::Train);
     host.read_companies(chrome.list() == Some(List::Companies));
     host.read_cargo_map(chrome.mapped());
+    host.read_overlook(chrome.overlooked());
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
     chrome.set_railway(host.railway(), host.inspected());

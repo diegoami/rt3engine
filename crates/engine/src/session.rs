@@ -63,6 +63,7 @@ mod industry;
 mod level;
 mod money;
 mod names;
+mod overview;
 mod progress;
 mod pull;
 mod quick;
@@ -92,6 +93,7 @@ pub use fleet::{
 pub use industry::{BuiltIndustry, IndustryView, Trade};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
+pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};

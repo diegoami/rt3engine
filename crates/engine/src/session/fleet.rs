@@ -13,6 +13,7 @@
 
 use std::cell::{OnceCell, RefCell};
 
+use super::overview::{Passed, YEARS_OF_TRAINS};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
 use super::*;
@@ -425,6 +426,8 @@ pub(super) struct Owned {
     given: f64,
     /// The profit of the year before, and of all years that are over. The same.
     pub(super) years: (Option<f64>, f64),
+    /// The accounts of the years before this one, the last first. The same.
+    past: Vec<TrainOperating>,
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -482,6 +485,8 @@ pub(super) struct Fleet {
     trains: Vec<Owned>,
     /// Where there is double track. It follows from the network.
     double: Double,
+    /// What ran over the track. A view, not in the digest.
+    passed: Passed,
     /// The stretches of other companies' lines its trains may run over, with whose they are.
     /// It follows from the networks.
     theirs: Legs,
@@ -544,6 +549,8 @@ pub struct TrainStatus<'a> {
     /// Its profit of the last year, where it ran in one, and of all its years with this one.
     /// What it cost to buy is in neither.
     pub profits: Option<(Option<f64>, f64)>,
+    /// The accounts of its years before this one, the last first.
+    pub past: &'a [TrainOperating],
     /// What it takes along of water, sand and oil and what has gone wrong with it, in a
     /// game where locomotives differ in pull.
     pub haul: Option<&'a Haul>,
@@ -681,6 +688,7 @@ impl Owned {
             last: self.last.as_ref(),
             operating: Some(self.operating),
             profits: Some((self.years.0, self.years.1 + self.operating.profit())),
+            past: &self.past,
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -739,6 +747,24 @@ impl Owned {
         Some(place.map_or(stop, |(place, _)| place.min(stop)))
     }
 
+    pub(super) fn consist(&self) -> &Consist {
+        &self.consist
+    }
+
+    /// The way it came in the last tick: its path, and from where to where along it.
+    pub(super) fn came(&self) -> Option<(&Path, f64, f64)> {
+        let path = &self.trip.as_ref()?.movement.path;
+        (self.moved > 0.0).then(|| (path, self.head() - self.moved, self.head()))
+    }
+
+    /// A year is over: its account goes to those before.
+    pub(super) fn end_year(&mut self) {
+        let profit = self.operating.profit();
+        self.years = (Some(profit), self.years.1 + profit);
+        self.past.insert(0, std::mem::take(&mut self.operating));
+        self.past.truncate(YEARS_OF_TRAINS - 1);
+    }
+
     fn served(&self) -> bool {
         let pulled = self.pulled.as_ref();
         pulled.is_some_and(|pulled| pulled.haul.is_served())
@@ -784,6 +810,10 @@ impl Owned {
 }
 
 impl Fleet {
+    pub(super) fn passed(&self) -> &Passed {
+        &self.passed
+    }
+
     /// The stations its trains stop at, each as often as one does.
     pub fn stops(&self) -> impl Iterator<Item = usize> + '_ {
         let stops = self.trains.iter().filter_map(|train| train.stops.as_ref());
@@ -796,6 +826,7 @@ impl Fleet {
             version,
             trains: Vec::new(),
             double: Double::default(),
+            passed: Passed::default(),
             theirs: Legs::default(),
         }
     }
@@ -1638,6 +1669,7 @@ impl Session {
                 operating: None,
                 profits: None,
                 haul: None,
+                past: &[],
             });
             return one.into_iter().collect();
         };
@@ -2017,6 +2049,7 @@ impl Session {
                 last: None,
                 operating: TrainOperating::default(),
                 years: (None, 0.0),
+                past: Vec::new(),
                 waits: false,
             });
         }
@@ -2163,6 +2196,7 @@ impl Session {
             train.last = None;
             train.operating = TrainOperating::default();
             train.years = (None, 0.0);
+            train.past.clear();
             if let Some(fleet) = &mut self.fleet {
                 fleet.trains.push(train);
             }
@@ -2436,6 +2470,10 @@ impl Session {
             rule.as_ref(),
             &self.line_of_others(&fleet),
         );
+        let month = self.month();
+        for train in &fleet.trains {
+            fleet.passed.count(train, month);
+        }
         let (week_ends, by_the_week) = (self.week_ends(), fleet.by_the_week());
         // Another company's trains look for the best way on.
         let bound = self.guest.is_some().then(|| fleet.bound().0);

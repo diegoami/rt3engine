@@ -407,6 +407,8 @@ pub struct Railway {
     pub replacing: Option<(String, Option<(String, String)>)>,
     /// Whether the map lets the player put another locomotive before a train.
     pub replaceable: bool,
+    /// Every company with something on the map, the player's (`None`) first, by its name.
+    pub holders: Vec<(Option<u32>, String)>,
     /// Whether it lets the player retire one.
     pub retirable: bool,
     /// What another train like this one is, and whether it can be bought.

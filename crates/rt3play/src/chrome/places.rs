@@ -9,6 +9,7 @@
 use client_core::Tool;
 use engine::laying::BridgeChoice;
 use engine::services::Serves;
+use engine::session::Overlook;
 use engine::session::StationSize;
 
 use super::{Control, List, MapMove, Viewing};
@@ -499,7 +500,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Enlarge(..) => "Enlarge",
         Control::AllTrains => "All trains",
         // The cargo's name stands on it.
-        Control::MapCargo(_) => "",
+        Control::MapCargo(_) | Control::Overlook(_) => "",
         Control::SortTrains(_)
         | Control::ShowTrains
         | Control::SortBy(_)
@@ -1029,6 +1030,22 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::List(List::Cargoes) => (
             "Overview mode",
             "See where each cargo lies and what it is worth.",
+        ),
+        Control::Overlook(Overlook::Grade) => (
+            "How steep the track is",
+            "Green is flat, yellow a climb, and red steep: there trains crawl.",
+        ),
+        Control::Overlook(Overlook::Traffic) => (
+            "How much runs over the track",
+            "Red has the most traffic. A second track helps there.",
+        ),
+        Control::Overlook(Overlook::Holdings(_)) => (
+            "Who has what",
+            "Green is what the company has, red what others have. Click again for the next one.",
+        ),
+        Control::Overlook(Overlook::Profit) => (
+            "What earns",
+            "Buildings and trains: green earn well, yellow come out even, red lose money.",
         ),
         Control::MapCargo(None) => ("All cargo", "Boxes show where loads of anything lie."),
         Control::MapCargo(Some(_)) => (
