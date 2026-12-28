@@ -197,6 +197,8 @@ pub struct Pace {
     /// The part of its speed bends take here, and what a bridge leaves of it.
     pub bends: f64,
     pub deck: f64,
+    /// What bad weather leaves of it.
+    pub weather: f64,
     /// Tons, all of it.
     pub weight: f64,
     pub age: i32,
@@ -282,12 +284,14 @@ impl Session {
         let guest = self.guest.as_ref();
         let eased = guest.is_some_and(|guest| guest.served_apart);
         let quicker = if eased { pull::QUICKER } else { 1.0 };
+        let weather = self.weather.as_ref().map_or(1.0, |weather| weather.slows());
         ["steam", "diesel", "electric"].map(|kind| {
             let Some(events) = &self.events else {
                 return Outside {
                     kept: self.kept_at(),
                     acceleration: quicker,
                     eased,
+                    weather,
                     ..Outside::of_year(year)
                 };
             };
@@ -300,6 +304,7 @@ impl Session {
                 speed: both("speed"),
                 acceleration: both("acceleration") * quicker,
                 eased,
+                weather,
                 water: of("water-use"),
                 sand: of("sand-use"),
                 oil: of("oil-use"),
@@ -534,7 +539,8 @@ impl Session {
             speed,
             top: puller.engine.top_speed * puller.outside.speed,
             level: puller.on_a_grade(cars.max(0.0), 0.0),
-            reach: reach.limit(speed),
+            reach: reach.limit(speed) * puller.outside.weather,
+            weather: puller.outside.weather,
             pulled: reach.pulled,
             bends: reach.bent(speed),
             deck: reach.deck,

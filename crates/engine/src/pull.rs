@@ -278,6 +278,8 @@ pub struct Outside {
     pub kept: f64,
     /// Whether its trains use less of what they have less than half of, as the computer's do.
     pub eased: bool,
+    /// What bad weather leaves of the speed of every train (`0x004b0929`).
+    pub weather: f64,
 }
 
 impl Outside {
@@ -295,6 +297,7 @@ impl Outside {
             fuel: 0.0,
             kept: 1.0,
             eased: false,
+            weather: 1.0,
         }
     }
 }
@@ -627,7 +630,7 @@ impl Puller<'_> {
                 _ => self.reach(load, way, at, train.sand > 0.0),
             };
             seen = Some((piece, reach));
-            let mut limit = reach.limit(speed);
+            let mut limit = reach.limit(speed) * self.outside.weather;
             if self.engine.power == Power::Steam && train.water <= 0.0 {
                 limit /= 2.0;
             }

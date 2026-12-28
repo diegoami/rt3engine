@@ -685,6 +685,7 @@ impl SessionHost {
             glow: on_card::Glow::default(),
         };
         host.glow.spell = host.spell();
+        host.glow.own = host.grade();
         host.news_read();
         host.read_industries();
         host
@@ -1080,6 +1081,7 @@ impl SessionHost {
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
         if let Some(months) = self.months_run() {
+            self.glow.own = self.grade();
             self.glow.pass(passed, months);
         }
         self.now_ms = poll.t_ms;
@@ -4187,6 +4189,12 @@ impl SessionHost {
         let sides = self.terrain().map_or([0, 0], |land| [land.cols, land.rows]);
         let odd = year as usize * 7 + sides[0] * 3 + sides[1] * 5;
         (odd % gpu3d::daylight::MONTHS) as f64
+    }
+
+    /// The grade of the weather now, 0 clear to 8 storms, in a game where it slows trains.
+    fn grade(&self) -> Option<f64> {
+        let strength = self.session.weather()?.strength();
+        Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
     }
 
     /// How many months the game has run, between two ticks too.

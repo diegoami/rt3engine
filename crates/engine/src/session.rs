@@ -47,6 +47,7 @@ use crate::track::{
     Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget, StationRefusal,
     Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
+use crate::weather::{Spell, Weather, WEATHER_VERSION};
 use crate::world::World;
 
 mod bonus;
@@ -406,6 +407,9 @@ pub struct Session {
     shared_track: bool,
     /// What cities offer to who connects them, in a game where they do.
     offers: Option<Box<bonus::Offers>>,
+    /// The weather now and as the game began, in a game where it slows trains.
+    weather: Option<Box<Weather>>,
+    first_weather: Option<Box<Weather>>,
     /// How often the others' railways had changed when this one's trains last looked for
     /// their ways over them. It follows from the orders.
     others_seen: usize,
@@ -1845,6 +1849,8 @@ impl Session {
             obstacles: None,
             shared_track: false,
             offers: None,
+            weather: None,
+            first_weather: None,
             others_seen: 0,
             serviced: false,
             trains_leave: false,
@@ -1945,6 +1951,8 @@ impl Session {
             obstacles: None,
             shared_track: false,
             offers: None,
+            weather: None,
+            first_weather: None,
             others_seen: 0,
             serviced: false,
             trains_leave: false,
@@ -2156,6 +2164,7 @@ impl Session {
         self.restart_money();
         self.restart_track_limit();
         self.restart_offers();
+        self.weather = self.first_weather.clone();
         self.take_up_counts();
         self.stand_railway();
         self.restart_rivals();
@@ -2280,6 +2289,46 @@ impl Session {
             let minute = u64::from(calendar.minutes) % MONTH_MINUTES as u64;
             minute * u64::from(self.rules.ticks_per_month) / MONTH_MINUTES as u64
         })
+    }
+
+    /// Gives the game weather, a boot input: with a calendar, before any order, or `None`.
+    /// A save's goes on from the spell it has; that of a new game has gone on for the years
+    /// that ran before it.
+    pub fn with_weather(mut self, saved: Option<Spell>) -> Option<Session> {
+        /// Of the seed's streams, the weather's.
+        const STREAM: u64 = 0x7765_6174_6865_7231;
+        let started = !self.orders.is_empty() || self.tick != 0;
+        let now = self.calendar_minute().filter(|_| !started)?;
+        let seed = self.rules.seed ^ STREAM;
+        let freight = self.freight();
+        let slow = freight.as_ref().is_some_and(|one| one.has_slow_date());
+        let once = freight.as_ref().is_some_and(|one| one.is_made_once());
+        drop(freight);
+        let year = i32::try_from(self.start?.year).ok()?;
+        let weather = match saved {
+            Some(spell) => Weather::from_save(seed, year, slow, now as i64, spell),
+            // Where cargo is made once a year runs before the game, and else three.
+            None => Weather::new(seed, year, if once { 1 } else { 3 }, slow),
+        };
+        self.first_weather = Some(Box::new(weather));
+        self.weather = self.first_weather.clone();
+        self.boot_digest.take();
+        Some(self)
+    }
+
+    /// The weather, in a game where it slows trains.
+    pub fn weather(&self) -> Option<&Weather> {
+        self.weather.as_deref()
+    }
+
+    fn pass_the_weather(&mut self) {
+        let Some(now) = self.calendar_minute() else {
+            return;
+        };
+        if let Some(weather) = &mut self.weather {
+            let passed = now as i64 - weather.now();
+            weather.pass(passed);
+        }
     }
 
     /// The scenario's date at the completed month boundary.
@@ -4533,6 +4582,7 @@ impl Session {
         let placed = (std::mem::take(&mut self.placed) > 0).then(|| self.placing());
         self.tell_of_posts();
         self.tick += 1;
+        self.pass_the_weather();
         self.step_company(true);
         self.step_company(false);
         self.step_fleet();
@@ -5030,6 +5080,9 @@ impl Session {
                 writeln!(out, "shared-track {SHARED_TRACK_VERSION}").unwrap();
             }
             self.write_offers_at_the_start(&mut out);
+            if let Some(weather) = &self.first_weather {
+                writeln!(out, "{WEATHER_VERSION} {}", weather.line()).unwrap();
+            }
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
             }
@@ -5170,6 +5223,9 @@ impl Session {
         }
         self.write_fleet(&mut out);
         self.write_offers(&mut out);
+        if let Some(weather) = &self.weather {
+            writeln!(out, "{}", weather.line()).unwrap();
+        }
         self.write_pull(&mut out);
         if let Some(land) = &self.land {
             out.push_str("access");

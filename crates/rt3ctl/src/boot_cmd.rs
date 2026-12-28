@@ -642,7 +642,8 @@ pub(crate) fn import_session(
         .and_then(|session| match state >= SHARED_SINCE {
             true => session
                 .with_shared_track()?
-                .with_city_bonus(city_offers(bytes)?),
+                .with_city_bonus(city_offers(bytes)?)?
+                .with_weather(saved_spell(bytes)),
             false => Some(session),
         })
         .and_then(|session| session.with_railways(railways))
@@ -826,6 +827,8 @@ pub(crate) struct MapGame {
     pub shared_track: bool,
     /// Whether cities offer a bonus to who connects them.
     pub city_bonus: bool,
+    /// Whether bad weather slows trains.
+    pub weather: bool,
     pub map_upgrades: bool,
     /// Whether the map's cargo is made once, before the game.
     pub first_loads: bool,
@@ -873,6 +876,7 @@ pub(crate) fn start_map_session(
         obstacles,
         shared_track,
         city_bonus,
+        weather,
         map_upgrades,
         first_loads,
         rivals,
@@ -1112,6 +1116,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match city_bonus {
             true => session.with_city_bonus(city_offers(bytes)?),
+            false => Some(session),
+        })
+        .and_then(|session| match weather {
+            true => session.with_weather(None),
             false => Some(session),
         })
         .and_then(|session| match money {
@@ -1368,6 +1376,18 @@ impl engine::standing::Catalogue for RailwayCatalogue {
 fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
     let places = placed_cities(bytes)?.into_iter();
     Some(places.map(|(place, _)| place).collect())
+}
+
+/// The bad weather a save is in, or that comes next.
+fn saved_spell(bytes: &[u8]) -> Option<engine::weather::Spell> {
+    let ([begins, full, fades, ends], strength) = rt3_kit::calendar::spell(bytes)?;
+    Some(engine::weather::Spell {
+        begins,
+        full,
+        fades,
+        ends,
+        strength,
+    })
 }
 
 /// What cities offer to who connects them as a map or a save begins, and which have paid.

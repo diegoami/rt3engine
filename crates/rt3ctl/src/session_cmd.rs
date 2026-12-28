@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 41] = [
+const BOOT_FIELDS: [&str; 42] = [
     LEVEL,
     COUNTS,
     "save",
@@ -113,6 +113,7 @@ const BOOT_FIELDS: [&str; 41] = [
     "obstacles",
     "shared_track",
     "city_bonus",
+    "weather",
     "map_upgrades",
     "first_loads",
     "rivals",
@@ -1066,6 +1067,7 @@ enum BootSource {
         obstacles: bool,
         shared_track: bool,
         city_bonus: bool,
+        weather: bool,
         map_upgrades: bool,
         first_loads: bool,
         rivals: Option<u32>,
@@ -1131,6 +1133,7 @@ pub(crate) const UPGRADES_SINCE: u32 = 6;
 pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// Since this one track may join another company's (`shared_track` 1), and does where it does
 /// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1),
+/// the weather goes on from the spell it is in (`weather` 1),
 /// and a map whose cargo was made once stays so (`first_loads` 1). No game has it yet.
 pub(crate) const SHARED_SINCE: u32 = 8;
 
@@ -1383,6 +1386,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             obstacles,
             shared_track,
             city_bonus,
+            weather,
             map_upgrades,
             first_loads,
             rivals,
@@ -1469,6 +1473,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where no city offers anything to who connects it.
             if *city_bonus {
                 value["boot"]["city_bonus"] = json!(engine::session::CITY_BONUS_VERSION);
+            }
+            // Absent where the weather slows nobody.
+            if *weather {
+                value["boot"]["weather"] = json!(engine::weather::WEATHER_VERSION);
             }
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
@@ -1952,6 +1960,8 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::CITY_BONUS_VERSION),
                 )?
                 .is_some(),
+                weather: versioned("weather", u64::from(engine::weather::WEATHER_VERSION))?
+                    .is_some(),
                 map_upgrades: versioned(
                     "map_upgrades",
                     u64::from(engine::carriage::MAP_UPGRADES_VERSION),
@@ -3332,6 +3342,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             obstacles,
             shared_track,
             city_bonus,
+            weather,
             map_upgrades,
             first_loads,
             rivals,
@@ -3367,6 +3378,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 obstacles: *obstacles,
                 shared_track: *shared_track,
                 city_bonus: *city_bonus,
+                weather: *weather,
                 map_upgrades: *map_upgrades,
                 first_loads: *first_loads,
                 rivals: *rivals,
@@ -3946,6 +3958,7 @@ fn new_map_game(
             // Trains do not run over another's track yet.
             shared_track: false,
             city_bonus: false,
+            weather: false,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             first_loads: whole && rt3_kit::buildings::any_first_loads(&bytes),
             // A sandbox has no companies with money.
@@ -4036,6 +4049,20 @@ pub fn new_map_session_of_money(
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
                 *money = Some(version);
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// [`new_map_session`] with weather that slows trains.
+pub fn new_map_session_with_weather(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { weather, .. } = &mut recorded.source {
+                *weather = true;
             }
             boot(&recorded, Some(Source::plain(root.to_path_buf())))
         })

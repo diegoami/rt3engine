@@ -106,9 +106,10 @@ fn a_condition_of_the_goal_leads_to_its_places() {
             };
             let cargo = cargo.as_ref().expect("a cargo").to_lowercase();
             if *at == Some((Way::To, 5)) && cargo != "weapons" {
+                // The port, and at the next click goods to bring there: the map gives them once.
                 assert!(seen[0].starts_with("Norfolk, in USRA Port"), "{seen:?}");
-                let none = seen[0].ends_with("No ammunition anywhere now.");
-                assert_eq!(none, cargo == "ammunition", "{seen:?}");
+                let there = format!(" loads of {cargo} near ");
+                assert!(seen[1].contains(&there), "{seen:?}");
             } else if map == "Texas Tea" {
                 let has = |said: &String| said.contains(" loads of ") && said.contains(&cargo);
                 assert!(seen.iter().all(has), "{seen:?}");
