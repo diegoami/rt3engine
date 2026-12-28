@@ -84,10 +84,10 @@ fn a_new_game_of_such_a_map_takes_one_station_off_the_track() {
     }
 }
 
-/// Two maps keep the player from putting other locomotives before trains, and new games of
-/// theirs alone are of version 2. *War Effort* gives a train on its first day: it stays as it is.
+/// Two maps keep the player from putting other locomotives before trains and from retiring
+/// one, and new games of theirs alone are of version 2. *War Effort* gives a train on its first day: it stays as it is.
 #[test]
-fn two_maps_bar_other_locomotives() {
+fn two_maps_bar_other_locomotives_and_the_retiring_of_trains() {
     let Some(home) = home() else {
         return;
     };
@@ -99,7 +99,9 @@ fn two_maps_bar_other_locomotives() {
             continue;
         }
         let bytes = std::fs::read(&path).expect("it reads");
-        if build_bars(&bytes).is_some_and(|bars| bars.replacing) {
+        let bars = build_bars(&bytes).unwrap_or_default();
+        assert_eq!(bars.replacing, bars.retiring, "{name}");
+        if bars.replacing {
             found.push(name);
         }
     }
@@ -109,6 +111,6 @@ fn two_maps_bar_other_locomotives() {
         let game = new_map_session(&home, map, 12, 1, true).expect("a new game");
         let bars = game.build_bars();
         assert_eq!(build_bars_version(bars), version, "{map}");
-        assert_eq!(bars.replacing, version == 2, "{map}");
+        assert_eq!([bars.replacing, bars.retiring], [version == 2; 2], "{map}");
     }
 }

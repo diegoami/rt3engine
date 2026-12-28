@@ -5,8 +5,8 @@ mod old_line;
 mod ore;
 
 use engine::session::{
-    build_bars_version, BuyRefusal, DoubleRefusal, Refusal, ReplaceRefusal, Session, SessionOrder,
-    TakeDown,
+    build_bars_version, BuyRefusal, DoubleRefusal, Priority, Refusal, ReplaceRefusal,
+    RetireRefusal, Session, SessionOrder, TakeDown,
 };
 use engine::track::{
     station_track, BuildTrackPath, Refusal as TrackRefusal, StationRefusal, WorldPoint,
@@ -21,6 +21,7 @@ const APART: BuildBars = BuildBars {
     stations: false,
     trains: false,
     replacing: false,
+    retiring: false,
 };
 
 fn beside(at: WorldPoint) -> SessionOrder {
@@ -120,7 +121,7 @@ fn a_railway_that_stood_as_the_game_began_binds_from_the_first_day() {
 
 /// Its own version, and no other game's.
 #[test]
-fn a_map_can_bar_other_locomotives() {
+fn a_map_can_bar_other_locomotives_and_the_retiring_of_trains() {
     let game = |bars: BuildBars| {
         let railway = boot_with(48.0).with_railways(railways(old_line()));
         let session = railway.and_then(|session| session.with_build_bars(bars));
@@ -132,6 +133,7 @@ fn a_map_can_bar_other_locomotives() {
     };
     let both = BuildBars {
         replacing: true,
+        retiring: true,
         ..trains
     };
     assert_eq!([trains, both].map(build_bars_version), [1, 2]);
@@ -144,13 +146,23 @@ fn a_map_can_bar_other_locomotives() {
         }
     };
     let mut session = game(both);
-    let order = replace(&session);
-    let refusal = refuses(&mut session, order);
+    let another = replace(&session);
+    let refusal = refuses(&mut session, another);
     assert_eq!(refusal, Refusal::Replace(ReplaceRefusal::Barred));
+    let train = session.trains()[0].id;
+    let retire = SessionOrder::RetireTrain { train };
+    let refusal = refuses(&mut session, retire.clone());
+    assert_eq!(refusal, Refusal::Retire(RetireRefusal::Barred));
+    // Its priority and its name are the player's all the same.
+    let priority = Priority::High;
+    order(&mut session, SessionOrder::SetPriority { train, priority });
+    let name = "Old Faithful".to_string();
+    order(&mut session, SessionOrder::NameTrain { train, name });
     let mut session = game(trains);
-    let order = replace(&session);
-    let other = session.apply(order);
+    let other = replace(&session);
+    let other = session.apply(other);
     assert_ne!(other, Err(Refusal::Replace(ReplaceRefusal::Barred)));
+    order(&mut session, retire);
 }
 
 #[test]
@@ -162,6 +174,7 @@ fn a_map_can_bar_track_stations_and_trains() {
             stations,
             trains,
             replacing: false,
+            retiring: false,
         };
         let railway = boot_with(48.0).with_railways(railways(old_line()));
         let session = railway.and_then(|session| session.with_build_bars(bars));

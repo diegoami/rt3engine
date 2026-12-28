@@ -31,6 +31,8 @@ const LIMITS_TRACK_AT: usize = 0x4aaf;
 const JOINS_TRACK_AT: usize = 0x4aab;
 /// Another: no train gets another locomotive (`RT3.lng` 2570).
 const BARS_REPLACING_AT: usize = 0x4a97;
+/// Another: the player retires no train (`RT3.lng` 2571).
+const BARS_RETIRING_AT: usize = 0x4a9b;
 const BARS_TRAINS_AT: usize = 0x4aa3;
 const BARS_TRACK_AT: usize = 0x4aa7;
 const BARS_STATIONS_AT: usize = 0x4ab3;
@@ -138,6 +140,8 @@ pub struct BuildBars {
     pub trains: bool,
     /// It puts no other locomotive before a train.
     pub replacing: bool,
+    /// It retires no train.
+    pub retiring: bool,
 }
 
 /// What the scenario keeps the player's company from building. `None` for a map or a save of
@@ -153,6 +157,7 @@ pub fn build_bars(bytes: &[u8]) -> Option<BuildBars> {
         stations: barred(BARS_STATIONS_AT)?,
         trains: barred(BARS_TRAINS_AT)?,
         replacing: barred(BARS_REPLACING_AT)?,
+        retiring: barred(BARS_RETIRING_AT)?,
     })
 }
 

@@ -128,22 +128,35 @@ impl Factors {
     }
 
     /// What it costs to lay a second track beside one that is there.
-    fn second(&self, lies: Lies, electric: bool) -> f64 {
-        let price = |double: bool| {
-            let wire = if electric {
-                WIRE[usize::from(double)]
-            } else {
-                0.0
-            };
-            self.whole((self.piece(lies, double) + wire).trunc())
+    pub(crate) fn second(&self, lies: Lies, electric: bool) -> f64 {
+        self.later(lies, [(false, electric), (true, electric)])
+    }
+
+    /// What it costs to hang a wire over a piece that is there, of one track or two.
+    pub(crate) fn wire(&self, lies: Lies, double: bool) -> f64 {
+        self.later(lies, [(double, false), (double, true)])
+    }
+
+    /// What it costs to make one kind of piece of another, each by whether it is double and
+    /// whether it has a wire (`0x0048ac48`).
+    fn later(&self, lies: Lies, [was, is]: [(bool, bool); 2]) -> f64 {
+        let price = |(double, electric): (bool, bool)| {
+            self.whole((self.piece(lies, double) + wire_over(double, electric)).trunc())
         };
-        ((price(true) - price(false)) * LATER).trunc()
+        ((price(is) - price(was)) * LATER).trunc()
+    }
+}
+
+fn wire_over(double: bool, electric: bool) -> f32 {
+    match electric {
+        true => WIRE[usize::from(double)],
+        false => 0.0,
     }
 }
 
 /// How a piece lies.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Lies {
+pub(crate) enum Lies {
     Ground { over: f64, grade: f64 },
     Built(BridgeKind),
 }
@@ -480,33 +493,30 @@ pub(crate) fn prices(
             Lies::Ground { .. } => None,
         });
         let trees = f32::from(world.trees(point_at(points, &ends, middle)));
-        (
-            middle,
-            factors.whole(factors.piece(lies, double) + trees * TREE),
-        )
+        let laid = factors.piece(lies, double) + trees * TREE;
+        let price = match laying.electric {
+            true => (laid + wire_over(double, true)).trunc(),
+            false => laid,
+        };
+        (middle, factors.whole(price))
     });
     prices.collect()
 }
 
-/// What a second track beside each piece of a path costs that is there. The trees are gone
-/// already.
-pub(crate) fn seconds(
-    points: &[WorldPoint],
-    factors: &Factors,
-    world: &dyn TrackWorld,
-) -> Vec<f64> {
+/// How each piece of a path lies.
+pub(crate) fn lies_of(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Lies> {
     let pieces = pieces(points, world).into_iter();
-    pieces
-        .map(|(_, lies)| factors.second(lies, false))
-        .collect()
+    pieces.map(|(_, lies)| lies).collect()
 }
 
 /// The same for the whole pieces of a line that stood on the map.
-pub(crate) fn seconds_standing(line: &Line, factors: &Factors, world: &dyn TrackWorld) -> Vec<f64> {
+pub(crate) fn lies_standing(line: &Line, world: &dyn TrackWorld) -> Vec<Lies> {
     let ends = line.piece_ends();
     let whole = line.whole_pieces().zip(ends.windows(2));
-    let price = |((piece, middle), ends): ((&crate::standing::Piece, WorldPoint), &[f64])| {
-        let lies = match piece.carrier {
+    let lies =
+        |((piece, middle), ends): ((&crate::standing::Piece, WorldPoint), &[f64])| match piece
+            .carrier
+        {
             Carrier::Built(kind) => Lies::Built(kind),
             _ => {
                 let [from, to] = [ends[0], ends[1]].map(|along| line.height_at(along));
@@ -518,9 +528,7 @@ pub(crate) fn seconds_standing(line: &Line, factors: &Factors, world: &dyn Track
                 }
             }
         };
-        factors.second(lies, piece.electric)
-    };
-    whole.map(price).collect()
+    whole.map(lies).collect()
 }
 
 #[cfg(test)]
@@ -553,6 +561,16 @@ mod tests {
         // 1000 + 100 × 1.5^1.2 = 1162.7, and 700 × 6^1.13 = 5301.5.
         assert_eq!(even.on_the_ground(4.5, 0.0, EXACT), 1_162.0);
         assert_eq!(even.on_the_ground(3.0, 6.0, EXACT), 6_301.0);
+        // A wire over track that is there: $990 a piece where a tenth more is paid, seen in
+        // the original for 164 pieces ($162,360) and for 17 ($16,830).
+        let expert = Factors {
+            level: 1.1,
+            ..Factors::default()
+        };
+        for (over, grade) in [(4.5, 0.0), (3.0, 6.0), (9.3, 1.7)] {
+            assert_eq!(expert.wire(Lies::Ground { over, grade }, false), 990.0);
+        }
+        assert_eq!(expert.wire(Lies::Built(BridgeKind::Stone), false), 990.0);
         let easy = Factors::default();
         assert_eq!(easy.whole(PLAIN), 900.0);
         assert_eq!(easy.whole(5_000.0), 4_500.0);

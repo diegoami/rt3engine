@@ -198,6 +198,8 @@ pub struct TakeCard {
     pub left: bool,
     /// Whether it is about a second track beside one that is there, and takes nothing down.
     pub second: bool,
+    /// The same of a wire over it.
+    pub wire: bool,
 }
 
 /// What the track pane's buttons chose, and which of them there are.
@@ -210,6 +212,9 @@ pub struct LayingView {
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
     pub overpasses: bool,
+    /// Whether electric track has come, and whether it is laid.
+    pub wire: bool,
+    pub electric: bool,
 }
 
 /// A locomotive on sale.
@@ -402,6 +407,8 @@ pub struct Railway {
     pub replacing: Option<(String, Option<(String, String)>)>,
     /// Whether the map lets the player put another locomotive before a train.
     pub replaceable: bool,
+    /// Whether it lets the player retire one.
+    pub retirable: bool,
     /// What another train like this one is, and whether it can be bought.
     pub copy: Option<(Vec<String>, bool)>,
     /// The active service: its stops in order, and what the train is doing.

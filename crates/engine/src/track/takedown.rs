@@ -668,7 +668,7 @@ impl Network {
     pub(crate) fn build_kinds(&self) -> Vec<BuildKind> {
         let kind = |build: &Build| match build {
             Build::Path(..) => BuildKind::Path,
-            Build::Second(_) => BuildKind::Second,
+            Build::Second(_) | Build::Wire(_) => BuildKind::Second,
             Build::Station { .. } => BuildKind::OwnTrack,
             Build::Stand { .. } => BuildKind::Stand,
             Build::Service { building, .. } => BuildKind::Service(*building),

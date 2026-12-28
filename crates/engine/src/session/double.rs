@@ -1,6 +1,6 @@
 //! How the company lays its track (#427, `docs/evidence/building-structures-v1.md`): what a
-//! path costs in one way or another, a second track beside one that is there, and how many
-//! pieces a scenario lets the company lay.
+//! path costs in one way or another, a second track beside one that is there, a wire over it,
+//! and how many pieces a scenario lets the company lay.
 
 use rt3_kit::trade::BuildBars;
 use std::collections::BTreeSet;
@@ -16,13 +16,13 @@ use crate::track::{Pieces, Stretch, TrackWorld};
 pub const TRACK_LIMIT_VERSION: u32 = 1;
 
 /// The version of what a scenario keeps the player's company from building
-/// (`docs/evidence/build-bars-v1.md`): 1 its building and its trains, 2 the locomotives of
-/// those it has as well. A game has the first that covers what its map bars.
+/// (`docs/evidence/build-bars-v1.md`): 1 its building and its trains, 2 that
+/// it replaces no locomotive and retires no train as well. A game has the first that covers what its map bars.
 pub const BUILD_BARS_VERSION: u32 = 2;
 
 /// The version that a game with these bars has.
 pub fn build_bars_version(bars: BuildBars) -> u32 {
-    1 + u32::from(bars.replacing)
+    1 + u32::from(bars.replacing || bars.retiring)
 }
 /// What a company may lay when it is founded where track is limited (`0x00428420`).
 pub(super) const AT_THE_FOUNDING: usize = 50;
@@ -66,6 +66,49 @@ impl DoubleRefusal {
             DoubleRefusal::TooExpensive(_) => "DoubleTooExpensive",
         }
     }
+}
+
+/// Why no wire was hung, in the order the session checks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WireRefusal {
+    /// The scenario lets nobody lay track.
+    Barred,
+    /// Electric track comes only in a later year.
+    NotYet {
+        since: u32,
+    },
+    /// The order names no track.
+    NothingNamed,
+    /// It names a piece the company does not have.
+    UnknownTrack,
+    /// All of it has a wire.
+    NothingBare,
+    TooExpensive(Shortfall),
+}
+
+impl WireRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            WireRefusal::Barred => "TrackBarred",
+            WireRefusal::NotYet { .. } => "WireNotYet",
+            WireRefusal::NothingNamed => "NothingToWire",
+            WireRefusal::UnknownTrack => "UnknownTrack",
+            WireRefusal::NothingBare => "NothingBare",
+            WireRefusal::TooExpensive(_) => "WireTooExpensive",
+        }
+    }
+}
+
+/// What a wire over track that is there comes to.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Wired {
+    /// The pieces of track that get it, whole bridges and tunnels among them.
+    pub track: Vec<Stretch>,
+    pub pieces: usize,
+    pub cost: f64,
+    /// What the railway costs to keep in a year, before and after.
+    pub upkeep: [f64; 2],
 }
 
 /// What a second track comes to.
@@ -250,15 +293,7 @@ impl Session {
         let (pieces, named, found) = self.seconds_named(stretches)?;
         let before = (self.yearly_upkeep(), self.track_pieces(None) / 2);
         let cost: f64 = found.iter().map(|(_, one)| one.paid).sum();
-        let gets: BTreeSet<usize> = found
-            .iter()
-            .map(|(path, one)| {
-                let ends = self.network.piece_ends_of(*path);
-                let middle = (one.from + one.to) / 2.0;
-                let piece = ends[1..].partition_point(|end| *end < middle);
-                pieces.number(*path, piece)
-            })
-            .collect();
+        let gets = self.pieces_at(&pieces, &found);
         self.network.record_second(found);
         self.player.cash -= cost;
         self.cleared.push(ClearedRoute {
@@ -283,6 +318,99 @@ impl Session {
             upkeep: [before.0, self.yearly_upkeep()],
             miles: [before.1, self.track_pieces(None) / 2],
         })
+    }
+
+    /// Whether electric track can be laid: from 1904 on, in a game with the original's prices
+    /// of track.
+    pub fn wire_is_known(&self) -> bool {
+        self.wire_year().is_ok()
+    }
+
+    fn wire_year(&self) -> Result<(), WireRefusal> {
+        let since = crate::laying::WIRE_YEAR;
+        let world = self.track_world();
+        let known = world
+            .bridge_year()
+            .filter(|_| world.piece_factors().is_some());
+        match known.is_some_and(|year| year >= since) {
+            true => Ok(()),
+            false => Err(WireRefusal::NotYet { since }),
+        }
+    }
+
+    /// The company's track as lines of pieces: what stood as the game began, and all it laid
+    /// and hung since.
+    pub fn own_lines(&self) -> Vec<crate::standing::Line> {
+        self.network.lines(&self.track_world())
+    }
+
+    /// All of the company's track, as an order names it.
+    pub fn all_track(&self) -> Vec<Stretch> {
+        let pieces = self.pieces();
+        pieces.stretches(&(0..pieces.count()).collect())
+    }
+
+    /// Checks an `Electrify` as [`Session::apply`] would, without applying it: what it comes
+    /// to. The order is tried on a copy.
+    pub fn check_wire(&self, stretches: &[Stretch]) -> Result<Wired, WireRefusal> {
+        self.wires_named(stretches)?;
+        self.clone().electrify(stretches)
+    }
+
+    /// The pieces that get a wire, if nothing refuses it.
+    fn wires_named(&self, stretches: &[Stretch]) -> Result<(Pieces, Vec<OnPath>), WireRefusal> {
+        if self.bars_now().track {
+            return Err(WireRefusal::Barred);
+        }
+        self.wire_year()?;
+        if stretches.is_empty() {
+            return Err(WireRefusal::NothingNamed);
+        }
+        let pieces = self.pieces();
+        let named = pieces.of(stretches).ok_or(WireRefusal::UnknownTrack)?;
+        let found = (self.network).wires_for(&pieces, &named, &self.track_world());
+        if found.is_empty() {
+            return Err(WireRefusal::NothingBare);
+        }
+        if self.prices.is_some() {
+            let cost = found.iter().map(|(_, one)| one.paid).sum();
+            afford(cost, self.player.cash).map_err(WireRefusal::TooExpensive)?;
+        }
+        Ok((pieces, found))
+    }
+
+    /// Hangs it. No train loses its way to it.
+    pub(super) fn electrify(&mut self, stretches: &[Stretch]) -> Result<Wired, WireRefusal> {
+        let (pieces, found) = self.wires_named(stretches)?;
+        let before = self.yearly_upkeep();
+        let cost: f64 = found.iter().map(|(_, one)| one.paid).sum();
+        let gets = self.pieces_at(&pieces, &found);
+        self.network.record_wire(found);
+        self.player.cash -= cost;
+        self.cleared.push(ClearedRoute {
+            paid: cost,
+            route: None,
+            train: None,
+            stops: None,
+            aboard: Aboard::default(),
+        });
+        Ok(Wired {
+            pieces: gets.len(),
+            track: pieces.stretches(&gets),
+            cost,
+            upkeep: [before, self.yearly_upkeep()],
+        })
+    }
+
+    /// The numbers of some pieces, by where they lie.
+    fn pieces_at(&self, pieces: &Pieces, found: &[OnPath]) -> BTreeSet<usize> {
+        let number = |(path, one): &OnPath| {
+            let ends = self.network.piece_ends_of(*path);
+            let middle = (one.from + one.to) / 2.0;
+            let piece = ends[1..].partition_point(|end| *end < middle);
+            pieces.number(*path, piece)
+        };
+        found.iter().map(number).collect()
     }
 
     /// The pieces of the company's track by kind, those that stood as the game began and
@@ -315,7 +443,7 @@ impl Session {
                 };
                 continue;
             }
-            let layouts = self.network.layouts(path);
+            let (layouts, wires) = (self.network.layouts(path), self.network.wires(path));
             for (piece, layout) in layouts.iter().enumerate() {
                 if within
                     .as_ref()
@@ -326,6 +454,7 @@ impl Session {
                 count.pieces += 1;
                 count.double += usize::from(*layout == Layout::Double);
                 count.transition += usize::from(*layout == Layout::Transition);
+                count.electric += usize::from(wires[piece]);
                 let part = (piece as f64 + 0.5) / layouts.len() as f64;
                 match laid.deck_at(crate::track::path_length(points) * part) {
                     Some(crate::bridge::BridgeKind::Tunnel) => count.tunnel += 1,

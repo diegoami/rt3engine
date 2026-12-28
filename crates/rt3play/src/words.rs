@@ -6,7 +6,8 @@ use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
     BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
-    Pace, Refusal, ReplaceRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
+    Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
+    WireRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -44,6 +45,7 @@ pub(crate) fn bars(bars: BuildBars) -> Option<String> {
         (bars.stations, "build stations"),
         (bars.trains, "buy trains"),
         (bars.replacing, "replace locomotives"),
+        (bars.retiring, "retire trains"),
     ];
     let named: Vec<&str> = (named.iter())
         .filter(|(barred, _)| *barred)
@@ -69,6 +71,35 @@ fn no_track_left(needed: usize, left: usize) -> Words {
     (
         format!("This map lets you lay {left} more pieces of track, and this takes {needed}"),
         "Lay less. Taking track down gives its pieces back, and the map gives more.".to_string(),
+    )
+}
+
+/// Why no wire is hung, and what to do about it.
+pub(crate) fn wire(refusal: &WireRefusal) -> Words {
+    said(match refusal {
+        WireRefusal::NothingNamed | WireRefusal::UnknownTrack => {
+            ("There is no track of yours", "Point at a line of yours.")
+        }
+        WireRefusal::NothingBare => (
+            "It is electric already",
+            "Buy an electric locomotive for it.",
+        ),
+        WireRefusal::NotYet { since } => return no_wire_yet(*since),
+        WireRefusal::Barred => ("This map lets nobody lay track", USE_WHAT_STANDS),
+        WireRefusal::TooExpensive(short) => {
+            let [cost, cash] = [short.cost, short.cash].map(|sum| crate::host::money(sum as f64));
+            return (
+                format!("It costs {cost}, and you have {cash}"),
+                "Drag along a part of the line for less.".to_string(),
+            );
+        }
+    })
+}
+
+fn no_wire_yet(since: u32) -> Words {
+    (
+        format!("Electric track comes in {since}"),
+        "Lay plain track, and hang the wire later.".to_string(),
     )
 }
 
@@ -168,6 +199,7 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
                 "Choose Wood or Stone.".to_string(),
             )
         }
+        TrackRefusal::WireNotYet { since } => return no_wire_yet(*since),
         TrackRefusal::NoTrackLeft { needed, left } => return no_track_left(*needed, *left),
         TrackRefusal::Barred => ("This map lets nobody lay track", USE_WHAT_STANDS),
         TrackRefusal::CrossesFootprint { .. } => (
@@ -293,6 +325,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
     said(match refusal {
         Refusal::Station(reason) => return station(reason),
         Refusal::Track(reason) => return track(reason),
+        Refusal::Wire(reason) => return wire(reason),
         Refusal::Dispatch(reason) => return dispatch(reason),
         Refusal::Undo(UndoRefusal::NothingToRemove) => ("There is nothing to undo", ""),
         Refusal::Undo(UndoRefusal::TrainOnTrack { .. }) => (
@@ -314,6 +347,9 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
             BuyRefusal::TooExpensive(_) => ("You cannot pay for that locomotive", EARN),
             other => return self::refusal(&Refusal::Buy(other.clone())),
         },
+        Refusal::Retire(RetireRefusal::Barred) => {
+            ("This map lets nobody retire trains", USE_WHAT_STANDS)
+        }
         Refusal::Replace(ReplaceRefusal::Barred) => {
             ("This map lets nobody replace locomotives", USE_WHAT_STANDS)
         }

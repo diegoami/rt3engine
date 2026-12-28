@@ -21,10 +21,9 @@ impl Network {
 
     fn line_of(&self, path: usize, world: &dyn TrackWorld) -> Option<StandingLine> {
         let points = &self.paths[path];
-        let stood = self.standing_line(path);
         let vertices = vertex_distances(points);
         let ends = self.piece_ends(path);
-        let layouts = self.layouts(path);
+        let (layouts, wires) = (self.layouts(path), self.wires(path));
         let raised = self.raised(path, world);
         // A point at each bend, each end of a piece, and each change of height.
         let mut along: Vec<f64> = vertices.clone();
@@ -67,10 +66,9 @@ impl Network {
                 None => Carrier::Ground,
                 Some(one) => one.bridge.map_or(Carrier::Ramp, Carrier::Built),
             };
-            let electric = stood.is_some_and(|line| line.piece_at(middle).electric);
             pieces.push(Piece {
                 begins: before != Some(piece),
-                ..Piece::of(carrier, layouts[piece], electric)
+                ..Piece::of(carrier, layouts[piece], wires[piece])
             });
             before = Some(piece);
         }

@@ -591,9 +591,10 @@ pub(crate) fn import_session(
     let driven = (state >= ECONOMY_SINCE).then(|| rt3_kit::trade::economy_driven(bytes));
     let driven = driven.flatten().unwrap_or_default();
     let bars = (state >= BARS_SINCE).then(|| rt3_kit::trade::build_bars(bytes));
-    // What a save's map says of replacing is not held in a game that begins from it.
+    // What a save's map says of replacing and retiring is not held in a game that begins from it.
     let bars = rt3_kit::trade::BuildBars {
         replacing: false,
+        retiring: false,
         ..bars.flatten().unwrap_or_default()
     };
     let bodies = (state >= OBSTACLES_SINCE).then(|| freight.bodies.clone());
@@ -1111,6 +1112,7 @@ pub(crate) fn start_map_session(
             Some(version) => {
                 let mut bars = rt3_kit::trade::build_bars(bytes)?;
                 bars.replacing &= version >= 2;
+                bars.retiring &= version >= 2;
                 session.with_build_bars(bars)
             }
             None => Some(session),

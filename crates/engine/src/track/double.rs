@@ -1,5 +1,5 @@
 //! How the paths of the network are laid (#427, `docs/evidence/building-structures-v1.md`):
-//! where they are double, which tunnels and overpasses they have, and what a second track
+//! where they are double or have a wire, which tunnels and overpasses they have, and what a second track
 //! beside one that is there comes to.
 
 use std::collections::BTreeSet;
@@ -12,8 +12,8 @@ use crate::standing::Layout;
 /// How far two sums of the same lengths of a line can lie apart.
 const SAME_PLACE: f64 = 1e-3;
 
-/// A piece beside which a second track was laid later, by where it lies along its path,
-/// and what was paid for that.
+/// A piece beside which a second track was laid later, or over which a wire was hung, by
+/// where it lies along its path, and what was paid for that.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Second {
     pub from: f64,
@@ -32,6 +32,10 @@ pub struct Laid {
     double: Vec<[f64; 2]>,
     /// The pieces that have a second track since.
     seconds: Vec<Second>,
+    /// Where a wire was over it from the first, along it.
+    wire: Vec<[f64; 2]>,
+    /// The pieces that have a wire since.
+    wired: Vec<Second>,
 }
 
 impl Laid {
@@ -60,6 +64,11 @@ impl Laid {
             decks,
             double,
             seconds: Vec::new(),
+            wire: match laying.electric {
+                true => vec![[0.0, path_length(points)]],
+                false => Vec::new(),
+            },
+            wired: Vec::new(),
         }
     }
 
@@ -72,7 +81,21 @@ impl Laid {
 
     /// Whether it is one track that nothing but bridges over water takes off the ground.
     pub(crate) fn is_plain(&self) -> bool {
-        self.decks.is_empty() && self.double.is_empty() && self.seconds.is_empty()
+        self.decks.is_empty()
+            && self.double.is_empty()
+            && self.seconds.is_empty()
+            && !self.has_wire()
+    }
+
+    /// Whether any of a wire is over it that the company hung.
+    fn has_wire(&self) -> bool {
+        !self.wire.is_empty() || !self.wired.is_empty()
+    }
+
+    fn is_wired(&self, along: f64) -> bool {
+        let within = |from: f64, to: f64| from <= along && along <= to;
+        self.wire.iter().any(|[from, to]| within(*from, *to))
+            || self.wired.iter().any(|one| within(one.from, one.to))
     }
 
     /// Where a path laid so is double from the first.
@@ -106,28 +129,48 @@ impl Laid {
     /// The part between two distances along the path.
     pub(super) fn part(&self, from: f64, to: f64) -> Laid {
         let within = |a: f64, b: f64| a >= from - SAME_PLACE && b <= to + SAME_PLACE;
-        let own = self.double.iter().filter_map(|[a, b]| {
-            let (a, b) = (a.max(from), b.min(to));
-            (a < b).then_some([a - from, b - from])
-        });
+        let cut = |stretches: &[[f64; 2]]| -> Vec<[f64; 2]> {
+            let cut = stretches.iter().filter_map(|[a, b]| {
+                let (a, b) = (a.max(from), b.min(to));
+                (a < b).then_some([a - from, b - from])
+            });
+            cut.collect()
+        };
         let decks = self.decks.iter().filter(|deck| {
             let [a, b] = deck.whole();
             within(a, b)
         });
-        let seconds = self.seconds.iter().filter(|one| within(one.from, one.to));
+        let later = |pieces: &[Second]| -> Vec<Second> {
+            let pieces = pieces.iter().filter(|one| within(one.from, one.to));
+            let moved = pieces.map(|one| Second {
+                from: one.from - from,
+                to: one.to - from,
+                paid: one.paid,
+            });
+            moved.collect()
+        };
         Laid {
             laying: self.laying,
             decks: decks.map(|deck| deck.moved(from)).collect(),
-            double: own.collect(),
-            seconds: seconds
-                .map(|one| Second {
-                    from: one.from - from,
-                    to: one.to - from,
-                    paid: one.paid,
-                })
-                .collect(),
+            double: cut(&self.double),
+            seconds: later(&self.seconds),
+            wire: cut(&self.wire),
+            wired: later(&self.wired),
         }
     }
+}
+
+/// Stretches of a line in its order, those that meet made one.
+fn joined(mut found: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    found.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let mut joined: Vec<[f64; 2]> = Vec::new();
+    for [from, to] in found {
+        match joined.last_mut() {
+            Some(last) if from <= last[1] + SAME_PLACE => last[1] = last[1].max(to),
+            _ => joined.push([from, to]),
+        }
+    }
+    joined
 }
 
 impl Network {
@@ -301,15 +344,7 @@ impl Network {
             let pieces = pieces.filter(|(piece, _)| piece.double);
             found.extend(pieces.map(|(_, ends)| [ends[0], ends[1]]));
         }
-        found.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        let mut joined: Vec<[f64; 2]> = Vec::new();
-        for [from, to] in found {
-            match joined.last_mut() {
-                Some(last) if from <= last[1] + SAME_PLACE => last[1] = last[1].max(to),
-                _ => joined.push([from, to]),
-            }
-        }
-        joined
+        joined(found)
     }
 
     /// Whether the pieces of a path are single, double or between the two: a double one is
@@ -454,14 +489,15 @@ impl Network {
         let Some(funds) = world.funds() else {
             return vec![0.0; ends.len() - 1];
         };
-        let line = self.standing_line(path);
-        match (world.piece_factors(), line) {
-            (Some(factors), Some(line)) => pieces::seconds_standing(line, &factors, world),
-            (Some(factors), None) => {
-                pieces::seconds(&self.paths[path], &factors, &self.as_built(path, world))
+        match world.piece_factors() {
+            Some(factors) => {
+                let wired = self.wires(path);
+                self.prices_by(path, world, &|piece, lies| {
+                    factors.second(lies, wired[piece])
+                })
             }
             // Of a price by the unit the same part.
-            (None, _) => {
+            None => {
                 let raised = self.raised(path, world);
                 let price = |pair: &[f64]| {
                     let middle = (pair[0] + pair[1]) / 2.0;
@@ -485,12 +521,123 @@ impl Network {
         self.builds.push(Build::Second(pieces));
     }
 
-    /// Whether the last thing built is a second track.
+    /// Whether the last thing built is a second track or a wire.
     pub(crate) fn ends_with_a_second(&self) -> bool {
-        matches!(self.builds.last(), Some(Build::Second(_)))
+        matches!(self.builds.last(), Some(Build::Second(_) | Build::Wire(_)))
     }
 
-    /// What was paid for second tracks that no undo takes back, by path.
+    /// What each piece of a path costs by a price for how it lies.
+    fn prices_by(
+        &self,
+        path: usize,
+        world: &dyn TrackWorld,
+        price: &dyn Fn(usize, pieces::Lies) -> f64,
+    ) -> Vec<f64> {
+        let lies = match self.standing_line(path) {
+            Some(line) => pieces::lies_standing(line, world),
+            None => pieces::lies_of(&self.paths[path], &self.as_built(path, world)),
+        };
+        let prices = lies.into_iter().enumerate();
+        prices.map(|(piece, lies)| price(piece, lies)).collect()
+    }
+
+    /// Over which pieces of a path a wire hangs.
+    pub fn wires(&self, path: usize) -> Vec<bool> {
+        let ends = self.piece_ends(path);
+        let laid = &self.laid[path];
+        let line = self.standing_line(path);
+        let wired = |pair: &[f64]| {
+            let middle = (pair[0] + pair[1]) / 2.0;
+            line.is_some_and(|line| line.piece_at(middle).electric) || laid.is_wired(middle)
+        };
+        ends.windows(2).map(wired).collect()
+    }
+
+    /// Whether a wire hangs over any track of the network.
+    pub(crate) fn has_wire(&self) -> bool {
+        let lines = self.standing_lines().into_iter().flat_map(|all| all.iter());
+        let stood = || {
+            let mut pieces = lines.flat_map(|line| line.pieces());
+            pieces.any(|piece| piece.electric)
+        };
+        self.laid.iter().any(Laid::has_wire) || stood()
+    }
+
+    /// Where a wire hangs over a path, from where to where along it, in its order.
+    pub fn wire_over(&self, path: usize) -> Vec<[f64; 2]> {
+        let laid = &self.laid[path];
+        let mut found = laid.wire.clone();
+        found.extend(laid.wired.iter().map(|one| [one.from, one.to]));
+        if let Some(line) = self.standing_line(path) {
+            let ends = bridge::vertex_distances(line.points());
+            let pieces = line.pieces().iter().zip(ends.windows(2));
+            let pieces = pieces.filter(|(piece, _)| piece.electric);
+            found.extend(pieces.map(|(_, ends)| [ends[0], ends[1]]));
+        }
+        joined(found)
+    }
+
+    /// The pieces of `chosen` that have no wire, with the whole of every bridge, tunnel and
+    /// overpass that any of them is on, and what each would cost at the company's prices
+    /// (`0x00493960`).
+    pub(crate) fn wires_for(
+        &self,
+        pieces: &Pieces,
+        chosen: &BTreeSet<usize>,
+        world: &dyn TrackWorld,
+    ) -> Vec<(usize, Second)> {
+        let mut found = Vec::new();
+        let paths: BTreeSet<usize> = chosen.iter().map(|one| pieces.place(*one).0).collect();
+        for path in paths {
+            let (ends, raised) = (self.piece_ends(path), self.raised(path, world));
+            let carrier = |piece: usize| {
+                let middle = (ends[piece] + ends[piece + 1]) / 2.0;
+                raised.iter().position(|one| {
+                    one.bridge.is_some() && one.from() <= middle && middle <= one.to()
+                })
+            };
+            let named = |piece: &usize| chosen.contains(&pieces.number(path, *piece));
+            let whole: BTreeSet<usize> = (0..pieces.on(path))
+                .filter(named)
+                .filter_map(carrier)
+                .collect();
+            let wired = self.wires(path);
+            let bare = |piece: &usize| {
+                let on = carrier(*piece).is_some_and(|on| whole.contains(&on));
+                (named(piece) || on) && !wired[*piece]
+            };
+            let bare: Vec<usize> = (0..pieces.on(path)).filter(bare).collect();
+            if bare.is_empty() {
+                continue;
+            }
+            let layouts = self.layouts(path);
+            let prices = match (world.funds(), world.piece_factors()) {
+                (Some(_), Some(factors)) => self.prices_by(path, world, &|piece, lies| {
+                    factors.wire(lies, layouts[piece] != Layout::Single)
+                }),
+                _ => vec![0.0; ends.len() - 1],
+            };
+            found.extend(bare.into_iter().map(|piece| {
+                let one = Second {
+                    from: ends[piece],
+                    to: ends[piece + 1],
+                    paid: prices[piece],
+                };
+                (path, one)
+            }));
+        }
+        found
+    }
+
+    /// Records a wire over pieces that are there.
+    pub(crate) fn record_wire(&mut self, pieces: Vec<(usize, Second)>) {
+        for (path, piece) in &pieces {
+            self.laid[*path].wired.push(*piece);
+        }
+        self.builds.push(Build::Wire(pieces));
+    }
+
+    /// What was paid for second tracks and wires that no undo takes back, by path.
     pub(crate) fn settled_seconds(&self) -> f64 {
         let settled = self
             .stood
@@ -498,20 +645,20 @@ impl Network {
             .map_or(&[][..], |stood| &stood.alone.laid);
         settled
             .iter()
-            .flat_map(|laid| &laid.seconds)
+            .flat_map(|laid| laid.seconds.iter().chain(&laid.wired))
             .map(|one| one.paid)
             .sum()
     }
 
-    /// What was paid for the second track beside each piece of a path.
+    /// What was paid for the second track beside each piece of a path, and for its wire.
     pub(crate) fn paid_for_seconds(&self, path: usize, pieces: &Pieces) -> Vec<f64> {
         let mut paid = vec![0.0; pieces.on(path)];
-        let seconds = &self.laid[path].seconds;
-        if seconds.is_empty() {
+        let laid = &self.laid[path];
+        if laid.seconds.is_empty() && laid.wired.is_empty() {
             return paid;
         }
         let ends = self.piece_ends(path);
-        for one in seconds {
+        for one in laid.seconds.iter().chain(&laid.wired) {
             let middle = (one.from + one.to) / 2.0;
             let piece = ends[1..].partition_point(|end| *end < middle);
             paid[piece.min(ends.len() - 2)] += one.paid;

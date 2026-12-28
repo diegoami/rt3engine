@@ -2106,17 +2106,25 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::LayTrack { path, laying } => {
             let (joins, points) = path_json(path);
-            json!({"lay-track": {
+            let mut order = json!({"lay-track": {
                 "bridge": laying.bridge.name(),
                 "double": laying.double,
                 "joins": joins,
                 "overpasses": laying.overpasses,
                 "points": points,
                 "tunnels": laying.tunnels.name(),
-            }})
+            }});
+            // Said of electric track alone, as before there was any.
+            if laying.electric {
+                order["lay-track"]["electric"] = json!(true);
+            }
+            order
         }
         SessionOrder::DoubleTrack { stretches } => {
             json!({"double-track": {"stretches": stretches_json(stretches)}})
+        }
+        SessionOrder::Electrify { stretches } => {
+            json!({"electrify": {"stretches": stretches_json(stretches)}})
         }
         SessionOrder::AssignSchedule {
             train,
@@ -2507,8 +2515,16 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 "points",
                 "tunnels",
             ];
+            let wired = fields.get("electric").is_some();
+            let mut plain = fields.clone();
+            if wired {
+                let said = plain.as_object_mut().and_then(|all| all.remove("electric"));
+                if said != Some(json!(true)) {
+                    return Err("lay-track electric is true, or is not said".into());
+                }
+            }
             let [bridge, double, joins, overpasses, points, tunnels] =
-                members(fields, &names, name)?[..]
+                members(&plain, &names, name)?[..]
             else {
                 unreachable!("six members")
             };
@@ -2529,6 +2545,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
                 overpasses: flag(overpasses, "overpasses")?,
+                electric: wired,
                 rivers: false,
             };
             if laying == Laying::default() {
@@ -2545,6 +2562,13 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             };
             let stretches = stretches_from_json(name, stretches)?;
             Ok(SessionOrder::DoubleTrack { stretches })
+        }
+        "electrify" => {
+            let [stretches] = members(fields, &["stretches"], name)?[..] else {
+                unreachable!("one member")
+            };
+            let stretches = stretches_from_json(name, stretches)?;
+            Ok(SessionOrder::Electrify { stretches })
         }
         "assign-schedule" => {
             let [dwell, stops, train] = members(
@@ -4326,6 +4350,9 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Double(refusal) => {
             Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
         }
+        OrderRefusal::Wire(refusal) => {
+            Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
+        }
         OrderRefusal::TakeDown(refusal) => Refusal::TakeDownRefused(format!("{refusal:?}")),
         OrderRefusal::Cargo(refusal) => Refusal::CargoRefused(format!("{refusal:?}")),
         OrderRefusal::Industry(refusal) => {
@@ -5843,6 +5870,33 @@ mod tests {
                 r#"{"double-track":{"stretches":[[2,4,9]]}}"#,
             ),
             (
+                SessionOrder::Electrify {
+                    stretches: vec![Stretch {
+                        path: 2,
+                        from: 4,
+                        to: 9,
+                    }],
+                },
+                r#"{"electrify":{"stretches":[[2,4,9]]}}"#,
+            ),
+            (
+                SessionOrder::LayTrack {
+                    path: BuildTrackPath {
+                        points: vec![[1.5, -2.0], [3.0, 4.25]],
+                        joins: [None, None],
+                    },
+                    laying: Laying {
+                        electric: true,
+                        ..Laying::default()
+                    },
+                },
+                concat!(
+                    r#"{"lay-track":{"bridge":"wood","double":false,"electric":true,"#,
+                    r#""joins":[null,null],"overpasses":false,"#,
+                    r#""points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"never"}}"#
+                ),
+            ),
+            (
                 SessionOrder::LayTrack {
                     path: BuildTrackPath {
                         points: vec![[1.5, -2.0], [3.0, 4.25]],
@@ -5853,6 +5907,7 @@ mod tests {
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
                         overpasses: true,
+                        electric: false,
                         rivers: false,
                     },
                 },
