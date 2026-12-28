@@ -21,6 +21,12 @@ pub struct Emitter {
     pub colours: [[u8; 3]; 2],
     /// The size at first and at last.
     pub sizes: [f32; 2],
+    /// The greater the larger a building's smoke is; it goes for how many puffs there are.
+    pub rate: f32,
+    /// The less the longer smoke is there: it goes for the share that is gone in a second.
+    pub fading: f32,
+    /// How much of it shows, 0 to 1: 0.8 for most smoke, and less for steam.
+    pub dense: f32,
     /// How it rises: below nought for water, ore and coal, which fall, and the greater the
     /// larger a building's smoke is. In what unit is not known.
     pub rise: f32,
@@ -60,6 +66,9 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Emitter>> {
                 particle: text(68),
                 colours: [colour(132)?, colour(196)?],
                 sizes: [real(148)?, real(152)?],
+                rate: real(136)?,
+                fading: real(168)?,
+                dense: real(180)?,
                 rise: real(164)?,
             })
         })
@@ -100,7 +109,14 @@ mod tests {
             record[68..73].copy_from_slice(b"smoke");
             record[132..136].copy_from_slice(&[1, 2, 3, 255]);
             record[196..200].copy_from_slice(&[4, 5, 6, 255]);
-            for (at, value) in [(148, 4.0f32), (152, 8.0), (164, 2.9)] {
+            for (at, value) in [
+                (136, 16.5f32),
+                (148, 4.0),
+                (152, 8.0),
+                (164, 2.9),
+                (168, 0.15),
+                (180, 0.8),
+            ] {
                 record[at..at + 4].copy_from_slice(&value.to_le_bytes());
             }
             bytes.extend(record);
@@ -120,6 +136,7 @@ mod tests {
         );
         assert_eq!(first.colours, [[1, 2, 3], [4, 5, 6]]);
         assert_eq!((first.sizes, first.rise), ([4.0, 8.0], 2.9));
+        assert_eq!((first.rate, first.fading, first.dense), (16.5, 0.15, 0.8));
         assert_eq!(read(&bytes[..bytes.len() - 1]), None);
         assert_eq!(read(&[]), None);
         let mut other = bytes.clone();
@@ -181,7 +198,10 @@ mod tests {
         // Smoke and steam rise; ore and coal fall.
         for one in &kinds {
             match one.particle.as_str() {
-                "smoke" | "steam" => assert!(one.rise >= 0.0 && one.sizes[0] >= 0.0, "{one:?}"),
+                "smoke" | "steam" => {
+                    assert!(one.rise >= 0.0 && one.sizes[0] >= 0.0, "{one:?}");
+                    assert!(one.dense > 0.0 && one.dense <= 1.0, "{one:?}");
+                }
                 "Bauxite" | "Coal" | "Iron" => assert!(one.rise < 0.0, "{one:?}"),
                 _ => {}
             }

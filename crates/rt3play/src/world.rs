@@ -604,9 +604,12 @@ fn lowest_ground(
 /// By how much worn earth goes beyond a building, in world units: measured in a game that
 /// the original saved, to the ten units or so that its picture can tell.
 const WORN: f64 = 10.0;
-/// How high smoke goes by what its kind says of its rise. By eye beside the original: the
-/// chimney of a textile mill is 65 units high, and its smoke about 42 over it.
-const RISE: f64 = 14.5;
+/// How high smoke goes by how it rises and how soon it is gone, by eye beside the original:
+/// over the chimney of a textile mill, which is 65 units high, it goes about 42, and over a
+/// small engine about 20.
+const RISE: f64 = 2.17;
+/// How soon the smoke of most chimneys is gone.
+const CHIMNEY_FADING: f64 = 0.15;
 
 /// The ways of a model that stands somewhere: from its own place, across and along, to one
 /// on the map.
@@ -637,29 +640,50 @@ pub fn worn(standing: &[ModelInput]) -> Vec<gpu3d::Worn> {
 
 /// The smoke over the chimneys of models of buildings.
 pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smoke> {
-    let mut smoke = Vec::new();
-    for one in standing {
+    let of = |one: &ModelInput| {
         let own = (models.chimneys.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
-        let Some(((_, chimneys), place)) = own.zip(placed(one)) else {
-            continue;
+        own.map(|(_, chimneys)| smoke_over(one, chimneys))
+    };
+    standing.iter().filter_map(of).flatten().collect()
+}
+
+/// The smoke over the chimneys that a model has.
+pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
+    let Some(place) = placed(one) else {
+        return Vec::new();
+    };
+    let over = |(nth, chimney): (usize, &Chimney)| {
+        let kind = &chimney.kind;
+        let [across, on, up] = chimney.place.map(f64::from);
+        let [x, z] = place(across, on);
+        let steam = kind.particle == "steam";
+        let [first, last] = kind.colours;
+        // Three kinds have hardly any, and would go up without an end.
+        let fading = Some(f64::from(kind.fading)).filter(|fading| *fading >= 0.05);
+        let fading = fading.unwrap_or(CHIMNEY_FADING);
+        // A building keeps its place, and a train its number.
+        let own = match one.beside {
+            Beside::Train { id } => id as f64 * 0.618,
+            _ => x * 0.137 + z * 0.311,
         };
-        smoke.extend(chimneys.iter().map(|chimney| {
-            let [across, on, up] = chimney.place.map(f64::from);
-            let [x, z] = place(across, on);
-            let steam = chimney.kind.particle == "steam";
-            let [first, last] = chimney.kind.colours;
-            gpu3d::Smoke {
-                at: [x, one.base + up, z],
-                tall: f64::from(chimney.kind.rise) * RISE,
-                sizes: chimney.kind.sizes.map(f64::from),
-                // Steam is black at its end in the file, where it is gone.
-                colours: [first, if steam { first } else { last }],
-                dense: if steam { 0.5 } else { 0.8 },
-                steam,
-            }
-        }));
-    }
-    smoke
+        gpu3d::Smoke {
+            at: [x, one.base + up, z],
+            // It goes up as a cone, not as a ball.
+            tall: (f64::from(kind.rise) / fading * RISE).max(2.0 * f64::from(kind.sizes[1])),
+            sizes: kind.sizes.map(f64::from),
+            // Steam is black at its end in the file, where it is gone.
+            colours: [first, if steam { first } else { last }],
+            dense: f64::from(kind.dense),
+            steam,
+            // By eye: the puffs of one place run into each other, and one behind an engine
+            // is seen for a while.
+            life: (1.0 / fading).max(2.0),
+            puffs: (f64::from(kind.rate) / fading).clamp(12.0, f64::from(gpu3d::PUFFS)) as u32,
+            drift: [0.0; 2],
+            own: (own + nth as f64 * 0.37).fract().abs(),
+        }
+    };
+    chimneys.iter().enumerate().map(over).collect()
 }
 
 /// The corners on the ground of the box from `low` to `high` along the
@@ -1054,6 +1078,9 @@ mod tests {
             particle: particle.to_string(),
             colours: [[200; 3], [0; 3]],
             sizes: [4.0, 8.0],
+            rate: 9.0,
+            fading: 0.5,
+            dense: 0.8,
             rise: 2.0,
         };
         let chimneys = ["smoke", "steam"].map(|particle| Chimney {
@@ -1074,7 +1101,7 @@ mod tests {
         assert_eq!(one.half, [20.0 + WORN, 30.0 + WORN]);
         let all = smoke(std::slice::from_ref(&input), &models);
         assert_eq!(all[0].at, [1030.0, 57.0, 2040.0]);
-        assert_eq!(all[0].tall, 2.0 * RISE);
+        assert_eq!(all[0].tall, 16.0, "twice a puff at its end");
         assert_eq!(all[0].colours, [[200; 3], [0; 3]]);
         assert!(all[1].steam && all[1].colours == [[200; 3]; 2]);
         // What was north goes east: the right hand of that is south.

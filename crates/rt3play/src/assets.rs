@@ -90,6 +90,8 @@ pub struct VehicleModel {
     /// this model's origin its origin stands on a straight line (the
     /// engine's rear coupler and the tender's front one meet).
     pub tender: Option<(Rc<VehicleModel>, f64)>,
+    /// Where it smokes.
+    pub chimneys: Vec<Chimney>,
 }
 
 impl VehicleModel {
@@ -345,6 +347,8 @@ pub struct Assets {
     vehicles: RefCell<HashMap<String, Rc<VehicleModel>>>,
     /// The same by the names they were asked for by, those that no record answers to too.
     asked: RefCell<HashMap<String, Option<Rc<VehicleModel>>>>,
+    /// The original's kinds of smoke.
+    kinds: Vec<Emitter>,
     /// The models of the building types the session names, and the default
     /// station's.
     pub buildings: BuildingModels,
@@ -428,6 +432,7 @@ impl Assets {
             grove: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             asked: RefCell::default(),
+            kinds,
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station).with_chimneys(chimneys),
             map: Vec::new(),
@@ -511,6 +516,13 @@ impl Assets {
         found
     }
 
+    /// The vehicle whose model this is, of those built so far.
+    pub fn vehicle_of(&self, model: &Rc<Model>) -> Option<Rc<VehicleModel>> {
+        let known = self.vehicles.borrow();
+        let found = known.values().find(|one| Rc::ptr_eq(&one.model, model));
+        found.cloned()
+    }
+
     fn found(&self, name: &str) -> Option<Rc<VehicleModel>> {
         let record = self.car_record(name)?;
         let key = record.id_name.to_ascii_lowercase();
@@ -581,7 +593,13 @@ impl Assets {
             lowest,
             couplers,
             tender: None,
+            chimneys: self.archives.chimneys(id, &self.kinds),
         };
+        // Turned about, as its vertices are.
+        for chimney in &mut own.chimneys {
+            let [across, along, up] = chimney.place;
+            chimney.place = [-across, -along, up];
+        }
         if record.flag == LOCOMOTIVE_KIND {
             let found = vehicle::tender_id(id).and_then(|wanted| {
                 self.cars.iter().find(|other| {
@@ -723,12 +741,14 @@ mod tests {
             lowest: 0.0,
             couplers: Some((7.0, -3.0)),
             tender: None,
+            chimneys: Vec::new(),
         };
         let engine = VehicleModel {
             model: Rc::clone(&model),
             lowest: 0.0,
             couplers: Some((6.0, -10.0)),
             tender: Some((Rc::new(tender), 17.0)),
+            chimneys: Vec::new(),
         };
         // Front coupler to the engine's origin 6, on to the tender's origin
         // 17 more, on to its rear coupler 3.
@@ -740,6 +760,7 @@ mod tests {
                 lowest: 0.0,
                 couplers: None,
                 tender: None,
+                chimneys: Vec::new(),
             }
             .length(),
             None

@@ -18,10 +18,21 @@ pub struct Smoke {
     pub dense: f64,
     /// Whether it is steam, which has another picture.
     pub steam: bool,
+    /// How many seconds a puff is there, and how many are there at a time, [`PUFFS`] at most.
+    pub life: f64,
+    pub puffs: u32,
+    /// Where a puff is at its end beside where it began, over the ground: what lets it out
+    /// has gone on meanwhile.
+    pub drift: [f64; 2],
+    /// Its own share of a puff's time, 0 to 1, that no two go together.
+    pub own: f64,
 }
 
-/// The numbers of one place of smoke: fourteen.
-pub(crate) const SMOKE_BYTES: u64 = 56;
+/// So many puffs a place of smoke has at most.
+pub const PUFFS: u32 = 28;
+
+/// The numbers of one place of smoke: eighteen.
+pub(crate) const SMOKE_BYTES: u64 = 72;
 
 /// All of them for the card.
 pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
@@ -31,22 +42,22 @@ pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
         let [x, y, z] = smoke.at;
         let steam = f64::from(u8::from(smoke.steam));
         let [first, last] = smoke.sizes;
+        let puffs = f64::from(smoke.puffs.clamp(1, PUFFS));
+        let life = smoke.life.max(0.1);
+        let [east, north] = smoke.drift;
         [
-            x,
-            y,
-            z,
-            smoke.tall,
-            first,
-            last,
-            smoke.dense,
-            steam,
-            r0,
-            g0,
-            b0,
-            r1,
-            g1,
-            b1,
+            [x, y, z, smoke.tall, first, last],
+            [smoke.dense, steam, r0, g0, b0, r1],
+            [
+                g1,
+                b1,
+                east,
+                north,
+                life,
+                puffs + smoke.own.clamp(0.0, 0.99),
+            ],
         ]
+        .concat()
     };
     all.iter().flat_map(one).collect()
 }

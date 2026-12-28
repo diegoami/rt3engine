@@ -4102,13 +4102,22 @@ impl SessionHost {
                     _ => None,
                 })
                 .collect();
+            let smoke = models.iter().filter_map(|one| {
+                let scene::Beside::Train { id } = one.beside else {
+                    return None;
+                };
+                let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
+                let all = world::smoke_over(one, &vehicle.chimneys);
+                Some(all.into_iter().map(move |smoke| (id, smoke)))
+            });
+            let smoke = smoke.flatten().collect();
             // What models stand for has no boxes.
             input.trains.retain(|train| !ids.contains(&train.id));
             input.player_track = track.to_vec();
             on_card::Made {
                 scene: scene::build_trains(&input),
                 things,
-                rest: (),
+                rest: smoke,
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.

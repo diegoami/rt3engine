@@ -60,7 +60,7 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-pub use air::{Smoke, Worn};
+pub use air::{Smoke, Worn, PUFFS};
 
 /// A model in its place, standing upright. The card has each model once, and is told only
 /// where it stands and which way it faces.
