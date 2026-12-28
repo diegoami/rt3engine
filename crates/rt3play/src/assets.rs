@@ -41,7 +41,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels, Chimney};
+use crate::world::{BridgeModels, BuildingModels, Chimney, Sown};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -248,6 +248,13 @@ impl Archives {
     }
 }
 
+/// Where a tree of a cell stands, in world units: its table has a block of 16 cells a side.
+fn planted_at(tree: &woods::Tree, row: usize, col: usize) -> [f64; 2] {
+    let block = 16.0 * f64::from(CELL_UNITS as i32);
+    let at = |axis: usize, cell: usize| (cell / 16) as f64 * block + f64::from(tree.place[axis]);
+    [at(0, col), at(1, row)]
+}
+
 /// The images of a texture family in these archives ([`Archives::texture`]).
 /// Lets only panes be half clear in a texture. The original has windows that are lit at
 /// night in its fourth value, between a half and all; where a railing or a truss ends in
@@ -390,6 +397,7 @@ pub struct Assets {
     pub track: Option<TrackArt>,
     /// The trees of the map ([`Assets::plant`]).
     pub grove: Option<Grove>,
+    woods: Option<Woods>,
     archives: Archives,
     /// Every `.car` record.
     cars: Vec<CarType>,
@@ -485,6 +493,7 @@ impl Assets {
             bridges,
             ground: None,
             grove: None,
+            woods: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             asked: RefCell::default(),
             kinds,
@@ -524,7 +533,6 @@ impl Assets {
         let woods = Woods::new(&names)?;
         let grid = rt3_kit::terrain::read_framed(bytes)?;
         let stands = rt3_kit::trees::stands(bytes, &grid)?;
-        let block = 16.0 * f64::from(CELL_UNITS as i32);
         let mut trees = Vec::new();
         for stand in stands {
             for (nth, foot) in stand.feet.iter().enumerate() {
@@ -534,8 +542,7 @@ impl Assets {
                 if stand.bare >> tree.quarter & 1 == 1 {
                     continue;
                 }
-                let [x, z] = [(0, stand.col), (1, stand.row)]
-                    .map(|(axis, cell)| (cell / 16) as f64 * block + f64::from(tree.place[axis]));
+                let [x, z] = planted_at(&tree, stand.row, stand.col);
                 trees.push(Planted {
                     foot: [x, f64::from(*foot), z].map(to_fixed),
                     model: tree.name,
@@ -555,7 +562,29 @@ impl Assets {
             })
             .collect();
         self.grove = Some(Grove::new(models, trees));
+        self.woods = Some(woods);
         Some(())
+    }
+
+    /// The plants of a field, six in a cell, each where the original would have it.
+    pub fn sown(&self, field: &Sown, terrain: &TerrainLayer) -> Vec<Planted> {
+        let kind = woods::crop(&field.crop);
+        let Some((kind, woods)) = kind.zip(self.woods.as_ref()) else {
+            return Vec::new();
+        };
+        let plant = |[col, row]: [usize; 2], nth| {
+            let tree = woods.tree(kind, nth, row, col)?;
+            let [x, z] = planted_at(&tree, row, col);
+            let height = raster3d::ground_at(terrain, x, z)?;
+            Some(Planted {
+                foot: [x, height, z].map(to_fixed),
+                model: tree.name,
+            })
+        };
+        let cells = field
+            .cells()
+            .flat_map(|cell| (0..6).map(move |nth| (cell, nth)));
+        cells.filter_map(|(cell, nth)| plant(cell, nth)).collect()
     }
 
     /// The model of the vehicle type a train's locomotive or car names — by

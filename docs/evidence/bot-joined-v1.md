@@ -30,6 +30,8 @@ looked at: 26 points, against 20 of `main`'s bot in the same games, nobody lost.
 **Measured on** Track C's 2ceb902c with the bot of b35c0793 and the switch. The first ten games ran on the program as it was then. The others ran on the same with one question asked more cheaply (whether the company owns track, which was
 counted anew for every pair of towns): four games played on both end with the same digest, and *Crossing the Alps* takes 19 seconds for 357.
 
+**Played in the end on the engine where houses stand in the way,** and answered no for the other maps: [bot-houses-v1.md](bot-houses-v1.md).
+
 ## What the old bot owed to building in order to look
 
 `scripted` reads who wants to travel off the lists of stations, also of those it built to look and took back ([fair-play-v1.md](fair-play-v1.md)). Where the map binds track together that cannot be done, by anybody, so there every kind of the bot reckons travellers from the

@@ -662,7 +662,7 @@ fn settle(
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, speed);
     let set = chrome.options();
-    host.set_light(set.noon, set.night);
+    host.set_light(set.noon, set.night, set.weather);
     kept.keep(chrome.options());
 }
 
