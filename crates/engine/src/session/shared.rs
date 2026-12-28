@@ -6,8 +6,9 @@ use std::borrow::Cow;
 use super::fleet::{in_order, key, Fleet, Legs, Rails, Span};
 use super::{BuiltStation, Session};
 use crate::services::Supply;
-use crate::standing::Service;
-use crate::track::{shared::is_on, ChainPoint, Join, Network, WorldPoint};
+use crate::standing::{Building, Railway, Service};
+use crate::track::shared::{beside, is_on};
+use crate::track::{distance, ChainPoint, Join, Network, WorldPoint, TERRAIN_CELL_UNITS};
 
 /// The rules by which track joins another company's, by their number in a game's boot. No new
 /// game has it yet: the window does not show it.
@@ -29,6 +30,24 @@ pub(super) enum Asked {
     /// The one whose place it is.
     Own,
     Another(u32),
+}
+
+/// The line a building of a railway stands at and the point where trains stop. A building of
+/// the map says it; one that its company put up since stands at the track beside it.
+fn stands_on(railway: &Railway, building: &Building) -> Option<(usize, WorldPoint)> {
+    if building.on.is_some() {
+        return building.on;
+    }
+    let near = railway
+        .lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let stop = beside(line, building.at, TERRAIN_CELL_UNITS)?;
+            Some((distance(stop, building.at), index, stop))
+        });
+    let (_, line, stop) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some((line, stop))
 }
 
 impl Session {
@@ -117,7 +136,7 @@ impl Session {
 
     /// Every station on track, with whose it is (`None` for the company's own) and the part
     /// of all track it hangs on.
-    fn all_stations(&self) -> Vec<(Option<u32>, &BuiltStation, usize)> {
+    pub(super) fn all_stations(&self) -> Vec<(Option<u32>, &BuiltStation, usize)> {
         let together = self.together();
         let places = self.station_places();
         let own = self.stations.iter().filter_map(|station| {
@@ -134,7 +153,8 @@ impl Session {
             };
             all.extend(one.seat.stations.iter().filter_map(|station| {
                 let mut buildings = railway.buildings.iter();
-                let (line, _) = buildings.find(|building| building.at == station.at)?.on?;
+                let building = buildings.find(|building| building.at == station.at)?;
+                let (line, _) = stands_on(railway, building)?;
                 Some((Some(one.id), station, *lines.get(line)?))
             }));
         }
@@ -298,14 +318,14 @@ impl Session {
         let theirs = self.others().iter();
         let buildings = theirs
             .filter(|one| hosts.contains(&one.company))
-            .flat_map(|one| &one.buildings)
-            .filter(|one| matches!(one.service, Service::Tower | Service::Shed));
+            .flat_map(|one| one.buildings.iter().map(move |building| (one, building)))
+            .filter(|(_, one)| matches!(one.service, Service::Tower | Service::Shed));
         let supply = |service| match self.has_services() {
             true => Supply::of(service),
             false => Supply::ALL,
         };
         buildings
-            .filter_map(|one| Some((supply(one.service), one.on?.1)))
+            .filter_map(|(of, one)| Some((supply(one.service), stands_on(of, one)?.1)))
             .collect()
     }
 
@@ -315,11 +335,7 @@ impl Session {
         let all = self.rivals.iter().flat_map(|rivals| &rivals.all);
         let index = all.into_iter().position(|one| one.id == company);
         if let Some(index) = index.filter(|_| sum != 0.0) {
-            self.as_any_rival(index, |session| {
-                session.player.cash += sum;
-                session.player.revenue += sum;
-                session.note_line(rt3_kit::companies::Line::MiscRevenue, sum);
-            });
+            self.as_any_rival(index, |session| session.credit_misc(sum));
         }
     }
 

@@ -639,7 +639,9 @@ pub(crate) fn import_session(
         .and_then(|session| session.with_track_site(site))
         .and_then(|session| session.with_places(places))
         .and_then(|session| match state >= SHARED_SINCE {
-            true => session.with_shared_track(),
+            true => session
+                .with_shared_track()?
+                .with_city_bonus(city_offers(bytes)?),
             false => Some(session),
         })
         .and_then(|session| session.with_railways(railways))
@@ -821,6 +823,8 @@ pub(crate) struct MapGame {
     pub obstacles: bool,
     /// Whether track may join another company's.
     pub shared_track: bool,
+    /// Whether cities offer a bonus to who connects them.
+    pub city_bonus: bool,
     pub map_upgrades: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
@@ -865,6 +869,7 @@ pub(crate) fn start_map_session(
         build_bars,
         obstacles,
         shared_track,
+        city_bonus,
         map_upgrades,
         rivals,
         computer_players,
@@ -1098,6 +1103,10 @@ pub(crate) fn start_map_session(
         })
         .and_then(|session| match shared_track {
             true => session.with_shared_track(),
+            false => Some(session),
+        })
+        .and_then(|session| match city_bonus {
+            true => session.with_city_bonus(city_offers(bytes)?),
             false => Some(session),
         })
         .and_then(|session| match money {
@@ -1352,6 +1361,29 @@ impl engine::standing::Catalogue for RailwayCatalogue {
 /// (the first 24 records, all at column 4 of the map in every shipped
 /// version-9701 map; `docs/evidence/m10-scenario-start-v1.md`).
 fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
+    let places = placed_cities(bytes)?.into_iter();
+    Some(places.map(|(place, _)| place).collect())
+}
+
+/// What cities offer to who connects them as a map or a save begins, and which have paid.
+fn city_offers(bytes: &[u8]) -> Option<engine::session::CityOffers> {
+    let mut offers = engine::session::CityOffers::default();
+    for (city, (_, record)) in placed_cities(bytes)?.iter().enumerate() {
+        let (sum, paid) = record.connection_bonus()?;
+        if sum > 0 {
+            offers.open.push((city, i64::from(sum)));
+        }
+        if paid {
+            offers.paid.push(city);
+        }
+    }
+    Some(offers)
+}
+
+/// The cities that stand on the map, with their records.
+fn placed_cities(
+    bytes: &[u8],
+) -> Option<Vec<(engine::session::Place, rt3_kit::cities::CityRecord)>> {
     let collection = rt3_kit::cities::read(bytes)?;
     let markers = rt3_kit::cities::read_markers(bytes, &collection)?;
     Some(
@@ -1363,10 +1395,11 @@ fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
             .filter_map(|(record, marker)| {
                 let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
                 let name = String::from_utf8_lossy(label).into_owned();
-                (!name.is_empty()).then(|| engine::session::Place {
+                let place = engine::session::Place {
                     name,
                     at: [f64::from(marker.position[0]), f64::from(marker.position[2])],
-                })
+                };
+                (!place.name.is_empty()).then(|| (place, record.clone()))
             })
             .collect(),
     )

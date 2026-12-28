@@ -143,6 +143,15 @@ pub(crate) fn is_on(line: &Line, at: WorldPoint) -> bool {
     !line.is_far_from(&[at], 1.0) && distance(nearest_on(line.points(), at), at) <= JOINT_REACH
 }
 
+/// The point of a line next to a place, no farther from it than `reach`.
+pub(crate) fn beside(line: &Line, at: WorldPoint, reach: f64) -> Option<WorldPoint> {
+    if line.points().len() < 2 || line.is_far_from(&[at], reach) {
+        return None;
+    }
+    let stop = nearest_on(line.points(), at);
+    (distance(stop, at) <= reach).then_some(stop)
+}
+
 fn line_at(world: &dyn TrackWorld, company: u32, at: WorldPoint) -> Option<&Line> {
     let theirs = world.others().iter().filter(|one| one.company == company);
     theirs

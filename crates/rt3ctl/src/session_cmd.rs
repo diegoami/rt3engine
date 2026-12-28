@@ -86,7 +86,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 39] = [
+const BOOT_FIELDS: [&str; 40] = [
     LEVEL,
     COUNTS,
     "save",
@@ -112,6 +112,7 @@ const BOOT_FIELDS: [&str; 39] = [
     "build_bars",
     "obstacles",
     "shared_track",
+    "city_bonus",
     "map_upgrades",
     "rivals",
     COMPUTER_PLAYERS,
@@ -1063,6 +1064,7 @@ enum BootSource {
         build_bars: bool,
         obstacles: bool,
         shared_track: bool,
+        city_bonus: bool,
         map_upgrades: bool,
         rivals: Option<u32>,
         computer_players: u8,
@@ -1126,7 +1128,8 @@ pub(crate) const UPGRADES_SINCE: u32 = 6;
 /// Since this one the save's buildings stop track (`obstacles` 1).
 pub(crate) const OBSTACLES_SINCE: u32 = 7;
 /// Since this one track may join another company's (`shared_track` 1), and does where it does
-/// in the save. No game has it yet.
+/// in the save, and what cities offer in it to who connects them stands (`city_bonus` 1). No
+/// game has it yet.
 pub(crate) const SHARED_SINCE: u32 = 8;
 
 /// The rules of an imported game that have had one version so far, by their names in a
@@ -1377,6 +1380,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             build_bars,
             obstacles,
             shared_track,
+            city_bonus,
             map_upgrades,
             rivals,
             computer_players,
@@ -1458,6 +1462,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where no track may join another company's.
             if *shared_track {
                 value["boot"]["shared_track"] = json!(engine::session::SHARED_TRACK_VERSION);
+            }
+            // Absent where no city offers anything to who connects it.
+            if *city_bonus {
+                value["boot"]["city_bonus"] = json!(engine::session::CITY_BONUS_VERSION);
             }
             // Absent where none stands on the map, and where it was not heeded.
             if *map_upgrades {
@@ -1930,6 +1938,11 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 shared_track: versioned(
                     "shared_track",
                     u64::from(engine::session::SHARED_TRACK_VERSION),
+                )?
+                .is_some(),
+                city_bonus: versioned(
+                    "city_bonus",
+                    u64::from(engine::session::CITY_BONUS_VERSION),
                 )?
                 .is_some(),
                 map_upgrades: versioned(
@@ -3291,6 +3304,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             build_bars,
             obstacles,
             shared_track,
+            city_bonus,
             map_upgrades,
             rivals,
             computer_players,
@@ -3324,6 +3338,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 build_bars: *build_bars,
                 obstacles: *obstacles,
                 shared_track: *shared_track,
+                city_bonus: *city_bonus,
                 map_upgrades: *map_upgrades,
                 rivals: *rivals,
                 computer_players: *computer_players,
@@ -3901,6 +3916,7 @@ fn new_map_game(
             obstacles: whole,
             // Trains do not run over another's track yet.
             shared_track: false,
+            city_bonus: false,
             map_upgrades: whole && rt3_kit::buildings::any_upgraded(&bytes),
             // A sandbox has no companies with money.
             rivals,
@@ -3990,6 +4006,20 @@ pub fn new_map_session_of_money(
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
                 *money = Some(version);
+            }
+            boot(&recorded, Some(Source::plain(root.to_path_buf())))
+        })
+        .map_err(|refusal| refusal.to_string())
+}
+
+/// [`new_map_session`] in which cities offer a bonus to who connects them.
+pub fn new_map_session_with_bonus(root: &Path, map: &str, seed: u64) -> Result<Session, String> {
+    let no_files = (String::new(), String::new());
+    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    begun
+        .and_then(|mut recorded| {
+            if let BootSource::Map { city_bonus, .. } = &mut recorded.source {
+                *city_bonus = true;
             }
             boot(&recorded, Some(Source::plain(root.to_path_buf())))
         })

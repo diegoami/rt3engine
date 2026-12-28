@@ -121,7 +121,8 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - **Whose stations count** goes by the table above, for the player's company and for the others' alike, for cities and for territories.
 - **A save's joints are taken over** (`save_state` 8, not in use yet): where a piece of the player's is linked to one of another company's. The pieces meet only about there, so a joint may lie up to half a unit beside the other's line.
 - **It agrees with the original on its own saves.** Four of the trials above, taken over: *Terre Haute* and *Lima* are joined in the save in which the original says *Connected*, and still are after the other company was ruined, and *Danville* and *Lima* are in none. In the save before the station of *Terre Haute* stood on the line neither pair is joined. Without the rule none is, but for the save in which the other company was bought.
-- **The bonus for connecting a city is not in this game at all,** with or without another's track: [city-bonus-v1.md](city-bonus-v1.md).
+- **What another company built since the game began counts like what the map gave it.** Its stations and towers are at the line beside them. At first they were at none, so that nothing was connected over them and no guest took water there; found with the first bonus that should have been paid to another company.
+- **The bonus for connecting a city** goes by the same: [city-bonus-v1.md](city-bonus-v1.md).
 
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 

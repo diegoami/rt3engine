@@ -49,6 +49,7 @@ use crate::track::{
 };
 use crate::world::World;
 
+mod bonus;
 mod builders;
 mod confiscate;
 mod counts;
@@ -75,6 +76,7 @@ use towns::Obstacles;
 pub use towns::{Building, DrawnBuilding};
 mod ways;
 
+pub use bonus::{CityNews, Start as CityOffers, CITY_BONUS_VERSION};
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
@@ -402,6 +404,8 @@ pub struct Session {
     obstacles: Option<Obstacles>,
     /// Whether track may join another company's.
     shared_track: bool,
+    /// What cities offer to who connects them, in a game where they do.
+    offers: Option<Box<bonus::Offers>>,
     /// How often the others' railways had changed when this one's trains last looked for
     /// their ways over them. It follows from the orders.
     others_seen: usize,
@@ -1817,6 +1821,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            offers: None,
             others_seen: 0,
             serviced: false,
             trains_leave: false,
@@ -1916,6 +1921,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            offers: None,
             others_seen: 0,
             serviced: false,
             trains_leave: false,
@@ -2126,6 +2132,7 @@ impl Session {
         self.restart_events();
         self.restart_money();
         self.restart_track_limit();
+        self.restart_offers();
         self.take_up_counts();
         self.stand_railway();
         self.restart_rivals();
@@ -4399,7 +4406,8 @@ impl Session {
         if places {
             self.count_track();
             let scenario = self.scenario.as_ref();
-            if scenario.is_some_and(|rules| rules.version >= PLACED_SINCE) {
+            let waits = scenario.is_some_and(|rules| rules.version >= PLACED_SINCE);
+            if waits || self.has_city_bonus() {
                 self.placed += 1;
             } else {
                 self.go_through([self.placing()]);
@@ -4501,7 +4509,9 @@ impl Session {
         // by the date that ends, its beginning by the next one.
         let of_month =
             (self.tick + self.saved_month_phase()) % u64::from(self.rules.ticks_per_month);
-        // What was placed since the last tick comes first, on the day it was placed.
+        // What was placed since the last tick comes first, on the day it was placed; before
+        // the map's rules the cities look at it.
+        self.pay_city_bonus(placed.is_some());
         self.go_through(placed);
         let judge = |trigger, date, day| Moment::Judge { trigger, date, day };
         let week = (1..4).find(|week| of_month == u64::from(self.rules.ticks_per_month) * week / 4);
@@ -4540,6 +4550,8 @@ impl Session {
             let half = ending.filter(|date| matches!(date.month, 2 | 8));
             moments.extend(half.map(|date| Moment::Economy { date }));
             moments.push(judge(Trigger::MonthEnd, ending, 28));
+            let cities = ending.filter(|_| self.has_city_bonus());
+            moments.extend(cities.map(|date| Moment::Cities { date }));
             if year_ends {
                 moments.extend([
                     judge(Trigger::YearEnd, ending, 28),
@@ -4981,6 +4993,7 @@ impl Session {
             if self.shared_track {
                 writeln!(out, "shared-track {SHARED_TRACK_VERSION}").unwrap();
             }
+            self.write_offers_at_the_start(&mut out);
             if self.track_left.is_some() {
                 writeln!(out, "track-limit {TRACK_LIMIT_VERSION}").unwrap();
             }
@@ -5120,6 +5133,7 @@ impl Session {
             out.push('\n');
         }
         self.write_fleet(&mut out);
+        self.write_offers(&mut out);
         self.write_pull(&mut out);
         if let Some(land) = &self.land {
             out.push_str("access");

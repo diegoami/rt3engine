@@ -65,7 +65,7 @@ use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -4421,9 +4421,18 @@ impl SessionHost {
             } else {
                 first
             };
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
             for place in order {
                 let named = of_goal(&place);
-                let name = &place.name;
+                // What it pays who connects it stands behind its name, as in the original.
+                let name = &match offers.get(place.name.as_str()) {
+                    Some(sum) => format!("{} (${}K)", place.name, sum / 1_000),
+                    None => place.name.clone(),
+                };
                 let style = match self.in_perspective() {
                     true => {
                         (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))

@@ -117,6 +117,22 @@ impl Freight {
         true
     }
 
+    /// Whether the map's days pass by the hour (*Use Slow Date*).
+    pub fn has_slow_date(&self) -> bool {
+        self.change.as_ref().is_some_and(|change| change.plan.slow)
+    }
+
+    /// The towns, regions left out, by their names, with their sizes now, in a game that has
+    /// them.
+    pub fn towns(&self) -> impl Iterator<Item = (&str, f64)> {
+        let change = self.change.iter();
+        change.flat_map(|change| {
+            let towns = change.plan.rules.towns.iter().enumerate();
+            let towns = towns.filter(|(_, town)| !town.region);
+            towns.map(|(place, town)| (town.name.as_str(), change.size(place)))
+        })
+    }
+
     /// Whether they do.
     pub fn towns_change(&self) -> bool {
         self.change.is_some()
