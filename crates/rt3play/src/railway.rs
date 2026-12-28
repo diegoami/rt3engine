@@ -18,6 +18,41 @@ pub struct StationView {
     pub serves: Vec<String>,
     /// Whether track reaches it.
     pub joined: bool,
+    /// 0 small, 1 medium, 2 large.
+    pub size: usize,
+    /// The loads of goods that lie there, and of passengers and mail that can go somewhere by
+    /// the company's track. Read while the list is open; `None` without freight.
+    pub loads: Option<[f64; 2]>,
+}
+
+/// A car of a train, with something in it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CarView {
+    pub cargo: String,
+    /// How full it is, of 1, and what that will bring.
+    pub loads: f64,
+    pub worth: f64,
+}
+
+/// What a train's row draws, as the original's list has it (#693).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrainLook {
+    /// Where it goes or stands, and what else is to be said of that.
+    pub place: String,
+    pub doing: Option<String>,
+    /// How many stops it has, and the stop after this one.
+    pub stops: usize,
+    pub after: Option<String>,
+    /// Its catalogue name, and the name people know.
+    pub locomotive: String,
+    pub title: String,
+    pub age: Option<i32>,
+    pub cars: Vec<CarView>,
+    /// Miles an hour, now and at the most.
+    pub speed: Option<[f64; 2]>,
+    /// How much of the way to its stop it has behind it, of 1.
+    pub way: Option<f64>,
+    pub year: i32,
 }
 
 /// A stop of the active service.
@@ -40,6 +75,7 @@ pub struct TrainView {
     pub shown: bool,
     /// What the list can be narrowed and sorted by.
     pub facts: roster::Train,
+    pub look: TrainLook,
 }
 
 /// A company as the list shows it: the player's own, or another.
@@ -134,6 +170,8 @@ pub struct IndustryCard {
     pub deal: Option<String>,
     /// What is asked before it is done.
     pub question: Vec<String>,
+    /// What is asked before it is upgraded; empty where it cannot be, or not be paid.
+    pub upgrade: Vec<String>,
 }
 
 /// The question before something is taken down, or why it stays.

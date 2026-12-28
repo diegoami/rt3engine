@@ -1136,7 +1136,7 @@ fn the_sea_has_the_window_draw_again_on_the_card_alone() {
     let Some(mut host) = on_card else { return };
     settle(&mut host, 10_000);
     let step = host.sea();
-    settle(&mut host, 10_010);
+    settle(&mut host, 10_050);
     assert_eq!(host.sea(), step, "not with each poll");
     settle(&mut host, 10_100);
     assert!(host.sea() > step);

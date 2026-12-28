@@ -69,6 +69,7 @@ use std::rc::Rc;
 
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
+use crate::landmarks::Style;
 use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
@@ -90,6 +91,9 @@ use raster2d::Frame;
 /// How large a thing is drawn, beside one in the middle, that has a name or a
 /// mark over it in perspective.
 const LEAST_NEARNESS: f64 = 0.3;
+
+/// Half the length of what is seen of a train from afar, in world units.
+const TRAIN_SIZE: f64 = 40.0;
 
 /// Where the host keeps what it does: called around each order, and when
 /// saving. An error is worded for the player.
@@ -304,12 +308,16 @@ pub struct SessionHost {
     outline_key: Option<(ViewState, Projection)>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
+    /// What the radar shows of everybody's railways, and what it was read for.
+    holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// Whether the ledger is open in the window.
     ledger: bool,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
+    /// What lies at each station, while they are listed.
+    station_loads: trains::StationLoads,
     cargo_maps: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
@@ -615,9 +623,11 @@ impl SessionHost {
             outline_read: Vec::new(),
             outline_key: None,
             goal: RefCell::new(None),
+            holdings: RefCell::new(None),
             wanted: None,
             ledger: false,
             cargo_map: None,
+            station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             bank: (None, None),
             companies: false,
@@ -816,6 +826,11 @@ impl SessionHost {
         self.card.name()
     }
 
+    /// How long laying out the last picture took, and what the card did for it.
+    pub fn card_parts(&self) -> (std::time::Duration, gpu3d::Spent) {
+        self.card.parts()
+    }
+
     /// Why the card is not drawn on any more, once.
     pub fn card_failure(&mut self) -> Option<String> {
         let why = self.card.failure()?;
@@ -824,16 +839,16 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, some twenty in a second: with another one there is
+    /// A step of the sea on the card, ten in a second: with another one there is
     /// another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
-            true => self.now_ms / 50,
+            true => self.now_ms / 100,
             false => 0,
         }
     }
 
-    /// Writes a line into the world's upper right corner, or none.
+    /// Writes lines into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
     }
@@ -1276,6 +1291,12 @@ impl SessionHost {
         if let Some(grab) = self.grab.as_mut() {
             (grab.state, grab.t_ms) = (state, t_ms);
         }
+    }
+
+    /// Whether something is being drawn that `Esc` gives up.
+    pub fn drafts(&self) -> bool {
+        let track = self.core.track().draft().is_some();
+        track || self.grab.is_some() || self.taking.holds()
     }
 
     /// Whether a drag is laying track now.
@@ -2478,6 +2499,8 @@ impl SessionHost {
                 at: station.at,
                 serves: station.serves.clone(),
                 joined: joined(station.id),
+                size: station.size,
+                loads: self.station_loads(station.id),
             })
             .collect();
         // A saved station stands where its track does.
@@ -2493,6 +2516,7 @@ impl SessionHost {
                     at,
                     serves: Vec::new(),
                     joined: true,
+                    ..StationView::default()
                 });
             }
         }
@@ -3211,17 +3235,20 @@ impl SessionHost {
         }
     }
 
-    /// Where a name or a mark over a place goes. In perspective those of the far
+    /// How large a thing on the ground at a place is drawn beside one in the middle
+    /// ([`raster3d::Camera3::nearness`]).
+    fn nearness(&self, at: WorldPoint) -> Option<f64> {
+        let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
+        let [x, z] = scene::fixed_point(at);
+        let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+        self.camera().ok()?.nearness([x, height, z])
+    }
+
+    /// Where a mark over a place goes. In perspective those of the far
     /// country, which would stand one over the other, have none.
     fn sign_at(&self, at: WorldPoint) -> Option<(f64, f64)> {
-        if self.in_perspective() {
-            let height = raster3d::ground_at(self.terrain.as_ref()?, at[0], at[1])?;
-            let [x, z] = scene::fixed_point(at);
-            let height = (height * scene::HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
-            let near = self.camera().ok()?.nearness([x, height, z])?;
-            if near < LEAST_NEARNESS {
-                return None;
-            }
+        if self.in_perspective() && self.nearness(at)? < LEAST_NEARNESS {
+            return None;
         }
         self.screen(at)
     }
@@ -3470,6 +3497,7 @@ impl SessionHost {
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
             SessionOrder::SellIndustry { .. } => "sold an industry".to_string(),
+            SessionOrder::UpgradeIndustry { .. } => "upgraded an industry".to_string(),
             SessionOrder::AnswerChoice { .. } => "answered a question".to_string(),
             SessionOrder::Deal(deal) => lower(bank::done(*deal)),
             SessionOrder::RemoveLastBuild => "undid the last build".to_string(),
@@ -3770,6 +3798,7 @@ impl SessionHost {
             trains: self.train_marks(false),
             rivals: self.train_marks(true),
             works: self.works_marks(),
+            holdings: self.holdings(),
             needle: self.needle(),
             activity: self.activity(),
         }
@@ -3907,15 +3936,35 @@ impl SessionHost {
 
     /// The trains where they are now between two ticks, over the `track`.
     fn trains_input(&self, track: &[PlayerPathInput]) -> SceneInput {
-        let drawn = self.drawn_trains();
+        SceneInput {
+            player_track: track.to_vec(),
+            ..self.trains_on(track, None)
+        }
+    }
+
+    /// The same without the track, which is only read; of trains that would show, where a
+    /// sight is given.
+    fn trains_on(&self, track: &[PlayerPathInput], sight: Option<&world::Sight>) -> SceneInput {
+        let mut drawn = self.drawn_trains();
+        if let Some(sight) = sight {
+            // Where a train is was found for its name already.
+            let near: std::collections::HashSet<usize> = (self.train_ends().into_iter())
+                .filter(|(_, [head, _])| sight.shows(*head, 0.0, TRAIN_SIZE))
+                .map(|(id, _)| id)
+                .collect();
+            drawn.retain(|one| near.contains(&one.id));
+        }
         let trains = drawn.iter().filter_map(|one| train_input(one, &self.saved));
         let aside = drawn.iter().filter(|one| one.aside).map(|one| one.id);
         let mut input = SceneInput {
             trains: trains.collect(),
             aside: aside.collect(),
-            player_track: track.to_vec(),
             ..SceneInput::default()
         };
+        if sight.is_some() {
+            // Each vehicle looks for its place along the line: only that about the train.
+            input.trains.iter_mut().for_each(world::cut_to_the_train);
+        }
         // The trains the models cover in full take the original's own
         // lengths, coupled; then every model is placed.
         let covered = self.covered(&drawn);
@@ -3924,7 +3973,7 @@ impl SessionHost {
                 train.lengths = models.iter().filter_map(|model| model.length()).collect();
             }
         }
-        input.models = world::trains(&input, &covered, self.terrain.as_ref());
+        input.models = world::trains(&input.trains, track, &covered, self.terrain.as_ref());
         input
     }
 
@@ -3995,15 +4044,77 @@ impl SessionHost {
             let assets = self.assets.as_ref().zip(terrain);
             assets.map_or_else(Default::default, |(all, terrain)| all.country(terrain))
         };
+        let things = |models: &[ModelInput], aside: &[usize]| {
+            let of = |one: &ModelInput| match one.beside {
+                scene::Beside::Train { id } => gpu3d::Thing::of(one, aside.contains(&id)),
+                _ => gpu3d::Thing::of(one, false),
+            };
+            models.iter().map(of).collect::<Vec<_>>()
+        };
         let still = |sight| {
             let mut input = self.whole_input();
-            input.models = self.buildings(&input, Some(&sight)).concat();
-            (self.built(&input), input)
+            let whole = input.clone();
+            let models = self.buildings(&input, Some(&sight)).concat();
+            let slots: std::collections::HashSet<usize> = (models.iter())
+                .filter_map(|one| match one.beside {
+                    scene::Beside::Footprint { slot } => Some(slot),
+                    _ => None,
+                })
+                .collect();
+            // What a model stands for has no box, and the track is laid apart.
+            input.footprints.retain(|one| !slots.contains(&one.slot));
+            (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
+            on_card::Made {
+                scene: self.built(&input),
+                things: things(&models, &input.aside),
+                rest: whole,
+            }
         };
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
-            (self.built(&input), input)
+            let scene = self.built(&input);
+            let things = things(&input.models, &input.aside);
+            // Trains ask only how high raised track is, a stretch at a time.
+            let raised = input.player_track.into_iter().flat_map(|line| {
+                let PlayerPathInput {
+                    path,
+                    raised,
+                    double,
+                    ..
+                } = line;
+                raised.into_iter().map(move |stretch| PlayerPathInput {
+                    path,
+                    points: Vec::new(),
+                    grades: Vec::new(),
+                    raised: vec![stretch],
+                    double: double.clone(),
+                })
+            });
+            on_card::Made {
+                scene,
+                things,
+                rest: raised.collect(),
+            }
+        };
+        let trains = |track: &[PlayerPathInput], sight| {
+            let mut input = self.trains_on(track, Some(&sight));
+            let models = std::mem::take(&mut input.models);
+            let things = things(&models, &input.aside);
+            let ids: std::collections::HashSet<usize> = (models.iter())
+                .filter_map(|one| match one.beside {
+                    scene::Beside::Train { id } => Some(id),
+                    _ => None,
+                })
+                .collect();
+            // What models stand for has no boxes.
+            input.trains.retain(|train| !ids.contains(&train.id));
+            input.player_track = track.to_vec();
+            on_card::Made {
+                scene: scene::build_trains(&input),
+                things,
+                rest: (),
+            }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
@@ -4017,7 +4128,8 @@ impl SessionHost {
             borders: &self.borders,
             still: &still,
             track: &track,
-            trains: &|track| scene::build_trains(&self.trains_input(track)),
+            trains: &trains,
+            when: (self.session.tick(), self.between.to_bits()),
         };
         self.card.frame(&of, (built, laid), near, &camera)
     }
@@ -4133,12 +4245,20 @@ impl SessionHost {
             // line that has to earn starts between two near ones. From far
             // away the objective's come first and the others have what room
             // there is.
+            let detail = f64::from(view.px_per_cell()) * self.lens;
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
             let of_goal = |place: &&Place| goal.cities.contains(&place.name);
             let places = self.session.places().iter();
             let (first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
-            let order = if near {
+            let order = if self.in_perspective() {
+                // The objective's first, and the nearest of each.
+                let (mut first, mut others) = (first, others);
+                let far = |place: &&Place| -self.nearness(place.at).unwrap_or(0.0);
+                first.sort_by(|a, b| far(a).total_cmp(&far(b)));
+                others.sort_by(|a, b| far(a).total_cmp(&far(b)));
+                [first, others].concat()
+            } else if near {
                 self.session.places().iter().collect()
             } else if some {
                 [first, others].concat()
@@ -4148,16 +4268,26 @@ impl SessionHost {
             for place in order {
                 let named = of_goal(&place);
                 let name = &place.name;
-                let Some((x, y)) = self.sign_at(place.at) else {
+                let style = match self.in_perspective() {
+                    true => {
+                        (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))
+                    }
+                    false => Some(Style::flat(named)),
+                };
+                let (Some(style), Some((x, y))) = (style, self.screen(place.at)) else {
                     continue;
                 };
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
-                let mark = crate::landmarks::Mark::of(&frame, skin, name, at, named);
+                let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
                 let Some(mark) = mark else {
                     continue;
                 };
-                if !near && !named && !mark.has_room(&taken) {
+                let always = match self.in_perspective() {
+                    true => named && !mark.gives_way(),
+                    false => near || named,
+                };
+                if !always && !mark.has_room(&taken) {
                     continue;
                 }
                 mark.draw(&mut frame);

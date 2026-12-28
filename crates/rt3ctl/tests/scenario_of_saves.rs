@@ -479,3 +479,36 @@ fn a_medal_comes_on_the_day_it_came_in_the_original() {
         .iter()
         .all(|said| said.voice != engine::session::Voice::Event(11)));
 }
+
+/// The industries that were upgraded in the original are so here, and the others go on
+/// towards it from where they were.
+#[test]
+fn a_saves_upgraded_industries_stay_so() {
+    let Some((home, runs)) = saves("germantown/g1") else {
+        return;
+    };
+    let path = runs.join("month-120.gms");
+    let save = save::from_bytes(&fs::read(&path).expect("the save")).expect("it reads");
+    let game = session(&home, &path);
+    let all = game.industries();
+    let saved = |works: usize| rt3_kit::buildings::upgrade(&save.buildings.records[works].data);
+    for one in &all {
+        let (upgraded, scores) = saved(one.works).expect("an industry's");
+        assert_eq!(one.upgraded, upgraded, "{}", one.works);
+        assert!(scores.iter().all(|score| (-6.0..=36.0).contains(score)));
+    }
+    let upgraded = all.iter().filter(|one| one.upgraded);
+    assert_eq!(upgraded.clone().count(), 15);
+    // It is worth more than an equal one that is not: its upgrade counts in the price.
+    let one = upgraded.max_by_key(|one| one.price).expect("one");
+    let capacity = |upgraded: bool| {
+        let same = |other: &&_| {
+            let other: &engine::session::IndustryView = other;
+            other.kind == one.kind && other.upgraded == upgraded
+        };
+        all.iter().find(same).map(|one| one.trade.capacity)
+    };
+    if let (Some(large), Some(small)) = (capacity(true), capacity(false)) {
+        assert!(large > small, "{large} {small}");
+    }
+}

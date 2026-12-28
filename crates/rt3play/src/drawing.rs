@@ -206,15 +206,16 @@ impl Drawing {
         [wanted, there, host.card_name().is_some()]
     }
 
-    /// After a picture, with when it was begun and when its world was done: what there is
-    /// to tell the player.
+    /// After a picture, with when it was begun, when its world was done, and how long the
+    /// one before it took to be `shown`: what there is to tell the player.
     pub fn drawn(
         &mut self,
         host: &mut SessionHost,
         began: Instant,
         world: Instant,
+        shown: Duration,
     ) -> Option<String> {
-        self.meter.drawn(host, began, world);
+        self.meter.drawn(host, [began, world], shown);
         self.after(host, world - began)
     }
 

@@ -51,9 +51,10 @@ pub fn poll(
     keys: &mut dyn FnMut(&mut SessionHost) -> bool,
 ) -> (Routed, ChromeState) {
     let routed = chrome.route(poll);
+    let room = chrome.viewport();
     let was = ((clock.paused(), clock.speed()), host.kept().clone());
     host.poll(&routed.world);
-    if keys(host) {
+    if keys(host) && !chrome.menu_open() {
         clock.toggle(poll.t_ms);
     }
     for control in &routed.clicks {
@@ -62,9 +63,16 @@ pub fn poll(
     if let Some(point) = routed.overview {
         chrome.navigate(point, host);
     }
+    // The world has the room that the panels leave it.
+    if chrome.viewport() != room {
+        let room = chrome.viewport();
+        host.resize(room.w as u32, room.h as u32);
+    }
     // Say what the clock or the file menu just did.
     chrome.tick(poll.t_ms);
-    if (clock.paused(), clock.speed()) != was.0 {
+    let in_menu = |control: &Control| matches!(control, Control::Menu(_));
+    let by_menu = routed.clicks.iter().any(in_menu);
+    if (clock.paused(), clock.speed()) != was.0 && !by_menu {
         let words = if clock.paused() {
             "Paused"
         } else {
@@ -122,10 +130,12 @@ pub(crate) fn tell(
     chrome.set_findable(host.findable());
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
+    chrome.set_drafts(host.drafts());
     host.read_ledger(chrome.wants_ledger());
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));
     host.show_own_works(chrome.own_works());
+    host.read_stations(chrome.list() == Some(List::Stations));
     host.read_companies(chrome.list() == Some(List::Companies));
     host.read_cargo_map(chrome.mapped());
     let (page, deal) = chrome.wants_bank();

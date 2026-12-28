@@ -11,11 +11,13 @@
 
 mod card;
 mod place;
+mod river;
 mod shore;
 
 use std::rc::Rc;
+use std::time::Duration;
 
-use client_core::scene::{Model, Texture};
+use client_core::scene::{Model, ModelInput, Texture};
 use client_core::WorldPoint;
 use raster3d::Rgb;
 
@@ -44,6 +46,10 @@ pub struct Country {
     pub clouds: Option<Rc<Texture>>,
     /// The pictures of a wave that breaks, eight by eight, one after the other.
     pub surf: Option<Rc<Texture>>,
+    /// The pictures of a stream that flows, eight beside each other, each along it.
+    pub stream: Option<Rc<Texture>>,
+    /// The earth where the map is cut off.
+    pub earth: Option<Rc<Texture>>,
     /// The unrest of the sea.
     pub ripple: Option<Rc<Texture>>,
 }
@@ -51,14 +57,52 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
+/// A model in its place, standing upright. The card has each model once, and is told only
+/// where it stands and which way it faces.
+#[derive(Debug, Clone)]
+pub struct Thing {
+    pub model: Rc<Model>,
+    /// The place of its origin, `[x, height, z]` in world units.
+    pub at: [f64; 3],
+    /// Where its own `y` goes, over the ground; of any length but none.
+    pub along: WorldPoint,
+    /// Whether it is seen through, as a train that is taken aside is.
+    pub sieve: bool,
+}
+
+impl Thing {
+    /// A model as the scene's input places it.
+    pub fn of(input: &ModelInput, sieve: bool) -> Thing {
+        Thing {
+            model: Rc::clone(&input.model),
+            at: [input.at[0], input.base, input.at[1]],
+            along: input.along,
+            sieve,
+        }
+    }
+}
+
 /// What stands still in the world but for the track, for [`Card::stand`].
 pub struct Still<'a> {
-    pub scene: &'a client_core::scene::Scene,
+    pub things: &'a [Thing],
     pub solids: &'a [raster3d::Solid],
     /// The kinds of trees, and those that stand near enough to be seen.
     pub kinds: &'a [Option<Rc<Model>>],
     pub trees: &'a [Planted],
     pub lines: &'a [Line],
+}
+
+/// Where the time of a picture went.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Spent {
+    /// The processor getting what moves ready and telling the card what to do.
+    pub told: Duration,
+    /// Waiting for the card, from when it was told until the picture could be read.
+    pub waited: Duration,
+    /// Of that the card's own work, where it can say so.
+    pub card: Option<Duration>,
+    /// Copying the picture out.
+    pub copied: Duration,
 }
 
 /// A line on the ground, mixed into it by `share` of 256.
