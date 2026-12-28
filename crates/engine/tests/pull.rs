@@ -12,7 +12,9 @@ use engine::pull::{
     at_the_station, mean_age, older, quicker, would_run, Car, Engine, Haul, Load, Outside, Puller,
     Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
-use engine::session::{Priority, Session, SessionOrder, TrainStatus, TRAINS_VERSION};
+use engine::session::{
+    Priority, Refusal, ReplaceRefusal, Session, SessionOrder, TrainStatus, TRAINS_VERSION,
+};
 use engine::track::BuildTrackPath;
 use ore::*;
 use rt3_kit::typed::Power;
@@ -913,4 +915,61 @@ fn a_game_without_pull_knows_nothing_of_it() {
         .with_pull(stock())
         .expect("before the first tick");
     assert_ne!(with.state_digest(), plain.state_digest());
+}
+
+/// Another locomotive is new and has all it takes along, wherever the train is: what it
+/// carries stays, and weighs with the new one. One that has broken down keeps its own until
+/// it runs again.
+#[test]
+fn another_locomotive_is_new_and_full_and_pulls_what_the_old_one_did() {
+    let mut session = game(|_| 10.0);
+    let id = send(&mut session, "Strong", 4);
+    let replace = |name: &str| SessionOrder::ReplaceLocomotive {
+        train: id,
+        locomotive: name.to_string(),
+    };
+    let on_its_way = |session: &Session| {
+        let train = status(session, id);
+        let haul = train.haul.expect("it pulls");
+        train.loaded > 0 && train.moved > 0.0 && haul.water < 1.0 && haul.trouble.is_none()
+    };
+    while !on_its_way(&session) {
+        session.step();
+        assert!(session.month() < 60, "it runs with a load");
+    }
+    let before = status(&session, id);
+    let (loaded, stops) = (
+        before.loaded,
+        session.stops_of(id).expect("stops").0.to_vec(),
+    );
+    let weight = before.haul.expect("it pulls").weight;
+    order(&mut session, replace("Quick"));
+    let after = status(&session, id);
+    let haul = after.haul.expect("it pulls");
+    assert_eq!([haul.water, haul.sand, haul.oil], [1.0; 3]);
+    assert_eq!(after.loaded, loaded);
+    assert_eq!(session.stops_of(id).expect("stops").0, stops);
+    let heavier = |name: &str| {
+        let stock = stock();
+        stock.engine(name).expect("an engine").weight
+    };
+    near(
+        haul.weight - weight,
+        heavier("Quick") - heavier("Strong"),
+        1e-9,
+    );
+    let pace = session.pace(id).expect("it runs");
+    near(pace.weight, haul.weight, 1e-9);
+
+    while status(&session, id)
+        .haul
+        .expect("it pulls")
+        .trouble
+        .is_none()
+    {
+        session.step();
+        assert!(session.month() < 1_200, "one day it breaks down");
+    }
+    let broken = Refusal::Replace(ReplaceRefusal::BrokenDown { train: id });
+    assert_eq!(session.apply(replace("Strong")), Err(broken));
 }

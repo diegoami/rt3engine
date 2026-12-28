@@ -37,7 +37,7 @@ pub(crate) type BuiltKey = (usize, u32, usize);
 
 /// What changes the track beside that: the track being drawn, and what of it a
 /// watcher is not shown yet.
-pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>);
+pub(crate) type LaidKey = (Option<Vec<WorldPoint>>, Vec<Vec<WorldPoint>>, bool);
 
 /// The place that things are laid out round.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -279,6 +279,8 @@ impl Trails {
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
+    /// The corners of the ground that were made flat since it was read, in their order.
+    pub levelled: &'a [usize],
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub grove: Option<&'a Grove>,
@@ -298,6 +300,8 @@ pub(crate) struct World<'a> {
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
     pub still: &'a dyn Fn(Sight) -> Made<Standing>,
+    /// Where track has a wire, while track is tinted.
+    pub tints: Option<&'a dyn Fn() -> world::WiredAt>,
     pub track: &'a dyn Fn(Sight) -> Made<(Vec<PlayerPathInput>, Vec<raster3d::Strip>)>,
     /// Where the earth is worn, everywhere on the map.
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
@@ -347,6 +351,8 @@ struct Given {
     trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
+    /// How many of the corners made flat the card has.
+    raised: usize,
     laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
     /// The moment, the railway and the place that the trains were given for.
@@ -551,6 +557,7 @@ impl OnCard {
                 trees: None,
                 still: None,
                 coloured: 0,
+                raised: 0,
                 laid: None,
                 track: Vec::new(),
                 moved: None,
@@ -638,10 +645,15 @@ impl Given {
                 self.wet = in_stream(&gpu3d::course(terrain, &country.rivers));
                 self.card.country(terrain, &country)?;
             }
+            self.raised = world.levelled.len();
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
             self.coloured = 0;
             self.worn = None;
+        }
+        if let Some(terrain) = world.terrain.filter(|_| world.levelled.len() > self.raised) {
+            self.card.raise(terrain, &world.levelled[self.raised..])?;
+            self.raised = world.levelled.len();
         }
         let (colours, turn) = world.colours;
         if self.coloured != turn {
@@ -668,7 +680,14 @@ impl Given {
             let made = (world.track)(Sight::round(near.round()));
             let around = near.camera().ok_or("a view without a camera")?;
             let (solids, strips) = match world.track_art {
-                Some(_) => raster3d::track_in_strips(&made.scene, world.terrain, &around),
+                Some(_) => {
+                    let wired = world.tints.map(|wired| wired());
+                    let tint = |part: &raster3d::Stretch| {
+                        wired.as_ref().map(|wired| world::tint(part, wired))
+                    };
+                    let tints = wired.is_some().then_some(&tint as raster3d::Tints);
+                    raster3d::track_in_strips(&made.scene, world.terrain, &around, tints)
+                }
                 None => {
                     let what = Laid::Track;
                     let solids = raster3d::solids(&made.scene, what, world.terrain, &around);

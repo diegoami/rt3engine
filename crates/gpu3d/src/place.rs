@@ -100,8 +100,13 @@ pub fn strips(strips: &[Strip]) -> Corners {
     for strip in sorted {
         let places = strip.corners.map(|corner| corner.map(unit));
         let normal = normal(places);
+        // The layer has two bits, a tint one, and each of its colours seven.
+        let tint = strip.tint.map_or(0, |tint| {
+            let [red, green, blue] = tint.map(|part| u32::from(part >> 1));
+            1 << 2 | red << 3 | green << 10 | blue << 17
+        });
         for (place, on) in places.into_iter().zip(strip.on) {
-            out.push(place, normal, on, strip.layer as u32);
+            out.push(place, normal, on, strip.layer as u32 | tint);
         }
     }
     out
@@ -144,29 +149,56 @@ const EARTH_DRY: f32 = 0.075;
 /// Not quite its lower edge, where the picture would begin again.
 const EARTH_END: f32 = 0.985;
 
+fn height(terrain: &TerrainLayer, row: usize, col: usize) -> f32 {
+    unit(terrain.heights[row * terrain.cols + col])
+}
+
+/// A corner of the ground.
+pub fn corner(out: &mut Corners, terrain: &TerrainLayer, row: usize, col: usize) {
+    let (rows, cols) = (terrain.rows, terrain.cols);
+    let cell = CELL_UNITS as f32;
+    let place = [
+        col as f32 * cell,
+        height(terrain, row, col),
+        row as f32 * cell,
+    ];
+    let (west, east) = (col.saturating_sub(1), (col + 1).min(cols - 1));
+    let (south, north) = (row.saturating_sub(1), (row + 1).min(rows - 1));
+    let slope = |up: f32, cells: usize| up / (cells as f32 * cell);
+    let east_up = slope(
+        height(terrain, row, east) - height(terrain, row, west),
+        east - west,
+    );
+    let north_up = slope(
+        height(terrain, north, col) - height(terrain, south, col),
+        north - south,
+    );
+    // The picture has the north row first.
+    let uv = [
+        col as f32 / (cols - 1) as f32,
+        1.0 - row as f32 / (rows - 1) as f32,
+    ];
+    out.push(place, [-east_up, 1.0, -north_up], uv, WHITE);
+}
+
 /// The ground of a terrain, a corner for each of its own, and the walls of the
 /// map's edge; the places in it by threes. The walls have a colour of their own, or
 /// with a picture of `earth` none.
 pub fn ground(terrain: &TerrainLayer, earth: bool) -> (Corners, Vec<u32>, Corners) {
     let (rows, cols) = (terrain.rows, terrain.cols);
     let cell = CELL_UNITS as f32;
-    let height = |row: usize, col: usize| unit(terrain.heights[row * cols + col]);
-    let place = |row: usize, col: usize| [col as f32 * cell, height(row, col), row as f32 * cell];
+    let place = |row: usize, col: usize| {
+        [
+            col as f32 * cell,
+            height(terrain, row, col),
+            row as f32 * cell,
+        ]
+    };
     let mut land = Corners::default();
     let mut threes = Vec::with_capacity((rows - 1) * (cols - 1) * 6);
     for row in 0..rows {
         for col in 0..cols {
-            let (west, east) = (col.saturating_sub(1), (col + 1).min(cols - 1));
-            let (south, north) = (row.saturating_sub(1), (row + 1).min(rows - 1));
-            let slope = |up: f32, cells: usize| up / (cells as f32 * cell);
-            let east_up = slope(height(row, east) - height(row, west), east - west);
-            let north_up = slope(height(north, col) - height(south, col), north - south);
-            // The picture has the north row first.
-            let uv = [
-                col as f32 / (cols - 1) as f32,
-                1.0 - row as f32 / (rows - 1) as f32,
-            ];
-            land.push(place(row, col), [-east_up, 1.0, -north_up], uv, WHITE);
+            corner(&mut land, terrain, row, col);
             if row + 1 < rows && col + 1 < cols {
                 let a = (row * cols + col) as u32;
                 let (b, d) = (a + 1, a + cols as u32);

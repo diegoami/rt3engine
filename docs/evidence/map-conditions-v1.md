@@ -5,7 +5,7 @@
 | Word | The original's condition | Maps | Here, for the player |
 |---|---|---|---|
 | `+0x4a7f` to `+0x4a93` | no trading in shares, none on margin, no issue of shares, of bonds, no bankruptcy, no change of the dividend | [money-and-shares-v1.md](money-and-shares-v1.md) | held |
-| `+0x4a97`, `+0x4a9b` | locomotives not replaced, trains not retired | *Greenland Growing*, *War Effort* | **not held**; for other companies it is |
+| `+0x4a97`, `+0x4a9b` | locomotives not replaced, trains not retired | *Greenland Growing*, *War Effort* | held since `build_bars` 2 |
 | `+0x4a9f` | what trains take on is locked | *Greenland Growing* | **not held** |
 | `+0x4aa3` | no new trains | *Greenland Growing*, *War Effort* | held since `build_bars` 1 |
 | `+0x4aa7` | no track | *War Effort* | held since `build_bars` 1 |

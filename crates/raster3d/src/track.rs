@@ -44,7 +44,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::mesh::{self, Colours, CELL, H, TRACK_LIFT};
-use crate::raster::{shaded, Layer as Sheet, Stop, Strip, Target};
+use crate::raster::{shaded, Layer as Sheet, Stop, Stretch, Strip, Target, Tints};
 use crate::Camera3;
 
 /// Track is drawn with its rails and sleepers from this many pixels a cell.
@@ -65,6 +65,8 @@ pub const BALLAST_HALF_WIDTH: f64 = 5.0;
 pub const SLEEPER_HALF_LENGTH: f64 = 4.5;
 pub const SLEEPER_WIDTH: f64 = 2.5;
 pub const SLEEPER_SPACING: f64 = 8.0;
+/// So long is a piece of the original's track.
+const PIECE: f64 = 100.0 / 3.0;
 /// A draft's dashes: how long one is and how far apart they start. Each is
 /// at least [`DASH_PIXELS`] long as seen from above.
 pub const DASH_LENGTH: f64 = 16.0;
@@ -569,6 +571,31 @@ fn on_leg((from, to): (OnLine, OnLine), index: usize, length: f64) -> Option<(f6
     (low < high).then_some((low, high))
 }
 
+/// A leg in parts, none longer than a piece of the original's.
+fn in_pieces(leg: Leg) -> Vec<Leg> {
+    let count = (leg.length / PIECE).ceil().max(1.0);
+    let side = normal(leg.along);
+    let part = |nth: usize| {
+        let (low, high) = (nth as f64 / count, (nth + 1) as f64 / count);
+        let (first, last) = (nth == 0, nth + 1 == count as usize);
+        let at = |share: f64| plus(leg.from, leg.along, share * leg.length);
+        Leg {
+            from: if first { leg.from } else { at(low) },
+            to: if last { leg.to } else { at(high) },
+            along: leg.along,
+            length: (high - low) * leg.length,
+            start: leg.start + low * leg.length,
+            sides: [
+                if first { leg.sides[0] } else { side },
+                if last { leg.sides[1] } else { side },
+            ],
+            wedge: leg.wedge.filter(|_| last),
+            index: leg.index,
+        }
+    };
+    (0..count as usize).map(part).collect()
+}
+
 /// The parts of a leg of line that lie on the ground, and whether each has two tracks.
 fn grounded(leg: Leg, raised: &[RaisedTrack], double: &[(OnLine, OnLine)]) -> Vec<(Leg, bool)> {
     let on = |ends: (OnLine, OnLine)| on_leg(ends, leg.index, leg.length);
@@ -728,6 +755,8 @@ struct Look {
     /// The colour of each leg's verge, dash or far line.
     colours: Vec<Rgb>,
     draft: bool,
+    /// Whether it is another company's, or was on the map.
+    others: bool,
     raised: Vec<RaisedTrack>,
     /// Where it has two tracks.
     double: Vec<(OnLine, OnLine)>,
@@ -759,9 +788,43 @@ struct Layer<'a, 'b, 'c> {
     surface: Surface<'c>,
     /// How much wider than one track what is drawn now is, to either side.
     wide: f64,
+    /// How the original's sheet is tinted, and the tint of what is drawn now.
+    tints: Option<Tints<'c>>,
+    tint: Option<Rgb>,
 }
 
 impl Layer<'_, '_, '_> {
+    /// Takes the tint of a part of a line, whose ends are `heights` high or lie on the ground.
+    fn dip(&mut self, leg: &Leg, look: &Look, double: bool, heights: Option<[i64; 2]>) {
+        self.tint = self.tints.and_then(|tints| {
+            let end = |nth: usize, at: Ground| {
+                let [x, z] = fixed(at);
+                let ground = || mesh::ground(self.surface.terrain, x, z);
+                let high = heights.map_or_else(ground, |heights| heights[nth]);
+                [at[0], high as f64 / H as f64, at[1]]
+            };
+            tints(&Stretch {
+                draft: look.draft,
+                others: look.others,
+                double,
+                ends: [end(0, leg.from), end(1, leg.to)],
+            })
+        });
+    }
+
+    /// The parts of a leg that have a tint of their own.
+    fn parts(&self, leg: Leg) -> Vec<Leg> {
+        match self.tints {
+            Some(_) => in_pieces(leg),
+            None => vec![leg],
+        }
+    }
+
+    /// Whether a draft is drawn as one: the original's sheet shows it as track.
+    fn sketched(&self, look: &Look) -> bool {
+        look.draft && self.target.strips.is_none()
+    }
+
     fn lay(&mut self, polygon: &[Ground], lift: i64, colour: Rgb) {
         self.surface
             .lay(self.target, self.camera, polygon, lift, colour);
@@ -779,6 +842,8 @@ impl Layer<'_, '_, '_> {
         for (leg, double) in legs(line, BED_HALF_WIDTH + look.wide())
             .into_iter()
             .flat_map(|leg| grounded(leg, &look.raised, &look.double))
+            .flat_map(|(leg, double)| self.parts(leg).into_iter().map(move |leg| (leg, double)))
+            .collect::<Vec<_>>()
         {
             let wide = if double { LANE } else { 0.0 };
             if !self
@@ -788,7 +853,8 @@ impl Layer<'_, '_, '_> {
                 continue;
             }
             let colour = look.colours[leg.index];
-            let bed = if look.draft {
+            self.dip(&leg, look, double, None);
+            let bed = if self.sketched(look) {
                 for (_, low, high) in repeats(&leg, 0.0, DASH_LENGTH, DASH_SPACING) {
                     let dash = plank(&leg, low, high, BALLAST_HALF_WIDTH + wide);
                     self.lay(&dash, DRAFT_BED, pale(colour));
@@ -809,7 +875,7 @@ impl Layer<'_, '_, '_> {
             };
             for lane in lanes(&leg, double, LANE) {
                 self.sleepers(&lane, bed.0, bed.1);
-                if !look.draft {
+                if !self.sketched(look) {
                     self.rails(&lane);
                 }
             }
@@ -829,6 +895,7 @@ impl Layer<'_, '_, '_> {
         for quad in strip(leg, low.0, high.0) {
             let surface = &self.surface;
             let strips = &mut self.target.strips;
+            let tint = self.tint;
             surface.pieces(&quad, |points, _| {
                 let mut on = Vec::with_capacity(points.len());
                 for point in points.iter_mut() {
@@ -846,6 +913,7 @@ impl Layer<'_, '_, '_> {
                             corners: three.map(|nth| points[nth]),
                             layer,
                             on: three.map(|nth| on[nth]),
+                            tint,
                         });
                     }
                 }
@@ -967,11 +1035,12 @@ impl Layer<'_, '_, '_> {
                 continue;
             }
             let core = FAR_CORE_PIXELS / 2.0 * pixel;
-            let colour = look.colours[leg.index];
+            self.dip(&leg, look, double, None);
+            let colour = self.tint.unwrap_or(look.colours[leg.index]);
             // Two lines, as far apart as shows them so.
             let aside = LANE.max(FAR_LANE_PIXELS * pixel);
             let lanes = lanes(&leg, double, aside);
-            if look.draft {
+            if self.sketched(look) {
                 for lane in &lanes {
                     for (_, low, high) in repeats(lane, 0.0, length, spacing) {
                         let dash = plank(lane, low, high, (half + core) / 2.0);
@@ -982,7 +1051,8 @@ impl Layer<'_, '_, '_> {
                 // Each leg runs on by half its width, which closes a bend.
                 let over = |leg: &Leg, half: f64| plank(leg, -half, leg.length + half, half);
                 let wide = if double { aside } else { 0.0 };
-                self.lay(&over(&leg, half + wide), FAR_LINE, FAR_CASING_COLOUR);
+                let casing = self.tint.unwrap_or(FAR_CASING_COLOUR);
+                self.lay(&over(&leg, half + wide), FAR_LINE, casing);
                 for lane in &lanes {
                     self.lay(&over(lane, core), FAR_CORE, colour);
                 }
@@ -1020,15 +1090,17 @@ impl Layer<'_, '_, '_> {
                 if !self.surface.shows(&[leg.from, leg.to], 2.0 * reach) {
                     continue;
                 }
+                let sketched = self.sketched(look);
+                self.dip(leg, look, one.double, Some(heights));
                 match one.bridge {
                     None => {
-                        self.bank(leg, heights, look.draft);
+                        self.bank(leg, heights, sketched);
                         let ends = [(0, leg.from, leg.sides[0]), (1, leg.to, leg.sides[1])];
                         for (end, at, side) in ends {
                             // Where the ramp meets the deck.
                             let outer = [0, one.points.len() - 1][end];
                             if leg.index + end == outer {
-                                self.bank_end(at, side, heights[end], look.draft);
+                                self.bank_end(at, side, heights[end], sketched);
                             }
                         }
                     }
@@ -1052,7 +1124,8 @@ impl Layer<'_, '_, '_> {
                     true => palette::SAVED_TRACK,
                     false => mesh::grade_colour(grade),
                 };
-                self.raised_leg(leg, one.bridge, colour, look.draft, detail);
+                let colour = self.tint.unwrap_or(colour);
+                self.raised_leg(leg, one.bridge, colour, sketched, detail);
             }
             self.surface.plane = None;
             let Some(kind) = one.bridge else {
@@ -1188,7 +1261,7 @@ impl Layer<'_, '_, '_> {
                 let pixel = self.surface.pixel(self.camera, leg, leg.along);
                 let (casing, wide) = match bridge {
                     Some(_) => (palette::BRIDGE, FAR_BRIDGE),
-                    None => (FAR_CASING_COLOUR, 1.0),
+                    None => (self.tint.unwrap_or(FAR_CASING_COLOUR), 1.0),
                 };
                 let double = self.wide > 0.0;
                 let aside = LANE.max(FAR_LANE_PIXELS * pixel);
@@ -1310,6 +1383,7 @@ impl Layer<'_, '_, '_> {
                             corners: three.map(|nth: usize| four[nth].0),
                             layer: Sheet::Gravel,
                             on: three.map(|nth: usize| four[nth].1),
+                            tint: self.tint,
                         });
                     }
                 }
@@ -1596,6 +1670,7 @@ pub(crate) fn draw(
     terrain: &TerrainLayer,
     step: usize,
     scene: &Scene,
+    tints: Option<Tints>,
 ) {
     let built = draws_built(camera);
     let close = close(camera);
@@ -1609,6 +1684,8 @@ pub(crate) fn draw(
             plane: None,
         },
         wide: 0.0,
+        tints,
+        tint: None,
     };
     // The edges of the saved pieces, each with its ends in one order.
     let ordered = |a: FixedPoint, b: FixedPoint| if a <= b { (a, b) } else { (b, a) };
@@ -1645,6 +1722,7 @@ pub(crate) fn draw(
                 let look = |colour: Rgb| Look {
                     colours: vec![colour],
                     draft: false,
+                    others: true,
                     raised: Vec::new(),
                     double: Vec::new(),
                 };
@@ -1675,13 +1753,14 @@ pub(crate) fn draw(
                         colour
                     })
                     .collect();
+                let others = *path >= client_core::scene::OTHERS_TRACK && !*draft;
                 let look = Look {
                     colours,
                     draft: *draft,
+                    others,
                     raised: raised.clone(),
                     double: double.clone(),
                 };
-                let others = *path >= client_core::scene::OTHERS_TRACK;
                 if !raised.is_empty() {
                     let detail = match (close, built) {
                         (true, _) => Detail::Rails,
@@ -1735,7 +1814,8 @@ pub(crate) fn draw(
                         }
                         marked.push(at);
                     }
-                    layer.mark(at, along, meets, *draft);
+                    let sketched = layer.sketched(&look);
+                    layer.mark(at, along, meets, sketched);
                 }
             }
             _ => {}

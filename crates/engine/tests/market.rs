@@ -10,7 +10,9 @@ use engine::market::{sensible, Effects, Market, Model};
 use engine::prices::{LocomotivePrice, Prices};
 use engine::route::find_route;
 use engine::rules::{Change, Rules, Subject};
-use engine::session::{BuyRefusal, Refusal, ScenarioRules, Session, SessionOrder, SessionRules};
+use engine::session::{
+    BuyRefusal, Refusal, ReplaceRefusal, ScenarioRules, Session, SessionOrder, SessionRules,
+};
 use engine::track::{
     path_length, BuildTrackPath, Join, OpenWater, Refusal as Track, WorldPoint, TERRAIN_CELL_UNITS,
 };
@@ -511,4 +513,56 @@ fn a_scenarios_events_change_the_market() {
     assert_eq!(session.assets().trains, 30_000.0);
     let again = Session::replay(boot, session.orders(), session.tick()).expect("replays");
     assert_eq!(again.state_digest(), session.state_digest());
+}
+
+/// Another locomotive costs its whole price, and what was paid for the old one leaves the
+/// books; the train runs on with its stops, and it is there after the game is run again.
+#[test]
+fn a_train_gets_another_locomotive_for_its_whole_price() {
+    for costs in [true, false] {
+        let boot = game(costs);
+        let mut session = boot.clone();
+        railway(&mut session);
+        order(&mut session, buy("Early"));
+        let assign = SessionOrder::AssignSchedule {
+            train: 1,
+            stops: vec![MINE, TOWN],
+            dwell_ticks: 5,
+        };
+        order(&mut session, assign);
+        session.step_ticks(TPM * 60 + 3);
+        let replace = |train: usize, name: &str| SessionOrder::ReplaceLocomotive {
+            train,
+            locomotive: name.to_string(),
+        };
+        let before = session.state_digest();
+        for (train, name, reason) in [
+            (2, "Later", ReplaceRefusal::UnknownTrain { train: 2 }),
+            (1, "Early", ReplaceRefusal::Buy(BuyRefusal::NotOnSale)),
+            (1, "Wire", ReplaceRefusal::Buy(BuyRefusal::NoElectricTrack)),
+        ] {
+            let refused = session.apply(replace(train, name));
+            assert_eq!(refused, Err(Refusal::Replace(reason)));
+        }
+        assert_eq!(session.state_digest(), before, "a refusal changes nothing");
+
+        let place = |session: &Session| {
+            let trains = session.trains();
+            let trip = trains[0].trip.expect("it runs");
+            (trip.movement.distance, trip.stops.clone(), trains[0].loaded)
+        };
+        let (cash, stood) = (session.player().cash, place(&session));
+        order(&mut session, replace(1, "Later"));
+        let paid = if costs { 30_000.0 } else { 0.0 };
+        assert_eq!(session.player().cash, cash - paid);
+        assert_eq!(session.assets().trains, paid);
+        assert_eq!(session.trains()[0].consist.locomotive, "Later");
+        assert_eq!(place(&session), stood);
+        let trips = session.player().trips;
+        session.step_ticks(TPM * 24);
+        assert!(session.player().trips > trips);
+
+        let again = Session::replay(boot, session.orders(), session.tick()).expect("replays");
+        assert_eq!(again.state_digest(), session.state_digest());
+    }
 }

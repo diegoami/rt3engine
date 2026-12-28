@@ -189,7 +189,25 @@ pub struct Strip {
     /// Where each corner is on the sheet: across it, 0 to 1, and along the track, in
     /// lengths of the layer's piece.
     pub on: [[f32; 2]; 3],
+    /// The colour the sheet is tinted with, white leaving it as it is but for the light;
+    /// without one it is lit as all else.
+    pub tint: Option<Rgb>,
 }
+
+/// A part of the track no longer than a piece, for its tint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stretch {
+    /// Whether it is only being drawn.
+    pub draft: bool,
+    /// Whether it is another company's, or was on the map.
+    pub others: bool,
+    pub double: bool,
+    /// Its ends, `[x, height, z]` in world units.
+    pub ends: [[f64; 3]; 2],
+}
+
+/// Says how each part of the track is tinted.
+pub type Tints<'a> = &'a dyn Fn(&Stretch) -> Option<Rgb>;
 
 /// An end of the track that meets nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]

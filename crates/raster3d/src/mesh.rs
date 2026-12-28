@@ -23,7 +23,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::painted::{Painted, Sheet, EDGE};
-use crate::raster::{level, shaded, sunlit, Placed, Solid, Strips, Target};
+use crate::raster::{level, shaded, sunlit, Placed, Solid, Strips, Target, Tints};
 use crate::{track, Camera3, Textured};
 
 /// The top of the track — the rails at the close zooms, the strip at the
@@ -748,7 +748,7 @@ pub(crate) fn draw<'a>(
     let none = no_terrain();
     let terrain = scene.terrain.as_ref().unwrap_or(&none);
     draw_terrain(target, camera, terrain, ground, &scene.tints);
-    track::draw(target, camera, terrain, block_step(camera), scene);
+    track::draw(target, camera, terrain, block_step(camera), scene, None);
     draw_items(target, camera, terrain, scene);
 }
 
@@ -763,22 +763,27 @@ pub enum Laid {
 
 /// The track, or the footprints and the trains, of a scene as faces in the world:
 /// all that is no model and not the ground, as `camera`, which has a lens, has
-/// it laid out: by its zoom, and by where it looks, but not by its turn.
+/// it laid out: by its zoom, and by where it looks, but not by its turn. With `strips` the
+/// track is laid with the original's sheet, and tinted if that has tints.
 pub(crate) fn solids(
     scene: &Scene,
     what: Laid,
     terrain: Option<&TerrainLayer>,
     camera: &Camera3,
-    strips: bool,
+    strips: Option<Option<Tints>>,
 ) -> (Vec<Solid>, Strips) {
     let none = no_terrain();
     let terrain = terrain.unwrap_or(&none);
     let mut target = Target::new(camera.width(), camera.height(), true);
     target.solids = Some(Vec::new());
-    target.strips = strips.then(Strips::default);
+    target.strips = strips.map(|_| Strips::default());
+    let tints = strips.flatten();
     match what {
         // Through a lens no track is a strip, which `draw_items` has.
-        Laid::Track => track::draw(&mut target, camera, terrain, block_step(camera), scene),
+        Laid::Track => {
+            let step = block_step(camera);
+            track::draw(&mut target, camera, terrain, step, scene, tints);
+        }
         Laid::Boxes => draw_items(&mut target, camera, terrain, scene),
     }
     (

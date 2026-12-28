@@ -9,7 +9,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::track::{distance, validate_prefix, TrackWorld, WorldPoint};
+use crate::track::{distance, is_built_over, validate_prefix, TrackWorld, WorldPoint};
 
 /// Declared: the radii tried, the widest first, in world units.
 pub const RADII: [f64; 5] = [276.0, 184.0, 138.0, 92.0, 60.0];
@@ -216,8 +216,34 @@ pub fn round(
     meeting: Option<WorldPoint>,
     world: &dyn TrackWorld,
 ) -> Vec<WorldPoint> {
+    round_by(points, [leaving, meeting], world, false)
+}
+
+/// The same with no bend that runs over any ground of a building. A path is asked for
+/// buildings at some places alone, which lie elsewhere in a bend than in the whole of it: so
+/// a line that [`round`] made can be refused.
+pub(crate) fn round_strictly(
+    points: &[WorldPoint],
+    leaving: Option<WorldPoint>,
+    meeting: Option<WorldPoint>,
+    world: &dyn TrackWorld,
+) -> Vec<WorldPoint> {
+    round_by(points, [leaving, meeting], world, true)
+}
+
+fn round_by(
+    points: &[WorldPoint],
+    [leaving, meeting]: [Option<WorldPoint>; 2],
+    world: &dyn TrackWorld,
+    strictly: bool,
+) -> Vec<WorldPoint> {
+    let built_over = |piece: &[WorldPoint]| {
+        let mut legs = piece.windows(2);
+        legs.any(|leg| is_built_over(leg[0], leg[1], world))
+    };
     let clear = |piece: &[WorldPoint]| {
         validate_prefix(piece, world).is_ok()
+            && !(strictly && built_over(piece))
             && piece.windows(2).all(|pair| {
                 let middle = [
                     (pair[0][0] + pair[1][0]) / 2.0,
@@ -360,5 +386,58 @@ mod tests {
         assert_eq!(back.last(), Some(&[900.0, 0.0]));
         let last = [back[back.len() - 2], [900.0, 0.0], [900.0, 10.0]];
         assert!(turn_degrees(last[0], last[1], last[2]) < ARC_STEP_DEGREES);
+    }
+
+    /// Level ground with a house on one quarter of a cell.
+    struct House([i64; 2]);
+
+    impl TrackWorld for House {
+        fn targets(&self) -> Vec<crate::track::SnapTarget> {
+            Vec::new()
+        }
+        fn inside_map(&self, _: WorldPoint) -> bool {
+            true
+        }
+        fn is_water(&self, _: WorldPoint) -> bool {
+            false
+        }
+        fn height(&self, _: WorldPoint) -> f64 {
+            10.0
+        }
+        fn footprints(&self) -> Vec<crate::track::Footprint> {
+            Vec::new()
+        }
+        fn has_obstacles(&self) -> bool {
+            true
+        }
+        fn building_at(&self, at: WorldPoint) -> Option<(usize, &str)> {
+            (at.map(|part| (part / 23.0).floor() as i64) == self.0).then_some((1, "House"))
+        }
+    }
+
+    /// A bend that is clear by itself can be refused in the whole line; one made strictly
+    /// is not, wherever the house stands that leaves the corner itself free.
+    #[test]
+    fn a_line_with_strict_bends_is_never_refused() {
+        let line = [[0.0, 0.0], [407.0, 0.0], [745.0, 338.0], [1_100.0, 338.0]];
+        let (mut houses, mut refused) = (0, 0);
+        for x in 0..48 {
+            for z in -2..17 {
+                let world = House([x, z]);
+                let straight = line.windows(2);
+                if straight
+                    .into_iter()
+                    .any(|leg| is_built_over(leg[0], leg[1], &world))
+                {
+                    continue;
+                }
+                houses += 1;
+                let taken = |points: &[WorldPoint]| validate_prefix(points, &world).is_ok();
+                refused += usize::from(!taken(&round(&line, None, None, &world)));
+                let strict = round_strictly(&line, None, None, &world);
+                assert!(taken(&strict), "a house at {x}, {z}");
+            }
+        }
+        assert!(houses > 500 && refused > 0, "{refused} of {houses}");
     }
 }

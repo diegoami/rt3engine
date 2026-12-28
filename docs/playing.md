@@ -36,6 +36,8 @@ The words above the map always say what to do next, and name the towns.
 - **A river is wider than it looks**, as in the original: a blue line shows its banks while you build.
   Track goes over it on a bridge. At night the ground is lighter while you build.
 - **A train** (the train hammer): buy it, choose its stops, *Dispatch*, and let the clock run with `P`.
+- **An old train** breaks down more and costs more a year. *New locomotive* in its pane gives it another
+  and keeps its stops; *Copy train* buys one more like it.
 - **Other companies:** you may join your track to theirs and run to their stations. They get the part
   of each trip's pay that their track is of the way, so a train between two of their stations brings
   you nothing. The train window says how much it is before you send the train.
