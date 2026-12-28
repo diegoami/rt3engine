@@ -2119,7 +2119,10 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
                 "points": points,
                 "tunnels": laying.tunnels.name(),
             }});
-            // Said of electric track alone, as before there was any.
+            // Each said only where it is so, as before there was any.
+            if laying.valleys != Tunnels::Never {
+                order["lay-track"]["valleys"] = json!(laying.valleys.name());
+            }
             if laying.electric {
                 order["lay-track"]["electric"] = json!(true);
             }
@@ -2538,6 +2541,15 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     return Err("lay-track electric is true, or is not said".into());
                 }
             }
+            let valleys = plain.as_object_mut().and_then(|all| all.remove("valleys"));
+            let valleys = match valleys {
+                None => Tunnels::Never,
+                Some(said) => {
+                    let mut often = Tunnels::ALL.into_iter().skip(1);
+                    let often = often.find(|one| Some(one.name()) == said.as_str());
+                    often.ok_or("lay-track valleys is rare, average or common, or is not said")?
+                }
+            };
             let [bridge, double, joins, overpasses, points, tunnels] =
                 members(&plain, &names, name)?[..]
             else {
@@ -2559,6 +2571,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 tunnels: often.ok_or_else(|| {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
+                valleys,
                 overpasses: flag(overpasses, "overpasses")?,
                 electric: wired,
                 rivers: false,
@@ -5785,6 +5798,7 @@ mod tests {
         for text in [
             // Laid in no way of its own, and on a bridge nobody chooses.
             r#"{"lay-track":{"bridge":"wood","double":false,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
+            r#"{"lay-track":{"bridge":"wood","double":false,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never","valleys":"never"}}"#,
             r#"{"lay-track":{"bridge":"suspension","double":true,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
             // An integer coordinate: the log writes 1.0.
             r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
@@ -5925,6 +5939,23 @@ mod tests {
                         joins: [None, None],
                     },
                     laying: Laying {
+                        valleys: Tunnels::Common,
+                        ..Laying::default()
+                    },
+                },
+                concat!(
+                    r#"{"lay-track":{"bridge":"wood","double":false,"#,
+                    r#""joins":[null,null],"overpasses":false,"#,
+                    r#""points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"never","valleys":"common"}}"#
+                ),
+            ),
+            (
+                SessionOrder::LayTrack {
+                    path: BuildTrackPath {
+                        points: vec![[1.5, -2.0], [3.0, 4.25]],
+                        joins: [None, None],
+                    },
+                    laying: Laying {
                         electric: true,
                         ..Laying::default()
                     },
@@ -5945,6 +5976,7 @@ mod tests {
                         double: true,
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
+                        valleys: Tunnels::Never,
                         overpasses: true,
                         electric: false,
                         rivers: false,

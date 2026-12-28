@@ -378,6 +378,7 @@ pub enum Control {
     /// Turns to the next setting of how soon track goes through a hill, and whether it goes
     /// over a line it crosses.
     Tunnels,
+    Valleys,
     Overpasses,
     /// Turns electric track on and off; asks whether to hang a wire over all there is; and
     /// hangs the one that is asked about.
@@ -678,6 +679,7 @@ impl Control {
             Control::LayDouble => host.lay_double(true),
             Control::Bridge(kind) => host.choose_bridge(kind),
             Control::Tunnels => host.turn_tunnels(),
+            Control::Valleys => host.turn_valleys(),
             Control::Overpasses => host.turn_overpasses(),
             Control::Electric => host.turn_electric(),
             Control::WireAll => host.choose_all_for_a_wire(),
@@ -1354,6 +1356,19 @@ pub struct Chrome {
     menu: menu::Menu,
     /// Whether something is being drawn that `Esc` gives up.
     drafts: bool,
+}
+
+/// How high the row of the bridges over valleys is, in the art's units, with the space under it.
+const VALLEYS_ROW: f64 = 46.0;
+
+/// The original's four settings, in its words.
+fn often(setting: Tunnels) -> &'static str {
+    match setting {
+        Tunnels::Never => "Never",
+        Tunnels::Rare => "Rare",
+        Tunnels::Average => "Average",
+        Tunnels::Common => "Common",
+    }
 }
 
 impl Chrome {
@@ -2780,8 +2795,10 @@ impl Chrome {
             // Beside the kinds of track, over the client's own buttons.
             Tool::Track => {
                 let words = across(0.637, 0.905);
+                // The bridges over valleys have a row of their own.
+                let valleys = if self.has_valleys() { VALLEYS_ROW } else { 0.0 };
                 Rect {
-                    h: words.h - self.art(52.0),
+                    h: words.h - self.art(52.0 + valleys),
                     ..words
                 }
             }
@@ -3042,9 +3059,23 @@ impl Chrome {
                     placed.extend(self.how_buttons());
                 }
                 let words = self.words_rect();
+                let mut bottom = words.bottom();
+                if self.has_valleys() {
+                    let often = often(laying.valleys);
+                    placed.push(Placed {
+                        control: Control::Valleys,
+                        rect: Rect {
+                            y: bottom,
+                            h: self.art(VALLEYS_ROW - 6.0),
+                            ..words
+                        },
+                        label: format!("Bridges over valleys: {often}"),
+                    });
+                    bottom += self.art(VALLEYS_ROW);
+                }
                 placed.extend(self.row(
                     Rect {
-                        y: words.bottom(),
+                        y: bottom,
                         h: self.art(44.0),
                         ..words
                     },
@@ -3115,17 +3146,18 @@ impl Chrome {
         placed.collect()
     }
 
+    /// Whether the pane says how soon track goes over a dry valley: where it lays track, in a
+    /// game with bridges.
+    fn has_valleys(&self) -> bool {
+        self.railway.laying.bridges && !self.railway.taking
+    }
+
     /// How soon there are tunnels and overpasses: under the undo button, each a button with
     /// its setting on it below its name (declared: the original has them where this client's
     /// words stand).
     fn how_buttons(&self) -> Vec<Placed> {
         let laying = &self.railway.laying;
-        let tunnels = match laying.tunnels {
-            Tunnels::Never => "Never",
-            Tunnels::Rare => "Rare",
-            Tunnels::Average => "Average",
-            Tunnels::Common => "Common",
-        };
+        let tunnels = often(laying.tunnels);
         let over = if laying.overpasses { "On" } else { "Off" };
         let wire = if laying.electric { "On" } else { "Off" };
         let rows = [

@@ -62,7 +62,7 @@
 |---|---|---|
 | Laying by dragging, obstacles, connections, double track, wood, stone and steel, tunnels, overpasses, long bridges over water from 1895, undo of several | here | |
 | **Electric track** | here since 2026-12-28 ([electric-track-v1.md](electric-track-v1.md)) | |
-| A bridge over a dry valley, and how often | not here: only over water. In mountains track goes round, or by a tunnel | B |
+| A bridge over a dry valley, and how often | here since 2026-12-28, with the original's four settings ([building-structures-v1.md](building-structures-v1.md)) | B |
 | Branches from a bridge, a ramp or a tunnel | not here | C |
 | Joining another company's line | here since today ([shared-track-v1.md](shared-track-v1.md)) | |
 | Bulldozing track and buildings | here | |

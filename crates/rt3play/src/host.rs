@@ -1942,9 +1942,10 @@ impl SessionHost {
 
     fn lay_route(&mut self, from: usize, to: usize) {
         // The shortcut's way keeps to the ground: what it finds would be no cheaper through
-        // a hill or over a line.
+        // a hill, over a valley or over a line.
         let laying = engine::laying::Laying {
             tunnels: engine::laying::Tunnels::Never,
+            valleys: engine::laying::Tunnels::Never,
             overpasses: false,
             ..self.laid_as
         };

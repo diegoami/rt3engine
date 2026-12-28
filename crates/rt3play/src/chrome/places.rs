@@ -411,7 +411,7 @@ pub(super) fn label(control: Control) -> &'static str {
             BridgeChoice::Steel => "Steel",
         },
         // Their settings stand on them.
-        Control::Tunnels | Control::Overpasses | Control::Electric => "",
+        Control::Tunnels | Control::Valleys | Control::Overpasses | Control::Electric => "",
         Control::WireAll => "All",
         Control::WireNow => "Hang it",
         Control::SecondNow => "Lay it",
@@ -740,6 +740,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Tunnels => (
             "Tunnels",
             "How soon track goes through a high, steep hill: never, or from which climb on. The price is shown first.",
+        ),
+        Control::Valleys => (
+            "Bridges over valleys",
+            "How soon track goes over a dry valley on the chosen bridge: never, or from which fall on. It needs a far side as high as the near one.",
         ),
         Control::Overpasses => (
             "Overpasses",

@@ -631,8 +631,12 @@ pub trait TrackWorld {
     fn crossings(&self, _points: &[WorldPoint]) -> Vec<Crossing> {
         Vec::new()
     }
-    /// The tunnels and overpasses of a path laid so.
+    /// The tunnels and overpasses of a path laid so, and its bridges over dry valleys.
     fn decks(&self, _points: &[WorldPoint]) -> Vec<Deck> {
+        Vec::new()
+    }
+    /// Those of them that go over dry valleys.
+    fn valleys(&self, _points: &[WorldPoint]) -> Vec<Deck> {
         Vec::new()
     }
     /// The building that a game drew on whose ground a place lies, by its place in the list,
@@ -2643,6 +2647,10 @@ impl TrackWorld for SessionTrackWorld<'_> {
 
     fn decks(&self, points: &[WorldPoint]) -> Vec<Deck> {
         laying::decks(points, self)
+    }
+
+    fn valleys(&self, points: &[WorldPoint]) -> Vec<Deck> {
+        laying::valleys(points, self)
     }
 
     fn track_left(&self) -> Option<usize> {

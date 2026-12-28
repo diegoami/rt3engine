@@ -41,13 +41,16 @@ fn country(year: u32, bridges: bool) -> Session {
 
 /// The same with locomotives on sale and track at the original's prices.
 fn country_of(year: u32, bridges: bool, market: bool) -> Session {
-    let heights: Vec<f32> = (0..ROWS * COLS)
-        .map(|index| match index % COLS {
-            25..=27 => 0.0,
-            48..=52 => 240.0,
-            _ => 20.0,
-        })
-        .collect();
+    land(year, bridges, market, |col| match col {
+        25..=27 => 0.0,
+        48..=52 => 240.0,
+        _ => 20.0,
+    })
+}
+
+/// A country by its height from west to east.
+fn land(year: u32, bridges: bool, market: bool, height: fn(usize) -> f32) -> Session {
+    let heights: Vec<f32> = (0..ROWS * COLS).map(|index| height(index % COLS)).collect();
     let world = World {
         map_name: "synthetic".to_string(),
         terrain: HeightGrid {
@@ -222,6 +225,7 @@ fn the_pane_has_the_originals_buttons_for_its_year() {
         Control::Bridge(BridgeChoice::Wood),
         Control::Bridge(BridgeChoice::Stone),
         Control::Tunnels,
+        Control::Valleys,
         Control::Overpasses,
         Control::Undo,
         Control::Route,
@@ -240,6 +244,7 @@ fn the_pane_has_the_originals_buttons_for_its_year() {
     let old = at_work(country(1870, false));
     assert!(old.chrome.rect_of(steel).is_none());
     assert!(old.chrome.rect_of(Control::Tunnels).is_none());
+    assert!(old.chrome.rect_of(Control::Valleys).is_none());
     let wood = Control::Closed(Closed::WoodenBridge);
     assert!(old.chrome.rect_of(wood).is_some());
     // The four settings of the original, one after the other.
@@ -253,6 +258,9 @@ fn the_pane_has_the_originals_buttons_for_its_year() {
         later.click_control(Control::Tunnels, now);
         settle(&mut later, now + 50);
         assert_eq!(later.host.laid_as().tunnels, tunnels);
+        later.click_control(Control::Valleys, now + 60);
+        settle(&mut later, now + 90);
+        assert_eq!(later.host.laid_as().valleys, tunnels);
         now += 100;
     }
 }
@@ -410,6 +418,40 @@ fn a_line_goes_through_the_ridge_and_over_another() {
     assert_eq!(kinds(session, last), [BridgeKind::Overpass]);
     dump(&mut window, "14-overpass");
     close_look(&mut window, [3_100.0, from[1]], 64, "15-overpass-close");
+}
+
+/// Track goes over a dry valley with steep sides on the chosen bridge, and says so before the
+/// button is let go; with *Never* it goes down into it.
+#[test]
+fn a_line_goes_over_a_dry_valley() {
+    let dry = land(1870, true, true, |col| match col {
+        46..=52 => 110.0,
+        _ => 220.0,
+    });
+    let mut window = at_work(dry);
+    let from = end(MIDDLE, true);
+    let to = pull(&mut window, from, [5_600.0, from[1]], 200);
+    let hint = window.host.tool_panel().hint.expect("what it comes to");
+    assert!(hint.contains("wooden bridge"), "{hint}");
+    dump(&mut window, "16-dragging-over-the-valley");
+    let_go(&mut window, to, 400);
+    let path = window.host.session().network().paths().len() - 1;
+    assert_eq!(kinds(window.host.session(), path), [BridgeKind::Wood]);
+    let paid = window.host.session().assets().track;
+    dump(&mut window, "17-over-the-valley");
+    close_look(&mut window, [4_550.0, from[1]], 64, "18-the-bridge-close");
+    window.click_control(Control::Undo, 500);
+    // From *Average* down over *Rare*.
+    for t_ms in [600, 700] {
+        window.click_control(Control::Valleys, t_ms);
+    }
+    settle(&mut window, 750);
+    assert_eq!(window.host.laid_as().valleys, Tunnels::Never);
+    let to = pull(&mut window, from, [5_600.0, from[1]], 800);
+    let_go(&mut window, to, 1_000);
+    assert!(kinds(window.host.session(), path).is_empty());
+    // The two steep sides are dearer still than the wooden bridge.
+    assert_ne!(window.host.session().assets().track, paid);
 }
 
 /// The original's switch and its button with the lightning, from 1904 on.
