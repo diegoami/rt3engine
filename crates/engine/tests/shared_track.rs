@@ -393,3 +393,41 @@ fn a_guest_runs_on_when_the_line_becomes_its_companys() {
     assert_ne!([x, z], before);
     replays(&boot, &session);
 }
+
+/// A company's *misc. revenue* since the game began, as long as its first year lasts.
+fn misc(session: &Session) -> f64 {
+    let line = rt3_kit::companies::Line::MiscRevenue;
+    only(session).books.line(line, 0).expect("the year now")
+}
+
+#[test]
+fn the_owner_of_the_line_has_its_part_of_what_a_trip_brings() {
+    let (boot, mut session) = with_a_guest(Vec::new());
+    let route = session.trains()[0].route.expect("a way").clone();
+    // Of the way between the stations, what lies on their line.
+    let leg = route.1.stops[1].distance - route.1.stops[0].distance;
+    let part = (2_200.0 - 700.0) / leg;
+    assert!((0.5..1.0).contains(&part), "{part}");
+    let mut paid = 0;
+    for _ in 0..TPM * 11 {
+        let theirs = misc(&session);
+        session.step_ticks(1);
+        let now = session.tick();
+        let (_, arrivals) = session.arrivals_after(0);
+        let came = arrivals.iter().filter(|one| one.tick == now);
+        let kept: f64 = came.map(|one| one.dollars).sum();
+        let share = misc(&session) - theirs;
+        if share == 0.0 {
+            assert_eq!(kept, 0.0, "who runs there pays");
+            continue;
+        }
+        paid += 1;
+        let whole = kept + share;
+        assert!(
+            (share / whole - part).abs() < 1e-9,
+            "{share} of {whole}, and not {part}"
+        );
+    }
+    assert!(paid > 0, "nothing was brought");
+    replays(&boot, &session);
+}

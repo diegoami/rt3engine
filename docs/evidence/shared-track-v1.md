@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 and 2 are built, and no game has them yet** ([below](#in-which-order)).
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 3 are built, and no game has them yet** ([below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -107,7 +107,14 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - **When the other company builds, or loses track,** the trains look for their ways anew. One without a way stands and waits for stops, as after track of one's own is taken down. When the company is bought, they run on.
 - *Declared:* a guest whose cars are still on the other's line gives way as well.
 - **Not looked at in the original:** whether a guest is served at the other's towers and sheds. Here it is not.
-- Nobody is paid yet.
+
+**Step 3, as built:**
+
+- **The way is counted from stop to stop** (`0x004a6e70`; it begins anew as a train goes for its next stop, `0x004ab830`), over whose line it lies, for three owners at the most in the order the train comes on their lines. A fourth has nothing.
+- **At the stop what the goods bring is split:** each owner has the whole × its way / all the way in cash and under *misc. revenue*, and the company that runs the train the rest, under express and freight. The train's own account has the rest as well. A test has one trip after another split to nine places by the way.
+- **A company that was wound up has its part as well,** as the original gives it to it.
+- By the rules of 1.06 a load can bring a loss ([rules-106-v1.md](rules-106-v1.md), rule B). Then the owners bear their part of it: 1.06 has dropped the test there too. Read, not seen.
+- *Declared:* the way is that of the head of the train, not the sum of its vehicles' ways. Between two stations both come to the same, but for a part of a train's length.
 
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 

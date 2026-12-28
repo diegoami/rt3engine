@@ -417,9 +417,55 @@ pub(super) struct Owned {
     last: Option<TripReceipt>,
     /// A reporting account rebuilt during replay, outside the state digest.
     pub(super) operating: TrainOperating,
+    /// How far it came since its last stop, and over whose line.
+    over: Over,
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
+}
+
+/// The way of a train since its last stop (`0x004a6e70`): all of it, and what of it lay on
+/// the lines of other companies, in the order it came on them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Over {
+    all: f64,
+    theirs: Vec<(u32, f64)>,
+}
+
+/// So many owners get a share of what a trip brings.
+const OWNERS: usize = 3;
+
+impl Over {
+    /// Adds the way between two distances along a path.
+    fn add(&mut self, path: &Path, (from, to): (f64, f64), legs: &Legs) {
+        self.all += to - from;
+        let along = &path.cumulative;
+        let first = along.partition_point(|at| *at <= from).saturating_sub(1);
+        for leg in first..along.len().saturating_sub(1) {
+            if along[leg] >= to {
+                break;
+            }
+            let ends = in_order(key(&path.points[leg]), key(&path.points[leg + 1]));
+            let Some(company) = legs.get(&ends) else {
+                continue;
+            };
+            let way = to.min(along[leg + 1]) - from.max(along[leg]);
+            let room = self.theirs.len() < OWNERS;
+            match self.theirs.iter_mut().find(|(owner, _)| owner == company) {
+                Some((_, had)) => *had += way,
+                None if room => self.theirs.push((*company, way)),
+                None => {}
+            }
+        }
+    }
+
+    /// Each owner's part of what the train is paid.
+    pub fn parts(&self) -> impl Iterator<Item = (u32, f64)> + '_ {
+        // Less than a unit is taken for one (`0x004abf44`).
+        let all = self.all.max(1.0);
+        let theirs = self.theirs.iter();
+        theirs.map(move |(company, way)| (*company, way / all))
+    }
 }
 
 /// The company's trains, in the order they were bought.
@@ -1826,6 +1872,7 @@ impl Session {
                 least: LeastCars::default(),
                 priority: Priority::default(),
                 loads_for: None,
+                over: Over::default(),
                 last: None,
                 operating: TrainOperating::default(),
                 waits: false,
@@ -2178,6 +2225,16 @@ impl Session {
             );
             self.take_wear(&mut fleet, after);
         }
+        if self.shared_track {
+            for train in &mut fleet.trains {
+                if let Some(trip) = train.trip.as_ref().filter(|_| train.moved > 0.0) {
+                    let head = trip.movement.distance;
+                    let way = (head - train.moved, head);
+                    train.over.add(&trip.movement.path, way, &fleet.theirs);
+                }
+            }
+        }
+        let mut owed: Vec<(u32, f64)> = Vec::new();
         for train in &mut fleet.trains {
             let before = before.get(&train.id).copied();
             let (Some(trip), Some(before)) = (train.trip.take(), before) else {
@@ -2192,9 +2249,17 @@ impl Session {
             let brought = self.carriage.as_ref();
             let brought = brought.map_or(0.0, |carriage| carriage.loads_of(&aboard));
             self.with_aboard(&mut aboard, |session| {
-                let mut paid = session.work_stops(&trip, before, &train.choices);
+                let arrives = calls(&trip).0 != before.0;
+                let over = if arrives {
+                    std::mem::take(&mut train.over)
+                } else {
+                    Over::default()
+                };
+                let theirs = over.parts().map(|(_, part)| part).fold(0.0, |a, b| a + b);
+                let [mut paid, whole] = session.work_stops(&trip, before, &train.choices, theirs);
+                owed.extend(over.parts().map(|(company, part)| (company, whole * part)));
                 train.operating.revenue += paid;
-                let arrived = calls(&trip).0 != before.0 && session.guest.is_none();
+                let arrived = arrives && session.guest.is_none();
                 if let Some(stop) = trip.stops.last().filter(|_| arrived) {
                     if session.carriage.is_none() && trip.finished() {
                         paid = session.declared_fare(&trip);
@@ -2253,6 +2318,9 @@ impl Session {
             }
         }
         self.fleet = Some(fleet);
+        for (company, sum) in owed {
+            self.pay_owner(company, sum);
+        }
     }
 
     /// A train goes on from a stop: what it weighs is settled.
@@ -2655,6 +2723,12 @@ impl Fleet {
             }
             if priced {
                 write!(out, " paid {:x}", train.paid.to_bits()).unwrap();
+            }
+            if train.over != Over::default() {
+                write!(out, " over {:x}", train.over.all.to_bits()).unwrap();
+                for (company, way) in &train.over.theirs {
+                    write!(out, " {company} {:x}", way.to_bits()).unwrap();
+                }
             }
             if train.waits {
                 write!(out, " waits").unwrap();

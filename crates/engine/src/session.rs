@@ -3217,27 +3217,43 @@ impl Session {
     }
 
     /// Unloads and loads the player's train after a tick in which it may have
-    /// reached or left a stop, and returns the fare paid there. `before` are the
+    /// reached or left a stop. `before` are the
     /// stops it had reached and left.
-    fn work_stops(&mut self, train: &Train, before: (usize, usize), choices: &CargoChoices) -> f64 {
+    /// Of what the goods bring, `theirs` is the part that owners of other track have. Returns
+    /// what the company keeps, and all of it.
+    fn work_stops(
+        &mut self,
+        train: &Train,
+        before: (usize, usize),
+        choices: &CargoChoices,
+        theirs: f64,
+    ) -> [f64; 2] {
         if self.carriage.is_none() || calls(train) == before {
-            return 0.0;
+            return [0.0; 2];
         }
         let Some(last) = train.stops.last() else {
-            return 0.0;
+            return [0.0; 2];
         };
         if calls(train).0 == before.0 {
             self.load_goods(train, last.stop, true, choices);
-            return 0.0;
+            return [0.0; 2];
         }
-        let mut fare = 0.0;
+        let mut fare = [0.0; 2];
         if let Some(carriage) = &mut self.carriage {
             let (paid, express) = carriage.unload(self.tick, last.slot);
-            self.player.cash += paid;
-            self.player.revenue += paid;
-            self.note_line(Line::ExpressRevenue, express);
-            self.note_line(Line::FreightRevenue, paid - express);
-            fare = paid;
+            let own = |sum: f64| {
+                if theirs > 0.0 {
+                    sum * (1.0 - theirs)
+                } else {
+                    sum
+                }
+            };
+            let kept = own(paid);
+            self.player.cash += kept;
+            self.player.revenue += kept;
+            self.note_line(Line::ExpressRevenue, own(express));
+            self.note_line(Line::FreightRevenue, own(paid - express));
+            fare = [kept, paid];
         }
         self.load_goods(train, last.stop, false, choices);
         fare
@@ -4615,7 +4631,7 @@ impl Session {
         train.step();
         self.moved[usize::from(!player)] = train.movement.distance - from;
         if player {
-            let mut paid = self.work_stops(&train, before, &CargoChoices::default());
+            let [mut paid, _] = self.work_stops(&train, before, &CargoChoices::default(), 0.0);
             if calls(&train).0 != before.0 {
                 if let Some(stop) = train.stops.last() {
                     if self.carriage.is_none() && train.finished() {

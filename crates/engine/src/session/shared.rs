@@ -7,8 +7,8 @@ use super::fleet::{in_order, key, Fleet, Legs, Rails, Span};
 use super::{BuiltStation, Session};
 use crate::track::{shared::is_on, ChainPoint, Join, Network, WorldPoint};
 
-/// The rules by which track joins another company's, by their number in a game's boot. Nobody
-/// is paid for the use of a line yet; so no new game has it.
+/// The rules by which track joins another company's, by their number in a game's boot. No new
+/// game has it yet: the window does not show it.
 pub const SHARED_TRACK_VERSION: u32 = 1;
 
 /// All track of a map by what hangs together: two parts with one number do.
@@ -234,6 +234,20 @@ impl Session {
             }
         }
         held
+    }
+
+    /// Pays another company its share of what a train brought that ran over its line
+    /// (`0x004abf00`): under *misc. revenue*, and one that was wound up as well.
+    pub(super) fn pay_owner(&mut self, company: u32, sum: f64) {
+        let all = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        let index = all.into_iter().position(|one| one.id == company);
+        if let Some(index) = index.filter(|_| sum != 0.0) {
+            self.as_any_rival(index, |session| {
+                session.player.cash += sum;
+                session.player.revenue += sum;
+                session.note_line(rt3_kit::companies::Line::MiscRevenue, sum);
+            });
+        }
     }
 
     /// Lets the trains look for their ways anew after another company changed its track.

@@ -287,7 +287,7 @@ them as `community` 2, **D** as `community` 3, and **F** as `community` 4 (2026-
 - **Declared:** an effect for a time that *sets* anything but a variable goes back as in 1.05. No
   shipped map has one: all 19 that set, set a variable, and the 184 others add.
 
-- **B's share for others' track is not built**, since no track is shared here yet.
+- **B's share for others' track** is built with that track (`shared_track` 1, [shared-track-v1.md](shared-track-v1.md)), which no game has yet.
 - **Declared:** a load for a station that has gone meanwhile gives nothing and costs nothing.
 - **How much it matters:** on *British Isles*, two stations, a train and a year, the player
   has $619 under the core patch, where the same game by 1.05's rules has $535. A top-up at a loss is rare: near stations' prices
