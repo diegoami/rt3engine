@@ -26,7 +26,7 @@ use raster2d::{Frame, Rgb};
 use rt3_kit::dds;
 use rt3_kit::imb::{self, ImageBag, ImageKind};
 use rt3_kit::pk4::Pk4Archive;
-use rt3_kit::typed::{plain_name, LanguageFile};
+use rt3_kit::typed::{plain_name, scan_family, CarCargo, CarType, LanguageFile};
 use rt3_kit::win::{self, Widget, WidgetImages};
 
 use crate::edition;
@@ -66,6 +66,52 @@ fn cargo_pictures(root: &Path) -> HashMap<String, usize> {
         Some((plain_name(&one.name).to_ascii_lowercase(), place))
     });
     named.collect()
+}
+
+/// A picture by its bag and its place there.
+type Named = (String, usize);
+
+/// Locomotives and cars from the side, small: each body's own file names the bag and the place
+/// (`EngineTypes/*.car`, at 192 and 252).
+#[derive(Default)]
+struct Sides {
+    /// By the file of the locomotive, in lower case.
+    engines: HashMap<String, Named>,
+    /// The kind of car, the years it is loaded in and its picture, in the order in which the
+    /// rules look for the car a cargo is loaded into.
+    cars: Vec<(String, [u32; 2], Named)>,
+    /// The kind of car each cargo travels in, by its plain name in lower case.
+    kinds: HashMap<String, String>,
+}
+
+impl Sides {
+    /// What cannot be read is left without pictures.
+    fn read(root: &Path) -> Sides {
+        const ENGINE: u32 = 2;
+        const CARGO_CAR: u32 = 1;
+        let data = root.join("Data");
+        let bodies = scan_family(&data.join("EngineTypes"), "car", CarType::parse).records;
+        let holds = scan_family(&data.join("EngineTypes"), "cgo", CarCargo::parse).records;
+        let cargoes = rt3_kit::catalogue::cargoes(root).unwrap_or_default();
+        let stem = |file: &str| file[..file.len() - 4].to_ascii_lowercase();
+        let place = |body: &CarType| (body.tail_name.clone(), body.tail_u32s[0] as usize);
+        let engines = bodies.iter().filter(|(_, body)| body.flag == ENGINE);
+        let engines = engines.map(|(_, body)| (body.lco_name.to_ascii_lowercase(), place(body)));
+        let cars = bodies.iter().filter(|(_, body)| body.flag == CARGO_CAR);
+        let cars = cars.filter_map(|(file, body)| {
+            let (_, holds) = holds.iter().find(|(name, _)| stem(name) == stem(file))?;
+            Some((holds.kind.clone(), body.years(), place(body)))
+        });
+        let kinds = cargoes.iter().map(|(_, one)| {
+            let name = plain_name(&one.name).to_ascii_lowercase();
+            (name, one.car_type.clone())
+        });
+        Sides {
+            engines: engines.collect(),
+            cars: cars.collect(),
+            kinds: kinds.collect(),
+        }
+    }
 }
 
 /// The part of the window the interface is laid out in: 4:3, as large as
@@ -351,13 +397,15 @@ type Made<K, V> = RefCell<HashMap<K, Option<Rc<V>>>>;
 struct Art {
     windows: HashMap<String, win::Window>,
     bags: HashMap<String, ImageBag>,
-    textures: Pk4Archive,
-    /// The texture archive's entries by lower-case name.
-    texture_index: HashMap<String, usize>,
+    /// The archives with textures, and in which of them and where each lies, by its lower-case
+    /// name.
+    textures: Vec<Pk4Archive>,
+    texture_index: HashMap<String, (usize, usize)>,
     strings: BTreeMap<i64, String>,
     /// The place of each cargo's picture among those of the cargoes, by its plain name in
     /// lower case.
     cargoes: HashMap<String, usize>,
+    sides: Sides,
     levels: Made<String, Picture>,
     drawn: Made<Drawn, Picture>,
     fonts: Made<(Face, u32), Font>,
@@ -421,20 +469,33 @@ impl Skin {
             windows.insert(name.to_ascii_lowercase(), window);
         }
         let sheets = open("rt3_2IMB.PK4")?;
+        let mut archives = vec![open("rt3_2DDS.PK4")?];
+        // What came with *Coast to Coast* and what the community patch adds, bags and textures
+        // together: a third sheet of locomotives from the side among them.
+        archives.extend(open("RT3_CoastToCoast.PK4").ok());
+        archives.extend(edition::added_archives(root));
         let mut bags = HashMap::new();
-        for entry in sheets.entries() {
-            let name = entry.name.to_ascii_lowercase();
-            // A bag that cannot be read is a control without art.
-            if let Some(bag) = sheets
-                .read(entry)
-                .ok()
-                .filter(|_| name.ends_with(".imb"))
-                .and_then(|bytes| imb::parse(&bytes).ok())
-            {
-                bags.insert(name, bag);
+        // What is found first stays.
+        for archive in std::iter::once(&sheets).chain(&archives) {
+            for entry in archive.entries() {
+                let name = entry.name.to_ascii_lowercase();
+                if !name.ends_with(".imb") || bags.contains_key(&name) {
+                    continue;
+                }
+                // A bag that cannot be read is a control without art.
+                let bytes = archive.read(entry).ok();
+                if let Some(bag) = bytes.and_then(|bytes| imb::parse(&bytes).ok()) {
+                    bags.insert(name, bag);
+                }
             }
         }
-        let textures = open("rt3_2DDS.PK4")?;
+        let mut texture_index = HashMap::new();
+        for (nth, archive) in archives.iter().enumerate() {
+            for (at, entry) in archive.entries().iter().enumerate() {
+                let name = entry.name.to_ascii_lowercase();
+                texture_index.entry(name).or_insert((nth, at));
+            }
+        }
         let language = root.join("Data").join("Language").join("RT3.lng");
         let words = std::fs::read(&language).map_err(|error| format!("RT3.lng: {error}"))?;
         // The file's bytes are Latin-1, one a character.
@@ -446,10 +507,11 @@ impl Skin {
             art: Some(Art {
                 windows,
                 bags,
-                texture_index: index(&textures),
-                textures,
+                texture_index,
+                textures: archives,
                 strings,
                 cargoes: cargo_pictures(root),
+                sides: Sides::read(root),
                 levels: RefCell::default(),
                 drawn: RefCell::default(),
                 fonts: RefCell::default(),
@@ -575,6 +637,31 @@ impl Skin {
         first
             .filter(|name| self.cargo_picture(Some(name)).is_some())
             .collect()
+    }
+
+    /// A locomotive from the side, by its name in the catalogue: its bag and its place there.
+    pub fn engine_side(&self, locomotive: &str) -> Option<(&str, usize)> {
+        let engines = &self.art.as_ref()?.sides.engines;
+        let (bag, place) = engines.get(&locomotive.to_ascii_lowercase())?;
+        self.has_image(bag, *place).then_some((bag, *place))
+    }
+
+    fn has_image(&self, bag: &str, place: usize) -> bool {
+        let bags = self.art.as_ref().map(|art| &art.bags);
+        let bag = bags.and_then(|bags| bags.get(&bag.to_ascii_lowercase()));
+        bag.is_some_and(|bag| bag.screen_size(place).is_some())
+    }
+
+    /// The car that a cargo is loaded into in a year, from the side.
+    pub fn car_side(&self, cargo: &str, year: i32) -> Option<(&str, usize)> {
+        let sides = &self.art.as_ref()?.sides;
+        let kind = sides.kinds.get(&plain_name(cargo).to_ascii_lowercase())?;
+        let year = u32::try_from(year).ok()?;
+        let of_it = |one: &&(String, [u32; 2], Named)| {
+            one.0 == *kind && (one.1[0]..=one.1[1]).contains(&year)
+        };
+        let (_, _, (bag, place)) = sides.cars.iter().find(of_it)?;
+        self.has_image(bag, *place).then_some((bag, *place))
     }
 
     /// How wide the picture of a cargo stands on a board; 0 where there is none.
@@ -842,7 +929,11 @@ impl Art {
             return level.clone();
         }
         let level = self.texture_index.get(&name).and_then(|at| {
-            let bytes = self.textures.read(&self.textures.entries()[*at]).ok()?;
+            let bytes = {
+                let (archive, at) = *at;
+                let archive = &self.textures[archive];
+                archive.read(&archive.entries()[at]).ok()?
+            };
             let (header, rgba) = dds::decode(&bytes)?;
             Some(Rc::new(Picture {
                 w: header.width,

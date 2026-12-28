@@ -39,6 +39,7 @@ mod paint;
 mod places;
 mod roster;
 mod routes;
+mod rows;
 mod watch;
 
 use std::rc::Rc;

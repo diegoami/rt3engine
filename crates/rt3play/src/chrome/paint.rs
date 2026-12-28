@@ -882,26 +882,6 @@ impl Chrome {
         self.draw_row(frame, r, look, words);
     }
 
-    /// One station of the list: its name, and what it serves and joins.
-    fn draw_station_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
-        let stations = &self.railway.stations;
-        let Some(station) = stations.iter().find(|station| station.id == id) else {
-            return;
-        };
-        let serves = if station.serves.is_empty() {
-            "Serves no town".to_string()
-        } else {
-            format!("Serves {}", station.serves.join(", "))
-        };
-        let track = if station.joined {
-            "track reaches it"
-        } else {
-            "no track yet"
-        };
-        let words = [station.name.clone(), format!("{serves}; {track}")];
-        self.draw_row(frame, r, look, words);
-    }
-
     /// One type of the list of industries: its name and price, and its trade.
     fn draw_industry_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
         let Some(one) = self.railway.industries.get(index) else {
@@ -914,27 +894,6 @@ impl Chrome {
         };
         self.draw_row(frame, r, look, [name, one.trade.clone()]);
         self.draw_makes(frame, r, &one.makes);
-    }
-
-    /// One train of the list: what it is doing, its load and what it earned.
-    fn draw_train_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
-        let trains = &self.railway.trains;
-        let Some(train) = trains.iter().find(|train| train.id == id) else {
-            return;
-        };
-        let earned = if self.roster.shows_profit() {
-            train.facts.profit.map_or_else(
-                || "no profit account".to_string(),
-                |profit| format!("profit {}", crate::host::money(profit)),
-            )
-        } else {
-            train.earned.clone()
-        };
-        let words = [
-            format!("Train {}: {}", train.id, train.state),
-            format!("{}; {}", crate::host::capital(&train.load), earned),
-        ];
-        self.draw_row(frame, r, look, words);
     }
 
     /// One locomotive on sale: its name and its price, the chosen one marked.
@@ -1397,6 +1356,14 @@ impl Chrome {
             }
             if let Some((title, words)) = self.sort_help(control) {
                 return line(title, words);
+            }
+            let told = match control {
+                Control::Train(id) => self.train_told(id),
+                Control::Station(id) => self.station_told(id),
+                _ => None,
+            };
+            if let Some((title, words)) = told {
+                return line(&title, &words);
             }
             if let Control::AddStop(id) | Control::Station(id) = control {
                 return line(&self.railway.name(id), words);
