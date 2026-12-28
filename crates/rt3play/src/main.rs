@@ -1077,8 +1077,12 @@ fn play_in(
     {
         let size = screen.size();
         resize(&mut chrome, &mut host, size);
-        let poll = screen.poll(&clock, size);
-        let asked = screen.asked();
+        let mut poll = screen.poll(&clock, size);
+        let mut asked = screen.asked();
+        let (typed, timer) = (screen.typed(), &mut session_clock);
+        if window::type_in(&mut chrome, &mut host, timer, &mut poll, typed) {
+            asked.clear();
+        }
         // One poll of the window, as the window tests and the journey test
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the

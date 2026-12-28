@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use minifb::{InputCallback, Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 
-use crate::chrome::Chrome;
+use crate::chrome::{Chrome, Typed};
 use crate::keys::{self, Act};
 use crate::{PointerState, Poll};
 
@@ -39,6 +39,8 @@ struct Input {
     fresh: Vec<Key>,
     repeats: Vec<Key>,
     ctrl: bool,
+    /// The letters they wrote, by the keyboard the player has.
+    text: String,
 }
 
 impl Input {
@@ -48,6 +50,7 @@ impl Input {
             wheel: 0.0,
             fresh: Vec::new(),
             repeats: Vec::new(),
+            text: String::new(),
             ..self.clone()
         }
     }
@@ -75,6 +78,7 @@ impl Queue {
                 run.wheel += input.wheel;
                 run.fresh.extend(input.fresh);
                 run.repeats.extend(input.repeats);
+                run.text.push_str(&input.text);
             }
             _ => self.waits.push_back((input, false)),
         }
@@ -84,7 +88,8 @@ impl Queue {
     fn next(&mut self) -> Input {
         let quiet = |one: &(Input, bool)| {
             let (input, edge) = one;
-            !edge && input.wheel == 0.0 && input.fresh.is_empty() && input.repeats.is_empty()
+            let keys = !(input.fresh.is_empty() && input.repeats.is_empty());
+            !edge && input.wheel == 0.0 && !keys && input.text.is_empty()
         };
         // Where the pointer went on its way to a click costs no picture.
         if self.waits.len() > 1 && self.waits.front().is_some_and(quiet) {
@@ -135,6 +140,8 @@ pub struct Screen {
     has: Option<Pixels>,
     last: Instant,
     /// The keys that went down by the last poll.
+    /// What was typed by the last poll.
+    typed: Typed,
     fresh: Vec<Key>,
 }
 
@@ -178,6 +185,7 @@ pub fn run<T: Send>(
         },
         has: None,
         last: Instant::now(),
+        typed: Typed::default(),
         fresh: Vec::new(),
     };
     std::thread::scope(|scope| {
@@ -200,12 +208,16 @@ pub fn run<T: Send>(
 struct Heard {
     held: BTreeSet<u8>,
     fresh: Vec<Key>,
+    text: String,
 }
 
 struct Hears(Rc<RefCell<Heard>>);
 
 impl InputCallback for Hears {
-    fn add_char(&mut self, _: u32) {}
+    fn add_char(&mut self, letter: u32) {
+        let letter = char::from_u32(letter).filter(|one| !one.is_control());
+        self.0.borrow_mut().text.extend(letter);
+    }
 
     fn set_key_state(&mut self, key: Key, down: bool) {
         let mut heard = self.0.borrow_mut();
@@ -295,6 +307,7 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
             .map(|button| window.get_mouse_down(button)),
         wheel: window.get_scroll_wheel().map_or(0.0, |(_, y)| y),
         fresh: std::mem::take(&mut heard.borrow_mut().fresh),
+        text: std::mem::take(&mut heard.borrow_mut().text),
         repeats,
         ctrl: window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl),
     }
@@ -339,6 +352,14 @@ impl Screen {
         };
         let acts = keys::acts(&again, &input.fresh, input.ctrl);
         let [primary, middle, secondary] = input.buttons;
+        let pressed = |key: Key| input.fresh.contains(&key);
+        let backs = again.iter().filter(|key| **key == Key::Backspace);
+        self.typed = Typed {
+            back: backs.count(),
+            done: pressed(Key::Enter) || pressed(Key::NumPadEnter),
+            gives_up: pressed(Key::Escape),
+            text: input.text,
+        };
         self.fresh = input.fresh;
         Poll {
             pointer: PointerState {
@@ -360,11 +381,17 @@ impl Screen {
     pub fn forget(&mut self) {
         lock(&self.link).queue.forget();
         self.fresh.clear();
+        self.typed = Typed::default();
     }
 
     /// The keys that went down by the last poll.
     pub fn fresh(&self) -> &[Key] {
         &self.fresh
+    }
+
+    /// What was typed by the last poll, for where a name is asked for.
+    pub fn typed(&self) -> &Typed {
+        &self.typed
     }
 
     /// What they are for that do something once a press.

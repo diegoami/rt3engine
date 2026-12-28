@@ -67,6 +67,7 @@ use rt3ctl::session_cmd::SessionStore;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
+use crate::chrome::Named;
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
 use crate::landmarks::Style;
@@ -1743,6 +1744,28 @@ impl SessionHost {
         self.apply(SessionOrder::SetPriority { train, priority })
     }
 
+    /// The name the player gave a train or a station; empty where none was given.
+    pub fn given_name(&self, what: Named) -> String {
+        let name = match what {
+            Named::Train(train) => self.session.train_name(train),
+            Named::Station(station) => self.session.station_name(station),
+        };
+        name.unwrap_or_default().to_string()
+    }
+
+    /// Gives it one, or with an empty one takes it back. The same again is no order.
+    pub fn give_name(&mut self, what: Named, name: &str) -> Result<(), ActionError> {
+        let name = name.trim().to_string();
+        if name == self.given_name(what) {
+            return Ok(());
+        }
+        self.flush()?;
+        self.apply(match what {
+            Named::Train(train) => SessionOrder::NameTrain { train, name },
+            Named::Station(station) => SessionOrder::NameStation { station, name },
+        })
+    }
+
     /// What a train is called: the name the player gave it, or its number.
     pub fn train_called(&self, train: usize) -> String {
         let name = self.session.train_name(train);
@@ -2757,6 +2780,7 @@ impl SessionHost {
             ),
             rows,
             larger: self.larger(id),
+            station: Some(id),
             foot: if gone.is_empty() {
                 others
             } else {
@@ -2823,6 +2847,7 @@ impl SessionHost {
             rows,
             foot,
             larger: Vec::new(),
+            station: None,
         })
     }
 
