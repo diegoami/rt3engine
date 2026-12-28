@@ -30,23 +30,31 @@ Three in the seven years to 1872, where the rule expects 1.2; one run is too few
 
 ## What it comes to in play
 
-Measured on 2026-12-28 with all four rules that new games got together (`shared_track` 1, `rivals` 12, `city_bonus` 1, `weather` 1): the bot (`objective`, version 5, which knows nothing of the offers) on ten maps with other companies, seeds 231 to 234, each game beside the same one without the four.
+Measured on 2026-12-28 with all four rules that new games got together (`shared_track` 1, `rivals` 12, `city_bonus` 1, `weather` 1): the bot (`objective`, version 5, which knows nothing of the offers) on ten maps with other companies, seeds 231 to 234 and 241 to 244, each game beside the same one without the four.
 
-**It is worth less than was thought.** In 40 games, 912 years in all, 27 offers were made, $5,000,000 together. **Five were paid, $800,000, all to the player,** and none of them in the first nine years. No other company got any: they lay one line in their first year and few after it, and an offer goes to a city that nobody has joined.
+**In 80 games, 1,821 years in all, 95 offers were made,** $21,300,000 together. **25 were paid, $5,200,000, all to the player,** none of them before the eighth year, and 18 of them on two maps. No other company got any: they lay one line in their first year and few after it, and an offer goes to a city that nobody has joined.
 
-| Map | Offers in four games | Paid | Medals with the four rules | Without |
+| Seeds | Offers | Paid | Medals with the four rules | Without |
 |---|---|---|---|---|
-| *Britain* | 6 | 1 | 3 bronze, 1 lost | 2 bronze, 2 lost |
-| *Germantown* | 6 | 1 | 3 silver, 1 bronze | the same |
-| *Central Pacific* | 5 | 2 | 1 gold, 3 silver | 2 gold, 1 silver, 1 lost |
-| *Third Republic* | 4 | 0 | 4 gold | 4 gold |
-| *Texas Tea* | 2 | 1 | 2 gold, 2 lost | the same |
-| *Southern Pacific* | 2 | 0 | 4 lost | the same |
-| *Orient Express* | 2 | 0 | 4 lost | the same |
-| *Mississippi Valley* | 0 | 0 | 1 silver, 1 bronze, 2 lost | 1 silver, 3 lost |
-| *Poland*, *East of Mississippi* | 0: after 1910 there are none | 0 | 8 lost | the same |
+| 231 to 234 | 27 | 5, $800,000 | 19 of 40 | 16 of 40 |
+| 241 to 244 | 68 | 20, $4,400,000 | 17 of 40 | 19 of 40 |
+| all | 95 | 25, $5,200,000 | 36 of 80 | 35 of 80 |
 
-Of the 40 pairs 3 end better with the four rules, 1 worse (gold to silver), and 36 with the same medal or none. A player who goes for such cities will get more of it.
+**The medals are the same with the rules and without.** Of the 80 pairs 4 end better, 4 worse and 72 alike. The first four seeds alone looked like a gain; the next four took it back. The two sets differ so much in offers because the offers are drawn from the game's seed alone: these are eight draws and not eighty.
+
+| Map | Offers in eight games | Paid | Medals with the four rules | Without |
+|---|---|---|---|---|
+| *Britain* | 24 | 8 | 7 bronze, 1 lost | 6 bronze, 2 lost |
+| *Germantown* | 22 | 10 | 7 silver, 1 bronze | the same |
+| *Central Pacific* | 18 | 4 | 2 gold, 5 silver, 1 lost | 3 gold, 2 silver, 3 lost |
+| *Third Republic* | 12 | 2 | 8 gold | 8 gold |
+| *Orient Express* | 7 | 0 | 8 lost | the same |
+| *Southern Pacific* | 7 | 0 | 8 lost | the same |
+| *Texas Tea* | 5 | 1 | 3 gold, 5 lost | 4 gold, 4 lost |
+| *Mississippi Valley* | 0 | 0 | 1 gold, 1 silver, 1 bronze, 5 lost | 1 gold, 3 silver, 4 lost |
+| *Poland*, *East of Mississippi* | 0: after 1910 there are none | 0 | 16 lost | the same |
+
+A player who goes for such cities will get more of it.
 
 **The other companies' miles** beside the original's, both without anything done by a player:
 
