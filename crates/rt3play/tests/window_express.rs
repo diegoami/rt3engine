@@ -236,6 +236,11 @@ fn a_hotel_is_built_by_a_station_by_mouse_and_lives_by_its_passengers() {
     settle(&mut window, 2_600);
     let asked = window.host.railway().site.expect("a question");
     assert!(asked.lines.contains(&serves), "{:?}", asked.lines);
+    let needs = asked
+        .lines
+        .iter()
+        .any(|line| line.contains("loads of passengers a year"));
+    assert!(needs, "{:?}", asked.lines);
     window.click_control(Control::DealNow, 2_700);
     settle(&mut window, 2_800);
     assert_eq!(window.host.session().industries_owned(), 1);

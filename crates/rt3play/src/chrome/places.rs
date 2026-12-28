@@ -972,10 +972,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LeaveRights => ("Not now", "Close this and pay nothing."),
         Control::OtherBuildings => (
             "Other buildings",
-            "Choose a factory to build. It is yours, with what it earns and loses.",
+            "Choose a hotel, a post office or a factory to build. It is yours, with what it earns and loses.",
         ),
         Control::PickIndustry(_) => (
-            "Place this factory",
+            "Place this building",
             "Then point at the map. You are asked once more before you pay.",
         ),
         Control::Serve(Serves::Tower) => (
@@ -1044,7 +1044,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Overlook(Overlook::Traffic) => (
             "How much runs over the track",
-            "Red has the most traffic. A second track helps there.",
+            "Red is the busiest you have, be it much or little. A second track helps where trains wait.",
         ),
         Control::Overlook(Overlook::Holdings(_)) => (
             "Who has what",

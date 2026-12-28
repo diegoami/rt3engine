@@ -69,6 +69,7 @@ use engine::track::{
 use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
+use rt3_kit::typed::Power;
 use rt3ctl::session_cmd::SessionStore;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -2460,17 +2461,27 @@ impl SessionHost {
         let costs = self.session.prices().is_some();
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
-            let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
+            let kind = match offer.power {
+                Power::Steam => "Steam",
+                Power::Diesel => "Diesel",
+                Power::Electric => "Electric",
+            };
+            let speed = format!("{kind}, top speed {:.0} miles an hour.", offer.top_speed);
             let mut facts = Vec::new();
             if costs {
                 // Each a line of its own: the table of its speeds stands below.
                 let [price, keeps] = [offer.price, offer.upkeep].map(money);
                 facts.push(format!("It costs {price}, then {keeps} a year."));
-                if self.session.has_pull() {
+                // Of an electric one there is more to say, and no room for this.
+                if self.session.has_pull() && offer.power != Power::Electric {
                     facts.push("It costs more a year as it ages.".to_string());
                 }
             }
             facts.push(speed);
+            // Else it is found out after it is paid for.
+            if offer.power == Power::Electric {
+                facts.push("It needs a wire all of its way.".to_string());
+            }
             facts.extend(self.breaks_down(&offer.name));
             EngineView {
                 pulls: match offer.name == chosen {
@@ -2986,7 +2997,7 @@ impl SessionHost {
         let parts = self.session.stops();
         let tool = self.core.tool();
         if running {
-            return self.next_line(missing);
+            return self.losing().unwrap_or_else(|| self.next_line(missing));
         }
         let line = parts
             .iter()
@@ -3007,6 +3018,24 @@ impl SessionHost {
             _ => "Next: give your train its stops, and earn.",
         }
         .to_string()
+    }
+
+    /// Two years in a row that ended with a loss, where the company has little left for more of
+    /// them: nothing else says that the railway does not pay.
+    fn losing(&self) -> Option<String> {
+        const YEARS_LEFT: f64 = 10.0;
+        let books = self.session.books()?;
+        let [last, before] = [1, 2].map(|ago| books.profit(ago));
+        let (last, before) = (last?, before?);
+        let short = self.session.player().cash < -last * YEARS_LEFT;
+        // The years before the game began had no railway.
+        let ran = self.session.month() >= 24;
+        (ran && short && last < 0.0 && before < 0.0).then(|| {
+            format!(
+                "Next: stop the losses, {} last year. The ledger shows on what.",
+                money(-last)
+            )
+        })
     }
 
     /// Whether the line the Route button last found, between the stations

@@ -157,7 +157,7 @@ impl SessionHost {
                         word(share, ["Much", "Middling", "Little"])
                     ),
                     None => {
-                        "Red has the most, green the least. A second track helps where it is red."
+                        "Red is the busiest, be it much or little. A second track helps where trains wait."
                             .to_string()
                     }
                 },

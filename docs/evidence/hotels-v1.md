@@ -32,6 +32,7 @@ A group is a fifth of a load of passengers. The prices and what the first three 
 
 ## As built
 
+- **The question before one is built says how many passengers it needs:** some 2 loads a year for a hotel or a tavern and 3 for a restaurant, to pay what it costs to run, beside what the company's trains carried last year. *Declared:* reckoned from the table above, five groups to a load, half of them coming and half going. In *Italy* a hotel at a station with one load a year lost $3,000 a year.
 - **The order is that for an industry:** `{"build-industry": {"kind": "Hotel", "at": [x, z], "heading": 0.0}}`, and *Restaurant*, *Saloon* (the tavern) and *PostOffice*, the names of the files. Only in games with passengers.
 - **No number in a game's record.** A game without one is what it was, and draws nothing more. The effects of events on them are in no digest: they show in the money.
 - **In the window** they lead the list of the other buildings. While one is placed the pane says which stations it would serve, and that it is no use where there is none.

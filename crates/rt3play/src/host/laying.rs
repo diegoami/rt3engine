@@ -358,6 +358,7 @@ impl SessionHost {
         let stretches = self.known().pieces.stretches(pieces);
         self.flush()?;
         self.apply(SessionOrder::Electrify { stretches })?;
+        self.route_notice = None;
         self.core.adopt_session(&self.session);
         self.leave_chosen();
         Ok(())
