@@ -16,8 +16,9 @@ use std::collections::BTreeMap;
 /// 3 has the goal's true date too, and puts money by for it only as that comes near. 4 builds
 /// as the original asks where the map binds track together (`joined.rs`). 5 chooses among
 /// several places for a station where houses stand in the way (`places.rs`). 6 lays the lines for which
-/// the map offers something (`offers.rs`).
-pub(crate) const BOT_VERSION: u32 = 6;
+/// the map offers something (`offers.rs`). 7 takes what a city pays for
+/// being connected off the cost of the line.
+pub(crate) const BOT_VERSION: u32 = 7;
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
