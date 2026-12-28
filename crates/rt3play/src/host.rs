@@ -26,6 +26,7 @@ mod bank;
 mod cargo;
 mod cargomap;
 pub(crate) use cargomap::colour as on_scale;
+mod book;
 mod clearing;
 mod in_the_way;
 mod laying;
@@ -330,6 +331,10 @@ pub struct SessionHost {
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
     ledger: Option<LedgerPage>,
+    /// The company that its page is of.
+    ledger_of: Option<u32>,
+    /// The page of the cargoes, and the month it was worked out in.
+    cargo_book: RefCell<Option<(u32, crate::railway::LedgerLists)>>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
@@ -700,6 +705,8 @@ impl SessionHost {
             wired: RefCell::new(None),
             wanted: None,
             ledger: None,
+            ledger_of: None,
+            cargo_book: Default::default(),
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,

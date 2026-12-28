@@ -552,6 +552,16 @@ impl Control {
             Control::TurnLedger(page) => chrome.turn_ledger(page),
             Control::SortLedger(column) => chrome.sort_ledger(column),
             Control::LedgerRow(id) => {
+                let page = chrome.ledger_shown();
+                match page {
+                    LedgerPage::Industry => {
+                        host.show_industry(id);
+                        return;
+                    }
+                    // Nothing to go to.
+                    page if !matches!(page, LedgerPage::Trains | LedgerPage::Stations) => return,
+                    _ => {}
+                }
                 // The book stays open beside what it goes to, as in the original.
                 host.select_tool(Tool::Select);
                 chrome.set_tool(Tool::Select);

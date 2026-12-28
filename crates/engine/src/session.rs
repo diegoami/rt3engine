@@ -96,7 +96,7 @@ pub use names::{NameRefusal, LONGEST_NAME};
 pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
+pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
