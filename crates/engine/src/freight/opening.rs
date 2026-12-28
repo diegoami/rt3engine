@@ -790,6 +790,7 @@ mod tests {
             streets,
             taken: Quarters::none(SIDE * QUARTERS, SIDE * QUARTERS),
             bodies: vec![Arc::new(body)],
+            names: Vec::new(),
             standing: Vec::new(),
         };
         (land, ground, rules, plot)
