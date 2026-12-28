@@ -1,6 +1,6 @@
 # What a first line earns, and a first factory
 
-2026-12-28. A player who did what the words above the map say lost money in *Italy*. This is what was measured before anything was changed, on all 34 maps of the start screen with seeds 7 and 8: **the first factory of the *Industry* list earns more than a first line on nearly every map, and a second train makes a first line worse.**
+2026-12-28. A player who did what the words above the map say lost money in *Italy*. This was measured before anything was changed, on all 34 maps of the start screen with seeds 7 and 8. **The first factory of the *Industry* list brings more than a first line on most maps. A first line needs medium stations at least, and large ones are better. A second train on it does not help.**
 
 ## What the bot does
 
@@ -8,68 +8,74 @@ Seed 7, the first four years. In *Italy*, *Britain* and *Germantown* it lays no 
 
 ## The two seeds together
 
-The change of the company's cash in the third year, nothing bought or built after the start. "Nothing" is a company that does nothing: it has interest on its cash.
+What is bought is bought on the first day, and nothing after it. The change of the company's cash after that, less that of a company that does nothing, which has interest on its cash. Of the maps on which every row could be played, 18 with seed 7 and 17 with seed 8; *Go West!*, whose goods pay by rules of its own, is not among them. The first number is of seed 7, the second of seed 8.
 
-| | Maps, seed 7 / 8 | Better than nothing | Median above nothing |
-|---|---:|---:|---:|
-| Nearest town, one train of 4 cars, towers and sheds as it asks for | 19 / 18 | 6 / 7 | -$17K / -$7K |
-| The same without towers and sheds | 19 / 18 | 7 / 5 | -$16K / -$7K |
-| 8 cars | 19 / 18 | 6 / 6 | -$16K / -$5K |
-| Two trains | 19 / 18 | 4 / 4 | -$32K / -$28K |
-| Three trains | 19 / 18 | 3 / 5 | -$35K / -$27K |
-| Passengers, mail and troops alone | 19 / 18 | 0 / 3 | -$51K / -$40K |
-| The best of the eight nearest towns, known afterwards | 19 / 19 | 14 / 13 | $41K / $22K |
-| **The first factory of the list**, no line | 34 / 34 | **28 / 27** | **$110K / $101K** |
-| Factories for all the money, no line | 34 / 34 | 30 / 29 | $189K / $168K |
-| The line, and factories for what is left | 19 / 18 | 16 / 16 | $93K / $105K |
+| | Better than nothing in three years | Median, three years | Better in the third year | Median, third year |
+|---|---:|---:|---:|---:|
+| Medium stations, one train of 8 cars | 13 / 10 | $136K / $71K | 10 / 12 | $8K / $13K |
+| the same, two trains | 12 / 9 | $98K / $85K | 9 / 10 | -$2K / $5K |
+| the same, three trains | 10 / 10 | $16K / $16K | 5 / 8 | -$20K / -$1K |
+| Large stations, one train of 8 cars | 14 / 14 | $191K / $164K | 10 / 14 | $12K / $34K |
+| the same, two trains | 13 / 14 | $126K / $183K | 10 / 11 | $31K / $32K |
+| the same, three trains | 10 / 12 | $66K / $198K | 7 / 11 | -$24K / $22K |
+| Smallest stations, one train of 4 cars | 7 / 7 | -$50K / -$50K | 6 / 7 | -$18K / -$4K |
+| The best of the eight nearest towns, medium stations, one train | 16 / 15 | $213K / $236K | 10 / 15 | $46K / $59K |
+| The same, large stations | 16 / 16 | $426K / $367K | 16 / 17 | $84K / $75K |
+| **The first factory of the list**, no line | 16 / 16 | $314K / $236K | 16 / 13 | $118K / $106K |
+| Factories for all the money, no line | 17 / 16 | $698K / $435K | 17 / 14 | $252K / $158K |
+
+- **None of it has paid for itself after three years** but a factory on some maps. These are the sums that come in, without the price.
+- **Why the size of a station matters:** a car leaves with half a load at the least, or with three groups of travellers (`0x0047f910`, [train-cargo-v1.md](train-cargo-v1.md)). A small station has less than that of most things, and the train goes on empty. Between two small stations at Rome and Naples it called twelve times in three years with seed 9 and loaded nothing; between two large ones, seed 7, it brought 12, 10 and 14 loads a year. Medium is what the window offers first.
+- The nearest town is the best of the eight on about a third of the maps, and nothing seen beforehand told which would be.
 
 ## By map
 
-In thousands of dollars, seed 7 / seed 8. A dash: no line was laid there.
+What came in over three years, in thousands of dollars, seed 7 / seed 8. A dash: no line was laid there.
 
-| Map | Nothing | Line | Two trains | Best of eight | One factory | Factories | Line and factories |
+| Map | Nothing | Medium | Medium, two trains | Large | Best of eight, large | One factory | Factories |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Argentina Opens Up | 18 / 26 | -28 / 2 | -52 / -24 | 91 / 2 | 133 / 148 | 140 / 185 | 148 / 137 |
-| Britain | 13 / 6 | 30 / -13 | 25 / -15 | 30 / 72 | 128 / 57 | 128 / 102 | 71 / 56 |
-| British Isles | 18 / 7 | 11 / 28 | -9 / 13 | 90 / 60 | 164 / -26 | 164 / -26 | 75 / 111 |
-| California Island | 22 / -2 | - / - | - / - | - / - | 20 / -42 | 155 / 138 | - / - |
-| Central Pacific | -175 / -186 | - / - | - / - | - / - | -94 / -91 | -20 / 28 | - / - |
-| Chicago to New York | 59 / 31 | - / - | - / - | - / - | 194 / 213 | 433 / 462 | - / - |
-| Coast to Coast | 18 / 7 | - / - | - / - | - / - | -24 / 182 | -24 / 182 | - / - |
-| Crossing the Alps | 18 / 7 | - / - | - / - | - / - | 110 / 120 | 187 / 231 | - / - |
-| Dutchlantis | 67 / 38 | - / - | - / - | - / - | 194 / 175 | 552 / 386 | - / - |
-| East Coast, USA | 77 / 42 | 58 / 50 | 45 / 199 | 147 / 50 | 198 / 161 | 949 / 939 | 833 / 693 |
-| East of Mississippi | 20 / -4 | 77 / -14 | 82 / -13 | 77 / -14 | 15 / 332 | 430 / 489 | 280 / 386 |
-| Eastern Canada | 4 / -4 | - / - | - / - | - / - | 37 / 41 | 126 / 124 | - / - |
-| Eastern China | 43 / 19 | 42 / 15 | -14 / -22 | 57 / 54 | 43 / 19 | 43 / 19 | 42 / 15 |
-| Germantown | 34 / 17 | 9 / 13 | -8 / 15 | 75 / 79 | 271 / 145 | 271 / 235 | 124 / 122 |
-| Germany | 43 / 19 | 20 / 4 | 6 / -15 | 32 / 41 | 283 / 74 | 340 / 331 | 320 / 281 |
-| Go West! | 0 / 0 | -16 / -16 | -16 / -16 | -16 / -16 | 0 / 0 | 0 / 0 | -16 / -16 |
-| Ireland | 35 / 18 | -16 / -15 | -40 / -35 | -4 / -13 | 163 / 319 | 302 / 413 | 132 / 310 |
-| Italy | 40 / 20 | -11 / 35 | -51 / -21 | 6 / 35 | 176 / 152 | 408 / 143 | 154 / 186 |
-| Japan Trembles | 3 / 155 | - / - | - / - | - / - | 132 / 207 | 406 / 623 | - / - |
-| Louisiana | 18 / 7 | 33 / 55 | 61 / 61 | 156 / 55 | 163 / 2 | 208 / 25 | 74 / 92 |
-| Mississippi Valley | 18 / 7 | -16 / 14 | -26 / 0 | 51 / 80 | 311 / 84 | 320 / 84 | 61 / 86 |
-| New Beginnings | 59 / 31 | - / - | - / - | - / - | 290 / 74 | 654 / 643 | - / - |
-| Orient Express | 18 / 7 | - / - | - / - | - / - | 146 / 147 | 254 / 168 | - / - |
-| Pacific NW | 18 / 7 | - / - | - / - | - / - | 48 / 182 | 141 / 216 | - / - |
-| Poland | -515 / -510 | - / - | - / - | - / - | -420 / -441 | -420 / -427 | - / - |
-| Rhodes Unfinished | -7 / -14 | - / - | - / - | - / - | 34 / 37 | 62 / 86 | - / - |
-| Russia | 10 / 10 | 50 / - | -21 / - | 177 / 120 | 77 / 315 | 291 / 427 | 204 / - |
-| South East Australia | 11 / 11 | -40 / 13 | -64 / -32 | 64 / 18 | 47 / 226 | 357 / 391 | 189 / 163 |
-| South East USA | 33 / 29 | 16 / 89 | 32 / 128 | 85 / 89 | 103 / 35 | 104 / 55 | 14 / 95 |
-| Spanish Mainline | 47 / 29 | -16 / -32 | -29 / -42 | -16 / -1 | 209 / -66 | 224 / -40 | 52 / 170 |
-| Tex-Mex | 91 / 45 | 121 / - | 97 / - | 259 / - | 196 / 280 | 525 / 683 | 566 / - |
-| Texas Tea | 6 / 18 | - / -3 | - / -26 | - / 12 | 169 / 176 | 194 / 176 | - / 32 |
-| Third Republic | 18 / 7 | 28 / -42 | 6 / -65 | 46 / 464 | 105 / 113 | 209 / 278 | 111 / 57 |
-| War Effort | -806 / -806 | - / - | - / - | - / - | -806 / -806 | -806 / -806 | - / - |
+| Argentina Opens Up | 64 / 77 | 253 / 228 | 189 / 165 | 361 / 320 | 475 / 320 | 434 / 243 | 462 / 346 |
+| Britain | 37 / 19 | 175 / 213 | 139 / 202 | 453 / 255 | 457 / 597 | 200 / 158 | 200 / 299 |
+| British Isles | 42 / 26 | 381 / 406 | 394 / 414 | 754 / 817 | 754 / 817 | 356 / 35 | 356 / 35 |
+| California Island | 93 / 48 | - / - | - / - | - / - | - / - | 310 / 128 | 666 / 591 |
+| Central Pacific | -135 / -151 | - / - | - / - | - / - | - / - | 128 / 167 | 432 / 569 |
+| Chicago to New York | 162 / 122 | - / - | - / - | - / - | - / - | 613 / 637 | 1378 / 1179 |
+| Coast to Coast | 42 / 26 | - / - | - / - | - / - | - / - | 11 / 560 | 11 / 560 |
+| Crossing the Alps | 42 / 26 | - / - | - / - | - / - | - / - | 341 / 340 | 564 / 694 |
+| Dutchlantis | 185 / 144 | - / - | - / - | - / - | - / - | 381 / 536 | 1492 / 1113 |
+| East Coast, USA | 214 / 165 | 379 / 236 | 383 / 388 | 671 / 502 | 806 / 502 | 594 / 531 | 3118 / 3031 |
+| East of Mississippi | -437 / -481 | 210 / -229 | 70 / -276 | 568 / 315 | 568 / 371 | -506 / 343 | 651 / 806 |
+| Eastern Canada | -15 / -27 | - / - | - / - | - / - | - / - | 114 / 108 | 404 / 353 |
+| Eastern China | 114 / 80 | 437 / 35 | 279 / -95 | 530 / 132 | 1081 / 439 | 114 / 80 | 114 / 80 |
+| Germantown | 88 / 64 | -6 / 56 | -30 / 63 | 120 / 368 | 375 / 455 | 850 / 361 | 850 / 612 |
+| Germany | 114 / 80 | 200 / 94 | 144 / -6 | 189 / 53 | 201 / 346 | 866 / 243 | 1000 / 1038 |
+| Go West! | 0 / 0 | -63 / -63 | -63 / -63 | -93 / -93 | -93 / -93 | 0 / 0 | 0 / 0 |
+| Ireland | 92 / 67 | -102 / -14 | -155 / -58 | -98 / 82 | 88 / 487 | 468 / 908 | 806 / 1160 |
+| Italy | 106 / 68 | 22 / -31 | -89 / -110 | 91 / 173 | 540 / 476 | 537 / 437 | 1301 / 503 |
+| Japan Trembles | 62 / 468 | - / - | - / - | - / - | - / - | 428 / 597 | 1128 / 1639 |
+| Louisiana | 42 / 26 | 305 / 341 | 428 / 428 | 332 / 393 | 332 / 393 | 245 / 262 | 370 / 313 |
+| Mississippi Valley | 42 / 26 | 177 / 117 | 136 / 126 | 328 / 166 | 473 / 252 | 808 / 245 | 860 / 245 |
+| New Beginnings | 162 / 122 | - / - | - / - | - / - | - / - | 859 / 237 | 1944 / 1807 |
+| Orient Express | 42 / 26 | - / - | - / - | - / - | - / - | 431 / 405 | 797 / 462 |
+| Pacific NW | 42 / 26 | - / - | - / - | - / - | - / - | 132 / 570 | 483 / 660 |
+| Poland | -815 / -831 | - / - | - / - | - / - | - / - | -505 / -681 | -505 / -651 |
+| Rhodes Unfinished | -28 / -38 | - / - | - / - | - / - | - / - | 103 / 89 | 197 / 216 |
+| Russia | 71 / 71 | 84 / - | 11 / - | 34 / - | 723 / 671 | 280 / 917 | 754 / 1277 |
+| South East Australia | 60 / 60 | 52 / -35 | -37 / -126 | 87 / 52 | 233 / 52 | 163 / 645 | 982 / 1098 |
+| South East USA | 57 / 48 | 224 / 368 | 198 / 427 | 153 / 409 | 153 / 409 | 167 / 182 | 179 / 279 |
+| Spanish Mainline | 104 / 78 | -19 / 25 | -83 / -71 | 10 / 220 | 64 / 220 | 640 / 169 | 692 / 233 |
+| Tex-Mex | 256 / 191 | 452 / - | 399 / - | 545 / - | 1000 / - | 495 / 879 | 1393 / 1680 |
+| Texas Tea | 19 / 42 | - / 131 | - / 127 | - / 206 | - / 806 | 338 / 579 | 407 / 579 |
+| Third Republic | 42 / 26 | 108 / -2 | 54 / -59 | 93 / 23 | 586 / 623 | 357 / 353 | 700 / 856 |
+| War Effort | -2415 / -2415 | - / - | - / - | - / - | - / - | -2415 / -2415 | -2415 / -2415 |
 
-- **How it was laid:** from the first town of the goal, else the largest, to the nearest; the smallest stations on the town's own mark, or as near as they fit; the cheapest way of the *Route* button; the locomotive the window offers first.
+- **How it was laid:** from the first town of the goal, else the largest, to the nearest; the stations on the town's own mark, or as near as they fit; the cheapest way of the *Route* button; the locomotive the window offers first; towers and sheds as the train asks for.
 - **Limits:** two seeds. One kind of train, never changed. Where there is no line, the map gives a railway, or no station could be put at the town, most often for want of rights, which were not bought. The first answer was given to every question.
-- **A first train brings little:** 2 to 7 loads a year between Rome and L'Aquila. Whether the original's brings more on the same line is not known yet; until then the advice for lines stays as it was.
+- Not known yet: whether the original's train brings as much on the same line.
 
 ## In this window
 
 - With a train at work and too little for the next line of the goal, the words above the map name the factory that made most for its price last year, what it costs and what it made, as the list has them. It is none that would need more than ten years for its price, none without rights, and a year's upkeep of the railway stays in hand. Where the next line can be paid, that comes first.
 - After two years with a loss, and less than ten such years' cash, they say so, and what most went for.
-- The orders of the two games of *Italy*, all figures and the programs are private: `rt3drive:rt3engine/experiments/trials/first-line-2026-12-28/`.
+- The advice of the nearest town, and the size of station that is offered first, are as they were.
+- The games of *Italy*, all figures and the programs are private: `rt3drive:rt3engine/experiments/trials/first-line-2026-12-28/`.

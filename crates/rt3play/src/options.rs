@@ -76,6 +76,8 @@ pub struct Options {
     pub trees_aside: bool,
     /// How loud the music is, in percent of the original's at full.
     pub music: u32,
+    /// The view moves while the pointer rests at the window's edge.
+    pub edge: bool,
 }
 
 /// The original's words for the two (`RT3.lng`, 2694 and 2707).
@@ -122,6 +124,7 @@ impl Default for Options {
             weather: None,
             trees_aside: false,
             music: 100,
+            edge: true,
         }
     }
 }
@@ -146,6 +149,7 @@ impl Options {
                 }
                 "frame-times" => options.times = value == "yes",
                 "light" => options.noon = value == "noon",
+                "edge" => options.edge = value != "still",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
@@ -174,7 +178,7 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nedge {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -184,7 +188,8 @@ impl Options {
             self.weather
                 .map_or("cycling".to_string(), |grade| grade.to_string()),
             if self.trees_aside { "yes" } else { "no" },
-            self.music
+            self.music,
+            if self.edge { "moves" } else { "still" }
         )
     }
 }
@@ -242,11 +247,12 @@ mod tests {
             weather: Some(8),
             trees_aside: true,
             music: 30,
+            edge: false,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
         let odd =
-            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\nmusic 101\n";
+            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\nmusic 101\nedge perhaps\n";
         assert_eq!(Options::from_text(odd), Options::default());
     }
 
