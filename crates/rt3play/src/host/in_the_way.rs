@@ -55,8 +55,12 @@ impl SessionHost {
             }
         };
         let found = session.building_at(middle_of(&corners));
+        // The installation writes a paper mill as one word.
+        let works = found
+            .as_ref()
+            .and_then(|one| session.industry(one.building));
         Some(InTheWay {
-            name: kind.to_string(),
+            name: works.map_or_else(|| kind.to_string(), |one| one.label),
             cost: found.and_then(|one| one.cost),
             corners,
         })
