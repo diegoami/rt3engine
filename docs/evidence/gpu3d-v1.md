@@ -71,7 +71,7 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
-| Smoke, steam, water, ore | puffs over the chimneys of buildings and engines, sparks, spouts of water, and coal and ore that fall, by the original's own kinds and its own law; see below | places, colours, sizes, paces, lives, numbers, density and pictures: the original's files, by the rules of its program. Lightness of grey smoke: by eye. What is built on to a building later has none yet |
+| Smoke, steam, water, ore | puffs over the chimneys of buildings and engines, sparks, spouts of water, and coal and ore that fall, by the original's own kinds and its own law; see below | places, colours, sizes, paces, lives, numbers, density and pictures: the original's files, by the rules of its program. Lightness of grey smoke: by eye. What is built on to a building later has its own |
 | Mishaps | a locomotive that crashed burns at three places under black smoke, and one that broke down smokes and steams at its middle, while its chimney is cold; see below | kinds and law: the original's. Places and size: by a picture of a crash in the original |
 | Service towers | the arm swings over the track while a train is served there, and water runs from its three spouts; see below | the arm's quarter turn, the spouts and the water: the original's files. How fast it swings (1.5 seconds) and which tower serves a train (the nearest within 200 units of its head): declared |
 | Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place: [`daylight-v1.md`](daylight-v1.md). All sizes are declared. Hills and track throw none |
@@ -85,7 +85,28 @@ the sky, trees stand much farther out, and fields of crops lie round the farms. 
 | Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: what mirrors in the water beside the sky.
+### What is still not as the original's
+
+As of 2026-12-28, the most felt by one who plays first. The order is a judgement, not a measurement.
+
+| # | In the original | Here | How sure |
+| --- | --- | --- | --- |
+| 1 | It runs smoothly | On the owner's card a picture took 31 ms at 1707 x 651 before that was mended (*Why*, below). Since then **not known**; the aim is 30 pictures a second at 1920 x 1080 | waits for the owner's *F9* |
+| 2 | Money rises over a train that is paid: its sheet of particles has 64 pictures of it | None in the world | the art is there; how and where it is shown was not looked at |
+| 3 | A line being laid shows its bridges, perhaps | A sketch of a frame until it is laid | not looked at in the original |
+| 4 | Farms of a saved game, of the map itself, and later ones have fields | Only those that the game drew as it opened | sure |
+| 5 | Land and things may mirror in the water | The sky alone | not looked at from near |
+| 6 | The ground a player's track, town or works changed keeps small slopes about it | Flat, with an edge; and what is gone leaves its ground flat until the window is opened again | sure |
+| 7 | The track lies higher over the ground | 1.4 units for the bank and 2 for the rails | sure, by how much is not measured |
+| 8 | Volcanoes, vents of steam and mist, on the maps that have them | None | kinds for them are in `emitters.dat`; not looked at |
+| 9 | Hills may throw shadows | Only things and trees do | not looked at |
+| 10 | Rivers of their own width and pace, forks that join smoothly, trees along them | 94 units everywhere; arms run into each other; a stream's trees stand as the map's | course sure, width by eye |
+| 11 | Lamps may light the ground about them; trees may sway | Neither | not looked at |
+
+**Drawn, but never held beside the original:** a breakdown, the service tower's arm and water, falling coal and ore, welding sparks, the map's edge from near, the trail of a train at full speed, and the haze.
+**Ours alone:** coins over industries, names that do not cover each other, and the objective's town written larger.
+**On the card only:** nearly all of this page. Without a card the plain view stays, with the map's picture and trees, and without perspective, sky, weather, shadows and smoke.
+The sounds are in [`sound-v1.md`](sound-v1.md), and nobody has heard them on Windows yet. The panels of the window are not of this page.
 
 ### What moves on buildings
 
@@ -109,8 +130,8 @@ Not done yet: what mirrors in the water beside the sky.
 
 - **The checksum** is the CRC-32 of the name in capitals, begun at nought and mixed with `0x59bec6da`. It was found from the numbers alone.
 - **The axes** were read from the shapes: a mine's wheel is thin across, the sails are thin along, and an oil well's rod goes up.
-- **The rules** were read in the program (`0x0045a9c0`, `0x0045a0d0`, `0x00459d00`) and are worked out once for each kind of building, as a cycle for each group of parts that have to do with each other (`Works`). All parts of all 26 come round, among them the cranes of the steel mill and the four carts of the car factory; but for the service tower's water, which goes with
-  its trains and is not drawn.
+- **The rules** were read in the program (`0x0045a9c0`, `0x0045a0d0`, `0x00459d00`) and are worked out once for each kind of building, as a cycle for each group of parts that have to do with each other (`Works`). All parts of all 26 come round, among them the cranes of the steel mill and the four carts of the car factory; but for the service tower's arm, which goes with
+  its trains (below).
 - **They go by the game's minutes** (`+0x15` of the running game), so that a faster game has faster works, and by one step a picture at the most. In a pause they stand.
 - **A rest** is over sooner than written, for all that has passed since it began is taken off it again in every picture.
 - **Held beside the original** over the port by Brighton, 2026-12-28: four of the eight birds, in five pictures of a running game, fit the shape, its place and its size within 0.75 dots where they go *with* the clock from above, as here, and within 4.5 at best the other way. In a pause they stand still. The cranes were not looked at there.
@@ -128,7 +149,7 @@ the original's: `Data/Other/Particles.dat` says where on the sheet each particle
 
 The colours of `emitters.dat` have blue first. They were read the other way round until 2026-12-28, which hardly showed in grey smoke.
 
-*Left out:* the falling coal, ore and water of a few buildings, less than a unit wide, and fire.
+Falling coal and ore, water and fire are under *Smoke* below.
 
 ### The fields of farms
 
@@ -345,7 +366,7 @@ Cloud machine with four cores, no graphics card: Mesa's llvmpipe draws, one samp
 | a line being drawn there, the view at rest | 25 ms (1920 x 1080) | 24 ms (320 x 200) |
 
 At 320 x 200 nearly all is work on corners, which a real card does itself, and laying out, which it does not.
-**Not known: the time on a real card.** It runs on the owner's Windows PC; they gave no figures yet.
+**The time on a real card** is known from before the changes of 2026-12-28 alone: see *Why: the owner's first figures*.
 
 ## Known differences of the water
 
