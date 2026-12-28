@@ -78,6 +78,8 @@ pub enum What {
     IndustryProfit(i64),
     /// Gigawatt-hours of the company's power plants.
     Electricity(i64),
+    /// Square miles of barren land that trains have sown.
+    Seeded(i64),
     /// The player's own cash and shares.
     NetWorth(i64),
     /// More than any other company or player has.
@@ -727,6 +729,22 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
                 asked: format!("{target} GWh of electricity"),
                 order: format!("Make {target} GWh of electricity in your own power plants"),
                 step: format!("Electricity {now} of {target} GWh"),
+                done,
+                territory: None,
+                haul: None,
+                what: wanted,
+            }
+        }
+        Measure::SeededArea => {
+            let wanted = What::Seeded(target);
+            let [now, target] = [now, target].map(grouped);
+            Sum {
+                asked: format!("{target} sq. miles seeded"),
+                order: format!(
+                    "Seed {target} square miles: a train sows the barren land it passes for the \
+                     first time"
+                ),
+                step: format!("Seeded {now} of {target} sq. miles"),
                 done,
                 territory: None,
                 haul: None,

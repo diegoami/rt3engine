@@ -658,6 +658,30 @@ impl Assets {
         cells.filter_map(|(cell, nth)| plant(cell, nth)).collect()
     }
 
+    /// The trees that grow where trains have sown barren land, by its cells: conifers up on the
+    /// hills (`0x0044c7b1`), and all full grown.
+    pub fn seeded(&self, (cells, cols): (&[bool], usize), terrain: &TerrainLayer) -> Vec<Planted> {
+        const HILLS: f64 = 80.0;
+        let Some(woods) = self.woods.as_ref().filter(|_| cols > 0) else {
+            return Vec::new();
+        };
+        let sown = cells.iter().enumerate().filter(|(_, sown)| **sown);
+        let plants = sown.flat_map(|(cell, _)| (0..6).map(move |nth| (cell, nth)));
+        let plant = |(cell, nth): (usize, usize)| {
+            let (row, col) = (cell / cols, cell % cols);
+            let height = |x, z| raster3d::ground_at(terrain, x, z);
+            let corner = [col, row].map(|at| at as f64 * f64::from(CELL_UNITS as i32));
+            let hills = height(corner[0], corner[1])? > HILLS;
+            let tree = woods.tree(woods::seeded(hills), nth, row, col)?;
+            let [x, z] = planted_at(&tree, row, col);
+            Some(Planted {
+                foot: [x, height(x, z)?, z].map(to_fixed),
+                model: tree.name,
+            })
+        };
+        plants.filter_map(plant).collect()
+    }
+
     /// The model of the vehicle type a train's locomotive or car names — by
     /// the record's `id` (a session booted from a save uses it), its
     /// display name or its `.lco` reference, either case, the first record

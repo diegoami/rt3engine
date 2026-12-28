@@ -1040,6 +1040,8 @@ pub struct ChromeState {
     pub unjudged: Option<String>,
     /// What the map keeps the company from building, in a sentence.
     pub bars: Option<String>,
+    /// Whether the map is about land that trains sow, and nothing is hauled.
+    pub sows: bool,
     /// The year in which the scenario is lost by its date, without a medal till then.
     pub lost: Option<i32>,
     /// The conditions of a scenario judged by its map's own rules, and whether
@@ -1108,6 +1110,7 @@ impl Default for ChromeState {
             lost: None,
             unjudged: None,
             bars: None,
+            sows: false,
             steps: Vec::new(),
             guide: Guide::default(),
             outcome: None,

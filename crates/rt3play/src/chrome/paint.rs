@@ -2028,6 +2028,7 @@ impl Chrome {
                     (true, Some(caution)) => format!("You have {cash}. {caution}"),
                     (true, None) if !advice => format!("You have {cash}."),
                     // There is a railway, of the map or of the save the game goes on from.
+                    (true, None) if state.sows => "Nothing is hauled or paid for here.".to_string(),
                     (true, None) if !state.trains.is_empty() => {
                         format!("You have {cash}, and your trains earn from the first day.")
                     }

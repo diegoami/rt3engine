@@ -2523,6 +2523,23 @@ impl Session {
                 }
             }
         }
+        if self.seeding.is_some() {
+            for train in &fleet.trains {
+                let Some(trip) = train.trip.as_ref() else {
+                    continue;
+                };
+                if let Some(stop) = trip.stops.last() {
+                    self.visit_station(stop.slot);
+                }
+                if train.moved > 0.0 {
+                    let carriage = self.carriage.as_deref();
+                    let cars = carriage.map_or(0, |one| one.cars_of(&train.aboard).count());
+                    let seeders = self.seeders(cars + train.aboard.extras.count());
+                    let head = trip.movement.distance;
+                    self.sow_along(&trip.movement.path, [head - train.moved, head], seeders);
+                }
+            }
+        }
         let mut owed: Vec<(u32, f64)> = Vec::new();
         for train in &mut fleet.trains {
             let before = before.get(&train.id).copied();

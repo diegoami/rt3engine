@@ -288,6 +288,144 @@ fn line(window: &mut Window, [from, to]: [[f64; 2]; 2]) -> bool {
     back(window, begun)
 }
 
+/// *Greenland Growing* from the start screen to bronze with the mouse. A railway of two parts
+/// stands there with one train, and no other can be bought: a drag joins the parts, the train is
+/// sent round to all the stations but one, and it sows the land it passes.
+#[test]
+fn greenland_growing_is_won_with_the_mouse() {
+    let Some(home) = home() else { return };
+    let map = "Greenland Growing";
+    let dir = std::env::temp_dir().join(format!("rt3play-more-{}-{map}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let shelf = || Some(Shelf::new(dir.clone(), "the saves folder".to_string()));
+    let skin = Rc::new(rt3play::skin::Skin::load(&home).expect("the art"));
+    let size = (WIDTH, HEIGHT);
+    let mut launcher = Launcher::new(size, skin, shelf(), Ok(home.clone()));
+    let nth = OFFERS.iter().position(|offer| offer.map == map);
+    press(&mut launcher, Target::Another);
+    press(&mut launcher, Target::Offer(nth.expect("it is offered")));
+    let mut window = open(&mut launcher, Target::New);
+    settle(&mut window, 10);
+    picture(&window.frame(), &format!("{map}-1-briefing"));
+    let state = window.host.chrome_state(true);
+    let words = window.chrome.briefing_text(&state);
+    for said in [
+        "Seed 23,000 square miles",
+        "nobody can build stations, buy trains",
+        "Nothing is hauled or paid for here.",
+    ] {
+        assert!(words.contains(said), "{words}");
+    }
+    window.click_control(Control::Start, 50);
+    window.read_on(100);
+    let [a, b] = [2, 1].map(|path| {
+        let paths = window.host.session().network().paths();
+        paths[path].as_slice()[0]
+    });
+    window.click_control(Control::Tool(Tool::Track), 200);
+    zoom(&mut window, 32);
+    look(&mut window, [0, 1].map(|axis| (a[axis] + b[axis]) / 2.0));
+    settle(&mut window, 300);
+    let [from, to] = [a, b].map(|end| seen(&window, end).expect("in the view"));
+    let half = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+    let left = window.host.session().track_left().expect("a limit");
+    let drag = [(from, false), (from, true), (half, true), (to, true)];
+    for (nth, (at, down)) in drag.into_iter().enumerate() {
+        window.poll(&pointer(Some(at), down, 0.0, 1_000 + 100 * nth as u64));
+    }
+    picture(&window.frame(), &format!("{map}-2-drag"));
+    window.poll(&pointer(Some(to), false, 0.0, 1_400));
+    settle(&mut window, 1_500);
+    let joins = window.host.session().network().joins().last().copied();
+    assert!(joins.expect("laid").iter().all(Option::is_some));
+    assert!(window.host.session().track_left().expect("a limit") < left);
+    let tour = [
+        "Fiskenaesset",
+        "Avigaat",
+        "Neria",
+        "Ivittuut Junction",
+        "Qassimiut",
+        "Narsaq",
+        "Tuapaat",
+        "Nanortalik",
+        "Nuuk",
+        "Ninnak Observatory",
+        "Glydenlove Labs",
+        "Research Station - Charlie",
+        "Research Station - Alpha",
+        "Research Station -  Bravo",
+    ];
+    // The train there is, not another.
+    window.click_control(Control::Tool(Tool::Train), 2_000);
+    settle(&mut window, 2_100);
+    for name in tour {
+        let session = window.host.session();
+        let mut stations = session.built_stations().iter();
+        let id = stations.find(|one| one.label == name).expect(name).id;
+        window.click_control(Control::AddStop(id), 2_200);
+        settle(&mut window, 2_300);
+    }
+    picture(&window.frame(), &format!("{map}-3-stops"));
+    window.click_control(Control::Dispatch, 2_400);
+    settle(&mut window, 2_500);
+    let advance = |window: &mut Window, ticks| {
+        window.host.advance(ticks);
+        settle(window, 20_000);
+        window.read_on(20_200);
+    };
+    advance(&mut window, 45);
+    let place = {
+        let trains = window.host.session().trains();
+        let trip = trains[0].trip.expect("it runs");
+        let pose = trip.movement.path.pose_at(trip.movement.distance - 200.0);
+        let [x, z, _] = trip.movement.path.points[pose.segment];
+        [x, z]
+    };
+    look(&mut window, place);
+    picture(&window.frame(), &format!("{map}-4-under-way"));
+    let next = window.host.guide().next;
+    assert!(next.contains("where it has not been yet"), "{next}");
+    // Closed and gone on with, it is the same.
+    let digest = window.host.session().state_digest();
+    window.host.save().expect("kept");
+    drop(window);
+    let skin = Rc::new(rt3play::skin::Skin::load(&home).expect("the art"));
+    let mut launcher = Launcher::new(size, skin, shelf(), Ok(home.clone()));
+    let mut window = open(&mut launcher, Target::Continue);
+    assert_eq!(window.host.session().state_digest(), digest);
+    let mut before = 0;
+    while window.host.session().outcome() == Outcome::Pending {
+        advance(&mut window, 30);
+        let seeded = window.host.session().seeded().expect("land to sow");
+        assert!(seeded >= before);
+        before = seeded;
+    }
+    picture(&window.frame(), &format!("{map}-5-won"));
+    println!("{map}: {before} square miles");
+    let outcome = window.host.session().outcome().describe();
+    assert_eq!(outcome, "bronze in June 2053");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the train sows on the way that the map gives it: the original's own game has 1,100
+/// square miles on its status page, and the same 550 cells in its save.
+#[test]
+fn the_first_way_of_the_train_in_greenland_sows_what_it_does_in_the_original() {
+    let Some(home) = home() else { return };
+    let map = "Greenland Growing";
+    let mut session =
+        rt3ctl::session_cmd::new_map_session(&home, map, 1_200, 7, true).expect("a game");
+    assert_eq!(
+        (session.seeded(), session.track_left()),
+        (Some(0), Some(250))
+    );
+    session.step_ticks(150);
+    assert_eq!(session.seeded(), Some(1_100));
+    let other = rt3ctl::session_cmd::new_map_session(&home, "France", 1_200, 7, true);
+    assert_eq!(other.expect("a game").seeded(), None);
+}
+
 /// Begins a map from the start screen, gives it a line and a train with the mouse and lets
 /// it run for so many years; then it is closed and goes on where it was.
 fn played(home: &Path, map: &str, years: u32) {

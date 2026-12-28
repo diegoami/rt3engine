@@ -194,10 +194,21 @@ impl Session {
 
     pub(super) fn restart_track_limit(&mut self) {
         self.track_left = self.track_left.map(|_| AT_THE_FOUNDING);
+        // A company that stands on the map has what its record says.
+        let first = self.track_left_at_first();
+        if let (Some(left), Some(first)) = (&mut self.track_left, first) {
+            *left = usize::try_from(first).unwrap_or(0);
+            self.track_owed = i32::try_from(*left).unwrap_or(0) - first;
+        }
     }
 
     /// An event sets or raises what is left (`0x00431b20`, effect 16).
     pub(super) fn change_track_left(&mut self, value: i32, operation: Operation) {
+        let owed = std::mem::take(&mut self.track_owed);
+        let value = match operation {
+            Operation::Add => value.saturating_sub(owed),
+            _ => value,
+        };
         change_left(&mut self.track_left, value, operation);
     }
 
