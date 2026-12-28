@@ -23,6 +23,7 @@ use rt3play::launch::{
     explain, Choice, Launcher, Pair, Play, Shelf, Started, Target, OFFERS, REMEMBERED,
 };
 use rt3play::skin::Skin;
+use rt3play::sounds::effects::{Button, Effect, StartEar};
 use rt3play::Projection;
 
 const PLAY: Play = Play {
@@ -127,6 +128,28 @@ fn click(launcher: &mut Launcher, target: Target) {
 }
 
 /// Chooses the scenario after the one that is offered, from the list of all.
+#[test]
+fn a_button_of_the_start_screen_is_heard_going_down_and_up_and_a_line_once() {
+    let temp = Temp::new("heard");
+    temp.noted("go-west-001", 60);
+    let mut launcher = launcher(temp.shelf(), Ok(temp.stub()));
+    let mut ear = StartEar::default();
+    let mut press = |launcher: &mut Launcher, target: Target| {
+        let (x, y) = launcher.rect_of(target).expect("a target").centre();
+        let at = Some((x as f32, y as f32));
+        [true, false].map(|down| {
+            launcher.route(&pointer(at, down, 0.0, 0));
+            let heard = ear.hear(launcher, WIDTH);
+            heard.iter().map(|one| one.effect).collect::<Vec<_>>()
+        })
+    };
+    let (down, up) = (Effect::Down, Effect::Up);
+    let big = [vec![down(Button::Start)], vec![up(Button::Start)]];
+    assert_eq!(press(&mut launcher, Target::Drawing), big);
+    let line = [vec![down(Button::StartRow)], vec![]];
+    assert_eq!(press(&mut launcher, Target::Game(0)), line);
+}
+
 fn another(launcher: &mut Launcher) {
     let next = (launcher.offered() + 1) % rt3play::launch::OFFERS.len();
     click(launcher, Target::Another);
