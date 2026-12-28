@@ -65,3 +65,23 @@ together, decide nothing. They were looked at: 16 points against 13 of the bot b
 
 **Seen before this was written,** while the bot was made, of the games of the first round, always the side *as it is*: seed 7 of *Crossing the Alps*, *Eastern Canada*, *Ireland*, *Italy*, *Britain*, *Germantown* and *Texas Tea*, all four seeds of *Louisiana*, seed 8 of
 *Rhodes Unfinished* and *Italy*, seed 9 of *Britain* and seed 7 of *Germany*, some of them on earlier states of the rule. No game of the other side was.
+
+## What came of the first round
+
+248 games, 2026-12-28 ([table](bot-trials/2026-12-28-houses-joined-seeds-7-10.tsv)), all of b0d3e9a0 with the switches. Parts 1 and 3 were built with rustc 1.100.1 and part 2 with 1.97.0. The check game ended alike in all three, and so did three games of part 3 that were played again with 1.97.0: *Britain* and *Coast to Coast* with seed 9, both long, and *Japan Trembles*.
+
+| 26 maps, 104 pairs | Gold, silver, bronze | Points | Maps with a gold | Lost | Median fortune |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| As it is | 28, 24, 17 | **149** | 14 | 10 | $5.57M |
+| Every line begun at its own track | 16, 17, 25 | 107 | 8 | 9 | $5.19M |
+
+**The condition is missed by far:** with the new way medals are better in 9 games and worse in 30 (two-sided p 0.001). It stays on the ten maps that ask for it, and the bot is as it was.
+
+**Before and after the houses,** a measurement: the same maps and seeds, before by the tables that are on record.
+
+| | Before: points, companies lost | Now | Better, worse |
+| --- | --- | --- | --- |
+| The 26 maps (`rules-again-seeds-7-10`) | 146, 10 | 149, 10 | 16, 17 |
+| The ten that bind track together (the bot of `main` at 5369a82e, before that rule too) | 26, 4 | 17, 1 | 2, 6 |
+
+So houses cost it nothing where it builds freely, and the ten maps are harder for it. There the two rules are not told apart. *Alternate USA* ends without a verdict with three seeds: *pending*, counted as no medal.
