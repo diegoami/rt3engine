@@ -2553,17 +2553,26 @@ fn a_save_states_warning_of_the_shareholders_stands() {
         let state = pair.ok("init", &["--save", file, "--import-state", "--months", "2"]);
         (temp, pair, state)
     };
-    let (_plain, _, without) = begun("not-warned", &fs::read(&save).unwrap());
+    let (_plain, plain, without) = begun("not-warned", &fs::read(&save).unwrap());
     let (_temp, warned, with) = begun("warned", &bytes);
     assert_ne!(with["state_sha256"], without["state_sha256"]);
-    // By the ninth version it was as if nobody had been warned.
-    let mut kept: Value = serde_json::from_slice(&fs::read(&warned.checkpoint).unwrap()).unwrap();
-    kept["boot"]["save_state"] = json!(9);
-    kept["state_sha256"] = without["state_sha256"].clone();
-    fs::write(
-        &warned.checkpoint,
-        serde_json::to_string_pretty(&kept).unwrap() + "\n",
-    )
-    .unwrap();
-    assert_eq!(warned.resume()["state_sha256"], without["state_sha256"]);
+    // By the ninth version it is as if nobody had been warned: both saves come to one state.
+    // What a checkpoint of that version has to say is told by the refusal of another state.
+    let as_ninth = |pair: &Pair, state: &str| {
+        let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+        kept["boot"]["save_state"] = json!(9);
+        kept["state_sha256"] = json!(state);
+        let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+        fs::write(&pair.checkpoint, text).unwrap();
+    };
+    let comes_to = |pair: &Pair| {
+        as_ninth(pair, &"0".repeat(64));
+        let refused = stderr(&pair.run("resume", &["--json"]));
+        let state = refused.split("state_sha256 ").nth(1).expect("the state");
+        state[..64].to_string()
+    };
+    let state = comes_to(&plain);
+    assert_eq!(comes_to(&warned), state);
+    as_ninth(&warned, &state);
+    assert_eq!(warned.resume()["state_sha256"], json!(state));
 }
