@@ -593,6 +593,24 @@ pub(crate) fn deal(refusal: &MoneyRefusal) -> Words {
             "There is nothing left to buy",
             "The button with the people lists every company.",
         ),
+        MoneyRefusal::FewShares { needs } => {
+            return (
+                format!(
+                    "It takes {} of its shares to ask",
+                    crate::host::count(*needs)
+                ),
+                "That is one in ten. Buy some more first.".to_string(),
+            )
+        }
+        MoneyRefusal::VotedDown { months } => {
+            return (
+                "You lost such a vote not long ago".to_string(),
+                match months {
+                    1 => "You can ask again next month.".to_string(),
+                    _ => format!("You can ask again in {months} months."),
+                },
+            )
+        }
         MoneyRefusal::CoolingOff { months } => {
             return (
                 "Your last offer was voted down".to_string(),

@@ -52,6 +52,11 @@ impl Session {
         // player's. Those of a save are.
         let start = self.start.filter(|_| !money.of_the_player());
         let since = start.map_or(0, |start| start.year as i32);
+        // Nor are those of a chairman the player followed.
+        let since = match self.runs_another() {
+            true => since.max(i32::from(books.chaired_since)),
+            false => since,
+        };
         if books.confidence(year, since, public, held) == Confidence::Lost {
             if warned + 1 < date.year {
                 if let Some(money) = &mut self.money {

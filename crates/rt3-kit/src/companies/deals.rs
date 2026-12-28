@@ -219,6 +219,7 @@ impl Finance {
             active: true,
             chairman: 1,
             founded_year: year,
+            chaired_since: year,
             shares: founding.shares as i32,
             dividend_rate: 0.5,
             trade_pressure: 0.0,

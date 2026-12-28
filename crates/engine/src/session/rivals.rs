@@ -43,9 +43,12 @@ use crate::standing::{Building, Count, Line, Railway, Railways};
 use crate::territory::Way;
 use crate::track::{distance, WorldPoint};
 
+mod chair;
 mod mergers;
 mod shares;
 
+pub use chair::ChairOutlook;
+use chair::Chairs;
 pub(super) use mergers::HandedLine;
 pub use mergers::{Outlook, Vote};
 use shares::Stakes;
@@ -79,6 +82,8 @@ pub(super) struct Rivals {
     votes: SplitMix64,
     /// The month in which the last offer was voted down.
     refused: Option<u32>,
+    /// The player's chair, where they asked for another's.
+    chairs: Chairs,
     /// The votes there were. A view, not in the digest.
     held: Vec<Vote>,
     /// Shares that brokers sold or bought back for players no person plays, and those they
@@ -201,6 +206,9 @@ pub(super) struct Seat {
 #[derive(Debug, Clone)]
 pub(super) struct Guest {
     id: u32,
+    /// Which thousand thousands its stations have their ids from: its number, or none for the
+    /// company the player ran first.
+    pub(super) numbers: usize,
     pub whose: Whose,
     pub(super) industry_character: Option<u8>,
     pub(super) industry_look: Option<ScenarioDate>,
@@ -231,15 +239,6 @@ impl Guest {
     /// The railways that are not its own, while it looks for a line.
     pub fn others(&self) -> &[Railway] {
         &self.around
-    }
-
-    pub fn id(&self) -> u32 {
-        self.id
-    }
-
-    /// How far its stations' ids are from the player's.
-    pub fn stations_from(&self) -> usize {
-        self.id as usize * STATION_IDS
     }
 }
 
@@ -304,8 +303,9 @@ impl Rivals {
     }
 
     /// The number of the player's company.
-    fn own(&self) -> i32 {
-        self.start.map.player_company as i32
+    pub(super) fn own(&self) -> i32 {
+        let own = self.chairs.own.unwrap_or(self.start.map.player_company);
+        own as i32
     }
 
     /// How many there ever were.
@@ -399,6 +399,7 @@ impl Session {
             stakes: Stakes::default(),
             brokers: [0; 2],
             votes: SplitMix64::new(0),
+            chairs: Chairs::begin(0),
             refused: None,
             held: Vec::new(),
         }));
@@ -630,14 +631,10 @@ impl Session {
 
     pub(super) fn rivals_have_industry(&self) -> bool {
         self.rivals.as_ref().is_some_and(|rivals| {
-            rivals.start.buys_industry()
-                && rivals.all.iter().any(|rival| {
-                    rival
-                        .seat
-                        .industry
-                        .as_deref()
-                        .is_some_and(Industry::has_owned)
-                })
+            // In a game where others buy none they have no list of them, but a company that the
+            // player ran has.
+            let mut lists = rivals.all.iter().map(|one| one.seat.industry.as_deref());
+            lists.any(|list| list.is_some_and(Industry::has_owned))
         })
     }
 
@@ -731,6 +728,7 @@ impl Session {
             changes: 0,
             stakes,
             votes: SplitMix64::new(self.rules.seed ^ mergers::DRAWS),
+            chairs: Chairs::begin(self.rules.seed),
             refused: None,
             held: Vec::new(),
             brokers: [0; 2],
@@ -831,26 +829,43 @@ impl Session {
             name: one.name,
             chairman: one.chairman.map(|(id, name, _)| (id as i32, name)),
             guest: Some(Box::new(Guest {
-                id: one.id,
-                whose,
-                industry_character: character,
-                industry_look: None,
-                ways: Ways::default(),
-                visited: BTreeSet::new(),
                 held: one.others_shares,
-                patience: rules::patience(character),
-                exact: start.deal(),
-                leans: one.leans,
-                bars: start.map.bars,
-                draws: SplitMix64::new(seed ^ DRAWS),
-                plans: start.build().then(|| Lines::of(character)),
-                served_apart: self.serviced && start.are_served(),
-                around: Vec::new(),
-                served: Vec::new(),
+                ..self.a_guest(start, whose, character, one.leans)
             })),
             assets: Assets::default(),
             ended: None,
             bought: false,
+        }
+    }
+
+    /// What a company has that no person runs, before it has a way or a train.
+    fn a_guest(
+        &self,
+        start: &rules::Rivals,
+        whose: Whose,
+        character: Option<u8>,
+        leans: f64,
+    ) -> Guest {
+        let id = whose.company as u32;
+        let seed = self.rules.seed ^ (u64::from(id) << 32);
+        Guest {
+            id,
+            numbers: id as usize,
+            whose,
+            industry_character: character,
+            industry_look: None,
+            ways: Ways::default(),
+            visited: BTreeSet::new(),
+            held: 0,
+            patience: rules::patience(character),
+            exact: start.deal(),
+            leans,
+            bars: start.map.bars,
+            draws: SplitMix64::new(seed ^ DRAWS),
+            plans: start.build().then(|| Lines::of(character)),
+            served_apart: self.serviced && start.are_served(),
+            around: Vec::new(),
+            served: Vec::new(),
         }
     }
 
@@ -1340,6 +1355,13 @@ impl Session {
 
     // ---- what rules ask of them ------------------------------------------
 
+    /// Whether the player runs another company than they began with.
+    pub fn runs_another(&self) -> bool {
+        self.rivals
+            .as_ref()
+            .is_some_and(|all| all.chairs.own.is_some())
+    }
+
     /// The player's company as rules know it.
     pub(super) fn own_party(&self) -> Party {
         Party {
@@ -1614,6 +1636,7 @@ impl Session {
                 .refused
                 .map_or("never".to_string(), |m| m.to_string());
             writeln!(out, "votes {:x} {refused}", rivals.votes.state).unwrap();
+            rivals.chairs.write(out);
         }
         for one in &rivals.all {
             if let Some(date) = one.ended {

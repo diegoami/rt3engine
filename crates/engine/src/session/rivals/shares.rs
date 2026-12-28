@@ -181,7 +181,7 @@ impl Session {
         let Some(rivals) = &self.rivals else {
             return 0;
         };
-        rivals.stakes.all_in(rivals.start.map.player_company)
+        rivals.stakes.all_in(rivals.own() as u32)
     }
 
     /// The shares of another company that the player holds.
@@ -194,7 +194,7 @@ impl Session {
     fn listed(&self, company: u32) -> Option<Listed> {
         let rivals = self.rivals.as_ref()?;
         let held = rivals.stakes.all_in(company);
-        let (books, market, own) = if company == rivals.start.map.player_company {
+        let (books, market, own) = if company == rivals.own() as u32 {
             if self.company_lost() == Some(crate::money::Loss::WoundUp) {
                 return None;
             }
@@ -515,7 +515,7 @@ impl Session {
         if player == YOU {
             let lost = self.company_lost() == Some(crate::money::Loss::WoundUp);
             let own = self.purse().filter(|_| !lost)?;
-            return Some((rivals.start.map.player_company, own.shares));
+            return Some((rivals.own() as u32, own.shares));
         }
         let one = rivals.run_by(player)?;
         let one = &rivals.all[one];

@@ -44,7 +44,10 @@ impl Session {
 
     /// Which place among all footprints one has: those of each company apart.
     fn service_slot(&self, index: usize) -> usize {
-        let company = self.guest.as_ref().map_or(0, |guest| guest.id() as usize);
+        let company = self
+            .guest
+            .as_ref()
+            .map_or(self.numbers, |guest| guest.numbers);
         BUILT_SERVICE_BASE + 1_000 * company + index
     }
 

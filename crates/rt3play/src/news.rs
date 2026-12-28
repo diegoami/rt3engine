@@ -704,12 +704,21 @@ fn of_company(
 /// How the shareholders of a company voted on the player's offer, and what follows.
 fn of_a_vote(vote: &Vote) -> (String, String) {
     let shares = |count: i64| grouped(count);
-    let mut lines = vec![format!(
-        "You offered ${} for each of its {} shares. {} were for it, and it takes more than half.",
-        vote.price,
-        shares(vote.shares),
-        shares(vote.votes)
-    )];
+    let mut lines = vec![match vote.chair {
+        true => format!(
+            "You asked for its chair. It has {} shares. {} were for you, and it takes more than \
+             half.",
+            shares(vote.shares),
+            shares(vote.votes)
+        ),
+        false => format!(
+            "You offered ${} for each of its {} shares. {} were for it, and it takes more than \
+             half.",
+            vote.price,
+            shares(vote.shares),
+            shares(vote.votes)
+        ),
+    }];
     let [public, yes] = vote.public;
     if public > 0 {
         lines.push(format!(
@@ -719,10 +728,24 @@ fn of_a_vote(vote: &Vote) -> (String, String) {
         ));
     }
     for (name, held, agrees) in &vote.players {
-        let how = if *agrees { "for it" } else { "against it" };
+        let how = match (vote.chair, *agrees) {
+            (true, true) => "for you",
+            (true, false) => "against you",
+            (false, true) => "for it",
+            (false, false) => "against it",
+        };
         lines.push(format!("{name}, {} shares: {how}.", shares(*held)));
     }
     let follows = match vote.carried {
+        true if vote.chair => {
+            "You run it now, with its track, stations, trains, cash and debts. Its trains keep \
+             their stops: look through them. The company you ran goes on without a chairman, and \
+             your cash and all your shares are still yours. Undo does not reach it."
+        }
+        false if vote.chair => {
+            "You stay where you are, and can ask again in a year. More shares help, and so do \
+             good years of your own company and bad ones of theirs."
+        }
         true => {
             "Its track, stations, trains, cash and debts are yours now. Its trains keep their \
              stops: look through them, and join its lines to yours. Undo does not reach it."
@@ -735,6 +758,8 @@ fn of_a_vote(vote: &Vote) -> (String, String) {
     lines.push(String::new());
     lines.push(follows.to_string());
     let title = match vote.carried {
+        true if vote.chair => format!("You are chairman of {}", vote.name),
+        false if vote.chair => format!("{} keeps its chairman", vote.name),
         true => format!("{} is yours", vote.name),
         false => format!("{} is not for sale", vote.name),
     };

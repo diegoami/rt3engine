@@ -731,6 +731,9 @@ fn date_of(session: &Session, tick: u64) -> Option<ScenarioDate> {
 
 fn deal_words(deal: Deal, session: &Session) -> String {
     let rival = |id: u32| {
+        if session.own_number() == id {
+            return format!("the {}", session.player().name);
+        }
         let rivals = session.rivals();
         let one = rivals.iter().find(|one| one.id == id);
         one.map_or("another company".to_string(), |one| {
@@ -759,6 +762,9 @@ fn deal_words(deal: Deal, session: &Session) -> String {
             format!("${price} a share is offered for {}", rival(company))
         }
         Deal::BuyRailway { company } => format!("The railway of {} is bought", rival(company)),
+        Deal::TakeOver { company } => {
+            format!("The chairman asks to run {}", rival(company))
+        }
     }
 }
 

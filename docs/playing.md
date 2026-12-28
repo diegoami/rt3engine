@@ -45,6 +45,22 @@ The words above the map always say what to do next, and name the towns.
 - **A city's offer** stands behind its name on the map. Click it in the *Log* to go there. It is paid
   once a station there is joined to another city.
 
+## The campaign
+
+*Campaign* on the start screen has the original's sixteen maps in its four rooms. All are open from
+the start; the one that is next is only proposed. The level is *Easy*, *Normal* or *Hard*. Beside a
+map stands the best you reached on it: a medal, or a black ribbon after a loss. Only games that you
+begin on this page count, and games that go on from a state of one. A game of *New*, of the bot or
+of a sandbox does not.
+
+*Resign this scenario* in the menu (`Esc`) goes back there and counts as a loss, until you do better;
+the game itself is kept. At the end of such a game the card has a button *Campaign* beside *Continue*.
+The results are in `campaign.txt` beside the saved games. In the original these maps are in the
+campaign alone; here all of them but *State of Germany* are under *Other* too.
+
+*State of Germany* cannot be begun yet: it lets you choose one of three states to run, which this
+version cannot do.
+
 ## Keep a state under a name
 
 Your game is kept with each order and as you leave it, so there is one state of it. *Save as* in the

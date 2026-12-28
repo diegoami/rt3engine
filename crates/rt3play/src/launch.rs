@@ -15,6 +15,8 @@
 //! states/                     what the player kept under a name of their own: the same files
 //!                             with that name in a .name; games are begun from it, and none
 //!                             is played in it
+//! go-west-003.campaign        it was begun from the campaign's page
+//! campaign.txt                what was reached in such games
 //! installation.txt            the game folder, remembered
 //! drawing.txt                 who draws the 3D view, if it was chosen
 //! community-106/              the same four of RT3 1.06
@@ -25,7 +27,7 @@
 //! describes, and one that does not match them is not believed. The pair
 //! is then opened to see what it is. Neither changes the pair.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,6 +57,10 @@ use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
 use crate::wins::Wins;
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
+
+pub mod campaign;
+
+use campaign::Museum;
 
 /// The scenario the launcher starts, by its map's name.
 pub const SCENARIO: &str = "Go West!";
@@ -349,6 +355,7 @@ impl Pair {
 
     /// Takes a state away whose name was given to another.
     fn take_away(&self) {
+        self.forget_its_sign();
         let save = self.checkpoint.with_extension("gms");
         for file in [&self.title, &self.note, &self.checkpoint, &self.log, &save] {
             let _ = fs::remove_file(file);
@@ -553,6 +560,7 @@ impl Shelf {
             pair.take_away();
             return Err(error.to_string());
         }
+        let _ = pair.sign_as(&kept.checkpoint);
         let _ = pair.note(session);
         for (_, old) in older.iter().filter(|(known, _)| known == title) {
             old.take_away();
@@ -577,6 +585,7 @@ impl Shelf {
             run_of(self.profile),
         );
         host.keep_in(store.map_err(|refusal| refusal.to_string())?);
+        pair.sign_as(&state.checkpoint)?;
         Ok(pair)
     }
 
@@ -1143,6 +1152,10 @@ pub enum Target {
     Wins,
     Win(usize),
     WatchWin,
+    /// Show the campaign, choose one of its maps, by its place in it, and play that.
+    Campaign,
+    Stage(usize),
+    Play,
     Quit,
 }
 
@@ -1164,6 +1177,8 @@ pub enum Choice {
     New {
         costs: bool,
     },
+    /// A new game of the campaign's map that is chosen on its page.
+    Campaign,
     Continue(usize),
     /// Watch a game from its first order. It is only read.
     Watch(usize),
@@ -1340,6 +1355,8 @@ pub struct Launcher {
     page: Option<Page>,
     /// The recorded games beside the program, while their page is open.
     wins: Option<Wins>,
+    /// The campaign, while its page is open.
+    campaign: Option<Museum>,
     /// Whether the list of the scenarios is open.
     choosing: bool,
     /// The save whose page was shown as the version was changed: it is wanted in the next
@@ -1364,22 +1381,23 @@ pub struct Launcher {
 const PAGE: usize = 5;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
-const LEVEL_ALONE: [i64; 4] = [222, 128, 356, 28];
-const LEVEL: [i64; 4] = [222, 128, 112, 28];
-const FEWER_COMPUTER_PLAYERS: [i64; 4] = [338, 128, 46, 28];
-const COMPUTER_PLAYERS: [i64; 4] = [388, 128, 140, 28];
-const MORE_COMPUTER_PLAYERS: [i64; 4] = [532, 128, 46, 28];
-const NEW: [i64; 4] = [222, 128, 288, 50];
-const ANOTHER: [i64; 4] = [514, 128, 64, 50];
-const SANDBOX: [i64; 4] = [222, 182, 134, 50];
-const BOT: [i64; 4] = [360, 182, 150, 50];
-const NUMBER: [i64; 4] = [514, 182, 64, 50];
+const CAMPAIGN: [i64; 4] = [222, 128, 356, 24];
+const LEVEL_ALONE: [i64; 4] = [222, 155, 356, 24];
+const LEVEL: [i64; 4] = [222, 155, 112, 24];
+const FEWER_COMPUTER_PLAYERS: [i64; 4] = [338, 155, 60, 24];
+const COMPUTER_PLAYERS: [i64; 4] = [402, 155, 112, 24];
+const MORE_COMPUTER_PLAYERS: [i64; 4] = [518, 155, 60, 24];
+const NEW: [i64; 4] = [222, 155, 288, 44];
+const ANOTHER: [i64; 4] = [514, 155, 64, 44];
+const SANDBOX: [i64; 4] = [222, 202, 134, 44];
+const BOT: [i64; 4] = [360, 202, 150, 44];
+const NUMBER: [i64; 4] = [514, 202, 64, 44];
 /// The figures that the number of a game has at most.
 const FIGURES: usize = 6;
-const CONTINUE: [i64; 4] = [222, 236, 288, 50];
-const WATCH: [i64; 4] = [514, 236, 64, 50];
-const LOOK: [i64; 4] = [222, 236, 356, 50];
-const PANEL: [i64; 4] = [222, 292, 356, 244];
+const CONTINUE: [i64; 4] = [222, 249, 288, 44];
+const WATCH: [i64; 4] = [514, 249, 64, 44];
+const LOOK: [i64; 4] = [222, 249, 356, 44];
+const PANEL: [i64; 4] = [222, 297, 356, 239];
 const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
 /// Quit, who draws, the recorded games and the version share the row that Quit once had
@@ -1509,6 +1527,7 @@ impl Launcher {
             first_original: 0,
             page: None,
             wins: None,
+            campaign: None,
             choosing: false,
             wanted: None,
             failure: None,
@@ -1638,10 +1657,10 @@ impl Launcher {
         OFFERS[self.offer].map != SCENARIO
     }
 
-    /// Leave room above New for the level and the optional seats, below the logo.
+    /// Leave room above New for the level and the optional seats, below the campaign.
     fn setup_offset(&self) -> i64 {
         if self.has_level() {
-            LEVEL[3] + 4
+            LEVEL[3] + 3
         } else {
             0
         }
@@ -1673,6 +1692,9 @@ impl Launcher {
         }
         if let Some(wins) = &self.wins {
             return self.targets_of_the_wins(wins);
+        }
+        if self.campaign.is_some() {
+            return self.targets_of_the_campaign();
         }
         if self.choosing {
             return self.targets_of_the_offers();
@@ -1849,6 +1871,9 @@ impl Launcher {
                         Some(number) => {
                             format!("{}, bot {number}, {}", about.scenario, about.date)
                         }
+                        None if game.pair.is_of_the_campaign() => {
+                            format!("{}, campaign, {}", about.scenario, about.date)
+                        }
                         None => format!("{}, {}", about.scenario, about.date),
                     },
                     about.outcome.clone(),
@@ -1892,6 +1917,13 @@ impl Launcher {
             true,
         ));
         targets.push(placed(Target::Quit, QUIT, "Quit", String::new(), true));
+        targets.push(placed(
+            Target::Campaign,
+            CAMPAIGN,
+            &self.campaign_words(),
+            String::new(),
+            ready,
+        ));
         targets.push(placed(
             Target::Wins,
             WINS,
@@ -2058,12 +2090,21 @@ impl Launcher {
             Target::Another => {
                 self.choosing = true;
             }
+            Target::Campaign => self.show_the_campaign(),
+            Target::Stage(index) => {
+                if let Some(museum) = &mut self.campaign {
+                    museum.chosen = index;
+                }
+            }
+            Target::Play => self.opening = Some(Choice::Campaign),
             Target::Offer(index) => {
                 (self.offer, self.choosing) = (index, false);
                 self.reset_computer_players();
             }
             Target::Level => {
-                let next = (self.level.number() as usize + 1) % Level::ALL.len();
+                // The campaign has no Expert.
+                let count = Level::ALL.len() - usize::from(self.campaign.is_some());
+                let next = (self.level.number() as usize + 1) % count;
                 self.level = Level::ALL[next];
             }
             Target::FewerComputerPlayers => self.computer_players -= 1,
@@ -2105,7 +2146,9 @@ impl Launcher {
                     None => self.opening = Some(Choice::Win),
                 }
             }
-            Target::Back if self.page.is_none() => (self.wins, self.choosing) = (None, false),
+            Target::Back if self.page.is_none() => {
+                (self.wins, self.campaign, self.choosing) = (None, None, false);
+            }
             Target::Back => (self.page, self.wanted) = (None, None),
             Target::Newer | Target::Older if self.wins.is_some() => {
                 if let Some(wins) = &mut self.wins {
@@ -2240,7 +2283,10 @@ impl Launcher {
         match self.begin(choice, play) {
             Ok(started) => Some(started),
             Err(failure) => {
-                if matches!(choice, Choice::New { .. } | Choice::Begin) {
+                if matches!(
+                    choice,
+                    Choice::New { .. } | Choice::Campaign | Choice::Begin
+                ) {
                     self.list();
                 }
                 self.failure = Some(failure);
@@ -2368,6 +2414,14 @@ impl Launcher {
                     self.level,
                     SEED,
                 )?,
+            Choice::Campaign => {
+                let stage = self.stage().ok_or("There is no such map.")?;
+                let shelf = self.shelf.as_ref();
+                let shelf = shelf.ok_or("There is no folder for saved games.")?;
+                let pair = shelf.create_with(&root, stage.map, true, 0, self.level, SEED)?;
+                pair.sign_for_the_campaign()?;
+                pair
+            }
             Choice::Continue(index) => self
                 .games
                 .get(index)
@@ -2496,6 +2550,10 @@ impl Launcher {
         }
         if let Some(wins) = &self.wins {
             self.draw_wins(&mut frame, wins);
+            return frame;
+        }
+        if let Some(museum) = &self.campaign {
+            self.draw_campaign(&mut frame, museum);
             return frame;
         }
         if self.choosing {
@@ -2686,6 +2744,10 @@ impl Launcher {
         self.felt(frame, self.place(OPENING));
         let what = match choice {
             Choice::New { costs: true } => format!("A new {}", OFFERS[self.offer].map),
+            Choice::Campaign => {
+                let map = self.stage().map_or("", |stage| stage.map);
+                format!("The campaign: {map}")
+            }
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
             Choice::Bot { seed } => format!("{}, game {seed} of the bot", OFFERS[self.offer].map),
             Choice::Continue(index) | Choice::Watch(index) => match self.games.get(index) {
@@ -2727,6 +2789,7 @@ impl Launcher {
                 "Its towns and their trade are being prepared."
             }
             Choice::New { .. } => "Its map is being read.",
+            Choice::Campaign => "Its towns and their trade are being prepared.",
             Choice::Bot { .. } => "Its towns and their trade are being prepared.",
             Choice::Edition(_) => "Its installation and its saved games are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
@@ -2767,6 +2830,10 @@ impl Launcher {
                 (wins.is_some_and(|wins| wins.is_chosen(index)), false)
             }
             Target::Offer(index) => (self.offer == index, false),
+            Target::Stage(index) => {
+                let museum = self.campaign.as_ref();
+                (museum.is_some_and(|one| one.chosen == index), false)
+            }
             _ => return,
         };
         if chosen {
@@ -2820,6 +2887,7 @@ impl Launcher {
             | Target::Games
             | Target::Originals
             | Target::Level
+            | Target::Campaign
             | Target::Number
             | Target::FewerComputerPlayers
             | Target::MoreComputerPlayers => Face::Body,

@@ -24,6 +24,8 @@ pub struct Vote {
     pub company: u32,
     /// The company's name, which it has no more once it is bought.
     pub name: String,
+    /// Whether it was on the player as its chairman; there is no price then.
+    pub chair: bool,
     pub price: i64,
     /// All its shares, and those that were for it. It takes more than half.
     pub shares: i64,
@@ -118,6 +120,7 @@ impl Session {
                 quote.sum = left.ok_or(MoneyRefusal::NoSuchCompany)?;
             }
             Deal::BuySharesOf { .. } | Deal::SellSharesOf { .. } => return self.quote_shares(deal),
+            Deal::TakeOver { company } => return self.quote_the_chair(company),
             _ => return Err(nothing),
         }
         if quote.sum as f64 > cash {
@@ -138,6 +141,7 @@ impl Session {
             Deal::SellSharesOf { company, .. } => self.deal_in_shares(company, quote, false),
             Deal::OfferMerger { company, price } => self.put_to_the_vote(company, price),
             Deal::BuyRailway { company } => self.buy_what_is_left(company, quote.sum),
+            Deal::TakeOver { company } => self.vote_on_the_chair(company),
             _ => return false,
         }
         true
@@ -236,6 +240,7 @@ impl Session {
         rivals.held.push(Vote {
             company,
             name: rivals.all[index].name.clone(),
+            chair: false,
             price,
             shares: one.shares,
             votes,

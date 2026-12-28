@@ -15,7 +15,7 @@ pub(crate) fn cents(sum: u32) -> String {
 }
 
 /// A number with its thousands apart.
-fn count(number: i64) -> String {
+pub(crate) fn count(number: i64) -> String {
     let sum = money(number as f64 * 1_000.0);
     sum.trim_start_matches('$')
         .trim_end_matches('K')
@@ -769,6 +769,29 @@ impl SessionHost {
                     "Buy",
                 )
             }
+            Deal::TakeOver { company } => {
+                let one = self.rival(company)?;
+                let outlook = self.session.chair_outlook(company)?;
+                let [few, many] = outlook.likely;
+                (
+                    format!("Call a vote to become chairman of {}?", one.name),
+                    vec![
+                        format!(
+                            "It takes over {} votes. You have {}, and of the public likely {} to \
+                             {} are for you.",
+                            count(outlook.shares / 2),
+                            count(outlook.yours),
+                            count(few),
+                            count(many)
+                        ),
+                        "If you win, you give up your own company and all it has, and the goals \
+                         look at the new one. You keep your cash and all your shares. If you \
+                         lose, you can ask again in a year."
+                            .to_string(),
+                    ],
+                    "Vote",
+                )
+            }
         })
     }
 
@@ -855,6 +878,7 @@ pub(crate) fn done(deal: Deal) -> &'static str {
         Deal::SellSharesOf { .. } => "The shares are sold",
         Deal::OfferMerger { .. } => "The shareholders voted",
         Deal::BuyRailway { .. } => "The railway is yours",
+        Deal::TakeOver { .. } => "The shareholders voted",
     }
 }
 

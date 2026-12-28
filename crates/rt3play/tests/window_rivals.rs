@@ -459,6 +459,85 @@ fn a_company_is_bought_with_the_mouse() {
     assert_eq!(note[0], "Your track, from before it was yours");
 }
 
+/// The player asks for the chair of another company, too soon and then with most of its
+/// shares, and the window goes on with what they run then.
+#[test]
+fn a_chair_is_taken_with_the_mouse() {
+    let mut window = opened(game_of(9_000_000, true, 100_000.0));
+    let mut t = 200;
+    let mut click = |window: &mut Window, control: Control| {
+        t += 100;
+        window.click_control(control, t);
+        settle(window, t + 50);
+    };
+    let vote = Deal::TakeOver { company: OTHER };
+    click(&mut window, LIST);
+    click(&mut window, Control::Firm(Some(OTHER)));
+    tidy(&window);
+    click(&mut window, Control::AskDeal(vote));
+    let card = window.host.railway().deal.expect("a question");
+    assert_eq!(card.title, "It takes 2,000 of its shares to ask.");
+    assert_eq!(card.word, None);
+    click(&mut window, Control::LeaveAsking);
+    click(&mut window, Control::TurnTo(BankPage::Stock(OTHER)));
+    while window.host.session().shares_of(OTHER) <= 10_000 {
+        let shares = window.host.session().lot_to_buy_of(OTHER);
+        let company = OTHER;
+        click(
+            &mut window,
+            Control::AskDeal(Deal::BuySharesOf { company, shares }),
+        );
+        click(&mut window, Control::MakeDeal);
+    }
+    let held = window.host.session().shares_of(OTHER);
+    click(&mut window, Control::TurnTo(BankPage::Other(OTHER)));
+    tidy(&window);
+    picture(&mut window, "chair-page");
+    click(&mut window, Control::AskDeal(vote));
+    tidy(&window);
+    let card = window.host.railway().deal.expect("a question");
+    let title = "Call a vote to become chairman of Rival & Sons?";
+    assert_eq!(card.title, title);
+    assert!(card.lines[0].starts_with("It takes over 10,000 votes."));
+    picture(&mut window, "chair-question");
+    click(&mut window, Control::MakeDeal);
+    assert_eq!(
+        window.host.orders().last().map(|one| one.order.clone()),
+        Some(SessionOrder::Deal(vote))
+    );
+    let cards = window.host.news(false).cards;
+    let told = cards.last().expect("a paper");
+    let title = told.title.as_deref();
+    assert_eq!(title, Some("You are chairman of Rival & Sons"));
+    assert!(told.words.contains("were for you"), "{}", told.words);
+    let log = window.host.log();
+    let asks = "The chairman asks to run the Rival & Sons";
+    let asked = log.borrow().events().iter().any(|one| one.words == asks);
+    assert!(asked);
+    picture(&mut window, "chair-paper");
+    window.read_on(90_000);
+    settle(&mut window, 90_100);
+    window.click_control(Control::CloseBank, 90_200);
+    // Its trains are the player's to see to, and the one they left is among the others.
+    let session = window.host.session();
+    assert_eq!(session.purse().expect("a purse").shares, held);
+    assert_eq!(window.host.railway().trains.len(), 1);
+    assert_eq!(window.host.railway().stations.len(), 2);
+    let rivals = session.rivals();
+    let names: Vec<&str> = rivals.iter().map(|one| one.name).collect();
+    assert_eq!(names, ["Your First Line"]);
+    let note = said_at(&mut window, [1_500.0, Z], 90_300);
+    assert!(note[0].starts_with("Your track"), "{note:?}");
+    window.click_control(LIST, 90_400);
+    settle(&mut window, 90_500);
+    let listed = window.host.railway().companies;
+    let names: Vec<&str> = listed.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["Rival & Sons, yours", "Your First Line"]);
+    window.host.advance(200);
+    settle(&mut window, 90_600);
+    picture(&mut window, "chair-after");
+}
+
 /// A player who does nothing for years is warned and then dismissed: each is told in a card,
 /// and what the scenario came to after that. Shares can still be sold, and nothing is built.
 #[test]

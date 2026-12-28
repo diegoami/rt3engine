@@ -1798,6 +1798,7 @@ impl Chrome {
         placed.extend(self.cargo_buttons());
         placed.extend(self.bank_buttons());
         placed.extend(self.go_on());
+        placed.extend(self.back_to_the_campaign());
         placed.extend(self.retire_buttons());
         placed.extend(self.name_buttons());
         placed.extend(self.rights_buttons());
@@ -1907,7 +1908,7 @@ impl Chrome {
             let own = self.bank_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
         } else if self.result_rect().is_some_and(|rect| rect.contains(x, y)) {
-            Some(vec![Control::Continue])
+            Some(vec![Control::Continue, Control::Menu(MenuDo::Campaign)])
         } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![
                 Control::RetireNow,
@@ -2416,6 +2417,23 @@ impl Chrome {
     fn go_on(&self) -> Option<Placed> {
         self.result_rect()
             .map(|sheet| self.sheet_button(sheet, Control::Continue))
+            .map(|placed| match self.leads_back() {
+                false => placed,
+                true => self.beside(placed, 105.0),
+            })
+    }
+
+    /// The button beside it for the end of a game of the campaign.
+    fn back_to_the_campaign(&self) -> Option<Placed> {
+        let sheet = self.result_rect().filter(|_| self.leads_back())?;
+        let mut placed = self.sheet_button(sheet, Control::Menu(MenuDo::Campaign));
+        placed.label = "Campaign".to_string();
+        Some(self.beside(placed, -105.0))
+    }
+
+    fn beside(&self, mut placed: Placed, by: f64) -> Placed {
+        placed.rect.x += self.art(by);
+        placed
     }
 
     /// The question whether to retire a train, while it is asked.
