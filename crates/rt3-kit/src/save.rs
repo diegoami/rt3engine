@@ -112,27 +112,39 @@ fn settings(bytes: &[u8]) -> Option<&[u8]> {
     (tag == SETTINGS.to_le_bytes()).then(|| &bytes[settings..])
 }
 
-/// Reads the save-populated source-map basename at an offset. The 51-byte
-/// region ends where the following display-label field begins in the
-/// controlled save.
-fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
-    let field = bytes.get(offset..offset + SOURCE_MAP_REGION_LEN)?;
+/// The text that begins a field and ends with a zero, if it can be printed.
+fn plain_text(field: &[u8]) -> Option<&str> {
     let end = field.iter().position(|&byte| byte == 0)?;
-    let name = std::str::from_utf8(&field[..end]).ok()?;
+    let text = std::str::from_utf8(&field[..end]).ok()?;
+    let printed = text.bytes().all(|byte| (0x20..=0x7e).contains(&byte));
+    (printed && !text.is_empty()).then_some(text)
+}
+
+/// The name of the map's file. The 51 bytes at the offset have the file the game was opened
+/// from, and the field behind them the map's name for people.
+///
+/// A game that was opened from a save, and saved again, has that save's name in the first.
+/// Then the second says which map it is: in all but one of 635 saves at hand it is the name of
+/// the map's file without its ending.
+fn source_map_name(bytes: &[u8], offset: usize) -> Option<String> {
+    let behind = offset + SOURCE_MAP_REGION_LEN;
+    let file = plain_text(bytes.get(offset..behind)?)?;
     // A game that was begun from the list of a campaign has the maps' folder before it.
-    let name = match name.get(..MAPS.len()) {
-        Some(folder) if folder.eq_ignore_ascii_case(MAPS) => &name[MAPS.len()..],
-        _ => name,
+    let file = match file.get(..MAPS.len()) {
+        Some(folder) if folder.eq_ignore_ascii_case(MAPS) => &file[MAPS.len()..],
+        _ => file,
     };
-    if name.is_empty()
-        || !name.to_ascii_lowercase().ends_with(".gmp")
-        || !name.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
-        || name.contains('/')
-        || name.contains('\\')
-    {
-        return None;
-    }
-    Some(name.to_owned())
+    let small = file.to_ascii_lowercase();
+    let name = if small.ends_with(".gms") || small.ends_with(".gmc") {
+        let rest = &bytes[behind..];
+        let name = plain_text(&rest[..rest.len().min(SOURCE_MAP_REGION_LEN)])?;
+        format!("{name}.gmp")
+    } else {
+        file.to_owned()
+    };
+    // Nothing that leads out of the folder of the maps.
+    let plain = name.len() > ".gmp".len() && !name.contains(['/', '\\', ':']);
+    (plain && name.to_ascii_lowercase().ends_with(".gmp")).then_some(name)
 }
 
 /// Parses the version-9701 save container and all currently proven
@@ -459,6 +471,30 @@ mod tests {
 
         bytes[SOURCE_MAP_OFFSET..SOURCE_MAP_OFFSET + 17].copy_from_slice(b"../ Isles.gmp\0\0\0\0");
         assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);
+
+        let name = |file: &[u8], behind: &[u8]| {
+            let mut bytes = vec![0u8; SOURCE_MAP_OFFSET + 2 * SOURCE_MAP_REGION_LEN];
+            bytes[SOURCE_MAP_OFFSET..][..file.len()].copy_from_slice(file);
+            bytes[SOURCE_MAP_OFFSET + SOURCE_MAP_REGION_LEN..][..behind.len()]
+                .copy_from_slice(behind);
+            source_map_name(&bytes, SOURCE_MAP_OFFSET)
+        };
+        let italy = || Some("Italy.gmp".to_string());
+        assert_eq!(name(b"..\\maps\\Italy.gmp", b"Italy"), italy());
+        for not in [
+            &b"C:Italy.gmp"[..],
+            b"..\\Italy.gmp",
+            b".gmp",
+            b"..\\maps\\.gmp",
+        ] {
+            assert_eq!(name(not, b"Italy"), None);
+        }
+        // One that was opened from a save, and saved again.
+        assert_eq!(name(b"plan.gms", b"Italy"), italy());
+        assert_eq!(name(b"..\\saved games\\plan.GMS", b"Italy"), italy());
+        for not in [&b""[..], b"../Italy", b"..\\Italy", b"C:Italy"] {
+            assert_eq!(name(b"plan.gms", not), None);
+        }
 
         bytes.fill(0x20);
         assert_eq!(source_map_name(&bytes, SOURCE_MAP_OFFSET), None);

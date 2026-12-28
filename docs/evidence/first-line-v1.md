@@ -71,7 +71,24 @@ What came in over three years, in thousands of dollars, seed 7 / seed 8. A dash:
 
 - **How it was laid:** from the first town of the goal, else the largest, to the nearest; the stations on the town's own mark, or as near as they fit; the cheapest way of the *Route* button; the locomotive the window offers first; towers and sheds as the train asks for.
 - **Limits:** two seeds. One kind of train, never changed. Where there is no line, the map gives a railway, or no station could be put at the town, most often for want of rights, which were not bought. The first answer was given to every question.
-- Not known yet: whether the original's train brings as much on the same line.
+
+## The same line in the original
+
+2026-12-28, played beside ours in 1.05 on *Normal*: *Italy*, the smallest stations, the same locomotive with 4 cars, January 1946 to January 1951, seeds 7 to 9.
+
+| Rome to L'Aquila, five years | The original, four games | Here, three games |
+|---|---:|---:|
+| Paid by the trains | $191K to $278K | $134K to $397K |
+| Loads in five years, mean of the games | 21 | 23 |
+| Stations / train / office | $56K / $82K / $10K | $56K / $82K / $10K |
+| Fuel | $66K to $75K | $60K to $70K |
+| Cash after five years, less that at the start | -$99K to -$56K | -$121K to $86K |
+
+- **It brings no more there.** Of Naples the lines cannot be compared in what they cost: the original's had to leave Rome by the west. Its trains were paid $101K to $443K, ours $0 to $368K. One game here was empty for five years; there one year was.
+- **The least a car leaves with** shows in its sums by the year too: travellers and mail never less than 0.6 of a load where there were any, and always in steps of 0.2; goods not under half a load.
+- **From the same start ours pays the same.** The original's saves of January 1946, Rome to Naples with two large stations and one train of 8 cars, went on in this engine, five draws each. The first year: $141K to $187K, $185K to $186K and $195K to $208K here for seeds 7, 8 and 9, $142K, $190K and $172K there. Five years in the mean: $750K, $911K and $770K here, $642K, $895K and $892K there; 40, 49 and 52 loads here, 33, 50 and 52 there.
+- **And the openings agree.** The price at Naples less that at Rome on the first day, in thousands of dollars, mean and spread of twenty fresh starts there and forty here: tires -46 ± 23 and -44 ± 19, plastic -23 ± 21 and -32 ± 24, steel -27 ± 18 and -35 ± 19, alcohol 7 ± 10 and 5 ± 8, livestock -4 ± 42 and 3 ± 42. Of 25 cargoes none is further apart than 1.7 times what chance gives. What a load brings hangs on the towns a seed has, there as here.
+- **The shareholders** did as the rule says that was read (`0x00428ad0`, [mergers-v1.md](mergers-v1.md)): performances of -26 and -27 kept their chairman, and -35, the first time over the bound of -32, did too.
 
 ## In this window
 
