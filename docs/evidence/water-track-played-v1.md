@@ -45,6 +45,15 @@ The words stand there while the pointer is over the water, whether a button is d
 - **No station has a cell with a shore class among the eight about its own**; the nearest is two cells off, in six of the eleven. **The river's outer cells, which have the flag alone, may touch it**: two stations stand beside one. Both as read.
 - With *Locked*, or too far out, it is refused: in the middle of the lake, at its shore, and in the middle of the river. The place is red, and the line says **"Invalid building location - too close to another building, ocean, or other object"**.
 
+**How *Flexible* looks for a place** (read, `0x00508040`; not measured in play, but for the 2.4 cells above):
+
+- **A station with track within 8 cells of the pointer** first tries to lie on one's own free track, with its place and direction. If that is allowed nowhere, it tries places beside track. In both it turns by 22.5° at each place. Towers and sheds skip the second.
+- **Otherwise, and for every other building,** it turns by 30°, beginning with the angle the player has set.
+- **Where:** at the pointer, then on rings half a cell apart out to 3 cells, in twelve directions. The nearest allowed place counts, and there the first turn that fits. Beside track a worse angle to it counts like a longer way.
+- **If nothing fits** it stays at the pointer, in red.
+
+A station that would serve no town is placed without a word (`0x00507e80`; read). One that touches no track is yellow instead of green.
+
 ## Declared, and wrong
 
 - **That the original's default is wood** (track-laying-rules-v1.md; declared so for 1896 too): when the pane was first opened in 1896 **steel** was picked, which nobody had chosen. After wood had been picked in one run it was wood in the next runs, so the program seems to keep the choice from game to game.
