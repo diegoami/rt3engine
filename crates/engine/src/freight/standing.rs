@@ -27,6 +27,11 @@ pub struct Bodies {
     /// Quarters across and down the map.
     side: [usize; 2],
     of: BTreeMap<(usize, u32), Arc<Body>>,
+    /// The types of each kind and size as the installation names them, with the styles of
+    /// town that have them.
+    looks: BTreeMap<(usize, u32), Vec<(u32, String)>>,
+    /// The style of each town, by its id.
+    styles: BTreeMap<u16, u32>,
 }
 
 impl Loaded {
@@ -34,6 +39,12 @@ impl Loaded {
     /// first, for which of them a building was drawn as is not kept.
     pub fn bodies(&self) -> Bodies {
         let mut of = BTreeMap::new();
+        let mut looks: BTreeMap<(usize, u32), Vec<(u32, String)>> = BTreeMap::new();
+        for (model, name) in self.settlement.models.iter().zip(&self.plot.names) {
+            let same = looks.entry((model.kind, model.size)).or_default();
+            same.push((model.styles, name.clone()));
+        }
+        let towns = self.settlement.towns.iter();
         for (model, body) in self.settlement.models.iter().zip(&self.plot.bodies) {
             let same = of.entry((model.kind, model.size));
             same.or_insert_with(|| Arc::clone(body));
@@ -45,6 +56,8 @@ impl Loaded {
             first: self.map.buildings.len(),
             side,
             of,
+            looks,
+            styles: towns.map(|town| (town.id, town.style)).collect(),
         }
     }
 }
@@ -87,6 +100,38 @@ impl Covered {
 }
 
 impl Bodies {
+    /// The type a building is shown as, by the installation's name for it: one of its kind and
+    /// size that its town's style has. Declared: which of them goes by its number, for what
+    /// the game drew is not kept.
+    pub fn look(&self, building: usize, placed: &Placed) -> Option<&str> {
+        let all = self.looks.get(&(placed.kind, placed.size))?;
+        let style = self.styles.get(&placed.town).copied().unwrap_or(0).min(31);
+        let own: Vec<&String> = (all.iter())
+            .filter(|(styles, _)| styles >> style & 1 == 1)
+            .map(|(_, name)| name)
+            .collect();
+        match own.is_empty() {
+            true => all.get(building % all.len()).map(|(_, name)| name.as_str()),
+            false => Some(own[building % own.len()].as_str()),
+        }
+    }
+
+    /// Every type [`Bodies::look`] can name for a building of these towns.
+    pub fn all_looks(&self) -> impl Iterator<Item = &str> {
+        let has = |styles: u32| {
+            let mut towns = self.styles.values();
+            towns.any(|style| styles >> (*style).min(31) & 1 == 1)
+        };
+        let all = self.looks.values().flatten();
+        all.filter(move |(styles, _)| has(*styles))
+            .map(|(_, name)| name.as_str())
+    }
+
+    /// Whether a game drew a building, by its number: it was not on the map or in the save.
+    pub fn is_drawn(&self, building: usize) -> bool {
+        building >= self.first
+    }
+
     /// The corners of the ground a building covers, around it, in world units.
     pub fn outline(&self, placed: &Placed) -> Option<Vec<[f64; 2]>> {
         let body = self.of.get(&(placed.kind, placed.size))?;

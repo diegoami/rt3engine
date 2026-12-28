@@ -69,8 +69,8 @@ mod standing;
 mod straight;
 mod takedown;
 mod towns;
-pub use towns::Building;
 use towns::Obstacles;
+pub use towns::{Building, DrawnBuilding};
 mod ways;
 
 use confiscate::Aside;

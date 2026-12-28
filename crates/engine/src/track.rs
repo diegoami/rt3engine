@@ -468,19 +468,33 @@ fn beside(
     left.or_else(|| world.building_at([at[0] - side[0], at[1] - side[1]]))
 }
 
-/// Whether some building that a game drew stands in the way of a short stretch, for the
-/// search of a way: asked closer together than a path is.
+/// Whether some building that a game drew stands in the way of a straight stretch, for the
+/// search of a way: whether its middle or either edge runs over any ground of one. A path is
+/// asked at some places of these lines alone, so what passes here passes there.
 pub(crate) fn is_built_over(a: WorldPoint, b: WorldPoint, world: &dyn TrackWorld) -> bool {
-    /// Half a quarter of a terrain cell.
-    const STEP: f64 = 11.5;
-    if !world.has_obstacles() {
+    let long = distance(a, b);
+    if !world.has_obstacles() || long <= 0.0 {
         return false;
     }
-    let steps = (distance(a, b) / STEP).ceil().max(1.0) as usize;
-    (0..=steps).any(|nth| {
-        let part = nth as f64 / steps as f64;
-        let at = [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
-        world.building_at(at).is_some() || beside(at, a, b, world).is_some()
+    let side = [(a[1] - b[1]) / long, (b[0] - a[0]) / long];
+    [-HALF_TRACK, 0.0, HALF_TRACK].into_iter().any(|aside| {
+        let [from, to] = [a, b].map(|at| [at[0] + side[0] * aside, at[1] + side[1] * aside]);
+        // Where the line goes from one quarter of a cell into the next.
+        const QUARTER: f64 = TERRAIN_CELL_UNITS / rt3_kit::quarters::QUARTERS as f64;
+        let mut parts = vec![0.0, 1.0];
+        for axis in 0..2 {
+            let (low, high) = (from[axis].min(to[axis]), from[axis].max(to[axis]));
+            let first = (low / QUARTER).ceil() as i64;
+            let lines = (first..).map(|line| line as f64 * QUARTER);
+            let crossed = lines.take_while(|line| *line < high);
+            parts.extend(crossed.map(|line| (line - from[axis]) / (to[axis] - from[axis])));
+        }
+        parts.sort_by(f64::total_cmp);
+        let on = |part: f64| [0, 1].map(|axis| from[axis] + (to[axis] - from[axis]) * part);
+        // Between two such places it stays in one.
+        let within = parts.windows(2).map(|pair| (pair[0] + pair[1]) / 2.0);
+        let mut places = within.chain([0.0, 1.0]);
+        places.any(|part| world.building_at(on(part)).is_some())
     })
 }
 

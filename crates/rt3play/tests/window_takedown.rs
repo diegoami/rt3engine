@@ -431,3 +431,55 @@ fn a_line_of_poland_goes_by_mouse() {
         .iter()
         .all(|one| one.id != station.id));
 }
+
+/// A house that a new game drew, taken down by mouse in the installed *Britain*: the pointer
+/// names it and its price, the question says what is left and that nothing brings it back,
+/// and then its ground is free.
+#[test]
+fn a_house_is_named_priced_and_taken_down() {
+    let dir = std::env::temp_dir().join(format!("rt3play-house-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let size = (WIDTH, HEIGHT);
+    let Some(mut window) = Installed::open_map(&dir, "Britain", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the house that is taken down");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    let session = window.host.session();
+    // The first house that costs what the original asked for one.
+    let house = (0..2_000).find_map(|building| {
+        let (kind, corners) = session.building_ground(building)?;
+        let middle = [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<f64>() / 4.0);
+        let there = session.building_at(middle)?;
+        let fits = kind == "House" && there.building == building && there.cost == Some(20_000.0);
+        fits.then_some(middle)
+    });
+    let house = house.expect("a house");
+    window.click_control(Control::Tool(Tool::Track), 100);
+    window.click_control(Control::TakeDown, 150);
+    settle(&mut window, 200);
+    let lines = window.host.tool_panel().lines.join(" ");
+    assert!(lines.contains("Click track or a building"), "{lines}");
+    assert_eq!(said_at(&mut window, house, 300), ["The House", "$20K"]);
+    let spot = pixel(&mut window, house);
+    window.click(spot, 400);
+    settle(&mut window, 500);
+    dump(&mut window, "take-house");
+    let asked = card(&window);
+    assert_eq!(asked.title, "Take down the House?");
+    let words = asked.lines.join(" ");
+    assert!(words.starts_with("It costs $20K. You have $"), "{words}");
+    assert!(words.contains("No undo brings it back"), "{words}");
+    whole(&window);
+    assert!(window.host.session().building_at(house).is_some());
+    let cash = window.host.session().player().cash;
+    window.click_control(Control::TakeNow, 600);
+    settle(&mut window, 700);
+    assert_eq!(window.host.session().player().cash, cash - 20_000.0);
+    assert_eq!(window.host.session().building_at(house), None);
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

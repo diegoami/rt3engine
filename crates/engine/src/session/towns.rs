@@ -36,6 +36,16 @@ pub struct Building {
     pub cost: Option<f64>,
 }
 
+/// A building the game drew that is no industry, as it is shown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawnBuilding {
+    pub building: usize,
+    /// The type it is shown as, by the installation's name.
+    pub model: String,
+    /// The corners of its ground.
+    pub corners: Vec<WorldPoint>,
+}
+
 fn middle_of(corners: &[WorldPoint]) -> WorldPoint {
     let count = corners.len().max(1) as f64;
     [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<f64>() / count)
@@ -92,6 +102,36 @@ impl Session {
             kind,
             cost,
         })
+    }
+
+    /// The types that [`Session::drawn_buildings`] can name in this game.
+    pub fn building_looks(&self) -> Vec<String> {
+        let bodies = self.obstacles.as_ref().map(|one| &one.bodies);
+        let all = bodies.into_iter().flat_map(|bodies| bodies.all_looks());
+        all.map(str::to_string).collect()
+    }
+
+    /// The buildings the game drew that are no industry, as they stand now, in a game that has
+    /// them in the way: houses, churches, schools and shops.
+    pub fn drawn_buildings(&self) -> Vec<DrawnBuilding> {
+        let (Some(obstacles), Some(carriage)) = (&self.obstacles, &self.carriage) else {
+            return Vec::new();
+        };
+        let freight = carriage.freight(self.tick);
+        let map = freight.map();
+        let bodies = &obstacles.bodies;
+        let drawn = freight.standing().filter(|(building, placed)| {
+            bodies.is_drawn(*building) && !map.kinds[placed.kind].industry
+        });
+        drawn
+            .filter_map(|(building, placed)| {
+                Some(DrawnBuilding {
+                    building,
+                    model: bodies.look(building, placed)?.to_string(),
+                    corners: bodies.outline(placed)?,
+                })
+            })
+            .collect()
     }
 
     /// What a building is, and the corners of the ground it covers.

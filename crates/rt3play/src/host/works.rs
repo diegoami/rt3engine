@@ -6,9 +6,9 @@ use client_core::input::{Gesture, InputEvent};
 use client_core::scene::{BuildingKind, Extent, FootprintInput, Orientation};
 use client_core::{Tool, WorldPoint};
 use engine::industry::{IndustryRefusal, BUILT_WORKS_BASE};
-use engine::session::{IndustryView, SessionOrder, Trade};
+use engine::session::{DrawnBuilding, IndustryView, SessionOrder, Trade};
 use engine::site::rectangle;
-use engine::track::distance;
+use engine::track::{distance, DRAWN_BASE};
 use raster2d::Frame;
 
 use super::{money, spoken, ActionError, SessionHost};
@@ -47,7 +47,10 @@ pub(super) struct Dealing {
     /// The industries of the map, and what they were read for
     /// ([`engine::session::Session::buildings_moved`]).
     spots: Vec<Spot>,
+    /// The houses, churches, schools and shops the game drew, as they stand.
+    houses: Vec<DrawnBuilding>,
     read_for: Option<usize>,
+    houses_for: Option<usize>,
     /// Whether the list of what is for sale is open in the window.
     listing: bool,
     /// Whether its page of the company's own is the one that shows.
@@ -122,6 +125,7 @@ fn accounts([now, last]: [f64; 2]) -> String {
 impl SessionHost {
     /// Reads where the industries stand again when one was built or is gone.
     pub(super) fn read_industries(&mut self) {
+        self.read_houses();
         let Some(rules) = self.session.industry_rules() else {
             return;
         };
@@ -149,6 +153,36 @@ impl SessionHost {
         // The one looked at may be gone, and its sheet with it.
         let stands = |works: &usize| self.session.industry(*works).is_some();
         self.dealing.chosen = self.dealing.chosen.filter(stands);
+    }
+
+    /// The same for the other buildings of the towns, where they are in the way of track.
+    fn read_houses(&mut self) {
+        let key = self.session.buildings_moved();
+        if self.dealing.houses_for != Some(key) {
+            self.dealing.houses = self.session.drawn_buildings();
+            self.dealing.houses_for = Some(key);
+        }
+    }
+
+    /// The buildings of the towns that the game drew, as the scene draws them, each with the
+    /// name of its model.
+    pub(super) fn house_footprints(&self) -> Vec<(FootprintInput, &str)> {
+        let all = self.dealing.houses.iter().map(|house| {
+            let [a, _, c, _] = house.corners[..] else {
+                unreachable!("four corners");
+            };
+            let footprint = FootprintInput {
+                slot: DRAWN_BASE + house.building,
+                kind: BuildingKind::Building,
+                centre: [0, 1].map(|axis| (a[axis] + c[axis]) / 2.0),
+                heading: 0.0,
+                half_extent: [0, 1].map(|axis| (c[axis] - a[axis]).abs() / 2.0),
+                orientation: Orientation::Declared,
+                extent: Extent::Declared,
+            };
+            (footprint, house.model.as_str())
+        });
+        all.collect()
     }
 
     /// The map's own industries as the scene draws them, each with its model's

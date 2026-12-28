@@ -98,6 +98,8 @@ pub(super) struct Plot {
     pub taken: Quarters,
     /// By the index of [`super::Settlement::models`].
     pub bodies: Vec<Arc<Body>>,
+    /// What the installation calls each of them, likewise.
+    pub names: Vec<String>,
     pub standing: Vec<Standing>,
 }
 

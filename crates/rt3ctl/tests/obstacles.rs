@@ -130,3 +130,38 @@ fn a_house_is_taken_down_for_what_it_would_cost_and_the_way_is_free() {
     }
     assert_eq!(again.state_digest(), session.state_digest());
 }
+
+/// Whatever way the search finds between two places the game then allows: it looks at all the
+/// ground the track covers, and the order at some of it.
+#[test]
+fn every_way_the_search_finds_may_be_laid() {
+    let Some(session) = game() else {
+        return;
+    };
+    let world = session.track_world();
+    let mut towns: Vec<WorldPoint> = session.places().iter().map(|town| town.at).collect();
+    towns.truncate(40);
+    let mut found = 0;
+    for (index, town) in towns.iter().enumerate() {
+        let near = |a: &&WorldPoint, b: &&WorldPoint| {
+            distance(**a, *town).total_cmp(&distance(**b, *town))
+        };
+        let others = towns
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index);
+        let to = others.map(|(_, at)| at).min_by(near).expect("another town");
+        let free = |at: WorldPoint| session.station_near(at, 0.0, 8.0 * CELL_UNITS);
+        let (Some(from), Some(to)) = (free(*town), free(*to)) else {
+            continue;
+        };
+        if let Some(route) = find_route(&world, from, to) {
+            found += 1;
+            let said = check(&session, &route.points);
+            let house =
+                matches!(&said, Err(Track::CrossesFootprint { slot, .. }) if *slot >= DRAWN_BASE);
+            assert!(!house, "{from:?} to {to:?}: {said:?}");
+        }
+    }
+    assert!(found > 25, "{found} ways");
+}
