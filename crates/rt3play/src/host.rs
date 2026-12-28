@@ -3030,12 +3030,27 @@ impl SessionHost {
         let short = self.session.player().cash < -last * YEARS_LEFT;
         // The years before the game began had no railway.
         let ran = self.session.month() >= 24;
-        (ran && short && last < 0.0 && before < 0.0).then(|| {
-            format!(
-                "Next: stop the losses, {} last year. The ledger shows on what.",
-                money(-last)
-            )
-        })
+        if !ran || !short || last >= 0.0 || before >= 0.0 {
+            return None;
+        }
+        use rt3_kit::companies::Line;
+        let costs = [
+            (Line::TrackMaintenance, "keeping track"),
+            (Line::StationMaintenance, "keeping stations"),
+            (Line::TrainMaintenance, "keeping trains"),
+            (Line::Fuel, "running trains"),
+            (Line::Interest, "interest"),
+            (Line::Overhead, "the office"),
+            (Line::Salaries, "salaries"),
+            (Line::IndustryProfits, "industry"),
+        ];
+        let cost = |line| books.line(line, 1).unwrap_or(0.0);
+        let most = costs.iter().min_by(|a, b| cost(a.0).total_cmp(&cost(b.0)));
+        Some(format!(
+            "Next: stop the losses, {} last year. Most went for {}.",
+            money(-last),
+            most?.1
+        ))
     }
 
     /// Whether the line the Route button last found, between the stations

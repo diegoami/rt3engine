@@ -954,4 +954,5 @@ fn an_electric_line_that_does_not_pay_is_told_so() {
     window = over(session);
     let next = window.host.guide().next;
     assert!(next.starts_with("Next: stop the losses, $"), "{next}");
+    assert!(next.ends_with("Most went for keeping trains."), "{next}");
 }
