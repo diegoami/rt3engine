@@ -320,6 +320,8 @@ pub struct SessionHost {
     borders: Vec<[WorldPoint; 2]>,
     /// What the player does with industry, and the clicks that are for it.
     dealing: works::Dealing,
+    /// What happened so far. The window's panel shows it.
+    log: Rc<std::cell::RefCell<crate::log::Log>>,
     /// The tower or the shed the station pane places beside the track.
     placing: Option<Serves>,
     /// What a train runs short of, by the orders and the month it was looked for at.
@@ -350,6 +352,8 @@ pub struct SessionHost {
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
     corner: Option<String>,
+    /// The host's clock at the last poll, which the sea goes by.
+    now_ms: u64,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -619,6 +623,7 @@ impl SessionHost {
             companies: false,
             borders,
             dealing: works::Dealing::default(),
+            log: Rc::default(),
             placing: None,
             advice: RefCell::default(),
             works_clicks: ClickRecogniser::default(),
@@ -635,6 +640,7 @@ impl SessionHost {
             ends: RefCell::default(),
             card: OnCard::default(),
             corner: None,
+            now_ms: 0,
         };
         host.news_read();
         host.read_industries();
@@ -679,6 +685,9 @@ impl SessionHost {
     /// Writes the towns' names over the world with `skin`'s lettering.
     pub fn with_skin(mut self, skin: Rc<Skin>) -> SessionHost {
         self.skin = Some(skin);
+        // The news is told in the original's own words where it has them.
+        self.written.forget_words();
+        self.log.borrow_mut().forget_words();
         self
     }
 
@@ -815,6 +824,15 @@ impl SessionHost {
         Some(why)
     }
 
+    /// A step of the sea on the card, some twenty in a second: with another one there is
+    /// another picture, in a game that stands still too.
+    pub fn sea(&self) -> u64 {
+        match self.in_perspective() {
+            true => self.now_ms / 50,
+            false => 0,
+        }
+    }
+
     /// Writes a line into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
@@ -908,6 +926,8 @@ impl SessionHost {
         }
         host.skin = skin;
         (host.card, host.corner) = (card.for_another_map(), corner);
+        host.log = Rc::clone(&self.log);
+        host.read_log();
         *self = host;
         self.kept = Kept::Reopened(self.session.tick());
         Ok(())
@@ -942,6 +962,14 @@ impl SessionHost {
         self.session.orders()
     }
 
+    /// The log reads a month as it begins, as it does when a kept game is worked out again.
+    fn note_the_month(&mut self) {
+        let month = u64::from(self.session.rules().ticks_per_month);
+        if self.session.tick().is_multiple_of(month) {
+            self.read_log();
+        }
+    }
+
     /// Steps the session `ticks` ticks (stopping at its horizon).
     pub fn advance(&mut self, ticks: u64) {
         let before = self.session.tick();
@@ -951,12 +979,16 @@ impl SessionHost {
             let told = self.session.news().len();
             for _ in 0..ticks {
                 self.session.step();
+                self.note_the_month();
                 if self.session.news().len() > told {
                     break;
                 }
             }
         } else {
-            self.session.step_ticks(ticks);
+            for _ in 0..ticks {
+                self.session.step();
+                self.note_the_month();
+            }
         }
         self.read_industries();
         let waits = self.session.asked().is_some();
@@ -976,6 +1008,7 @@ impl SessionHost {
     /// a stretch laid with one drag (P7): the gesture is the host's until it
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
         self.lay(&mut rest);
@@ -2789,6 +2822,13 @@ impl SessionHost {
         raster3d::DISTANCES.map(|away| (focal / away * cell).log2())
     }
 
+    /// Moves the view to a place of the log, near enough to see what is there.
+    pub(crate) fn show_place(&mut self, at: WorldPoint) {
+        let zoom = self.zoom().clamp(5.0, 7.0);
+        self.look_from(at, zoom);
+        self.drop_lens();
+    }
+
     /// The ground in the middle of the picture.
     pub(crate) fn middle(&self) -> WorldPoint {
         self.ground()
@@ -3972,6 +4012,7 @@ impl SessionHost {
             country: &country,
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
+            seconds: self.now_ms as f64 / 1000.0,
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
@@ -4086,7 +4127,7 @@ impl SessionHost {
         self.draw_cargo_map(&mut frame);
         let mut taken: Vec<[i64; 4]> = Vec::new();
         // Names would grow with the picture while the view flies.
-        let flies = self.lens > 1.05;
+        let flies = self.lens > 1.05 && !self.in_perspective();
         if let Some(goal) = self.goal().filter(|_| !flies) {
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far

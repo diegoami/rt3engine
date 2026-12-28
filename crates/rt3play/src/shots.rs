@@ -121,10 +121,10 @@ pub(crate) struct Bought {
 }
 
 /// Two ends of track this near to each other are of one line: a station lies between them.
-const JOINED: f64 = 4.0 * CELL_WORLD_UNITS;
+pub(crate) const JOINED: f64 = 4.0 * CELL_WORLD_UNITS;
 
 /// The town a place is nearest to.
-fn town(session: &Session, at: WorldPoint) -> String {
+pub(crate) fn town(session: &Session, at: WorldPoint) -> String {
     let places = session.places().iter();
     let near = places.min_by(|a, b| distance(a.at, at).total_cmp(&distance(b.at, at)));
     near.map_or_else(|| "nowhere".to_string(), |place| place.name.clone())
@@ -173,19 +173,30 @@ impl Shot {
         let Some(one) = &mut self.bought else {
             return;
         };
-        one.next = match next {
-            None => " Nothing else it could pay for was worth it.".to_string(),
-            Some((works, part)) => {
-                let all = session.industries();
-                let other = all.iter().find(|other| other.works == works);
-                other.map_or_else(String::new, |other| {
-                    let (what, town) = (other.label.to_lowercase(), town(session, other.at));
-                    let much = share(part);
-                    format!(" For its price, the {what} near {town} would bring {much}.")
-                })
-            }
-        };
+        one.next = next_best(&format!("{} near {}", one.what, one.town), next, session);
         self.words = bought(&[one]);
+    }
+}
+
+/// Which industry would have been the next best to buy instead of `one`, such as `sawmill near
+/// Bath`, and what it would bring.
+pub(crate) fn next_best(one: &str, next: Option<(usize, f64)>, session: &Session) -> String {
+    match next {
+        None => " Nothing else it could pay for was worth it.".to_string(),
+        Some((works, part)) => {
+            let all = session.industries();
+            let other = all.iter().find(|other| other.works == works);
+            let what = match other {
+                Some(other) => {
+                    let town = town(session, other.at);
+                    let what = format!("{} near {town}", other.label.to_lowercase());
+                    let which = if what == one { "another" } else { "the" };
+                    format!("{which} {what}")
+                }
+                None => "an industry that has closed since".to_string(),
+            };
+            format!(" For its price, {what} would bring {}.", share(part))
+        }
     }
 }
 

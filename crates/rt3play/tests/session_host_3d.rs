@@ -1124,3 +1124,22 @@ fn a_slow_card_is_told_of_once_and_kept() {
     host.draw_by_processor();
     assert!(told(&mut host, &[150; 200]).is_empty());
 }
+
+/// The sea moves by the window's clock, in a game that stands still too, and only where the
+/// card draws it.
+#[test]
+fn the_sea_has_the_window_draw_again_on_the_card_alone() {
+    let mut plain = host_3d(game_view());
+    let on_card = host_on_card(game_view());
+    settle(&mut plain, 10_000);
+    assert_eq!(plain.sea(), 0);
+    let Some(mut host) = on_card else { return };
+    settle(&mut host, 10_000);
+    let step = host.sea();
+    settle(&mut host, 10_010);
+    assert_eq!(host.sea(), step, "not with each poll");
+    settle(&mut host, 10_100);
+    assert!(host.sea() > step);
+    host.toggle_view();
+    assert_eq!(host.sea(), 0, "the 2D view has no waves");
+}

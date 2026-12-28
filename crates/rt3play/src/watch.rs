@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::CELL_WORLD_UNITS;
-use engine::session::{Session, TimedOrder};
+use engine::session::TimedOrder;
 use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
@@ -21,6 +21,7 @@ use crate::clock::{SessionClock, Speed};
 use crate::film::{stage, taken_back};
 use crate::launch::{run_of, Play};
 use crate::live::Feed;
+use crate::log;
 use crate::shots::{self, Eye, Flight, Kind, Scene, Shot};
 use crate::skin::Skin;
 use crate::store::Drawn;
@@ -445,7 +446,9 @@ pub fn poll(
         by_hand: watch.by_hand,
         film: watch.film,
     }));
+    host.read_log();
     let mut state = window::tell(chrome, host, clock);
+    chrome.set_log(host.log(), poll.t_ms);
     // One who watches is told money in one form, and in few letters.
     for (step, _) in &mut state.steps {
         *step = shorter(step);
@@ -525,6 +528,10 @@ fn only_looks(control: Control) -> bool {
             | Control::TurnTo(_)
             | Control::CloseBank
             | Control::BankScroll(_)
+            | Control::Log
+            | Control::LogTopic(_)
+            | Control::LogRow(_)
+            | Control::LogScroll(_)
             | Control::News
             | Control::NewsRow(_)
             | Control::NewsStatus
@@ -792,7 +799,7 @@ impl Watch {
                     self.carry_out(host, &mut day)?;
                 }
                 self.reach(host, &mut day);
-                self.tell(day, speed, host.session());
+                self.tell(day, speed, host);
                 // A train that is ridden beside goes on; what was done meanwhile is shown after.
                 let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
                 if !self.then.is_empty() && !rides {
@@ -810,7 +817,7 @@ impl Watch {
                 let mut day = Vec::new();
                 self.reach(host, &mut day);
                 if !day.is_empty() {
-                    self.tell(day, speed, host.session());
+                    self.tell(day, speed, host);
                     let rides = self.showing.as_ref().is_some_and(|showing| !showing.quiet);
                     if !self.then.is_empty() && !rides {
                         break;
@@ -846,6 +853,7 @@ impl Watch {
         };
         let order = one.order.clone();
         host.show_order(order.clone())?;
+        host.read_log();
         let shown = !self.tries.contains(&self.next);
         self.next += 1;
         if shown {
@@ -858,7 +866,7 @@ impl Watch {
     }
 
     /// Says what was done on a day, and chooses what is shown of it.
-    fn tell(&mut self, mut day: Vec<Shot>, speed: Speed, session: &Session) {
+    fn tell(&mut self, mut day: Vec<Shot>, speed: Speed, host: &SessionHost) {
         let mut taken = BTreeSet::new();
         let mut others: Vec<(String, bool)> = Vec::new();
         while let Some(entry) = self.diary.get(self.told) {
@@ -876,12 +884,13 @@ impl Watch {
             });
             let (words, weighty) = (entry.words.clone(), entry.weighty);
             let next = entry.next;
+            host.explain(entry);
             self.told += 1;
             if let Some((index, shot)) = of {
                 if shot.kind == Kind::Line {
                     shot.words = words;
                 } else if let Some(next) = next {
-                    shot.weigh(next, session);
+                    shot.weigh(next, host.session());
                 }
                 taken.insert(index);
             } else {
@@ -998,38 +1007,14 @@ impl Watch {
         let Some(goal) = host.goal() else {
             return;
         };
-        let done = goal.steps.iter().enumerate();
-        let done = done.filter(|(_, (_, done))| *done).map(|(index, _)| index);
-        let now: BTreeSet<usize> = done.collect();
-        let Some(reached) = &mut self.reached else {
-            // Such as that there is no other company yet.
-            self.reached = Some(now);
-            return;
-        };
-        let medal = goal
-            .medals
-            .first()
-            .map(|medal| medal.split([' ', ',', ':']));
-        let medal = medal
-            .and_then(|mut words| words.next())
-            .unwrap_or("the medal");
-        for index in &now {
-            if reached.insert(*index) {
-                let words = format!(
-                    "Reached: {}. That is {} of {} for {}.",
-                    shorter(&goal.steps[*index].0),
-                    now.len(),
-                    goal.steps.len(),
-                    medal.to_lowercase(),
-                );
-                day.push(Shot {
-                    kind: Kind::Goal,
-                    after: self.next,
-                    words,
-                    scene: Scene::Here,
-                    bought: None,
-                });
-            }
+        for words in log::reached(&goal, &mut self.reached) {
+            day.push(Shot {
+                kind: Kind::Goal,
+                after: self.next,
+                words,
+                scene: Scene::Here,
+                bought: None,
+            });
         }
     }
 
@@ -1210,7 +1195,7 @@ fn whole(host: &SessionHost) -> Eye {
         at: [0, 1].map(|axis| (low[axis] + high[axis]) / 2.0),
         zoom: (host.wide() / cells)
             .log2()
-            .clamp(shots::FAR, shots::NEAR - 1.0),
+            .clamp(host.zoom_ends()[1], shots::NEAR - 1.0),
     }
 }
 

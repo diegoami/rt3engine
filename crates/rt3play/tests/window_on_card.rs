@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use rt3play::chrome::{Control, List};
+use rt3play::{Poll, SessionHost};
 
 /// The ground is the map's own, then a cargo's colours, then the map's own again, and nothing
 /// of the game is changed by who draws it.
@@ -39,7 +40,15 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
             std::fs::write(dir.join(name), raster2d::png(frame)).expect("png");
         }
     };
-    let plain = window.host.frame().expect("a picture");
+    // Always at one moment of the sea's clock, for the sea moves.
+    let seen = |host: &mut SessionHost| {
+        host.poll(&Poll {
+            t_ms: 50,
+            ..Poll::default()
+        });
+        host.frame().expect("a picture")
+    };
+    let plain = seen(&mut window.host);
     dump("on-card.png", &window.frame());
     assert!(plain != flat, "the card has a picture of its own");
     window.click_control(Control::List(List::Cargoes), 100);
@@ -48,13 +57,22 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     let meat = names.iter().position(|name| name == "Meat").expect("meat");
     window.click_control(Control::MapCargo(Some(meat)), 200);
     settle(&mut window, 210);
-    let coloured = window.host.frame().expect("a picture");
+    let coloured = seen(&mut window.host);
     dump("on-card-meat.png", &window.frame());
     let pairs = plain.rgba.chunks(4).zip(coloured.rgba.chunks(4));
     let changed = pairs.filter(|(one, two)| one != two).count();
     assert!(changed * 4 > plain.rgba.len() / 4, "{changed} pixels");
     window.host.read_cargo_map(None);
-    assert!(window.host.frame().expect("a picture") == plain);
+    assert!(seen(&mut window.host) == plain);
+    // The towns have their names between two of the old steps of the zoom too.
+    let town = window.host.session().places()[0].at;
+    for zoom in [5.0, 5.5, 4.5, 3.5] {
+        window.host.look_from(town, zoom);
+        let frame = seen(&mut window.host);
+        let ink = |pixel: &&[u8]| pixel[..3] == [255, 222, 130] || pixel[..3] == [250, 250, 246];
+        let letters = frame.rgba.chunks(4).filter(ink).count();
+        assert!(letters > 60, "{letters} pixels of names at {zoom}");
+    }
     assert_eq!(window.host.card_failure(), None);
     assert_eq!(window.host.session().state_digest(), digest);
     let _ = std::fs::remove_dir_all(&dir);

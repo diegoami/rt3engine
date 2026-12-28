@@ -129,6 +129,11 @@ fn main() -> Result<(), String> {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
+        // Some way on in the sea's clock, when a wave stands.
+        host.poll(&Poll {
+            t_ms: 2_600,
+            ..Poll::default()
+        });
         let start = Instant::now();
         let frame = host.frame().map_err(|e| format!("{e:?}"))?;
         let took = start.elapsed().as_secs_f64() * 1000.0;
