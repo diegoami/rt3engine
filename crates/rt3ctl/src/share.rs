@@ -225,8 +225,8 @@ pub struct Found {
     pub outcome: Option<String>,
     /// The content it was played with, by its profile's name.
     pub profile: Option<String>,
-    /// The digest of the state it ends with: two with the same are one game.
-    pub state: Option<String>,
+    /// The digests of its orders and of the state it ends with: two with the same are one game.
+    pub digests: Option<[String; 2]>,
 }
 
 impl Found {
@@ -249,6 +249,7 @@ impl Found {
             let part = |name: &str| serde_json::from_str::<Value>(file[name].as_str()?).ok();
             (part("session")?, part("result"))
         };
+        let digest = |name: &str| session[name].as_str().map(str::to_string);
         let outcome = result.as_ref().and_then(|result| {
             let words = result["finish"]["scenario"].as_str()?;
             Some(words.to_string())
@@ -261,7 +262,9 @@ impl Found {
                 .filter(|_| result.is_some()),
             outcome,
             profile: session["profile"]["id"].as_str().map(str::to_string),
-            state: session["state_sha256"].as_str().map(str::to_string),
+            digests: digest("log_sha256")
+                .zip(digest("state_sha256"))
+                .map(Into::into),
         })
     }
 }
@@ -322,8 +325,8 @@ pub fn find(places: &[PathBuf]) -> Vec<Found> {
             .then_with(|| a.path.cmp(&b.path))
     });
     let mut games = std::collections::BTreeSet::new();
-    found.retain(|one| match &one.state {
-        Some(state) => games.insert((one.map.clone(), state.clone())),
+    found.retain(|one| match &one.digests {
+        Some(digests) => games.insert((one.map.clone(), digests.clone())),
         None => true,
     });
     found
@@ -476,7 +479,7 @@ mod tests {
     fn recorded_games_are_found_where_they_lie_wins_first() {
         let files = game().unpack(&std::env::temp_dir()).expect("a folder");
         let place = files.folder.join("place");
-        // Two games that end in the same state are one: these are others.
+        // Two with the same orders and the same end are one game: these end otherwise.
         let ends_with = |figure: &str| {
             let mut session: Value = serde_json::from_str(SESSION).expect("a session");
             session["state_sha256"] = json!(figure.repeat(64));
