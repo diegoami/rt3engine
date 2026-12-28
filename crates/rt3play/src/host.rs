@@ -24,6 +24,7 @@
 mod bank;
 mod cargo;
 mod cargomap;
+mod clearing;
 mod laying;
 mod news;
 mod next;
@@ -363,12 +364,15 @@ pub struct SessionHost {
     corner: Option<String>,
     /// What the panels need to the right of it.
     corner_room: i64,
+    /// How the view leans beyond its steps ([`SessionHost::lean`]).
+    lean: [f64; 2],
     /// Where the window's own words stand over the world.
     captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
     /// The clock that smoke goes by.
     wind: on_card::Wind,
+    glow: on_card::Glow,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -671,8 +675,10 @@ impl SessionHost {
             corner: None,
             corner_room: 0,
             captions: Vec::new(),
+            lean: [0.0; 2],
             now_ms: 0,
             wind: on_card::Wind::default(),
+            glow: on_card::Glow::default(),
         };
         host.news_read();
         host.read_industries();
@@ -828,7 +834,10 @@ impl SessionHost {
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
         let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
         Ok(match self.in_perspective() {
-            true => camera.with_lens(self.lens, self.terrain.as_ref()),
+            true => {
+                let camera = camera.leaning(self.lean);
+                camera.with_lens(self.lens, self.terrain.as_ref())
+            }
             false => camera,
         })
     }
@@ -1058,6 +1067,9 @@ impl SessionHost {
         let moment = (self.session.tick(), self.between.to_bits());
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
+        if let Some(months) = self.months_run() {
+            self.glow.pass(passed, months);
+        }
         self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
@@ -4121,6 +4133,27 @@ impl SessionHost {
         ))
     }
 
+    /// How many months the game has run, between two ticks too.
+    fn months_run(&self) -> Option<f64> {
+        let month = 28.0 * 1440.0;
+        let began = f64::from(self.session.scenario_start()?.year) * 12.0 * month;
+        let run = self.session.calendar_minute()? as f64 - began;
+        let tick = month / f64::from(self.session.rules().ticks_per_month);
+        Some((run - tick * (1.0 - self.between)).max(0.0) / month)
+    }
+
+    /// How far the light still has to glide: with another step there is another picture, in
+    /// a window that is not in front too.
+    pub fn light_behind(&self) -> i64 {
+        let months = self.months_run().filter(|_| self.in_perspective());
+        months.map_or(0, |months| self.glow.behind(months))
+    }
+
+    /// Holds the light at noon, or lets it go by from dawn to night and on.
+    pub fn freeze_at_noon(&mut self, noon: bool) {
+        self.glow.freeze(noon);
+    }
+
     /// The world as the graphics card draws it; `None` where it does not.
     fn frame_on_card(&self) -> Option<Frame> {
         let camera = self.camera().ok()?;
@@ -4233,6 +4266,7 @@ impl SessionHost {
             grove: natural.and_then(|all| all.grove.as_ref()),
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
+            light: self.months_run().map(|months| self.glow.light(months)),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,

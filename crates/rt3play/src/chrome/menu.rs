@@ -28,6 +28,7 @@ pub enum MenuDo {
     Drawer,
     Times,
     Lines,
+    Light,
     Slower,
     Faster,
     Smaller,
@@ -150,6 +151,7 @@ impl Chrome {
             MenuDo::Drawer => self.menu.wish = Some(Wish::Drawer),
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
+            MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
             MenuDo::Smaller | MenuDo::Larger => {
                 if let Some(size) = self.size_beside(what == MenuDo::Larger) {
                     self.menu.options.size = size;
@@ -220,6 +222,7 @@ impl Chrome {
             lines,
             times,
             speed,
+            noon,
             ..
         } = self.menu.options;
         // Between two buttons what is set stands with its name.
@@ -255,6 +258,10 @@ impl Chrome {
             (
                 "Events told in the corner".to_string(),
                 one(MenuDo::Lines, lines.words()),
+            ),
+            (
+                "Time cycles".to_string(),
+                one(MenuDo::Light, options::light_words(noon)),
             ),
         ]
     }

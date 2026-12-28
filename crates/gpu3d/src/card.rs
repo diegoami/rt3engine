@@ -14,8 +14,8 @@ use wgpu::{
 };
 
 use crate::place;
-use crate::{air, river, shore};
-use crate::{Country, Smoke, Spent, Still, Thing, Which, Worn};
+use crate::{air, daylight, river, shore};
+use crate::{Country, Daylight, Smoke, Spent, Still, Thing, Which, Worn};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -26,8 +26,6 @@ const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 /// The bytes of the card's two times of a picture.
 const TIMES: u64 = 16;
-/// Toward the light, as the rasteriser has it: from the south west.
-const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
 /// The sea's clock begins again after so many seconds: all that moves in it does so in
 /// whole parts of them.
 const CLOCK: f64 = 720.0;
@@ -171,6 +169,7 @@ pub struct Card {
     trails: Option<(Buffer, u32)>,
     /// The seconds of the smoke's clock.
     blown: f64,
+    light: Daylight,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
     /// The card's own clock, where it has one: its two times, and how many nanoseconds a
@@ -257,7 +256,7 @@ impl Card {
         });
         let ([per_view, per_sun], by_texture) = layouts(&device);
         let pipelines = pipelines(&device, [&per_view, &per_sun, &by_texture], samples);
-        let view = buffer(&device, 224, BufferUsages::UNIFORM);
+        let view = buffer(&device, 272, BufferUsages::UNIFORM);
         let shades = shades(&device);
         let shaded = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -338,6 +337,7 @@ impl Card {
             trails: None,
             strips: None,
             blown: 0.0,
+            light: daylight::PLAIN,
             canvas: None,
             clock,
             spent: Spent::default(),
@@ -682,6 +682,11 @@ impl Card {
         self.blown = seconds;
     }
 
+    /// The light from now on.
+    pub fn lit(&mut self, light: Daylight) {
+        self.light = light;
+    }
+
     /// The world as `camera` sees it, with what moves in it. The camera has a
     /// lens ([`Camera3::with_lens`]). The sea is as it is at `seconds` of any clock.
     pub fn draw(&mut self, camera: &Camera3, seconds: f64) -> Result<Frame, String> {
@@ -704,7 +709,12 @@ impl Card {
         let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
         let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.picture.is_some() && land.coloured.is_none());
-        let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
+        // A map of colours is seen in a plain light at any hour.
+        let light = match land.is_some_and(|land| land.coloured.is_some()) {
+            true => daylight::PLAIN,
+            false => self.light,
+        };
+        let long = light.sun.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
             let [right, up, forward] = [seen.right, seen.up, seen.forward];
             [right[axis], up[axis], forward[axis], 0.0]
@@ -725,7 +735,7 @@ impl Card {
                 NEAR,
                 HAZE_FROM.max(away * HAZE_TIMES),
             ])
-            .chain(SUN.map(|part| part / long))
+            .chain(light.sun.map(|part| part / long))
             .chain([seconds.rem_euclid(CLOCK)])
             .chain([
                 sides[0],
@@ -733,7 +743,8 @@ impl Card {
                 f64::from(u8::from(painted)),
                 f64::from(u8::from(streams)),
             ])
-            .chain(shade(&seen, away));
+            .chain(shade(&seen, away, light.sun))
+            .chain(light.numbers());
         self.queue.write_buffer(&self.view, 0, &floats(view));
         let canvas = self.canvas.as_ref().ok_or("no canvas")?;
         let mut work = self.device.create_command_encoder(&Default::default());
@@ -1011,7 +1022,7 @@ impl Card {
 
 /// The sun's picture for a view that looks from so far off, as the shader wants
 /// it: 24 numbers.
-fn shade(seen: &raster3d::Sighted, away: f64) -> [f64; 24] {
+fn shade(seen: &raster3d::Sighted, away: f64, sun: [f64; 3]) -> [f64; 24] {
     let long = |v: [f64; 3]| v.iter().map(|part| part * part).sum::<f64>().sqrt();
     let unit = |v: [f64; 3]| v.map(|part| part / long(v));
     let cross = |a: [f64; 3], b: [f64; 3]| {
@@ -1023,7 +1034,7 @@ fn shade(seen: &raster3d::Sighted, away: f64) -> [f64; 24] {
     };
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     // Away from the sun, and two axes across.
-    let from = unit(SUN.map(|part| -part));
+    let from = unit(sun.map(|part| -part));
     let right = unit(cross([0.0, 1.0, 0.0], from));
     let up = cross(from, right);
     // In steps, so that the size does not change with each picture of a flight.

@@ -127,7 +127,7 @@ impl Camera3 {
         let focal = FOCAL_HEIGHTS * f64::from(self.height);
         let away = focal / scale;
         let degrees = |preset: u8| f64::from(PITCH_DEGREES[usize::from(preset)]);
-        let own = degrees(self.pitch) - degrees(DEFAULT_PITCH);
+        let own = degrees(self.pitch) - degrees(DEFAULT_PITCH) + self.raise;
         let down = (tilt(away) + own).clamp(TILTS[0], TILTS[1]).to_radians();
         let fixed = |value: f64| (value * ANGLE_UNIT).round() as i64;
         let (sin_pitch, cos_pitch) = (fixed(down.sin()), fixed(down.cos()));
@@ -163,6 +163,23 @@ impl Camera3 {
         Camera3 {
             lens: Some(lens),
             ..tilted
+        }
+    }
+
+    /// The same view turned by so many degrees between the steps of the yaw, and looking so
+    /// many degrees steeper down: for the lens that it is given after this.
+    pub fn leaning(self, [turn, raise]: [f64; 2]) -> Camera3 {
+        if turn == 0.0 && raise == 0.0 {
+            return self;
+        }
+        let part = |value: i64| value as f64 / ANGLE_UNIT;
+        let yaw = part(self.sin_yaw).atan2(part(self.cos_yaw)) + turn.to_radians();
+        let fixed = |value: f64| (value * ANGLE_UNIT).round() as i64;
+        Camera3 {
+            sin_yaw: fixed(yaw.sin()),
+            cos_yaw: fixed(yaw.cos()),
+            raise,
+            ..self
         }
     }
 

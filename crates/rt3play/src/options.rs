@@ -66,6 +66,16 @@ pub struct Options {
     /// How large the panels are, in percent of what is usual for the window. A window
     /// without the room for it has the nearest that it has room for.
     pub size: u32,
+    /// The light stays at noon, and does not go by from dawn to night and on.
+    pub noon: bool,
+}
+
+/// The original's words for the two (`RT3.lng`, 2694 and 2707).
+pub fn light_words(noon: bool) -> &'static str {
+    match noon {
+        true => "Frozen at noon",
+        false => "Normal day/night cycling",
+    }
 }
 
 impl Default for Options {
@@ -75,6 +85,7 @@ impl Default for Options {
             times: false,
             speed: Speed::default(),
             size: 100,
+            noon: false,
         }
     }
 }
@@ -98,6 +109,7 @@ impl Options {
                     options.speed = one.map_or(options.speed, |one| one.0);
                 }
                 "frame-times" => options.times = value == "yes",
+                "light" => options.noon = value == "noon",
                 "panel-size" => {
                     let size = value.parse().ok();
                     let size = size.filter(|size| Board::SIZES.contains(size));
@@ -113,11 +125,12 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
-            self.size
+            self.size,
+            if self.noon { "noon" } else { "cycling" }
         )
     }
 }
@@ -170,6 +183,7 @@ mod tests {
             times: true,
             speed: Speed::Fast,
             size: 125,
+            noon: true,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
