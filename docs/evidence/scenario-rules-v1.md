@@ -130,13 +130,13 @@ one. A sandbox has no money and judges them as before.
 **Since version 9** ([speeds-and-lines-v1.md](speeds-and-lines-v1.md), #411) the facts have the company's average speed of all it hauls, of
 express and of freight, its miles and pieces of track, the last by territory too, and how many territories it joins. 14 medals more
 can be judged with costs: gold and silver of *Germany*, *Orient Express* and *Tex-Mex*, silver of *Britain*, gold of *South East USA*, and every one
-of *East of Mississippi* and *State of Germany*. What still cannot be:
+of *East of Mississippi* and *State of Germany*. What still cannot be ([version 12](seven-maps-v1.md#the-electricity-of-france) counts the electricity):
 
 | Scenario | Not judged | It asks for |
 | --- | --- | --- |
 | *Britain*, *Germantown* | gold | the number of companies: chairmen could still found some, which is not built (#429) |
 | *Third Republic* | gold | the highest net worth of all players, for the same reason |
-| *France* | every medal | electricity |
+| *France*, before version 12 | every medal | electricity |
 | *Greenland Growing* | every medal | seeded land |
 
 *Southern Pacific*, whose medals ask for the highest of all companies, can be judged since #429.

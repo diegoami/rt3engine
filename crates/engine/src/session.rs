@@ -454,6 +454,8 @@ pub struct Session {
     /// the map's freight: a boot input and the state that follows. `None` where
     /// nobody can own any.
     industry: Option<Box<Industry>>,
+    /// The electricity that was made, in a game that counts it.
+    power: industry::Power,
     /// The original's prices and the locomotives on sale, in a game that has them:
     /// a boot input and what the scenario's events make of it. `None` where track
     /// has one price a unit and every locomotive is sold.
@@ -745,6 +747,27 @@ pub struct ScenarioRules {
 /// time goes on, and no more at what was taken back by then (#576), 11 since a map is
 /// corrected as the original corrects it ([`rt3_kit::corrections`], #604).
 pub const RULES_VERSION: u32 = 11;
+/// Since this one electricity is counted too. A new game has it only where its map asks for
+/// it ([`rules_for`]).
+pub const RULES_COUNTING_POWER: u32 = 12;
+
+/// The version of the facts that a new game of a map with these rules is judged by.
+pub fn rules_for(rules: &Rules) -> u32 {
+    let conditions = rules.events().iter().flat_map(|event| &event.conditions);
+    let asks = conditions.map(|one| one.measure).any(of_power);
+    match asks {
+        true => RULES_COUNTING_POWER,
+        false => RULES_VERSION,
+    }
+}
+
+/// Whether a measure is of the electricity that power plants make.
+fn of_power(measure: Measure) -> bool {
+    matches!(
+        measure,
+        Measure::GameElectricity(_) | Measure::CompanyElectricity(_)
+    )
+}
 /// The first version whose maps are corrected.
 pub const CORRECTED_SINCE: u32 = 11;
 /// The first version that looks at what was placed as time goes on. The original does as
@@ -792,6 +815,7 @@ fn measured(measure: Measure, version: u32) -> bool {
         | Measure::CompanyTerritoriesConnected => version >= SPEEDS_SINCE,
         Measure::TrackPieces(_, part) => version >= SPEEDS_SINCE && of_our_track(part),
         _ if events::drawn_or_felt(measure) => version >= 6,
+        _ if of_power(measure) => version >= RULES_COUNTING_POWER,
         _ => false,
     }
 }
@@ -938,6 +962,8 @@ impl Facts for At<'_> {
             Measure::CompanyIndustryProfit(period) => {
                 self.session.industry_profit(period == Period::YearToDate)? as i64
             }
+            Measure::GameElectricity(period) => self.session.power.of(None, period),
+            Measure::CompanyElectricity(period) => self.session.power.of(Some(0), period),
             Measure::Random(most) => {
                 let mut draws = self.draws?.borrow_mut();
                 i64::from(draws.between(1, i32::from(most)))
@@ -1944,6 +1970,7 @@ impl Session {
             fleet: None,
             land: None,
             industry: None,
+            power: Default::default(),
             trade: None,
             events: None,
             money: None,
@@ -2046,6 +2073,7 @@ impl Session {
             fleet: None,
             land: None,
             industry: None,
+            power: Default::default(),
             trade: None,
             events: None,
             money: None,
@@ -2148,6 +2176,7 @@ impl Session {
                             | Measure::TerritoryToTerritory { .. }
                             | Measure::TerritoryToCity { .. } => self.land.is_some(),
                             Measure::CompanyIndustryProfit(_) => self.industry.is_some(),
+                            _ if of_power(measure) => self.industry.is_some(),
                             Measure::CompanySpeed(class, _) => self.speed(class, ever).is_some(),
                             Measure::CompanyTerritoriesConnected => self.land.is_some(),
                             Measure::TrackPieces(owner, _) => {
@@ -3207,6 +3236,13 @@ impl Session {
     /// The map's freight as it is now. It is worked out as far as it is needed;
     /// a host that asks for it at each tick spreads the work. Let go of it before
     /// asking the session anything else about goods: that waits for it.
+    ///
+    /// **It brings the goods up to this tick.** Between two ticks that changes nothing. *In* a
+    /// step it does: what the step does to the goods after it would come later in their day
+    /// than in the games that were kept. So a step asks for it where it changes something, as
+    /// it always did, and no more often; a question on every tick is put to what stands there
+    /// already, as `Carriage::was_visited` does. The play that goes on with a kept game
+    /// (`a_game_without_a_level_is_played_as_it_was`) holds this.
     pub fn freight(&self) -> Option<std::sync::MutexGuard<'_, crate::freight::Freight>> {
         let carriage = self.carriage.as_ref()?;
         Some(carriage.freight(self.tick))
@@ -5375,6 +5411,7 @@ impl Session {
             out.push('\n');
         }
         self.write_industry(&mut out);
+        self.power.write(&mut out);
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }

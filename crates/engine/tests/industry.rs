@@ -5,10 +5,14 @@ mod ore;
 
 use std::collections::BTreeMap;
 
+use engine::freight::{Freight, Special};
 use engine::industry::{IndustryRefusal, IndustryRules, IndustryType, BUILT_WORKS_BASE};
 use engine::prices::{LocomotivePrice, Prices, Shortfall};
 use engine::rules::{Rules, Verdict};
-use engine::session::{Outcome, Refusal, ScenarioRules, Session, SessionOrder, RULES_VERSION};
+use engine::session::{
+    rules_for, Outcome, Refusal, ScenarioRules, Session, SessionOrder, RULES_COUNTING_POWER,
+    RULES_VERSION,
+};
 use engine::territory::{Territories, Territory};
 use engine::track::{BuildTrackPath, StationRefusal, WorldPoint};
 use ore::*;
@@ -449,6 +453,10 @@ fn an_older_game_has_no_industry_and_keeps_its_state() {
 
 /// Gold at a week's end once the industry has earned so much.
 fn asks_for(profit: i32, period: Period, version: u32) -> ScenarioRules {
+    asks(Measure::CompanyIndustryProfit(period), profit, version)
+}
+
+fn asks(measure: Measure, least: i32, version: u32) -> ScenarioRules {
     let none = || EffectList {
         target: Target::Tested,
         territory: 0,
@@ -482,9 +490,9 @@ fn asks_for(profit: i32, period: Period, version: u32) -> ScenarioRules {
         territory: Filter::All,
         conditions: vec![Condition {
             kind: 0,
-            measure: Measure::CompanyIndustryProfit(period),
+            measure,
             comparison: Comparison::AtLeast,
-            operand: Operand::Value(profit),
+            operand: Operand::Value(least),
             join: Fold::And,
             places: [0, 0],
             cargo: None,
@@ -529,6 +537,71 @@ fn a_medal_for_industry_profit_is_judged_by_what_the_companys_own_earned() {
         older.step_ticks(20 * TPM);
         assert_eq!(older.outcome(), Outcome::Pending);
     }
+}
+
+/// A power plant makes 20 gigawatt-hours of a load, and a nuclear one six times that
+/// (`0x00411399`). *France* asks for them.
+#[test]
+fn the_electricity_of_the_companys_plants_is_counted_where_a_map_asks_for_it() {
+    let gold = Verdict::Won(kind::Medal::Gold);
+    let measure = Measure::CompanyElectricity(Period::LifeToDate);
+    let start = |special, version| {
+        let mut map = map(12.0);
+        let plant = &mut map.kinds[2];
+        plant.special = special;
+        // Three loads a year, and it makes nothing that is carried.
+        plant.recipes[0].output = None;
+        plant.recipes[0].inputs = vec![(ORE, 3.0)];
+        let mut freight = Freight::new(map, 3, 1).expect("freight");
+        freight.warm_up();
+        let session = plain().with_prices(prices()).expect("prices");
+        let session = session.with_freight(opened(freight)).expect("freight");
+        let session = session.with_industry(kinds()).expect("industry");
+        session
+            .with_rules(asks(measure, 100, version))
+            .expect("rules")
+    };
+    let made = |special| {
+        let mut session = start(special, RULES_COUNTING_POWER);
+        assert!(session.can_judge(gold));
+        assert_eq!(
+            rules_for(&asks(measure, 100, 0).rules),
+            RULES_COUNTING_POWER
+        );
+        order(&mut session, build("Smithy", BESIDE));
+        session.step_ticks(12 * TPM);
+        let years = [true, false].map(|year| session.electricity(year).expect("counted"));
+        assert_eq!(years[0], 0, "a new year");
+        let again = Session::replay(
+            start(special, RULES_COUNTING_POWER),
+            session.orders(),
+            12 * TPM,
+        );
+        assert_eq!(again.unwrap().state_digest(), session.state_digest());
+        // One that is sold makes nothing more for the company, and what it made stays.
+        let mut sold = session.clone();
+        order(&mut sold, sell(FIRST));
+        sold.step_ticks(6 * TPM);
+        assert_eq!(sold.electricity(false), Some(years[1]));
+        session.step_ticks(36 * TPM);
+        let won = matches!(session.outcome(), Outcome::Medal { .. });
+        assert!(won, "{:?}", session.electricity(false));
+        years[1]
+    };
+    let (coal, nuclear) = (made(Special::Electric), made(Special::Nuclear));
+    // Three loads of the year, by what the price makes it burn: a dear fuel puts a nuclear one
+    // off less.
+    assert!((30..=75).contains(&coal), "{coal}");
+    assert!(
+        (6.0..7.5).contains(&(nuclear as f64 / coal as f64)),
+        "{nuclear} and {coal}"
+    );
+    let older = start(Special::Electric, RULES_VERSION);
+    assert!(!older.can_judge(gold) && older.electricity(false).is_none());
+    assert_eq!(
+        rules_for(&asks_for(0, Period::LifeToDate, 0).rules),
+        RULES_VERSION
+    );
 }
 
 #[test]
