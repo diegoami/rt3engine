@@ -20,13 +20,30 @@ So a month of ours, begun from the original's own save, comes to nearly the same
 
 ## The same start, carried on here
 
-The bot played straight from the same save, eight seeds, ten years: three farms each, **no line and no train at all,** where it had one line, nine trains and $1.8M of fares there. That looked like a fault of ours, and was followed up:
+The bot from the same save for ten years, ten seeds played straight and ten by the mirror in our own engine:
 
-1. **Not chance:** all eight were alike. Seeds change little in the first months, so eight runs from one save are not eight draws. *A draw for level 1 has to be another start.*
+| 1835 to 1844 | The original | Here, straight | Here, by the mirror |
+| --- | ---: | ---: | ---: |
+| Lines laid | 1, in June 1835 | none in 9 of 10, one in May 1844 | none in 10 |
+| Fares and freight | $1.84M | 0, one with $0.29M | 0 |
+| Profit of industry | $1.04M | $0.32M to $0.49M | $0.32M to $0.49M |
+| Book value at the end | $1.92M | $1.31M to $1.70M | $1.29M to $1.45M |
+
+**So the bot did better there than here,** from this start. That looked like a fault of ours, and was followed up:
+
+1. **Seeds are no draws here:** nearly all were alike. They change little in the first months, so ten runs from one save are not ten draws. *A draw for level 1 has to be another start.*
 2. **Not the goods.** Round all towns on 28 May 1835, in the original's save and in our run from January to that day: 17 cargoes, loads within a few per cent (cotton 82.6 and 81.6, livestock 34.3 and 34.4), mean prices within half a per cent (`cargo run --release -p rt3ctl --example goods_beside -- FIRST.gms LATER.gms`).
 3. **The bot without a memory sees the same line in both** on that day: Paragould to Jackson City for $826K, with $177K a year in the original's world and $188K in ours.
-4. **It is what the bot remembers.** It looks at all towns on the first day, and again only at the end of a year in which nothing was built. On the first day it finds no line worth its price here, buys a farm, and holds to that look. Sixty days later the same map has a line at 23 % a year. In the original it took another, poorer line in the summer, 13 % a year, just above its bar of 12; why it passed the bar there and not here was not traced.
+4. **It is what the bot remembers.** It looks at all towns on the first day, and again only at the end of a year in which nothing was built. On the first day it finds no line worth its price here, buys a farm, and holds to that look. Sixty days later the same map has a line at 23 % a year. 
+5. **Why it laid another, poorer line there in June: one house.** Baton Rouge to Lafayette stood in its memory at $567,699, 10.5 % a year, under its bar of 12. By the end of May Baton Rouge had 13 houses there and not 14. The bot takes the size of a station from the houses, so it reckoned with a medium one, $100,000 cheaper: $467,699, 13.8 %. In twelve runs of ours Baton Rouge kept its 14. All towns together had 491 houses there, and 485 to 491 in ours: one house more or less is chance, and here it decided between a railway and ten years of farms.
 
-**So the engine agrees with the original here, and the bot has a weakness** that no trial of ours had shown: it judges a map by its first day. In fresh games on this map it begins with an industry in six of twelve, and four of seven such games had no train after five years.
+## What held it back there
+
+- **Money, from 1836 to 1842.** Two bonds by January 1837, and farms with them. From then on $110,000 of interest a year took most of what came in, and cash stayed between $120,000 and $300,000: no line could be paid.
+- **From February 1843 the ban** described above, with $1M in hand: it wanted a line from New Orleans, joined to its own.
+
+## What follows
+
+**The engine agrees with the original here, and the bot has a weakness** that no trial of ours had shown: it judges a map by its first day. In fresh games on this map it begins with an industry in six of twelve, and four of seven such games had no train after five years.
 
 *For a later version, not tried:* to look round again after some months, as long as it has no train; or not to spend all on the first day. It needs its own condition and seeds that nothing was played on.
