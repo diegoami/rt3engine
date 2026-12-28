@@ -9,9 +9,9 @@ use engine::level::Level;
 use engine::money::Deal;
 use engine::rules::Verdict;
 use engine::services::Serves;
-use engine::session::{Refusal, Session, SessionOrder, Voice};
+use engine::session::{BuyRefusal, Refusal, Session, SessionOrder, Voice};
 use engine::territory::Way;
-use engine::track::StationRefusal;
+use engine::track::{StationRefusal, STATION_CATCHMENT};
 use rt3_kit::events::kind::{Haul, Measure, Medal, Period};
 use rt3ctl::session_cmd::{route_order, run, Action, Opened, SessionCommand, SessionStore};
 
@@ -164,7 +164,7 @@ impl Game {
         let away = |point: &[f64; 2]| engine::track::distance(*point, centre);
         points.sort_by(|a, b| away(a).total_cmp(&away(b)));
         if self.well_placed {
-            points.retain(|point| away(point) <= engine::track::STATION_CATCHMENT);
+            points.retain(|point| away(point) <= STATION_CATCHMENT);
             let freight = session.freight().expect("freight");
             let buildings: Vec<([f64; 2], u32)> = (freight.standing())
                 .map(|(_, one)| ([one.x, one.z].map(|at| at * CELL_UNITS), one.size))
@@ -204,7 +204,12 @@ impl Game {
                 (None, Some(to)) => {
                     let to = places.iter().find(|p| p.name == to)?.at;
                     let there = tried.station_near(to, 0.0, 8.0 * CELL_UNITS)?;
-                    tried.apply(build(there)).ok()?;
+                    let other = SessionOrder::BuildTracksideStation {
+                        at: there,
+                        heading: 0.0,
+                        size: size.unwrap_or_default(),
+                    };
+                    tried.apply(other).ok()?;
                     tried.built_stations().len()
                 }
                 (None, None) => return Some(0.0),
@@ -245,18 +250,31 @@ impl Game {
         self.train(1, locomotive);
     }
 
-    /// Another train of 8 cars up and down the line, by its number.
+    /// Another train of 8 cars up and down the line, by its number. What is short for it the
+    /// bank or the exchange gives: a line round the houses (`obstacles` 1) can take it all.
     fn train(&mut self, train: usize, locomotive: &str) {
+        let cars = vec!["Boxcar".to_string(); 8];
+        let dear = |game: &Game| {
+            let refused = game.session().check_buy(locomotive, &cars);
+            matches!(refused, Err(BuyRefusal::TooExpensive(_)))
+        };
+        while dear(self) && (self.try_deal(Deal::IssueBond) || self.try_deal(Deal::IssueShares)) {}
         self.order(SessionOrder::BuyTrain {
             locomotive: locomotive.to_string(),
-            cars: vec!["Boxcar".to_string(); 8],
+            cars: cars.clone(),
         });
-        let ids: Vec<usize> = self
-            .session()
-            .built_stations()
-            .iter()
-            .map(|s| s.id)
+        self.send(train);
+    }
+
+    /// Sends a train up and down the whole line that the first station is on.
+    fn send(&mut self, train: usize) {
+        let places = self.session().station_places();
+        let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
+        let ids: Vec<usize> = (self.session().built_stations().iter())
+            .map(|station| station.id)
             .collect();
+        let line = chain(ids[0]);
+        let ids: Vec<usize> = ids.into_iter().filter(|id| chain(*id) == line).collect();
         let back = ids.iter().rev().skip(1);
         self.order(SessionOrder::AssignSchedule {
             train,
@@ -322,6 +340,11 @@ impl Game {
         takes
     }
 
+    /// Borrows until so much is in hand, as far as the bank goes along.
+    fn borrow_up_to(&mut self, cash: f64) {
+        while self.session().player().cash < cash && self.try_deal(Deal::IssueBond) {}
+    }
+
     fn trains(&self) -> Vec<usize> {
         self.session().trains().iter().map(|one| one.id).collect()
     }
@@ -382,7 +405,9 @@ fn ireland_is_won_by_hauling_clothing() {
     // receipt.
     assert!(paid <= revenue && trips.len() > 10, "{paid} of {revenue}");
 
-    // Dublin pays the most for it.
+    // Dublin pays the most for it. The way there leads round houses since track no longer runs
+    // through them (`obstacles` 1), and asks for more than the line has put by.
+    game.borrow_up_to(800_000.0);
     game.station("Dublin", Some(2), None);
     game.track(2, 3);
     // Two trains keep the line working through the medal deadline (#433). One brought 45 of
@@ -432,26 +457,47 @@ fn louisiana_is_won_with_what_a_train_earns() {
     for medal in [Medal::Gold, Medal::Silver, Medal::Bronze] {
         assert!(game.session().can_judge(Verdict::Won(medal)), "{medal:?}");
     }
-    game.line(&["Beaumont", "Houston", "Austin"], "American 4-4-0 Loco");
-    game.train(2, "American 4-4-0 Loco");
-    // Halfway new locomotives take the place of the old ones, whose keep has more than
-    // doubled by then (#413). One that crashes before is replaced within the year.
+    // Track goes round houses (`obstacles` 1), nobody lends here, and the line that stood here,
+    // from Beaumont by Houston to Austin, left nothing for its train. Of the lines looked at
+    // this one earns most: it begins small and goes on to Mobile once that is paid for.
+    let engine = "American 4-4-0 Loco";
+    game.line(&["Baton Rouge", "New Orleans"], engine);
+    game.train(2, engine);
+    // The goal's other end, while there is room: in thirty years houses come to stand on every
+    // place of the town, but not on track or beside it.
+    game.station("St. Louis", None, None);
     let mut bought = 2;
-    for _ in 0..15 {
+    let mut wanted = 2;
+    for year in 1..=30 {
         game.step(YEAR);
-        while game.trains().len() < 2 {
+        if wanted == 2 && game.session().player().cash > 1_000_000.0 {
+            game.station("Mobile", Some(2), None);
+            game.track(2, 4);
+            for train in game.trains() {
+                game.send(train);
+            }
+            wanted = 3;
+        }
+        // Halfway new locomotives take the place of the old ones, whose keep has more than
+        // doubled by then (#413). One that crashes before is replaced within the year.
+        if year == 15 {
+            for train in game.trains() {
+                game.order(SessionOrder::RetireTrain { train });
+            }
+        }
+        // Once it is off the market the fastest that costs no more than twice as much.
+        let offers = game.session().on_sale().expect("a market");
+        let same = offers.iter().find(|one| one.name == engine);
+        let cheap = offers.iter().filter(|one| one.price <= 80_000.0);
+        let fastest = cheap.max_by(|a, b| a.top_speed.total_cmp(&b.top_speed));
+        let next = same.or(fastest).expect("a locomotive").name.clone();
+        while game.trains().len() < wanted {
             bought += 1;
-            game.train(bought, "American 4-4-0 Loco");
+            game.train(bought, &next);
         }
     }
-    for train in game.trains() {
-        game.order(SessionOrder::RetireTrain { train });
-    }
-    // Three now, for two leave some of what the towns have since #616.
-    for train in 1..=3 {
-        game.train(bought + train, "American 4-4-0 Loco");
-    }
-    game.step(15 * YEAR + 10 * MONTH);
+    assert_eq!(wanted, 3, "it came to Mobile");
+    game.step(10 * MONTH);
     let cash = game.session().player().cash;
     assert!(cash > 8_000_000.0, "{cash}");
     let loads = game.session().hauled(None, Period::LifeToDate).unwrap();
@@ -461,9 +507,7 @@ fn louisiana_is_won_with_what_a_train_earns() {
         (10_000.0..60_000.0).contains(&each),
         "{each} for {loads} loads"
     );
-    game.station("New Orleans", None, Some("St. Louis"));
-    game.station("St. Louis", Some(4), None);
-    game.track(4, 5);
+    game.track(2, 3);
     assert_eq!(game.session().outcome().describe(), "pending");
     game.step(2 * MONTH);
     assert_eq!(
