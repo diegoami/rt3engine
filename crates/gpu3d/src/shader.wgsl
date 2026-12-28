@@ -105,10 +105,13 @@ struct Shade { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
 // How much of the sun comes to a place: 1 all of it. Off the sun's picture it
 // all does, and near its edge the shadows grow faint.
 fn sun_at(world: vec3f, normal: vec3f) -> f32 {
+  // At night, under clouds and on a side away from the sun nobody asks.
+  if (view.zenith.w * view.weather.x == 0.0 || dot(normal, view.sun.xyz) <= 0.0) { return 1.0; }
   let texel = view.shade_reach.z;
   // Away from its own face, that a face does not lie in its own shadow.
   let to = in_the_sun(world + normalize(normal) * texel * 1.5);
   let edge = max(abs(to.x), abs(to.y));
+  if (edge >= 0.98) { return 1.0; }
   let uv = vec2f(to.x, -to.y) * 0.5 + 0.5;
   let near = to.z + 0.5 * texel / view.shade_reach.y;
   let step = view.shade_reach.w;
@@ -136,13 +139,22 @@ fn slope(world: vec3f, normal: vec3f) -> f32 {
 
 // The ground's grain, laid by the map's plane, and on a steep slope by the
 // upright plane it is nearest to, where the map's would draw it out in streaks.
-fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
+fn grain_at(world: vec3f, normal: vec3f, much: f32) -> vec3f {
   let to = pow(abs(normalize(normal)), vec3f(4.0));
   let share = to / (to.x + to.y + to.z);
   let p = world / 184.0;
-  return textureSample(grain, smooth_, p.zy).rgb * share.x
-    + textureSample(grain, smooth_, p.xz).rgb * share.y
-    + textureSample(grain, smooth_, p.xy).rgb * share.z;
+  let x = dpdx(p);
+  let y = dpdy(p);
+  // Where none of it shows, or hardly any of one side, there is no look at it.
+  var seen = vec3f(0.5);
+  if (much > 0.0) {
+    seen = textureSampleGrad(grain, smooth_, p.xz, x.xz, y.xz).rgb * share.y;
+    let level = vec3f(0.5) * (share.x + share.z);
+    if (share.x + share.z < 0.01) { return seen + level; }
+    seen += textureSampleGrad(grain, smooth_, p.zy, x.zy, y.zy).rgb * share.x
+      + textureSampleGrad(grain, smooth_, p.xy, x.xy, y.xy).rgb * share.z;
+  }
+  return seen;
 }
 
 // The sky's colour one way up, with the clouds there.
@@ -163,19 +175,28 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
 
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
-  let fine = grain_at(in.world, in.normal) * 2.0 - 1.0;
   let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg * vec2f(1.0, 1.0 - view.map.w);
   let far = distance(in.world, view.eye.xyz);
   // Less at the feet, where a spot of it is many pixels wide.
   let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
-  let painted = picture.rgb + fine * (1.0 - picture.a) * near * view.map.z;
+  let much = (1.0 - picture.a) * near * view.map.z;
+  let fine = grain_at(in.world, in.normal, much) * 2.0 - 1.0;
+  let painted = picture.rgb + fine * much;
   let land = (painted * 0.949 + 0.039) * slope(in.world, in.normal) * view.horizon.w;
   let depth = water.r + water.g;
+  // The sea begins slowly, far out in its first cell, and its bed shows through;
+  // a river, which may be a cell wide, has a firmer edge.
+  let river = water.g / max(depth, 0.001);
+  let cover = smoothstep(mix(0.5, 0.42, river), mix(1.0, 0.72, river), depth);
+  let here = in.world.xz / 130.0;
+  let x = dpdx(here);
+  let y = dpdy(here);
+  // Dry land asks nothing of the water.
+  if (cover == 0.0) { return vec4f(hazy(land, in.world), 1.0); }
   // Two pictures of unrest that go over each other.
   let clock = view.sun.w;
-  let here = in.world.xz / 130.0;
-  let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
-    + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
+  let unrest = textureSampleGrad(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0), x, y).r
+    + textureSampleGrad(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0), x * 1.7, y * 1.7).r - 0.9;
   // It mirrors the sky, as the original's does at its highest detail.
   let way = normalize(in.world - view.eye.xyz);
   let up = normalize(vec3f(way.x, abs(way.y), way.z) + vec3f(unrest, 0.0, unrest) * 0.04);
@@ -186,10 +207,6 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   var wave = mix(SEA * view.lights.x, sky, mirrors);
   wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
   wave += unrest * 0.035 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
-  // The sea begins slowly, far out in its first cell, and its bed shows through;
-  // a river, which may be a cell wide, has a firmer edge.
-  let river = water.g / max(depth, 0.001);
-  let cover = smoothstep(mix(0.5, 0.42, river), mix(1.0, 0.72, river), depth);
   let colour = mix(land, wave, cover * mix(0.96, 0.9, river));
   return vec4f(hazy(colour, in.world), 1.0);
 }

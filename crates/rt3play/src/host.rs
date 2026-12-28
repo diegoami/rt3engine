@@ -4118,6 +4118,7 @@ impl SessionHost {
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let mut input = self.still_input();
+            self.leave_out_the_far(&mut input, camera);
             input.models = self.placed(&input);
             let scene = self.built(&input);
             // The map of a cargo has colours for its ground, and nothing in their way.
@@ -4162,6 +4163,19 @@ impl SessionHost {
     /// The trees that are seen.
     fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
         assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// Leaves the buildings out that are far beside the frame: a map has thousands.
+    fn leave_out_the_far(&self, input: &mut SceneInput, camera: raster3d::Camera3) {
+        // Higher than any building, and farther than one keeps a house of a town away.
+        const REACH: f64 = 1500.0;
+        let sight = world::Sight::new(camera, self.core.view().px_per_cell());
+        let terrain = self.terrain.as_ref();
+        input.footprints.retain(|one| {
+            let [x, z] = one.centre;
+            let base = terrain.and_then(|terrain| raster3d::ground_at(terrain, x, z));
+            sight.may_show(one.centre, base.unwrap_or_default(), REACH)
+        });
     }
 
     /// The fields of the farms that stand. None yet: the engine draws their shapes when a

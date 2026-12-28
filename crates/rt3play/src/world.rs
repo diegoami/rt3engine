@@ -167,6 +167,19 @@ impl Sight {
         }
     }
 
+    /// Whether anything that stands within `reach` world units of `at`, however small it is
+    /// drawn and as high, may be in the frame.
+    pub fn may_show(&self, at: WorldPoint, base: f64, reach: f64) -> bool {
+        let Some(camera) = &self.camera else {
+            return true;
+        };
+        let margin = reach * self.px_per_unit;
+        let height = (base * HEIGHT_FIXED_PER_UNIT as f64).round() as i64;
+        let (x, y) = camera.pixel([to_fixed(at[0]), height, to_fixed(at[1])]);
+        let within = |value: f64, side: u32| value >= -margin && value <= f64::from(side) + margin;
+        within(x, camera.width()) && within(y, camera.height())
+    }
+
     /// Whether a thing `reach` world units about `at`, standing on
     /// `base`, is in the frame and [`LEAST_PIXELS`] across.
     pub fn shows(&self, at: WorldPoint, base: f64, reach: f64) -> bool {

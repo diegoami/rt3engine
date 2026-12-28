@@ -148,6 +148,49 @@ game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures 
 The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
 second line of *F9* will tell, *wait* and *card* above all.
 
+### What a picture is made of
+
+Counted on 2026-12-28 in a storm in the sixth month over Rome, a finished game of *Italy* of 1,242 orders, 1024 x 768:
+
+| | draws | triangles |
+| --- | ---: | ---: |
+| the ground | 1 | 344,064 |
+| buildings and what else stands, 510 | 32 | 112,762 |
+| bridges and buffer stops, 81 | 3 | 2,482 |
+| vehicles, 256 | 6 | 32,964 |
+| trees, 12,378 | 84 | 56,417 |
+| rails and gravel | 1 | 25,982 |
+| waves and streams | 2 | 47,162 |
+| rain, 7,000 streaks; smoke, 172 places; lamps, 1,259 | 5 | about 20,000 |
+
+Things and trees are drawn a second time for their shadows, into a picture of 2048 x 2048. From farther out, over Verona, there are 35,494 trees of 158,308 triangles. That is little for a real card. What costs is the dot: one of the ground
+asked its textures 17 times, 9 of them for its shadow, 3 for the grain and 3 for the water's unrest and what it mirrors.
+
+**Left out since, for nobody sees it:** at night and under full clouds no shadow is drawn or asked for, nor is one on the side of a thing away from the sun; the grain is looked at only where it shows, and once for three times on level ground; dry land asks
+nothing of the water. In software a flight over Verona by night went from 89 ms a picture to 45, and Shanghai by day from 122 to 90. The grain's single dots differ a little by it, and nothing else does.
+
+**What could be left out next**, the least to the eye first, when *F9* on a real card says that it must be:
+
+1. Four looks for a shadow's edge instead of nine: a harder edge.
+2. Shadows from a picture of 1024 x 1024: coarser ones far off.
+3. No shadows of trees farther off than half of the shadows' reach.
+4. Trees to 2.25 pixels for 1.5: about half as many far out.
+5. Twice instead of four times smoothed edges.
+6. Rain of half as many streaks.
+
+### Without a card
+
+The processor's own drawing was held against that of 2026-12-26 (`dbc184c8`, #687), 1280 x 720, the middle of 40 pictures while the view moves at 32 pixels a cell, in ms:
+
+| | then | before this | now |
+| --- | ---: | ---: | ---: |
+| Shanghai, *Eastern China* | 8.5 | 13.1 | 7.5 |
+| London, *British Isles* | 7.8 | 7.4 | 6.5 |
+| Warsaw, *Poland* | 15.7 | 17.2 | 13.0 |
+
+The card's drawing had cost it nothing. The real houses had: each new picture went through all buildings of the map, 2,051 in *Eastern China*, to draw some twenty. Those far beside the frame are left out first now, and 640 pictures of four games are the same dot for dot. A view that
+stands still took 9 ms a picture then, and takes 0.3.
+
 ### Trees farther out
 
 Trees go as far as they are 1.5 pixels high since 2026-12-28, and went to 3 before. In software that costs a tenth more for a picture: 214 and 250 ms over Warsaw on *Poland*, 143 and 159 over Shanghai on *Eastern China*
