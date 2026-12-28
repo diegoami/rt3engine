@@ -754,6 +754,7 @@ fn a_company_that_is_founded_is_told_of_and_shown() {
     let card = cards.last().expect("it is told");
     let title = card.title.clone().expect("a headline");
     assert!(title.ends_with(" founds a company"), "{title}");
+    assert!(!title.contains("Unassigned"), "{title}");
     let one = window.host.session().rivals()[0].name.to_string();
     assert!(card.words.contains(&one), "{}", card.words);
     assert!(window.chrome.news_sheet().is_some(), "it is shown at once");
@@ -883,4 +884,49 @@ fn medals_that_ask_about_the_others_are_judged_and_said() {
         dump(&mut window, &format!("n-{map}"));
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The seats of *Third Republic* name nobody. The original draws who sits there from the
+/// characters that its map checks, and so does the window: each founder has a name of their
+/// own, from that list, and the same one whenever the game is opened.
+#[test]
+fn a_seat_without_a_name_gets_one_from_the_maps_own_list() {
+    let founders = |name: &str| {
+        let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let window = Installed::open_map(&dir, "Third Republic", (WIDTH, HEIGHT), true);
+        let mut window = window?;
+        for _ in 0..60 {
+            while window.host.session().asked().is_some() {
+                window.host.answer(1).expect("an answer");
+            }
+            window.host.advance(6);
+        }
+        let cards = window.host.news(false).cards;
+        let titles = cards.iter().filter_map(|card| card.title.as_deref());
+        let who = titles.filter_map(|title| title.strip_suffix(" founds a company"));
+        let who = who.map(str::to_string).collect::<Vec<_>>();
+        let _ = std::fs::remove_dir_all(&dir);
+        Some(who)
+    };
+    let Some(who) = founders("names-1") else {
+        eprintln!("RT3_HOME unset; skipping the names of the founders");
+        return;
+    };
+    assert!(who.len() > 1, "{who:?}");
+    let checked = [
+        "Isambard Kingdom Brunel",
+        "Henckel von Donnersmarck",
+        "Adolph von Hansemann",
+        "George Platner",
+        "George Hudson",
+        "Napoleon III",
+        "Clement Attlee",
+    ];
+    for (nth, one) in who.iter().enumerate() {
+        assert!(checked.contains(&one.as_str()), "{one}");
+        assert!(!who[..nth].contains(one), "{who:?}");
+    }
+    assert_eq!(founders("names-2"), Some(who));
 }
