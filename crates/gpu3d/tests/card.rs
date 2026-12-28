@@ -160,6 +160,27 @@ fn earth_is_worn_about_a_building_and_nowhere_else() {
     }
 }
 
+/// Ground that is made higher is as if it had been so from the first, with its light.
+#[test]
+fn ground_is_raised_a_corner_at_a_time() {
+    let Some(mut card) = card() else { return };
+    let mut terrain = level(0);
+    let camera = camera(&terrain, 64, 0, 2);
+    let meadow = meadow([20, 40, 20]);
+    card.country(&terrain, &meadow).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    let flat = card.draw(&camera, 0.0).unwrap();
+    let corner = terrain.rows / 2 * terrain.cols + terrain.cols / 2;
+    terrain.heights[corner] += 40 * FIXED_PER_UNIT;
+    card.raise(&terrain, &[corner]).unwrap();
+    let raised = card.draw(&camera, 0.0).unwrap();
+    card.country(&terrain, &meadow).unwrap();
+    stand(&mut card, &[], &[], &[]);
+    let anew = card.draw(&camera, 0.0).unwrap();
+    assert!(flat.rgba != raised.rgba, "a hill is seen");
+    assert!(raised.rgba == anew.rgba, "the same hill");
+}
+
 /// A spark is there for a tenth of its time here, at its place and nowhere else.
 #[test]
 fn a_spark_flashes_now_and_then() {
@@ -938,6 +959,7 @@ fn track_has_its_layers_from_the_sheet() {
             corners: three.map(|nth| four[nth].0),
             layer,
             on: three.map(|nth| four[nth].1),
+            tint: None,
         })
     };
     let rails = strip(Layer::Rails, 2.0, 10.0, [0.0, 0.125]);

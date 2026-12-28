@@ -23,8 +23,8 @@ use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
 use crate::carriage::{
-    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Goods, Leg, Opening, Takings, Traffic,
-    Travellers, EXPRESS_VERSION,
+    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Extras, Goods, Leg, Opening, Takings,
+    Traffic, Travellers, EXPRESS_VERSION,
 };
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
@@ -81,7 +81,8 @@ pub use bonus::{CityNews, Start as CityOffers, CITY_BONUS_VERSION};
 use confiscate::Aside;
 pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{
-    DoubleRefusal, Doubled, WireRefusal, Wired, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION,
+    build_bars_version, DoubleRefusal, Doubled, WireRefusal, Wired, BUILD_BARS_VERSION,
+    TRACK_LIMIT_VERSION,
 };
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
@@ -97,7 +98,7 @@ pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
-pub use ways::{Look, NoWay};
+pub use ways::{Look, NoWay, OverOthers};
 
 use crate::laying::Laying;
 use crate::standing::Railways;
@@ -1172,6 +1173,9 @@ pub enum SessionOrder {
     /// Retires a train, in a game with several: it goes with what it carries,
     /// and its value leaves the books. Nothing is paid back for it.
     RetireTrain { train: usize },
+    /// Puts another locomotive before a train, in a game with several, wherever it is. It costs
+    /// its whole price; the old one brings nothing. The stops and what is aboard stay.
+    ReplaceLocomotive { train: usize, locomotive: String },
     /// Says what a train takes on, in a game with passengers, mail and troops: at all
     /// of its stops, or at one of its stations. It holds from its next loading on.
     ChooseCargo {
@@ -1192,6 +1196,14 @@ pub enum SessionOrder {
         train: usize,
         station: Option<usize>,
         cars: usize,
+    },
+    /// Says with which cars that carry nothing a train leaves its stops, or one of its
+    /// stations: a caboose and a dining car. Each takes the place of a loaded one. It holds
+    /// from its next loading on.
+    AddCars {
+        train: usize,
+        station: Option<usize>,
+        extras: Extras,
     },
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
@@ -1290,6 +1302,9 @@ impl SessionOrder {
             }
             SessionOrder::RemoveLastBuild => "remove-last-build".to_string(),
             SessionOrder::RetireTrain { train } => format!("retire-train {train}"),
+            SessionOrder::ReplaceLocomotive { train, locomotive } => {
+                format!("replace-locomotive {train} {locomotive}")
+            }
             SessionOrder::TakeDownTrack { stretches } => {
                 let mut text = format!("take-down-track {}", stretches.len());
                 for Stretch { path, from, to } in stretches {
@@ -1344,6 +1359,14 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("take-cars {train} {station} {cars}")
+            }
+            SessionOrder::AddCars {
+                train,
+                station,
+                extras,
+            } => {
+                let station = station.map_or("all".to_string(), |id| id.to_string());
+                format!("add-cars {train} {station} {}", extras.text())
             }
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
@@ -1572,6 +1595,8 @@ pub enum Refusal {
     Station(StationRefusal),
     /// `RetireTrain` or `SetPriority` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// `ReplaceLocomotive` was refused, for the named reason.
+    Replace(ReplaceRefusal),
     /// `NameTrain` or `NameStation` was refused, for the named reason.
     Name(NameRefusal),
     /// Something was not taken down, for the named reason.
@@ -1580,7 +1605,7 @@ pub enum Refusal {
     Double(DoubleRefusal),
     /// No wire was hung, for the named reason.
     Wire(WireRefusal),
-    /// `ChooseCargo`, `WaitForCars` or `TakeCars` was refused, for the named reason.
+    /// `ChooseCargo`, `WaitForCars`, `TakeCars` or `AddCars` was refused, for the named reason.
     Cargo(CargoRefusal),
     /// `BuyAccess` was refused, for the named reason.
     Access(AccessRefusal),
@@ -1607,6 +1632,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::Replace(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
@@ -1677,6 +1703,8 @@ pub enum RetireRefusal {
     OneTrain,
     /// The company has no such train.
     UnknownTrain { train: usize },
+    /// The scenario lets nobody retire trains (`RT3.lng` 2571).
+    Barred,
 }
 
 impl RetireRefusal {
@@ -1685,6 +1713,39 @@ impl RetireRefusal {
         match self {
             RetireRefusal::OneTrain => "OneTrain",
             RetireRefusal::UnknownTrain { .. } => "UnknownTrain",
+            RetireRefusal::Barred => "RetiringBarred",
+        }
+    }
+}
+
+/// Why a `ReplaceLocomotive` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplaceRefusal {
+    /// The game has one train at a time, which a purchase replaces.
+    OneTrain,
+    /// The company has no such train.
+    UnknownTrain { train: usize },
+    /// The scenario lets nobody replace locomotives (`RT3.lng` 2570).
+    Barred,
+    /// It has broken down or crashed (`RT3.lng` 594).
+    BrokenDown { train: usize },
+    /// The new one cannot be bought.
+    Buy(BuyRefusal),
+    /// It needs electric track, and the train's way is not all of it. Declared: the
+    /// original's would stand without a way.
+    NoElectricTrack,
+}
+
+impl ReplaceRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ReplaceRefusal::OneTrain => "OneTrain",
+            ReplaceRefusal::UnknownTrain { .. } => "UnknownTrain",
+            ReplaceRefusal::Barred => "ReplacingBarred",
+            ReplaceRefusal::BrokenDown { .. } => "BrokenDown",
+            ReplaceRefusal::Buy(reason) => reason.name(),
+            ReplaceRefusal::NoElectricTrack => "NoElectricTrack",
         }
     }
 }
@@ -3321,9 +3382,10 @@ impl Session {
         let leg = Leg {
             from,
             to,
-            cars: choices.most.at(from, train.consist.car_count()),
+            cars: choices.cars_at(from, train.consist.car_count()),
             locomotive: &train.consist.locomotive,
             choice: choices.at(from),
+            extras: choices.extra.at(from),
         };
         if leaving {
             carriage.top_up(self.tick, year, leg);
@@ -3434,12 +3496,23 @@ impl Session {
         self.price_of(locomotive, cars).map(|_| ())
     }
 
+    /// What a train costs, or why it cannot be bought.
+    pub fn price_of_train(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
+        self.price_of(locomotive, cars)
+    }
+
     /// What a train costs that may be bought now; 0 in a sandbox.
     fn price_of(&self, locomotive: &str, cars: &[String]) -> Result<f64, BuyRefusal> {
         if self.bars_now().trains {
             return Err(BuyRefusal::Barred);
         }
         check_purchase(locomotive, cars)?;
+        self.engine_price(locomotive)
+    }
+
+    /// What a locomotive costs that is sold now; 0 in a sandbox.
+    fn engine_price(&self, locomotive: &str) -> Result<f64, BuyRefusal> {
+        check_purchase(locomotive, &[])?;
         let offered = match self.on_sale() {
             None => None,
             Some(offers) => {
@@ -4291,6 +4364,15 @@ impl Session {
                     .map_err(Refusal::Cargo)?;
                 self.take_cars(train, station, cars);
             }
+            SessionOrder::AddCars {
+                train,
+                station,
+                extras,
+            } => {
+                // The same trains can be told so, and the same of their stops.
+                self.check_most(train, station, 0).map_err(Refusal::Cargo)?;
+                self.add_cars(train, station, extras);
+            }
             SessionOrder::Deal(deal @ (Deal::OfferMerger { .. } | Deal::BuyRailway { .. })) => {
                 let before = self.changes_by_others();
                 self.deal(deal).map_err(Refusal::Money)?;
@@ -4323,7 +4405,7 @@ impl Session {
                     .map_err(Refusal::TakeDown)?;
             }
             SessionOrder::SetPriority { train, priority } => {
-                self.check_retire(train).map_err(Refusal::Retire)?;
+                self.has_train(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
             }
             SessionOrder::NameTrain { train, ref name } => {
@@ -4339,6 +4421,14 @@ impl Session {
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
                 self.retire_train(train);
+            }
+            SessionOrder::ReplaceLocomotive {
+                train,
+                ref locomotive,
+            } => {
+                let price = self.check_replace(train, locomotive);
+                let price = price.map_err(Refusal::Replace)?;
+                self.replace_locomotive(train, locomotive, price);
             }
             SessionOrder::BuyTrain {
                 ref locomotive,
@@ -5132,9 +5222,16 @@ impl Session {
                     track,
                     stations,
                     trains,
+                    replacing,
+                    retiring,
                 } = self.build_bars;
                 let bars = [apart, track, stations, trains].map(u8::from);
-                writeln!(out, "build-bars {BUILD_BARS_VERSION} {bars:?}").unwrap();
+                let mut bars = bars.to_vec();
+                let version = build_bars_version(self.build_bars);
+                if version >= 2 {
+                    bars.extend([replacing, retiring].map(u8::from));
+                }
+                writeln!(out, "build-bars {version} {bars:?}").unwrap();
             }
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();

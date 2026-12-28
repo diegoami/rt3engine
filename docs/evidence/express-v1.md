@@ -67,7 +67,7 @@ A train is paid what a group has left of it, times
 - **what is kept of it on the way** (`0x0041bee0`, corroborated): each day a train is under way a passenger's
   fare loses *(v / 50 × 0.65 + 0.35) × 0.137 %*, half of that standing at a station. That is 0.09 % in 1830 and 0.14 % in
   1880, more than most goods. It is the only reward for speed.
-- 1.2 for passengers with a dining car, and 1.2 on a train that has a name for a record (read; neither is in
+- 1.2 for passengers with a dining car ([caboose-v1.md](caboose-v1.md)), and 1.2 on a train that has a name for a record (read; not in
   this version).
 
 **What events do to the price of passengers, mail or troops has no effect** in the original: nothing that settles a
@@ -213,7 +213,7 @@ mean load pays $10K (*Japan Trembles*) to $53K (*South East USA*), on the easy l
 
 ## Missing
 
-- Hotels, taverns, restaurants and post offices to buy; dining cars and cabooses; named trains.
+- Hotels, taverns, restaurants and post offices to buy; named trains.
 - The fares of *Go West!* stay as they are until the owner decides.
 - What the original counts of speeds, for express and freight apart, came with
   [speeds-and-lines-v1.md](speeds-and-lines-v1.md).

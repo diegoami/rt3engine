@@ -42,7 +42,9 @@ pub use mesh::{
 };
 pub use painted::{Painted, EDGE, RIVER, SEA, SKY};
 pub use pick::{ground_at, Hit};
-pub use raster::{shaded, Layer, Solid, Stop, Strip, Strips, CLIP_MARGIN_PX, COORDINATE_LIMIT};
+pub use raster::{
+    shaded, Layer, Solid, Stop, Stretch, Strip, Strips, Tints, CLIP_MARGIN_PX, COORDINATE_LIMIT,
+};
 pub use raster2d::{CameraError, Frame, Rgb};
 pub use track::{
     BALLAST_HALF_WIDTH, BED_HALF_WIDTH, CLOSE_PIXELS, DASH_LENGTH, DASH_PIXELS, DASH_SPACING,
@@ -360,20 +362,21 @@ pub fn solids(
     camera: &Camera3,
 ) -> Vec<Solid> {
     match camera.sighted() {
-        Some(_) => mesh::solids(scene, what, terrain, camera, false).0,
+        Some(_) => mesh::solids(scene, what, terrain, camera, None).0,
         None => Vec::new(),
     }
 }
 
 /// The track of a scene as [`solids`] has it, but for its bed, sleepers, rails and ends:
-/// those are to be drawn with the original's sheet.
+/// those are to be drawn with the original's sheet, tinted as `tints` says.
 pub fn track_in_strips(
     scene: &Scene,
     terrain: Option<&TerrainLayer>,
     camera: &Camera3,
+    tints: Option<Tints>,
 ) -> (Vec<Solid>, Strips) {
     match camera.sighted() {
-        Some(_) => mesh::solids(scene, Laid::Track, terrain, camera, true),
+        Some(_) => mesh::solids(scene, Laid::Track, terrain, camera, Some(tints)),
         None => Default::default(),
     }
 }

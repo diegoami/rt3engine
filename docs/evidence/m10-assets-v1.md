@@ -218,8 +218,9 @@ Game (19 ms with the declared boxes), 34 ms at Region (26 ms).
   its lowest vertex on the rail: the wheel sets are the lowest part, so the
   wheels stand on the rail. A tender stands behind its engine on a straight
   line, its front coupler at the engine's rear one. A station stands at its
-  footprint's centre, turned as the footprint is, on the lowest ground under
-  its centre and its four corners. Nothing is scaled.
+  footprint's centre, turned as the footprint is, on the ground at its centre,
+  as in the original ([gpu3d-v1.md](gpu3d-v1.md#the-ground-under-buildings), 2026-12-28;
+  before that on the lowest ground under it). Nothing is scaled.
 - **A tender is found by its name** (`…L` → `…T`): the executable's own
   pairing was not read.
 - **A building's model and texture are its record's `names[2]` and

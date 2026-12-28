@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use engine::session::SessionOrder;
+use engine::session::{build_bars_version, SessionOrder};
 use engine::track::{StationRefusal, WorldPoint};
 use rt3_kit::trade::build_bars;
 use rt3ctl::session_cmd::new_map_session;
@@ -81,5 +81,36 @@ fn a_new_game_of_such_a_map_takes_one_station_off_the_track() {
                 "{map}: {at:?}"
             );
         }
+    }
+}
+
+/// Two maps keep the player from putting other locomotives before trains and from retiring
+/// one, and new games of theirs alone are of version 2. *War Effort* gives a train on its first day: it stays as it is.
+#[test]
+fn two_maps_bar_other_locomotives_and_the_retiring_of_trains() {
+    let Some(home) = home() else {
+        return;
+    };
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(home.join("maps")).expect("the maps") {
+        let path = entry.expect("a map").path();
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        if !path.extension().is_some_and(|kind| kind == "gmp") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("it reads");
+        let bars = build_bars(&bytes).unwrap_or_default();
+        assert_eq!(bars.replacing, bars.retiring, "{name}");
+        if bars.replacing {
+            found.push(name);
+        }
+    }
+    found.sort();
+    assert_eq!(found, ["Greenland Growing", "War Effort"]);
+    for (map, version) in [("War Effort", 2), ("Crossing the Alps", 1)] {
+        let game = new_map_session(&home, map, 12, 1, true).expect("a new game");
+        let bars = game.build_bars();
+        assert_eq!(build_bars_version(bars), version, "{map}");
+        assert_eq!([bars.replacing, bars.retiring], [version == 2; 2], "{map}");
     }
 }

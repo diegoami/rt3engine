@@ -812,15 +812,15 @@ fn the_status_line_names_the_clock_the_tool_the_orders_and_the_message() {
 /// The grade bands of the draft (#227): the scene colours the rubber band by
 /// its steepest segment's declared band and the title says the percentage,
 /// so a refused slope is seen before the click. A cell is 92 units, so
-/// `rise` per cell is a grade of `rise / 92`.
+/// `rise` per cell is a slope of `rise / 92`, and 16.976 % of that is shown.
 #[test]
 fn the_draft_shows_its_grade_band_and_percentage() {
     use client_core::scene::Item;
     use engine::track::GradeBand;
     for (rise, band, percent) in [
         (0.0_f32, GradeBand::Green, "0.0%"),
-        (3.68, GradeBand::Yellow, "4.0%"),
-        (7.36, GradeBand::Red, "8.0%"),
+        (21.678, GradeBand::Yellow, "4.0%"),
+        (43.355, GradeBand::Red, "8.0%"),
     ] {
         let mut host = SessionHost::new(
             session_graded(TrackSite::default(), 30.0, rise),

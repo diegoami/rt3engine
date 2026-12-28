@@ -72,6 +72,8 @@ pub(crate) const WITHOUT_A_LEVEL: f64 = 1.37;
 /// What passengers pay more or less for a locomotive's looks, by its four grades
 /// (`0x005f349c`).
 const COMFORT: [f32; 4] = [0.9, 1.0, 1.1, 1.2];
+/// What passengers pay on a train with a dining car, of what they would without.
+const DINING: f64 = 1.2;
 /// Where somebody goes who goes to no town: a farm or a mine.
 pub const COUNTRY: &str = "the country";
 /// The version of the rules of passengers, mail and troops a new game is started with
@@ -123,6 +125,47 @@ pub struct CargoChoices {
     pub at: BTreeMap<usize, CargoChoice>,
     /// How many cars of it.
     pub most: MostCars,
+    /// The cars that carry nothing.
+    pub extra: ExtraCars,
+}
+
+/// The two cars that carry nothing (`docs/evidence/caboose-v1.md`): each takes the place of
+/// one that does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extras {
+    /// The train breaks down half as often.
+    pub caboose: bool,
+    /// Its passengers pay a fifth more.
+    pub dining: bool,
+}
+
+impl Extras {
+    pub fn count(self) -> usize {
+        usize::from(self.caboose) + usize::from(self.dining)
+    }
+
+    /// Its text in the digest.
+    pub(crate) fn text(self) -> &'static str {
+        match (self.caboose, self.dining) {
+            (false, false) => "none",
+            (true, false) => "caboose",
+            (false, true) => "diner",
+            (true, true) => "both",
+        }
+    }
+}
+
+/// Which of them a train leaves its stops with, and single stations.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExtraCars {
+    pub all: Extras,
+    pub at: BTreeMap<usize, Extras>,
+}
+
+impl ExtraCars {
+    pub fn at(&self, station: usize) -> Extras {
+        self.at.get(&station).copied().unwrap_or(self.all)
+    }
 }
 
 /// How many cars a train leaves its stops with at the most, and single stations. As many as
@@ -146,6 +189,13 @@ impl CargoChoices {
     pub fn at(&self, station: usize) -> &CargoChoice {
         self.at.get(&station).unwrap_or(&self.all)
     }
+
+    /// With how many loaded cars it leaves a station at the most, of a train that has `own`:
+    /// eight with those that carry nothing (`0x004bbed0`).
+    pub fn cars_at(&self, station: usize, own: usize) -> usize {
+        let room = MOST_CARS - self.extra.at(station).count();
+        self.most.at(station, own).min(room)
+    }
 }
 
 /// A leg of a train's schedule as the freight's hands see it.
@@ -156,6 +206,7 @@ pub struct Leg<'a> {
     pub cars: usize,
     pub locomotive: &'a str,
     pub choice: &'a CargoChoice,
+    pub extras: Extras,
 }
 
 /// A freight model behind a lock, so that a view can bring it up to date.
@@ -537,6 +588,9 @@ struct Speeds {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Aboard {
     cars: Vec<Car>,
+    /// Those that carry nothing: they are put on as it leaves a stop, and taken off at the
+    /// next (`0x004acaf0`, `0x004adde0`).
+    pub(crate) extras: Extras,
     /// The groups of passengers, mail and troops in them.
     parties: Vec<Party>,
     /// Where and when it left, and which of those it took there: what the stations
@@ -582,6 +636,9 @@ impl Aboard {
         for (cargo, (loads, dollars)) in &self.paid {
             let [loads, dollars] = [loads, dollars].map(|value| value.to_bits());
             write!(out, " paid {cargo} {loads:x} {dollars:x}").unwrap();
+        }
+        if self.extras != Extras::default() {
+            write!(out, " extra {}", self.extras.text()).unwrap();
         }
         if let Some((from, tick, kinds)) = self.left {
             let kinds = kinds.map(u8::from);
@@ -1319,6 +1376,7 @@ impl Carriage {
     /// Fills the cars that have room, then adds cars while one is worth it
     /// (`0x004ac6d0`).
     fn fill(&mut self, tick: u64, year: i32, leg: Leg) {
+        self.aboard.extras = leg.extras;
         let (from, to) = (leg.from, leg.to);
         if from == to {
             return;
@@ -1392,8 +1450,9 @@ impl Carriage {
         let towns = [self.aboard.town.take(), self.freight(tick).town_of_stop(at)];
         let year = self.opening.freight.map().start_year + (self.day(tick) / 336) as i32;
         let (mut total, mut fares) = (0.0, 0.0);
+        let extras = std::mem::take(&mut self.aboard.extras);
         for car in cars.iter().filter(|car| car.loads > 0.0) {
-            let paid = f64::from(car.value * car.kept);
+            let paid = self.pays_now(car, extras);
             total += paid;
             if self.opening.freight.map().cargo[car.cargo].express {
                 fares += paid;
@@ -1547,9 +1606,20 @@ impl Carriage {
         let day = tick * QUARTERS_A_MONTH / u64::from(self.ticks_per_month) / 4;
         let car = |car: &Car| {
             let keeps = self.keeps(car.cargo, aboard.day, false);
-            (aboard.day..day).fold(f64::from(car.value * car.kept), |worth, _| worth * keeps)
+            let worth = self.pays_now(car, aboard.extras);
+            (aboard.day..day).fold(worth, |worth, _| worth * keeps)
         };
         aboard.cars.iter().map(car).sum()
+    }
+
+    /// What a car would bring now: passengers a fifth more with a dining car (`0x0041bf90`).
+    fn pays_now(&self, car: &Car, extras: Extras) -> f64 {
+        let pays = f64::from(car.value * car.kept);
+        let name = &self.opening.freight.map().cargo[car.cargo].name;
+        match extras.dining && name == KINDS[0] {
+            true => pays * DINING,
+            false => pays,
+        }
     }
 
     /// How many cars of the train at hand have something in them.
@@ -1575,7 +1645,7 @@ impl Carriage {
         for car in &aboard.cars {
             let line = sums.entry(car.cargo).or_default();
             line.0 += f64::from(car.loads);
-            line.1 += f64::from(car.value * car.kept);
+            line.1 += self.pays_now(car, aboard.extras);
         }
         self.lines(sums)
     }
@@ -1586,7 +1656,7 @@ impl Carriage {
         let cars = aboard.cars.iter().map(|car| CargoLine {
             cargo: cargo[car.cargo].name.clone(),
             loads: f64::from(car.loads),
-            dollars: f64::from(car.value * car.kept),
+            dollars: self.pays_now(car, aboard.extras),
         });
         cars.collect()
     }

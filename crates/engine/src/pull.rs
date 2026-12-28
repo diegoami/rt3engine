@@ -17,6 +17,7 @@ use rt3_kit::catalogue::{Catalogue, Family};
 use rt3_kit::typed::{scan_family, CarCargo, CarType, CargoType, Locomotive, Power};
 
 use crate::bridge::PIECE;
+use crate::carriage::Extras;
 use crate::services::{Serves, Supply};
 use crate::world::WorldError;
 
@@ -107,6 +108,9 @@ pub struct Car {
 pub struct Stock {
     pub engines: Vec<Engine>,
     pub cars: Vec<Car>,
+    /// What a caboose and a dining car weigh. No part of the text in the digest, which is
+    /// older than they are.
+    pub extras: [Vec<Car>; 2],
     /// The kind of car each cargo travels in.
     pub cargo: BTreeMap<String, String>,
 }
@@ -117,6 +121,8 @@ const FREIGHT_CAR: &str = "BOX";
 const EXPRESS_CAR: &str = "PASSENGER";
 const TENDER: u32 = 3;
 const CARGO_CAR: u32 = 1;
+/// Caboose and dining car.
+const EXTRA_CARS: [u32; 2] = [0, 4];
 
 impl Stock {
     /// Reads them from the installation at `home`.
@@ -206,7 +212,17 @@ impl Stock {
                 weight: f64::from(car.weight()),
             })
         });
+        let extras = EXTRA_CARS.map(|flag| {
+            let own = bodies.iter().filter(|(_, car)| car.flag == flag);
+            let own = own.map(|(file, car)| Car {
+                kind: stem(file).to_string(),
+                years: car.years(),
+                weight: f64::from(car.weight()),
+            });
+            own.collect()
+        });
         Stock {
+            extras,
             engines: engines.collect(),
             cars: cars.collect(),
             cargo: (cargo.iter())
@@ -231,6 +247,18 @@ impl Stock {
     pub fn car(&self, cargo: &str, year: u32) -> f64 {
         let kind = self.cargo.get(cargo);
         self.weighs(kind.map_or(FREIGHT_CAR, String::as_str), year)
+    }
+
+    /// What the cars weigh that a train takes along for nothing.
+    pub fn extra(&self, extras: Extras, year: u32) -> impl Iterator<Item = f64> + '_ {
+        let there = [extras.caboose, extras.dining];
+        let kinds = self.extras.iter().zip(there).filter(|(_, there)| *there);
+        kinds.map(move |(cars, _)| {
+            let of_the_year = |car: &&Car| (car.years[0]..=car.years[1]).contains(&year);
+            cars.iter()
+                .find(of_the_year)
+                .map_or(USUAL_CAR, |car| car.weight)
+        })
     }
 
     /// What a car of goods weighs in a year, and one of passengers.
@@ -467,6 +495,8 @@ impl Slopes {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Load {
     pub parts: Vec<(f64, f64)>,
+    /// Whether a caboose is the last of them.
+    pub caboose: bool,
 }
 
 impl Load {
@@ -478,6 +508,7 @@ impl Load {
             parts: (weights.enumerate())
                 .map(|(index, weight)| (weight, place(index)))
                 .collect(),
+            caboose: false,
         }
     }
 
@@ -736,6 +767,13 @@ impl Haul {
         }
     }
 
+    /// Another locomotive takes the place of the old one: bought in this year, with all it takes
+    /// along (`0x004aefb0`).
+    pub(crate) fn renew(&mut self, year: i32) {
+        self.bought = year;
+        (self.water, self.sand, self.oil) = (1.0, 1.0, 1.0);
+    }
+
     /// The chance of a breakdown on each piece of track (`0x004ac460`).
     pub fn risk(&self, puller: &Puller, cars: f64) -> f64 {
         let age = puller.age;
@@ -796,6 +834,8 @@ impl Haul {
             }
             let risk = self.risk(puller, load.cars_weight()) * f64::from(LOOKED_AT);
             let risk = if on_theirs { risk / 2.0 } else { risk };
+            // `0x004ac6ad`.
+            let risk = if load.caboose { risk / 2.0 } else { risk };
             if draw() < risk {
                 let crash = puller.age > 3 && draw() < crashes(puller.outside.year, trains);
                 self.trouble = Some(Trouble {

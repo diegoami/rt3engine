@@ -58,7 +58,7 @@ fn the_colour_changes_across_the_declared_grades() {
         (EASY_GRADE + eps, 1),
         (RED_GRADE, 1),
         (RED_GRADE + eps, 2),
-        (0.3, 2),
+        (0.5, 2),
     ];
     for (grade, band) in cases {
         let counts = bands(&frame_of(Some(grade)));
@@ -75,8 +75,8 @@ fn the_colour_changes_across_the_declared_grades() {
 #[test]
 fn the_hatch_widens_with_the_band() {
     let [green, ..] = bands(&frame_of(Some(0.0)));
-    let [_, yellow, _] = bands(&frame_of(Some(0.03)));
-    let [_, _, red] = bands(&frame_of(Some(0.1)));
+    let [_, yellow, _] = bands(&frame_of(Some(0.25)));
+    let [_, _, red] = bands(&frame_of(Some(0.4)));
     assert!(green < yellow && yellow < red, "{green} {yellow} {red}");
 }
 

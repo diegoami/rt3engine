@@ -58,7 +58,7 @@ fn a_drag_from_a_station_lays_what_the_preview_shows_and_the_map_stays() {
     hold(&mut window, end, 1_100);
     let shown = window.host.scene();
     let panel = window.host.tool_panel();
-    assert!(panel.hint.expect("beside the pointer").contains("easy"));
+    assert!(panel.hint.expect("beside the pointer").contains("level"));
     assert!(window.chrome.pointer_note_rect().is_some());
     assert_eq!(window.host.orders().len(), 2, "nothing until it is let go");
     let_go(&mut window, end, 1_150);

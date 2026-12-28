@@ -698,3 +698,91 @@ fn the_offer_of_a_city_is_found() {
     let away = distance(window.host.view().centre(), city.at);
     assert!(away < 400.0, "{away}");
 }
+
+/// *Route* in the installed *Britain* between two stations whose own line the company cannot
+/// pay: it joins them over the line of a rival that lies between, and says whose it is.
+#[test]
+fn route_goes_over_anothers_track_where_ones_own_costs_too_much() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping a route over another's track");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    let mut session = made.expect("a new game");
+    while session.rivals().is_empty() {
+        if let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+        session.step();
+    }
+    let rival = session.rivals()[0].name.to_string();
+    for town in ["Northampton", "Leeds"] {
+        let mut places = session.places().iter();
+        let place = places.find(|place| place.name == town);
+        let at = place.expect("the town").at;
+        let built = (0..400).find_map(|nth| {
+            let (far, way) = (
+                f64::from(nth / 12) * 20.0,
+                f64::from(nth % 12) * std::f64::consts::FRAC_PI_6,
+            );
+            let mut tried = session.clone();
+            let station = SessionOrder::BuildTracksideStation {
+                at: [at[0] + far * way.cos(), at[1] + far * way.sin()],
+                heading: way,
+                size: Default::default(),
+            };
+            tried.apply(station).ok().map(|()| tried)
+        });
+        session = built.expect("a station");
+    }
+    let ends = [0, 1].map(|nth| session.built_stations()[nth].id);
+    let laying = Default::default();
+    let own = session.way_between_by(ends, laying, engine::session::Look::Cheapest);
+    let own = session.track_cost_for(&own.expect("a way").points, laying);
+    let theirs = session.way_over_others(ends, laying).expect("over theirs");
+    assert!(theirs.cost < own / 2.0, "{} {own}", theirs.cost);
+
+    let route = |session: &Session| {
+        let mut window = over(session.clone());
+        window.click_control(Control::Start, 50);
+        settle(&mut window, 60);
+        window.read_on(70);
+        window.click_control(Control::Tool(Tool::Track), 100);
+        settle(&mut window, 150);
+        window.click_control(Control::Route, 200);
+        settle(&mut window, 250);
+        window
+    };
+    // While there is money enough it is a line of one's own.
+    let window = route(&session);
+    assert_eq!(window.host.orders().len(), session.orders().len() + 1);
+    assert!(window.host.session().share_of_others(1, &ends).is_none());
+
+    while session.player().cash > own {
+        let train = SessionOrder::BuyTrain {
+            locomotive: "Adler  2-2-2 Loco".to_string(),
+            cars: vec!["Boxcar".to_string()],
+        };
+        session.apply(train).expect("a train");
+    }
+    let mut window = route(&session);
+    let laid = window.host.orders().len() - session.orders().len();
+    assert_eq!(laid, theirs.paths.len());
+    let said = window.host.tool_panel().lines.join(" ");
+    assert!(
+        said.contains(&format!("over the track of the {rival}")),
+        "{said}"
+    );
+    let train = window.host.session().trains()[0].id;
+    let share = window.host.session().share_of_others(train, &ends);
+    let share = share.expect("they hang together");
+    assert!(
+        share.iter().all(|part| (0.05..0.95).contains(part)),
+        "{share:?}"
+    );
+    // They are joined: another click lays nothing.
+    window.click_control(Control::Route, 300);
+    settle(&mut window, 350);
+    assert_eq!(window.host.orders().len(), session.orders().len() + laid);
+}

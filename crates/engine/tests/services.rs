@@ -20,6 +20,7 @@ fn boot(serviced: bool, height: impl Fn(usize) -> f32) -> Session {
 /// [`boot`] with the trains of a version, where the mine makes so many loads a year.
 fn boot_by(serviced: bool, height: impl Fn(usize) -> f32, (version, mines): (u32, f64)) -> Session {
     let stock = Stock {
+        extras: Default::default(),
         engines: vec![Engine {
             name: "Quick".to_string(),
             id: "Quick".to_string(),

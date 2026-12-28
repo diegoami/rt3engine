@@ -8,7 +8,7 @@ use engine::route::find_route;
 use engine::session::{Place, Session, SessionOrder, SessionRules, BUILT_STATION_BASE};
 use engine::track::{
     grade_band, station_points, BuildTrackPath, Footprint, GradeBand, Join, Provenance, TrackSite,
-    TrackWorld, WorldPoint, RED_GRADE,
+    TrackWorld, WorldPoint, EASY_GRADE,
 };
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
@@ -134,7 +134,7 @@ fn the_route_goes_round_the_lake_and_the_building_and_the_session_accepts_it() {
 }
 
 #[test]
-fn a_ridge_across_the_whole_map_is_crossed_and_its_grade_is_banded_red() {
+fn a_ridge_across_the_whole_map_is_crossed_and_its_grade_is_banded_yellow() {
     let mut session = session(true);
     for at in [A, B] {
         session
@@ -144,8 +144,12 @@ fn a_ridge_across_the_whole_map_is_crossed_and_its_grade_is_banded_red() {
     let [_, from] = station_points(A, 0.0);
     let [to, _] = station_points(B, 0.0);
     let route = find_route(&session.track_world(), from, to).expect("a route over the ridge");
-    assert!(route.steepest_grade > RED_GRADE, "{}", route.steepest_grade);
-    assert_eq!(grade_band(route.steepest_grade), GradeBand::Red);
+    assert!(
+        route.steepest_grade > EASY_GRADE,
+        "{}",
+        route.steepest_grade
+    );
+    assert_eq!(grade_band(route.steepest_grade), GradeBand::Yellow);
     // M9 refused every such path; now the session takes it.
     session
         .apply(SessionOrder::BuildTrackPath(BuildTrackPath {
