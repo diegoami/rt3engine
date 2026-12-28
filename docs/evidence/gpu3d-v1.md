@@ -52,13 +52,19 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 the middle's size on (the objective's from 0.3), pale below 0.3, none below 0.05, and all small where a cell is under 12 pixels: by eye. A name that has no room is left out, but for
 the objective's near ones; the original writes them one over the other. Its **stars** under a name are missing: by what they are counted is not known yet.
 
+## Which of the original's settings it is held beside
+
+**Until 2026-12-28 the copy of the original here ran at *Visual Detail: Low*,** which was found only then (`F6`, *Graphics*). All pairs of pictures from before show that setting. At *Ultra High* the sea mirrors
+the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth were measured at *Low*, and
+have still to be checked. *Night Extra Brightness* stood at 0 %.
+
 ## What is drawn
 
 | | how | basis |
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell; brighter at a low angle; a faint unrest from the original's `OCEAN101` | table: the map. The rest by eye beside the original at Qingdao and Portsmouth |
+| Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell. Half of its colour is the sky that it mirrors, with faint clouds, and half its own; a faint unrest from the original's `OCEAN101` | table: the map. The mirror: measured at Qingdao and Shanghai at *Ultra High*, 2026-12-28; half and half fits every angle, from (124, 133, 137) at 15 degrees to (46, 92, 119) at 65. The rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |

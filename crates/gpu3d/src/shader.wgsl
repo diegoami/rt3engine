@@ -33,6 +33,7 @@ struct View {
 @group(1) @binding(1) var grain: texture_2d<f32>;
 @group(1) @binding(2) var wet: texture_2d<f32>;
 @group(1) @binding(3) var ripple: texture_2d<f32>;
+@group(1) @binding(4) var mirrored: texture_2d<f32>;
 
 // The water's as in raster3d, at noon.
 const SEA = vec3f(0.192, 0.271, 0.376);
@@ -139,6 +140,18 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
     + textureSample(grain, smooth_, p.xy).rgb * share.z;
 }
 
+// The sky's colour one way up, with the clouds there.
+fn clouds_at(way: vec3f) -> vec2f { return way.xz / (max(way.y, 0.0) + 0.12) * 0.22; }
+fn cloud_share(way: vec3f, cloud: vec4f) -> f32 { return cloud.a * smoothstep(0.02, 0.2, way.y) * 0.7; }
+fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
+  let blue = mix(view.horizon.rgb, view.zenith.rgb, smoothstep(0.02, 0.55, way.y));
+  // Clouds have some of the sky's colour, and at night little light.
+  let foot = view.horizon.rgb;
+  let tone = mix(vec3f(1.0), foot / max(max(foot.r, max(foot.g, foot.b)), 0.01), 0.5);
+  let clouds = cloud.rgb * 0.92 * tone * smoothstep(0.0, 0.7, view.horizon.w);
+  return mix(blue, clouds, cloud_share(way, cloud));
+}
+
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
   let fine = grain_at(in.world, in.normal) * 2.0 - 1.0;
@@ -149,16 +162,21 @@ fn grain_at(world: vec3f, normal: vec3f) -> vec3f {
   let painted = picture.rgb + fine * (1.0 - picture.a) * near * view.map.z;
   let land = (painted * 0.949 + 0.039) * slope(in.world, in.normal) * view.horizon.w;
   let depth = water.r + water.g;
-  let up = normalize(view.eye.xyz - in.world).y;
-  let mirrored = pow(1.0 - clamp(up, 0.0, 1.0), 5.0) * 0.6;
-  var wave = mix(SEA * view.lights.x, view.horizon.rgb * 0.55, mirrored);
-  wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
   // Two pictures of unrest that go over each other.
   let clock = view.sun.w;
   let here = in.world.xz / 130.0;
   let unrest = textureSample(ripple, smooth_, here + vec2f(clock / 60.0, clock / 90.0)).r
     + textureSample(ripple, smooth_, here * 1.7 - vec2f(clock / 72.0, clock / 40.0)).r - 0.9;
-  wave += unrest * 0.07 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
+  // Half of it is the sky that it mirrors, as the original has it at its highest detail; and
+  // half its own.
+  let way = normalize(in.world - view.eye.xyz);
+  let up = normalize(vec3f(way.x, abs(way.y), way.z) + vec3f(unrest, 0.0, unrest) * 0.04);
+  let cloud = textureSampleLevel(mirrored, smooth_, clouds_at(up), 1.0);
+  // Clouds are faint in it.
+  let sky = sky_at(up, vec4f(cloud.rgb, cloud.a * 0.5));
+  var wave = mix(SEA * view.lights.x, sky, 0.5);
+  wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
+  wave += unrest * 0.035 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
   // The sea begins slowly, far out in its first cell, and its bed shows through;
   // a river, which may be a cell wide, has a firmer edge.
   let river = water.g / max(depth, 0.001);
@@ -345,13 +363,7 @@ fn star(way: vec3f) -> vec3f {
 @fragment fn sky(in: Sky) -> @location(0) vec4f {
   let ray = vec4f(in.at.x / view.lens.x, in.at.y / view.lens.y, 1.0, 0.0);
   let way = normalize((transpose(view.axes) * ray).xyz);
-  let high = max(way.y, 0.0);
-  let blue = mix(view.horizon.rgb, view.zenith.rgb, smoothstep(0.02, 0.55, high));
-  let cloud = textureSampleLevel(tex, smooth_, way.xz / (high + 0.12) * 0.22, 0.0);
-  let share = cloud.a * smoothstep(0.02, 0.2, high) * 0.7;
-  // Clouds have some of the sky's colour, and at night little light.
-  let foot = view.horizon.rgb;
-  let tone = mix(vec3f(1.0), foot / max(max(foot.r, max(foot.g, foot.b)), 0.01), 0.5);
-  let clouds = cloud.rgb * 0.92 * tone * smoothstep(0.0, 0.7, view.horizon.w);
-  return vec4f(mix(blue + star(way) * (1.0 - share), clouds, share), 1.0);
+  let cloud = textureSampleLevel(tex, smooth_, clouds_at(way), 0.0);
+  let stars = star(way) * (1.0 - cloud_share(way, cloud));
+  return vec4f(sky_at(way, cloud) + stars, 1.0);
 }

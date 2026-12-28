@@ -91,6 +91,7 @@ struct Land {
     waves: Option<(Buffer, u32, BindGroup)>,
     streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
+    clouds: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
     /// shown.
@@ -342,7 +343,7 @@ impl Card {
             clock,
             spent: Spent::default(),
         };
-        let plain = card.group([&card.white; 4]);
+        let plain = card.group([&card.white; 5]);
         card.groups.push(plain);
         card.sound()?;
         Ok(card)
@@ -373,7 +374,7 @@ impl Card {
         }
     }
 
-    fn group(&self, views: [&TextureView; 4]) -> BindGroup {
+    fn group(&self, views: [&TextureView; 5]) -> BindGroup {
         let entries: Vec<wgpu::BindGroupEntry> = (0..)
             .zip(views)
             .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -448,12 +449,12 @@ impl Card {
             let bytes = floats(corners(terrain, &rivers));
             let count = (bytes.len() / 28) as u32;
             let seen = self.texture(art);
-            let group = self.group([&seen, &self.white, &self.white, &self.white]);
+            let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
         };
         let sheet = |sheet: &Rc<Texture>| {
             let seen = self.texture(sheet);
-            self.group([&seen, &self.white, &self.white, &self.white])
+            self.group([&seen, &self.white, &self.white, &self.white, &self.white])
         };
         let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
         let waves = laid(&of.surf, shore::waves);
@@ -473,13 +474,14 @@ impl Card {
                 self.filled(&walls.bytes, BufferUsages::VERTEX),
                 walls.count(),
             ),
-            group: self.group([&land, &grain, &wet, &ripple]),
-            sky: self.group([&clouds, &self.white, &self.white, &self.white]),
+            group: self.group([&land, &grain, &wet, &ripple, &clouds]),
+            sky: self.group([&clouds, &self.white, &self.white, &self.white, &self.white]),
             waves,
             streams,
             smoke,
             track,
             ripple,
+            clouds,
             coloured: None,
             grain,
             wet,
@@ -499,7 +501,7 @@ impl Card {
         };
         let sides = [land.cells.0, land.cells.1].map(|count| f64::from(count) * CELL_UNITS as f64);
         let seen = self.whole(*side as u32, vec![air::wear(*side, rgba, sides, worn)]);
-        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple]);
+        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds]);
         if let Some(land) = &mut self.land {
             land.group = group;
         }
@@ -521,7 +523,7 @@ impl Card {
             let cells = rows.flat_map(|row| &row[..wide as usize]);
             let rgba: Vec<u8> = cells.flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect();
             let seen = picture(&self.device, &self.queue, COLOUR, land.cells, &[&rgba]);
-            self.group([&seen, &land.grain, &land.wet, &land.ripple])
+            self.group([&seen, &land.grain, &land.wet, &land.ripple, &land.clouds])
         });
         if let Some(land) = &mut self.land {
             land.coloured = coloured;
@@ -608,7 +610,7 @@ impl Card {
             return *found;
         }
         let seen = self.texture(&texture);
-        let group = self.group([&seen, &self.white, &self.white, &self.white]);
+        let group = self.group([&seen, &self.white, &self.white, &self.white, &self.white]);
         self.groups.push(group);
         self.held.push(texture);
         self.textures.insert(key, self.groups.len() - 1);
@@ -1214,7 +1216,7 @@ fn layouts(device: &Device) -> ([BindGroupLayout; 2], BindGroupLayout) {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
         ),
     ];
-    let by_texture = [0, 1, 2, 3].map(|binding| entry(binding, part, texture));
+    let by_texture = [0, 1, 2, 3, 4].map(|binding| entry(binding, part, texture));
     let views = [layout(&per_view), layout(&per_view[..3])];
     (views, layout(&by_texture))
 }
