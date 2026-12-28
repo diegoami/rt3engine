@@ -57,9 +57,11 @@ impl SessionHost {
         let own = session.railways().and_then(|all| all.own.as_ref());
         let mut rows = vec![CompanyRow {
             id: None,
-            name: own.map_or("Your company".to_string(), |own| {
-                format!("{}, yours", own.name)
-            }),
+            name: match own {
+                _ if session.runs_another() => format!("{}, yours", session.player().name),
+                Some(own) => format!("{}, yours", own.name),
+                None => "Your company".to_string(),
+            },
             about: about(
                 session.trains().len(),
                 session.built_stations().len(),
@@ -214,6 +216,10 @@ impl SessionHost {
                 Step::Page(BankPage::Offer(company, offer.max(1))),
                 "Buy it".to_string(),
             ));
+            if !self.session.bars().unwrap_or_default().takeover {
+                let vote = Deal::TakeOver { company };
+                steps.push((Step::Deal(vote), "Run it".to_string()));
+            }
         }
         Some(BankView {
             title: one.name.to_string(),

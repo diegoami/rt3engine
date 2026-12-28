@@ -61,17 +61,19 @@ impl Chrome {
         Some(self.sheet(if asked { 190.0 } else { self.bank_height() }))
     }
 
-    /// The height of the open page: a line more where a second line of buttons would
-    /// push the last of a full page's rows off it, as when a company that lost money may
-    /// go bankrupt.
+    /// The height of the open page: a line more, or two, where a second line of buttons
+    /// would push the last of a full page's rows off it, as when a company that lost money
+    /// may go bankrupt, or another's chair can be asked for.
     fn bank_height(&self) -> f64 {
+        /// How many rows find room over two lines of buttons, and how high one is.
+        const ROOM: usize = 7;
+        const ROW: f64 = 34.0;
         let rows = self.railway.bank.as_ref().map_or(0, |view| view.rows.len());
-        let more = rows > 8 && self.step_rows().0 > 1;
-        if more {
-            344.0
-        } else {
-            310.0
-        }
+        let over = match self.step_rows().0 > 1 {
+            true => rows.saturating_sub(ROOM).min(2),
+            false => 0,
+        };
+        310.0 + over as f64 * ROW
     }
 
     /// How many of the page's buttons stand beside each other: two, or all three where

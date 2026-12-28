@@ -1,6 +1,6 @@
 # The maps that the start screen did not offer (v1)
 
-2026-12-28. The start screen offered 34 of the 41 maps. **What keeps each of the other seven away, and what became of it:**
+2026-12-28. The start screen offered 34 of the 41 maps; **it offers all 41 now.** **What keeps each of the other seven away, and what became of it:**
 
 | Map | What kept it away | Now |
 |---|---|---|
@@ -9,7 +9,7 @@
 | *Alternate USA* | nothing of ours. By the map's own fault silver, bronze and the loss never come ([why](named-maps-v1.md#a-fault-that-the-original-does-not-correct)) | **offered,** and the start screen says so |
 | *France* | the electricity that a company's power plants make was not counted (kinds 868 to 871), and every medal asks for it | **offered:** it is counted since `rules` 12, [below](#the-electricity-of-france) |
 | *Greenland Growing* | the land that is seeded was not counted (kind 872), nor the stations a train has visited (kind 122) | **offered:** both are counted since `rules` 12, [below](#the-seeds-of-greenland-growing) |
-| *State of Germany* | the choice of a country: it gives the player one of three companies that stand on the map and ends the other two | not yet |
+| *State of Germany* | the choice of a country: it gives the player one of three companies that stand on the map and ends the other two | **offered:** the choice is here since `rules` 12, [below](#the-choice-in-state-of-germany) |
 | *Pacific Coastal* | its file is of an older version, 9610, which the reader refused | **offered:** [it is laid out alike](#the-older-file-of-pacific-coastal) |
 
 ## How they were tried
@@ -23,12 +23,13 @@ Each was begun from the start screen with costs, given its first line and a trai
 | *Alternate USA* | the same, out of a first station of one's own | 7 | $480,000 |
 | *France* | two stations, then *Route* | 10 | $489,000 |
 | *Pacific Coastal* | two stations, then *Route* | 17 | $632,000 |
+| *State of Germany*, as Hannover | dragged out of a first station at Hannover to Bremen | 7 | $218,000 |
 
 *Greenland Growing* is another kind of game and was played to its end: [below](#the-seeds-of-greenland-growing).
 
-*Southern Pacific* and *Alternate USA* want **all track to join** what the company has, so a second station cannot stand by itself there. The game says so as it refuses one.
+*Southern Pacific*, *Alternate USA* and *State of Germany* want **all track to join** what the company has, so a second station cannot stand by itself there. The game says so as it refuses one.
 
-**The bot wins neither of the first two,** and did not play *Alternate USA*, *France*, *Greenland Growing* and *Pacific Coastal*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
+**The bot wins neither of the first two,** and did not play *Alternate USA*, *France*, *Greenland Growing*, *Pacific Coastal* and *State of Germany*. With seeds 7, 8 and 9 it lost *Mexico* in December 1890 and *Southern Pacific* in January 1881, all six games, with 12 to 35 industries bought. The start screen says that the test player won no medal. That was the reason why *Southern Pacific* had not been offered before ([mergers-v1.md](mergers-v1.md#not-built)); a map may be hard.
 
 ## The electricity of *France*
 
@@ -74,6 +75,16 @@ A railway of two parts stands there with one train. No station, train or locomot
 **Gold asks for 20 loads of coal *or* 10 of uranium.** The goal said *and*; it says *or* now, and one of the two fills both circles. No other map has such a choice in its goal.
 
 Maps that others made with the program before 1.05 are read since too, if they have one of the two versions. The two maps of the original's tutorial are, and are not offered: their lessons are not here.
+
+## The choice in *State of Germany*
+
+Three companies stand on the map, the *Prussian*, the *Hannover* and the *Bavarian National Railway*, each with a chairman, 20,000 shares and $1,100,000, and none with a mile of track. As the game begins the map asks for a country. Its events then hand one company to the player and end the two others.
+
+**What sets them apart** was read from their records, of 11,000 bytes each: the number, the name, the colour, the chairman, and **the one country in which the company may build**, its own. All other rights have to be bought. The rest of the difference is the map's, by events that were here already: 30 % more overhead for Prussia, stations 15 % dearer for Hannover, a better credit rating for Bavaria, and another task for each. *(The map's words give the last two the other way round. Its events do so in the original too.)*
+
+**Held against the original,** begun once for each answer: the same company is left, with the same cash and the right in the same country, and the two others are *Liquidated*. All 1,873, 1,856 and 1,873 buildings stand where ours do.
+
+**As built:** `rules` 12. The player keeps the company they have, which is number 1 whatever they choose, and gets the seat's right of way; all else is alike but for name, colour and chairman. The two others end at the choice, as they had built nothing. No other map of the installation has this effect (kind 24), so no other game is touched. Its name is not shown, as that of no company of the player's is.
 
 ## What had to be mended for *Alternate USA*
 

@@ -69,6 +69,7 @@ mod progress;
 mod pull;
 mod quick;
 mod rivals;
+mod seats;
 mod seeding;
 mod services;
 mod shared;
@@ -99,7 +100,8 @@ pub use names::{NameRefusal, LONGEST_NAME};
 pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use rivals::{ChairOutlook, CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use seats::Seat;
 pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
@@ -422,6 +424,9 @@ pub struct Session {
     /// How often the others' railways had changed when this one's trains last looked for
     /// their ways over them. It follows from the orders.
     others_seen: usize,
+    /// Which thousand thousands its company's stations have their ids from: the first, until
+    /// the player runs another company.
+    numbers: usize,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -462,6 +467,8 @@ pub struct Session {
     power: industry::Power,
     /// Land that trains sow, on the map that has some.
     seeding: Option<Box<seeding::Seeding>>,
+    /// The companies the map lets the player choose from.
+    seats: Option<Box<seats::Seats>>,
     /// The original's prices and the locomotives on sale, in a game that has them:
     /// a boot input and what the scenario's events make of it. `None` where track
     /// has one price a unit and every locomotive is sold.
@@ -755,15 +762,19 @@ pub struct ScenarioRules {
 /// time goes on, and no more at what was taken back by then (#576), 11 since a map is
 /// corrected as the original corrects it ([`rt3_kit::corrections`], #604).
 pub const RULES_VERSION: u32 = 11;
-/// Since this one electricity is counted too, and the land that trains sow. A new game has it only where its map asks for
-/// it ([`rules_for`]).
+/// Since this one electricity is counted too, and the land that trains sow, and a map can let
+/// the player choose a company. A new game has it only where its map asks for one of these
+/// ([`rules_for`]).
 pub const RULES_COUNTING_POWER: u32 = 12;
 
 /// The version of the facts that a new game of a map with these rules is judged by.
 pub fn rules_for(rules: &Rules) -> u32 {
     let conditions = rules.events().iter().flat_map(|event| &event.conditions);
     let asks = conditions.map(|one| one.measure).any(of_power);
-    match asks {
+    let effects = rules.events().iter().flat_map(|event| &event.effects);
+    let mut effects = effects.flat_map(|list| &list.effects);
+    let seats = effects.any(|one| one.action == Action::HumanControl);
+    match asks || seats {
         true => RULES_COUNTING_POWER,
         false => RULES_VERSION,
     }
@@ -1437,6 +1448,7 @@ impl SessionOrder {
                 }
                 Deal::OfferMerger { company, price } => format!("offer-merger {company} {price}"),
                 Deal::BuyRailway { company } => format!("buy-railway {company}"),
+                Deal::TakeOver { company } => format!("take-over {company}"),
             },
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
@@ -1973,6 +1985,7 @@ impl Session {
             weather: None,
             first_weather: None,
             others_seen: 0,
+            numbers: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -1986,6 +1999,7 @@ impl Session {
             industry: None,
             power: Default::default(),
             seeding: None,
+            seats: None,
             trade: None,
             events: None,
             money: None,
@@ -2078,6 +2092,7 @@ impl Session {
             weather: None,
             first_weather: None,
             others_seen: 0,
+            numbers: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2091,6 +2106,7 @@ impl Session {
             industry: None,
             power: Default::default(),
             seeding: None,
+            seats: None,
             trade: None,
             events: None,
             money: None,
@@ -2288,6 +2304,7 @@ impl Session {
         if let Some(land) = &mut self.land {
             land.access = land.map.at_the_founding();
         }
+        self.seat_the_first();
         if let Some(trade) = &mut self.trade {
             trade.effects = Effects::default();
         }
@@ -4445,6 +4462,11 @@ impl Session {
                 }
                 return Ok(());
             }
+            SessionOrder::Deal(deal @ Deal::TakeOver { .. }) => {
+                self.deal(deal).map_err(Refusal::Money)?;
+                self.log(order, false);
+                return Ok(());
+            }
             SessionOrder::Deal(deal) => {
                 self.deal(deal).map_err(Refusal::Money)?;
             }
@@ -5295,6 +5317,7 @@ impl Session {
                 writeln!(out, "build-bars {version} {bars:?}").unwrap();
             }
             self.write_barren(&mut out);
+            self.write_seats(true, &mut out);
             if let Some(version) = self.events_version() {
                 writeln!(out, "events {version}").unwrap();
             }
@@ -5436,6 +5459,7 @@ impl Session {
         self.write_industry(&mut out);
         self.power.write(&mut out);
         self.write_seeding(&mut out);
+        self.write_seats(false, &mut out);
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }

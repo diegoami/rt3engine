@@ -205,7 +205,8 @@ impl Archives {
             .collect()
     }
 
-    /// Where what is named so smokes, steams or sparks, for those of `kinds` that do.
+    /// Where what is named so smokes, steams, sparks, spouts or lets something fall, for those
+    /// of `kinds` that do.
     fn chimneys(&self, before: &str, kinds: &[Emitter]) -> Vec<Chimney> {
         let mut found: Vec<(&str, Chimney)> = Vec::new();
         for (archive, _) in &self.models {
@@ -213,14 +214,22 @@ impl Archives {
                 let Some(kind) = emitters::kind_of(kinds, before, &entry.name) else {
                     continue;
                 };
-                let rises = match kind.particle.as_str() {
-                    "smoke" | "steam" => kind.rise > 0.0,
-                    particle => particle == "sparkle",
-                };
+                let known = [
+                    "smoke",
+                    "steam",
+                    "sparkle",
+                    "waterdrop",
+                    "coal",
+                    "iron",
+                    "bauxite",
+                ];
+                let drawn = known
+                    .iter()
+                    .any(|one| one.eq_ignore_ascii_case(&kind.particle));
                 let known = found
                     .iter()
                     .any(|(name, _)| name.eq_ignore_ascii_case(&entry.name));
-                let bytes = archive.read(entry).ok().filter(|_| rises && !known);
+                let bytes = archive.read(entry).ok().filter(|_| drawn && !known);
                 if let Some(place) = bytes.and_then(|bytes| emitters::place(&bytes)) {
                     let kind = kind.clone();
                     found.push((&entry.name, Chimney { place, kind }));
@@ -228,6 +237,38 @@ impl Archives {
             }
         }
         found.into_iter().map(|(_, chimney)| chimney).collect()
+    }
+
+    /// Where a service tower lets water out: parts of it are models of that alone, which turn
+    /// with its arm, about a hub and by so many degrees.
+    fn pours(
+        &self,
+        before: &str,
+        kinds: &[Emitter],
+        (hub, turn): ([f32; 3], [f32; 3]),
+    ) -> Vec<Chimney> {
+        let water = kinds.iter().find(|one| one.name == "ServiceTower_Water");
+        let Some(water) = water else {
+            return Vec::new();
+        };
+        let (sin, cos) = turn[2].to_radians().sin_cos();
+        let part = |nth: usize| {
+            let mesh = self.first_mesh(&format!("{before}Anim{nth}#water.3dp"))?;
+            let count = mesh.positions.len().max(1) as f32;
+            let mut place = [0.0; 3];
+            for vertex in &mesh.positions {
+                for (sum, part) in place.iter_mut().zip(vertex) {
+                    *sum += part / count;
+                }
+            }
+            // About its upright axis, as the card turns the arm.
+            let [across, along] = [0, 1].map(|axis| place[axis] - hub[axis]);
+            place[0] = hub[0] + along * sin + across * cos;
+            place[1] = hub[1] + along * cos - across * sin;
+            let kind = water.clone();
+            Some(Chimney { place, kind })
+        };
+        (1..8).filter_map(part).collect()
     }
 
     /// How the parts of a building move.
@@ -251,7 +292,9 @@ impl Archives {
         kinds: &[Emitter],
     ) -> Fittings {
         let before = format!("{model}_{built}");
-        let works = Rc::new(Works::new(&self.motions(model)));
+        let motions = self.motions(model);
+        let works = Rc::new(Works::new(&motions));
+        let tower = model.eq_ignore_ascii_case("ServiceTower");
         let part = |nth: usize| {
             let name = format!("{before}Anim{nth}.3dp");
             let read = self.model(&name)?;
@@ -261,6 +304,7 @@ impl Archives {
                 part: motions::part(&name),
                 hub: read.origin,
                 works: Rc::clone(&works),
+                swings: motions::swings(&motions, motions::part(&name)).filter(|_| tower),
             })
         };
         let later = || {
@@ -270,10 +314,14 @@ impl Archives {
             let about = self.fittings(model, "Upgrade1", texture, kinds);
             Some((walls, Box::new(about)))
         };
+        let parts: Vec<Fitting> = (1..).map_while(part).collect();
+        let arm = parts.iter().find_map(|part| Some((part.hub, part.swings?)));
+        let pours = arm.map(|arm| self.pours(&before, kinds, arm));
         Fittings {
             chimneys: self.chimneys(&before, kinds),
+            pours: pours.unwrap_or_default(),
             lamps: self.lamps(&before),
-            parts: (1..).map_while(part).collect(),
+            parts,
             later: built.is_empty().then(later).flatten(),
         }
     }
@@ -467,7 +515,7 @@ pub struct Assets {
     /// The same by the names they were asked for by, those that no record answers to too.
     asked: RefCell<HashMap<String, Option<Rc<VehicleModel>>>>,
     /// The original's kinds of smoke.
-    kinds: Vec<Emitter>,
+    pub kinds: Vec<Emitter>,
     /// The models of the building types the session names, and the default
     /// station's.
     pub buildings: BuildingModels,

@@ -1,9 +1,9 @@
 //! The `rt3ctl` binary: argument parsing and dispatch over the library's commands.
 
 use rt3ctl::{
-    boot_cmd, company_cmd, freight_cmd, heading_cmd, install_root, inventory, map_cmd, models_cmd,
-    observe_cmd, orders_cmd, pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd, sim_cmd,
-    typed_cmd,
+    boot_cmd, company_cmd, freight_cmd, heading_cmd, install_root, inventory, map_cmd, mirror,
+    models_cmd, observe_cmd, orders_cmd, pk4_cmd, render_cmd, save_cmd, save_diff, session_cmd,
+    sim_cmd, typed_cmd,
 };
 
 use rt3_kit::profile::Profile;
@@ -96,6 +96,7 @@ enum Command {
     SimCompany(company_cmd::CompanyRun),
     SimSession(session_cmd::SessionCommand),
     Observe(observe_cmd::Observe),
+    Mirror(mirror::Command),
     Render(render_cmd::Render),
     SaveInspect(save_cmd::SaveInspect),
     SaveDiff(save_diff::SaveDiff),
@@ -255,6 +256,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             Some(other) => Err(format!("unknown map subcommand: {other}")),
         },
         "observe" => Ok(Command::Observe(observe_cmd::parse(it)?)),
+        "mirror" => Ok(Command::Mirror(mirror::parse(it)?)),
         "render" => Ok(Command::Render(render_cmd::parse(it)?)),
         "sim" => match it.next().map(String::as_str) {
             Some("inspect") => Ok(Command::SimInspect(sim_cmd::parse(it)?)),
@@ -523,6 +525,16 @@ fn main() -> ExitCode {
         Command::SimCompany(c) => company_cmd::run(c, &choice),
         Command::SimSession(s) => run_session(s, choice),
         Command::Observe(o) => observe_cmd::run(o, &choice),
+        Command::Mirror(m) => match mirror::run(&m) {
+            Ok((text, right)) => {
+                print!("{text}");
+                ExitCode::from(u8::from(!right))
+            }
+            Err(why) => {
+                eprintln!("rt3ctl: {why}");
+                ExitCode::from(2)
+            }
+        },
         Command::Render(r) => render_cmd::run(r),
         Command::SaveInspect(s) => save_cmd::run(s),
         Command::SaveDiff(s) => save_diff::run(s),

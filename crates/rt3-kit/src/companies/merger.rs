@@ -35,6 +35,19 @@ impl Mood {
         (public.max(0) as f64 * self.0.clamp(0.0, 1.0)) as i64 / 1_000 * 1_000
     }
 
+    /// What the public thinks of making somebody chairman of a company (`0x0050c940`): by how
+    /// its chairman did, and how they did in the chair they have.
+    pub fn for_a_chair(theirs: i32, own: i32) -> Mood {
+        Mood(0.2 - f64::from(theirs) / 60.0 + f64::from(own) / 80.0)
+    }
+
+    /// Whether a player no person plays, and who does not run the company, is for a new
+    /// chairman. The draws are from -20 to 20 and from 0 to 100.
+    pub fn chooses(self, draws: [i32; 2]) -> bool {
+        let favour = self.0.clamp(0.0, 1.0) + f64::from(draws[0]) / 100.0;
+        favour * 100.0 > f64::from(draws[1])
+    }
+
     /// Whether a player no person plays is for it. `runs` says that it is their own company
     /// that is bought; the draws are from -20 to 20 and from 0 to 100.
     pub fn persuades(self, runs: bool, draws: [i32; 2]) -> bool {
@@ -180,6 +193,25 @@ impl Finance {
         }
     }
 
+    /// What the shareholders think of its chairman, who leaves the chair in a year
+    /// (`0x00476900`): the less, the shorter they had it, down to ten years.
+    pub fn standing_of_who_leaves(&self, year: i32) -> i32 {
+        const YEARS: i32 = 10;
+        const A_YEAR: i32 = 7;
+        const LEAST: i32 = -99;
+        let years = (year - i32::from(self.chaired_since)).clamp(0, YEARS);
+        (self.performance + (years - YEARS) * A_YEAR).max(LEAST)
+    }
+
+    /// Gives it a chairman of whom the shareholders think so much, or none by the number 0
+    /// (`0x00427c70`).
+    pub fn new_chairman(&mut self, player: i32, standing: i32, year: i32) {
+        self.chairman = player;
+        self.performance = standing;
+        self.chairman_salary = super::FOUNDERS_SALARY;
+        self.chaired_since = year.clamp(0, i32::from(u16::MAX)) as u16;
+    }
+
     /// How many bad years in a row bring the player's company the creditors' warning, and
     /// how many their end of it: theirs counts as one nobody runs.
     pub const fn years_before_creditors() -> [usize; 2] {
@@ -192,6 +224,48 @@ impl Finance {
 mod tests {
     use super::super::{Founding, MONTH_MINUTES};
     use super::*;
+
+    /// 27 votes for a chair in the running original (2026-12-28), as thousands of shares: how
+    /// the chairman and the player did, what the public held, and how much of it was for the
+    /// player each time.
+    #[test]
+    fn the_public_votes_on_a_chairman_as_in_the_original() {
+        type Votes<'a> = ((i32, i32), i64, &'a [i64]);
+        let seen: [Votes; 8] = [
+            ((21, 40), 32, &[9, 10, 13]),
+            ((21, 40), 28, &[8, 11, 11, 12]),
+            ((21, 40), 21, &[7, 8, 8, 9]),
+            ((35, 40), 16, &[0, 2, 2, 3]),
+            ((35, 40), 14, &[0, 1, 2]),
+            ((35, 40), 10, &[1, 1, 2]),
+            ((4, -33), 19, &[0, 0, 0]),
+            ((4, -33), 12, &[0, 0, 0]),
+        ];
+        for ((theirs, own), public, votes) in seen {
+            let mood = Mood::for_a_chair(theirs, own);
+            let could: Vec<i64> = (-10..=10)
+                .map(|draw| mood.drawn(draw).votes_of(public * 1_000) / 1_000)
+                .collect();
+            for vote in votes {
+                assert!(could.contains(vote), "{vote} of {public}: {could:?}");
+            }
+        }
+        // A tie is lost.
+        assert!(!carries(20_000, 40_000) && carries(21_000, 40_000));
+    }
+
+    #[test]
+    fn who_leaves_a_chair_soon_is_thought_less_of() {
+        let mut books = Finance::founded(1, 1_850, 0, &Founding::of(100_000));
+        books.performance = 40;
+        let after = [1_850, 1_855, 1_860, 1_890].map(|year| books.standing_of_who_leaves(year));
+        assert_eq!(after, [-30, 5, 40, 40]);
+        books.performance = -60;
+        assert_eq!(books.standing_of_who_leaves(1_850), -99);
+        books.new_chairman(1, 5, 1_855);
+        assert_eq!((books.performance, books.chairman_salary), (5, 10_000));
+        assert_eq!(books.standing_of_who_leaves(1_856), 5 - 63);
+    }
 
     fn market(year: u16, month: u8) -> Market {
         Market {

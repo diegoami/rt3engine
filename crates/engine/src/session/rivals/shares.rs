@@ -181,7 +181,7 @@ impl Session {
         let Some(rivals) = &self.rivals else {
             return 0;
         };
-        rivals.stakes.all_in(rivals.start.map.player_company)
+        rivals.stakes.all_in(rivals.own() as u32)
     }
 
     /// The shares of another company that the player holds.
@@ -194,7 +194,7 @@ impl Session {
     fn listed(&self, company: u32) -> Option<Listed> {
         let rivals = self.rivals.as_ref()?;
         let held = rivals.stakes.all_in(company);
-        let (books, market, own) = if company == rivals.start.map.player_company {
+        let (books, market, own) = if company == rivals.own() as u32 {
             if self.company_lost() == Some(crate::money::Loss::WoundUp) {
                 return None;
             }
@@ -515,7 +515,7 @@ impl Session {
         if player == YOU {
             let lost = self.company_lost() == Some(crate::money::Loss::WoundUp);
             let own = self.purse().filter(|_| !lost)?;
-            return Some((rivals.start.map.player_company, own.shares));
+            return Some((rivals.own() as u32, own.shares));
         }
         let one = rivals.run_by(player)?;
         let one = &rivals.all[one];
@@ -905,7 +905,7 @@ impl Rivals {
     }
 
     /// Lets each company know how many of its shares players hold who do not run it.
-    pub(super) fn count_holders(&mut self) {
+    pub(in crate::session) fn count_holders(&mut self) {
         for one in &mut self.all {
             let held = self.stakes.all_in(one.id);
             if let Some(guest) = &mut one.guest {

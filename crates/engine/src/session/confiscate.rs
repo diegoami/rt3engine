@@ -237,7 +237,7 @@ impl Session {
 
     /// The player's stations are on the ground by their own ids, and so are they for whoever
     /// has them next.
-    fn name_the_prints(&self, railway: &mut Railway, stations: &[super::BuiltStation]) {
+    pub(super) fn name_the_prints(&self, railway: &mut Railway, stations: &[super::BuiltStation]) {
         if self.guest.is_some() {
             return;
         }
@@ -270,7 +270,7 @@ impl Session {
     }
 
     /// Shows everybody what a rival's railway is now.
-    fn show_what_stands(&mut self, index: usize) {
+    pub(super) fn show_what_stands(&mut self, index: usize) {
         let Some((lines, buildings)) = self.as_any_rival(index, |session| {
             let lines = session.network.lines(&session.track_world());
             (lines, session.what_stands())

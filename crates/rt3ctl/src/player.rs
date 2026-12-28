@@ -45,6 +45,7 @@ mod idle;
 mod joined;
 mod places;
 mod services;
+pub mod shunned;
 mod sight;
 mod wire;
 mod works;
@@ -113,6 +114,8 @@ pub struct Options<'a> {
     /// Who is told after every month that was played, with the diary so far; the play ends
     /// where it answers no.
     pub told: Option<Listener<'a>>,
+    /// What another game refused and it leaves alone.
+    pub shunned: Vec<shunned::Shunned>,
 }
 
 /// Looks on while a game is played, and changes nothing of it.
@@ -343,6 +346,8 @@ struct Player {
     laid: [f64; 2],
     towns: Vec<Town>,
     services: Vec<Service>,
+    /// What another game refused; nothing in a game of its own.
+    shuns: shunned::Shuns,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
     /// The month in which the whole map was searched for a way between two towns, for the look
@@ -522,6 +527,7 @@ pub(crate) fn controlled_with_objectives(
     let start = session.date().map_or(0, |date| date.year as i32);
     let mut player = Player::new(session, style.clone(), start);
     player.trace = options.trace;
+    player.shuns = shunned::Shuns(options.shunned.clone());
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
@@ -772,6 +778,7 @@ impl Player {
             style,
             towns,
             services,
+            shuns: shunned::Shuns::default(),
             apart: BTreeSet::new(),
             searched: BTreeMap::new(),
             made_room: BTreeMap::new(),
@@ -908,6 +915,9 @@ impl Player {
 
     /// Gives an order, and answers what the map asks because of it.
     fn order(&mut self, order: SessionOrder) -> Result<(), Refusal> {
+        if self.shuns.order(&order, &self.session) {
+            return Err(Refusal::NoCompany);
+        }
         let done = self.submit(order);
         self.short_of_money |= matches!(
             done,

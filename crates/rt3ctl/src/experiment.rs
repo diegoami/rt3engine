@@ -242,6 +242,7 @@ impl Job<'_> {
             } else {
                 None
             },
+            shunned: Vec::new(),
             told: None,
         };
         let clock = Instant::now();
@@ -490,7 +491,7 @@ mod tests {
         ]
         .map(String::from);
         let c = Config::parse("batch", &args).unwrap();
-        assert_eq!(c.maps.len() * c.seeds.len(), 380);
+        assert_eq!(c.maps.len() * c.seeds.len(), 390);
         assert_eq!(c.keep, Some(3));
     }
 

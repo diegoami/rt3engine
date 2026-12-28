@@ -1828,6 +1828,7 @@ impl Chrome {
             self.page(frame, self.sheet_page(sheet), &take_words(card));
         }
         let sheets = self.start().into_iter().chain(self.go_on());
+        let sheets = sheets.chain(self.back_to_the_campaign());
         let sheets = sheets.chain(self.take_buttons());
         let sheets = sheets.chain(self.retire_buttons());
         let sheets = sheets.chain(self.name_buttons());

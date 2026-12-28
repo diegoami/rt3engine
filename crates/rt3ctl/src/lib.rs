@@ -25,6 +25,7 @@ pub mod goal;
 pub mod heading_cmd;
 pub mod inventory;
 pub mod map_cmd;
+pub mod mirror;
 pub mod models_cmd;
 pub mod observe_cmd;
 pub mod offers;

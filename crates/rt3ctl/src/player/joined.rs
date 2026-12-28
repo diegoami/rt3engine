@@ -220,6 +220,9 @@ impl Player {
 
     /// Whether a station could stand at a place on open ground, were it not for its track.
     pub(super) fn may_stand(&self, at: [f64; 2], heading: f64) -> bool {
+        if self.shuns.place(at) {
+            return false;
+        }
         match self.session.check_trackside_station(at, heading) {
             Ok(()) => true,
             // The preview shows the place, whether it can be built now or not: the money and

@@ -280,7 +280,7 @@ impl Trails {
             going.insert(key, Going { at, when, speed });
             // An engine that stands gives no sparks.
             let stands = speed[0].hypot(speed[1]) < 1.0;
-            if one.picture != gpu3d::Puff::Spark || !stands {
+            if !matches!(one.picture, gpu3d::Puff::Spark(_)) || !stands {
                 all.push(one);
             }
         }
@@ -324,6 +324,8 @@ pub(crate) struct World<'a> {
     /// it is the same, so are they.
     /// With the smoke of each train by its number, and the lamps of all.
     pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<OnTrains>,
+    /// The service towers at which trains stand now, and the water of each.
+    pub served: &'a dyn Fn() -> Vec<(WorldPoint, Vec<gpu3d::Smoke>)>,
     pub when: (u64, u64),
 }
 
@@ -363,6 +365,13 @@ struct Given {
     /// The parts of buildings that move, and the minutes they were last put at.
     working: Vec<Working>,
     worked: Option<f64>,
+    /// The towers that serve a train, how far the arm of each has swung, 0 to 1, by its place,
+    /// and when that was.
+    served: Vec<(WorldPoint, Vec<gpu3d::Smoke>)>,
+    swung: Vec<(WorldPoint, f64)>,
+    swung_at: Option<f64>,
+    /// What the trains let out and light, without that water.
+    puffed: (Vec<gpu3d::Smoke>, Vec<gpu3d::Lamp>),
     trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
@@ -579,6 +588,10 @@ impl OnCard {
                 worn: None,
                 working: Vec::new(),
                 worked: None,
+                served: Vec::new(),
+                swung: Vec::new(),
+                swung_at: None,
+                puffed: Default::default(),
                 wet: HashSet::new(),
                 trails: Trails::default(),
             })),
@@ -646,6 +659,30 @@ impl OnCard {
     }
 }
 
+/// So many seconds the arm of a service tower takes to swing (by eye).
+const SWINGS: f64 = 1.5;
+
+/// Lets the arms of towers swing on, to those that serve a train and back, `passed` seconds
+/// after the last time; with none before, they are there already. Whether one moved.
+fn swing(swung: &mut Vec<(WorldPoint, f64)>, serves: &[WorldPoint], passed: Option<f64>) -> bool {
+    for tower in serves {
+        if !swung.iter().any(|(at, _)| at == tower) {
+            swung.push((*tower, 0.0));
+        }
+    }
+    // After a long pause it goes on from where it was.
+    let far = passed.map_or(1.0, |passed| passed.clamp(0.0, 0.2) / SWINGS);
+    let mut moved = false;
+    for (at, share) in swung.iter_mut() {
+        let way = if serves.contains(at) { far } else { -far };
+        let now = (*share + way).clamp(0.0, 1.0);
+        moved |= now != *share;
+        *share = now;
+    }
+    swung.retain(|(at, share)| *share > 0.0 || serves.contains(at));
+    moved
+}
+
 impl Given {
     fn frame(
         &mut self,
@@ -663,6 +700,8 @@ impl Given {
             self.raised = world.levelled.len();
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
+            self.swung.clear();
+            self.swung_at = None;
             self.coloured = 0;
             self.worn = None;
         }
@@ -727,20 +766,30 @@ impl Given {
             self.laid = Some(now);
         }
         let now = (world.when, (built, world.plain), near);
-        if self.moved != Some(now) {
+        let moves = self.moved != Some(now);
+        if moves {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
             self.card.set_moving(&made.things, &solids)?;
             let (smoke, lamps) = made.rest;
-            let smoke = self.trails.of(smoke, world.blown);
-            self.card.trail(&smoke, &lamps)?;
+            self.puffed = (self.trails.of(smoke, world.blown), lamps);
+            self.served = (world.served)();
             self.moved = Some(now);
         }
-        if self.worked != Some(world.worked) {
+        let serves: Vec<WorldPoint> = self.served.iter().map(|one| one.0).collect();
+        let passed = self.swung_at.map(|at| world.seconds - at);
+        self.swung_at = Some(world.seconds);
+        let swings = swing(&mut self.swung, &serves, passed);
+        if moves || swings {
+            let mut smoke = self.puffed.0.clone();
+            smoke.extend(self.water());
+            self.card.trail(&smoke, &self.puffed.1)?;
+        }
+        if swings || self.worked != Some(world.worked) {
             let parts: Vec<_> = self
                 .working
                 .iter()
-                .map(|one| one.now(world.worked))
+                .map(|one| one.now(world.worked, self.swung(one)))
                 .collect();
             self.card.work(&parts)?;
             self.worked = Some(world.worked);
@@ -749,6 +798,20 @@ impl Given {
         self.card.blow(world.blown);
         self.card.lit(world.light.unwrap_or_default());
         self.card.draw(camera, world.seconds)
+    }
+
+    /// How far the arm of a tower has swung.
+    fn swung(&self, one: &Working) -> f64 {
+        let at = one.swings_at();
+        let known = self.swung.iter().find(|(tower, _)| Some(*tower) == at);
+        known.map_or(0.0, |known| known.1)
+    }
+
+    /// The water of the towers whose arms are over the track.
+    fn water(&self) -> impl Iterator<Item = gpu3d::Smoke> + '_ {
+        let over = |at: &WorldPoint| self.swung.contains(&(*at, 1.0));
+        let pours = self.served.iter().filter(move |(at, _)| over(at));
+        pours.flat_map(|(_, water)| water.iter().copied())
     }
 
     fn stand(&mut self, world: &World, built: BuiltKey, near: Near) -> Result<(), String> {
@@ -969,18 +1032,32 @@ mod tests {
     }
 
     #[test]
+    fn a_towers_arm_swings_over_and_back() {
+        let tower = [3.0, 4.0];
+        let mut swung = Vec::new();
+        assert!(swing(&mut swung, &[tower], None));
+        assert_eq!(swung, [(tower, 1.0)], "already there in the first picture");
+        assert!(!swing(&mut swung, &[tower], Some(0.1)));
+        for _ in 0..7 {
+            assert!(swing(&mut swung, &[], Some(0.2)));
+        }
+        assert!(swung[0].1 > 0.0 && swung[0].1 < 0.1);
+        assert!(swing(&mut swung, &[], Some(9.0)));
+        assert_eq!(swung, [], "back, and forgotten");
+        assert!(swing(&mut swung, &[tower], Some(0.15)));
+        assert!(
+            (swung[0].1 - 0.1).abs() < 1e-9,
+            "one that begins, begins at its place"
+        );
+    }
+
+    #[test]
     fn a_puff_stays_where_its_engine_let_it_out() {
         let one = |x: f64| gpu3d::Smoke {
             at: [x, 20.0, 50.0],
-            tall: 20.0,
-            sizes: [1.0, 8.0],
-            colours: [[200; 3]; 2],
-            dense: 0.8,
-            picture: gpu3d::Puff::Smoke,
             life: 1.5,
             puffs: 3,
-            drift: [0.0; 2],
-            own: 0.0,
+            ..gpu3d::Smoke::default()
         };
         let mut trails = Trails::default();
         let mut drift = |x: f64, now: f64| trails.of(vec![(7, one(x))], now)[0].drift;

@@ -3,20 +3,34 @@
 
 use client_core::WorldPoint;
 
-/// Smoke over one place, as puffs that rise one after another, grow, and thin out. The card
-/// makes them itself, by the clock of [`crate::Card::blow`].
+/// Smoke over one place, or what falls or spouts there: puffs that come one after another, go
+/// their way, grow and thin out. The card makes them itself, by the clock of
+/// [`crate::Card::blow`]. It is the law of the original's own (`docs/evidence/gpu3d-v1.md`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Smoke {
     /// `[x, height, z]` in world units.
     pub at: [f64; 3],
-    /// How far up it goes, in world units.
-    pub tall: f64,
+    /// How a puff goes, `[x, height, z]` in world units a second, and how much more or less of
+    /// each by chance.
+    pub speed: [f64; 3],
+    pub spread: [f64; 3],
+    /// How it goes at last, and from what share of its life on it turns to that; from 1 on
+    /// never.
+    pub later: [f64; 3],
+    pub turns: f64,
+    /// So far about its place a puff begins, over the ground.
+    pub about: f64,
+    /// What pulls it down, in units a second a second.
+    pub pull: f64,
+    /// It has its speed at the end of its life, and none at first.
+    pub gathers: bool,
     /// How far a puff's picture reaches to each side at first and at last, in world units.
     pub sizes: [f64; 2],
     /// Its colour at first and at last.
     pub colours: [[u8; 3]; 2],
     /// How much of it shows at most, 0 to 1.
     pub dense: f64,
+    pub fades: Fades,
     pub picture: Puff,
     /// How many seconds a puff is there, and how many are there at a time, [`PUFFS`] at most.
     pub life: f64,
@@ -28,21 +42,85 @@ pub struct Smoke {
     pub own: f64,
 }
 
+impl Default for Smoke {
+    fn default() -> Smoke {
+        Smoke {
+            at: [0.0; 3],
+            speed: [0.0; 3],
+            spread: [0.0; 3],
+            later: [0.0; 3],
+            turns: 1.0,
+            about: 0.0,
+            pull: 0.0,
+            gathers: false,
+            sizes: [1.0; 2],
+            colours: [[255; 3]; 2],
+            dense: 1.0,
+            fades: Fades::AtTheEnd(0.1),
+            picture: Puff::Smoke,
+            life: 1.0,
+            puffs: 1,
+            drift: [0.0; 2],
+            own: 0.0,
+        }
+    }
+}
+
 /// What a puff's picture is, on the original's sheet of particles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Puff {
     Smoke,
     Steam,
-    /// It flashes once in its life, for as many seconds as its [`Smoke::tall`], and lights
-    /// itself.
-    Spark,
+    Water,
+    Coal,
+    Iron,
+    Bauxite,
+    /// It flashes once in its life, for so many seconds, and lights itself.
+    Spark(f64),
+}
+
+/// When in its life a puff shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Fades {
+    /// Wholly, but for so much of it at its end.
+    AtTheEnd(f64),
+    /// More and more.
+    Never,
+    /// More and more to the middle, and less from there.
+    BothWays,
+}
+
+impl Fades {
+    fn number(self) -> f64 {
+        match self {
+            Fades::AtTheEnd(part) => part.clamp(0.01, 1.0),
+            Fades::Never => -1.0,
+            Fades::BothWays => -2.0,
+        }
+    }
+}
+
+impl Puff {
+    /// Where it is on the sheet, and its side: in shares of the sheet's
+    /// (`Data/Other/Particles.dat`).
+    fn piece(self) -> [f64; 3] {
+        match self {
+            Puff::Smoke => [0.0, 0.0, 0.5],
+            Puff::Steam => [0.5, 0.25, 0.25],
+            Puff::Spark(_) => [0.75, 0.25, 0.25],
+            Puff::Iron => [0.5, 0.0, 0.125],
+            Puff::Coal => [0.5, 0.125, 0.125],
+            Puff::Bauxite => [0.625, 0.0, 0.125],
+            Puff::Water => [0.625, 0.125, 0.125],
+        }
+    }
 }
 
 /// So many puffs a place of smoke has at most.
-pub const PUFFS: u32 = 28;
+pub const PUFFS: u32 = 64;
 
-/// The numbers of one place of smoke: eighteen.
-pub(crate) const SMOKE_BYTES: u64 = 72;
+/// The numbers of one place of smoke: thirty-six.
+pub(crate) const SMOKE_BYTES: u64 = 144;
 
 /// All of them for the card.
 pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
@@ -50,22 +128,28 @@ pub(crate) fn smokes(all: &[Smoke]) -> Vec<f64> {
         let part = |nth: usize| smoke.colours[nth].map(|part| f64::from(part) / 255.0);
         let ([r0, g0, b0], [r1, g1, b1]) = (part(0), part(1));
         let [x, y, z] = smoke.at;
-        let picture = f64::from(smoke.picture as u8);
         let [first, last] = smoke.sizes;
         let puffs = f64::from(smoke.puffs.clamp(1, PUFFS));
         let life = smoke.life.max(0.1);
-        let [east, north] = smoke.drift;
+        let ([east, up, north], [more, taller, wider]) = (smoke.speed, smoke.spread);
+        let [then_east, then_up, then_north] = smoke.later;
+        let [far, on] = smoke.drift;
+        let [left, top, side] = smoke.picture.piece();
+        let flash = match smoke.picture {
+            Puff::Spark(seconds) => seconds.max(0.01),
+            _ => 0.0,
+        };
+        let is = |flag: bool| f64::from(u8::from(flag));
         [
-            [x, y, z, smoke.tall, first, last],
-            [smoke.dense, picture, r0, g0, b0, r1],
-            [
-                g1,
-                b1,
-                east,
-                north,
-                life,
-                puffs + smoke.own.clamp(0.0, 0.99),
-            ],
+            [x, y, z, life],
+            [east, up, north, smoke.pull],
+            [more, taller, wider, smoke.about],
+            [then_east, then_up, then_north, smoke.turns],
+            [first, last, smoke.dense, smoke.fades.number()],
+            [left, top, side, flash],
+            [r0, g0, b0, is(smoke.gathers)],
+            [r1, g1, b1, puffs + smoke.own.clamp(0.0, 0.99)],
+            [far, on, is(smoke.picture == Puff::Smoke), 0.0],
         ]
         .concat()
     };

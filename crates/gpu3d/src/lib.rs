@@ -65,7 +65,7 @@ pub struct Country {
 /// A tree: where it stands in the scene's fixed point, and which model it is.
 pub use raster3d::Planted;
 
-pub use air::{Lamp, Puff, Smoke, Worn, PUFFS};
+pub use air::{Fades, Lamp, Puff, Smoke, Worn, PUFFS};
 pub use daylight::Daylight;
 pub use river::course;
 
