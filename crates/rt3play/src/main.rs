@@ -136,6 +136,7 @@ Usage:
   the map shows the medal or the loss; Continue dismisses it.
   The window can be made any size; without --size it opens nearly as large
   as the screen.
+  H opens the log of all that happened in the game, and closes it.
   The graphics card draws the 3D view, in perspective as the original shows
   it, where the computer has one, and else the processor. A line says which.
   F8 changes over in a game, and the button Graphics in the launcher;
@@ -389,6 +390,7 @@ fn host_key(key: Key) -> HostKey {
         Key::G => HostKey::TurnStation(-1),
         Key::V => HostKey::ToggleView,
         Key::I => HostKey::Industry,
+        Key::H => HostKey::Log,
         Key::Q => HostKey::TurnLeft,
         Key::E => HostKey::TurnRight,
         Key::R => HostKey::TiltUp,
@@ -1384,6 +1386,7 @@ mod tests {
         assert_eq!(host_key(Key::F), HostKey::TiltDown);
         assert_eq!(host_key(Key::V), HostKey::ToggleView);
         assert_eq!(host_key(Key::I), HostKey::Industry);
+        assert_eq!(host_key(Key::H), HostKey::Log);
     }
 
     #[test]

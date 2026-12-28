@@ -1,9 +1,11 @@
-//! The buttons of the map of a cargo (#684), at the original's place for it: all cargoes
-//! first, then each by name, five beside each other. The map itself lies on the world
-//! ([`crate::host`]).
+//! The names of the map of a cargo (#684, #693), at the original's place for it and laid out as
+//! there: all cargoes alone in the middle of the first row, then each by name, five beside each
+//! other, with its picture after the name. The map itself lies on the world ([`crate::host`]).
 
+use raster2d::Frame;
 use rt3_kit::typed::plain_name;
 
+use super::paint::Look;
 use super::*;
 
 /// Names beside each other, as in the original.
@@ -39,18 +41,20 @@ impl Chrome {
     pub(super) fn map_buttons(&self) -> Vec<Placed> {
         let pane = self.pane();
         let names = &self.railway.cargo_names;
-        let rows = (names.len() + 1).div_ceil(COLUMNS).max(1) as i64;
+        let rows = 1 + names.len().div_ceil(COLUMNS) as i64;
         let (edge, gap) = (self.art(10.0), self.art(4.0));
-        // The close button's tab hangs over the pane's upper edge.
-        let top = pane.y + self.art(26.0);
+        // The close button's tab hangs over the pane's upper edge, beside the first row.
+        let top = pane.y + self.art(6.0);
         let room = pane.bottom() - edge - top;
         let h = (room / rows).min(self.art(46.0));
         let w = (pane.w - 2 * edge) / COLUMNS as i64;
         let all = std::iter::once((None, "All".to_string()));
         let each = names.iter().enumerate();
         let each = each.map(|(index, name)| (Some(index), plain_name(name).to_string()));
-        all.chain(each)
-            .enumerate()
+        // The first stands over the middle one of the second row.
+        let places = std::iter::once(COLUMNS / 2).chain(COLUMNS..);
+        places
+            .zip(all.chain(each))
             .map(|(nth, (index, label))| Placed {
                 control: Control::MapCargo(index),
                 rect: Rect {
@@ -62,5 +66,35 @@ impl Chrome {
                 label,
             })
             .collect()
+    }
+
+    /// One of the names, on the felt: its picture after it, as in the original, and the one
+    /// that is chosen in a frame.
+    pub(super) fn draw_map_name(&self, frame: &mut Frame, placed: &Placed, look: Look) {
+        let Control::MapCargo(index) = placed.control else {
+            return;
+        };
+        let r = placed.rect;
+        if look.active {
+            paint::darken(frame, r);
+            paint::edge(frame, r, paint::CHOSEN_EDGE);
+        }
+        let name = index.and_then(|index| self.railway.cargo_names.get(index));
+        let name = name.map(String::as_str);
+        let line = self.skin.line(&self.board, Face::Body);
+        let y = r.y + (r.h - line) / 2;
+        let picture = self.skin.cargo_width(&self.board, name);
+        let end = r.right() - self.art(6.0) - picture;
+        self.skin.cargo(frame, &self.board, name, (end, y), line);
+        let words = self.skin.width(&self.board, Face::Body, &placed.label);
+        let end = end - self.art(4.0);
+        let at = ((end - words).max(r.x + self.art(2.0)), y);
+        let ink = if look.hovered {
+            paint::NOTE
+        } else {
+            paint::INK
+        };
+        self.skin
+            .write(frame, &self.board, Face::Body, &placed.label, at, ink, end);
     }
 }

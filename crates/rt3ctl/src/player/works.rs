@@ -11,6 +11,8 @@ use engine::session::{IndustryView, SessionOrder};
 use engine::territory::Way;
 use engine::track::{distance, TERRAIN_CELL_UNITS};
 
+use serde_json::json;
+
 use super::Player;
 use crate::goal::{Goal, What};
 
@@ -68,7 +70,7 @@ impl Player {
         };
         let yields = |one: &IndustryView| self.expected(one) / one.price.unwrap_or(1) as f64;
         let all = self.session.industries().into_iter();
-        let best = all
+        let mut fitting: Vec<IndustryView> = all
             .filter(|one| one.price.is_some_and(|price| price as f64 <= most) && fits(one))
             .filter(|one| {
                 let (earns, price) = (self.expected(one), one.price.unwrap_or(1) as f64);
@@ -77,10 +79,18 @@ impl Player {
                 earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
             })
             .filter(open)
-            .max_by(|a, b| yields(a).total_cmp(&yields(b)));
-        let Some(one) = best else {
+            .collect();
+        // Of two that bring the same it is the last.
+        let best =
+            (0..fitting.len()).max_by(|a, b| yields(&fitting[*a]).total_cmp(&yields(&fitting[*b])));
+        let Some(one) = best.map(|index| fitting.remove(index)) else {
             return false;
         };
+        let next = fitting
+            .iter()
+            .max_by(|a, b| yields(a).total_cmp(&yields(b)));
+        let next = next.map(|other| json!({"works": other.works, "return_rate": yields(other)}));
+        let rate = yields(&one);
         let price = one.price.unwrap_or(0) / 1_000;
         let words = format!("bought a {} for ${price}K", one.label.to_lowercase());
         let done = self
@@ -88,6 +98,15 @@ impl Player {
             .is_ok();
         if done {
             self.note(words);
+            if self.trace {
+                self.decisions.push(json!({
+                    "tick": self.session.tick(),
+                    "after_seq": self.session.orders().len(),
+                    "works": one.works,
+                    "return_rate": rate,
+                    "next_best": next,
+                }));
+            }
         }
         done
     }

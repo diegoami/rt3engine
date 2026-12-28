@@ -380,12 +380,21 @@ impl Chrome {
             for (nth, row) in shown.enumerate() {
                 let y = page.y + nth as i64 * line;
                 let ink = if row.head { paint::NOTE } else { paint::INK };
+                let cargo = (!row.head).then_some(row.name.as_str());
+                let at = (page.x + self.art(8.0), y);
+                let picture = cargo.map_or(0, |cargo| {
+                    self.skin.cargo(frame, &self.board, Some(cargo), at, line)
+                });
                 let mut write = |words: &str, x: i64| {
                     let at = (x, y);
                     self.skin
                         .write(frame, &self.board, Face::Body, words, at, ink, page.right());
                 };
-                let indent = if row.head { 0 } else { self.art(16.0) };
+                let indent = if row.head {
+                    0
+                } else {
+                    self.art(16.0) + picture
+                };
                 write(&row.name, page.x + indent);
                 // The figures end below each other.
                 for (words, end) in [(&row.loads, 0.68), (&row.dollars, 0.98)] {
@@ -400,6 +409,14 @@ impl Chrome {
                 paint::darken(frame, placed.rect);
             }
         }
+    }
+
+    /// The cargo that a button of the sheet names.
+    pub(super) fn cargo_of(&self, control: Control) -> Option<&str> {
+        let Control::TakeNamed(index) = control else {
+            return None;
+        };
+        Some(self.choice()?.cargo.get(index)?.as_str())
     }
 
     /// Whether the cargo of a button waits at the stop the sheet is about, or at any of
