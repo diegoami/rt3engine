@@ -79,6 +79,7 @@ impl Player {
                 earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
             })
             .filter(open)
+            .filter(|one| !self.shuns.industry(one.at))
             .collect();
         // Of two that bring the same it is the last.
         let best =

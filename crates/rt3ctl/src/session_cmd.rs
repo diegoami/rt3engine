@@ -4110,6 +4110,39 @@ fn map_session(
         .map_err(|refusal| refusal.to_string())
 }
 
+/// A session that goes on from a save of the original, as `init --import-state` begins one, and
+/// is written nowhere. The save is only read.
+pub fn saved_session(root: &Path, save: &Path, months: u32, seed: u64) -> Result<Session, String> {
+    let path = fs::canonicalize(save).map_err(|error| format!("{}: {error}", save.display()))?;
+    let label = file_label(&path);
+    let bytes = fs::read(&path).map_err(|error| format!("cannot read {label}: {error}"))?;
+    let source = Source::plain(root.to_path_buf());
+    let rules = source.rules();
+    let read = state_of(rules, &bytes).map_err(|why| format!("{label}: {why}"))?;
+    let imported = ImportedRules::newest(rules, &read, &bytes)?;
+    let recorded = Recorded {
+        profile: None,
+        session_id: String::new(),
+        log: String::new(),
+        source: BootSource::Save {
+            beside: false,
+            path,
+            sha256: digest_hex(&bytes),
+            imported: Some(imported),
+        },
+        inputs: BootInputs {
+            months,
+            seed,
+            stations: Vec::new(),
+            saved_consist: false,
+            saved_route: false,
+            saved_position: false,
+        },
+        saved_position_basis: SavedPositionBasis::LeadCar,
+    };
+    boot(&recorded, Some(source)).map_err(|refusal| refusal.to_string())
+}
+
 /// The same by the rules of money of a version, to hold two of them side by side.
 pub fn new_map_session_of_money(
     root: &Path,

@@ -242,6 +242,7 @@ impl Job<'_> {
             } else {
                 None
             },
+            shunned: Vec::new(),
             told: None,
         };
         let clock = Instant::now();

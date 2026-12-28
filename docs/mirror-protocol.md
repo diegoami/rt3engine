@@ -23,7 +23,8 @@ Text in UTF-8, one JSON object a line. A name that is not in this page may be ad
 
 - **A place is `[x, z]` in the units of the original's save:** 92 to a cell of the map's ground. `x / 92` is the column and `z / 92` the row, with fractions; a piece of track has its corners as x, height, z in the same units. Heights are never sent.
 - **`heading`** is in radians, as the save has a building's turn. The building's long side, along which its track runs, points to `(cos h, −sin h)` in `(x, z)`, and its track lies on the side of `(sin h, cos h)`: for a small clapboard station 49.87 units from its middle.
-- **How near is near enough.** A building: within 46 units (half a cell) and 5 degrees. Track: anywhere within 92 units of the line that was asked for, **if it joins what it was to join**. What landed elsewhere is `done` all the same, with where it landed. Farther away it is `refused`.
+- **How near is near enough.** A building: the nearest spot the game accepts, with the same turn, within 92 units (a cell). Track: `points` are a guide and the game lays its own curves; within two cells of them is well, farther is no fault, **if it joins what it was to join**. `landed` says where it came to stand. What cannot be had so is `refused`.
+- **A line and the stations it needs may be done in any order.** Often it is best to have one station, to lay the line towards the other town, and to put the second station on the track's end: `build-station` is then done after `lay-track`, with the turn that the track gives it.
 
 ## What things are called
 
@@ -32,9 +33,9 @@ No number of ours crosses. A thing is named by its place, so that both games fin
 | Thing | Is named |
 | --- | --- |
 | a station | `{"at": [x, z], "stop": [x, z], "name": "Zurich"}`: the building's middle, where trains stop on its track, and the name it has or would get. `at` decides |
-| a train that the save has | `{"slot": 3, "locomotive": "Consolidation", "at": [x, z], "stops": ["Zurich", "Milan"]}`: its slot in the save, and by what it is known on the screen |
+| a train that the save has | `{"number": 3, "locomotive": "Consolidation", "at": [x, z], "stops": ["Zurich", "Milan"]}`: the third of the company's trains in the order of the save, and by what it is known on the screen |
 | a train bought in this turn | `{"made_by": 12}`: the number of the order that bought it |
-| an industry, another building | `{"at": [x, z], "kind": "Steel Mill", "slot": 214}`: the slot is the save's; of one that was built this turn there is `made_by` in its place |
+| an industry, another building | `{"at": [x, z], "kind": "Steel Mill"}`; one that was built in this turn has `made_by` too |
 | a company | `{"id": 2, "name": "…"}` as the save has them |
 | a territory | `{"id": 4, "name": "Switzerland"}` |
 | a bond | `{"rate": 9, "due": 1895}`: of several that are alike any will do |
@@ -44,10 +45,10 @@ A locomotive, a cargo and a type of building have the name the game shows in Eng
 ## The first line
 
 ```json
-{"mirror":1,"map":"Crossing the Alps","rules":"1.05","save_sha256":"…","bot":8,"company":{"id":1,"name":"…"},"date":{"year":1875,"month":1,"day":1},"until":{"year":1875,"month":2,"day":1},"cash":1100000,"orders":14}
+{"mirror":1,"map":"Crossing the Alps","rules":"1.05","save_sha256":"…","bot":8,"company":{"id":1,"name":"…"},"date":{"year":1875,"month":1,"day":1},"until":{"year":1875,"month":2,"day":1},"cash":1100000,"orders":14,"expects":{"cash":212000,"stations":2,"trains":1,"industries":0}}
 ```
 
-`orders` is how many lines follow. With none the bot wants nothing done this month: run on to `until`.
+`expects` is what this engine came to at `until` when it went on alone, for the check. `orders` is how many lines follow. With none the bot wants nothing done this month: run on to `until`.
 
 ## Orders
 
@@ -68,9 +69,9 @@ Every order has
 | --- | --- | --- |
 | `build-station` | `station` (`at`, `stop`, `name`), `heading`, `size`: `small`, `medium` or `large`, `track`: three places, the ends and the middle of the track it brings along | Build a station of this size here, turned so. The style is the adapter's to choose |
 | the same with `on_track` | `station`, `size`, `on_track`: the place on the line where trains are to stop, `side`: `[x, z]`, a place on the side of the line where the house is to be | Put a station beside track that is there |
-| `lay-track` | `points`: places, from the start to the end; `ends`: what each of the two joins; `double`, `electric`: true or false; `bridge`: `wood`, `stone` or `steel`; `tunnels`: `never`, `rare`, `average` or `common`; `overpasses`: true or false | Lay track along here. The points are the line's corners and bends, with straight track between |
+| `lay-track` | `points`: places, from the start to the end, with one every 15 to 25 units in a bend; `ends`: what each of the two joins; `towns`: the two it is for; `double`, `electric`: true or false; `bridge`: `wood`, `stone` or `steel`; `tunnels`: `never`, `rare`, `average` or `common`; `overpasses`: true or false | Lay track along here. The points are the line's corners and bends, with straight track between |
 | `double-track` | `stretches`: each a list of places along track that is there | Lay a second track beside these |
-| `hang-wire` | `stretches`, or `all`: true | Make this track electric |
+| `hang-wire` | `stretches` | Make this track electric |
 | `build-service` | `what`: `tower` (water and sand) or `shed` (oil), `on_track`, `side` | Put a service tower or a maintenance facility beside the line here |
 | `take-down-building` | `building` | Bulldoze this house: the next order needs its ground |
 
@@ -127,7 +128,7 @@ One line for each order, in the order they were done, with
 - `why`, for all but `done`: one word of the list below; and `said`, the game's own words;
 - `cost`: what the company's cash, or the player's, went down by, in dollars (negative if it went up);
 - `cash`: the company's after it;
-- `landed`: where it is, in the words of the order: `station` with `at`, `stop` and `heading`; for track `points` and `pieces`; for a train its `slot`, if that is known; for an industry `at`. If it cannot be read off, leave it out: the next save tells;
+- `landed`: where it is, in the words of the order: `station` with `at`, `stop` and `heading`; for track `points` and `pieces`; for a train the `number` it has in the running game; for an industry `at`. If it cannot be read off, leave it out: the next save tells;
 - `date`: the game's.
 
 | `why` | The game said |
@@ -144,11 +145,13 @@ One line for each order, in the order they were done, with
 
 What happened without an order is a line with `order` 0 and `event`: `{"order":0,"event":"question","question":"…","answered":1,"date":{…}}`. Events worth a line: a question, the end of the game, a window that had to be closed.
 
-**What is refused is not asked again.** The bot's memory keeps it: the same station, line, building or purchase is left alone for a year of the game, and what was refused for `money` for a month. A house in the way that this engine did not know of is learned as ground that is taken.
+**What is refused is not asked again.** The bot's memory keeps it: the same station, line, building or purchase is left alone for a year of the game, and what was refused for `money` for three months. A place that was refused is taken for ground where nothing can stand. A kind of order that was refused with `adapter` is never given again; and `--without double-track,hang-wire,take-down-building` says so beforehand. A train that was refused is not kept: it is asked for again if it is still wanted.
+
+**Not remembered yet:** how long the bot has watched a train, and what it hoped of it. After each save it takes the trains over as if they were new, so it does not judge one that brings too little. That does not matter in one turn, and has to be mended before a whole game.
 
 ## The check
 
-`mirror check` takes over the later save and prints a line for each order: its number, `stands`, `elsewhere` (with how far), `missing`, `not-asked` (refused or skipped, and rightly absent), or `cannot-tell` for what leaves nothing behind in a save; then the company's cash, stations, pieces of track, trains and industries as the save has them, beside what this engine came to when it went on alone. It ends with 0 if nothing is missing.
+`mirror check` takes over the later save and prints a line for each order: its number, `stands`, `elsewhere` (with how far), `missing`, `not-asked` (refused or skipped, and rightly absent), or `cannot-tell` for what leaves nothing behind in a save; then the company's cash, stations, pieces of track, trains and industries as the save has them, beside `expects`. A station or an industry within a cell of where it was to be, or `landed`, `stands`; within eight cells it is `elsewhere`. Of a line it is looked at whether the company's track goes from about its one end to about the other. It ends with 0 if nothing is missing. It needs no installation.
 
 ## An example
 
@@ -169,9 +172,10 @@ What happened without an order is a line with `order` 0 and `event`: `{"order":0
 
 The places and prices of the example are made up.
 
-## What is open
+## What the first adapter can do
 
-1. Can the adapter place a station by `at` and `heading` to a unit, or only to a grid or a cell? Then how near is near enough has to be said anew.
-2. Can it lay track along given points, or only from one end to the other by the game's own way? If the latter, `points` are to be taken in stretches, and it says how long one may be.
-3. Is a train's slot of the save known to it?
-4. Which kinds of order can it not do at all? They are answered `refused` with `adapter`, and the bot can be told beforehand not to plan with them.
+As it said on 2026-12-28, for the original 1.05: a station freely by its middle and its turn, or beside track; track from end to end with the points as a guide; everything else of the lists above but `double-track`, `hang-wire` and `take-down-building`. It says a train's number in the running game with each train, and the save after it will tell whether that is ours.
+
+## In this repository
+
+`crates/rt3ctl/src/mirror.rs`, with what the bot leaves alone in `player/shunned.rs`. No game that this engine plays by itself has any of it.
