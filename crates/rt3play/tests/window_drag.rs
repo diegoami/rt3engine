@@ -616,3 +616,40 @@ fn a_refusal_names_the_building_and_the_price_of_its_ground() {
     let next = said.next.expect("a remedy");
     assert!(next.contains(&price), "{next}: {price}");
 }
+
+/// The dial turns toward the nearest town until the player turns it, and stands still in a
+/// game's *Locked*: London's station lies along the line to Guildford, south-west of it.
+#[test]
+fn the_dial_turns_toward_the_next_town_until_it_is_turned() {
+    let dir = std::env::temp_dir().join(format!("rt3play-aimed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let size = (WIDTH, HEIGHT);
+    let Some(mut window) = Installed::open_map(&dir, "Britain", size, true) else {
+        eprintln!("RT3_HOME unset; skipping the dial");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 52);
+    window.read_on(54);
+    let places = window.host.session().places();
+    let london = places
+        .iter()
+        .find(|one| one.name == "London")
+        .expect("it")
+        .at;
+    let over = |window: &mut Window, t_ms: u64| {
+        window.host.look_at(london);
+        let at = pixel_in(window, london);
+        window.poll(&pointer(Some(at), false, 0.0, t_ms));
+        window.host.core().station_step()
+    };
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::Flexible(false), 150);
+    assert_eq!(over(&mut window, 200), 0, "locked");
+    window.click_control(Control::Flexible(true), 250);
+    let aimed = over(&mut window, 300);
+    assert_eq!(aimed, 3, "by 1,951 west and 1,157 south");
+    window.click_control(Control::TurnStation(1), 400);
+    assert_eq!(over(&mut window, 500), 4, "the player's own");
+}

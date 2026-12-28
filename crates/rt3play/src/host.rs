@@ -21,6 +21,7 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod aiming;
 mod bank;
 mod cargo;
 mod cargomap;
@@ -299,6 +300,8 @@ pub struct SessionHost {
     /// How many stations there were and what the line cost when Route last
     /// found one the company could not pay for.
     unpaid_route: Option<(usize, i64)>,
+    /// Which way the Station tool's dial turned by itself.
+    aim: aiming::Aim,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -647,6 +650,7 @@ impl SessionHost {
             pressed: false,
             route_notice: None,
             unpaid_route: None,
+            aim: Default::default(),
             pointer: None,
             built_at: None,
             outline: Vec::new(),
@@ -1129,6 +1133,7 @@ impl SessionHost {
         let before = self.session.orders().len();
         self.poll_core(&rest);
         self.note_built(before, poll.pointer.primary);
+        self.aim_station();
         self.pressed = poll.pointer.primary;
         if let Some(territory) = self.lacking_at_pointer() {
             self.wanted = Some(territory);
@@ -1508,7 +1513,7 @@ impl SessionHost {
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
-                Pending::Key(HostKey::TurnStation(steps)) => self.core.turn_station(steps),
+                Pending::Key(HostKey::TurnStation(steps)) => self.turn_station(steps),
                 Pending::Key(_) => {}
                 Pending::Event(event) => self.input(event),
             }
@@ -1618,12 +1623,14 @@ impl SessionHost {
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
+        self.aim = Default::default();
         self.core.select_tool(tool);
     }
 
     /// The Station tool's heading buttons (`T` and `G`): turns the heading
     /// by `steps` of 45 degrees. Ignored in another tool.
     pub fn turn_station(&mut self, steps: i32) {
+        self.aim.own = true;
         self.core.turn_station(steps);
     }
 
@@ -1721,25 +1728,50 @@ impl SessionHost {
         };
         let look = engine::session::Look::Cheapest;
         match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
-            Ok(order) => match self.apply(order) {
-                Ok(()) => {
-                    self.core.adopt_session(&self.session);
-                    self.route_notice =
-                        Some("Route laid. Buy a train with the train hammer".into());
-                }
-                Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
-                    short,
-                )))) => {
-                    self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
-                    self.route_notice = Some(format!(
+            Ok(order) => {
+                let round = self.goes_round(&order, from, to);
+                self.lay_found(order, round);
+            }
+            Err(error) => self.route_notice = Some(error),
+        }
+    }
+
+    /// Whether a way between two stations is far longer than a straight line.
+    fn goes_round(&self, order: &SessionOrder, from: usize, to: usize) -> bool {
+        const FAR: f64 = 1.35;
+        let points = match order {
+            SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
+                &path.points
+            }
+            _ => return false,
+        };
+        let stations = self.session.built_stations();
+        let straight = distance(stations[from - 1].at, stations[to - 1].at);
+        engine::track::path_length(points) > FAR * straight
+    }
+
+    fn lay_found(&mut self, order: SessionOrder, round: bool) {
+        match self.apply(order) {
+            Ok(()) => {
+                self.core.adopt_session(&self.session);
+                let words = match round {
+                    true => {
+                        "Route laid, a long way round. For a shorter one undo it and the last station, \
+                             and turn that along the line"
+                    }
+                    false => "Route laid. Buy a train with the train hammer",
+                };
+                self.route_notice = Some(words.into());
+            }
+            Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => {
+                self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
+                self.route_notice = Some(format!(
                         "That line costs {} and you have {}. Join nearer towns first and let a train earn",
                         money(short.cost as f64),
                         money(short.cash as f64)
                     ));
-                }
-                Err(_) => {}
-            },
-            Err(error) => self.route_notice = Some(error),
+            }
+            Err(_) => {}
         }
     }
 
