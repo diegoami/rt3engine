@@ -1105,11 +1105,13 @@ impl Chrome {
     /// order, the current one marked. A new draft is never shown here.
     fn draw_service(&self, frame: &mut Frame) {
         let railway = &self.railway;
-        let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
+        let room = self.service_room();
+        let button = railway.owned.and_then(|id| self.priority_button(id, room));
+        let before = button.map_or(0, |_| self.art(36.0));
         let room = Rect {
-            x,
-            w,
-            ..self.pane()
+            x: room.x + before,
+            w: room.w - before,
+            ..room
         };
         let mut lines = Vec::new();
         match (&railway.status, railway.owned) {

@@ -156,6 +156,22 @@ fn a_click_before_a_train_gives_it_the_next_priority_and_stops_it() {
     window.click_control(button, 600);
     window.click_control(button, 700);
     assert_eq!(priority(&window), Some(Priority::Normal));
+    // The same button stands in the train's own pane, and a click leaves the pane open.
+    window.click_control(Control::Train(first), 800);
+    settle(&mut window, 850);
+    assert!(window.chrome.rect_of(Control::Train(first)).is_none());
+    window.click_control(button, 900);
+    assert_eq!(priority(&window), Some(Priority::High));
+    assert!(window.chrome.rect_of(Control::Retire).is_some(), "its pane");
+    settle(&mut window, 1_000);
+    dump(&mut window, "priority-pane");
+    // On one day the log has only where the button ended.
+    let log = window.host.log();
+    let log = log.borrow();
+    let words = log.events().iter().map(|one| one.words.clone());
+    let words: Vec<String> = words.filter(|one| one.contains("priority")).collect();
+    assert_eq!(words, ["Train 1 has a high priority"]);
+    drop(log);
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
 }

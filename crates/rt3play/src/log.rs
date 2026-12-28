@@ -46,6 +46,8 @@ impl Topic {
 /// What is to be known of an event beside its words.
 #[derive(Debug, Clone, PartialEq)]
 enum Of {
+    /// Which priority the player gave a train.
+    Priority(usize),
     /// Track, and the end it goes on from.
     Line(WorldPoint),
     /// A station, which can be taken back as track can.
@@ -380,7 +382,15 @@ impl Log {
                     Priority::Stopped => format!("{name} is stopped"),
                     _ => format!("{name} has a {} priority", priority.word()),
                 };
-                (Topic::Trains, words, None, Of::Other)
+                // The button goes through all of them: what counts is where it ends.
+                let of = Of::Priority(*train);
+                let same = |event: &&mut Event| event.of == of && event.tick == session.tick();
+                if let Some(event) = self.events.last_mut().filter(same) {
+                    event.words = words;
+                    self.changes += 1;
+                    return;
+                }
+                (Topic::Trains, words, None, of)
             }
             SessionOrder::NameTrain { train, .. } => {
                 let words = match session.train_name(*train) {
