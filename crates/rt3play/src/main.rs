@@ -764,6 +764,7 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
     let mut drawn: Vec<u8> = Vec::new();
     let mut buffer = Pixels::default();
     let mut frames = 0u64;
+    screen.forget();
     while screen.is_open()
         && !launcher.quitting()
         && options.frames.is_none_or(|limit| frames < limit)
@@ -894,6 +895,7 @@ fn watch_in(
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Pixels::default());
     let (mut title, mut told) = (String::new(), false);
     let mut sea = 0;
+    screen.forget();
     while screen.is_open()
         && !game.chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
@@ -1068,6 +1070,7 @@ fn play_in(
     let mut drawn = None;
     let mut sea = 0;
     let mut title = String::new();
+    screen.forget();
     while screen.is_open()
         && !chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)

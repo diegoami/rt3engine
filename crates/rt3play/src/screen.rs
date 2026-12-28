@@ -41,6 +41,18 @@ struct Input {
     ctrl: bool,
 }
 
+impl Input {
+    /// How the pointer and the buttons stand after it, with nothing new.
+    fn stands(&self) -> Input {
+        Input {
+            wheel: 0.0,
+            fresh: Vec::new(),
+            repeats: Vec::new(),
+            ..self.clone()
+        }
+    }
+}
+
 /// What was done and not told yet. A change of a button stands alone, at the place where it
 /// was: the game sees each. So does a key that is pressed again. All else between them is one.
 #[derive(Debug, Default)]
@@ -80,13 +92,15 @@ impl Queue {
         }
         let next = self.waits.pop_front().map(|(input, _)| input);
         let next = next.unwrap_or_else(|| self.last.clone());
-        self.last = Input {
-            wheel: 0.0,
-            fresh: Vec::new(),
-            repeats: Vec::new(),
-            ..next.clone()
-        };
+        self.last = next.stands();
         next
+    }
+
+    /// Lets go of what waits: only how it stands now is left.
+    fn forget(&mut self) {
+        if let Some((input, _)) = self.waits.drain(..).last() {
+            self.last = input.stands();
+        }
     }
 }
 
@@ -254,12 +268,7 @@ fn attend(window: &mut Window, link: &Link, done: &dyn Fn() -> bool) {
         {
             let mut shared = lock(link);
             (shared.size, shared.active) = (window.get_size(), window.is_active());
-            let same = Input {
-                wheel: 0.0,
-                fresh: Vec::new(),
-                repeats: Vec::new(),
-                ..input.clone()
-            };
+            let same = input.stands();
             if input != told {
                 shared.queue.push(input);
             }
@@ -344,6 +353,13 @@ impl Screen {
             keys: acts.into_iter().filter_map(host).collect(),
             t_ms: clock.elapsed().as_millis() as u64,
         }
+    }
+
+    /// Lets go of the clicks and the keys that nobody was told of, as when a map was read: they
+    /// were not meant for what is shown now.
+    pub fn forget(&mut self) {
+        lock(&self.link).queue.forget();
+        self.fresh.clear();
     }
 
     /// The keys that went down by the last poll.
@@ -441,6 +457,18 @@ mod tests {
             [queue.next(), queue.next(), queue.next()],
             [escape.clone(), escape, at(0.4)]
         );
+    }
+
+    #[test]
+    fn what_was_done_while_a_map_was_read_is_let_go_of() {
+        let mut queue = Queue::default();
+        for input in [down(0.1), at(0.1), down(0.6)] {
+            queue.push(input);
+        }
+        queue.forget();
+        assert_eq!(queue.next(), down(0.6), "the button is still held");
+        queue.push(at(0.6));
+        assert_eq!(queue.next(), at(0.6));
     }
 
     #[test]
