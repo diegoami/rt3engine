@@ -457,6 +457,8 @@ impl Session {
         }
         if let Some(fleet) = &mut self.fleet {
             for train in fleet.all_mut() {
+                let profit = train.operating.profit();
+                train.years = (Some(profit), train.years.1 + profit);
                 train.operating = super::TrainOperating::default();
             }
         }

@@ -76,7 +76,8 @@ use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
+    BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
+    StopView,
 };
 use crate::skin::Skin;
 use crate::store::StoreSink;
@@ -314,8 +315,8 @@ pub struct SessionHost {
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
-    /// Whether the ledger is open in the window.
-    ledger: bool,
+    /// The page at which the ledger is open in the window.
+    ledger: Option<LedgerPage>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
@@ -651,7 +652,7 @@ impl SessionHost {
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
             wanted: None,
-            ledger: false,
+            ledger: None,
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
@@ -2477,17 +2478,23 @@ impl SessionHost {
         })
     }
 
-    /// What the train earned and what the railway costs to keep, in a game
-    /// with costs.
+    /// What the train earned and what it costs to keep, in a game with costs.
     fn earnings(&self) -> Vec<String> {
         if self.session.prices().is_none() {
             return Vec::new();
         }
-        let last = self
-            .train()
-            .and_then(|train| train.last)
+        let train = self.train();
+        let last = (train.as_ref().and_then(|train| train.last))
             .map(|trip| format!("Last trip earned {}", money(trip.fare)));
-        let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
+        // What the whole railway costs is told where no train is shown.
+        let own = train.and_then(|train| self.session.train_upkeep(train.id));
+        let upkeep = match own {
+            Some(own) => format!("Upkeep {} a year, without fuel", money(own)),
+            None => format!(
+                "Upkeep of the railway {} a year",
+                money(self.session.yearly_upkeep())
+            ),
+        };
         last.into_iter().chain([upkeep]).collect()
     }
 
@@ -2724,6 +2731,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            lists: self.ledger_lists(),
             cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),

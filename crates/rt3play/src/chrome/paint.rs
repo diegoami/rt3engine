@@ -91,7 +91,7 @@ pub(super) struct Look {
 }
 
 /// Mixes a rectangle of the frame toward a colour, by `share` of 256.
-fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
+pub(super) fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
     let (width, height) = (i64::from(frame.width), i64::from(frame.height));
     for y in rect.y.max(0)..rect.bottom().min(height) {
         for x in rect.x.max(0)..rect.right().min(width) {

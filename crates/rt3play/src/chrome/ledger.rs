@@ -1,0 +1,443 @@
+//! The ledger: the original's book over the world, with the company's accounts by the year,
+//! the list of its trains and that of its stations. As in the original a click on a heading
+//! sorts by it, the largest first, and another turns that round; a click on a row goes to the
+//! train or the station (`docs/evidence/original-lists-v1.md`). Declared: the pages are chosen
+//! by their names at the head of the page, and names go from A on first.
+
+use std::cmp::Ordering;
+
+use raster2d::Frame;
+
+use super::paint::{self, DARK};
+use super::*;
+use crate::railway::{LedgerLine, LedgerPage};
+
+/// The original's book, and its ribbon.
+const BOOK: &str = "Ledger_Inside.imb";
+const EXTRA: &str = "Ledger_Extra.imb";
+const RIBBON: usize = 10;
+
+/// The book and its page without the art, on the board of 1600 pixels.
+const BOOK_SIZE: (f64, f64) = (1178.0, 809.0);
+const PAPER: Rgb = [208, 200, 184];
+/// Lines on the page, and what is under the pointer.
+const RULE: Rgb = [150, 138, 118];
+const HEAD: Rgb = [122, 62, 22];
+
+/// A picture of a bag.
+type Picture<'a> = (&'a str, usize);
+
+/// How the page is sorted: by a column, and whether that is turned round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Order {
+    column: usize,
+    turned: bool,
+}
+
+impl Chrome {
+    /// The book, while it is open.
+    pub(super) fn ledger_rect(&self) -> Option<Rect> {
+        (self.cargo.ledger && self.railway.express).then(|| {
+            let v = self.viewport;
+            let size = self.skin.size(&self.board, BOOK, 0);
+            let (w, h) = size.unwrap_or((self.art(BOOK_SIZE.0), self.art(BOOK_SIZE.1)));
+            Rect {
+                x: v.x + (v.w - w) / 2,
+                y: v.y + self.art(6.0),
+                w,
+                h,
+            }
+        })
+    }
+
+    /// The page inside the book: right of its rings and inside its edges.
+    fn ledger_page(&self, book: Rect) -> Rect {
+        let (w, h) = (book.w as f64, book.h as f64);
+        let [left, top, right, bottom] = [0.135, 0.085, 0.94, 0.885];
+        let at = |part: f64, of: f64| (part * of).round() as i64;
+        Rect {
+            x: book.x + at(left, w),
+            y: book.y + at(top, h),
+            w: at(right - left, w),
+            h: at(bottom - top, h),
+        }
+    }
+
+    pub(super) fn ledger_shown(&self) -> LedgerPage {
+        self.cargo.page
+    }
+
+    /// Whether the ledger is to be read from the session, and which page of it.
+    pub fn wants_ledger(&self) -> Option<LedgerPage> {
+        self.cargo.ledger.then_some(self.cargo.page)
+    }
+
+    pub(super) fn turn_ledger(&mut self, page: LedgerPage) {
+        (self.cargo.page, self.cargo.order, self.cargo.first) = (page, None, 0);
+    }
+
+    /// A click on a heading: by it, or turned round.
+    pub(super) fn sort_ledger(&mut self, column: usize) {
+        let again = self.cargo.order.filter(|order| order.column == column);
+        self.cargo.order = Some(Order {
+            column,
+            turned: again.is_some_and(|order| !order.turned),
+        });
+        self.cargo.first = 0;
+    }
+
+    /// The rows of a list in the order they are shown.
+    pub fn ledger_lines(&self) -> Vec<&LedgerLine> {
+        let mut lines: Vec<&LedgerLine> = self.railway.lists.lines.iter().collect();
+        if let Some(order) = self.cargo.order {
+            lines.sort_by(|a, b| {
+                let [a, b] = [a, b].map(|line| line.cells.get(order.column));
+                let (Some(a), Some(b)) = (a, b) else {
+                    return Ordering::Equal;
+                };
+                let turned = |by: Ordering| if order.turned { by.reverse() } else { by };
+                match (a.value, b.value) {
+                    (Some(a), Some(b)) => turned(b.total_cmp(&a)),
+                    // What is not known stands last, either way.
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => turned(a.words.cmp(&b.words)),
+                }
+            });
+        }
+        lines
+    }
+
+    fn ledger_row(&self) -> i64 {
+        match self.cargo.page {
+            LedgerPage::Accounts => self.line_height(),
+            _ => self.line_height() + self.art(10.0),
+        }
+    }
+
+    /// How deep the names of the pages are, and with them the headings of a list.
+    fn above_rows(&self) -> i64 {
+        let names = self.line_height() + self.art(22.0);
+        match self.cargo.page {
+            LedgerPage::Accounts => names,
+            _ => names + 2 * self.line_height() + self.art(8.0),
+        }
+    }
+
+    fn rows_room(&self, page: Rect) -> Rect {
+        let above = self.above_rows();
+        Rect {
+            y: page.y + above,
+            h: page.h - above,
+            ..page
+        }
+    }
+
+    /// How many rows fit on the page, and how many there are.
+    fn ledger_rows(&self, page: Rect) -> (usize, usize) {
+        let fit = (self.rows_room(page).h / self.ledger_row()).max(1) as usize;
+        let all = match self.cargo.page {
+            LedgerPage::Accounts => self.railway.ledger.len(),
+            _ => self.railway.lists.lines.len(),
+        };
+        (fit, all)
+    }
+
+    pub(super) fn scroll_ledger(&mut self, by: i32) {
+        let Some(book) = self.ledger_rect() else {
+            return;
+        };
+        let (fit, all) = self.ledger_rows(self.ledger_page(book));
+        self.cargo.first = (self.cargo.first)
+            .saturating_add_signed(by as isize)
+            .min(all.saturating_sub(fit));
+    }
+
+    /// The picture in a row's first cell.
+    fn side_of(&self, line: &LedgerLine) -> Option<(Picture<'_>, (i64, i64))> {
+        let side = self.skin.engine_side(line.picture.as_deref()?)?;
+        let size = self.skin.size(&self.board, side.0, side.1)?;
+        Some((side, size))
+    }
+
+    /// Where each column of the list ends, and how wide it is. They are as wide as what stands
+    /// in them, in any row, so that nothing moves as the page is turned; what room there is
+    /// lies between them.
+    fn columns(&self, page: Rect) -> Vec<(i64, i64)> {
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let lists = &self.railway.lists;
+        let widths = lists.heads.iter().enumerate().map(|(column, head)| {
+            let head = head.iter().map(|words| wide(words)).max().unwrap_or(0);
+            let cells = lists.lines.iter().filter_map(|line| {
+                let picture = self.side_of(line).filter(|_| column == 0);
+                let words = || Some(wide(&line.cells.get(column)?.words));
+                picture.map(|(_, (w, _))| w).or_else(words)
+            });
+            cells.fold(head, i64::max)
+        });
+        let widths: Vec<i64> = widths.collect();
+        let left = page.w - widths.iter().sum::<i64>();
+        let gap = left / (widths.len().max(2) as i64 - 1);
+        let mut x = page.x;
+        let ends = widths.into_iter().map(|w| {
+            let end = x + w;
+            x = end + gap;
+            (end, w)
+        });
+        ends.collect()
+    }
+
+    pub(super) fn ledger_buttons(&self) -> Vec<Placed> {
+        let Some(book) = self.ledger_rect() else {
+            return Vec::new();
+        };
+        let page = self.ledger_page(book);
+        let line = self.line_height();
+        let mut placed = Vec::new();
+        let place = |control: Control, rect: Rect| Placed {
+            control,
+            rect,
+            label: places::label(control).to_string(),
+        };
+        let w = page.w / LedgerPage::ALL.len() as i64;
+        for (nth, one) in LedgerPage::ALL.into_iter().enumerate() {
+            let rect = Rect {
+                x: page.x + nth as i64 * w,
+                y: page.y,
+                w,
+                h: line + self.art(8.0),
+            };
+            placed.push(place(Control::TurnLedger(one), rect));
+        }
+        let room = self.rows_room(page);
+        let (fit, all) = self.ledger_rows(page);
+        if self.cargo.page != LedgerPage::Accounts {
+            let half = self.art(6.0);
+            for (column, (end, w)) in self.columns(page).into_iter().enumerate() {
+                let rect = Rect {
+                    x: end - w - half,
+                    y: room.y - 2 * line - self.art(8.0),
+                    w: w + 2 * half,
+                    h: 2 * line + self.art(4.0),
+                };
+                placed.push(place(Control::SortLedger(column), rect));
+            }
+            let lines = self.ledger_lines().into_iter();
+            let h = self.ledger_row();
+            for (nth, one) in lines.skip(self.cargo.first).take(fit).enumerate() {
+                let rect = Rect {
+                    y: room.y + nth as i64 * h,
+                    h,
+                    ..room
+                };
+                placed.push(place(Control::LedgerRow(one.id), rect));
+            }
+        }
+        // The arrows stand beside the page, on the cover, and leave the rows alone.
+        let size = self.art(44.0);
+        let first = self.cargo.first;
+        for (by, there) in [(-1, first > 0), (1, first + fit < all)] {
+            if there {
+                let y = if by < 0 { room.y } else { room.bottom() - size };
+                let control = Control::CargoScroll(by * (fit as i32 - 1).max(1));
+                let x = page.right() + self.art(8.0);
+                placed.push(place(
+                    control,
+                    Rect {
+                        x,
+                        y,
+                        w: size,
+                        h: size,
+                    },
+                ));
+            }
+        }
+        let ribbon = self.skin.size(&self.board, EXTRA, RIBBON);
+        let (w, h) = ribbon.unwrap_or((self.art(104.0), self.art(120.0)));
+        let rect = Rect {
+            x: book.x + book.w / 10,
+            y: page.bottom() + self.art(24.0),
+            w,
+            h,
+        };
+        placed.push(place(Control::LeaveCargo, rect));
+        placed
+    }
+
+    pub(super) fn draw_ledger(&self, frame: &mut Frame, state: &ChromeState) {
+        let Some(book) = self.ledger_rect() else {
+            return;
+        };
+        let at = (book.x, book.y);
+        if !self.skin.image(frame, &self.board, (BOOK, 0), at, None) {
+            paint::fill(frame, book, paint::WOOD);
+            let page = self.ledger_page(book);
+            let rim = self.art(16.0);
+            let paper = Rect {
+                x: page.x - rim,
+                y: page.y - rim,
+                w: page.w + 2 * rim,
+                h: page.h + 2 * rim,
+            };
+            paint::fill(frame, paper, PAPER);
+        }
+        let page = self.ledger_page(book);
+        match self.cargo.page {
+            LedgerPage::Accounts => self.draw_accounts(frame, page),
+            _ => self.draw_book_list(frame, page),
+        }
+        for placed in self.ledger_buttons() {
+            let hover = self.hover == Some(placed.control);
+            match placed.control {
+                Control::TurnLedger(one) => {
+                    let shown = one == self.cargo.page;
+                    let ink = if shown { HEAD } else { DARK };
+                    self.centred(frame, Face::Body, &placed.label, placed.rect, ink);
+                    if !shown {
+                        self.underline(frame, &placed.label, placed.rect, hover);
+                    }
+                }
+                Control::LeaveCargo => {
+                    let at = (placed.rect.x, placed.rect.y);
+                    let ribbon = (EXTRA, RIBBON);
+                    if self.skin.image(frame, &self.board, ribbon, at, None) {
+                        let words = Rect {
+                            h: placed.rect.h * 3 / 4,
+                            ..placed.rect
+                        };
+                        self.centred(frame, Face::Body, &placed.label, words, paint::NOTE);
+                    } else {
+                        self.draw_control(frame, &placed, state);
+                    }
+                }
+                // Drawn with the list.
+                Control::SortLedger(_) | Control::LedgerRow(_) => {}
+                _ => self.draw_control(frame, &placed, state),
+            }
+        }
+    }
+
+    /// The line under words that can be clicked, in the middle of `rect`.
+    fn underline(&self, frame: &mut Frame, words: &str, rect: Rect, hover: bool) {
+        let w = self.skin.width(&self.board, Face::Body, words);
+        let line = Rect {
+            x: rect.x + (rect.w - w) / 2,
+            y: rect.y + (rect.h + self.line_height()) / 2 - self.art(2.0),
+            w,
+            h: self.art(if hover { 4.0 } else { 2.0 }).max(1),
+        };
+        paint::fill(frame, line, if hover { HEAD } else { DARK });
+    }
+
+    /// What came in and went out, by the year.
+    fn draw_accounts(&self, frame: &mut Frame, page: Rect) {
+        let line = self.line_height();
+        let room = self.rows_room(page);
+        let (fit, _) = self.ledger_rows(page);
+        let shown = self.railway.ledger.iter().skip(self.cargo.first).take(fit);
+        for (nth, row) in shown.enumerate() {
+            let y = room.y + nth as i64 * line;
+            let ink = if row.head { HEAD } else { DARK };
+            let cargo = (!row.head).then_some(row.name.as_str());
+            let at = (room.x + self.art(8.0), y);
+            let picture = cargo.map_or(0, |cargo| {
+                self.skin.cargo(frame, &self.board, Some(cargo), at, line)
+            });
+            let mut write = |words: &str, x: i64| {
+                self.skin.write(
+                    frame,
+                    &self.board,
+                    Face::Body,
+                    words,
+                    (x, y),
+                    ink,
+                    room.right(),
+                );
+            };
+            let indent = match row.head {
+                true => 0,
+                false => self.art(16.0) + picture,
+            };
+            write(&row.name, room.x + indent);
+            // The figures end below each other.
+            for (words, end) in [(&row.loads, 0.68), (&row.dollars, 0.98)] {
+                let w = self.skin.width(&self.board, Face::Body, words);
+                write(words, room.x + (room.w as f64 * end) as i64 - w);
+            }
+        }
+    }
+
+    fn draw_book_list(&self, frame: &mut Frame, page: Rect) {
+        let columns = self.columns(page);
+        let (line, room) = (self.line_height(), self.rows_room(page));
+        let write = |frame: &mut Frame, words: &str, (end, y): (i64, i64), ink: Rgb| {
+            let x = end - self.skin.width(&self.board, Face::Body, words);
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                words,
+                (x, y),
+                ink,
+                page.right() + 1,
+            );
+        };
+        for (column, head) in self.railway.lists.heads.iter().enumerate() {
+            let Some((end, _)) = columns.get(column) else {
+                continue;
+            };
+            let by = self.cargo.order.is_some_and(|order| order.column == column);
+            let hover = self.hover == Some(Control::SortLedger(column));
+            let ink = if by || hover { HEAD } else { DARK };
+            let lines = head.iter().rev().filter(|words| !words.is_empty());
+            for (nth, words) in lines.enumerate() {
+                let y = room.y - self.art(8.0) - (nth as i64 + 1) * line;
+                write(frame, words, (*end, y), ink);
+                let w = self.skin.width(&self.board, Face::Body, words);
+                let under = Rect {
+                    x: end - w,
+                    y: y + line - self.art(2.0),
+                    w,
+                    h: self.art(2.0).max(1),
+                };
+                paint::fill(frame, under, ink);
+            }
+        }
+        let h = self.ledger_row();
+        let (fit, _) = self.ledger_rows(page);
+        let lines = self.ledger_lines().into_iter();
+        for (nth, one) in lines.skip(self.cargo.first).take(fit).enumerate() {
+            let row = Rect {
+                y: room.y + nth as i64 * h,
+                h,
+                ..room
+            };
+            if self.hover == Some(Control::LedgerRow(one.id)) {
+                paint::wash(frame, row, RULE, 80);
+            }
+            let y = row.y + (h - line) / 2;
+            for (column, (cell, (end, _))) in one.cells.iter().zip(&columns).enumerate() {
+                match self.side_of(one).filter(|_| column == 0) {
+                    Some((side, (w, tall))) => {
+                        let at = (end - w, row.y + (h - tall) / 2);
+                        self.skin.image(frame, &self.board, side, at, None);
+                    }
+                    None => write(frame, &cell.words, (*end, y), DARK),
+                }
+            }
+            let under = Rect {
+                y: row.bottom() - 1,
+                h: 1,
+                ..row
+            };
+            paint::fill(frame, under, RULE);
+        }
+        if self.railway.lists.lines.is_empty() {
+            let words = match self.cargo.page {
+                LedgerPage::Trains => "The company has no train yet.",
+                _ => "The company has no station yet.",
+            };
+            self.centred(frame, Face::Body, words, Rect { h: line, ..room }, DARK);
+        }
+    }
+}

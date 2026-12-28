@@ -417,6 +417,8 @@ pub(super) struct Owned {
     last: Option<TripReceipt>,
     /// A reporting account rebuilt during replay, outside the state digest.
     pub(super) operating: TrainOperating,
+    /// The profit of the year before, and of all years that are over. The same.
+    pub(super) years: (Option<f64>, f64),
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -486,6 +488,9 @@ pub struct TrainStatus<'a> {
     pub last: Option<&'a TripReceipt>,
     /// The current year's operating account, where the fleet tracks it.
     pub operating: Option<TrainOperating>,
+    /// Its profit of the last year, where it ran in one, and of all its years with this one.
+    /// What it cost to buy is in neither.
+    pub profits: Option<(Option<f64>, f64)>,
     /// What it takes along of water, sand and oil and what has gone wrong with it, in a
     /// game where locomotives differ in pull.
     pub haul: Option<&'a Haul>,
@@ -619,6 +624,7 @@ impl Owned {
             waits_for_cars: self.lacks_cars(),
             last: self.last.as_ref(),
             operating: Some(self.operating),
+            profits: Some((self.years.0, self.years.1 + self.operating.profit())),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -1447,6 +1453,7 @@ impl Session {
                 waits_for_cars: false,
                 last: self.receipts.last(),
                 operating: None,
+                profits: None,
                 haul: None,
             });
             return one.into_iter().collect();
@@ -1729,6 +1736,7 @@ impl Session {
                 loads_for: None,
                 last: None,
                 operating: TrainOperating::default(),
+                years: (None, 0.0),
                 waits: false,
             });
         }
@@ -1874,6 +1882,7 @@ impl Session {
             train.id = self.player_train_id;
             train.last = None;
             train.operating = TrainOperating::default();
+            train.years = (None, 0.0);
             if let Some(fleet) = &mut self.fleet {
                 fleet.trains.push(train);
             }
