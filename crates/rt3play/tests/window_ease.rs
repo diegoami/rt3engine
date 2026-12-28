@@ -139,6 +139,16 @@ fn a_refusal_is_whole_in_the_stations_pane() {
 /// The pixel nearest a town, in the view as it is, where a station would be accepted, or
 /// refused.
 fn site_in(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
+    site_where(window, near, |session, at| {
+        session.check_trackside_station(at, 0.0).is_ok() == legal
+    })
+}
+
+fn site_where(
+    window: &Window,
+    near: [f64; 2],
+    fits: impl Fn(&engine::session::Session, [f64; 2]) -> bool,
+) -> (f32, f32) {
     use rt3play::Ground;
     let v = window.chrome.viewport();
     let ground = window.host.ground().expect("ground");
@@ -148,9 +158,8 @@ fn site_in(window: &Window, near: [f64; 2], legal: bool) -> (f32, f32) {
         .filter_map(|(x, y)| {
             let at = ground.world(x as f64, y as f64)?;
             let session = window.host.session();
-            let accepted = session.check_trackside_station(at, 0.0).is_ok();
             let away = engine::track::distance(at, near);
-            (accepted == legal).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
+            fits(session, at).then_some((away, ((x + v.x) as f32, (y + v.y) as f32)))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .expect("a site in view")
@@ -362,7 +371,10 @@ fn eastern_canada_is_clear_to_a_new_player() {
     click(&mut window, Control::Tool(Tool::Station));
     click(&mut window, Control::Focus(1));
     let town = window.host.objective_towns()[1].at;
-    let at = site_in(&window, town, true);
+    // The nearest place is shut in between houses, which a player sees.
+    let at = site_where(&window, town, |session, at| {
+        session.check_trackside_station(at, 0.0).is_ok() && has_a_way_out(session, at)
+    });
     window.click(at, 220_000);
     click(&mut window, Control::Tool(Tool::Track));
     click(&mut window, Control::Route);

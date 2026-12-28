@@ -308,16 +308,45 @@ fn a_draft_over_a_slope_costs_what_it_says() {
         steps
             .map(|(x, z)| [from[0] + 46.0 * f64::from(x), from[1] + 46.0 * f64::from(z)])
             .filter(move |at| reach.contains(&distance(*at, from)))
-            .filter(|at| session.check_trackside_station(*at, 0.0).is_ok())
+            // A click is a little off, and no house stands so near.
+            .filter(|at| {
+                let around = [
+                    [0.0, 0.0],
+                    [12.0, 0.0],
+                    [-12.0, 0.0],
+                    [0.0, 12.0],
+                    [0.0, -12.0],
+                ];
+                let mut around = around.iter().map(|by| [at[0] + by[0], at[1] + by[1]]);
+                around.all(|at| session.check_trackside_station(at, 0.0).is_ok())
+            })
             .collect::<Vec<_>>()
     };
-    let from = near(0.0..700.0, town.at)[0];
-    let climb = |at: &[f64; 2]| (world.height(*at) - world.height(from)).abs();
-    let to = near(1_000.0..1_500.0, from)
-        .into_iter()
-        .filter(|at| (120.0..320.0).contains(&climb(at)))
-        .max_by(|a, b| climb(a).total_cmp(&climb(b)))
-        .expect("a slope by the town");
+    // The draft goes straight between the nearer ends: it climbs, and no house is in its way.
+    let climb = |from: [f64; 2], to: [f64; 2]| -> Option<f64> {
+        let ends = |at: [f64; 2]| engine::track::station_track(at, 0.0);
+        let (a, b) = (ends(from), ends(to));
+        let pairs = a.iter().flat_map(|a| b.iter().map(move |b| (*a, *b)));
+        let near = pairs.min_by(|x, y| distance(x.0, x.1).total_cmp(&distance(y.0, y.1)));
+        // Track leaves a station the way it lies there: the two are about in a line.
+        let ahead = |(a, b): &([f64; 2], [f64; 2])| (b[1] - a[1]).abs() < 0.3 * (b[0] - a[0]).abs();
+        let near = near.filter(ahead);
+        // A click puts a station a few dozen units off.
+        let (a, b) = near.filter(|(a, b)| {
+            [-40.0, 0.0, 40.0].iter().all(|by| {
+                let [a, b] = [a, b].map(|at| [at[0], at[1] + by]);
+                is_clear(session, a, b) && engine::bridge::too_steep(&[a, b], &world).is_none()
+            })
+        })?;
+        Some((world.height(a) - world.height(b)).abs()).filter(|up| (60.0..140.0).contains(up))
+    };
+    let pair = near(0.0..700.0, town.at).into_iter().find_map(|from| {
+        let there = near(1_000.0..1_500.0, from).into_iter();
+        let there = there.filter_map(|to| Some((climb(from, to)?, to)));
+        let best = there.max_by(|a, b| a.0.total_cmp(&b.0));
+        best.map(|(_, to)| (from, to))
+    });
+    let (from, to) = pair.expect("a slope by the town");
     build(&mut window, &[from, to]);
     // Where the clicks put them.
     let built = |nth: usize| window.host.session().built_stations()[nth].at;
