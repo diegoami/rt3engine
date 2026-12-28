@@ -1,0 +1,21 @@
+[package]
+name = "sound"
+description = "Mixes and plays the sounds of a game; knows no game and needs no device to be tested"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# The loudspeaker on Linux, for which ALSA's headers have to be there (decision 0011).
+# Windows always has it.
+device = ["dep:cpal"]
+
+[dependencies]
+nanomp3 = { version = "0.2", default-features = false, features = ["std"] }
+cpal = { version = "0.18", optional = true, default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+cpal = { version = "0.18", default-features = false }
+
+[lints]
+workspace = true

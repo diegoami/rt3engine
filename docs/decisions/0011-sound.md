@@ -1,7 +1,13 @@
 # Decision 0011 — playing sound
 
-Date: 2026-12-28. Owner: diegoami. Status: **proposed**; the owner on 28 December 2026: "yes do it", asked whether to add sound and
-music with one outside component for playing it (#731). That is a yes to the kind; which one is proposed here.
+Date: 2026-12-28. Status: **accepted by the orchestrator under the owner's yes to the kind; reversible**. The owner, diegoami, on
+28 December 2026: "yes do it", asked whether to add sound and music with **one** outside component for playing it (#731). It became
+**two small ones**, one for the loudspeaker and one that reads MP3, for one that does both brings twice as many packages and another
+licence. The choice of these two is not the owner's own; they are told of it.
+
+**Conditions:** Windows is type-checked each time. What fills the device's buffer never waits, asks for no memory and cannot panic. A
+device that is lost while playing means silence or the new device, never a stop of the game. MP3 is read off the window's thread, and a
+broken file is skipped. The options say in words why there is silence, and on Linux how to build with the device.
 
 ## The question
 
