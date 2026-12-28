@@ -94,14 +94,19 @@ Since `save_state` 6 (2026-12-27). A building's record has at `+0x246` whether i
 
 **Corroborated** on every readable save of *Germantown*'s game `g1`, of `n3` to `n5` and of the seats: both scores lie within −6 and 36 and are halves, as the engine's own steps make them.
 
-**Beside the original:** from `g1`'s first save the engine plays ten years, each question with its first answer:
+**Beside the original** (2026-12-28, #699): from `g1`'s first save the engine plays ten years with seeds 1 to 20, each question with its first answer. The original is one run. Industries upgraded by January of
 
-| Upgraded by January of | 1852 | 1854 | 1855 | 1857 | 1860 |
-| --- | --- | --- | --- | --- | --- |
-| the original | 2 | 3 | 5 | 9 | 15 |
-| here | 3 | 3 | 5 | 12 | 21 |
+| | 1851 | 1852 | 1853 | 1854 | 1855 | 1856 | 1857 | 1858 | 1859 | 1860 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| the original | 0 | 2 | 4 | 3 | 5 | 7 | 9 | 10 | 11 | 15 |
+| here, fewest | 0 | 0 | 1 | 2 | 6 | 6 | 8 | 8 | 10 | 10 |
+| here, median | 1 | 2.5 | 5 | 6.5 | 8 | 10 | 11 | 13 | 14 | 16 |
+| here, most | 2 | 4 | 5 | 9 | 10 | 13 | 15 | 18 | 20 | 21 |
+| runs of 20 with no more than the original | 9 | 10 | 7 | 1 | 0 | 4 | 3 | 2 | 3 | 8 |
 
-Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 5 goes on without them, to its own states. New games have what stands upgraded on their map since `map_upgrades` 1 ([industry-ownership-v1.md](industry-ownership-v1.md#upgraded-on-the-map)).
+After ten years the original is in the middle of what comes here. In between it has fewer than most runs, and in January 1855 fewer than all. The years of one run hang together, so that is one hint and not nine, and one game of the original cannot say whether there is a cause. **Nothing is tuned.** An earlier note of 3, 3, 5, 12 and 21 was seed 0 alone. By `cargo run --release -p rt3ctl --example upgrades_after_a_save -- <the save> 1 20`.
+
+A game kept with `save_state` 1 to 5 goes on without them, to its own states. New games have what stands upgraded on their map since `map_upgrades` 1 ([industry-ownership-v1.md](industry-ownership-v1.md#upgraded-on-the-map)).
 
 ## The scenario goes on
 
