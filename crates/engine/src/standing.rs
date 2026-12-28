@@ -11,12 +11,8 @@ use rt3_kit::rail::{self, TrackLayout, TrackStructure};
 use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
-<<<<<<< HEAD
-use crate::track::{distance, nearest_on_segment, WorldPoint};
-=======
 use crate::carriage::Extras;
-use crate::track::{distance, WorldPoint};
->>>>>>> 29fcb74032d2e0d84338846123c92474da418105
+use crate::track::{distance, nearest_on_segment, WorldPoint};
 
 /// The version of these rules a new game is started with.
 pub const STANDING_VERSION: u32 = 1;
