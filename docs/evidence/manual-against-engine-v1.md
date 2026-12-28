@@ -38,7 +38,7 @@
 |---|---|---|
 | Tutorial | not here. The words above the map say what to do next | C |
 | Campaign | not here, see above | B |
-| New scenario, level, computer players | here, for **34 of the 41 maps.** The start screen does not offer *Alternate USA*, *France*, *Greenland Growing*, *Mexico*, *Pacific Coastal*, *Southern Pacific*, *State of Germany* | A for *State of Germany*, *France* and *Greenland Growing*, whose rules are missing |
+| New scenario, level, computer players | here, for **37 of the 41 maps** ([seven-maps-v1.md](seven-maps-v1.md)). The start screen does not offer *France*, *Greenland Growing*, *Pacific Coastal*, *State of Germany* | A for *State of Germany*, *France* and *Greenland Growing*, whose rules are missing |
 | Another date to begin at, where a map allows one | not here: a game begins at the map's own | C |
 | Sandbox: building is free | here | |
 | Sandbox: shape the ground, plant, paint; all locomotives of all times; no towns that grow; breakdowns on or off | not here | C |
