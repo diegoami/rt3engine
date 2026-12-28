@@ -29,8 +29,8 @@ use rt3play::{
     edition, film, ground,
     keys::Act,
     launch::{
-        any_seed, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown,
-        Started, Target, OFFERS,
+        any_seed, campaign::Mark, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup,
+        Shelf, Shown, Started, Target, OFFERS,
     },
     options::Kept as KeptOptions,
     pixels,
@@ -747,22 +747,26 @@ enum Ended {
     Closed,
     /// The player left it for the start screen.
     ForStart,
+    /// The same, for the campaign's page there.
+    ForCampaign,
 }
 
 /// Opens the launcher, and plays the game it starts in the same window, until the player
 /// leaves the program and not only a game. `--frames` counts the launcher's frames and the
 /// game's together.
 fn launch(options: Options) -> Result<(), String> {
-    in_window(&options.clone(), |screen| start_screen(screen, options))
+    in_window(&options.clone(), |screen| {
+        start_screen(screen, options, Ended::ForStart)
+    })
 }
 
 /// The start screen after a game that was opened without it, where the player asks for it.
 fn after(screen: &mut Screen, mut options: Options, ended: Ended) -> Result<(), String> {
     match ended {
         Ended::Closed => Ok(()),
-        Ended::ForStart => {
+        Ended::ForStart | Ended::ForCampaign => {
             forget_start(&mut options);
-            start_screen(screen, options)
+            start_screen(screen, options, ended)
         }
     }
 }
@@ -773,14 +777,16 @@ fn forget_start(options: &mut Options) {
     options.renderer = None;
 }
 
-fn start_screen(screen: &mut Screen, mut options: Options) -> Result<(), String> {
-    while launch_one(screen, &mut options)? == Ended::ForStart {
+/// The start screen, after a game that ended so, and the games that are begun there.
+fn start_screen(screen: &mut Screen, mut options: Options, mut ended: Ended) -> Result<(), String> {
+    while ended != Ended::Closed {
+        ended = launch_one(screen, &mut options, ended)?;
         forget_start(&mut options);
     }
     Ok(())
 }
 
-fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, String> {
+fn launch_one(screen: &mut Screen, options: &mut Options, after: Ended) -> Result<Ended, String> {
     let how = how(options)?;
     // Reading the art and the saved games takes a moment.
     wait(screen)?;
@@ -797,6 +803,9 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
         homes: Profile::ALL.map(|profile| std::env::var_os(profile.root_variable())),
     };
     let mut launcher = Launcher::start(size, shelf, search, options.boxes);
+    if after == Ended::ForCampaign {
+        launcher.show_the_campaign();
+    }
     let shown: Vec<String> = launcher
         .targets()
         .into_iter()
@@ -1056,6 +1065,7 @@ fn watch_in(
 
 fn ended(chrome: &Chrome) -> Ended {
     match chrome.leaves_for_start() {
+        true if chrome.leaves_for_the_campaign().is_some() => Ended::ForCampaign,
         true => Ended::ForStart,
         false => Ended::Closed,
     }
@@ -1118,6 +1128,21 @@ fn play_in(
             eprintln!("rt3play: no note beside the saved game: {error}");
         }
     };
+    // How a game of the campaign ended stands on its page, once.
+    let campaign = pair.filter(|pair| pair.is_of_the_campaign());
+    let mut marked = None;
+    let mut mark = |host: &SessionHost, resigned: bool| {
+        let reached = Mark::of(host.session().outcome());
+        let reached = reached.or(resigned.then_some(Mark::Lost));
+        let new = reached.filter(|_| marked != reached);
+        if let (Some(pair), Some(new)) = (campaign, new) {
+            marked = reached;
+            if let Err(error) = pair.note_for_the_campaign(host.session(), new) {
+                eprintln!("rt3play: {error}");
+            }
+        }
+        reached.is_some()
+    };
     let edition = edition::name(host.profile());
     let mut kept = kept_options();
     let set = kept.options();
@@ -1178,6 +1203,8 @@ fn play_in(
             &poll,
             &mut |host| buttons(&asked, host),
         );
+        let ended = mark(&host, false);
+        chrome.tell_campaign(campaign.map(|_| ended));
         let now = (host.orders().len(), host.kept().clone());
         if now != noted {
             note(&host);
@@ -1253,6 +1280,7 @@ fn play_in(
     }
     host.save().map_err(|error| format!("not saved: {error}"))?;
     note(&host);
+    mark(&host, chrome.leaves_for_the_campaign() == Some(true));
     println!("frames {shown} {}", held(&host));
     Ok(ended(&chrome))
 }

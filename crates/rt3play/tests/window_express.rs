@@ -1148,6 +1148,45 @@ fn esc_closes_what_is_open_and_then_opens_the_menu() {
     assert!(!window.chrome.quitting());
 }
 
+/// A game of the campaign can be given up after a question, and one that has ended leads back;
+/// another has neither.
+#[test]
+fn the_menu_leads_back_to_the_campaign() {
+    use rt3play::chrome::{MenuDo, MenuPage};
+    let menu = |what| Control::Menu(what);
+    let ask = menu(MenuDo::Show(MenuPage::Resign));
+    let mut window = game(0);
+    // The first closes the briefing.
+    for t_ms in [200, 220] {
+        window.poll(&Poll {
+            keys: vec![HostKey::Escape],
+            t_ms,
+            ..Poll::default()
+        });
+        settle(&mut window, t_ms + 5);
+    }
+    assert!(window.chrome.menu_open());
+    assert!(!has(&window, ask) && !has(&window, menu(MenuDo::Campaign)));
+    window.chrome.tell_campaign(Some(true));
+    assert!(has(&window, menu(MenuDo::Campaign)) && !has(&window, ask));
+    window.chrome.tell_campaign(Some(false));
+    assert!(has(&window, ask) && !has(&window, menu(MenuDo::Campaign)));
+    whole(window.chrome.menu_rect().expect("the menu"));
+    window.click_control(ask, 300);
+    settle(&mut window, 350);
+    whole(window.chrome.menu_rect().expect("the question"));
+    // Back, and nothing was given up.
+    window.click_control(menu(MenuDo::Show(MenuPage::Main)), 400);
+    settle(&mut window, 450);
+    assert!(!window.chrome.quitting());
+    window.click_control(ask, 500);
+    settle(&mut window, 550);
+    window.click_control(menu(MenuDo::Resign), 600);
+    settle(&mut window, 650);
+    assert!(window.chrome.quitting() && window.chrome.leaves_for_start());
+    assert_eq!(window.chrome.leaves_for_the_campaign(), Some(true));
+}
+
 /// Every page of the ledger in the installed *Britain*, some years on: what it says is what
 /// the books say, no two columns lie on each other, and a further click on a page that is of
 /// one company goes to the next.

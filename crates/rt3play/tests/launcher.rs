@@ -187,6 +187,7 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Drawing, "Graphics", true),
             (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
+            (Target::Campaign, "Campaign: 16 scenarios", true),
             (Target::Wins, "Recorded", true),
         ]
     );
@@ -1104,4 +1105,146 @@ fn a_recorded_game_is_found_and_watched_without_typing() {
     click(&mut screen, Target::Back);
     assert!(screen.wins().is_none());
     assert!(screen.rect_of(Target::New).is_some());
+}
+
+/// The page of the campaign: sixteen maps in four rooms, all open, with what is said of each
+/// in the smallest window; what was reached is shown, and nothing else counts.
+#[test]
+fn the_campaign_shows_its_maps_and_what_was_reached() {
+    use rt3play::launch::campaign::{Mark, Record, STAGES};
+    for home in [None, home()] {
+        let temp = Temp::new("campaign-page");
+        let root = home.clone().unwrap_or_else(|| temp.stub());
+        let saves = temp.0.join("saves");
+        fs::create_dir_all(&saves).expect("saves");
+        // A game of the list's that was won says nothing of the campaign.
+        temp.noted("britain-001", 0);
+        let mut screen = launcher(temp.shelf(), Ok(root.clone()));
+        assert_eq!(
+            placed(&screen, Target::Campaign).label,
+            "Campaign: 16 scenarios"
+        );
+        click(&mut screen, Target::Campaign);
+        assert_eq!(screen.stage().expect("the first").map, "Go West!");
+        let none = screen.draw();
+        click(&mut screen, Target::Back);
+        assert!(screen.stage().is_none());
+
+        let mut record = Record::beside(&saves);
+        let reached = [Mark::Gold, Mark::Silver, Mark::Bronze, Mark::Lost];
+        for (stage, mark) in STAGES.iter().zip(reached) {
+            record.note(stage.map, mark).expect("written");
+        }
+        let words = "Campaign: medals on 3 of 16";
+        assert_eq!(placed(&screen, Target::Campaign).label, words);
+        click(&mut screen, Target::Campaign);
+        // The lost one is proposed again.
+        assert_eq!(screen.stage().expect("the fourth").map, "Texas Tea");
+        let shown = screen.draw();
+        let mark = |index: usize| {
+            let r = screen.rect_of(Target::Stage(index)).expect("a row");
+            let end = rt3play::chrome::Rect {
+                x: r.right() - 20,
+                w: 18,
+                ..r
+            };
+            let pixels = |frame: &raster2d::Frame| -> Vec<[u8; 3]> {
+                let rows = end.y..end.bottom();
+                rows.flat_map(|y| (end.x..end.right()).map(move |x| (x, y)))
+                    .map(|(x, y)| frame.pixel(x as u32, y as u32))
+                    .collect()
+            };
+            (pixels(&shown), pixels(&none))
+        };
+        for index in 0..3 {
+            let (now, before) = mark(index);
+            assert_ne!(now, before, "{index}");
+            let coins: Vec<_> = (0..3).filter(|one| *one != index).map(mark).collect();
+            assert!(coins.iter().all(|(other, _)| *other != now), "{index}");
+        }
+        let (now, before) = mark(5);
+        assert_eq!(now, before, "nothing was played there");
+
+        // Every row can be hit, lies on no other and holds its words, and all that is said
+        // stands over the buttons.
+        let targets = screen.targets();
+        for (index, a) in targets.iter().enumerate() {
+            let r = a.rect;
+            assert!(r.x >= 0 && r.right() <= 800 && r.bottom() <= 600);
+            for b in &targets[index + 1..] {
+                let clear = r.right() <= b.rect.x
+                    || b.rect.right() <= r.x
+                    || r.bottom() <= b.rect.y
+                    || b.rect.bottom() <= r.y;
+                assert!(clear, "{:?} and {:?} overlap", a.target, b.target);
+            }
+        }
+        for (index, stage) in STAGES.iter().enumerate() {
+            click(&mut screen, Target::Stage(index));
+            assert_eq!(screen.stage().expect("a map").map, stage.map);
+            assert!(screen.has_room_for_the_campaign(), "{}", stage.map);
+            let named = &screen.words_of_the_campaign()[0].0;
+            assert!(named.contains(stage.map), "{named}");
+            // One lets the player choose a company, which cannot be done yet.
+            let play = placed(&screen, Target::Play).enabled;
+            assert_eq!(play, stage.map != "State of Germany", "{}", stage.map);
+        }
+        // No Expert here.
+        let mut levels = Vec::new();
+        for _ in 0..4 {
+            levels.push(placed(&screen, Target::Level).label);
+            click(&mut screen, Target::Level);
+        }
+        let level = |name: &str| format!("Level: {name}");
+        assert_eq!(levels, ["Normal", "Hard", "Easy", "Normal"].map(level));
+        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS").filter(|_| home.is_some()) {
+            click(&mut screen, Target::Stage(3));
+            let path = PathBuf::from(dir).join("campaign.png");
+            fs::write(path, raster2d::png(&screen.draw())).expect("written");
+        }
+    }
+}
+
+/// A game that is begun on the page is of the campaign, and so is one that goes on from its
+/// state; one of the list is not. How it ends is noted, and the best stays.
+#[test]
+fn a_game_of_the_campaign_leaves_its_mark() {
+    use rt3play::chrome::Named;
+    use rt3play::launch::campaign::{Mark, Record};
+    let Some(home) = home() else { return };
+    let temp = Temp::new("campaign-game");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    click(&mut screen, Target::Campaign);
+    let mut started = start(&mut screen, Target::Play).expect("a game");
+    assert_eq!(started.pair.name, "go-west-001");
+    assert!(started.pair.is_of_the_campaign());
+    let session = started.host.session().clone();
+    let note = |pair: &Pair, mark| {
+        pair.note_for_the_campaign(&session, mark).expect("noted");
+        Record::beside(&saves).mark("Go West!")
+    };
+    assert_eq!(note(&started.pair, Mark::Lost), Some(Mark::Lost));
+    started.host.give_name(Named::State, "early").expect("kept");
+    drop(started);
+
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let label = placed(&screen, Target::Game(1)).label;
+    let other = placed(&screen, Target::Game(0)).label;
+    let labels = [label, other];
+    let named = |words: &str| labels.iter().any(|label| label.contains(words));
+    assert!(named("Go West!, campaign, January 1840"), "{labels:?}");
+    let index = screen.games().iter().position(|one| one.state.is_some());
+    click(&mut screen, Target::Game(index.expect("the state")));
+    let from = start(&mut screen, Target::Continue).expect("a game from it");
+    assert_eq!(from.pair.name, "go-west-002");
+    assert!(from.pair.is_of_the_campaign());
+    assert_eq!(note(&from.pair, Mark::Silver), Some(Mark::Silver));
+    assert_eq!(note(&from.pair, Mark::Bronze), Some(Mark::Silver));
+    drop(from);
+
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    let own = start(&mut screen, Target::New).expect("a game of the list's");
+    assert!(!own.pair.is_of_the_campaign());
+    assert_eq!(note(&own.pair, Mark::Gold), Some(Mark::Silver));
 }
