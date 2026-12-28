@@ -190,6 +190,19 @@ impl Woods {
     }
 }
 
+/// The kind, as [`crate::trees::Stand`] has it, of a field of this crop full grown: the
+/// planted woods have each one plant. `None` for a name of none.
+pub fn crop(name: &str) -> Option<u8> {
+    let planted = |wood: &[(&str, f32)]| {
+        let [(plant, _)] = wood else {
+            return false;
+        };
+        plant.eq_ignore_ascii_case(name) && !ROCK.contains(plant)
+    };
+    let wood = WOODS.iter().position(|wood| planted(wood))?;
+    u8::try_from(wood * SIZE_COUNT + SIZE_COUNT - 1).ok()
+}
+
 /// The table of kinds.
 fn kinds(names: &[String]) -> Option<Vec<u16>> {
     // The rows of each species and size: `decid3_5B` is a decid3 of size 5.
@@ -327,6 +340,15 @@ fn places() -> Vec<([f32; 2], u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_crop_has_a_wood_of_its_own() {
+        assert_eq!(crop("wheat1"), Some(21 * 7 + 6));
+        assert_eq!(crop("Orange1"), Some(27 * 7 + 6));
+        for name in ["decid1", "granite", "sandstone", ""] {
+            assert_eq!(crop(name), None, "{name}");
+        }
+    }
 
     /// Digests of the two tables in the memory of the running program (1.05, a
     /// new game of *British Isles*, 2026-12-27): `0x00688120`, and what the four

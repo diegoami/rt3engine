@@ -4140,6 +4140,12 @@ impl SessionHost {
         ))
     }
 
+    /// The fields of the farms that stand. None yet: the engine draws their shapes when a
+    /// game opens, and does not tell of them.
+    fn fields(&self) -> Vec<world::Sown> {
+        Vec::new()
+    }
+
     /// When the game's spell of storms begins, in months of its round: by the size of its map
     /// and the year that it begins in, so that a game has it where it had it before.
     fn spell(&self) -> f64 {
@@ -4282,12 +4288,23 @@ impl SessionHost {
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
+        let crops = || {
+            let known = self.assets.as_ref().zip(terrain);
+            known.map_or_else(Vec::new, |(all, terrain)| {
+                let fields = self.fields();
+                fields
+                    .iter()
+                    .flat_map(|field| all.sown(field, terrain))
+                    .collect()
+            })
+        };
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
             grove: natural.and_then(|all| all.grove.as_ref()),
+            crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
             light: self.months_run().map(|months| self.glow.light(months)),

@@ -247,6 +247,8 @@ pub(crate) struct World<'a> {
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub grove: Option<&'a Grove>,
+    /// What stands on the fields of farms.
+    pub crops: &'a dyn Fn() -> Vec<Planted>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
     /// Its light, where the game has a calendar.
@@ -662,7 +664,8 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, &self.wet, &Cleared::of(&made.rest.built));
+                let cleared = Cleared::of(&made.rest.built);
+                let standing = standing(grove, &self.wet, &cleared, (world.crops)());
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -729,12 +732,18 @@ fn in_stream(course: &[WorldPoint]) -> HashSet<[i64; 2]> {
 
 /// The trees that stand: the map says which are gone at water, but for some where a stream
 /// is drawn.
-fn standing(grove: &Grove, wet: &HashSet<[i64; 2]>, cleared: &Cleared) -> Vec<Planted> {
-    let stands = |tree: &&Planted| {
-        let at = foot(tree);
-        !wet.contains(&square(at)) && !cleared.has(at)
-    };
-    grove.trees().filter(stands).copied().collect()
+fn standing(
+    grove: &Grove,
+    wet: &HashSet<[i64; 2]>,
+    cleared: &Cleared,
+    crops: Vec<Planted>,
+) -> Vec<Planted> {
+    let cell = |tree: &Planted| foot(tree).map(|at| (at / CELL_UNITS as f64).floor() as i64);
+    let sown: HashSet<[i64; 2]> = crops.iter().map(cell).collect();
+    let bare = |tree: &Planted| wet.contains(&square(foot(tree))) || cleared.has(foot(tree));
+    let wild = grove.trees().filter(|tree| !sown.contains(&cell(tree)));
+    let all = wild.chain(&crops);
+    all.filter(|tree| !bare(tree)).copied().collect()
 }
 
 /// The borders in parts, each lying on the ground.
@@ -920,5 +929,27 @@ mod tests {
         assert!(line(spent).contains("(card 5.0)"), "{}", line(spent));
         (spent.shadows, spent.trees) = (ms(1), ms(2));
         assert!(line(spent).contains("(card 5.0, shadows 1.0, trees 2.0)"));
+    }
+
+    /// Wild trees make room for a field, and neither stands in a stream.
+    #[test]
+    fn a_field_takes_the_place_of_the_trees_in_its_cells() {
+        let tree = |x: i64, z: i64, model| Planted {
+            foot: [x, 0, z].map(|at| at * FIXED_PER_UNIT),
+            model,
+        };
+        let wild = vec![
+            tree(10, 10, 0),
+            tree(80, 80, 0),
+            tree(100, 10, 0),
+            tree(500, 10, 0),
+        ];
+        let grove = Grove::new(vec![None, None], wild);
+        let wet = in_stream(&[[500.0, 10.0]]);
+        let crops = vec![tree(40, 40, 1), tree(510, 10, 1)];
+        let cleared = Cleared::of(&Default::default());
+        let all = standing(&grove, &wet, &cleared, crops);
+        let feet: Vec<_> = all.iter().map(|one| (foot(one), one.model)).collect();
+        assert_eq!(feet, [([100.0, 10.0], 0), ([40.0, 40.0], 1)]);
     }
 }

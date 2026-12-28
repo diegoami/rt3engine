@@ -676,6 +676,26 @@ pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smo
     standing.iter().filter_map(of).flatten().collect()
 }
 
+/// A farm's field: the first of its 8 by 8 cells, column and row, and which of them are sown.
+/// The highest bit of a row is its first column.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sown {
+    pub first: [usize; 2],
+    pub rows: [u8; 8],
+    /// Its plant, as the installation names it.
+    pub crop: String,
+}
+
+impl Sown {
+    /// The cells that are sown, column and row.
+    pub fn cells(&self) -> impl Iterator<Item = [usize; 2]> + '_ {
+        let [col, row] = self.first;
+        let sown = |[dx, dz]: &[usize; 2]| self.rows[*dz] >> (7 - dx) & 1 == 1;
+        let all = (0..8).flat_map(|dz| (0..8).map(move |dx| [dx, dz]));
+        all.filter(sown).map(move |[dx, dz]| [col + dx, row + dz])
+    }
+}
+
 /// The lamps of models of buildings.
 pub fn lamps(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Lamp> {
     let of = |one: &ModelInput| {
@@ -1184,6 +1204,19 @@ mod tests {
         input.along = [0.0, 0.0];
         assert!(worn(std::slice::from_ref(&input)).is_empty());
         assert!(smoke(&[input], &models).is_empty());
+    }
+
+    #[test]
+    fn a_field_begins_at_its_first_cell_and_the_highest_bit() {
+        let mut rows = [0; 8];
+        (rows[0], rows[7]) = (0b1000_0001, 0b0100_0000);
+        let field = Sown {
+            first: [10, 20],
+            rows,
+            crop: "wheat1".to_string(),
+        };
+        let cells: Vec<_> = field.cells().collect();
+        assert_eq!(cells, [[10, 20], [17, 20], [11, 27]]);
     }
 
     /// A lamp is on its building, turned as that is, and its cone goes where it says.
