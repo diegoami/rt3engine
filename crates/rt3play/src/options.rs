@@ -66,6 +66,46 @@ pub struct Options {
     /// How large the panels are, in percent of what is usual for the window. A window
     /// without the room for it has the nearest that it has room for.
     pub size: u32,
+    /// The light stays at noon, and does not go by from dawn to night and on.
+    pub noon: bool,
+    /// How much brighter nights are than the darkest, in percent.
+    pub night: u32,
+    /// The grade of weather that stays, 0 clear to 8 storms; else it comes and goes.
+    pub weather: Option<u32>,
+    /// Trees are gone while track is laid.
+    pub trees_aside: bool,
+}
+
+/// The original's words for the two (`RT3.lng`, 2694 and 2707).
+pub fn light_words(noon: bool) -> &'static str {
+    match noon {
+        true => "Frozen at noon",
+        false => "Normal day/night cycling",
+    }
+}
+
+/// The original's words for the weather (`RT3.lng`, 2719 to 2728).
+const WEATHER: [&str; 9] = [
+    "Frozen at totally clear",
+    "Frozen at mostly clear",
+    "Frozen at slightly overcast",
+    "Frozen at semi-overcast",
+    "Frozen at overcast",
+    "Frozen at slightly rainy",
+    "Frozen at rainy",
+    "Frozen at strong rains",
+    "Frozen at storms",
+];
+
+pub fn weather_words(weather: Option<u32>) -> &'static str {
+    let held = weather.and_then(|grade| WEATHER.get(grade as usize));
+    held.unwrap_or(&"Normal weather cycling")
+}
+
+/// The next of them, and after storms the first.
+pub fn next_weather(weather: Option<u32>) -> Option<u32> {
+    let next = weather.map_or(0, |grade| grade + 1);
+    (next < WEATHER.len() as u32).then_some(next)
 }
 
 impl Default for Options {
@@ -75,6 +115,10 @@ impl Default for Options {
             times: false,
             speed: Speed::default(),
             size: 100,
+            noon: false,
+            night: 0,
+            weather: None,
+            trees_aside: false,
         }
     }
 }
@@ -98,6 +142,16 @@ impl Options {
                     options.speed = one.map_or(options.speed, |one| one.0);
                 }
                 "frame-times" => options.times = value == "yes",
+                "light" => options.noon = value == "noon",
+                "hide-trees" => options.trees_aside = value == "yes",
+                "weather" => {
+                    let grade = value.parse().ok();
+                    options.weather = grade.filter(|grade| *grade < WEATHER.len() as u32);
+                }
+                "night" => {
+                    let night = value.parse().ok().filter(|night| *night <= 100);
+                    options.night = night.unwrap_or(options.night);
+                }
                 "panel-size" => {
                     let size = value.parse().ok();
                     let size = size.filter(|size| Board::SIZES.contains(size));
@@ -113,11 +167,16 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
-            self.size
+            self.size,
+            if self.noon { "noon" } else { "cycling" },
+            self.night,
+            self.weather
+                .map_or("cycling".to_string(), |grade| grade.to_string()),
+            if self.trees_aside { "yes" } else { "no" }
         )
     }
 }
@@ -170,10 +229,15 @@ mod tests {
             times: true,
             speed: Speed::Fast,
             size: 125,
+            noon: true,
+            night: 30,
+            weather: Some(8),
+            trees_aside: true,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
-        let odd = "speed warp\nevent-lines\nsomething else\nframe-times perhaps\n";
+        let odd =
+            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\n";
         assert_eq!(Options::from_text(odd), Options::default());
     }
 

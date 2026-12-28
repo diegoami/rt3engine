@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use engine::effects::LeftOut;
 use engine::money::{Loss, MoneyNews};
-use engine::session::{CompanyNews, Said, Session, Voice, Vote};
+use engine::session::{CityNews, CompanyNews, RivalView, Said, Session, Voice, Vote};
 use rt3_kit::events::kind::{Action, Belongings, Measure, Owner};
 use rt3_kit::events::scenario::{Display, ScenarioEvent};
 use rt3_kit::events::text::{self, Form, Part};
@@ -30,6 +30,9 @@ pub enum Kind {
     /// Something said in a corner, which stops nothing.
     Message,
 }
+
+/// About so many letters of an answer are told to one who watches.
+const ANSWER: usize = 60;
 
 /// An answer of a choice.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -252,15 +255,39 @@ fn answers(event: &ScenarioEvent, session: &Session) -> Vec<Answer> {
         .collect()
 }
 
+/// Who runs a company, as the window names them.
+pub type Who<'a> = &'a dyn Fn(&RivalView) -> Option<String>;
+
+/// The words of an answer to the map's open question, in few: its first sentence, cut at a word.
+pub(crate) fn answer(session: &Session, answer: usize) -> Option<String> {
+    let event = session.asked()?.event;
+    let all = answers(event, session);
+    let words = &all.get(answer.checked_sub(1)?)?.words;
+    let words = words
+        .split(['\r', '\n'])
+        .find(|line| !line.trim().is_empty())?;
+    let first = words.split_once(". ").map_or(words, |(first, _)| first);
+    let first = first.trim().trim_end_matches('.');
+    let mut short = String::new();
+    for word in first.split_whitespace() {
+        if short.chars().count() + word.chars().count() >= ANSWER {
+            return Some(format!("{}...", short.trim_end_matches(',')));
+        }
+        short = format!("{short}{}{word}", if short.is_empty() { "" } else { " " });
+    }
+    Some(short).filter(|short| !short.is_empty())
+}
+
 /// What was said, for the window.
-pub fn card(said: &Said, session: &Session, skin: Option<&Skin>) -> Card {
+pub fn card(said: &Said, session: &Session, skin: Option<&Skin>, who: Who) -> Card {
     let date = said.date.to_string();
     let event = match said.voice {
         Voice::Event(id) => session.event(id),
         Voice::Economy { from, to } => return economy(date, from, to, skin),
         Voice::Money(news) => return of_money(date, news, session),
-        Voice::Company(news) => return of_company(date, news, session),
+        Voice::Company(news) => return of_company(date, news, session, who),
         Voice::Closed(works) => return closed(date, works, session),
+        Voice::City(news) => return of_city(date, news, session, skin),
     };
     let Some(event) = event else {
         return Card::default();
@@ -327,6 +354,64 @@ fn closed(date: String, works: usize, session: &Session) -> Card {
         kind: Kind::Message,
         date,
         words: format!("The {}{near} has closed.", one.label.to_lowercase()),
+        ..Card::default()
+    }
+}
+
+/// What a city offers to who connects it, and who got it: in the original's own words, where
+/// they are at hand.
+fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>) -> Card {
+    let named = |city: usize| session.places()[city].name.clone();
+    let sum = |sum: i64| crate::host::money(sum as f64);
+    let own = |id: i64, plain: &str, parts: &[String]| {
+        let words = skin.and_then(|skin| skin.string(id));
+        let words = words.unwrap_or_else(|| plain.to_string());
+        let parts = parts.iter().enumerate();
+        parts.fold(words, |words, (at, part)| {
+            words.replace(&format!("%{}", at + 1), part)
+        })
+    };
+    let mine = session.player().name.clone();
+    let (kind, words) = match news {
+        CityNews::Offers { city, sum: offered } => (
+            Kind::Message,
+            own(
+                264,
+                "%1 has offered a %2 bonus to the first railroad to connect to it!",
+                &[named(city), sum(offered)],
+            ),
+        ),
+        CityNews::Paid {
+            city,
+            sum: paid,
+            company,
+        } => {
+            let rivals = session.rivals();
+            let theirs = rivals.iter().find(|one| Some(one.id) == company);
+            let who = theirs.map_or(mine, |one| one.name.to_string());
+            (
+                Kind::Message,
+                own(
+                    340,
+                    "%1 has collected a %2 bonus for connecting to %3!",
+                    &[who, sum(paid), named(city)],
+                ),
+            )
+        }
+        CityNews::NotYet { city, sum: offered } => (
+            Kind::Message,
+            own(
+                2921,
+                "%1 has put a station in %2, but to win the %3 connection bonus, this station \
+                 must be connected to ANOTHER city.",
+                &[mine, named(city), sum(offered)],
+            ),
+        ),
+    };
+    Card {
+        kind,
+        date,
+        words,
         ..Card::default()
     }
 }
@@ -487,7 +572,7 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
 
 /// What happened to another company (declared wording; the original has a line of news for
 /// a bankruptcy and a dialog for an end).
-fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
+fn of_company(date: String, news: CompanyNews, session: &Session, runs: Who) -> Card {
     let rivals = session.rivals();
     let of = |company: u32| rivals.iter().find(|one| one.id == company);
     let named = |company: u32| of(company).map_or("A company", |one| one.name);
@@ -529,7 +614,7 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
         }
         CompanyNews::Founded { company, towns } => {
             let [from, to] = towns.map(town);
-            let who = of(company).and_then(|one| one.chairman);
+            let who = of(company).and_then(runs);
             let line = match of(company).is_some_and(|one| one.stations.is_empty()) {
                 true => format!("The {} has no line yet.", named(company)),
                 false => format!(
@@ -540,7 +625,10 @@ fn of_company(date: String, news: CompanyNews, session: &Session) -> Card {
                 ),
             };
             (
-                format!("{} founds a company", who.unwrap_or("A chairman")),
+                format!(
+                    "{} founds a company",
+                    who.as_deref().unwrap_or("A chairman")
+                ),
                 line,
             )
         }

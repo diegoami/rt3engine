@@ -15,6 +15,7 @@ use rt3_kit::rivals as kit;
 
 use crate::builders::FOUNDERS_CASH;
 use crate::freight::Offer;
+use crate::rng::SplitMix64;
 
 /// The version of these rules a new game is started with. In a game of the first only the
 /// companies that a map starts with do business, and nobody lays a line. Before the third
@@ -39,7 +40,28 @@ pub const SERVED_VERSION: u32 = 10;
 /// A company looks for the town of a later line as the original does, which ends its search
 /// at a town that it tried before.
 pub const SEARCH_VERSION: u32 = 11;
+/// A chairman whom the map names no character for gets one of those its maker checked. No new
+/// game has it yet: it waits for the games of #554 that are played by the version before.
+pub const DRAWN_VERSION: u32 = 12;
+/// The newest there is, for a game that names it.
+pub const NEWEST_VERSION: u32 = DRAWN_VERSION;
 pub const RIVALS_VERSION: u32 = SEARCH_VERSION;
+
+/// A stream of its own, so that the characters say nothing of the seed's other draws.
+const CHARACTER_STREAM: u64 = 0x6368_6172_6163_7431;
+
+/// Gives each chairman without a character one of `pool`, no two the same, as the game's seed
+/// draws them. Where the pool runs out they stay without.
+pub fn draw_characters(players: &mut [kit::Rival], mut pool: Vec<u8>, seed: u64) {
+    let mut draws = SplitMix64::new(seed ^ CHARACTER_STREAM);
+    for player in players.iter_mut().filter(|one| one.character == 0) {
+        if pool.is_empty() {
+            return;
+        }
+        let drawn = draws.between(0, pool.len() as i32 - 1);
+        player.character = pool.remove(drawn as usize);
+    }
+}
 
 /// A load has to gain more than this to count, in dollars (`0x005c88e0`).
 const LEAST_GAIN: f64 = 2_000.0;
@@ -529,6 +551,36 @@ impl Rivals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chairmen_without_a_character_draw_different_ones() {
+        let player = |id, character| kit::Rival {
+            id,
+            name: String::new(),
+            cash: 0,
+            held: Vec::new(),
+            character,
+        };
+        let drawn = |pool: &[u8], seed| {
+            let mut players = vec![player(2, 0), player(3, 9), player(4, 0), player(5, 0)];
+            draw_characters(&mut players, pool.to_vec(), seed);
+            players.iter().map(|one| one.character).collect::<Vec<u8>>()
+        };
+        let pool = [4, 5, 17, 20, 25];
+        let mut seen = BTreeSet::new();
+        for seed in 0..200 {
+            let all = drawn(&pool, seed);
+            assert_eq!(all, drawn(&pool, seed));
+            assert_eq!(all[1], 9, "one with a character keeps it");
+            let new = [all[0], all[2], all[3]];
+            assert!(new.iter().all(|one| pool.contains(one)));
+            assert_eq!(BTreeSet::from(new).len(), 3);
+            seen.insert(new);
+        }
+        assert!(seen.len() > 50, "of 60 there are: {}", seen.len());
+        // Where there are too few, the last stay without.
+        assert_eq!(drawn(&[7], 1), [7, 9, 0, 0]);
+    }
 
     /// Three stations in a row, 100 and 300 pieces apart; the first has coal that the
     /// others want, the last goods for the first.

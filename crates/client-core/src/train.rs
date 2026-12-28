@@ -20,6 +20,9 @@ pub trait DispatchWorld {
     fn player_train(&self) -> usize;
     /// Every station on a chain, with its chain and point.
     fn station_places(&self) -> Vec<StationPlace>;
+    /// The same stations, with the number of what hangs together there
+    /// ([`Session::station_parts`]).
+    fn station_parts(&self) -> Vec<(usize, usize)>;
     /// The session's check of an `AssignSchedule`.
     fn check_schedule(
         &self,
@@ -42,6 +45,10 @@ impl DispatchWorld for Session {
 
     fn station_places(&self) -> Vec<StationPlace> {
         Session::station_places(self)
+    }
+
+    fn station_parts(&self) -> Vec<(usize, usize)> {
+        Session::station_parts(self)
     }
 
     fn check_schedule(
@@ -129,25 +136,22 @@ impl TrainTool {
     }
 
     /// The stations S10 offers: every station on a chain until a first stop
-    /// is chosen, then only the stations on that stop's chain, so the
-    /// schedule stays on one chain. If the first stop is on no chain any
+    /// is chosen, then only the stations that track joins to that stop, over another
+    /// company's line where a game has that. If the first stop is on no chain any
     /// more (an undo removed its track), nothing is offered: no next stop
     /// can make the schedule valid while it stays first.
     pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<StationPlace> {
-        let places = world.station_places();
+        let mut places = world.station_places();
         let Some(first) = self.stops.first() else {
             return places;
         };
-        let Some(chain) = places
-            .iter()
-            .find(|place| place.station == *first)
-            .map(|place| place.chain)
-        else {
-            return Vec::new();
+        let parts = world.station_parts();
+        let part = |id: usize| {
+            let part = parts.iter().find(|(station, _)| *station == id);
+            part.map(|(_, part)| *part)
         };
+        let of_first = part(*first);
+        places.retain(|place| of_first.is_some() && part(place.station) == of_first);
         places
-            .into_iter()
-            .filter(|place| place.chain == chain)
-            .collect()
     }
 }

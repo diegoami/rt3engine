@@ -129,6 +129,14 @@ impl Session {
         look?.map(|(model, heading, half)| (model.to_string(), heading, half))
     }
 
+    /// How many stars the original gives the town with its marker there, five at the most;
+    /// `None` where no town stands or the map has no freight. For the eye alone.
+    pub fn town_stars(&self, at: WorldPoint) -> Option<f64> {
+        const A_STAR: f64 = 25.0;
+        let standing = (self.freight()?).town_standing(at.map(|part| part / CELL_UNITS))?;
+        Some((f64::from(standing) / A_STAR).min(5.0))
+    }
+
     /// The buildings the game drew that are no industry, as they stand now, in a game that has
     /// them in the way: houses, churches, schools and shops.
     pub fn drawn_buildings(&self) -> Vec<DrawnBuilding> {
@@ -153,6 +161,21 @@ impl Session {
                 })
             })
             .collect()
+    }
+
+    /// The fields of the farms that the game drew and that stand now, by the farm's number:
+    /// what is sown, by the installation's name for it (`wheat1`), and where. None in a game
+    /// that has no drawn buildings in the way, and none for a farm of a save or a later one.
+    pub fn fields(&self) -> Vec<(usize, String, crate::freight::Field)> {
+        let (Some(obstacles), Some(carriage)) = (&self.obstacles, &self.carriage) else {
+            return Vec::new();
+        };
+        let freight = carriage.freight(self.tick);
+        let fields = freight.standing().filter_map(|(building, placed)| {
+            let (crop, field) = obstacles.bodies.field(building, placed)?;
+            Some((building, crop.to_string(), field))
+        });
+        fields.collect()
     }
 
     /// What a building is, and the corners of the ground it covers.

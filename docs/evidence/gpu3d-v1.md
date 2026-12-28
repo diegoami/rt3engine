@@ -20,14 +20,15 @@ renderer and its golden pictures are as they were.
 `F9` shows and hides two lines in the upper right of the world, for example
 
     NVIDIA GeForce RTX 3060 (Dx12)  1920x780  world 6.1 ms  picture 11.4 ms  longest 14.0 ms
-    lay out 0.4  tell 0.3  wait 4.2 (card 2.1)  copy 0.8  names 0.4  panels 4.9  show 0.9
+    lay out 0.4  tell 0.3  wait 4.2 (card 2.1, shadows 0.4, trees 0.3)  copy 0.8  names 0.4  panels 4.9  show 0.9
 
 (the figures here are made up). First who draws: the card and the way to it, or `processor`. Then the size of the world's
 picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Each figure is the middle one of the last 60
 pictures, and *longest* is the longest of them. 33 ms are 30 pictures a second.
 
 The second line is where the time goes: *lay out*, the processor working out what stands and what moves; *tell*, giving it to the card; *wait*, until the
-picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none); *copy*, taking the picture out; *names* and signs over it; the *panels*; and
+picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none), and of that the *shadows* and the *trees*, where the card can tell them apart. The
+shadows of the trees are with the shadows, and the sea is with neither, for it is drawn in one go with the ground. Software draws all at the end, and its figure for the trees says nothing; *copy*, taking the picture out; *names* and signs over it; the *panels*; and
 *show*, putting it on the screen.
 
 A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
@@ -50,7 +51,13 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 
 **Town names** are as in the original's pictures: white, large near by, small farther off and from far out, and paler toward the horizon. Large from 0.75 of
 the middle's size on (the objective's from 0.3), pale below 0.3, none below 0.05, and all small where a cell is under 12 pixels: by eye. A name that has no room is left out, but for
-the objective's near ones; the original writes them one over the other. Its **stars** under a name are missing: by what they are counted is not known yet.
+the objective's near ones; the original writes them one over the other. Its **stars** under a name are in [`town-stars-v1.md`](town-stars-v1.md).
+
+## Which of the original's settings it is held beside
+
+**Until 2026-12-28 the copy of the original here ran at *Visual Detail: Low*,** which was found only then (`F6`, *Graphics*). All pairs of pictures from before show that setting. At *Ultra High* the sea mirrors
+the sky, trees stand much farther out, and fields of crops lie round the farms. From now on *Ultra High* is what this is held beside. The light and the worn earth had been measured at *Low*, and hold: the light month by month in
+[`daylight-v1.md`](daylight-v1.md), and in the picture of the ground in a save of *Britain* made at *Ultra High* the earth has the same shape under 332 places, and the same 60 at the most in the fourth value. *Night Extra Brightness* stood at 0 %.
 
 ## What is drawn
 
@@ -58,25 +65,51 @@ the objective's near ones; the original writes them one over the other. Its **st
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell; brighter at a low angle; a faint unrest from the original's `OCEAN101` | table: the map. The rest by eye beside the original at Qingdao and Portsmouth |
+| Sea | the map's water table; see below. **Its bed is seen through it**, by a half; the rest is a blue of its own. It mirrors the sky, 0.6 of its colour far out and 0.15 from straight above; a faint unrest from the original's `OCEAN101` | table and bed: the map. Colours: held beside the original at Shanghai, Portsmouth and Fuji at *Ultra High*, 2026-12-28. The share of the bed and the rest by eye |
 | Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The arms of a fork run into each other. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
-| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
+| Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 1.5 pixels high, and 1.28 times as light as their pictures: by eye beside the original at *Ultra High*. None stands in a stream. *Options* can hide them while the Track tool is in hand, as the original's *Auto-Hide Trees During Track Lay*; whether stumps are left there was not looked at, and here none are |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
 | Worn earth | brown painted into the map's picture under every building, as the original does it; see below | colour, strength and shape: measured in a save of the original. The box: the building's own and 10 units more, to the ten units or so that the picture can tell. Only on the graphics card |
 | Smoke and steam | puffs over the chimneys of buildings and engines, by the original's own kinds; see below | places, colours, sizes, density and pictures: the original's files. Height, pace, lightness and how many puffs: by eye. What is built on to a building later has none yet |
-| Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place (south west, 43 degrees high) and all sizes are declared. Hills and track throw none |
+| Shadows | of buildings, bridges, trains and trees, on the ground and on models; a picture of 2048 x 2048 from the sun, up to 5,700 units about the middle, faint at its edge | the original has a render target for shadows. The sun's place: [`daylight-v1.md`](daylight-v1.md). All sizes are declared. Hills and track throw none |
 | Track | from 20 pixels a cell on, the original's own sheet (`TrackTexture`): a bank of gravel, sleepers on it and rails on those, on the ground through every bend; and its own buffer stop at an end that meets nothing (`TrackCapST_Cap`, for two tracks `TrackCapDT_Cap`, with the sheet of the bridges). The colours of grades and of owners show from afar, and on what is being laid | the bank's section: that model has it, level to 11.88 units on either side, down 2.15 to 15.38, and into the ground to 19.25. The scale of the sheet: its rails set 6 units apart as the wheels are, and the bank's 38.5 units across half of it. Held beside the original at Gloucester. The bank's top lies 1.4 units over the ground, and the rails 2, where the trains' wheels are: declared, and lower than the original's |
 | Ramps to bridges | gravel on top, and steep walls: courses of stone from the sheet where the bank is over 8 units high, and gravel where it is lower. A pier of stone (`BallastCapST_Cap`, `BallastCapDT_Cap`) at both ends of a bridge of wood, steel or stone | held beside the original at Warsaw on *Poland*, 2026-12-28. The walls' slope: the section of the original's end of track. From what height on there are stones: by eye. The piers: what the original saves with such bridges ([`track-structures-v1.md`](track-structures-v1.md)) |
 | Where tracks part | the strips of both run into each other | as the original at Warsaw. The picture of a switch on its sheet was not seen in use |
 | Drafts, boxes, far track | the faces of the processor's view | as there |
 | Borders | lines on the ground | as there |
-| The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
+| The map of a cargo | its colours in place of the picture, no trees, in a plain light at any hour | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
-| Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
+| Light and sky | by how long the game has run: dawn, noon, dusk and night in two years, with the sun's place, shadows, stars, lit windows, lamps, rain, lightning and the original's `Clouds` | [`daylight-v1.md`](daylight-v1.md) |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: the sky by the hour; of the track the original's wires for electric engines, and tunnels.
+Not done yet: what mirrors in the water beside the sky.
+
+### The fields of farms
+
+A farm that the game drew as it opened has its field, in the shape that was drawn for it ([`town-change-v1.md`](town-change-v1.md#the-fields-of-farms)). Its plants are the original's: each crop is a wood of its own in the tables of
+[`woods-v1.md`](woods-v1.md), six in a cell, in rows and full grown. Wild trees in the sown cells make room. Wheat and corn were held beside the original on *Britain*: wheat is a tenth lighter here. A farm of a save, of the map itself or a later
+one has no field known, and shows none. On the card only.
+
+The leaves of a plant have one side in its model and are seen from both; all of the corn's face north. Until 2026-12-28 half of the leaves of wild trees were missing from one side or another too.
+
+### Tunnels, and electric track
+
+Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
+
+- **A tunnel** is the original's own pieces, a mouth at either end that opens outward and sections between them, all the way through: the hill hides those that are under it, and over the mouth a few show. They are of concrete from 1920
+  on and of brick before. The original has both, and by what it chooses was not found: that is declared. By Fuji, 1964, it has concrete. The dashes over the hill between two mouths, which the processor's view has, are not on the card, nor in the original.
+- **Electric track** has masts with an arm over the rails, `LCatenaryST` and its like, and no wire between them, as there. The original has seven on 964 units of its track, unevenly, some in pairs. Here is one in four pieces of track, on the outer side of
+  a bend and on the right elsewhere: declared. They stand on the ground alone. On the card only.
+
+### The shore
+
+The bed of the sea is painted in the map's picture, by each map in its own way: sand and deep blue in *Britain*, a green in *Eastern China*, and in *Japan Trembles* white shores and emerald shallows, with ships and a whale in the deep. The original's water lets it be seen, and so each map has a sea of its own colour. In the original the water does not begin where the map's water cells do: from above *Britain* at noon (2026-12-28; south coast, Kent, the Severn's mouth) sand lies bare in the
+corners of bays, a cell or three wide, at capes the water comes up to the land, and the edge is smooth. Here the sea at a cell goes by the share of water in the 7 by 7 cells about it, against the most that any near it has: it begins at 0.57 and is
+whole at 0.95. That is by eye; the program was not read for it. Rivers keep their streams, and lakes have the same soft edge.
+
+Waves break along the line where the water is plain to see, and none where the map's table of cells has the bit `0x10` in its third byte ([`terrain-cell-state-v1.md`](terrain-cell-state-v1.md)). Those blocks of 3 by 3 cells lie at bays and
+the mouths of rivers, and there the original has no surf: seen at the Severn's mouth, at the Solent and by the Wash.
 
 ### Worn earth
 
@@ -108,10 +141,10 @@ Smoke has a clock of its own, which stands while the game does, as in the origin
 
 The sea moves in a paused game too, as the original's does: in the running original, paused, the waves at Qingdao changed from one picture to the next
 while the date and the smoke of a chimney stood still (three pictures, 2 and 3 seconds apart, 2026-12-28). For the sea alone the window draws ten pictures a
-second, and none while it is not in front.
+second, thirty while it rains, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
-far as it is 3 pixels large, and again when the view has left that place by half its distance from the ground (500 units at the
+far as it is 3 pixels large, trees as far as 1.5, and again when the view has left that place by half its distance from the ground (500 units at the
 least), or when something is built or a month begins. The track with its bridges is laid out apart from the rest, so that a line being
 drawn, or one that grows before a watcher, costs only itself.
 
@@ -131,6 +164,57 @@ game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures 
 
 The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
 second line of *F9* will tell, *wait* and *card* above all.
+
+### What a picture is made of
+
+Counted on 2026-12-28 in a storm in the sixth month over Rome, a finished game of *Italy* of 1,242 orders, 1024 x 768:
+
+| | draws | triangles |
+| --- | ---: | ---: |
+| the ground | 1 | 344,064 |
+| buildings and what else stands, 510 | 32 | 112,762 |
+| bridges and buffer stops, 81 | 3 | 2,482 |
+| vehicles, 256 | 6 | 32,964 |
+| trees, 12,378 | 84 | 56,417 |
+| rails and gravel | 1 | 25,982 |
+| waves and streams | 2 | 47,162 |
+| rain, 7,000 streaks; smoke, 172 places; lamps, 1,259 | 5 | about 20,000 |
+
+Things and trees are drawn a second time for their shadows, into a picture of 2048 x 2048. From farther out, over Verona, there are 35,494 trees of 158,308 triangles. That is little for a real card. What costs is the dot: one of the ground
+asked its textures 17 times, 9 of them for its shadow, 3 for the grain and 3 for the water's unrest and what it mirrors.
+
+**Left out since, for nobody sees it:** at night and under full clouds no shadow is drawn or asked for, nor is one on the side of a thing away from the sun; the grain is looked at only where it shows, and once for three times on level ground; dry land asks
+nothing of the water. In software a flight over Verona by night went from 89 ms a picture to 45, and Shanghai by day from 122 to 90. The grain's single dots differ a little by it, and nothing else does.
+
+**What could be left out next**, the least to the eye first, when *F9* on a real card says that it must be:
+
+1. Four looks for a shadow's edge instead of nine: a harder edge.
+2. Shadows from a picture of 1024 x 1024: coarser ones far off.
+3. No shadows of trees farther off than half of the shadows' reach.
+4. Trees to 2.25 pixels for 1.5: about half as many far out.
+5. Twice instead of four times smoothed edges.
+6. Rain of half as many streaks.
+
+### Without a card
+
+The processor's own drawing was held against that of 2026-12-26 (`dbc184c8`, #687), 1280 x 720, the middle of 40 pictures while the view moves at 32 pixels a cell, in ms:
+
+| | then | before this | now |
+| --- | ---: | ---: | ---: |
+| Shanghai, *Eastern China* | 8.5 | 13.1 | 7.5 |
+| London, *British Isles* | 7.8 | 7.4 | 6.5 |
+| Warsaw, *Poland* | 15.7 | 17.2 | 13.0 |
+
+The card's drawing had cost it nothing. The real houses had: each new picture went through all buildings of the map, 2,051 in *Eastern China*, to draw some twenty. Those far beside the frame are left out first now, and 640 pictures of four games are the same dot for dot. A view that
+stands still took 9 ms a picture then, and takes 0.3.
+
+### Trees farther out
+
+Trees go as far as they are 1.5 pixels high since 2026-12-28, and went to 3 before. In software that costs a tenth more for a picture: 214 and 250 ms over Warsaw on *Poland*, 143 and 159 over Shanghai on *Eastern China*
+(1024 x 768, the middle of 40 pictures while the view moves). Laying them out anew takes 32 ms at Warsaw as before, once in a while. What it is on a real card *F9* will tell.
+
+Until now the whole band that the map marks as a river was bare. A stream is drawn narrower than its band, and in the original's pictures of Shanghai trees stand close along both banks and none in the water.
+So a tree is left out only within 45 units of a stream's middle, which is as wide as the stream is drawn: declared.
 
 ## Checks
 

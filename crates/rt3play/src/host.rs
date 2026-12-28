@@ -21,9 +21,12 @@
 //! message area. `rt3play::store` is the sink over a joined checkpoint and
 //! log pair (`rt3ctl`'s `SessionStore`).
 
+mod aiming;
 mod bank;
 mod cargo;
 mod cargomap;
+mod clearing;
+mod in_the_way;
 mod laying;
 mod news;
 mod next;
@@ -64,7 +67,7 @@ use engine::schedule::Consist;
 use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -75,7 +78,8 @@ use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
+    BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
+    StopView,
 };
 use crate::skin::Skin;
 use crate::store::StoreSink;
@@ -296,6 +300,8 @@ pub struct SessionHost {
     /// How many stations there were and what the line cost when Route last
     /// found one the company could not pay for.
     unpaid_route: Option<(usize, i64)>,
+    /// Which way the Station tool's dial turned by itself.
+    aim: aiming::Aim,
     /// The world point under the pointer as of the last poll, for the
     /// rubber band of a draft.
     pointer: Option<WorldPoint>,
@@ -313,8 +319,8 @@ pub struct SessionHost {
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
-    /// Whether the ledger is open in the window.
-    ledger: bool,
+    /// The page at which the ledger is open in the window.
+    ledger: Option<LedgerPage>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
@@ -363,12 +369,18 @@ pub struct SessionHost {
     corner: Option<String>,
     /// What the panels need to the right of it.
     corner_room: i64,
+    /// How the view leans beyond its steps ([`SessionHost::lean`]).
+    lean: [f64; 2],
+    /// The buildings that can stand before what the view goes to.
+    solids: RefCell<Option<clearing::Solids>>,
     /// Where the window's own words stand over the world.
     captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
     /// The clock that smoke goes by.
     wind: on_card::Wind,
+    glow: on_card::Glow,
+    trees_aside: bool,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -388,7 +400,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
-    u64,
+    (u64, bool),
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -448,6 +460,7 @@ fn end_name(end: End, network: &Network) -> &'static str {
         End::Join(Join::Station { .. }) => "a station",
         End::Join(Join::ChainEnd { .. } | Join::CommittedEnd { .. }) => "a track end",
         End::Join(Join::Branch { .. }) => "a branch off your track",
+        End::Join(Join::Another { .. }) => "a branch off another company's track",
         End::Interior(_) => "track, not its end",
     }
 }
@@ -578,6 +591,7 @@ impl SessionHost {
         height: u32,
     ) -> SessionHost {
         let mut core = ClientCore::new(view);
+        core.set_flexible(true);
         // As the original's pane opens (`docs/evidence/station-sizes-v1.md`). In a game of
         // before towers were built the towns are close enough for a small one.
         if session.has_services() {
@@ -636,6 +650,7 @@ impl SessionHost {
             pressed: false,
             route_notice: None,
             unpaid_route: None,
+            aim: Default::default(),
             pointer: None,
             built_at: None,
             outline: Vec::new(),
@@ -644,7 +659,7 @@ impl SessionHost {
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
             wanted: None,
-            ledger: false,
+            ledger: None,
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
@@ -671,9 +686,15 @@ impl SessionHost {
             corner: None,
             corner_room: 0,
             captions: Vec::new(),
+            lean: [0.0; 2],
+            solids: RefCell::default(),
             now_ms: 0,
             wind: on_card::Wind::default(),
+            glow: on_card::Glow::default(),
+            trees_aside: false,
         };
+        host.glow.spell = host.spell();
+        host.glow.own = host.grade();
         host.news_read();
         host.read_industries();
         host
@@ -746,9 +767,40 @@ impl SessionHost {
     /// The bridges of the tracks that a sight has.
     fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
         match (&self.assets, sight) {
-            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            (Some(assets), Some(_)) => {
+                // The calendar has years of twelve months of 28 days.
+                let year = self.session.calendar_minute().unwrap_or(0) / (12 * 28 * 1440);
+                world::bridges(&input.player_track, &assets.bridges, year as i32, sight)
+            }
             _ => Vec::new(),
         }
+    }
+
+    /// The masts over the electric track that stood as the game began: nobody lays any.
+    fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
+        use engine::standing::Carrier;
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let network = self.session.network();
+        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
+        let own = own.filter_map(|path| {
+            let points = network.paths().get(path)?.as_slice();
+            Some((points, network.standing_pieces(path)?))
+        });
+        let others = self.session.others().iter().flat_map(|one| &one.lines);
+        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
+        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+            let leg = |one: &engine::standing::Piece| {
+                (one.electric && one.carrier == Carrier::Ground, one.double)
+            };
+            let line = world::Wired {
+                points,
+                legs: pieces.iter().map(leg).collect(),
+            };
+            world::masts(&line, &assets.bridges, self.terrain.as_ref(), Some(sight))
+        };
+        own.chain(others).flat_map(of).collect()
     }
 
     /// The buildings that a sight has, and the dwellings of the towns.
@@ -829,7 +881,10 @@ impl SessionHost {
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
         let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
         Ok(match self.in_perspective() {
-            true => camera.with_lens(self.lens, self.terrain.as_ref()),
+            true => {
+                let camera = camera.leaning(self.lean);
+                camera.with_lens(self.lens, self.terrain.as_ref())
+            }
             false => camera,
         })
     }
@@ -862,13 +917,21 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, ten in a second: with another one there is
-    /// another picture, in a game that stands still too.
+    /// A step of the sea on the card, ten in a second, and thirty while it rains: with
+    /// another one there is another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
+            true if self.rains() => self.now_ms / 33,
             true => self.now_ms / 100,
             false => 0,
         }
+    }
+
+    fn rains(&self) -> bool {
+        let light = self
+            .months_run()
+            .map(|months| self.glow.light(months, false));
+        light.is_some_and(|light| light.rain > 0.0)
     }
 
     /// Keeps the names in the world from under words that the window shows over it.
@@ -1059,6 +1122,10 @@ impl SessionHost {
         let moment = (self.session.tick(), self.between.to_bits());
         let passed = poll.t_ms.saturating_sub(self.now_ms);
         self.wind.pass(passed, moment);
+        if let Some(months) = self.months_run() {
+            self.glow.own = self.grade();
+            self.glow.pass(passed, months);
+        }
         self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
@@ -1066,6 +1133,7 @@ impl SessionHost {
         let before = self.session.orders().len();
         self.poll_core(&rest);
         self.note_built(before, poll.pointer.primary);
+        self.aim_station();
         self.pressed = poll.pointer.primary;
         if let Some(territory) = self.lacking_at_pointer() {
             self.wanted = Some(territory);
@@ -1445,7 +1513,7 @@ impl SessionHost {
                 Pending::Key(HostKey::ToggleView) => {
                     self.toggle_view();
                 }
-                Pending::Key(HostKey::TurnStation(steps)) => self.core.turn_station(steps),
+                Pending::Key(HostKey::TurnStation(steps)) => self.turn_station(steps),
                 Pending::Key(_) => {}
                 Pending::Event(event) => self.input(event),
             }
@@ -1555,13 +1623,22 @@ impl SessionHost {
         self.stop_taking_down();
         self.look_at_industry(None);
         self.works_clicks = ClickRecogniser::default();
+        self.aim = Default::default();
         self.core.select_tool(tool);
     }
 
     /// The Station tool's heading buttons (`T` and `G`): turns the heading
     /// by `steps` of 45 degrees. Ignored in another tool.
     pub fn turn_station(&mut self, steps: i32) {
+        self.aim.own = true;
         self.core.turn_station(steps);
+    }
+
+    /// The Station tool's *Flexible* and *Locked*: whether a station looks for a place that
+    /// fits near the pointer, or stands exactly as it is pointed and turned.
+    pub fn place_flexibly(&mut self, flexible: bool) {
+        self.core.set_flexible(flexible);
+        self.core.forget_refusal();
     }
 
     /// The Track tool's Commit button (`Enter`): finishes the draft where
@@ -1649,26 +1726,52 @@ impl SessionHost {
             overpasses: false,
             ..self.laid_as
         };
-        match rt3ctl::session_cmd::route_order_for(&self.session, from, to, laying) {
-            Ok(order) => match self.apply(order) {
-                Ok(()) => {
-                    self.core.adopt_session(&self.session);
-                    self.route_notice =
-                        Some("Route laid. Buy a train with the train hammer".into());
-                }
-                Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(
-                    short,
-                )))) => {
-                    self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
-                    self.route_notice = Some(format!(
+        let look = engine::session::Look::Cheapest;
+        match rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look) {
+            Ok(order) => {
+                let round = self.goes_round(&order, from, to);
+                self.lay_found(order, round);
+            }
+            Err(error) => self.route_notice = Some(error),
+        }
+    }
+
+    /// Whether a way between two stations is far longer than a straight line.
+    fn goes_round(&self, order: &SessionOrder, from: usize, to: usize) -> bool {
+        const FAR: f64 = 1.35;
+        let points = match order {
+            SessionOrder::BuildTrackPath(path) | SessionOrder::LayTrack { path, .. } => {
+                &path.points
+            }
+            _ => return false,
+        };
+        let stations = self.session.built_stations();
+        let straight = distance(stations[from - 1].at, stations[to - 1].at);
+        engine::track::path_length(points) > FAR * straight
+    }
+
+    fn lay_found(&mut self, order: SessionOrder, round: bool) {
+        match self.apply(order) {
+            Ok(()) => {
+                self.core.adopt_session(&self.session);
+                let words = match round {
+                    true => {
+                        "Route laid, a long way round. For a shorter one undo it and the last station, \
+                             and turn that along the line"
+                    }
+                    false => "Route laid. Buy a train with the train hammer",
+                };
+                self.route_notice = Some(words.into());
+            }
+            Err(ActionError::Refused(SessionRefusal::Track(TrackRefusal::TooExpensive(short)))) => {
+                self.unpaid_route = Some((self.session.built_stations().len(), short.cost));
+                self.route_notice = Some(format!(
                         "That line costs {} and you have {}. Join nearer towns first and let a train earn",
                         money(short.cost as f64),
                         money(short.cash as f64)
                     ));
-                }
-                Err(_) => {}
-            },
-            Err(error) => self.route_notice = Some(error),
+            }
+            Err(_) => {}
         }
     }
 
@@ -1734,6 +1837,22 @@ impl SessionHost {
     ) -> Result<(), ActionError> {
         self.flush()?;
         self.apply(SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
+        })
+    }
+
+    /// Says how many cars a train leaves with at the most, all of its stops or one of its
+    /// stations.
+    pub fn take_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::TakeCars {
             train,
             station,
             cars,
@@ -1908,16 +2027,14 @@ impl SessionHost {
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
             let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
-            let keeps = format!("It takes {} a year to keep", money(offer.upkeep));
             let mut facts = Vec::new();
             if costs {
-                let ages = if self.session.has_pull() {
-                    ", and more as it ages"
-                } else {
-                    ""
-                };
-                facts.push(format!("It costs {}.", money(offer.price)));
-                facts.push(format!("{keeps}{ages}."));
+                // Each a line of its own: the table of its speeds stands below.
+                let [price, keeps] = [offer.price, offer.upkeep].map(money);
+                facts.push(format!("It costs {price}, then {keeps} a year."));
+                if self.session.has_pull() {
+                    facts.push("It costs more a year as it ages.".to_string());
+                }
             }
             facts.push(speed);
             facts.extend(self.breaks_down(&offer.name));
@@ -2317,13 +2434,13 @@ impl SessionHost {
             .map(|city| stations.iter().any(|station| station.serves.contains(city)))
             .collect();
         // The chains that hold a station serving each town.
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let chains = |city: &String| -> Vec<usize> {
             stations
                 .iter()
                 .filter(|station| station.serves.contains(city))
-                .flat_map(|station| places.iter().filter(|place| place.station == station.id))
-                .map(|place| place.chain)
+                .flat_map(|station| parts.iter().filter(|(id, _)| *id == station.id))
+                .map(|(_, part)| *part)
                 .collect()
         };
         let [from, to] = [&goal.pair[0], &goal.pair[1]].map(chains);
@@ -2421,18 +2538,18 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
         }
-        let line = places
+        let line = parts
             .iter()
             .enumerate()
-            .any(|(index, a)| places[index + 1..].iter().any(|b| a.chain == b.chain));
+            .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
-            0 => "Next: build stations at two towns near each other.",
-            1 => "Next: build a second station at a town nearby.",
+            0 => return self.two_towns(),
+            1 => return self.second_town(),
             _ if !line && self.too_far() => {
                 "Next: these stations are too far apart for your money. Build a nearer one."
             }
@@ -2453,17 +2570,23 @@ impl SessionHost {
         })
     }
 
-    /// What the train earned and what the railway costs to keep, in a game
-    /// with costs.
+    /// What the train earned and what it costs to keep, in a game with costs.
     fn earnings(&self) -> Vec<String> {
         if self.session.prices().is_none() {
             return Vec::new();
         }
-        let last = self
-            .train()
-            .and_then(|train| train.last)
+        let train = self.train();
+        let last = (train.as_ref().and_then(|train| train.last))
             .map(|trip| format!("Last trip earned {}", money(trip.fare)));
-        let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
+        // What the whole railway costs is told where no train is shown.
+        let own = train.and_then(|train| self.session.train_upkeep(train.id));
+        let upkeep = match own {
+            Some(own) => format!("Upkeep {} a year, without fuel", money(own)),
+            None => format!(
+                "Upkeep of the railway {} a year",
+                money(self.session.yearly_upkeep())
+            ),
+        };
         last.into_iter().chain([upkeep]).collect()
     }
 
@@ -2700,6 +2823,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            lists: self.ledger_lists(),
             cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),
@@ -2723,6 +2847,7 @@ impl SessionHost {
             taking: self.taking_down(),
             take: self.take_card().or_else(|| self.second_card()),
             laying: self.laying_view(),
+            flexible: self.core.is_flexible(),
         }
     }
 
@@ -2847,7 +2972,14 @@ impl SessionHost {
                         money(line.dollars)
                     )
                 });
-                format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
+                let paid = paid.collect::<Vec<_>>().join(", ");
+                match trip.others != 0.0 {
+                    true => format!(
+                        "The last trip: {paid}. Of that {} went to those whose track it used.",
+                        money(trip.others)
+                    ),
+                    false => format!("The last trip: {paid}."),
+                }
             }
         };
         Some(CargoSheet {
@@ -3182,6 +3314,28 @@ impl SessionHost {
         near.into_iter().map(|(_, name)| name.to_string()).collect()
     }
 
+    /// Beside the pointer, which town a station there would serve. Houses can lie in its ring
+    /// while their town is too far off to be served, so that town is named.
+    fn who_it_serves(&self, preview: &StationPreview) -> Vec<String> {
+        /// So many times farther than a station serves, a town is still the one that is meant.
+        const MEANT: f64 = 4.0;
+        if !preview.serves.is_empty() {
+            return vec![format!("Serves {}", preview.serves.join(", "))];
+        }
+        let places = self.session.places().iter();
+        let near = places
+            .map(|place| (distance(preview.at, place.at), place))
+            .filter(|(away, _)| *away <= MEANT * STATION_CATCHMENT)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match near {
+            Some((_, town)) => vec![
+                format!("Too far from {} to serve it", town.name),
+                "Go nearer to the mark under its name.".to_string(),
+            ],
+            None => vec!["Serves no town".to_string()],
+        }
+    }
+
     /// The ring a station's customers are in, on the screen: its reach, and in a game without
     /// freight how far off a town can be that it serves.
     fn ring(&self, at: WorldPoint, reach: Option<StationReach>) -> Vec<(f64, f64)> {
@@ -3236,7 +3390,7 @@ impl SessionHost {
         if self.core.tool() != Tool::Station || other || self.on_built() {
             return None;
         }
-        let site = self.core.station_site(self.pointer?);
+        let site = (self.core).station_fit(self.pointer?, &self.session.track_world());
         let (at, heading) = (site.at, site.heading);
         let refusal = match site.on_track {
             Some((spot, flipped)) => self
@@ -3321,6 +3475,44 @@ impl SessionHost {
         }
     }
 
+    /// The banks of a river about the pointer, for one who builds. The card draws a stream as
+    /// narrow as the original's, and the rules keep out of the whole band that the map marks:
+    /// without a line nobody sees why grass is water.
+    fn draw_banks(&self, frame: &mut Frame) {
+        /// So many cells from the pointer the line has faded away.
+        const ABOUT: i64 = 9;
+        let builds = matches!(self.core.tool(), Tool::Track | Tool::Station);
+        let Some(pointer) = self.pointer.filter(|_| builds && self.in_perspective()) else {
+            return;
+        };
+        let world = self.session.track_world();
+        let cell = engine::track::TERRAIN_CELL_UNITS;
+        let near = pointer.map(|at| (at / cell).floor() as i64);
+        let river = |[x, z]: [i64; 2]| {
+            let at = [x, z].map(|at| (at as f64 + 0.5) * cell);
+            world.is_water(at) && !world.is_open_water(at)
+        };
+        for dx in -ABOUT..=ABOUT {
+            for dz in -ABOUT..=ABOUT {
+                let [x, z] = [near[0] + dx, near[1] + dz];
+                let wet = river([x, z]);
+                // The edge to the cell on the one side and to that on the other.
+                for (other, to) in [([x + 1, z], [x + 1, z + 1]), ([x, z + 1], [x + 1, z + 1])] {
+                    if river(other) == wet {
+                        continue;
+                    }
+                    let ends = [other, to].map(|at| self.screen(at.map(|at| at as f64 * cell)));
+                    let [Some(from), Some(to)] = ends else {
+                        continue;
+                    };
+                    let away = dx.abs().max(dz.abs()) as f64 / ABOUT as f64;
+                    let share = (230.0 * (1.0 - away)) as u32;
+                    overlay::faint(frame, from, to, overlay::BANK, share);
+                }
+            }
+        }
+    }
+
     /// How large a thing on the ground at a place is drawn beside one in the middle
     /// ([`raster3d::Camera3::nearness`]).
     fn nearness(&self, at: WorldPoint) -> Option<f64> {
@@ -3344,6 +3536,8 @@ impl SessionHost {
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
+        self.draw_banks(frame);
+        self.draw_in_the_way(frame);
         self.draw_industry(frame);
         self.draw_service(frame);
         self.draw_taking(frame);
@@ -3588,6 +3782,9 @@ impl SessionHost {
             SessionOrder::WaitForCars { train, .. } => {
                 format!("set how many cars train {train} waits for")
             }
+            SessionOrder::TakeCars { train, .. } => {
+                format!("set how many cars train {train} takes")
+            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
@@ -3704,8 +3901,10 @@ impl SessionHost {
                     StationSize::Medium => "Medium station".to_string(),
                     StationSize::Large => "Large station".to_string(),
                 }];
+                let mut note = Vec::new();
                 let (notice, next) = match self.station_preview() {
                     Some(preview) => {
+                        note = self.who_it_serves(&preview);
                         if preview.stands_at.is_some() {
                             lines[0].push_str(" on your track");
                         }
@@ -3715,7 +3914,15 @@ impl SessionHost {
                             format!("Serves {}", preview.serves.join(", "))
                         });
                         lines.extend(preview.reach.as_ref().map(in_reach));
-                        spoken(preview.refusal.as_ref().map(words::station))
+                        let (notice, next) = spoken(preview.refusal.as_ref().map(words::station));
+                        let remedy = match self.core.is_flexible() {
+                            true => "Choose a site beside it",
+                            false => "Move or turn yours, click Flexible",
+                        };
+                        match self.way_words(remedy) {
+                            Some((what, remedy)) => (Some(what), Some(remedy)),
+                            None => (notice, next),
+                        }
                     }
                     None if self.on_built() => {
                         lines.push("The station is built".to_string());
@@ -3732,7 +3939,7 @@ impl SessionHost {
                     next,
                     cost: (self.session.station_price(self.core.station_size())).map(money),
                     hint: None,
-                    note: Vec::new(),
+                    note,
                 }
             }
             Tool::Track if self.taking_down() => self.taking_panel(),
@@ -3778,7 +3985,8 @@ impl SessionHost {
                         }
                         lines.extend(self.draft_pull());
                         lines.extend(self.why_the_shore());
-                        spoken(preview.refusal.as_ref().map(words::track))
+                        let refused = preview.refusal.as_ref().map(words::track);
+                        spoken(self.way_words("Go round it").or(refused))
                     }
                     None => {
                         // A drag along track says beside the pointer what it does.
@@ -4089,18 +4297,19 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
-            self.cargo_turn(),
+            (self.cargo_turn(), self.hides_trees()),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let mut input = self.still_input();
+            self.leave_out_the_far(&mut input, camera);
             input.models = self.placed(&input);
             let scene = self.built(&input);
             // The map of a cargo has colours for its ground, and nothing in their way.
             let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
             let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = assets.and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| self.grove(all));
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -4123,6 +4332,87 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// Lets trees be gone while track is laid, or stand always.
+    pub fn set_trees_aside(&mut self, aside: bool) {
+        self.trees_aside = aside;
+    }
+
+    /// Whether the trees are out of the way now: with the Track tool, where that is wanted.
+    fn hides_trees(&self) -> bool {
+        self.trees_aside && self.core.tool() == Tool::Track
+    }
+
+    /// The trees that are seen.
+    fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
+        assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// Leaves the buildings out that are far beside the frame: a map has thousands.
+    fn leave_out_the_far(&self, input: &mut SceneInput, camera: raster3d::Camera3) {
+        // Higher than any building, and farther than one keeps a house of a town away.
+        const REACH: f64 = 1500.0;
+        let sight = world::Sight::new(camera, self.core.view().px_per_cell());
+        let terrain = self.terrain.as_ref();
+        input.footprints.retain(|one| {
+            let [x, z] = one.centre;
+            let base = terrain.and_then(|terrain| raster3d::ground_at(terrain, x, z));
+            sight.may_show(one.centre, base.unwrap_or_default(), REACH)
+        });
+    }
+
+    /// The fields of the farms that stand.
+    fn fields(&self) -> Vec<world::Sown> {
+        let fields = self.session.fields().into_iter();
+        let field = fields.map(|(_, crop, field)| {
+            let first = field.first.map(|cell| usize::try_from(cell).ok());
+            let [Some(col), Some(row)] = first else {
+                return None;
+            };
+            let first = [col, row];
+            let rows = field.rows;
+            Some(world::Sown { first, rows, crop })
+        });
+        field.flatten().collect()
+    }
+
+    /// When the game's spell of storms begins, in months of its round: by the size of its map
+    /// and the year that it begins in, so that a game has it where it had it before.
+    fn spell(&self) -> f64 {
+        let year = self.session.scenario_start().map_or(0, |start| start.year);
+        let sides = self.terrain().map_or([0, 0], |land| [land.cols, land.rows]);
+        let odd = year as usize * 7 + sides[0] * 3 + sides[1] * 5;
+        (odd % gpu3d::daylight::MONTHS) as f64
+    }
+
+    /// The grade of the weather now, 0 clear to 8 storms, in a game where it slows trains.
+    fn grade(&self) -> Option<f64> {
+        let strength = self.session.weather()?.strength();
+        Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
+    }
+
+    /// How many months the game has run, between two ticks too.
+    fn months_run(&self) -> Option<f64> {
+        let month = 28.0 * 1440.0;
+        let began = f64::from(self.session.scenario_start()?.year) * 12.0 * month;
+        let run = self.session.calendar_minute()? as f64 - began;
+        let tick = month / f64::from(self.session.rules().ticks_per_month);
+        Some((run - tick * (1.0 - self.between)).max(0.0) / month)
+    }
+
+    /// How far the light still has to glide: with another step there is another picture, in
+    /// a window that is not in front too.
+    pub fn light_behind(&self) -> i64 {
+        let months = self.months_run().filter(|_| self.in_perspective());
+        months.map_or(0, |months| self.glow.behind(months))
+    }
+
+    /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
+    /// so many percent brighter. A grade of weather, 0 clear to 8 storms, may be held too.
+    pub fn set_light(&mut self, noon: bool, brighter: u32, weather: Option<u32>) {
+        let held = weather.map(f64::from);
+        self.glow.set(noon, f64::from(brighter) / 100.0, held);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.
@@ -4162,12 +4452,14 @@ impl SessionHost {
             (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
             let known = self.assets.as_ref().map(|assets| &assets.buildings);
             let smoke = known.map(|known| world::smoke(&models, known));
+            let lamps = known.map(|known| world::lamps(&models, known));
             on_card::Made {
                 scene: self.built(&input),
                 things: things(&models, &input.aside),
                 rest: on_card::Standing {
                     built: whole,
                     smoke: smoke.unwrap_or_default(),
+                    lamps: lamps.unwrap_or_default(),
                 },
             }
         };
@@ -4175,6 +4467,7 @@ impl SessionHost {
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
+            input.models.extend(self.masts(&sight));
             let scene = self.built(&input);
             let things = things(&input.models, &input.aside);
             // Trains ask only how high raised track is, a stretch at a time.
@@ -4218,25 +4511,44 @@ impl SessionHost {
                 Some(all.into_iter().map(move |smoke| (id, smoke)))
             });
             let smoke = smoke.flatten().collect();
+            let lamps = models.iter().filter_map(|one| {
+                let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
+                Some(world::lamps_on(one, &vehicle.lamps))
+            });
+            let lamps = lamps.flatten().collect();
             // What models stand for has no boxes.
             input.trains.retain(|train| !ids.contains(&train.id));
             input.player_track = track.to_vec();
             on_card::Made {
                 scene: scene::build_trains(&input),
                 things,
-                rest: smoke,
+                rest: (smoke, lamps),
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
+        let crops = || {
+            let known = self.assets.as_ref().zip(terrain);
+            known.map_or_else(Vec::new, |(all, terrain)| {
+                let fields = self.fields();
+                fields
+                    .iter()
+                    .flat_map(|field| all.sown(field, terrain))
+                    .collect()
+            })
+        };
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
-            ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
-            grove: natural.and_then(|all| all.grove.as_ref()),
+            grove: natural.and_then(|all| self.grove(all)),
+            crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
+            light: self.months_run().map(|months| {
+                let builds = matches!(self.core.tool(), Tool::Track | Tool::Station);
+                self.glow.light(months, builds)
+            }),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
@@ -4379,9 +4691,18 @@ impl SessionHost {
             } else {
                 first
             };
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
             for place in order {
                 let named = of_goal(&place);
-                let name = &place.name;
+                // What it pays who connects it stands behind its name, as in the original.
+                let name = &match offers.get(place.name.as_str()) {
+                    Some(sum) => format!("{} (${}K)", place.name, sum / 1_000),
+                    None => place.name.clone(),
+                };
                 let style = match self.in_perspective() {
                     true => {
                         (self.nearness(place.at)).and_then(|near| Style::at(near, detail, named))
@@ -4394,9 +4715,12 @@ impl SessionHost {
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
                 let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
-                let Some(mark) = mark else {
+                let Some(mut mark) = mark else {
                     continue;
                 };
+                if self.in_perspective() {
+                    mark = mark.starred(self.session.town_stars(place.at));
+                }
                 let always = match self.in_perspective() {
                     true => named && !mark.gives_way(),
                     false => near || named,

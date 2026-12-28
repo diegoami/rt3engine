@@ -253,3 +253,114 @@ fn the_maps_own_railways_stand_in_the_window() {
         assert_eq!(news.cards[0].title.as_deref(), title);
     }
 }
+
+/// *War Effort* is played by orders to its trains alone. By the mouse: the first question, the
+/// stops of the train that has none, how many cars it takes at each, and then its goods come to
+/// the port and stay there.
+#[test]
+fn war_efforts_train_is_given_all_it_needs_by_mouse() {
+    let dir = Dir::new("war-effort-orders");
+    let map = "War Effort";
+    let Some(mut window) = Installed::open_map(&dir.0, map, (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping War Effort's orders");
+        return;
+    };
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(100);
+    assert_eq!(window.host.session().trains().len(), 1);
+    let id = |window: &Window, name: &str| {
+        let session = window.host.session();
+        let mut stations = session.built_stations().iter();
+        stations.find(|one| one.label == name).expect(name).id
+    };
+    let [from, port] = ["Petersburg", "Norfolk"].map(|name| id(&window, name));
+    window.click_control(Control::Tool(Tool::Train), 200);
+    settle(&mut window, 250);
+    dump(&mut window, "war-effort-train");
+    for (nth, station) in [from, port].into_iter().enumerate() {
+        let t_ms = 300 + 100 * nth as u64;
+        window.click_control(Control::AddStop(station), t_ms);
+        settle(&mut window, t_ms + 50);
+    }
+    window.click_control(Control::Dispatch, 600);
+    settle(&mut window, 650);
+    window.click_control(Control::TakesOn, 700);
+    settle(&mut window, 750);
+    window.click_control(Control::TakeAtMost(8), 800);
+    // The second stop.
+    window.click_control(Control::TurnChoice(-1), 900);
+    window.click_control(Control::TakeAtMost(0), 1_000);
+    settle(&mut window, 1_050);
+    dump(&mut window, "war-effort-cars");
+    let choices = |window: &Window| {
+        let trains = window.host.session().trains();
+        trains[0].choices.expect("it is told what to take").clone()
+    };
+    let most = choices(&window).most;
+    assert_eq!([most.at(from, 4), most.at(port, 4)], [8, 0]);
+    window.click_control(Control::LeaveCargo, 1_100);
+    window.host.advance(180);
+    settle(&mut window, 1_200);
+    dump(&mut window, "war-effort-hauled");
+    let there = window.host.session().goods(port).into_iter();
+    let there: Vec<(String, f64)> = there
+        .filter(|one| one.loads > 0.0)
+        .map(|one| (one.cargo, one.loads))
+        .collect();
+    assert_eq!(there, [("Ammunition".to_string(), 4.0)]);
+}
+
+/// Where companies share track a drag begins and ends on another's line as on one's own, and
+/// the stations that hang together over it are offered for one train. In a game without that
+/// the same drag ends beside the line, on nothing.
+#[test]
+fn a_drag_joins_another_companys_line() {
+    use engine::track::{Join, TrackWorld};
+    let theirs = Z - 400.0;
+    let shared = game().with_shared_track().expect("before any order");
+    for (session, joins) in [(shared, true), (game(), false)] {
+        let mut window = over(session);
+        window.click_control(Control::Start, 50);
+        window.read_on(60);
+        window.click_control(Control::Tool(Tool::Track), 100);
+        assert_eq!(window.host.session().track_world().shares_track(), joins);
+        let mut t_ms = 200;
+        let mut drag = |window: &mut Window, from: [f64; 2], to: [f64; 2]| {
+            window.host.look_at([from[0], (from[1] + to[1]) / 2.0]);
+            let [from, to] = [from, to].map(|at| pixel_in(window, at));
+            for (at, down) in [(from, false), (from, true), (to, true), (to, true)] {
+                window.poll(&pointer(Some(at), down, 0.0, t_ms));
+                t_ms += 40;
+            }
+            let said = window.host.track_preview().map(|one| one.end);
+            window.poll(&pointer(Some(to), false, 0.0, t_ms));
+            t_ms += 400;
+            said
+        };
+        let laid = |window: &Window| {
+            let network = window.host.session().network();
+            (network.paths().len(), network.joins().last().copied())
+        };
+        // From the west end of one's own line to the other's, a few units beside it.
+        drag(&mut window, [600.0, Z], [604.0, theirs + 6.0]);
+        let there = Join::Another { company: 2 };
+        let (count, last) = laid(&window);
+        println!("{joins}: {count} {last:?} {:?}", window.host.message());
+        if joins {
+            assert_eq!(count, 2);
+            assert_eq!(last.expect("laid")[1], Some(there));
+        } else {
+            assert!(count == 1 || last.expect("laid")[1].is_none());
+        }
+        // And from the other's line to nowhere.
+        let before = laid(&window).0;
+        drag(&mut window, [1_800.0, theirs], [2_000.0, theirs - 200.0]);
+        let (count, last) = laid(&window);
+        println!("{joins}: {count} {last:?} {:?}", window.host.message());
+        assert_eq!(count, before + usize::from(joins));
+        if joins {
+            assert_eq!(last.expect("laid")[0], Some(there));
+        }
+    }
+}

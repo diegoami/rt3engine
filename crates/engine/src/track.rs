@@ -26,6 +26,7 @@ use crate::territory::{piece_middles, NoRights, Rights};
 mod double;
 mod lines;
 mod merged;
+pub mod shared;
 mod takedown;
 
 pub use double::Laid;
@@ -608,6 +609,10 @@ pub trait TrackWorld {
     fn others(&self) -> &[Railway] {
         &[]
     }
+    /// Whether track may join that of those companies ([`shared`]).
+    fn shares_track(&self) -> bool {
+        false
+    }
     /// How a path is laid in this world ([`crate::laying`]).
     fn laying(&self) -> Laying {
         Laying::default()
@@ -660,6 +665,10 @@ pub enum Join {
     /// A point of the line of path `path` that is not a free end: the new
     /// track branches off there (#360). The point is the new path's own.
     Branch { path: usize },
+    /// A point of the line of another company, by its number, in a game where companies may
+    /// join each other's track ([`shared`]). It names no path of theirs: those get other
+    /// numbers as the company builds. The point is the new path's own.
+    Another { company: u32 },
 }
 
 /// The order draft for one committed polyline (design section 4: the
@@ -1611,6 +1620,13 @@ impl Network {
                 ends[index] = End::Join(*join);
                 continue;
             }
+            if let Join::Another { company } = *join {
+                if !shared::is_joint(world, company, at) {
+                    return Err(mismatch);
+                }
+                ends[index] = End::Join(*join);
+                continue;
+            }
             let snapped = legal.iter().find(|(target, _)| *target == at);
             let continuation = index == 0
                 && self.commits > 0
@@ -1634,7 +1650,9 @@ impl Network {
             let contact = match *join {
                 Join::ChainEnd { piece, chain } => Contact::Piece { piece, chain },
                 Join::CommittedEnd { path, end } => Contact::Committed { path, end },
-                Join::Station { .. } | Join::Branch { .. } => return Err(mismatch),
+                Join::Station { .. } | Join::Branch { .. } | Join::Another { .. } => {
+                    return Err(mismatch)
+                }
             };
             if !interior
                 .iter()
@@ -1672,6 +1690,7 @@ impl Network {
         geometry?;
         self.check_others(points, ends, world)?;
         self.check_leads(points, ends)?;
+        shared::check_leads(points, ends, world)?;
         let joined = |end: End| matches!(end, End::Join(_));
         // The first track of a railway has nothing to join.
         let first = self.paths.is_empty() && world.targets().is_empty();
@@ -1774,7 +1793,7 @@ impl Network {
         let part = |join: Join| match join {
             Join::ChainEnd { .. } => Some(Part::Saved),
             Join::CommittedEnd { path, .. } | Join::Branch { path } => Some(Part::Path(path)),
-            Join::Station { .. } => None,
+            Join::Station { .. } | Join::Another { .. } => None,
         };
         let [End::Join(from), End::Join(to)] = ends else {
             return false;
@@ -1846,6 +1865,8 @@ impl Network {
             match join {
                 Some(Join::ChainEnd { piece, .. }) => self.extended.push(*piece),
                 Some(Join::Branch { path }) => self.give_point(*path, at),
+                // The other company's line stays as it is.
+                Some(Join::Another { .. }) => {}
                 Some(Join::CommittedEnd { path, end }) => {
                     if let Some(found) = self
                         .live_ends
@@ -2196,7 +2217,7 @@ impl Network {
                             Some((Part::Saved, if piece == first { 0 } else { 1 }))
                         }
                         Join::CommittedEnd { path, end } => Some((Part::Path(path), end)),
-                        Join::Station { .. } | Join::Branch { .. } => None,
+                        Join::Station { .. } | Join::Branch { .. } | Join::Another { .. } => None,
                     }
                 }
                 Part::Saved => {
@@ -2343,6 +2364,8 @@ pub struct SessionTrackWorld<'a> {
     pub pieces: Option<(Factors, &'a Trees)>,
     /// The railways of other companies.
     pub others: &'a [Railway],
+    /// Whether the company may join their track.
+    pub shares: bool,
     /// How track is laid.
     pub laying: Laying,
     /// The company's own track, for what a path crosses. `None` for a world that is asked
@@ -2586,6 +2609,9 @@ impl TrackWorld for SessionTrackWorld<'_> {
     }
     fn others(&self) -> &[Railway] {
         self.others
+    }
+    fn shares_track(&self) -> bool {
+        self.shares
     }
 
     fn laying(&self) -> Laying {
@@ -2847,6 +2873,7 @@ mod tests {
             by_table: false,
             rights: None,
             others: &[],
+            shares: false,
             pieces: None,
             terrain: &terrain,
             chain: &[],
@@ -2887,6 +2914,7 @@ mod tests {
                 by_table: false,
                 rights: None,
                 others: &[],
+                shares: false,
                 pieces: None,
                 terrain: &terrain,
                 chain: &[],

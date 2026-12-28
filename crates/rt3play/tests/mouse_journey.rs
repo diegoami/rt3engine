@@ -24,7 +24,9 @@ fn go_west_is_played_with_the_mouse_and_resumed_before_the_purchase() {
     window.click_control(Control::Tool(Tool::Station), 200);
     let towns = window.host.objective_towns();
 
-    // A site in the water is refused beside the pointer and orders nothing.
+    // A site in the water is refused beside the pointer and orders nothing. Locked, for a
+    // flexible station would find itself a place on the shore.
+    window.click_control(Control::Flexible(false), 250);
     window.click_control(Control::Focus(0), 300);
     let water = in_view(&window, towns[0].at, false);
     window.poll(&pointer(Some(water), false, 0.0, 400));

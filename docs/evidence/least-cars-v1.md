@@ -19,7 +19,9 @@ Read in the program of 1.05, `0x004ac6d0` and `0x004aee44`.
 - Refused with `NoWaiting` (a game begun on `trains` 8 or older), `UnknownTrain`, `NoStop` or `TooFewCars` (more than the train takes).
 - A train that is taken over from a save keeps its numbers, none above its cars.
 - **Older games** know no such order and go on to the same digest.
-- *Declared:* the most cars are one number for the whole train here, its cars, and not one for each stop.
+- **The most cars** are an order as well since 2026-12-28: `{"take-cars": {"cars": 0, "station": 1000004, "train": 3}}`, 0 to 8, for one stop or with `null` for all. Until a train is told, they are as many as it was bought with, or 4 for one that stood without stops, as in the original. It holds from the next loading on. No version was needed: a game without the order is what it was.
+- A train never waits for more than it takes. *Declared:* the least number stays as it was given, and counts again when the most is raised; the original's pointers push each other.
+- *Not here:* the most cars of single stops in a save. The largest of them goes for all.
 
 ## In the window
 
@@ -28,7 +30,8 @@ The original has it on the page of a train's cargo, for the stop the page is abo
 - **The same page has the row *Leaves with at least*, 0 to the train's cars, 8 at the most.** The arrows choose the stop, *at every stop* comes first and takes back what single stops were told. A game on `trains` 8 or older has no such row.
 - **The page says that the train may wait for ever**, as soon as a number above 0 is chosen.
 - A train that waits says so in the list and in its pane, with how many loaded cars it has and wants (*Waiting for cars at Bath, 1 of 2*), and on its plate on the map.
-- *Declared:* buttons in place of the two pointers, and no row for the most cars.
+- **Above it is the row *Takes at most*,** 0 to 8.
+- *Declared:* buttons in place of the two pointers.
 
 ## Declared before the original ran
 

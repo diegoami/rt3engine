@@ -270,9 +270,14 @@ impl Moves {
             let (next, then) = puller.run(&load, &way.slopes, haul, (at, speed), until, step);
             let month = ((now + time) % YEAR / MONTH) as u8 + 1;
             let well = haul.trouble.is_none();
-            haul.pass(&puller, &load, &way.slopes, (at, next), (month, 12), || {
-                self.draw()
-            });
+            haul.pass(
+                &puller,
+                &load,
+                &way.slopes,
+                (at, next),
+                (month, 12, false),
+                || self.draw(),
+            );
             let mut book = self.book.borrow_mut();
             let own = book.entry((train.company, year)).or_default();
             own[0] += haul.bill(&puller);

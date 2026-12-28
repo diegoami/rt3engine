@@ -16,6 +16,8 @@ pub(crate) const SNAP: Rgb = [255, 255, 255];
 /// The border between two territories, and how much of it shows, of 256.
 pub(crate) const BORDER: Rgb = [250, 238, 196];
 pub(crate) const BORDER_SHARE: u32 = 176;
+/// The bank of a river, as far as nothing can be built in it.
+pub(crate) const BANK: Rgb = [120, 190, 255];
 const EDGE: Rgb = [12, 14, 18];
 
 fn plot(frame: &mut Frame, x: i64, y: i64, colour: Rgb) {

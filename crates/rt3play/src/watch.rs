@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::CELL_WORLD_UNITS;
-use engine::session::TimedOrder;
+use engine::session::{SessionOrder, TimedOrder};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
@@ -57,6 +57,11 @@ const ALONG_MS: u64 = 14_000;
 const STANDS_MS: u64 = 2_500;
 /// The ticks of a picture while the watcher goes on to the next thing, or to the next year.
 const HURRY_TICKS: u64 = 60;
+/// How often the view looks at what stands before a train that it rides beside, how far on the
+/// most, and how fast it turns for that, in degrees a second.
+const AHEAD_MS: u64 = 1_000;
+const AHEAD_MOST: f64 = 400.0;
+const LEAN_A_SECOND: f64 = 24.0;
 /// How long the last view of the railway takes, before its sheet.
 const FINALE_MS: u64 = 3_500;
 /// How often a reason that says no number is told.
@@ -103,6 +108,14 @@ enum Hurry {
     Next,
     /// A month of the game.
     Until(u32),
+}
+
+/// Where a train was that the view rides beside, when, and how the view is to lean for it.
+#[derive(Debug, Clone, Copy)]
+struct Ahead {
+    time: u64,
+    at: WorldPoint,
+    to: [f64; 2],
 }
 
 /// A shot that is shown.
@@ -190,6 +203,8 @@ pub struct Watch {
     hurry: Option<Hurry>,
     /// What was asked for that was reached once, from when that was first looked at.
     reached: Option<BTreeSet<usize>>,
+    /// The words of the last answer to a question of the map.
+    answer: Option<String>,
     /// How often each reason was told.
     reasons: BTreeMap<String, usize>,
     /// How many of a kind there were in all.
@@ -199,6 +214,8 @@ pub struct Watch {
     /// How many lines were shown, and the train that was ridden beside last.
     lines: usize,
     ridden: Option<usize>,
+    /// What was seen last of the way before the train that is ridden beside.
+    ahead: Option<Ahead>,
     /// Where the view is, unless the player has it in hand, and a flight that nothing is
     /// shown on.
     eye: Eye,
@@ -367,12 +384,18 @@ impl Watch {
             seen: BTreeMap::new(),
             hurry: None,
             reached: None,
+            answer: None,
             reasons: BTreeMap::new(),
             done: BTreeMap::new(),
             ended: None,
             lines: 0,
             ridden: None,
-            eye: Eye { at, zoom },
+            ahead: None,
+            eye: Eye {
+                at,
+                zoom,
+                lean: [0.0; 2],
+            },
             away: None,
             by_hand: false,
             film: false,
@@ -539,6 +562,9 @@ fn only_looks(control: Control) -> bool {
             | Control::Ledger
             | Control::LeaveCargo
             | Control::CargoScroll(_)
+            | Control::TurnLedger(_)
+            | Control::SortLedger(_)
+            | Control::LedgerRow(_)
             | Control::TableScroll(_)
             | Control::Firm(_)
             | Control::FindCompany(_)
@@ -683,12 +709,14 @@ impl Watch {
         }
         let to = Eye {
             zoom: shots::AROUND,
+            lean: [0.0; 2],
             ..self.eye
         };
         self.by_hand = false;
         self.eye = Eye {
             at: host.middle(),
             zoom: host.zoom(),
+            lean: host.lean(),
         };
         self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
     }
@@ -880,6 +908,9 @@ impl Watch {
             return Ok(());
         };
         let order = one.order.clone();
+        if let SessionOrder::AnswerChoice { answer, .. } = &order {
+            self.answer = crate::news::answer(host.session(), *answer);
+        }
         host.show_order(order.clone())?;
         host.read_log();
         let shown = !self.tries.contains(&self.next);
@@ -912,7 +943,12 @@ impl Watch {
             let of = of.find(|(index, shot)| {
                 Some(shot.kind) == kind && shot.after <= entry.after && !taken.contains(index)
             });
-            let (words, weighty) = (entry.words.clone(), entry.weighty);
+            let (mut words, weighty) = (entry.words.clone(), entry.weighty);
+            if words.starts_with(diary::ANSWERS) {
+                if let Some(answer) = self.answer.take() {
+                    words = format!("{}: {answer}.", diary::ANSWERS);
+                }
+            }
             let next = entry.next;
             host.explain(entry);
             self.told += 1;
@@ -1124,9 +1160,15 @@ impl Watch {
             Scene::Beside(..) if quiet => shots::NEAR,
             Scene::Place(_) | Scene::Beside(..) => shots::BESIDE,
         };
+        let lean = match &shot.scene {
+            Scene::Here => self.eye.lean,
+            Scene::Place(at) | Scene::Beside(_, at) => host.clear_lean(*at, zoom),
+            Scene::Along(_) => [0.0; 2],
+        };
         let to = Eye {
             at: start_of(&shot).unwrap_or(self.eye.at),
             zoom,
+            lean,
         };
         let flight = Flight::new(self.eye, to, wide);
         let [least, view, most] = LINE_MS;
@@ -1203,10 +1245,39 @@ impl Watch {
             }
             let to = Eye {
                 zoom: shots::AROUND,
+                lean: [0.0; 2],
                 ..self.eye
             };
             self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
         }
+    }
+
+    /// How the view leans beside a train: it looks now and then at what the train comes to, and
+    /// turns slowly to where the train is seen there.
+    fn lean_beside(
+        &self,
+        host: &SessionHost,
+        train: Option<WorldPoint>,
+        past: u64,
+    ) -> ([f64; 2], Option<Ahead>) {
+        let (now, zoom) = (self.eye.lean, self.eye.zoom);
+        let mut ahead = self.ahead;
+        if let Some(at) = train {
+            let last = ahead.filter(|last| self.time < last.time + 4 * AHEAD_MS);
+            if last.is_none_or(|last| self.time >= last.time + AHEAD_MS) {
+                // As far on as it came since, and not where it left one trip for another.
+                let on = last.map_or([0.0; 2], |last| [at[0] - last.at[0], at[1] - last.at[1]]);
+                let far = on[0].hypot(on[1]) > AHEAD_MOST;
+                let on = if far { [0.0; 2] } else { on };
+                let to = host.clear_lean_on([at[0] + on[0], at[1] + on[1]], zoom, now);
+                let time = self.time;
+                ahead = Some(Ahead { time, at, to });
+            }
+        }
+        let to = ahead.map_or(now, |ahead| ahead.to);
+        let most = LEAN_A_SECOND * past as f64 / 1_000.0;
+        let lean = [0, 1].map(|axis| now[axis] + (to[axis] - now[axis]).clamp(-most, most));
+        (lean, ahead)
     }
 
     /// Moves the view to where it is to be now.
@@ -1231,7 +1302,13 @@ impl Watch {
                     let part = 1.0 - (1.0 - EASE).powf(past as f64 * 30.0 / 1_000.0);
                     let at = [0, 1]
                         .map(|axis| self.eye.at[axis] + (to[axis] - self.eye.at[axis]) * part);
-                    Eye { at, ..self.eye }
+                    let (lean, ahead) = self.lean_beside(host, train, past);
+                    self.ahead = ahead;
+                    Eye {
+                        at,
+                        lean,
+                        ..self.eye
+                    }
                 }
             }
         } else if let Some((flight, began)) = self.away {
@@ -1254,6 +1331,7 @@ impl Watch {
         self.show_near(host);
         if eye != self.eye {
             self.eye = eye;
+            host.set_lean(eye.lean);
             host.look_from(eye.at, eye.zoom);
         }
     }
@@ -1281,11 +1359,13 @@ fn whole(host: &SessionHost) -> Eye {
     }
     let Some([low, high]) = ends else {
         let (at, zoom) = (host.view().centre(), shots::FAR);
-        return Eye { at, zoom };
+        let lean = [0.0; 2];
+        return Eye { at, zoom, lean };
     };
     // It is seen aslant, and with room at its edges.
     let cells = 1.5 * distance(low, high).max(CELL_WORLD_UNITS) / CELL_WORLD_UNITS;
     Eye {
+        lean: [0.0; 2],
         at: [0, 1].map(|axis| (low[axis] + high[axis]) / 2.0),
         zoom: (host.wide() / cells)
             .log2()

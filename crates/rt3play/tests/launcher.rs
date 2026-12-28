@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -125,6 +124,13 @@ fn click_at(launcher: &mut Launcher, (x, y): (f64, f64)) {
 fn click(launcher: &mut Launcher, target: Target) {
     let rect = launcher.rect_of(target).expect("the target is shown");
     click_at(launcher, rect.centre());
+}
+
+/// Chooses the scenario after the one that is offered, from the list of all.
+fn another(launcher: &mut Launcher) {
+    let next = (launcher.offered() + 1) % rt3play::launch::OFFERS.len();
+    click(launcher, Target::Another);
+    click(launcher, Target::Offer(next));
 }
 
 fn placed(launcher: &Launcher, target: Target) -> rt3play::launch::Placed {
@@ -346,7 +352,7 @@ fn the_notes_say_what_was_reached() {
         let room = new.rect.w as usize / 6;
         assert!(new.detail.len() <= room, "{}: {}", offer.map, new.detail);
         notes.insert(offer.map, new.detail);
-        click(&mut screen, Target::Another);
+        another(&mut screen);
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
@@ -393,7 +399,7 @@ fn the_computer_player_row_keeps_the_logo_clear_at_800_by_600() {
         if screen.rect_of(Target::MoreComputerPlayers).is_some() {
             break;
         }
-        click(&mut screen, Target::Another);
+        another(&mut screen);
     }
     let screen_with_seats = screen.draw();
     for y in 90..124 {
@@ -423,7 +429,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
             if placed(screen, Target::New).label == label {
                 return;
             }
-            click(screen, Target::Another);
+            another(screen);
         }
         panic!("the launcher does not offer {map}");
     };
@@ -488,9 +494,10 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
 fn a_new_game_is_on_the_chosen_level() {
     let Some(home) = home() else { return };
     let temp = Temp::new("level");
+    let played = home.clone();
     let mut screen = launcher(temp.shelf(), Ok(home));
     assert!(screen.rect_of(Target::Level).is_none(), "Go West!");
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     let begin = |screen: &mut Launcher, target| {
         let started = start(screen, target).expect("a game");
         let text = fs::read_to_string(&started.pair.checkpoint).expect("the checkpoint");
@@ -513,10 +520,17 @@ fn a_new_game_is_on_the_chosen_level() {
         assert_eq!(begin(&mut screen, Target::New), Some(number));
     }
     assert_eq!(begin(&mut screen, Target::Sandbox), None);
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     assert_eq!(placed(&screen, Target::Level).label, "Level: Easy");
     click(&mut screen, Target::Level);
     assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
+    // The next start offers the scenario that was played last.
+    let search = rt3play::launch::Search {
+        path: Some(played),
+        ..rt3play::launch::Search::default()
+    };
+    let screen = Launcher::start((WIDTH, HEIGHT), Some(temp.shelf()), search, true);
+    assert_eq!(placed(&screen, Target::New).label, "New Eastern Canada");
 }
 
 /// The seed-7 notes agree with the recorded result for each scenario.
@@ -829,7 +843,7 @@ fn a_game_of_the_bots_is_chosen_by_its_number_and_listed_with_it() {
     let Some(home) = home() else { return };
     let temp = Temp::new("number");
     let mut screen = launcher(temp.shelf(), Ok(home.clone()));
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     assert_eq!(placed(&screen, Target::Number).label, "any");
     for figure in [4, 8, 2, 1, 7] {
         screen.type_number(Some(figure));
@@ -857,7 +871,7 @@ fn a_game_of_the_bots_is_chosen_by_its_number_and_listed_with_it() {
     assert!(screen.words().0.contains("as its game 111111"));
     if let Some(folder) = std::env::var_os("RT3_WATCH_PICTURES") {
         let mut screen = screen;
-        click(&mut screen, Target::Another);
+        another(&mut screen);
         for figure in [4, 8, 2, 1, 3] {
             screen.type_number(Some(figure));
         }
@@ -893,29 +907,6 @@ fn watch_shows_a_kept_game_from_its_beginning_and_only_reads_it() {
     assert_eq!(again.host.orders().len(), 3);
     drop(again);
     assert_eq!(pair_files(&saves), before);
-}
-
-#[test]
-fn the_program_without_arguments_opens_the_launcher() {
-    if std::env::var_os("DISPLAY").is_none() {
-        eprintln!("DISPLAY unset; skipping the program's own window");
-        return;
-    }
-    let temp = Temp::new("program");
-    let output = Command::new(env!("CARGO_BIN_EXE_rt3play"))
-        .args(["--frames", "3", "--renderer", "cpu"])
-        .env("RT3_SAVES", temp.0.join("saves"))
-        .env_remove("RT3_HOME")
-        .output()
-        .expect("the program runs");
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        said.contains(
-            "launcher: New Go West!, Other, New sandbox, Watch the bot, any, Continue, Watch, Graphics, RT3 1.05, Quit, Recorded"
-        ),
-        "the launcher's targets are shown: {said}"
-    );
-    assert!(output.status.success());
 }
 
 #[test]

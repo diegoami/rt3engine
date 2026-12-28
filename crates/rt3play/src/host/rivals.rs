@@ -7,6 +7,7 @@ use client_core::WorldPoint;
 use engine::money::Deal;
 use engine::session::RivalView;
 use engine::track::{distance, nearest_on_segment};
+use rt3_kit::rivals;
 use rt3_kit::typed::plain_name;
 
 use super::standing::of;
@@ -28,6 +29,17 @@ fn about(trains: usize, stations: usize, miles: usize, price: Option<i64>) -> St
         has.push_str(&format!("; ${price} a share"));
     }
     has
+}
+
+/// The name in the map of a chairman whom the game is to draw.
+const UNASSIGNED: &str = "Unassigned";
+
+/// A number whose bits all hang on all of another's (the finaliser of SplitMix64).
+fn mixed(number: u64) -> u64 {
+    let mut z = number.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
 }
 
 impl SessionHost {
@@ -78,6 +90,35 @@ impl SessionHost {
     pub(super) fn rival(&self, company: u32) -> Option<RivalView<'_>> {
         let mut all = self.session.rivals().into_iter();
         all.find(|one| one.id == company)
+    }
+
+    /// Who runs another company. The original draws a character for a seat of the map that has
+    /// none, from those its maker checked. Here that is a name to show and nothing else: the
+    /// same one for the same game.
+    pub(super) fn chairman(&self, one: &RivalView) -> Option<String> {
+        let name = one.chairman?;
+        if name != UNASSIGNED {
+            return Some(name.to_string());
+        }
+        let nobody = Some("A chairman".to_string());
+        let named = |character: u8| {
+            let id = rivals::CHARACTER_NAMES + i64::from(character);
+            self.skin.as_ref().and_then(|skin| skin.string(id))
+        };
+        // The one whose traits they have, in a game that drew them.
+        if let Some(character) = one.character.filter(|one| *one != 0) {
+            return named(character).or(nobody);
+        }
+        let map = self.assets.as_ref().map(|all| all.map.as_slice());
+        let mut pool = rivals::pool(map.unwrap_or_default());
+        let Some(player) = one.player.filter(|_| !pool.is_empty()) else {
+            return nobody;
+        };
+        // The number of the game sorts them.
+        let seed = self.session.seed();
+        pool.sort_by_key(|character| mixed(seed ^ (u64::from(*character) << 32)));
+        let character = pool[player.unsigned_abs() as usize % pool.len()];
+        named(character).or(nobody)
     }
 
     /// What another company has, owes and earns.
@@ -134,7 +175,11 @@ impl SessionHost {
             row(&format!("{made} in {year}"), money(sum.abs()))
         };
         let mut rows = vec![
-            row("Run by", one.chairman.unwrap_or("Its board").to_string()),
+            row(
+                "Run by",
+                self.chairman(&one)
+                    .unwrap_or_else(|| "Its board".to_string()),
+            ),
             row(
                 "Trains, stations, miles of track",
                 format!(

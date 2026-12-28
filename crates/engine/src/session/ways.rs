@@ -25,11 +25,13 @@ type End = (
     Option<WorldPoint>,
 );
 
-/// How a way to a place is looked for: for the line itself, or in haste, to compare places by
-/// what the way there about costs.
+/// How a way to a place is looked for: for the line itself; the same from every end of either
+/// station's track, for the cheapest of them, as a player wants it; or in haste, to compare
+/// places by what the way there about costs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
     Exact,
+    Cheapest,
     Hasty,
 }
 
@@ -97,7 +99,69 @@ impl Session {
         }
         let lines = Lines::new(std::iter::empty());
         let within = look.bounds().map(|bounds| (bounds, &lines));
+        if look == Look::Cheapest {
+            let (Some(a), Some(b)) = (self.stands_at(from), self.stands_at(to)) else {
+                return Err(NoWay::NotFound);
+            };
+            let ends = [self.outlets(from, b), self.outlets(to, a)].map(joined);
+            return self.look_everywhere(ends, laying);
+        }
         self.look_for_a_way([from, to], laying, within)
+    }
+
+    /// The cheapest way between any end of the one and any of the other. The nearest two can
+    /// lead over a river and back, where the others keep to one bank. But a line that is a
+    /// little cheaper to lay and leaves from farther off makes every trip longer: it has to
+    /// save a fifth. The search ends with a way that is hardly longer than a straight line on
+    /// dry land.
+    fn look_everywhere(
+        &self,
+        [starts, ends]: [Vec<End>; 2],
+        laying: Laying,
+    ) -> Result<BuildTrackPath, NoWay> {
+        const GOOD: f64 = 1.25;
+        const SAVES: f64 = 0.8;
+        let world = self.track_world_for(laying);
+        let straight = |a: &End, b: &End| distance(a.0, b.0);
+        let mut pairs: Vec<[End; 2]> = (starts.iter())
+            .flat_map(|start| ends.iter().map(move |end| [*start, *end]))
+            .collect();
+        pairs.sort_by(|a, b| straight(&a[0], &a[1]).total_cmp(&straight(&b[0], &b[1])));
+        let mut cheapest: Option<(f64, BuildTrackPath)> = None;
+        for [start, end] in pairs {
+            let one = self.look_between([vec![start], vec![end]], laying, None);
+            let Ok(path) = one else {
+                continue;
+            };
+            let checked = self.network.check_order(&path, &world);
+            if !matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_))) {
+                continue;
+            }
+            let long: f64 = (path.points.windows(2))
+                .map(|leg| distance(leg[0], leg[1]))
+                .sum();
+            // So much dry track costs as much as the way does.
+            let worth = match world.funds {
+                Some(funds) if funds.track_per_unit > 0.0 => {
+                    self.track_cost_for(&path.points, laying) / funds.track_per_unit
+                }
+                _ => long,
+            };
+            if cheapest
+                .as_ref()
+                .is_none_or(|(least, _)| worth < SAVES * least)
+            {
+                cheapest = Some((worth, path));
+            }
+            if worth <= GOOD * straight(&start, &end) {
+                break;
+            }
+        }
+        match cheapest {
+            Some((_, path)) => Ok(path),
+            // The reason why there is none is that of the nearest two.
+            None => self.look_between([starts, ends], laying, None),
+        }
     }
 
     /// The path from where the track of station `from` can go on to a stretch where no station

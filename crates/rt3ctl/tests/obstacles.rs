@@ -215,3 +215,29 @@ fn a_saves_own_houses_stop_track() {
     assert_eq!(cash - session.player().cash, cost);
     assert_eq!(session.building_at(at), None);
 }
+
+#[test]
+fn a_farm_that_the_game_drew_knows_its_field() {
+    let Some(session) = game() else {
+        return;
+    };
+    let digest = session.state_digest();
+    let fields = session.fields();
+    assert!(!fields.is_empty(), "Britain has farms");
+    let mut sown = std::collections::BTreeSet::new();
+    for (building, crop, field) in &fields {
+        assert!(!crop.is_empty());
+        let cells: Vec<[i32; 2]> = field.sown().collect();
+        assert!(!cells.is_empty());
+        for cell in cells {
+            assert!(sown.insert(cell), "two fields share {cell:?}");
+        }
+        // The farm stands within the square, for its first cell is the third of each side.
+        let freight = session.freight().expect("goods");
+        let farm = &freight.map().buildings[*building];
+        let within = |at: f64, first: i32| (0.0..8.0).contains(&(at - f64::from(first)));
+        assert!(within(farm.x, field.first[0]) && within(farm.z, field.first[1]));
+    }
+    // It is only remembered.
+    assert_eq!(session.state_digest(), digest);
+}

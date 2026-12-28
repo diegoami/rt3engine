@@ -3,7 +3,7 @@
 
 use raster2d::{Frame, Rgb};
 
-use super::places::{self, Closed, Only};
+use super::places::{self, Closed};
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
@@ -91,7 +91,7 @@ pub(super) struct Look {
 }
 
 /// Mixes a rectangle of the frame toward a colour, by `share` of 256.
-fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
+pub(super) fn wash(frame: &mut Frame, rect: Rect, colour: Rgb, share: u32) {
     let (width, height) = (i64::from(frame.width), i64::from(frame.height));
     for y in rect.y.max(0)..rect.bottom().min(height) {
         for x in rect.x.max(0)..rect.right().min(width) {
@@ -377,6 +377,7 @@ impl Chrome {
                 let other = self.railway.siting || self.railway.placing.is_some();
                 self.railway.station_size == size && !other
             }
+            Control::Flexible(flexible) => self.railway.flexible == flexible,
             Control::Serve(serves) => self.railway.placing == Some(serves),
             Control::TakeDown => self.railway.taking,
             Control::LayDouble => self.railway.laying.double && !self.railway.taking,
@@ -385,7 +386,8 @@ impl Chrome {
             | Control::TakeGoods
             | Control::TakeExpress
             | Control::TakeNamed(_)
-            | Control::LeaveWith(_) => self.is_taken(control),
+            | Control::LeaveWith(_)
+            | Control::TakeAtMost(_) => self.is_taken(control),
             Control::Engine(index) => {
                 let engines = &self.railway.engines;
                 engines.get(index).is_some_and(|engine| engine.chosen)
@@ -413,13 +415,13 @@ impl Chrome {
                     | Control::OtherBuildings
                     | Control::Size(_)
                     | Control::Serve(_)
+                    | Control::Flexible(_)
                     | Control::LayTrack
                     | Control::TakeDown
                     | Control::LayDouble
                     | Control::Bridge(_)
                     | Control::Closed(
-                        Closed::FlexibleHeading
-                            | Closed::WoodenBridge
+                        Closed::WoodenBridge
                             | Closed::StoneBridge
                             | Closed::ServiceTower
                             | Closed::Maintenance
@@ -435,8 +437,7 @@ impl Chrome {
             self.draw_state(frame, placed, look);
             // The two words under the dial are written, not painted.
             let ink = match placed.control {
-                Control::Only(Only::LockedHeading) => INK,
-                Control::Closed(Closed::FlexibleHeading) => MUTED,
+                Control::Flexible(_) => INK,
                 _ => return,
             };
             self.centred(frame, Face::Body, &placed.label, r, ink);
@@ -626,6 +627,7 @@ impl Chrome {
                     Control::OtherBuildings
                         | Control::Size(_)
                         | Control::Serve(_)
+                        | Control::Flexible(_)
                         | Control::TakeDown
                         | Control::LayDouble
                         | Control::Bridge(_)
@@ -1540,6 +1542,10 @@ impl Chrome {
             _ => {}
         }
         match self.tool {
+            Tool::Select if state.paused && self.watching.is_none() => line(
+                "",
+                "The clock is paused: P or a lamp runs it. Drag to move the map, turn the wheel to zoom.",
+            ),
             Tool::Select => line("", "Drag to move the map, turn the wheel to zoom. Point at a button to read what it does."),
             Tool::Station if self.railway.siting => line(
                 "Build industry",
@@ -1571,9 +1577,9 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body);
         let pad = self.art(8.0);
         wash(frame, rect, [16, 10, 8], 190);
-        // A note of what the pointer is on refuses nothing.
-        let named = self.activity.notice.is_none() && !self.activity.note.is_empty();
-        edge(frame, rect, if named { BRASS } else { REFUSED });
+        // A note of what the pointer is on, or of what a drag comes to, refuses nothing.
+        let refused = self.activity.notice.is_some();
+        edge(frame, rect, if refused { REFUSED } else { BRASS });
         for (index, (words, ink)) in self.pointer_note().iter().enumerate() {
             let at = (rect.x + pad, rect.y + pad + index as i64 * line);
             self.skin.write(

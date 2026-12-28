@@ -101,6 +101,13 @@ fn click(screen: &mut Launcher, target: Target) -> Option<Started> {
     screen.open(PLAY)
 }
 
+/// Chooses the scenario after the one that is offered, from the list of all.
+fn another(launcher: &mut Launcher) {
+    let next = (launcher.offered() + 1) % rt3play::launch::OFFERS.len();
+    click(launcher, Target::Another);
+    click(launcher, Target::Offer(next));
+}
+
 /// Clicks on to a profile.
 fn change(screen: &mut Launcher, profile: Profile) {
     for _ in 0..Profile::ALL.len() {
@@ -354,7 +361,7 @@ fn journey(temp: &Temp, profile: Profile) -> (Pair, [u8; 32]) {
     change(&mut screen, profile);
     let games = screen.games().len();
     while !label(&screen, Target::New).ends_with(MAP) {
-        assert!(click(&mut screen, Target::Another).is_none());
+        another(&mut screen);
     }
     shot(&screen.draw(), &format!("{profile}-1-setup"));
     // What the test player reached it reached in 1.05.
@@ -710,7 +717,7 @@ fn new_cargoes_are_words() {
     assert!(numbered("a ~4505Ore") && !numbered("Ore ~ 4505"));
     let mut screen = temp.start(&search);
     while !label(&screen, Target::New).ends_with("Germantown") {
-        assert!(click(&mut screen, Target::Another).is_none());
+        another(&mut screen);
     }
     let started = click(&mut screen, Target::Sandbox);
     let (mut window, _) = played(started.unwrap_or_else(|| panic!("{:?}", screen.words())));
@@ -810,7 +817,9 @@ fn new_cargoes_are_words() {
         "{seen:?}"
     );
     assert!(!seen.iter().any(|load| numbered(load)));
-    window.host.read_ledger(true);
+    window
+        .host
+        .read_ledger(Some(rt3play::railway::LedgerPage::Accounts));
     let mut railway = window.host.railway();
     assert!(railway.ledger.iter().any(|row| row.name == "Ceramics"));
     let mut shown = Vec::new();

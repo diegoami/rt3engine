@@ -10,7 +10,9 @@ use engine::services::{along_a_line, places_along, Serves};
 use engine::session::{Refusal, Session, SessionOrder};
 use engine::standing::Service;
 use engine::track::Refusal as TrackRefusal;
-use rt3ctl::session_cmd::{new_map_session, new_map_session_opened, route_order, SessionStore};
+use rt3ctl::session_cmd::{
+    new_map_session, new_map_session_of_rivals, new_map_session_opened, route_order, SessionStore,
+};
 use serde_json::Value;
 
 fn british_isles(seed: u64) -> Option<Session> {
@@ -482,4 +484,45 @@ impl Drop for Pair {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// *Mississippi Valley* leaves the seats of its two chairmen open. By `rivals` 12 each has a
+/// character of those the map's maker checked, by the game's seed; before, none.
+#[test]
+fn open_seats_get_a_character_that_the_map_allows() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the open seats");
+        return;
+    };
+    let map = fs::read(home.join("maps/Mississippi Valley.gmp")).expect("the map");
+    let pool = rt3_kit::rivals::pool(&map);
+    // Those of a second and of a first game of the original are among them.
+    assert!([25, 20, 17, 4, 27, 26, 7, 5, 18, 16, 11]
+        .iter()
+        .all(|one| pool.contains(one)));
+    let founders = |seed, version| {
+        let map = "Mississippi Valley";
+        let game = new_map_session_of_rivals(&home, map, seed, version);
+        let mut session = game.expect("a new game");
+        while session.month() < 12 && session.rivals().len() < 2 {
+            session.step();
+        }
+        let all: Vec<_> = (session.rivals().iter())
+            .map(|one| (one.player, one.character))
+            .collect();
+        assert!(!all.is_empty(), "nobody founded a company");
+        all
+    };
+    for (_, character) in founders(7, engine::rivals::SEARCH_VERSION) {
+        assert_eq!(character, Some(0));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in [7, 8, 9] {
+        let all = founders(seed, engine::rivals::DRAWN_VERSION);
+        let drawn: Vec<u8> = all.iter().filter_map(|(_, character)| *character).collect();
+        assert!(drawn.iter().all(|one| pool.contains(one)), "{drawn:?}");
+        assert!(drawn.windows(2).all(|two| two[0] != two[1]), "{drawn:?}");
+        seen.extend(drawn);
+    }
+    assert!(seen.len() > 2, "the seed draws them: {seen:?}");
 }

@@ -32,6 +32,7 @@
 mod bank;
 mod cargo;
 mod cargomap;
+mod ledger;
 mod log;
 mod menu;
 mod naming;
@@ -58,7 +59,7 @@ use rt3_kit::profile::Profile;
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
-use crate::railway::{BankPage, CargoSheet, Larger, Railway, RightsView};
+use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
@@ -351,6 +352,8 @@ pub enum Control {
     /// laying.
     TakeDown,
     LayTrack,
+    /// Whether a station looks for a place that fits, or stands exactly as it is pointed.
+    Flexible(bool),
     /// Lays two tracks at once, and a second one beside a line of one.
     LayDouble,
     /// Chooses what bridges over water are built of.
@@ -386,11 +389,17 @@ pub enum Control {
     TakeNamed(usize),
     /// Lets the train leave with so many cars that hold something at the least.
     LeaveWith(usize),
+    /// So many cars at the most, at the stop the sheet is about.
+    TakeAtMost(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
     LeaveCargo,
     CargoScroll(i32),
+    /// Turns to a page of the ledger, sorts its list by a column, or goes to what a row is of.
+    TurnLedger(LedgerPage),
+    SortLedger(usize),
+    LedgerRow(usize),
     /// Scrolls the table of cargo over the pane.
     TableScroll(i32),
     /// Shows what a company of the list has: another's by its number, or the player's own.
@@ -515,6 +524,23 @@ impl Control {
             Control::LeaveCargo => chrome.open_cargo(None),
             Control::TurnChoice(by) => chrome.turn_choice(by),
             Control::CargoScroll(by) => chrome.scroll_cargo(by),
+            Control::TurnLedger(page) => chrome.turn_ledger(page),
+            Control::SortLedger(column) => chrome.sort_ledger(column),
+            Control::LedgerRow(id) => {
+                // The book stays open beside what it goes to, as in the original.
+                host.select_tool(Tool::Select);
+                chrome.set_tool(Tool::Select);
+                chrome.roster.close();
+                (chrome.expanded, chrome.scrolled) = (false, 0);
+                if chrome.ledger_shown() == LedgerPage::Trains {
+                    host.leave_station();
+                    chrome.list = Some(List::Trains);
+                    chrome.one_train = host.choose_train(id);
+                } else {
+                    chrome.list = Some(List::Stations);
+                    host.inspect_station(id);
+                }
+            }
             Control::TableScroll(by) => chrome.scroll_table(by),
             Control::TakeAny
             | Control::TakeGoods
@@ -527,6 +553,11 @@ impl Control {
             Control::LeaveWith(cars) => {
                 if let Some((train, station)) = chrome.chosen_place() {
                     let _ = host.wait_for_cars(train, station, cars);
+                }
+            }
+            Control::TakeAtMost(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.take_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {
@@ -603,6 +634,7 @@ impl Control {
             }
             Control::TakeDown => host.start_taking_down(),
             Control::LayTrack => host.lay_double(false),
+            Control::Flexible(flexible) => host.place_flexibly(flexible),
             Control::LayDouble => host.lay_double(true),
             Control::Bridge(kind) => host.choose_bridge(kind),
             Control::Tunnels => host.turn_tunnels(),
@@ -728,6 +760,7 @@ impl Control {
             }
             Control::Camera(camera) => {
                 if camera == Camera::Reset {
+                    host.set_lean([0.0; 2]);
                     chrome.selected = host.reset_view(chrome.selected);
                 } else {
                     host.move_camera(camera);
@@ -1511,6 +1544,20 @@ impl Chrome {
         } else if places::AT_THE_END.contains(&(place.window, place.id)) {
             rect.x += self.beyond();
         }
+        // The original has no bar over the world: a list at its full height, with the tab of
+        // its button, stands below ours.
+        let button = ("StationList", 25005);
+        let [_, y, _, _] = self.skin.rect(button.0, button.1).unwrap_or(places::REDUCE);
+        let top = Rect::of(self.board.place([0.0, y, 0.0, 0.0])).y - self.art(6.0);
+        let under = (self.viewport.y - top).max(0);
+        match (place.window, place.id) {
+            ("StationList", 25005) => rect.y += under,
+            ("StationList", 25001) => {
+                rect.y += under;
+                rect.h -= under;
+            }
+            _ => {}
+        }
         rect
     }
 
@@ -1992,7 +2039,11 @@ impl Chrome {
             pane
         };
         let line = self.skin.line(&self.board, Face::Body);
-        let (h, gap) = (2 * line + self.art(6.0), self.art(4.0));
+        let (mut h, gap) = (2 * line + self.art(6.0), self.art(4.0));
+        if self.sorting() {
+            // The page that sorts them is whole at the full height, without scrolling.
+            h = 2 * line;
+        }
         let mut rect = Rect {
             x: room.x + gap,
             y: room.y + gap,
@@ -2030,6 +2081,16 @@ impl Chrome {
         let last = self.listed().saturating_sub(shown.len());
         let first = shown.first().map_or(0, |(index, _)| *index);
         self.scrolled = first.saturating_add_signed(rows as isize).min(last);
+    }
+
+    /// The rows of the open list, from the first to the last that is shown.
+    fn rows_rect(&self) -> Option<Rect> {
+        let rows = self.list_rows();
+        let (first, last) = (rows.first()?.1, rows.last()?.1);
+        Some(Rect {
+            h: last.bottom() - first.y,
+            ..first
+        })
     }
 
     /// The control the pointer is over, as of the last poll.
@@ -3158,6 +3219,8 @@ impl Chrome {
                 clicks.push(Control::LogScroll(2 * by.signum()));
             } else if over(self.cargo_rect()) {
                 clicks.push(Control::TableScroll(by));
+            } else if !menu && !self.bare && self.showing().is_list() && over(self.rows_rect()) {
+                clicks.push(Control::Scroll(by));
             }
         }
         // The world sees nothing of a gesture that began on the chrome,

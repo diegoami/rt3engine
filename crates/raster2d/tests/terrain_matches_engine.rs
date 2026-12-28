@@ -45,6 +45,7 @@ fn terrain_pixels_follow_the_engine_at_any_pan() {
         chain: &[],
         site: &site,
         others: &[],
+        shares: false,
         laying: Laying::default(),
         network: None,
         track_left: None,

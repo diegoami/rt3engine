@@ -28,6 +28,7 @@ mod express;
 mod ground;
 mod grow;
 mod load;
+mod once;
 mod opening;
 mod outside;
 mod overview;
@@ -47,6 +48,7 @@ pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};
 pub use grow::{growth, Grower, Hauled, Year};
 pub(crate) use load::load_saved;
 pub use load::{load, load_corrected, load_corrected_with, load_with, Loaded, Site};
+pub use opening::Field;
 pub use outside::{Output, Outside};
 pub use overview::Overview;
 pub use settle::{settle, sizes, Class, Model, Settlement, Town, Trait};
@@ -268,6 +270,9 @@ pub struct Freight {
     slots: Option<Vec<Option<usize>>>,
     /// Loads last year and the house-size allowance, by the town that has the buildings.
     town_loads: Option<BTreeMap<u16, f64>>,
+    /// All cargo was made before the game ([`Freight::make_once`]): the cells of the stations
+    /// where no train takes anything on.
+    once: Option<Vec<usize>>,
 }
 
 impl Freight {
@@ -362,6 +367,7 @@ impl Freight {
             change: None,
             slots: None,
             town_loads: None,
+            once: None,
             map,
         };
         freight.survey();
@@ -456,6 +462,12 @@ impl Freight {
     /// a quarter of the buildings. A long way in one call is quicker than in
     /// many, and comes to the same.
     fn advance_to(&mut self, quarter: u64) {
+        if self.once.is_some() {
+            // Nothing is made, used, moved or wasted any more.
+            self.quarter = quarter;
+            self.stops.quarter = quarter;
+            return;
+        }
         while self.quarter < quarter {
             if self.quarter.is_multiple_of(QUARTERS_A_YEAR) {
                 self.survey();
@@ -540,6 +552,23 @@ impl Freight {
         let houses = own().filter(|placed| self.is_house(placed));
         let sizes = houses.map(|placed| placed.size).sum();
         Some((sizes, own().count()))
+    }
+
+    /// How much stands in the town with a marker, in terrain cells, as the original counts it for
+    /// the stars under its name (`docs/evidence/town-stars-v1.md`): houses by their size, 5 for an
+    /// industry, 3 for a port and 2 for any other building.
+    pub(crate) fn town_standing(&self, [x, z]: [f64; 2]) -> Option<u32> {
+        let rules = &self.plan.as_ref()?.rules;
+        let mut towns = rules.towns.iter();
+        let town = towns.find(|town| !town.region && town.x == x && town.z == z)?;
+        let counts = |placed: &Placed| match rules.traits.get(placed.kind) {
+            Some(kind) if kind.class == Class::House => placed.size,
+            Some(kind) if kind.at_shore => 3,
+            Some(kind) if kind.class == Class::Industry => 5,
+            _ => 2,
+        };
+        let own = self.standing().filter(|(_, one)| one.town == town.id);
+        Some(own.map(|(_, one)| counts(one)).sum())
     }
 
     fn is_house(&self, placed: &Placed) -> bool {

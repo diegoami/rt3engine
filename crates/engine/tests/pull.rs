@@ -11,7 +11,7 @@ use engine::pull::{
     at_the_station, mean_age, older, quicker, would_run, Car, Engine, Haul, Load, Outside, Puller,
     Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
-use engine::session::{Session, SessionOrder, TrainStatus, TRAINS_VERSION};
+use engine::session::{Priority, Session, SessionOrder, TrainStatus, TRAINS_VERSION};
 use engine::track::BuildTrackPath;
 use ore::*;
 use rt3_kit::typed::Power;
@@ -236,13 +236,20 @@ fn water_sand_and_oil_are_used_by_the_piece_and_filled_at_a_stop() {
     let way = Slopes::from_pieces(10.0, vec![piece(0.1); 1_000]);
     let mut haul = Haul::new(1840);
     let draw = || panic!("a new locomotive does not break down");
-    haul.pass(&puller, &load, &way, (0.0, 1_000.0), (1, 1), draw);
+    haul.pass(&puller, &load, &way, (0.0, 1_000.0), (1, 1, false), draw);
     near(haul.water, 1.0 - 100.0 * 0.0022, 1e-9);
     near(haul.oil, 1.0 - 100.0 * 0.000_82, 1e-9);
     near(haul.sand, 1.0 - 100.0 * 0.1 * 0.011 * 1.12, 1e-9);
     assert_eq!(haul.wants_service(1.0), 0.0);
     let draw = || panic!("a new locomotive does not break down");
-    haul.pass(&puller, &load, &way, (1_000.0, 6_000.0), (1, 1), draw);
+    haul.pass(
+        &puller,
+        &load,
+        &way,
+        (1_000.0, 6_000.0),
+        (1, 1, false),
+        draw,
+    );
     assert_eq!(haul.water, 0.0);
     // Dry, it reaches half.
     let level = level(6_000.0);
@@ -270,7 +277,7 @@ fn water_sand_and_oil_are_used_by_the_piece_and_filled_at_a_stop() {
         &load,
         &way,
         (0.0, 9_000.0),
-        (1, 1),
+        (1, 1, false),
         draw,
     );
     assert_eq!(haul.water, 1.0);
@@ -309,7 +316,7 @@ fn a_train_breaks_down_by_age_weight_oil_and_make() {
     let old = at_work(&quick, 10);
     let mut asked = 0;
     let mut draws = [0.9, 0.0, 0.9].into_iter();
-    haul.pass(&old, &load, &way, (0.0, 1_000.0), (1, 1), || {
+    haul.pass(&old, &load, &way, (0.0, 1_000.0), (1, 1, false), || {
         asked += 1;
         draws.next().expect("no more than two looks")
     });
@@ -322,7 +329,7 @@ fn a_train_breaks_down_by_age_weight_oil_and_make() {
     }
     assert_eq!((days, haul.trouble), (28, None));
     // One draw lower and it is a crash, which only an old one has.
-    haul.pass(&old, &load, &way, (1_000.0, 1_800.0), (1, 1), || 0.0);
+    haul.pass(&old, &load, &way, (1_000.0, 1_800.0), (1, 1, false), || 0.0);
     assert!(haul.trouble.expect("again").crash);
 }
 
@@ -391,7 +398,7 @@ fn fuel_is_paid_by_weight_and_way_and_upkeep_by_age() {
         &load,
         &way,
         (0.0, 300.0),
-        (1, 1),
+        (1, 1, false),
         || 1.0,
     );
     near(
@@ -405,7 +412,7 @@ fn fuel_is_paid_by_weight_and_way_and_upkeep_by_age() {
         &load,
         &way,
         (300.0, 400.0),
-        (1, 1),
+        (1, 1, false),
         || 1.0,
     );
     let old = haul.bill(&at_work(&quick, 20));
@@ -544,6 +551,16 @@ fn attributes(version: u32) {
         1e-8,
     );
     near(idle_account.profit(), -1_500.0, 1e-8);
+    // What it was paid came to its stops and left them, whichever way it went.
+    let stops = {
+        let train = status(&session, running);
+        let (_, plan) = train.route.expect("a way");
+        [0, 1].map(|nth| plan.stops[nth].station.slot)
+    };
+    let went = stops.map(|stop| session.traffic(stop).expect("freight"));
+    near(went[0].out[1] + went[1].out[1], earning.revenue, 1e-6);
+    near(went[0].into[1] + went[1].into[1], earning.revenue, 1e-6);
+    assert!(went[1].into[0] > 0.0);
 
     let since_boot = &session.orders()[boot.orders().len()..];
     let replayed = Session::replay(boot, since_boot, session.tick()).expect("replayed");
@@ -577,6 +594,30 @@ fn attributes(version: u32) {
     let months = if version < 3 { 11.0 } else { 11.75 };
     near(old.upkeep, 6_000.0 * months / 12.0, 1e-8);
     assert_eq!(account(&session, running).fuel > 0.0, version >= 3 && ran);
+    let (last_year, all) = status(&session, idle).profits.expect("its years");
+    let last_year = last_year.expect("a year that is over");
+    // The last step of the year may have brought its bill too.
+    let bill = 6_000.0 / 12.0 * 1.1;
+    assert!(
+        (old.profit() - bill..=old.profit()).contains(&last_year),
+        "{last_year}"
+    );
+    near(all, last_year + new.profit(), 1e-8);
+
+    // What came longer than twelve months ago is not told any more.
+    let stopped = Priority::Stopped;
+    for train in [running, idle] {
+        order(
+            &mut session,
+            SessionOrder::SetPriority {
+                train,
+                priority: stopped,
+            },
+        );
+    }
+    session.step_ticks(13 * TPM);
+    let went = stops.map(|stop| session.traffic(stop).expect("freight"));
+    assert_eq!(went, [Default::default(); 2]);
 }
 
 /// $125 on the 8th, 15th and 22nd and as the month turns, where it was $500 then.

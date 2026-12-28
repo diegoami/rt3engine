@@ -148,6 +148,11 @@ impl Chrome {
         self.roster.filter = Filter::default();
     }
 
+    /// Whether the page that sorts the trains is open in the list's place.
+    pub(super) fn sorting(&self) -> bool {
+        self.roster.page.is_some()
+    }
+
     pub(super) fn sort_by(&mut self, field: Field) {
         let filter = &self.roster.filter;
         let values = filter.values(field, &self.facts(), self.railway.year);
