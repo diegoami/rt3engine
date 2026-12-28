@@ -105,3 +105,12 @@ The first condition holds, and so does the third: ten of ten pairs end with the 
 
 So **rule 2 alone is version 5 on every map but *California Island***, and there it is what was measured: over the three trials, whose forms differ, 22 medals in 24 games against 4, better in 19 pairs and worse in 2. One company was lost there for none. That rule 1 or 3 had a part in the first two trials there is not ruled out; the third had rule 2 to act there alone.
 
+## The choice, and its test
+
+**By the orchestrator's decision of 2026-12-28 rule 2 is to come in alone and the kept station goes,** if it holds in one more trial. For this form was chosen after the results of the third trial were seen, whose second condition was missed.
+
+*Conditions written before any of the games was played,* seeds that nothing was played on, version 5 of b0d3e9a0 against rule 2 alone:
+
+1. *California Island*, eight pairs, seeds 251 to 258: medals better in more games than worse, and at most one company more lost.
+2. One pair of each of the 35 other maps, seed 251: the same digest in each. Where one is another, the map and the offer that was taken are named, and the form waits.
+
