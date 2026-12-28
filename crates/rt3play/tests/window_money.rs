@@ -387,7 +387,9 @@ fn the_ledger_has_what_everything_cost() {
     window.clock.run(Speed::VeryFast, 1_500);
     let mut t = 1_500;
     let line_now = |window: &mut Window, name: &str| {
-        window.host.read_ledger(true);
+        window
+            .host
+            .read_ledger(Some(rt3play::railway::LedgerPage::Accounts));
         let ledger = window.host.railway().ledger;
         let row = ledger.iter().find(|row| row.name == name);
         row.map(|row| row.dollars.clone())
@@ -405,7 +407,9 @@ fn the_ledger_has_what_everything_cost() {
     assert!(rows.profit(0).unwrap() < 0.0);
     // The shared map carries no passengers, and so has no button for the ledger; its rows
     // are read as the window reads them.
-    window.host.read_ledger(true);
+    window
+        .host
+        .read_ledger(Some(rt3play::railway::LedgerPage::Accounts));
     let ledger = window.host.railway().ledger;
     let line = |name: &str| {
         ledger
