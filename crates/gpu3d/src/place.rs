@@ -1,7 +1,7 @@
 //! The scene as corners for the card: each in its place in the world.
 
 use client_core::scene::{Model, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
-use raster3d::{Solid, Strip, EDGE, SKIRT_DEPTH};
+use raster3d::{Rgb, Solid, Strip, EDGE, SKIRT_DEPTH};
 
 use crate::Part;
 
@@ -112,18 +112,29 @@ pub fn strips(strips: &[Strip]) -> Corners {
     out
 }
 
-/// Where a model stands, which way it faces, and whether it is seen through: the six
-/// numbers of one of its feet.
+/// Where a model stands, which way it faces, and in one whether it is seen through and its
+/// tint, seven bits a part and one that there is one: the six numbers of one of its feet.
 pub const FOOT_BYTES: u64 = 24;
 
-pub fn foot(at: [f64; 3], along: [f64; 2], sieve: bool) -> [u8; FOOT_BYTES as usize] {
+pub fn foot(
+    at: [f64; 3],
+    along: [f64; 2],
+    sieve: bool,
+    tint: Option<Rgb>,
+) -> [u8; FOOT_BYTES as usize] {
     let long = along[0].hypot(along[1]);
     let [x, z] = match long.is_finite() && long > 0.0 {
         true => along.map(|part| part / long),
         false => [0.0, 1.0],
     };
     let mut bytes = [0; FOOT_BYTES as usize];
-    let numbers = [at[0], at[1], at[2], x, z, f64::from(u8::from(sieve))];
+    // A number of the card's is exact up to 24 bits.
+    let tint = tint.map_or(0, |tint| {
+        let [red, green, blue] = tint.map(|part| u32::from(part >> 1));
+        1 << 1 | red << 2 | green << 9 | blue << 16
+    });
+    let how = f64::from(tint | u32::from(sieve));
+    let numbers = [at[0], at[1], at[2], x, z, how];
     for (to, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(numbers) {
         *to = (number as f32).to_le_bytes();
     }
@@ -137,7 +148,7 @@ pub fn part(of: &Part) -> Vec<u8> {
     // The world has the height second.
     let three = |[across, along, up]: [f32; 3]| [across, up, along];
     let numbers = [of.hub, of.turn, of.shift].map(three).concat();
-    let mut bytes = foot(of.thing.at, of.thing.along, of.thing.sieve).to_vec();
+    let mut bytes = foot(of.thing.at, of.thing.along, of.thing.sieve, of.thing.tint).to_vec();
     bytes.extend(numbers.iter().flat_map(|number| number.to_le_bytes()));
     bytes
 }

@@ -35,6 +35,9 @@ pub enum Overlook {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Overlooked {
     pub track: Vec<([WorldPoint; 2], f64)>,
+    /// The grade of each piece of track in percent as it is shown, over its middle, `[x,
+    /// height, z]`: of the overview of grades alone.
+    pub figures: Vec<([f64; 3], f64)>,
     /// Buildings and stations.
     pub places: Vec<(WorldPoint, f64)>,
     /// Trains, by the company, `None` for the player's, and their number there.
@@ -128,8 +131,11 @@ pub fn train_share(now: &TrainOperating, past: &[TrainOperating], months: f64) -
 }
 
 /// How even each piece of a line is.
-fn grades(line: &Line, out: &mut Vec<([WorldPoint; 2], f64)>) {
+fn grades(line: &Line, seen: &mut Overlooked) {
+    let out = &mut seen.track;
     let mut along = 0.0;
+    // Bends have shorter legs than pieces, and a figure for each piece.
+    let mut figure = PIECE / 2.0;
     for pair in line.points().windows(2) {
         let long = distance(pair[0], pair[1]);
         let pieces = (long / PIECE).ceil().max(1.0);
@@ -146,6 +152,17 @@ fn grades(line: &Line, out: &mut Vec<([WorldPoint; 2], f64)>) {
                 [0, 1].map(|axis| pair[0][axis] + (pair[1][axis] - pair[0][axis]) * part)
             };
             out.push(([at(from), at(to)], share.clamp(0.0, 1.0)));
+        }
+        while figure <= along + long && long > 0.0 {
+            let ends = [figure - PIECE / 2.0, figure + PIECE / 2.0];
+            let ends = ends.map(|at| at.clamp(0.0, line.length()));
+            let run = (ends[1] - ends[0]).max(f64::MIN_POSITIVE);
+            let rise = line.height_at(ends[1]) - line.height_at(ends[0]);
+            let part = (figure - along) / long;
+            let at = [0, 1].map(|axis| pair[0][axis] + (pair[1][axis] - pair[0][axis]) * part);
+            let place = [at[0], line.height_at(figure), at[1]];
+            seen.figures.push((place, shown_grade((rise / run).abs())));
+            figure += PIECE;
         }
         along += long;
     }
@@ -164,7 +181,7 @@ impl Session {
         match what {
             Overlook::Grade => {
                 for (_, line) in lines {
-                    grades(line, &mut seen.track);
+                    grades(line, &mut seen);
                 }
             }
             Overlook::Traffic => self.see_traffic(&lines, &mut seen),
@@ -331,9 +348,14 @@ mod tests {
         let line = |rise: f64| {
             let points = vec![[0.0, 0.0], [333.0, 0.0]];
             let line = Line::new(points, vec![10.0, 10.0 + rise], vec![plain], [None, None]);
-            let mut out = Vec::new();
-            grades(&line.expect("a line"), &mut out);
-            out
+            let mut seen = Overlooked::default();
+            grades(&line.expect("a line"), &mut seen);
+            // A figure over each piece, and none is cut at what is all red.
+            assert_eq!(seen.figures.len(), seen.track.len());
+            let shown = shown_grade((rise / 333.0).abs());
+            let all = seen.figures.iter();
+            assert!(all.clone().all(|(_, grade)| (grade - shown).abs() < 0.001));
+            seen.track
         };
         // Ten pieces; six percent shown is 11.78 up on each.
         let flat = line(0.0);
