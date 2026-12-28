@@ -40,7 +40,7 @@ Every save has its spell, behind the scenario's own clock (`+0x51` to `+0x61`): 
 `engine/src/weather.rs`, field `weather` 1 in a game's record.
 
 - **Its draws are a stream of their own**, so that nothing else of a game moves by them. Until the first storm a game with weather is the same as one without (tested on *Ireland*).
-- **The window shows the game's own weather** in place of the round that was declared before, unless the player holds another grade, which stays a picture. A train's pane says *the weather is bad* where that is what holds it most.
+- **The window shows the game's own weather** in place of the round that was declared before, unless the player holds another grade, which stays a picture. A train's pane says *a storm slows every train* where that is what holds it most, and says it beside any other reason. The log has when a storm comes and goes; in a kept game that is opened again up to a month late, as it is read by the month there.
 - **A save's spell is taken over** in a game begun by `save_state` 8.
 - *Declared:* what begins or ends within a tick, some 22 hours of the calendar, does so at its end.
 - *Not here:* the event that starts a storm, and lightning or thunder in the rules, of which there is none.

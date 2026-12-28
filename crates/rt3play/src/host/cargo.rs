@@ -342,7 +342,8 @@ impl SessionHost {
             }
             rows.extend(goods.iter().map(one));
             let ago = now.and_then(|now| usize::try_from(now - year.year).ok());
-            let books = ago.map_or_else(Vec::new, |ago| self.book_rows(ago));
+            let freight = all.iter().map(|line| line.dollars).sum();
+            let books = ago.map_or_else(Vec::new, |ago| self.book_rows(ago, freight));
             rows.extend(books.into_iter().map(|(name, sum)| LedgerRow {
                 head: false,
                 name,

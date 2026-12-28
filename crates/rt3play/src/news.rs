@@ -285,7 +285,7 @@ pub fn card(said: &Said, session: &Session, skin: Option<&Skin>, who: Who) -> Ca
         Voice::Event(id) => session.event(id),
         Voice::Economy { from, to } => return economy(date, from, to, skin),
         Voice::Money(news) => return of_money(date, news, session),
-        Voice::Company(news) => return of_company(date, news, session, who),
+        Voice::Company(news) => return of_company(date, news, session, (who, skin)),
         Voice::Closed(works) => return closed(date, works, session),
         Voice::City(news) => return of_city(date, news, session, skin),
     };
@@ -371,7 +371,11 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
             words.replace(&format!("%{}", at + 1), part)
         })
     };
-    let mine = session.player().name.clone();
+    // A company that was not taken over has no name of its own.
+    let own_railway = session.railways().and_then(|all| all.own.as_ref());
+    let mine = own_railway
+        .map_or("Your company", |own| &own.name)
+        .to_string();
     let (kind, words) = match news {
         CityNews::Offers { city, sum: offered } => (
             Kind::Message,
@@ -416,12 +420,24 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
     }
 }
 
+/// What the original tells of a character, by the name: its strings have the lives in the
+/// order of the names.
+fn life(skin: &Skin, name: &str) -> Option<String> {
+    const LIVES: i64 = 2494;
+    let mut all = 1..rt3_kit::rivals::CHARACTERS as i64;
+    let named = |id: &i64| skin.string(rt3_kit::rivals::CHARACTER_NAMES + id);
+    let id = all.find(|id| named(id).is_some_and(|one| one.trim() == name))?;
+    let words = skin.string(LIVES + id)?;
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!words.is_empty()).then_some(words)
+}
+
 /// What may be done with another company's line.
 pub(crate) fn joining(session: &Session) -> &'static str {
     match session.shares_track() {
         true => {
-            "You can lay track into its line and run over it, to its stations too. It then gets \
-             the part of what your trains bring that its track is of their way."
+            "You can join your track to its line and run to its stations. It then gets a part of \
+             what those trips bring."
         }
         false => "You can lay track across its line, but not join it.",
     }
@@ -583,7 +599,12 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
 
 /// What happened to another company (declared wording; the original has a line of news for
 /// a bankruptcy and a dialog for an end).
-fn of_company(date: String, news: CompanyNews, session: &Session, runs: Who) -> Card {
+fn of_company(
+    date: String,
+    news: CompanyNews,
+    session: &Session,
+    (runs, skin): (Who, Option<&Skin>),
+) -> Card {
     let rivals = session.rivals();
     let of = |company: u32| rivals.iter().find(|one| one.id == company);
     let named = |company: u32| of(company).map_or("A company", |one| one.name);
@@ -634,6 +655,11 @@ fn of_company(date: String, news: CompanyNews, session: &Session, runs: Who) -> 
                     named(company),
                     joining(session)
                 ),
+            };
+            let life = who.as_deref().and_then(|name| life(skin?, name));
+            let line = match life {
+                Some(life) => format!("{line}\n\n{life}"),
+                None => line,
             };
             (
                 format!(
@@ -725,7 +751,26 @@ pub fn status(session: &Session, skin: Option<&Skin>) -> Vec<String> {
         let mut values = said.values.iter().copied();
         Some(written(&event.text, &said, &mut values, session, skin))
     });
-    lines.filter(|line| !line.is_empty()).collect()
+    let mut lines: Vec<String> = lines.filter(|line| !line.is_empty()).collect();
+    lines.extend(offers(session));
+    lines
+}
+
+/// What the cities offer now to who connects them.
+fn offers(session: &Session) -> Option<String> {
+    let offers = session.city_offers();
+    let offers: Vec<String> = offers
+        .map(|(city, sum)| {
+            let name = &session.places()[city].name;
+            format!("{name} {}", crate::host::money(sum as f64))
+        })
+        .collect();
+    (!offers.is_empty()).then(|| {
+        format!(
+            "Offered to the first railway that joins the city to another: {}.",
+            offers.join(", ")
+        )
+    })
 }
 
 #[cfg(test)]

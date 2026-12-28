@@ -36,6 +36,11 @@ The words above the map always say what to do next, and name the towns.
 - **A river is wider than it looks**, as in the original: a blue line shows its banks while you build.
   Track goes over it on a bridge. At night the ground is lighter while you build.
 - **A train** (the train hammer): buy it, choose its stops, *Dispatch*, and let the clock run with `P`.
+- **Other companies:** you may join your track to theirs and run to their stations. They get the part
+  of each trip's pay that their track is of the way, so a train between two of their stations brings
+  you nothing. The train window says how much it is before you send the train.
+- **A city's offer** stands behind its name on the map. Click it in the *Log* to go there. It is paid
+  once a station there is joined to another city.
 
 ## While you watch
 

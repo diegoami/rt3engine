@@ -205,6 +205,8 @@ pub(crate) fn track(refusal: &TrackRefusal) -> Words {
     })
 }
 
+const STORM: &str = "a storm slows every train";
+
 /// How fast a train goes, and why no faster. `None` while it stands at a stop.
 pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
     if let Some(trouble) = pace.trouble {
@@ -227,7 +229,7 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
         (1.0 - pace.bends, "the track bends"),
         (pace.deck, "it is on a bridge"),
         (if steam_is_dry { 0.5 } else { 1.0 }, "it is out of water"),
-        (pace.weather, "the weather is bad"),
+        (pace.weather, STORM),
     ];
     let least = parts.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
     let slow = least.0 < 0.95;
@@ -242,8 +244,13 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
         (false, true) => least.1.to_string(),
         (false, false) => "that is all it can do".to_string(),
     };
+    // It is said beside whatever slows the train more.
+    let storm = match pace.weather < 1.0 && least.1 != STORM {
+        true => " A storm slows every train by a fifth.",
+        false => "",
+    };
     Some(format!(
-        "{:.0} of {:.0} miles an hour: {why}.",
+        "{:.0} of {:.0} miles an hour: {why}.{storm}",
         pace.speed, pace.top
     ))
 }
