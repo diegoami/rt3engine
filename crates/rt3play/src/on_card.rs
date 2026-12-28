@@ -300,7 +300,7 @@ struct Given {
     map: Option<Vec<Line>>,
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
-    still: Option<(BuiltKey, u64, Near)>,
+    still: Option<(BuiltKey, (u64, bool), Near)>,
     /// The squares that are in a stream.
     wet: HashSet<[i64; 2]>,
     /// Where the earth is worn, for all that is built.
@@ -616,8 +616,8 @@ impl Given {
             }
             self.worn = Some((built, worn));
         }
-        // No tree stands in the way of a map's colours.
-        let now = (built, turn, near);
+        // No tree stands in the way of a map's colours, or of track where that is wanted.
+        let now = (built, (turn, world.grove.is_some()), near);
         if self.still != Some(now) {
             self.stand(world, built, near)?;
             self.still = Some(now);

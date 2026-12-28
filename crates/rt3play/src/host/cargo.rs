@@ -6,7 +6,9 @@ use engine::session::BuiltStation;
 use rt3_kit::typed::plain_name;
 
 use super::{money, short_label, SessionHost};
-use crate::railway::{ChoicePlace, ChoiceView, LedgerRow};
+use crate::railway::{
+    ChoicePlace, ChoiceView, LedgerCell, LedgerLine, LedgerLists, LedgerPage, LedgerRow,
+};
 use client_core::Tool;
 
 /// The least of a cargo that a table lists, in loads.
@@ -184,14 +186,121 @@ impl SessionHost {
         Some(words)
     }
 
-    /// Tells the host whether the ledger is open: it is read only then.
-    pub fn read_ledger(&mut self, open: bool) {
+    /// Tells the host which page of the ledger is open: it is read only then.
+    pub fn read_ledger(&mut self, open: Option<LedgerPage>) {
         self.ledger = open;
+    }
+
+    /// The list of the open page, in the order in which the company came to its rows.
+    pub(super) fn ledger_lists(&self) -> LedgerLists {
+        match self.ledger {
+            Some(LedgerPage::Trains) => self.train_book(),
+            Some(LedgerPage::Stations) => self.station_book(),
+            _ => LedgerLists::default(),
+        }
+    }
+
+    fn train_book(&self) -> LedgerLists {
+        let session = &self.session;
+        let year = session.date().map(|date| date.year as i32);
+        let books = session.prices().is_some() && year.is_some();
+        let years = year.map_or(["this year".to_string(), "last year".to_string()], |year| {
+            [year.to_string(), (year - 1).to_string()]
+        });
+        let [this, last] = years;
+        let head = |above: &str, below: &str| [above.to_string(), below.to_string()];
+        let mut lists = LedgerLists {
+            heads: vec![
+                head("", "Type"),
+                head("Years", "old"),
+                head("", "Oil"),
+                head("", "Water"),
+                head("", "Sand"),
+                head("", "Speed"),
+                head("Profit", &this),
+                head("Profit", &last),
+                head("Profit", "in all"),
+            ],
+            lines: Vec::new(),
+        };
+        for train in session.trains() {
+            let haul = train.haul;
+            let part = |part: f64| number(Some(part * 100.0), |part| format!("{part:.0}%"));
+            let none = || number(None, |_| String::new());
+            let stores = match haul {
+                Some(haul) => [haul.oil, haul.water, haul.sand].map(part),
+                None => [none(), none(), none()],
+            };
+            let old = haul
+                .zip(year)
+                .map(|(haul, year)| f64::from((year - haul.bought).max(0)));
+            let speed = session.pace(train.id).map(|pace| pace.speed);
+            let profit = train.operating.map(|one| one.profit());
+            let (before, all) = train.profits.unzip();
+            let paid = |sum: Option<f64>| number(sum.filter(|_| books), money);
+            let [oil, water, sand] = stores;
+            let title = self.engine_title(&train.consist.locomotive);
+            lists.lines.push(LedgerLine {
+                id: train.id,
+                picture: Some(train.consist.locomotive.clone()),
+                cells: vec![
+                    LedgerCell {
+                        words: title,
+                        value: None,
+                    },
+                    number(old, |old| format!("{old:.0}")),
+                    oil,
+                    water,
+                    sand,
+                    number(speed, |speed| format!("{speed:.0}")),
+                    paid(profit),
+                    paid(before.flatten()),
+                    paid(all),
+                ],
+            });
+        }
+        lists
+    }
+
+    fn station_book(&self) -> LedgerLists {
+        let session = &self.session;
+        let head = |above: &str, below: &str| [above.to_string(), below.to_string()];
+        let mut lists = LedgerLists {
+            heads: vec![
+                head("", "Name"),
+                head("Year", "built"),
+                head("Cargo", "out"),
+                head("Cargo", "in"),
+                head("Revenue", "out"),
+                head("Revenue", "in"),
+            ],
+            lines: Vec::new(),
+        };
+        for station in session.built_stations() {
+            let went = session.traffic(station.id);
+            let loads = |loads: Option<f64>| number(loads, |loads| format!("{loads:.0}"));
+            lists.lines.push(LedgerLine {
+                id: station.id,
+                picture: None,
+                cells: vec![
+                    LedgerCell {
+                        words: self.short_name(&station.label),
+                        value: None,
+                    },
+                    number(station.built.map(f64::from), |year| format!("{year:.0}")),
+                    loads(went.map(|went| went.out[0])),
+                    loads(went.map(|went| went.into[0])),
+                    number(went.map(|went| went.out[1]), money),
+                    number(went.map(|went| went.into[1]), money),
+                ],
+            });
+        }
+        lists
     }
 
     /// What each year's cargo brought, the present year first.
     pub(super) fn ledger_rows(&self) -> Vec<LedgerRow> {
-        if !self.ledger {
+        if self.ledger != Some(LedgerPage::Accounts) {
             return Vec::new();
         }
         let now = self.session.date().map(|date| date.year as i32);
@@ -298,5 +407,13 @@ impl SessionHost {
             names.join(", ")
         );
         (rows, words)
+    }
+}
+
+/// A figure in a list of the ledger; one that is not known is a dash.
+fn number(value: Option<f64>, words: impl Fn(f64) -> String) -> LedgerCell {
+    LedgerCell {
+        words: value.map_or_else(|| "-".to_string(), words),
+        value,
     }
 }

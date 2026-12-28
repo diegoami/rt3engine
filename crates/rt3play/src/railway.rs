@@ -269,6 +269,48 @@ pub struct LedgerRow {
     pub dollars: String,
 }
 
+/// A page of the ledger.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum LedgerPage {
+    #[default]
+    Accounts,
+    Trains,
+    Stations,
+}
+
+impl LedgerPage {
+    pub const ALL: [LedgerPage; 3] = [
+        LedgerPage::Accounts,
+        LedgerPage::Trains,
+        LedgerPage::Stations,
+    ];
+}
+
+/// A cell of a list in the ledger: what it says, and what it is sorted by. One without a value
+/// is sorted by its words, and stands after those with one.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LedgerCell {
+    pub words: String,
+    pub value: Option<f64>,
+}
+
+/// A row of such a list: a train or a station by its number.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LedgerLine {
+    pub id: usize,
+    /// The locomotive that is drawn in place of the first cell's words.
+    pub picture: Option<String>,
+    pub cells: Vec<LedgerCell>,
+}
+
+/// The list that is open in the ledger: its headings, in two lines each, and its rows as the
+/// company has them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LedgerLists {
+    pub heads: Vec<[String; 2]>,
+    pub lines: Vec<LedgerLine>,
+}
+
 /// A page of the company's money, or of the player's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BankPage {
@@ -367,6 +409,8 @@ pub struct Railway {
     pub choice: Option<ChoiceView>,
     pub takes: Option<String>,
     pub ledger: Vec<LedgerRow>,
+    /// The ledger's list of trains or of stations, while that page is open.
+    pub lists: LedgerLists,
     /// The names of the cargoes the map trades, for the map of one.
     pub cargo_names: Vec<String>,
     /// Whether the company has bonds and shares in this game, and the player money; the

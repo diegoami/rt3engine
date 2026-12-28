@@ -663,6 +663,7 @@ fn settle(
     chrome.tell_menu(card, times, speed);
     let set = chrome.options();
     host.set_light(set.noon, set.night, set.weather);
+    host.set_trees_aside(set.trees_aside);
     kept.keep(chrome.options());
 }
 

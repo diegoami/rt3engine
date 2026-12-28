@@ -7,15 +7,14 @@
 //! Declared: it stands on the original's dialog frame with this client's lettered
 //! buttons, a train can be told several cargoes, and the caboose
 //! and the dining car are not offered. The least and the most cars stand in a row of numbers
-//! each. The second stands at the original's
-//! button for the ledger, and shows of it what trains earned.
+//! each. The second is the ledger, in a file of its own (`ledger.rs`).
 
 use engine::carriage::{CargoChoice, MOST_CARS};
 use raster2d::Frame;
 use rt3_kit::typed::plain_name;
 
 use super::*;
-use crate::railway::ChoiceView;
+use crate::railway::{ChoiceView, LedgerPage};
 
 /// Names beside each other on the sheet.
 const COLUMNS: usize = 3;
@@ -46,11 +45,13 @@ pub(super) struct CargoDesk {
     /// first, then each.
     choosing: bool,
     place: usize,
-    /// Whether the ledger is open.
-    ledger: bool,
+    /// Whether the ledger is open, at which page, and how that is sorted.
+    pub(super) ledger: bool,
+    pub(super) page: LedgerPage,
+    pub(super) order: Option<super::ledger::Order>,
     /// The first row that shows, of the names or of the ledger's lines, and of the
     /// table over the pane.
-    first: usize,
+    pub(super) first: usize,
     table: usize,
 }
 
@@ -143,20 +144,17 @@ impl Chrome {
 
     /// The open sheet of the two.
     pub fn cargo_desk_rect(&self) -> Option<Rect> {
-        let ledger = self.cargo.ledger && self.railway.express;
-        // The choice has two lines of words more.
-        let middle = match ledger {
-            true => 310.0,
-            false => 378.0 + 52.0 * (self.choice_rows() - 1) as f64,
-        };
-        (ledger || self.choice().is_some()).then(|| self.sheet(middle))
+        // Two lines of words stand over the names.
+        let middle = 378.0 + 52.0 * (self.choice_rows() - 1) as f64;
+        let choice = self.choice().map(|_| self.sheet(middle));
+        self.ledger_rect().or(choice)
     }
 
     pub(super) fn cargo_desk_shown(&self) -> CargoDesk {
         self.cargo
     }
 
-    fn line_height(&self) -> i64 {
+    pub(super) fn line_height(&self) -> i64 {
         self.skin.line(&self.board, Face::Body)
     }
 
@@ -196,13 +194,16 @@ impl Chrome {
 
     /// The buttons of the open sheet.
     pub(super) fn cargo_buttons(&self) -> Vec<Placed> {
-        let Some(sheet) = self.cargo_desk_rect() else {
+        if self.ledger_rect().is_some() {
+            return self.ledger_buttons();
+        }
+        let (Some(sheet), Some(view)) = (self.cargo_desk_rect(), self.choice()) else {
             return Vec::new();
         };
         let page = self.sheet_page(sheet);
         let mut placed = Vec::new();
         let (room, rows, all) =
-            if let Some(view) = self.choice() {
+            {
                 let h = self.head_height();
                 if view.places.len() > 1 {
                     for (by, x) in [(-1, page.x), (1, page.right() - h)] {
@@ -272,9 +273,6 @@ impl Chrome {
                     },
                 ));
                 (room, rows, view.cargo.len().div_ceil(COLUMNS))
-            } else {
-                let rows = (page.h / self.line_height()).max(1) as usize;
-                (page, rows, self.railway.ledger.len())
             };
         let size = self.art(44.0);
         for (by, there) in [
@@ -302,16 +300,13 @@ impl Chrome {
 
     /// Scrolls the open sheet by rows, no further than its end.
     pub(super) fn scroll_cargo(&mut self, by: i32) {
-        let Some(sheet) = self.cargo_desk_rect() else {
+        if self.ledger_rect().is_some() {
+            return self.scroll_ledger(by);
+        }
+        let (Some(sheet), Some(view)) = (self.cargo_desk_rect(), self.choice()) else {
             return;
         };
-        let (rows, all) = match self.choice() {
-            Some(view) => (self.names_room(sheet).2, view.cargo.len().div_ceil(COLUMNS)),
-            None => (
-                (self.sheet_page(sheet).h / self.line_height()).max(1) as usize,
-                self.railway.ledger.len(),
-            ),
-        };
+        let (rows, all) = (self.names_room(sheet).2, view.cargo.len().div_ceil(COLUMNS));
         let last = all.saturating_sub(rows);
         self.cargo.first = (self.cargo.first)
             .saturating_add_signed(by as isize)
@@ -348,6 +343,9 @@ impl Chrome {
 
     /// The open sheet, its words and its buttons.
     pub(super) fn draw_cargo_desk(&self, frame: &mut Frame, state: &ChromeState) {
+        if self.ledger_rect().is_some() {
+            return self.draw_ledger(frame, state);
+        }
         let Some(sheet) = self.cargo_desk_rect() else {
             return;
         };
@@ -390,34 +388,6 @@ impl Chrome {
                     ..page
                 };
                 self.centred(frame, Face::Body, words, row, ink);
-            }
-        } else {
-            let rows = (page.h / line).max(1) as usize;
-            let shown = self.railway.ledger.iter().skip(self.cargo.first).take(rows);
-            for (nth, row) in shown.enumerate() {
-                let y = page.y + nth as i64 * line;
-                let ink = if row.head { paint::NOTE } else { paint::INK };
-                let cargo = (!row.head).then_some(row.name.as_str());
-                let at = (page.x + self.art(8.0), y);
-                let picture = cargo.map_or(0, |cargo| {
-                    self.skin.cargo(frame, &self.board, Some(cargo), at, line)
-                });
-                let mut write = |words: &str, x: i64| {
-                    let at = (x, y);
-                    self.skin
-                        .write(frame, &self.board, Face::Body, words, at, ink, page.right());
-                };
-                let indent = if row.head {
-                    0
-                } else {
-                    self.art(16.0) + picture
-                };
-                write(&row.name, page.x + indent);
-                // The figures end below each other.
-                for (words, end) in [(&row.loads, 0.68), (&row.dollars, 0.98)] {
-                    let w = self.skin.width(&self.board, Face::Body, words);
-                    write(words, page.x + (page.w as f64 * end) as i64 - w);
-                }
             }
         }
         for placed in self.cargo_buttons() {
@@ -483,11 +453,6 @@ impl Chrome {
             .table_first(rows)
             .saturating_add_signed(by as isize)
             .min(all.saturating_sub(rows));
-    }
-
-    /// Whether the ledger is to be read from the session.
-    pub fn wants_ledger(&self) -> bool {
-        self.cargo.ledger
     }
 
     /// The arrows beside the table over the pane, where it has more rows than fit.

@@ -451,6 +451,24 @@ pub struct CargoLine {
     pub dollars: f64,
 }
 
+/// What the company's trains took from a station and brought to it: the loads, and the dollars
+/// they were paid. What left counts when it is paid, at the end of its way.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Traffic {
+    pub out: [f64; 2],
+    pub into: [f64; 2],
+}
+
+impl Traffic {
+    fn and(self, other: Traffic) -> Traffic {
+        let add = |a: [f64; 2], b: [f64; 2]| [a[0] + b[0], a[1] + b[1]];
+        Traffic {
+            out: add(self.out, other.out),
+            into: add(self.into, other.into),
+        }
+    }
+}
+
 /// A cargo at a station: what there is of it and what a load is worth.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Goods {
@@ -524,6 +542,8 @@ pub struct Aboard {
     /// Where and when it left, and which of those it took there: what the stations
     /// learn a way from.
     left: Option<(usize, u64, [bool; 3])>,
+    /// The station its cars were loaded at. A view, not in the digest.
+    origin: Option<usize>,
     /// The days its goods have aged.
     day: u64,
     /// The territory it last stopped in, in a game that counts by territory.
@@ -594,6 +614,8 @@ pub struct Carriage {
     abroad: Option<Abroad>,
     /// What each year's cargo was paid, by cargo. A view, not in the digest.
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    /// What left each station and came to it, by the month. A view, not in the digest.
+    traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
     /// The version of the freight's own rules, from the start on.
@@ -613,6 +635,7 @@ pub struct Carriage {
 pub(crate) struct Counts {
     loads: Vec<Count>,
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
+    traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
     abroad: Hauls,
     speeds: Option<Speeds>,
 }
@@ -636,6 +659,7 @@ impl Carriage {
             counts: vec![Count::default(); opening.freight.map().cargo.len()],
             served: BTreeMap::new(),
             takings: BTreeMap::new(),
+            traffic: BTreeMap::new(),
             abroad: None,
             speeds: None,
             version: 1,
@@ -671,6 +695,7 @@ impl Carriage {
             counts: vec![Count::default(); self.counts.len()],
             served: BTreeMap::new(),
             takings: BTreeMap::new(),
+            traffic: BTreeMap::new(),
             abroad: self.abroad.as_ref().map(|abroad| Abroad {
                 map: Arc::clone(&abroad.map),
                 stations: BTreeMap::new(),
@@ -760,6 +785,7 @@ impl Carriage {
     pub(crate) fn count_for(&mut self, other: &mut Counts) {
         std::mem::swap(&mut self.counts, &mut other.loads);
         std::mem::swap(&mut self.takings, &mut other.takings);
+        std::mem::swap(&mut self.traffic, &mut other.traffic);
         std::mem::swap(&mut self.speeds, &mut other.speeds);
         if let Some(abroad) = &mut self.abroad {
             std::mem::swap(&mut abroad.hauls, &mut other.abroad);
@@ -1086,6 +1112,18 @@ impl Carriage {
             .collect()
     }
 
+    /// What left a station and came to it in the last twelve months, this one among them.
+    pub fn traffic(&self, tick: u64, station: usize) -> Traffic {
+        let last = self.month_of(tick);
+        let months = self.traffic.get(&station).into_iter().flatten();
+        let lately = months.filter(|(month, _)| **month + 12 > last);
+        lately.fold(Traffic::default(), |sum, (_, one)| sum.and(*one))
+    }
+
+    fn month_of(&self, tick: u64) -> u32 {
+        (tick / u64::from(self.ticks_per_month.max(1))) as u32
+    }
+
     /// Whether a cargo is of the three.
     pub fn is_express(&self, cargo: &str) -> bool {
         KINDS.iter().any(|kind| kind.eq_ignore_ascii_case(cargo))
@@ -1222,6 +1260,7 @@ impl Carriage {
         self.freight(tick).reckon(leg.from, leg.to, cars, admits);
         self.aboard.day = self.day(tick);
         self.aboard.from = self.territory(leg.from);
+        self.aboard.origin = Some(leg.from);
         let town = self.freight(tick).town_of_stop(leg.from);
         self.aboard.town = town;
         self.depart(tick, leg);
@@ -1340,6 +1379,7 @@ impl Carriage {
     pub fn unload(&mut self, tick: u64, at: usize) -> (f64, f64) {
         self.age(tick, false);
         let gait = self.aboard.gait.take();
+        let origin = self.aboard.origin.take();
         let left = self.aboard.left.take().filter(|_| self.has_express());
         if let Some((from, left, kinds)) = left {
             let month = f64::from(self.ticks_per_month);
@@ -1365,6 +1405,20 @@ impl Carriage {
             ] {
                 line.0 += f64::from(car.loads);
                 line.1 += paid;
+            }
+            let (loads, month) = (f64::from(car.loads), self.month_of(tick));
+            let sides = [
+                (origin, [loads, paid], [0.0; 2]),
+                (Some(at), [0.0; 2], [loads, paid]),
+            ];
+            for (station, out, into) in sides {
+                let Some(station) = station else {
+                    continue;
+                };
+                let months = self.traffic.entry(station).or_default();
+                let sum = months.entry(month).or_default();
+                *sum = sum.and(Traffic { out, into });
+                months.retain(|one, _| one + 12 > month);
             }
             self.counts[car.cargo].year += car.loads;
             if let (Some(speeds), Some(gait)) = (&mut self.speeds, gait) {
@@ -1453,6 +1507,7 @@ impl Carriage {
             cars: cars.take(MOST_CARS).collect(),
             day: self.day(tick),
             from: self.territory(last),
+            origin: Some(last),
             town: self.freight(tick).town_of_stop(last),
             gait: run.and_then(|run| {
                 let run = run * crate::bridge::PIECE;

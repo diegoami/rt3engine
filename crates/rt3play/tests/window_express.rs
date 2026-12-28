@@ -13,6 +13,7 @@ use engine::freight::{Draw, Freight, Placed};
 use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
 use rt3play::chrome::{Closed, Control, List, Rect};
 use rt3play::log::Topic;
+use rt3play::railway::LedgerPage;
 use rt3play::{HostKey, PointerState, Poll};
 
 /// The shared map's pit and market with a street of houses in each town, whose people
@@ -292,6 +293,81 @@ fn a_train_says_what_it_carries_and_the_ledger_what_each_year_brought() {
         window.host.railway().ledger.is_empty(),
         "read only while open"
     );
+}
+
+/// The ledger's lists of trains and stations (#693): what they say is what was paid, a click on
+/// a heading sorts by it, the largest first, and another turns that round, and a click on a row
+/// goes to what it is of.
+#[test]
+fn the_ledger_lists_trains_and_stations_and_sorts_them_by_any_heading() {
+    let mut window = game(0);
+    let [west, east] = dispatched(&mut window);
+    let trips = |window: &Window| window.host.session().trip_receipts().len();
+    while trips(&window) < 3 {
+        window.host.advance(1);
+    }
+    window.click_control(Control::Ledger, 2_400);
+    settle(&mut window, 2_450);
+    assert!(
+        window.host.railway().lists.lines.is_empty(),
+        "read only while open"
+    );
+    window.click_control(Control::TurnLedger(LedgerPage::Stations), 2_500);
+    settle(&mut window, 2_600);
+    settle(&mut window, 2_700);
+    let session = window.host.session();
+    let went = [west, east].map(|id| session.traffic(id).expect("a game with freight"));
+    let paid: f64 = session.takings()[0]
+        .lines
+        .iter()
+        .map(|line| line.dollars)
+        .sum();
+    for way in [0, 1].map(|way| went.map(|one| [one.out, one.into][way])) {
+        let sum: f64 = way.iter().map(|one| one[1]).sum();
+        assert!((sum - paid).abs() < 1.0 && paid > 0.0, "{sum} for {paid}");
+    }
+    assert!((went[0].out[0] - went[1].into[0]).abs() < 1e-9);
+
+    let ids = |window: &Window| -> Vec<usize> {
+        let lines = window.chrome.ledger_lines().into_iter();
+        lines.map(|line| line.id).collect()
+    };
+    assert_eq!(ids(&window), [west, east], "as they were built");
+    window.click_control(Control::SortLedger(5), 2_800);
+    settle(&mut window, 2_900);
+    let first = ids(&window);
+    let into = |id: usize| window.host.session().traffic(id).expect("freight").into[1];
+    assert!(into(first[0]) >= into(first[1]));
+    window.click_control(Control::SortLedger(5), 3_000);
+    settle(&mut window, 3_100);
+    assert_eq!(ids(&window), [first[1], first[0]], "turned round");
+    window.click_control(Control::LedgerRow(east), 3_200);
+    settle(&mut window, 3_300);
+    let sheet = window.chrome.cargo_sheet().expect("the station's sheet");
+    assert_eq!(sheet.station, Some(east));
+    assert!(
+        window.chrome.cargo_desk_rect().is_some(),
+        "the book stays open"
+    );
+
+    window.click_control(Control::TurnLedger(LedgerPage::Trains), 3_400);
+    settle(&mut window, 3_500);
+    settle(&mut window, 3_600);
+    let lists = window.host.railway().lists;
+    let session = window.host.session();
+    let train = &session.trains()[0];
+    let (own, all) = (
+        train.operating.expect("its account"),
+        train.profits.expect("sums"),
+    );
+    assert_eq!(all, (None, own.profit()), "its first year");
+    assert_eq!(lists.lines.len(), 1);
+    assert_eq!(lists.heads.len(), lists.lines[0].cells.len());
+    let id = train.id;
+    window.click_control(Control::LedgerRow(id), 3_700);
+    settle(&mut window, 3_800);
+    assert!(has(&window, Control::AllTrains), "the train's own pane");
+    whole(window.chrome.cargo_desk_rect().expect("the ledger"));
 }
 
 /// By the rules of 1.06 a train told to take one cargo alone takes it at a loss: the sheet

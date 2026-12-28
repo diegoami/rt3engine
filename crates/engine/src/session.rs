@@ -23,7 +23,7 @@ use rt3_kit::save::SaveGame;
 use rt3_kit::typed::CargoType;
 
 use crate::carriage::{
-    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Goods, Leg, Opening, Takings,
+    Aboard, CargoChoice, CargoChoices, CargoLine, Carriage, Goods, Leg, Opening, Takings, Traffic,
     Travellers, EXPRESS_VERSION,
 };
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
@@ -546,6 +546,8 @@ pub struct BuiltStation {
     pub serves: Vec<String>,
     /// 0 small, 1 medium, 2 large. A larger one reaches further.
     pub size: usize,
+    /// The year it was built in, in a game with dates.
+    pub built: Option<i32>,
 }
 
 /// What a station sells from: a ring on the map, and the buildings in the cells within it,
@@ -3023,6 +3025,7 @@ impl Session {
             label,
             serves,
             size,
+            built: self.date().map(|date| date.year as i32),
         });
         let year = self.date().map_or(0, |date| date.year as i32);
         if let Some(carriage) = &mut self.carriage {
@@ -3157,6 +3160,12 @@ impl Session {
     pub fn takings(&self) -> Vec<Takings> {
         let carriage = self.carriage.as_ref();
         carriage.map_or_else(Vec::new, |carriage| carriage.takings())
+    }
+
+    /// What left a station and came to it with the company's trains in the last twelve months.
+    pub fn traffic(&self, station: usize) -> Option<Traffic> {
+        let carriage = self.carriage.as_ref()?;
+        Some(carriage.traffic(self.tick, station))
     }
 
     /// Whether a cargo is one of passengers, mail and troops.
@@ -3492,6 +3501,14 @@ impl Session {
         let haul = train.haul?;
         let year = self.date().map_or(0, |date| date.year as i32);
         Some(upkeep * crate::pull::older(year - haul.bought, haul.oil))
+    }
+
+    /// What one of the company's trains costs to keep for a year as it is today, without its
+    /// fuel. `None` in a sandbox.
+    pub fn train_upkeep(&self, id: usize) -> Option<f64> {
+        let trains = self.trains();
+        let train = trains.iter().find(|train| train.id == id)?;
+        self.locomotive_upkeep(self.prices.as_ref()?, train)
     }
 
     /// The locomotives' upkeep for a year, with what events do to it.

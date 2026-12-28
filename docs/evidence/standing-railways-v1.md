@@ -150,24 +150,31 @@ A game that began before keeps its books as they were.
 | **Before the game** each building does its work as often as byte 913 says, whatever it would need for it. What is made from something counts in loads, and several ways to make things share the number; a warehouse gives what its type stores | read (`0x00410227`, `0x00410bb3`, `0x00410f16`, `0x00411062`); **the first day here is the original's save, station by station and to the load** |
 | **After that nothing is made, used, moved or wasted** | read (`0x00410227`, `0x00450051`) |
 | **A train takes whatever lies at the stop,** whatever it earns: ammunition, weapons and diesel before the rest, by how much there is of a load. No passengers, mail or troops board | read (`0x0047fb98`; the three are told by name where `+0x4afb` is set). Seen: four loads of ammunition went from *Petersburg* to *Norfolk*, and the map's page counted them |
-| **At the two ports, *New York Crossing* and *Norfolk*, a train takes nothing on.** It puts down what it brings, and it stays there | read (`0x0047fb8a`): the map has byte `+0x5c9` of these two stations set, and of no other on any map. The switch for it is on the station's window in the map's editor (`0x005069b2`, `0x00506140`) |
+| **At the two ports, *New York Crossing* and *Norfolk*, a train takes nothing on.** It puts down what it brings, and it stays there | seen: with four cars allowed at *Norfolk* it went back empty. Read (`0x0047fb8a`): the map has byte `+0x5c9` of these two stations set, and of no other on any map. The switch for it is on the station's window in the map's editor (`0x005069b2`, `0x00506140`) |
 
 **For it the player can say how many cars a train takes at the most,** 0 to 8 at each stop, as in the original ([least-cars-v1.md](least-cars-v1.md)). A new stop has 4 there too.
 
-**Played by orders alone it is won for gold** (`crates/rt3ctl/tests/war_effort_gold.rs`): a simple script that sends each empty train to the goods that count most for the way, and with them to the nearer port, has it in April 1947 with 63 orders, three locomotives and 20 months to spare. Nothing is built or bought.
+**Played by orders alone it is won for gold, and just so** (`crates/rt3ctl/tests/war_effort_gold.rs`). A simple script sends each empty train to the goods that count most for the way, and with them to the nearer port. Nothing is built or bought. What it answers to the map's questions decides:
 
-**The pace is the original's, but for the first way.** The same first trip in both, in months of the map's eight years (an hour of its clock is a month):
+| First locomotive | The second | Then | Three starts |
+|---|---|---|---|
+| steam | near *Charlottsville* | faster trains | **gold in 1948, three times:** June to August, with 48 orders |
+| steam | near *Charlottsville* | a third locomotive | gold twice, in August and September 1948; lost once |
+| electric | near *Charlottsville* | either | gold twice, from March to July 1947; lost once |
+| either | near *Pittsburgh* | a third, or faster trains | bronze with a third, lost with faster trains |
 
-| | To the first stop | Loading | *Petersburg* to *Norfolk* | Unloading |
-|---|---|---|---|---|
-| Original | 1.4 | 0.6 | 2.1 | 0.5 or more |
-| Here | **none** | 0.6 | 2.0 | 0.75 |
+**The pace is the original's.** The same first trip in both, in months of the map's eight years (an hour of its clock is a month):
+
+| | At *Petersburg* | Leaves it | At *Norfolk* |
+|---|---|---|---|
+| Original | 1.4 | 2.0 | 4.1 |
+| Here | 1.3 | 1.9 | 4.0 |
+
+For that a train that stood without stops drives to its first stop from where it stands, as in the original. *Declared:* it does so on this map alone (`first_loads` 1). In all other games such a train begins at its first stop, as before.
 
 **In the window** all of it goes by the mouse: the stops of the train that has none, its cars at each stop and its cargo, tested on this map (`window_standing.rs`). The page of a train's cargo names all cargoes here, in the original only the six that the map has.
 
-*Declared:* a train that stood without stops as the game began starts at its first stop. In the original it goes there first. On this trip that is 1.4 months, and each of the three locomotives has such a way once.
-
-*Not here:* the clock with hours, and that the map has nothing to do with money. Its company pays for its trains and track, and has enough to the end: $59.7M at first, $52.1M in April 1947.
+*Not here:* the clock with hours, and that the map has nothing to do with money. Its company pays for its trains and track, and has enough to the end: $59.7M at first, and some $1.2M less each year.
 
 ## Times
 

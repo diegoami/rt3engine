@@ -31,6 +31,7 @@ use client_core::scene::{
 };
 use engine::world::World;
 use raster3d::{Grove, Painted, Planted};
+use rt3_kit::cellstate::CellState;
 use rt3_kit::dds;
 use rt3_kit::emitters::{self, Emitter};
 use rt3_kit::pk4::Pk4Archive;
@@ -370,18 +371,27 @@ pub fn map_file(root: &Path, world: &World) -> Option<Vec<u8>> {
 /// Which cells of a map are a river's, each at the vertex it begins at; empty
 /// where the map does not say.
 fn rivers(bytes: &[u8], terrain: &TerrainLayer) -> Vec<bool> {
+    cells_that(bytes, terrain, CellState::is_flagged)
+}
+
+/// The cells of a map of which its table says so.
+fn cells_that(
+    bytes: &[u8],
+    terrain: &TerrainLayer,
+    is: fn(&CellState, usize) -> Option<bool>,
+) -> Vec<bool> {
     // Where things lie in the map's file: a session begun from a save has its
     // terrain from there, and so other places.
     let grid = rt3_kit::terrain::read_framed(bytes);
     let state = grid.and_then(|grid| rt3_kit::cellstate::read(bytes, &grid));
     let (rows, cols) = (terrain.rows, terrain.cols);
     // The table has a row and a column more than the terrain.
-    let rivers = state.map(|state| {
+    let cells = state.map(|state| {
         (0..rows * cols)
-            .map(|at| state.is_flagged(at / cols * (cols + 1) + at % cols) == Some(true))
+            .map(|at| is(&state, at / cols * (cols + 1) + at % cols) == Some(true))
             .collect()
     });
-    rivers.unwrap_or_default()
+    cells.unwrap_or_default()
 }
 
 /// The painted ground of a map, for the terrain as it is drawn. `None` where
@@ -515,6 +525,7 @@ impl Assets {
         gpu3d::Country {
             picture: picture.map(|picture| (picture.side, picture.rgba)),
             rivers: rivers(&self.map, terrain),
+            calm: cells_that(&self.map, terrain, CellState::is_calm),
             grain: texture(GRAIN),
             clouds: texture(CLOUDS),
             earth: self.archives.texture(EARTH).map(Rc::new),

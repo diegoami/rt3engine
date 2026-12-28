@@ -421,6 +421,8 @@ pub(super) struct Owned {
     over: Over,
     /// What other companies had of what this trip has brought so far.
     given: f64,
+    /// The profit of the year before, and of all years that are over. The same.
+    pub(super) years: (Option<f64>, f64),
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -537,6 +539,9 @@ pub struct TrainStatus<'a> {
     pub last: Option<&'a TripReceipt>,
     /// The current year's operating account, where the fleet tracks it.
     pub operating: Option<TrainOperating>,
+    /// Its profit of the last year, where it ran in one, and of all its years with this one.
+    /// What it cost to buy is in neither.
+    pub profits: Option<(Option<f64>, f64)>,
     /// What it takes along of water, sand and oil and what has gone wrong with it, in a
     /// game where locomotives differ in pull.
     pub haul: Option<&'a Haul>,
@@ -673,6 +678,7 @@ impl Owned {
             waits_for_cars: self.lacks_cars(),
             last: self.last.as_ref(),
             operating: Some(self.operating),
+            profits: Some((self.years.0, self.years.1 + self.operating.profit())),
             haul: self.pulled.as_ref().map(|pulled| &pulled.haul),
         }
     }
@@ -1475,6 +1481,32 @@ fn begin_again(ended: &Train, moved: f64, route: &Route) -> Option<Train> {
     Some(next.set_back(schedule, path, start))
 }
 
+/// The trip of a train that stood without stops, to the first of its route from the point of
+/// the track next to where it stood, as in the original. `None` where that is no way away.
+fn from_where_it_stands(
+    ground: &Ground,
+    consist: &Consist,
+    at: WorldPoint,
+    route: &Route,
+) -> Option<Train> {
+    let first = route.way.1.stops[0].station.slot;
+    let (chain, stop) = ground.place(first)?;
+    let points = ground.chains[chain].points.iter().enumerate();
+    let far = |point: &(ChainPoint, WorldPoint)| crate::track::distance(point.1, at);
+    let (here, near) = points.min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+    if far(near) > WORLD_UNITS_PER_CELL {
+        return None;
+    }
+    let way = ground.way(chain, here, stop).filter(|way| way.len() > 1)?;
+    let (pieces, points) = way_points(&ground.chains[chain], &ground.paths, &way);
+    let path = Path::from_points(pieces, points)?;
+    let mut stops = route.way.1.stops[..2].to_vec();
+    (stops[0].distance, stops[1].distance) = (0.0, path.length());
+    let schedule = Schedule::new(stops, path.length())?;
+    let stood = Train::new(consist.clone(), schedule, path)?;
+    run_on(ground, &stood, 0.0, route, true, 0.0)
+}
+
 /// The cars of a train that was taken over, as the window's own purchase names them.
 const STANDING_CAR: &str = "Boxcar";
 /// The ticks it is told to stand at a stop, as the window's own orders say.
@@ -1596,6 +1628,7 @@ impl Session {
                 waits_for_cars: false,
                 last: self.receipts.last(),
                 operating: None,
+                profits: None,
                 haul: None,
             });
             return one.into_iter().collect();
@@ -1924,6 +1957,7 @@ impl Session {
                 given: 0.0,
                 last: None,
                 operating: TrainOperating::default(),
+                years: (None, 0.0),
                 waits: false,
             });
         }
@@ -2069,6 +2103,7 @@ impl Session {
             train.id = self.player_train_id;
             train.last = None;
             train.operating = TrainOperating::default();
+            train.years = (None, 0.0);
             if let Some(fleet) = &mut self.fleet {
                 fleet.trains.push(train);
             }
@@ -2104,6 +2139,14 @@ impl Session {
                 .trip
                 .as_ref()
                 .and_then(|trip| run_on(&ground, trip, train.moved, &route, true, slack));
+            let on = on.or_else(|| {
+                let at = train.stands.filter(|_| self.drives_to_its_first_stop())?;
+                let mut trip = from_where_it_stands(&ground, &train.consist, at, &route)?;
+                if let Some(cruise) = self.speed_of(&train.consist.locomotive) {
+                    trip.movement.cruise = cruise;
+                }
+                Some(trip)
+            });
             if on.is_none() {
                 (train.state, train.moved) = (State::Standing, 0.0);
             }
@@ -2141,6 +2184,13 @@ impl Session {
             trip.movement.cruise = cruise;
         }
         Some(trip)
+    }
+
+    /// Whether a train without stops goes to the first it is given from where it stands, and
+    /// does not begin there. So far where the map's cargo is made once, before the game: there
+    /// the trains that stand are all there is.
+    fn drives_to_its_first_stop(&self) -> bool {
+        self.freight().is_some_and(|freight| freight.is_made_once())
     }
 
     /// Loads a train that begins a trip at its first stop, where it has put down so many

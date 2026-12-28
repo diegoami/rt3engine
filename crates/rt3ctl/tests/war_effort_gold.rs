@@ -242,44 +242,39 @@ fn play(session: &mut Session, answers: &[(usize, usize)]) {
     }
 }
 
-/// The three questions of the map: the steam locomotive, and the first of the two that are won
-/// each time.
+/// The map's questions: the steam locomotive, then the one near Charlottsville, and at last
+/// faster trains in place of a third.
 #[test]
 fn gold_is_won_by_orders_alone() {
-    let Some(mut session) = new_game(1) else {
-        return;
-    };
-    let begun = session.clone();
-    let stood = (
-        session.built_stations().len(),
-        session.track_count(None).pieces,
-    );
-    play(&mut session, &[(2, 1), (10, 1), (11, 1)]);
-    let Outcome::Medal { medal, date } = session.outcome() else {
-        panic!("{:?} on {:?}", session.outcome(), session.date());
-    };
-    println!(
-        "{medal:?} in {date:?} with {} orders",
-        session.orders().len()
-    );
-    assert_eq!(medal, Medal::Gold);
-    // It is there before the last of the eight years, and nothing was built or bought for it.
-    assert!(date.year <= 1947, "{date:?}");
-    let stands = (
-        session.built_stations().len(),
-        session.track_count(None).pieces,
-    );
-    assert_eq!(stands, stood);
-    assert_eq!(session.trains().len(), 3);
-    let again = Session::replay(begun, session.orders(), session.tick()).expect("again");
-    assert_eq!(again.state_digest(), session.state_digest());
+    for seed in 1..=3 {
+        let Some(mut session) = new_game(seed) else {
+            return;
+        };
+        let begun = session.clone();
+        let stands = |session: &Session| {
+            let pieces = session.track_count(None).pieces;
+            (session.built_stations().len(), pieces)
+        };
+        let stood = stands(&session);
+        play(&mut session, &[(2, 1), (10, 1), (11, 2)]);
+        let Outcome::Medal { medal, date } = session.outcome() else {
+            panic!("{:?} on {:?}", session.outcome(), session.date());
+        };
+        // It is given in the last of the eight years, before its end.
+        assert_eq!((medal, date.year), (Medal::Gold, 1948), "{date:?}");
+        // Nothing was built or bought for it.
+        assert_eq!(stands(&session), stood);
+        assert_eq!(session.trains().len(), 2);
+        let again = Session::replay(begun, session.orders(), session.tick()).expect("again");
+        assert_eq!(again.state_digest(), session.state_digest());
+    }
 }
 
 /// The first trip as it was given in the original (1.05): the train that stands at Richmond
 /// is sent to Petersburg for its ammunition and on to Norfolk.
 /// There it loaded from 7:25 to 8:01 and came in at 10:06, 2.7 hours after it began to load, and
 /// the map's page counted four loads. An hour of that clock is a month of the map's eight years.
-/// The way to Petersburg before that took 1.4; here the train begins at its first stop.
+/// The way to Petersburg before that took 1.4.
 #[test]
 fn the_first_trip_takes_as_long_as_in_the_original() {
     let Some(mut session) = new_game(1) else {
@@ -303,13 +298,20 @@ fn the_first_trip_takes_as_long_as_in_the_original() {
     ] {
         session.apply(order).expect("an order");
     }
+    let mut left = None;
     while brought(&session, "Ammunition") == 0.0 {
         assert!(session.month() < 12, "it never came");
         session.step();
+        let train = session.trains()[0];
+        let leaves = train.loaded == 4 && train.trip.is_some_and(|trip| !trip.dwelling());
+        left = left.or(leaves.then(|| session.tick()));
     }
     assert_eq!(brought(&session, "Ammunition"), 4.0);
-    let months = session.tick() as f64 / 30.0;
-    assert!((2.4..=3.0).contains(&months), "{months}");
+    // Eight and ten past ten o'clock there, two and a little more than four hours after six.
+    let months = |tick: u64| tick as f64 / 30.0;
+    let (left, came) = (months(left.expect("it left")), months(session.tick()));
+    assert!((1.8..=2.2).contains(&left), "{left}");
+    assert!((3.8..=4.3).contains(&came), "{came}");
     // Nothing goes back with it, though what it brought lies there: the map has the ports so.
     session.step_ticks(60);
     assert_eq!(session.trains()[0].loaded, 0);
