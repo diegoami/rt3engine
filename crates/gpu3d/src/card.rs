@@ -70,6 +70,8 @@ struct Land {
     threes: Buffer,
     count: u32,
     walls: (Buffer, u32),
+    /// The number of the group that these are drawn from.
+    earth: usize,
     waves: Option<(Buffer, u32, BindGroup)>,
     streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
@@ -350,7 +352,7 @@ impl Card {
         {
             return Ok(());
         }
-        let (corners, threes, walls) = place::ground(terrain);
+        let (corners, threes, walls) = place::ground(terrain, of.earth.is_some());
         let painted = (of.picture.as_ref())
             .filter(|(side, rgba)| side.is_power_of_two() && rgba.len() == side * side * 4);
         let land = match painted {
@@ -388,7 +390,9 @@ impl Card {
         let format = TextureFormat::Rg8Unorm;
         let wet = picture(&self.device, &self.queue, format, cells, &[&wet]);
         let threes_bytes: Vec<u8> = threes.iter().flat_map(|at| at.to_le_bytes()).collect();
+        let earth = of.earth.clone().map_or(0, |earth| self.group_of(earth));
         self.land = Some(Land {
+            earth,
             corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
             threes: self.filled(&threes_bytes, BufferUsages::INDEX),
             count: threes.len() as u32,
@@ -669,7 +673,7 @@ impl Card {
             pass.set_index_buffer(land.threes.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..land.count, 0, 0..1);
             pass.set_pipeline(&all.model);
-            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.set_bind_group(1, &self.groups[land.earth], &[]);
             pass.set_vertex_buffer(0, land.walls.0.slice(..));
             pass.draw(0..land.walls.1, 0..1);
         }

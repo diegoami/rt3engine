@@ -60,6 +60,7 @@ const WORLD_PICTURES: &str = "Data/3D/rt3_TGAW.PK4";
 const GRAIN: &str = "GroundDetail";
 const CLOUDS: &str = "Clouds";
 const SURF: &str = "ShoreLine";
+const EARTH: &str = "CutEarth";
 const STREAM: &str = "RiverFlow";
 const RIPPLE: &str = "OCEAN101";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
@@ -407,6 +408,7 @@ impl Assets {
             rivers: rivers(&self.map, terrain),
             grain: texture(GRAIN),
             clouds: texture(CLOUDS),
+            earth: self.archives.texture(EARTH).map(Rc::new),
             surf: texture(SURF),
             stream: texture(STREAM),
             ripple: texture(RIPPLE),
