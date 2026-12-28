@@ -231,7 +231,7 @@ impl Session {
         pairs.sort_by(|a, b| straight(&a[0], &a[1]).total_cmp(&straight(&b[0], &b[1])));
         let mut cheapest: Option<(f64, BuildTrackPath)> = None;
         for [start, end] in pairs {
-            let one = self.look_between([vec![start], vec![end]], laying, None);
+            let one = self.look_between([vec![start], vec![end]], laying, None, false);
             let Ok(path) = one else {
                 continue;
             };
@@ -262,7 +262,7 @@ impl Session {
         match cheapest {
             Some((_, path)) => Ok(path),
             // The reason why there is none is that of the nearest two.
-            None => self.look_between([starts, ends], laying, None),
+            None => self.look_between([starts, ends], laying, None, true),
         }
     }
 
@@ -282,7 +282,7 @@ impl Session {
         let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
         let starts = joined(self.outlets(from, middle));
         let ends = open_ends(stretch)?;
-        let usual = self.look_between([starts, ends.clone()], laying, within);
+        let usual = self.look_between([starts, ends.clone()], laying, within, true);
         if usual.is_ok() {
             return usual;
         }
@@ -290,7 +290,7 @@ impl Session {
         let further = joined(self.branches_further(from, middle));
         match further.is_empty() {
             true => usual,
-            false => self.look_between([further, ends], laying, within),
+            false => self.look_between([further, ends], laying, within, true),
         }
     }
 
@@ -349,7 +349,7 @@ impl Session {
         let [from, to] = stretches;
         let lines = Lines::new(std::iter::empty());
         let within = look.bounds().map(|bounds| (bounds, &lines));
-        self.look_between([open_ends(from)?, open_ends(to)?], laying, within)
+        self.look_between([open_ends(from)?, open_ends(to)?], laying, within, true)
     }
 
     /// The same with bounds to the search, in which a way that would be refused is none, nor
@@ -410,7 +410,7 @@ impl Session {
             return Err(NoWay::NotFound);
         };
         let ends = [self.outlets(from, b), self.outlets(to, a)];
-        self.look_between(ends.map(joined), laying, within)
+        self.look_between(ends.map(joined), laying, within, true)
     }
 
     fn look_between(
@@ -418,6 +418,7 @@ impl Session {
         [starts, ends]: [Vec<End>; 2],
         laying: Laying,
         within: Option<(Bounds, &Lines)>,
+        last: bool,
     ) -> Result<BuildTrackPath, NoWay> {
         let world = self.track_world_for(laying);
         if starts.is_empty() || ends.is_empty() {
@@ -466,7 +467,16 @@ impl Session {
                 }
             }
         };
+        let whole = |mut points: Vec<WorldPoint>, start: &End, end: &End| {
+            points.extend(end.3);
+            points.splice(0..0, start.3);
+            BuildTrackPath {
+                points,
+                joins: [start.1, end.1],
+            }
+        };
         let mut refused = None;
+        let mut over_houses = Vec::new();
         let found = pairs[..tries].iter().find_map(|(start, end)| {
             // The lattice's corners become bends, where there is room.
             let route = find(start, end)?;
@@ -474,14 +484,13 @@ impl Session {
             if within.is_some() {
                 on_the_grid(&mut points);
             }
-            points.extend(end.3);
-            points.splice(0..0, start.3);
-            let path = BuildTrackPath {
-                points,
-                joins: [start.1, end.1],
-            };
+            let path = whole(points, start, end);
             if laid(&path) {
                 return Some(path);
+            }
+            let checked = self.network.check_order(&path, &world);
+            if matches!(checked, Err(Refusal::CrossesFootprint { .. })) {
+                over_houses.push((route.points, start, end));
             }
             refused.get_or_insert(path);
             None
@@ -489,18 +498,23 @@ impl Session {
         if within.is_some() {
             return found.ok_or(NoWay::NotFound);
         }
+        // Where a bend alone runs over a house, a sharper one may do. Asked for only when
+        // all else is refused, so that no way that could be laid comes out differently.
+        let sharper = || {
+            let mut ways = over_houses.iter().filter(|_| last);
+            ways.find_map(|(points, start, end)| {
+                let points = crate::curve::round_strictly(points, start.2, end.2, &world);
+                Some(whole(points, start, end)).filter(laid)
+            })
+        };
+        let found = found.or_else(sharper);
         // A way that takes rights the company has not is the answer too, where there
         // is no other: the session says which. The nearest pair decides.
         let abroad = || {
             let (start, end) = pairs.first()?;
             let way = route::find_route_with_rights;
-            let mut points = way(&world, start.0, start.2, end.0, end.2)?.points;
-            points.extend(end.3);
-            points.splice(0..0, start.3);
-            Some(BuildTrackPath {
-                points,
-                joins: [start.1, end.1],
-            })
+            let points = way(&world, start.0, start.2, end.0, end.2)?.points;
+            Some(whole(points, start, end))
         };
         // With none that would do, the nearest pair's: the session says why not.
         let path = found.or(refused).or_else(abroad);

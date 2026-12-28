@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | 1 | *(done, [electric-track-v1.md](electric-track-v1.md))* **Electric track,** laid new or put over old, and with it the electric locomotives | A | middle | On **nine maps that begin in 1946 or later** 3 to 9 types of locomotive are electric, three tenths to two thirds of all that are sold there in the first 30 years: *New Beginnings* 8 of 12, *Poland* 9 of 14, *Italy* 9 of 15, *Dutchlantis* 4 of 7, *Eastern China* 7 of 14. Here they can be bought only for wire that the map has, as in *Japan Trembles*, and on no line laid since. The rules of running on it are there (`NoElectricTrack`), since maps have such track |
 | 2 | *(done, [several-trains-v1.md](several-trains-v1.md))* **Another locomotive for a train,** and **a train like this one** | B | small | Here a train is retired, bought and given its stops again. The manual advises it every 20 to 30 years, so it comes in every long game, once for each train |
-| 3 | **Caboose and dining car** | A | small | A caboose halves the danger of a breakdown, a dining car brings 20 % more from passengers; each takes one of 8 places. Both are choices in every train |
+| 3 | *(done, [caboose-v1.md](caboose-v1.md))* **Caboose and dining car** | A | small | A caboose halves the danger of a breakdown, a dining car brings 20 % more from passengers; each takes one of 8 places. Both are choices in every train |
 | 4 | **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
 | 5 | *(done, [overviews-v1.md](overviews-v1.md))* **The other overviews:** profitability, grade, traffic, and what each company holds | B | middle | Traffic says where a second track is worth it; grade why a train crawls. Neither is told otherwise |
 | 6 | **The ledger's other half:** the balance sheet, the industries, the cargoes, the players, the price of a share as a curve | B | middle | Ours has the accounts by the year with what each cargo brought, the trains and the stations |
@@ -84,7 +84,7 @@
 | What a train takes: anything, express, freight, single cargoes; the least and the most cars at each stop | here | |
 | **Every car by itself** (*Custom Consist*: say 3 of oil, 2 of coal) | not here: kinds of cargo can be named, not how many cars of each | B |
 | A stop at a tower or at maintenance as part of the route | not here; trains go there when they are low, as the original's do | C |
-| **Caboose, dining car** | not here | A |
+| **Caboose, dining car** | here since 2026-12-28 ([caboose-v1.md](caboose-v1.md)) | |
 | **Replacing the locomotive, copying the train** | here since 2026-12-28 ([several-trains-v1.md](several-trains-v1.md)) | |
 | Following a train, retiring it, its gauges, its priority, its money | here | |
 

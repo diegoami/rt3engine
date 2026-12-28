@@ -5,7 +5,7 @@ mod ore;
 
 use std::collections::BTreeMap;
 
-use engine::carriage::{CargoChoice, Opening};
+use engine::carriage::{CargoChoice, Extras, Opening};
 use engine::freight::{Draw, Freight, Output, Outside, Party, Placed};
 use engine::rules::{Rules, Verdict};
 use engine::session::{
@@ -692,6 +692,42 @@ fn a_train_that_waits_for_what_never_comes_stands_until_it_is_told_otherwise() {
     order(&mut session, assign);
     let least = session.trains()[0].least.expect("told");
     assert!(least.at.is_empty());
+}
+
+/// A dining car has passengers pay a fifth more, and nobody else (`0x0041bf90`).
+#[test]
+fn passengers_pay_a_fifth_more_with_a_dining_car() {
+    let trips = |dining: bool| {
+        let mut session = travelling(96.0, 12.0);
+        line(&mut session);
+        train(&mut session, 6, &[MINE, MIDDLE, FAR]);
+        if dining {
+            let caboose = false;
+            let extras = Extras { caboose, dining };
+            let (train, station) = (1, None);
+            order(
+                &mut session,
+                SessionOrder::AddCars {
+                    train,
+                    station,
+                    extras,
+                },
+            );
+        }
+        let paid = |session: &Session, passengers: bool| -> f64 {
+            let trips = session.trip_receipts().iter();
+            let lines = trips.flat_map(|trip| &trip.cargo);
+            let of = lines.filter(|one| (one.cargo == "Passengers") == passengers);
+            of.map(|one| one.dollars).sum()
+        };
+        // As long as nothing hangs on the money, the two games are one but for that.
+        session.step_ticks(TPM * 12);
+        [true, false].map(|passengers| paid(&session, passengers))
+    };
+    let ([people, rest], [dined, other]) = (trips(false), trips(true));
+    assert!(people > 0.0 && rest > 0.0, "{people} and {rest}");
+    assert!((dined / people - 1.2).abs() < 1e-9, "{dined} and {people}");
+    assert_eq!(other, rest);
 }
 
 #[test]

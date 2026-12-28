@@ -326,6 +326,12 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
   let texel = textureSampleGrad(tex, smooth_, vec2f(in.uv.x, along), dx, dy);
   // What is clear hides nothing.
   if (texel.a < 0.02) { discard; }
+  // The original multiplies by a tint, and leaves the light out.
+  if ((in.paint & 4u) != 0u) {
+    let parts = vec3u(in.paint >> 3u, in.paint >> 10u, in.paint >> 17u) & vec3u(127u);
+    let tint = vec3f(parts) / 127.0;
+    return vec4f(hazy(texel.rgb * tint * view.lights.x, in.world), texel.a);
+  }
   let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
   let light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   return vec4f(hazy(texel.rgb * light * view.lights.x, in.world), texel.a);

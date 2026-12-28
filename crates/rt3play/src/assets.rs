@@ -43,6 +43,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
+use crate::level::Bodies;
 use crate::world::{BridgeModels, BuildingModels, Chimney, Fitting, Fittings, SavedPieces, Sown};
 
 /// The archive of models, and the archives of textures, under an
@@ -478,6 +479,10 @@ pub struct Assets {
     pub map: Vec<u8>,
     /// Its electric track.
     pub saved_pieces: SavedPieces,
+    /// The ground that buildings take.
+    pub(crate) bodies: Bodies,
+    /// Whether the ground is flat under the buildings that stood at first: that of a save.
+    pub(crate) flat: bool,
     /// Its names of rivers, seas and mountains.
     pub labels: Vec<rt3_kit::labels::Label>,
     root: PathBuf,
@@ -559,6 +564,8 @@ impl Assets {
             buildings: BuildingModels::new(models, station).with_fittings(fittings),
             map: Vec::new(),
             saved_pieces: SavedPieces::default(),
+            flat: false,
+            bodies: Bodies::new(types.records.iter().map(|(_, record)| record)),
             labels: Vec::new(),
             root: root.to_path_buf(),
         })

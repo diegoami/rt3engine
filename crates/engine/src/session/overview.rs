@@ -9,15 +9,12 @@ use super::Session;
 use crate::bridge::PIECE;
 use crate::freight::{Books, IndustryOwner};
 use crate::standing::{Layout, Line};
-use crate::track::{distance, WorldPoint};
+use crate::track::{distance, shown_grade, WorldPoint};
 
 /// What stays of a count from month to month (`0x005cfe14`).
 const STAYS: f64 = 0.97;
 /// The busiest track counts as if at least so much ran over it (`0x00493080`).
 const LEAST_BUSY: f64 = 12.0;
-/// The percent, as the original shows them, of a slope of one: 0.50928 for each unit that a
-/// piece rises (`0x0048a7f0`).
-const SHOWN: f64 = 0.509_28 * PIECE;
 /// The grade that is all red.
 const STEEP: f64 = 6.0;
 /// The years that an industry's part looks back on (`0x0040fcc0`), and a train's (`0x004a9630`).
@@ -144,7 +141,7 @@ fn grades(line: &Line, out: &mut Vec<([WorldPoint; 2], f64)>) {
             let ends = ends.map(|at| at.clamp(0.0, line.length()));
             let run = (ends[1] - ends[0]).max(f64::MIN_POSITIVE);
             let rise = line.height_at(ends[1]) - line.height_at(ends[0]);
-            let share = 1.0 - (rise / run).abs() * SHOWN / STEEP;
+            let share = 1.0 - shown_grade((rise / run).abs()) / STEEP;
             let at = |part: f64| {
                 [0, 1].map(|axis| pair[0][axis] + (pair[1][axis] - pair[0][axis]) * part)
             };

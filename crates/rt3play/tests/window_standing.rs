@@ -808,7 +808,11 @@ fn the_other_overviews_are_opened_beside_the_cargoes() {
         t_ms += 100;
         assert_eq!(window.chrome.overlooked(), Some(what));
         assert_eq!(window.chrome.mapped(), None);
-        let (title, words) = window.host.chrome_state(true).cargo_here.expect("it says what it shows");
+        let (title, words) = window
+            .host
+            .chrome_state(true)
+            .cargo_here
+            .expect("it says what it shows");
         assert!(!words.is_empty());
         no_keys(&words);
         (title, words)

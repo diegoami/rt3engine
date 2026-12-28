@@ -105,6 +105,8 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         paid: 30_000.0,
         speed: 0.0,
         run: 0.0,
+        extras: Vec::new(),
+        along: Default::default(),
         goods: Vec::new(),
     }
 }

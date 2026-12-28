@@ -11,7 +11,12 @@ use rt3_kit::rail::{self, TrackLayout, TrackStructure};
 use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
+<<<<<<< HEAD
 use crate::track::{distance, nearest_on_segment, WorldPoint};
+=======
+use crate::carriage::Extras;
+use crate::track::{distance, WorldPoint};
+>>>>>>> 29fcb74032d2e0d84338846123c92474da418105
 
 /// The version of these rules a new game is started with.
 pub const STANDING_VERSION: u32 = 1;
@@ -369,6 +374,10 @@ pub struct Train {
     pub cargo: Vec<Cargo>,
     /// With how many cars it leaves at the least, one for each stop.
     pub least: Vec<usize>,
+    /// Which cars that carry nothing it leaves with, one for each stop.
+    pub extras: Vec<Extras>,
+    /// Those it has with it now.
+    pub along: Extras,
     /// What it stands at in the books.
     pub paid: f64,
     /// Its speed in miles an hour, 0 for one that does not move.
@@ -397,6 +406,8 @@ impl Train {
             cargo,
             paid,
             least: _,
+            extras: _,
+            along: _,
             speed: _,
             run: _,
             goods: _,
@@ -833,7 +844,7 @@ fn taken_over(
 ) -> Train {
     let mut stops = Vec::new();
     let mut cargo = Vec::new();
-    let mut least = Vec::new();
+    let (mut least, mut extras) = (Vec::new(), Vec::new());
     let mut next = None;
     for (index, stop) in train.stops.iter().enumerate() {
         let found = stop
@@ -848,6 +859,8 @@ fn taken_over(
         }
         stops.push(found);
         least.push(usize::from(stop.least_cars));
+        let [caboose, dining] = stop.extras;
+        extras.push(Extras { caboose, dining });
         cargo.push(match stop.cargo {
             kit::Choice::Any => Cargo::Any,
             kit::Choice::Freight => Cargo::Goods,
@@ -862,6 +875,7 @@ fn taken_over(
     if stops.len() < 2 {
         (stops, cargo, next) = (Vec::new(), Vec::new(), None);
         least.clear();
+        extras.clear();
     }
     /// The original's trains have eight cars at most.
     const MOST_CARS: usize = 8;
@@ -877,6 +891,8 @@ fn taken_over(
             kept: car.kept,
         })
     });
+    // The kinds are of four times each: *CaboA* to *CaboD*.
+    let has = |kind: &str| train.vehicles.iter().any(|one| one.starts_with(kind));
     Train {
         locomotive,
         cars: most.max().unwrap_or(USUAL_CARS).min(MOST_CARS),
@@ -889,6 +905,11 @@ fn taken_over(
         at: train.at.map(|at| at.map(|part| part * units)),
         cargo,
         least,
+        extras,
+        along: Extras {
+            caboose: has("Cabo"),
+            dining: has("Diner"),
+        },
         paid: price,
         speed: train.speed.max(0.0),
         run: train.run,
