@@ -782,6 +782,12 @@ impl Owned {
 }
 
 impl Fleet {
+    /// The stations its trains stop at, each as often as one does.
+    pub fn stops(&self) -> impl Iterator<Item = usize> + '_ {
+        let stops = self.trains.iter().filter_map(|train| train.stops.as_ref());
+        stops.flat_map(|(stops, _)| stops).copied()
+    }
+
     /// A company without trains, by the rules of a version.
     pub fn of(version: u32) -> Fleet {
         Fleet {
@@ -2711,10 +2717,9 @@ impl Session {
         let network = network.ok_or(UndoRefusal::NothingToRemove)?;
         let network = self.with_theirs(&network).unwrap_or(network);
         let gone = self.network.last_station();
-        let stations: Vec<BuiltStation> = self
-            .stations
-            .iter()
+        let stations: Vec<BuiltStation> = (self.stations.iter())
             .filter(|station| Some(station.id) != gone)
+            .chain(self.stations_of_hosts())
             .cloned()
             .collect();
         let rails = Rails {

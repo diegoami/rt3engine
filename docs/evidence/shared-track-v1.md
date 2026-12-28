@@ -1,6 +1,6 @@
 # Running on another company's track (v1)
 
-2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 5 are built, and every new game has them** (`shared_track` 1; [below](#in-which-order)).
+2026-12-28. Asked because no company in this game can join its track to another's (`Refusal::OthersTrack`). **In the original anybody can.** This page says what it does there and what it takes here. **Steps 1 to 6 are built, and every new game has them** (`shared_track` 1; [below](#in-which-order)).
 
 **Seen** in the running original 1.05: *Germantown*, January to August 1860, a game of 120 months in which four other companies have lines and the player has a company without track. **Read** in the program where an address stands. **It also counts for a scenario's goal** ([below](#does-it-count-for-a-scenarios-goal)).
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | **May I join another company's track?** | Yes, at its middle, by a drag like any other. No question, no message, no fee. The other track is red while track is laid | seen: 48 pieces from the line of *Madison & Dubuque* for $133K, the price of the track |
 | **May my train run on it?** | Yes. Two stations of mine that only their track joins made a valid route, and the train ran it | seen |
-| **May it stop at their station?** | Their station can be put on the route. The train was not bought | seen as far as that |
+| **May it stop at their station?** | Yes, at any, for nothing. The list of stations for a route has everybody's, with nothing said of whose they are. The train takes on what waits there and is worth more elsewhere, as at one's own ([below](#at-anothers-station)) | seen |
 | **May I put a station on their track?** | No (`RT3.lng` 2903), nor bulldoze it (422) | read |
 | **What does it cost?** | A share of what each trip brings, by how much of the way was theirs. Nothing for building, no rent by the month | read (`0x004abf00`), seen |
 | **How is the share counted?** | Every vehicle of the train adds its way to the owner of the piece it is on (`0x004b0f47`, `0x004a6e70`), for three owners at the most. On arrival each gets revenue × their way / all the way, and the train's company the rest | read |
@@ -20,6 +20,15 @@
 | **Do the other companies do it?** | **Never seen.** In 127 saves with track of two companies or more, and on the four maps that have such, no piece is joined to another company's, no train stands on another's track and none has another's station among its stops | counted; the same count finds the two joints made here |
 
 **So it does not explain Germantown after five years,** where the companies here build more than the original's: there too no line is shared, at any month.
+
+## At another's station
+
+**Seen,** in the same game: a train between *Madison Crossing*, which is the player's, and *Dubuque*, which is *Madison & Dubuque*'s. Nobody asks for leave or for money, at the station or in the books.
+
+- It came to *Dubuque* in January 1861 and left with four cars, three full and one at three quarters.
+- It brought them in May. They made $62,967. $49,494 of it went to *Madison & Dubuque* as *misc. revenue*, for the way over its track, and $13,473 to the player: **21.4 %** kept.
+
+**The same save, played here on the same route:** it leaves *Dubuque* in January 1861 with three cars of corn and one of livestock at 0.81, and brings them in June: $54,973, of which $43,376 goes to the owner and $11,597 stays, **21.1 %**. The months and the sums are not made to agree by anything: the two games draw their own weather and prices.
 
 ## Does it count for a scenario's goal?
 
@@ -132,6 +141,14 @@ One number of its own, a boot field (`shared_track` 1). **No new game got it bef
 - **Territories joined** (*State of Germany*) go by all track as well, and the other station lies in another territory: [speeds-and-lines-v1.md](speeds-and-lines-v1.md).
 - *Not here:* the clicks of the shortcuts that lay a whole line between two stations, and the bot's, do not think of another's line. They still find ways of the company's own.
 
+**Step 6, as built** (`Session::stations_of_others`, `Session::stops`):
+
+- **A company whose track joins another's can send its trains to that one's stations** as to its own, and nothing is paid for it. All that waits at a place waits for whoever comes, as before.
+- **The train window offers them** by name and on the route's map, after the company's own stations. *Declared:* only those that hang together with the company's track; the original lists everybody's and refuses the route.
+- **The stops stay** when the owner is wound up, and when the player buys it: the stations are the player's then. When an earthquake takes one, that stop alone goes, as with one's own.
+- What wholly runs over the owner's line brings the guest nothing: all of it is the owner's.
+- *Not here:* the ledger of stations and the guide have the company's own stations alone.
+
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 
-**To look up in the original:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.
+**To look up in the original:** a goal with a rival's station at one end, which the table has from reading alone.

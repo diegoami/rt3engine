@@ -366,6 +366,8 @@ pub struct Railway {
     pub track: Vec<Vec<WorldPoint>>,
     /// The lines of other companies.
     pub others: Vec<Vec<WorldPoint>>,
+    /// The others' stations that the company's trains can stop at, for the route map.
+    pub theirs: Vec<StationView>,
     /// Whether the company can own several trains, and those it has.
     pub several: bool,
     pub trains: Vec<TrainView>,

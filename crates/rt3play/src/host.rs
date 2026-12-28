@@ -52,8 +52,8 @@ use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{
-    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
-    StationSize, TimedOrder, TrainStatus, Work,
+    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationReach, StationSize,
+    TimedOrder, TrainStatus, Work,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -2029,7 +2029,7 @@ impl SessionHost {
     }
 
     /// The stations S10 offers as the next stop (the Train tool's).
-    pub fn offered_stops(&self) -> Vec<StationPlace> {
+    pub fn offered_stops(&self) -> Vec<usize> {
         self.core.offered_stops(&self.session)
     }
 
@@ -2701,6 +2701,19 @@ impl SessionHost {
                     lines.map(move |line| line.points.iter().map(place).collect())
                 })
                 .collect(),
+            theirs: {
+                let theirs = session.stations_of_others().into_iter();
+                let view = |station: &engine::session::BuiltStation| StationView {
+                    id: station.id,
+                    name: self.short_name(&station.label),
+                    at: station.at,
+                    serves: station.serves.clone(),
+                    joined: true,
+                    size: station.size,
+                    ..StationView::default()
+                };
+                theirs.map(|(_, station, _)| view(station)).collect()
+            },
             others: {
                 let lines = session.others().iter().flat_map(|one| &one.lines);
                 lines.map(|line| line.points().to_vec()).collect()
@@ -3539,9 +3552,7 @@ impl SessionHost {
     /// one's, else its number.
     fn station_label(&self, station: usize) -> String {
         self.session
-            .built_stations()
-            .iter()
-            .find(|built| built.id == station)
+            .any_station(station)
             .map(|built| self.session.called(&built.label).to_string())
             .or_else(|| {
                 self.session
@@ -3558,12 +3569,7 @@ impl SessionHost {
     pub fn offers(&self) -> Vec<(usize, String)> {
         self.offered_stops()
             .into_iter()
-            .map(|place| {
-                (
-                    place.station,
-                    short_label(&self.station_label(place.station)),
-                )
-            })
+            .map(|station| (station, short_label(&self.station_label(station))))
             .collect()
     }
 

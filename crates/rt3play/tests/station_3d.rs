@@ -289,11 +289,7 @@ fn clicks_build_two_stations_and_the_first_connection_runs_a_train() {
     assert_eq!(host.offered_stops().len(), 0, "no train is picked yet");
     assert!(host.buy_like_player().is_some());
     assert_eq!(host.message(), None, "{}", host.status());
-    let offered: Vec<usize> = host
-        .offered_stops()
-        .iter()
-        .map(|place| place.station)
-        .collect();
+    let offered: Vec<usize> = host.offered_stops();
     assert_eq!(offered, [BUILT_STATION_BASE, BUILT_STATION_BASE + 1]);
     host.add_stop(offered[0]);
     host.add_stop(offered[1]);

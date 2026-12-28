@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use super::fleet::{in_order, key, Fleet, Legs, Rails, Span};
-use super::{BuiltStation, Session};
+use super::{BuiltStation, Session, BUILT_STATION_BASE};
 use crate::services::Supply;
 use crate::standing::{Building, Railway, Service};
 use crate::track::shared::{beside, is_on};
@@ -74,6 +74,16 @@ impl Session {
         let part = |chain: usize| together.as_ref().map_or(chain, |all| all.own[chain]);
         let parts = places.iter().map(|one| (one.station, part(one.chain)));
         parts.collect()
+    }
+
+    /// Every station a train of the company's can stop at, with the number of what it is on as
+    /// [`Session::station_parts`] has it: its own, and then those of the companies its track
+    /// joins.
+    pub fn stops(&self) -> Vec<(usize, usize)> {
+        let mut stops = self.station_parts();
+        let theirs = self.stations_of_others();
+        stops.extend(theirs.iter().map(|(_, station, part)| (station.id, *part)));
+        stops
     }
 
     /// What of all track hangs together.
@@ -250,10 +260,51 @@ impl Session {
     /// a joint leads to.
     pub(super) fn over_all<T>(&self, work: impl FnOnce(&Rails) -> T) -> T {
         let all = self.with_theirs(&self.network);
+        let Some(network) = &all else {
+            return work(&self.rails());
+        };
+        // Their stations are stops like one's own, and whoever stops there pays nothing for it.
+        let stations = self.stations.iter().chain(self.stations_of_hosts());
+        let stations: Vec<BuiltStation> = stations.cloned().collect();
         work(&Rails {
-            network: all.as_ref().unwrap_or(&self.network),
+            network,
+            stations: &stations,
             ..self.rails()
         })
+    }
+
+    /// The stations of the companies whose track hangs together with the company's.
+    pub(super) fn stations_of_hosts(&self) -> impl Iterator<Item = &BuiltStation> {
+        let hosts = self.hosts();
+        let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        let theirs = rivals.filter(move |one| hosts.contains(&one.id));
+        theirs.flat_map(|one| &one.seat.stations)
+    }
+
+    /// The stations of others that trains of the company's can stop at, with the owner and the
+    /// number of what they are on ([`Session::station_parts`]).
+    pub fn stations_of_others(&self) -> Vec<(u32, &BuiltStation, usize)> {
+        if self.hosts().is_empty() {
+            return Vec::new();
+        }
+        let hosts = self.hosts();
+        let all = self.all_stations();
+        let own: Vec<usize> = (all.iter())
+            .filter(|(owner, ..)| owner.is_none())
+            .map(|(_, _, part)| *part)
+            .collect();
+        let theirs = all.into_iter().filter_map(|(owner, station, part)| {
+            let owner = owner.filter(|owner| hosts.contains(owner))?;
+            own.contains(&part).then_some((owner, station, part))
+        });
+        theirs.collect()
+    }
+
+    /// A station by its id, the company's or another's.
+    pub fn any_station(&self, id: usize) -> Option<&BuiltStation> {
+        let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
+        let theirs = rivals.flat_map(|one| &one.seat.stations);
+        self.stations.iter().chain(theirs).find(|one| one.id == id)
     }
 
     /// The companies its joints lead to.
@@ -355,9 +406,14 @@ impl Session {
             return;
         }
         self.others_seen = changes;
-        if !self.hosts().is_empty() {
-            self.trains_go_on(None);
+        if self.hosts().is_empty() {
+            return;
         }
+        // A station of theirs that is gone is no stop any more, as one's own would not be.
+        let trains = self.fleet.iter().flat_map(Fleet::stops);
+        let gone = trains.filter(|id| *id >= BUILT_STATION_BASE && self.any_station(*id).is_none());
+        let gone = gone.collect();
+        self.trains_go_on_without(&gone);
     }
 }
 

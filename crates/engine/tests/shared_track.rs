@@ -577,3 +577,190 @@ fn whose_stations_count_hangs_on_the_question() {
     lay(&mut alone, station);
     assert_eq!(alone.connected_cities(), Vec::<String>::new());
 }
+
+/// A joint to their line with one station of the player's on the branch, and a train from
+/// there to a station of theirs.
+fn bound_for_theirs(name: &str, events: Vec<ScenarioEvent>) -> (Session, Session, usize) {
+    let boot = boot_of_joints(events);
+    let mut session = boot.clone();
+    lay(&mut session, branch(700.0, Some(THEIRS)));
+    let station = SessionOrder::BuildStationOnTrack {
+        path: 0,
+        at: [900.0, Z + 290.0],
+        flipped: false,
+        size: Default::default(),
+    };
+    lay(&mut session, station);
+    let stations = session.stations_of_others();
+    let theirs = stations.iter().find(|(_, one, _)| one.label.contains(name));
+    let (owner, station, _) = theirs.unwrap_or_else(|| panic!("no {name} of {stations:?}"));
+    assert_eq!(*owner, OTHERS);
+    let there = station.id;
+    let train = SessionOrder::BuyTrain {
+        locomotive: "Quick".to_string(),
+        cars: vec!["Boxcar".to_string(); 3],
+    };
+    lay(&mut session, train);
+    send(&mut session, there);
+    (boot, session, there)
+}
+
+fn send(session: &mut Session, there: usize) {
+    let sent = SessionOrder::AssignSchedule {
+        train: 1,
+        stops: vec![session.built_stations()[0].id, there],
+        dwell_ticks: 5,
+    };
+    lay(session, sent);
+}
+
+#[test]
+fn anothers_stations_are_stops_where_its_track_is_joined() {
+    let mut session = boot_of_joints(Vec::new());
+    assert!(session.stations_of_others().is_empty(), "nothing is joined");
+    lay(&mut session, branch(700.0, Some(THEIRS)));
+    // Nor is there anything of the player's to go there from.
+    assert!(session.stops().iter().all(|(id, _)| *id >= 1_000_000));
+
+    let (_, session, there) = bound_for_theirs("Market", Vec::new());
+    let stops = session.stops();
+    assert_eq!(stops.len(), 3, "its own, and their two");
+    assert!(stops.iter().all(|(_, part)| *part == stops[0].1));
+    assert_eq!(session.station_parts().len(), 1, "what it has is its own");
+    assert_eq!(session.built_stations().len(), 1);
+    assert_eq!(session.any_station(there).expect("one").serves, ["Market"]);
+    let (_, schedule) = session.trains()[0].route.expect("a way");
+    let named = &schedule.stops[1].station;
+    assert_eq!(named.slot, there);
+    assert!(named.label.contains("Market"), "{}", named.label);
+
+    // Without a joint there is no way to it.
+    let mut alone = without_joints(Vec::new());
+    let mut track = branch(700.0, None);
+    if let SessionOrder::BuildTrackPath(path) = &mut track {
+        path.points.iter_mut().for_each(|at| at[1] += 110.0);
+    }
+    lay(&mut alone, track);
+    assert!(alone.stations_of_others().is_empty());
+}
+
+/// Seen in the original: a train loads at a station of the owner of the line what waits
+/// there, and what that brings is shared by whose track it came over (*Dubuque*, 1861).
+#[test]
+fn a_guest_loads_at_anothers_station() {
+    let (boot, mut session, pit) = bound_for_theirs("Pit", Vec::new());
+    let stops = session.stops();
+    let market = stops.iter().map(|(id, _)| *id).find(|id| *id > pit);
+    let own = session.built_stations()[0].id;
+    let round = SessionOrder::AssignSchedule {
+        train: 1,
+        stops: vec![pit, market.expect("theirs too"), own],
+        dwell_ticks: 5,
+    };
+    lay(&mut session, round);
+    let mut seen = (0.0_f64, 0.0_f64);
+    for _ in 0..TPM * 11 {
+        session.step_ticks(1);
+        let aboard: f64 = session.aboard().iter().map(|one| one.loads).sum();
+        seen.0 = seen.0.max(aboard);
+        let trips = session.trip_receipts().iter();
+        seen.1 = trips.map(|one| one.others).sum();
+    }
+    assert!(seen.0 >= 1.0, "it took {} on at their pit", seen.0);
+    assert!(seen.1 > 0.0, "and it brought nothing");
+    // From pit to market it is on nothing but their track, so that all of it is theirs.
+    let kept: f64 = session.trip_receipts().iter().map(|one| one.fare).sum();
+    assert!(kept.abs() < 1e-6, "{kept}");
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_stop_at_anothers_station_outlives_the_company_and_its_sale() {
+    // The company ends: its station stands there as before.
+    let end = on_theirs(Trigger::MonthBeginning, Action::DeactivateCompany);
+    let (boot, mut session, there) = bound_for_theirs("Market", vec![end]);
+    session.step_ticks(TPM * 3);
+    assert!(only(&session).ended.is_some());
+    let bound = |session: &Session| {
+        let (_, schedule) = session.trains()[0].route.expect("a way");
+        schedule.stops.iter().any(|stop| stop.station.slot == there)
+    };
+    assert!(bound(&session));
+    assert_eq!(session.stations_of_others().len(), 2);
+    replays(&boot, &session);
+
+    // The player buys it: the station is the player's, by the same number.
+    let (boot, mut session, there) = bound_for_theirs("Market", Vec::new());
+    for _ in 0..10 {
+        let price = session.outlook(OTHERS, 1).expect("it can be asked").most;
+        let company = OTHERS;
+        lay(
+            &mut session,
+            SessionOrder::Deal(Deal::OfferMerger { company, price }),
+        );
+        if session.last_vote().expect("a vote").carried {
+            break;
+        }
+        session.step_ticks(YEAR);
+    }
+    assert!(session.last_vote().expect("a vote").carried);
+    assert!(session.stations_of_others().is_empty());
+    assert!(session.built_stations().iter().any(|one| one.id == there));
+    let train = &session.trains()[0];
+    assert!(train.route.is_some() && train.trip.is_some());
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_stop_at_anothers_station_ends_with_the_track_there() {
+    let mut quake = on_theirs(Trigger::MonthBeginning, Action::Destroy(Belongings::Track));
+    quake
+        .conditions
+        .push(asks(Measure::ForceTerritories, Comparison::Equal, 1));
+    quake.territory = Territory::One(2);
+    let (boot, mut session, _) = bound_for_theirs("Market", vec![quake]);
+    session.step_ticks(TPM * 2);
+    assert!(session.trains()[0].route.is_none(), "it has no way left");
+    replays(&boot, &session);
+}
+
+#[test]
+fn an_undo_leaves_a_train_to_anothers_station_its_way() {
+    let (boot, mut session, there) = bound_for_theirs("Market", Vec::new());
+    lay(&mut session, branch(2_200.0, Some(THEIRS)));
+    session.step_ticks(20);
+    let before = head(&session).0;
+    lay(&mut session, SessionOrder::RemoveLastBuild);
+    let (_, schedule) = session.trains()[0].route.expect("a way");
+    assert_eq!(schedule.stops[1].station.slot, there);
+    // Found again, its way has the same points but for the last bit.
+    assert!(engine::track::distance(head(&session).0, before) < 1e-6);
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_station_of_theirs_that_is_gone_is_no_stop_any_more() {
+    let mut quake = on_theirs(
+        Trigger::MonthBeginning,
+        Action::Destroy(Belongings::Stations),
+    );
+    quake
+        .conditions
+        .push(asks(Measure::ForceTerritories, Comparison::Equal, 1));
+    quake.territory = Territory::One(2);
+    let (boot, mut session, pit) = bound_for_theirs("Pit", vec![quake]);
+    let stops = session.stops();
+    let market = stops.iter().map(|(id, _)| *id).find(|id| *id > pit);
+    let own = session.built_stations()[0].id;
+    let round = SessionOrder::AssignSchedule {
+        train: 1,
+        stops: vec![pit, market.expect("theirs too"), own],
+        dwell_ticks: 5,
+    };
+    lay(&mut session, round);
+    session.step_ticks(TPM * 2);
+    let (_, schedule) = session.trains()[0].route.expect("it goes on");
+    let slots: Vec<usize> = schedule.stops.iter().map(|s| s.station.slot).collect();
+    assert_eq!(slots, [pit, own, pit]);
+    replays(&boot, &session);
+}
