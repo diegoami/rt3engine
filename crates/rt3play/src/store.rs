@@ -244,6 +244,12 @@ pub(crate) fn host_of(
             assets.ground = (host.terrain()).and_then(|terrain| ground(&bytes, terrain));
             assets.plant(&root, &bytes);
             assets.labels = rt3_kit::labels::read(&bytes);
+            let standing = rt3_kit::standing::read(&bytes);
+            let pieces = standing.map(|all| all.pieces).unwrap_or_default();
+            let track = rt3_kit::rail::track(&bytes);
+            let masts = track.and_then(|track| rt3_kit::rail::track_masts(&track));
+            let masts = masts.unwrap_or_default();
+            assets.saved_pieces = crate::world::SavedPieces::new(&pieces, &masts);
             assets.map = bytes;
         }
         Some(assets)

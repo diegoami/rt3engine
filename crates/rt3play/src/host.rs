@@ -801,10 +801,12 @@ impl SessionHost {
         }
     }
 
-    /// The masts and the wire over electric track.
+    /// The masts and the wire over electric track, and over what is being drawn with a wire.
     fn overhead(&self, sight: &world::Sight) -> (Vec<ModelInput>, Vec<raster3d::Strip>) {
         use engine::bridge::BridgeKind;
         use engine::standing::Carrier;
+        /// So high are the rails over a deck in a line of standing track.
+        const RAILS_AT: f64 = 4.5;
         let Some(assets) = &self.assets else {
             return Default::default();
         };
@@ -821,10 +823,13 @@ impl SessionHost {
         }
         let own = self.wired.borrow();
         let own = own.iter().flat_map(|(_, lines)| lines);
-        let own = own.map(|line| (line.points(), line.pieces().to_vec()));
         let others = self.session.others().iter().flat_map(|one| &one.lines);
-        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
-        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+        let terrain = self.terrain.as_ref();
+        let hung = |line: world::Wired| {
+            let masts = world::masts(&line, &assets.saved_pieces, &assets.bridges, Some(sight));
+            (masts, world::wires(&line, Some(sight)))
+        };
+        let of = |line: &engine::standing::Line| {
             let leg = |one: &engine::standing::Piece| world::WiredLeg {
                 electric: one.electric,
                 on: match one.carrier {
@@ -835,15 +840,46 @@ impl SessionHost {
                 double: one.double,
                 begins: one.begins,
             };
-            let line = world::Wired {
-                points,
-                legs: pieces.iter().map(leg).collect(),
+            let legs: Vec<_> = line.pieces().iter().map(leg).collect();
+            if !legs.iter().any(|leg| leg.electric) {
+                return Default::default();
+            }
+            // Track lies on the ground as it is drawn, and a bridge is as high as it is.
+            let raised = |at: usize| {
+                let beside = [at.checked_sub(1), Some(at)].map(|leg| legs.get(leg?));
+                beside
+                    .iter()
+                    .flatten()
+                    .any(|leg| leg.on == world::Under::Bridge)
             };
-            let terrain = self.terrain.as_ref();
-            let masts = world::masts(&line, &assets.bridges, terrain, Some(sight));
-            (masts, world::wires(&line, terrain, Some(sight)))
+            let points = line.points();
+            let mut along = vec![0.0];
+            for pair in points.windows(2) {
+                along.push(along[along.len() - 1] + distance(pair[0], pair[1]));
+            }
+            let height = |at: usize| match raised(at) {
+                true => line.height_at(along[at]) - RAILS_AT,
+                false => world::ground(terrain, points[at]),
+            };
+            hung(world::Wired {
+                points,
+                heights: (0..points.len()).map(height).collect(),
+                legs,
+            })
         };
-        let (masts, wires): (Vec<_>, Vec<_>) = own.chain(others).map(of).unzip();
+        // What is being drawn shows its wire at once, as in the original.
+        let draft = self.drawn_draft().filter(|_| self.laid_as.electric);
+        let draft = draft.map(|points| {
+            let path = draft_input(usize::MAX, points, &self.world_to_lay());
+            let (points, heights, legs) = world::drafted(&path, terrain);
+            hung(world::Wired {
+                points: &points,
+                heights,
+                legs,
+            })
+        });
+        let standing = own.chain(others).map(of);
+        let (masts, wires): (Vec<_>, Vec<_>) = standing.chain(draft).unzip();
         (masts.concat(), wires.concat())
     }
 

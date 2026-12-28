@@ -697,6 +697,18 @@ pub fn track_models(track: &SparseBlobCollection) -> Option<Vec<Vec<&str>>> {
     rest.is_empty().then_some(pieces)
 }
 
+/// The masts that stand on the pieces of a map or a save, by the piece's slot: whether each is
+/// the one for a line's first piece, *R*. `None` as for [`track_models`].
+pub fn track_masts(track: &SparseBlobCollection) -> Option<std::collections::BTreeMap<u32, bool>> {
+    let models = track_models(track)?;
+    let mast = |(record, models): (&SparseBlobRecord, Vec<&str>)| {
+        let mut names = models.into_iter().filter(|name| name.contains("Catenary"));
+        let slot = u32::try_from(record.slot).ok()?;
+        Some((slot, names.next()?.starts_with('R')))
+    };
+    Some(track.records.iter().zip(models).filter_map(mast).collect())
+}
+
 fn slot_word(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         bytes.get(offset..offset + 4)?.try_into().ok()?,
