@@ -542,6 +542,23 @@ impl Freight {
         Some((sizes, own().count()))
     }
 
+    /// How much stands in the town with a marker, in terrain cells, as the original counts it for
+    /// the stars under its name (`docs/evidence/town-stars-v1.md`): houses by their size, 5 for an
+    /// industry, 3 for a port and 2 for any other building.
+    pub(crate) fn town_standing(&self, [x, z]: [f64; 2]) -> Option<u32> {
+        let rules = &self.plan.as_ref()?.rules;
+        let mut towns = rules.towns.iter();
+        let town = towns.find(|town| !town.region && town.x == x && town.z == z)?;
+        let counts = |placed: &Placed| match rules.traits.get(placed.kind) {
+            Some(kind) if kind.class == Class::House => placed.size,
+            Some(kind) if kind.at_shore => 3,
+            Some(kind) if kind.class == Class::Industry => 5,
+            _ => 2,
+        };
+        let own = self.standing().filter(|(_, one)| one.town == town.id);
+        Some(own.map(|(_, one)| counts(one)).sum())
+    }
+
     fn is_house(&self, placed: &Placed) -> bool {
         let rules = self.plan.as_ref().map(|plan| &plan.rules);
         let traits = rules.and_then(|rules| rules.traits.get(placed.kind));

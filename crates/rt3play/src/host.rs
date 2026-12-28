@@ -765,9 +765,40 @@ impl SessionHost {
     /// The bridges of the tracks that a sight has.
     fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
         match (&self.assets, sight) {
-            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            (Some(assets), Some(_)) => {
+                // The calendar has years of twelve months of 28 days.
+                let year = self.session.calendar_minute().unwrap_or(0) / (12 * 28 * 1440);
+                world::bridges(&input.player_track, &assets.bridges, year as i32, sight)
+            }
             _ => Vec::new(),
         }
+    }
+
+    /// The masts over the electric track that stood as the game began: nobody lays any.
+    fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
+        use engine::standing::Carrier;
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let network = self.session.network();
+        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
+        let own = own.filter_map(|path| {
+            let points = network.paths().get(path)?.as_slice();
+            Some((points, network.standing_pieces(path)?))
+        });
+        let others = self.session.others().iter().flat_map(|one| &one.lines);
+        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
+        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+            let leg = |one: &engine::standing::Piece| {
+                (one.electric && one.carrier == Carrier::Ground, one.double)
+            };
+            let line = world::Wired {
+                points,
+                legs: pieces.iter().map(leg).collect(),
+            };
+            world::masts(&line, &assets.bridges, self.terrain.as_ref(), Some(sight))
+        };
+        own.chain(others).flat_map(of).collect()
     }
 
     /// The buildings that a sight has, and the dwellings of the towns.
@@ -4242,6 +4273,7 @@ impl SessionHost {
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
             let mut input = self.still_input();
+            self.leave_out_the_far(&mut input, camera);
             input.models = self.placed(&input);
             let scene = self.built(&input);
             // The map of a cargo has colours for its ground, and nothing in their way.
@@ -4286,6 +4318,19 @@ impl SessionHost {
     /// The trees that are seen.
     fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
         assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// Leaves the buildings out that are far beside the frame: a map has thousands.
+    fn leave_out_the_far(&self, input: &mut SceneInput, camera: raster3d::Camera3) {
+        // Higher than any building, and farther than one keeps a house of a town away.
+        const REACH: f64 = 1500.0;
+        let sight = world::Sight::new(camera, self.core.view().px_per_cell());
+        let terrain = self.terrain.as_ref();
+        input.footprints.retain(|one| {
+            let [x, z] = one.centre;
+            let base = terrain.and_then(|terrain| raster3d::ground_at(terrain, x, z));
+            sight.may_show(one.centre, base.unwrap_or_default(), REACH)
+        });
     }
 
     /// The fields of the farms that stand. None yet: the engine draws their shapes when a
@@ -4378,6 +4423,7 @@ impl SessionHost {
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
+            input.models.extend(self.masts(&sight));
             let scene = self.built(&input);
             let things = things(&input.models, &input.aside);
             // Trains ask only how high raised track is, a stretch at a time.
@@ -4616,9 +4662,12 @@ impl SessionHost {
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
                 let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
-                let Some(mark) = mark else {
+                let Some(mut mark) = mark else {
                     continue;
                 };
+                if self.in_perspective() {
+                    mark = mark.starred(self.session.town_stars(place.at));
+                }
                 let always = match self.in_perspective() {
                     true => named && !mark.gives_way(),
                     false => near || named,

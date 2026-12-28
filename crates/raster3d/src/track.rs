@@ -1004,7 +1004,7 @@ impl Layer<'_, '_, '_> {
             let first = counted;
             counted += parts.len();
             if one.bridge == Some(BridgeKind::Tunnel) {
-                self.tunnel(&run, &one.points, detail);
+                self.tunnel(&run, &one.points, detail, !own(first));
                 continue;
             }
             for leg in &run {
@@ -1071,7 +1071,7 @@ impl Layer<'_, '_, '_> {
     /// A tunnel: a portal of stone at either end, and from further off dashes on the ground
     /// over it, so that its line can be followed. The declared shape: nothing of the
     /// original's is drawn for it.
-    fn tunnel(&mut self, run: &[Leg], points: &[[i64; 3]], detail: Detail) {
+    fn tunnel(&mut self, run: &[Leg], points: &[[i64; 3]], detail: Detail, portals: bool) {
         if detail != Detail::Rails {
             let (length, spacing) = self.dashes();
             for leg in run {
@@ -1085,7 +1085,7 @@ impl Layer<'_, '_, '_> {
                 }
             }
         }
-        let (Some(first), Some(last)) = (run.first(), run.last()) else {
+        let (true, Some(first), Some(last)) = (portals, run.first(), run.last()) else {
             return;
         };
         let ends = [
