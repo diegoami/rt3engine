@@ -818,11 +818,11 @@ impl SessionHost {
         Some(why)
     }
 
-    /// A step of the sea on the card, some twenty in a second: with another one there is
+    /// A step of the sea on the card, ten in a second: with another one there is
     /// another picture, in a game that stands still too.
     pub fn sea(&self) -> u64 {
         match self.in_perspective() {
-            true => self.now_ms / 50,
+            true => self.now_ms / 100,
             false => 0,
         }
     }

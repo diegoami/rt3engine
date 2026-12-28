@@ -65,7 +65,9 @@ Not done yet: smoke, the sky by the hour, worn earth, track with the original's 
 
 ## Laying out
 
-The sea has the window draw some twenty pictures a second, in a game that stands still too.
+The sea moves in a paused game too, as the original's does: in the running original, paused, the waves at Qingdao changed from one picture to the next
+while the date and the smoke of a chimney stood still (three pictures, 2 and 3 seconds apart, 2026-12-28). For the sea alone the window draws ten pictures a
+second, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
 far as it is 3 pixels large, and again when the view has left that place by half its distance from the ground (500 units at the
