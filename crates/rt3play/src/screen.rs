@@ -98,7 +98,7 @@ impl Queue {
 
     /// Lets go of what waits: only how it stands now is left.
     fn forget(&mut self) {
-        if let Some((input, _)) = self.waits.drain(..).last() {
+        if let Some((input, _)) = self.waits.drain(..).next_back() {
             self.last = input.stands();
         }
     }
