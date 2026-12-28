@@ -246,8 +246,6 @@ fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
 // Smoke: puffs that rise one after another, all made here. How fast, how light and how
 // they thin out is by eye beside the original.
 const SMOKE_LIGHT = 1.35;
-const PUFFS = 28.0;
-const RISES = 4.0;
 
 struct Puff {
   @builtin(position) clip: vec4f,
@@ -257,22 +255,22 @@ struct Puff {
 
 @vertex fn puff_at(
   @builtin(vertex_index) index: u32, @location(0) place: vec4f, @location(1) how: vec4f,
-  @location(2) first: vec3f, @location(3) last: vec3f,
+  @location(2) first: vec3f, @location(3) last: vec3f, @location(4) goes: vec4f,
 ) -> Puff {
   var corners = array<vec2f, 6>(
     vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
     vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
   let corner = corners[index % 6u];
   let nth = f32(index / 6u);
-  // No two chimneys go together.
-  let own = fract(dot(place.xz, vec2f(0.137, 0.311)));
-  let clock = view.eye.w / RISES + own;
-  let age = fract(clock + nth / PUFFS);
-  let round = floor(clock + nth / PUFFS);
+  let puffs = floor(goes.w);
+  let own = fract(goes.w);
+  let clock = view.eye.w / goes.z + own;
+  let age = fract(clock + nth / puffs);
+  let round = floor(clock + nth / puffs);
   let chance = fract(sin(vec2f(1.0, 2.0) * (nth * 12.9898 + round * 78.233 + own * 37.7)) * 4375.85);
   // It leans a little with the wind, the more the higher.
   let lean = vec2f(0.12, 0.05) * age * age * place.w + (chance - 0.5) * how.x * age;
-  let at = place.xyz + vec3f(lean.x, age * place.w, lean.y);
+  let at = place.xyz + vec3f(lean.x + goes.x * age, age * place.w, lean.y + goes.y * age);
   let half = mix(how.x, how.y, age);
   // A puff has its own turn on its middle.
   let turn = chance.x * 6.283;
@@ -281,6 +279,8 @@ struct Puff {
   var out: Puff;
   out.clip = on_lens(at, 0.0);
   out.clip += vec4f(spun * half * view.lens.xy, 0.0, 0.0);
+  // No more than there are.
+  if (nth >= puffs) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
   // Smoke is the first quarter of the sheet, steam a piece beside it.
   let to = corner * vec2f(0.5, -0.5) + 0.5;
   out.uv = mix(to * 0.5, to * 0.25 + vec2f(0.5, 0.25), how.w);

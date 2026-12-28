@@ -170,6 +170,10 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
             colours: [[255, 0, 0], [255, 0, 0]],
             dense: 0.8,
             steam: false,
+            life: 4.0,
+            puffs: 20,
+            drift: [0.0; 2],
+            own: 0.3,
         };
         about(&mut card, &[smoke]);
         let place = |height: f64| {
@@ -199,6 +203,19 @@ fn smoke_rises_over_its_place_by_its_own_clock() {
         );
         card.blow(1.0);
         assert!(card.draw(&camera, 0.0).unwrap() != first, "it stands still");
+        // What goes on leaves its smoke behind, here to the west.
+        card.blow(0.0);
+        about(&mut card, &[]);
+        let trail = Smoke {
+            drift: [-80.0, 0.0],
+            ..smoke
+        };
+        card.trail(&[trail]).unwrap();
+        let behind = reds(&card.draw(&camera, 0.0).unwrap());
+        assert!(behind.iter().any(|(x, _)| *x < foot.0 - room), "no trail");
+        assert!(behind.iter().all(|(x, _)| *x < foot.0 + room));
+        card.trail(&[]).unwrap();
+        assert!(reds(&card.draw(&camera, 0.0).unwrap()).is_empty());
         let wall = plate([MIDDLE, MIDDLE - 60.0], 0.0, 1.0, [0, 0, 255]);
         let up = |corner: [i64; 3], to: [f64; 2]| {
             let [x, y] = to.map(|v| (v * FIXED_PER_UNIT as f64) as i64);

@@ -6,7 +6,7 @@
 //! it, and again when the view has left that place, or when something is built.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use client_core::scene::{
@@ -115,6 +115,61 @@ impl Wind {
     }
 }
 
+/// How fast the smoke's places go, by the smoke's clock, so that a puff stays where it was
+/// let out while its engine goes on.
+#[derive(Debug, Default)]
+struct Trails(HashMap<(usize, usize), Going>);
+
+#[derive(Debug, Clone, Copy)]
+struct Going {
+    at: WorldPoint,
+    when: f64,
+    speed: WorldPoint,
+}
+
+/// A trail is no longer than this, in world units, however fast the game goes; and what is
+/// farther from its last place was put there.
+const LONGEST_TRAIL: f64 = 150.0;
+const PUT_THERE: f64 = 1000.0;
+
+impl Trails {
+    fn of(&mut self, smoke: TrainSmoke, now: f64) -> Vec<gpu3d::Smoke> {
+        let mut going = HashMap::new();
+        let mut counted = HashMap::new();
+        let mut all = Vec::with_capacity(smoke.len());
+        for (id, mut one) in smoke {
+            let nth = counted.entry(id).or_insert(0);
+            let key = (id, *nth);
+            *nth += 1;
+            let at = [one.at[0], one.at[2]];
+            let mut speed = [0.0; 2];
+            let mut when = now;
+            if let Some(before) = self.0.get(&key) {
+                let by = [0, 1].map(|axis| at[axis] - before.at[axis]);
+                let passed = now - before.when;
+                if by[0].hypot(by[1]) < PUT_THERE {
+                    // It takes a quarter of a second or so to go another way.
+                    let share = (passed * 4.0).clamp(0.0, 1.0);
+                    speed = [0, 1].map(|axis| {
+                        let now = by[axis] / passed.max(1e-3);
+                        before.speed[axis] + (now - before.speed[axis]) * share
+                    });
+                }
+                if passed <= 0.0 {
+                    (speed, when) = (before.speed, before.when);
+                }
+            }
+            let long = (speed[0].hypot(speed[1]) * one.life).max(1e-9);
+            let much = one.life * (LONGEST_TRAIL / long).min(1.0);
+            one.drift = speed.map(|part| -part * much);
+            going.insert(key, Going { at, when, speed });
+            all.push(one);
+        }
+        self.0 = going;
+        all
+    }
+}
+
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
@@ -136,7 +191,8 @@ pub(crate) struct World<'a> {
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
     /// The trains now, on this track and as far as a sight has them, and the moment: while
     /// it is the same, so are they.
-    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<()>,
+    /// With the smoke of each train by its number.
+    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<TrainSmoke>,
     pub when: (u64, u64),
 }
 
@@ -145,6 +201,9 @@ pub(crate) struct Standing {
     pub built: SceneInput,
     pub smoke: Vec<gpu3d::Smoke>,
 }
+
+/// Smoke, each with the number of the train it is of.
+pub(crate) type TrainSmoke = Vec<(usize, gpu3d::Smoke)>;
 
 /// What is made for the card: the scene of what no model stands for, and the models.
 pub(crate) struct Made<T> {
@@ -163,6 +222,7 @@ struct Given {
     still: Option<(BuiltKey, u64, Near)>,
     /// Where the earth is worn, for all that is built.
     worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
+    trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
     laid: Option<(BuiltKey, LaidKey, Near)>,
@@ -342,6 +402,7 @@ impl OnCard {
                 track: Vec::new(),
                 moved: None,
                 worn: None,
+                trails: Trails::default(),
             })),
         }
     }
@@ -459,6 +520,7 @@ impl Given {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
             self.card.set_moving(&made.things, &solids)?;
+            self.card.trail(&self.trails.of(made.rest, world.blown))?;
             self.moved = Some(now);
         }
         self.card.blow(world.blown);
@@ -577,5 +639,41 @@ mod tests {
         assert_eq!(wind.seconds(), 0.032);
         wind.pass(9_000, (2, 0));
         assert_eq!(wind.seconds(), 0.282);
+    }
+
+    #[test]
+    fn a_puff_stays_where_its_engine_let_it_out() {
+        let one = |x: f64| gpu3d::Smoke {
+            at: [x, 20.0, 50.0],
+            tall: 20.0,
+            sizes: [1.0, 8.0],
+            colours: [[200; 3]; 2],
+            dense: 0.8,
+            steam: false,
+            life: 1.5,
+            puffs: 3,
+            drift: [0.0; 2],
+            own: 0.0,
+        };
+        let mut trails = Trails::default();
+        let mut drift = |x: f64, now: f64| trails.of(vec![(7, one(x))], now)[0].drift;
+        assert_eq!(drift(0.0, 0.0), [0.0, 0.0]);
+        // It goes 40 units in a second, for some seconds.
+        let mut last = [0.0; 2];
+        for step in 1..=60 {
+            let now = f64::from(step) / 20.0;
+            last = drift(40.0 * now, now);
+        }
+        assert!((last[0] + 60.0).abs() < 0.5 && last[1] == 0.0, "{last:?}");
+        // The game is paused: the trail is as it was.
+        assert_eq!(drift(120.0, 3.0), last);
+        // It stands: the trail goes.
+        for step in 1..=60 {
+            last = drift(120.0, 3.0 + f64::from(step) / 20.0);
+        }
+        assert!(last[0].abs() < 0.5, "{last:?}");
+        // Very fast is not longer than the longest, and put elsewhere is no trail.
+        assert_eq!(drift(1000.0, 7.0), [-LONGEST_TRAIL, 0.0]);
+        assert_eq!(drift(9000.0, 8.0), [0.0, 0.0]);
     }
 }

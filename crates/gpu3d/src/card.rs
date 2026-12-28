@@ -15,7 +15,7 @@ use wgpu::{
 
 use crate::place;
 use crate::{air, river, shore};
-use crate::{Country, Spent, Still, Thing, Which, Worn};
+use crate::{Country, Smoke, Spent, Still, Thing, Which, Worn};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -59,9 +59,6 @@ fn floats(values: impl IntoIterator<Item = f64>) -> Vec<u8> {
     let bytes = values.into_iter().flat_map(|v| (v as f32).to_le_bytes());
     bytes.collect()
 }
-
-/// So many puffs a place of smoke has in the air, as in the shader.
-const PUFFS: u32 = 28;
 
 /// Corners on the card, all of one texture.
 struct Batch {
@@ -166,6 +163,8 @@ pub struct Card {
     moving: Stood,
     trees: Feet,
     smoke: Option<(Buffer, u32)>,
+    /// The smoke of what moves.
+    trails: Option<(Buffer, u32)>,
     /// The seconds of the smoke's clock.
     blown: f64,
     lines: Option<(Buffer, u32)>,
@@ -332,6 +331,7 @@ impl Card {
             trees: Feet::default(),
             lines: None,
             smoke: None,
+            trails: None,
             blown: 0.0,
             canvas: None,
             clock,
@@ -405,7 +405,7 @@ impl Card {
         self.land = None;
         (self.still, self.laid) = (Stood::default(), Stood::default());
         (self.moving, self.trees) = (Stood::default(), Feet::default());
-        (self.lines, self.smoke) = (None, None);
+        (self.lines, self.smoke, self.trails) = (None, None, None);
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
             || cols < 2
@@ -644,13 +644,20 @@ impl Card {
                 .into_iter()
                 .flat_map(move |([x, z], height)| [x, height, z, red, green, blue, share])
         });
-        let kept = |bytes: Vec<u8>, each: u64| {
-            let count = (bytes.len() as u64 / each) as u32;
-            (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count))
-        };
-        let lines = kept(floats(lines), 28);
-        let smoke = kept(floats(air::smokes(still.smoke)), air::SMOKE_BYTES);
+        let lines = self.kept(floats(lines), 28);
+        let smoke = self.kept(floats(air::smokes(still.smoke)), air::SMOKE_BYTES);
         (self.lines, self.smoke) = (lines, smoke);
+        self.sound()
+    }
+
+    fn kept(&self, bytes: Vec<u8>, each: u64) -> Option<(Buffer, u32)> {
+        let count = (bytes.len() as u64 / each) as u32;
+        (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count))
+    }
+
+    /// The smoke of what moves from now on.
+    pub fn trail(&mut self, smoke: &[Smoke]) -> Result<(), String> {
+        self.trails = self.kept(floats(air::smokes(smoke)), air::SMOKE_BYTES);
         self.sound()
     }
 
@@ -881,11 +888,14 @@ impl Card {
             pass.draw(0..*count, 0..1);
         }
         let sheet = natural.and_then(|land| land.smoke.as_ref());
-        if let Some(((smoke, count), sheet)) = self.smoke.as_ref().zip(sheet) {
+        for ((smoke, count), sheet) in [&self.smoke, &self.trails]
+            .into_iter()
+            .filter_map(|smoke| smoke.as_ref().zip(sheet))
+        {
             pass.set_pipeline(&all.smoke);
             pass.set_bind_group(1, sheet, &[]);
             pass.set_vertex_buffer(0, smoke.slice(..));
-            pass.draw(0..6 * PUFFS, 0..*count);
+            pass.draw(0..6 * air::PUFFS, 0..*count);
         }
     }
 
@@ -1213,7 +1223,7 @@ fn pipelines(
     ];
     let lines = [rows(28, Step::Vertex, &end[..])];
     let puff = wgpu::vertex_attr_array![
-        0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3
+        0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
     ];
     let puffs = [rows(air::SMOKE_BYTES, Step::Instance, &puff[..])];
     struct How<'a> {
