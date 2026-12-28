@@ -138,12 +138,22 @@ impl SessionHost {
         let spot = |one: IndustryView| {
             let kind = rules.get(&one.kind)?;
             let own = built.iter().find(|own| own.works == one.works);
+            // One the company built stands as it was put, one the game drew as it was drawn.
+            let drawn = match own {
+                Some(own) => Some((kind.model.clone(), own.heading)),
+                None => {
+                    let look = self.session.building_look(one.works);
+                    look.map(|(model, heading, _)| (model, heading))
+                }
+            };
+            let plain = || (kind.model.clone(), 0.0);
+            let (model, heading) = drawn.unwrap_or_else(plain);
             Some(Spot {
                 works: one.works,
                 at: one.at,
-                heading: own.map_or(0.0, |own| own.heading),
+                heading,
                 half: kind.half,
-                model: kind.model.clone(),
+                model,
                 built: own.is_some(),
             })
         };

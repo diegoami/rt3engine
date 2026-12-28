@@ -117,6 +117,18 @@ impl Session {
         all.map(str::to_string).collect()
     }
 
+    /// How a building stands that the game drew, in a game that has them in the way: the type
+    /// it is shown as, its turn in radians, and half its width and depth before it.
+    pub fn building_look(&self, building: usize) -> Option<(String, f64, [f64; 2])> {
+        let bodies = &self.obstacles.as_ref()?.bodies;
+        let freight = self.carriage.as_ref()?.freight(self.tick);
+        let placed = freight.map().buildings.get(building)?;
+        let look = bodies
+            .is_drawn(building)
+            .then(|| bodies.look(building, placed));
+        look?.map(|(model, heading, half)| (model.to_string(), heading, half))
+    }
+
     /// The buildings the game drew that are no industry, as they stand now, in a game that has
     /// them in the way: houses, churches, schools and shops.
     pub fn drawn_buildings(&self) -> Vec<DrawnBuilding> {
