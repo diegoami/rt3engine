@@ -41,6 +41,13 @@ map and out of water, and no segment crosses a footprint; a segment costs its
 length times `1 + 20 × grade`. It is a planning aid: it plays no part in any
 order, and the session judges the path it returns as it judges any other.
 
+The corners of what it finds are rounded (`curve::round`), each bend checked by
+itself. The session asks a path for buildings at some places alone, and those lie
+elsewhere in the whole line than in one bend, so a bend could run over a house and
+the line be refused. Since 2026-12-28, where every way would be refused and one of
+them for a building, its bends are made again with no ground of a building under them
+(`round_strictly`). A line that could be laid before comes out as it did.
+
 ## The route command
 
 `rt3ctl sim session route --checkpoint C --log L --from N --to M` lays the

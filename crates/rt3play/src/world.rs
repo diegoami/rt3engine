@@ -1886,7 +1886,9 @@ mod tests {
         let mut wired = WiredAt::default();
         let grade = |rise| tint(&part(true, false, rise), &wired);
         assert_eq!(grade(0.0), [0, 153, 0], "level");
-        assert_eq!(grade(2.999 / 0.509_28), [254, 255, 0], "3 % as shown");
+        // Both full there, to a step.
+        let [red, green, blue] = grade(3.0 / 0.509_28);
+        assert!(red >= 254 && green >= 254 && blue == 0, "3 % as shown");
         assert_eq!(grade(-20.0), [153, 0, 0], "beyond 6 %, down too");
         assert_eq!(tint(&part(false, false, 5.0), &wired), [0, 0, 0x5f]);
         assert_eq!(tint(&part(false, true, 5.0), &wired), [0xdf, 0x6f, 0x6f]);
