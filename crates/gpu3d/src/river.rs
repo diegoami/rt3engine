@@ -49,6 +49,9 @@ pub fn on_land(terrain: &TerrainLayer, rivers: &[bool]) -> Vec<bool> {
     inland
 }
 
+/// The cells of a line, and whether its two ends are free.
+type Line = (Vec<(i64, i64)>, [bool; 2]);
+
 /// Marks on a grid of cells, `false` beyond its edges.
 struct Marks {
     rows: usize,
@@ -127,7 +130,7 @@ impl Marks {
     }
 
     /// The lines between ends and forks, each with whether its two ends are free.
-    fn lines(&self) -> Vec<(Vec<(i64, i64)>, [bool; 2])> {
+    fn lines(&self) -> Vec<Line> {
         let ways: Vec<Vec<(i64, i64)>> = (0..self.on.len())
             .map(|index| match self.on[index] {
                 true => self.onward(self.place(index)),
