@@ -4746,23 +4746,23 @@ impl Progress {
         self.one_core.store(one, Ordering::Relaxed);
     }
 
-    /// Has `listener` shown the game as it goes on: at its beginning, after each order and as
-    /// each month begins. If the game is worked out twice it begins again.
+    /// Has `listener` shown the game as it goes on: at its beginning, after each order and
+    /// each tick. If the game is worked out twice it begins again.
     pub fn listen(&self, listener: impl FnMut(&Session) + Send + 'static) {
-        let mut place = self
-            .listener
-            .0
-            .lock()
-            .unwrap_or_else(|one| one.into_inner());
-        *place = Some(Box::new(listener));
+        *self.listener() = Some(Box::new(listener));
+    }
+
+    fn listener(&self) -> std::sync::MutexGuard<'_, Option<Listener>> {
+        let place = self.listener.0.lock();
+        place.unwrap_or_else(|one| one.into_inner())
+    }
+
+    fn listened(&self) -> bool {
+        self.listener().is_some()
     }
 
     fn show(&self, session: &Session) {
-        let mut place = self
-            .listener
-            .0
-            .lock()
-            .unwrap_or_else(|one| one.into_inner());
+        let mut place = self.listener();
         if let Some(listener) = place.as_mut() {
             listener(session);
         }
@@ -4785,6 +4785,7 @@ impl Progress {
 
     /// Steps a session to a tick as [`Session::step_ticks`] does, and stops where that does.
     fn go_to(&self, session: &mut Session, tick: u64) -> Result<(), Refusal> {
+        let listened = self.listened();
         loop {
             if self.stopped.load(Ordering::Relaxed) {
                 return Err(Refusal::Failed(
@@ -4793,13 +4794,15 @@ impl Progress {
             }
             engine::freight::keep_to_one_core(self.keeps_to_one_core());
             let before = session.tick();
-            if self.looks.load(Ordering::Relaxed) {
-                session.step_ticks(tick.saturating_sub(before).min(1));
+            let looks = self.looks.load(Ordering::Relaxed);
+            // Whoever listens is shown each tick, as a window does that shows the game.
+            let steps = match looks || listened {
+                true => 1,
+                false => LOOKS_EVERY - before % LOOKS_EVERY,
+            };
+            session.step_ticks(tick.saturating_sub(before).min(steps));
+            if looks {
                 drop(session.freight());
-            } else {
-                // To the beginning of a month, where whoever listens looks at it.
-                let month = LOOKS_EVERY - before % LOOKS_EVERY;
-                session.step_ticks(tick.saturating_sub(before).min(month));
             }
             self.tick.store(session.tick(), Ordering::Relaxed);
             let year = session.date().map_or(0, |date| date.year);
