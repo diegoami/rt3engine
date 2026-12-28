@@ -274,7 +274,8 @@ fn track_that_joins_a_station_is_drawn_as_one_line_with_the_stations_track() {
 }
 
 /// A flexible station turns, or moves a little, to where it can stand; what it is shown as
-/// is what the click builds. A station in the way and water under the pointer are told.
+/// is what the click builds. It is set down ashore too.
+/// A station in the way is told.
 #[test]
 fn a_flexible_station_is_fitted_beside_what_is_in_its_way() {
     let mut session = session();
@@ -296,7 +297,8 @@ fn a_flexible_station_is_fitted_beside_what_is_in_its_way() {
     assert_eq!(locked, in_water);
 
     core.set_flexible(true);
-    assert_eq!(core.station_fit(wet, &world).at, wet, "water is told");
+    let ashore = core.station_fit(wet, &world).at;
+    assert!(!world.is_water(ashore), "set down on the shore");
     let fit = core.station_fit(shore, &world);
     assert!(engine::track::distance(fit.at, shore) <= client_core::FIT_REACH + 1e-9);
     let (at, heading) = (fit.at, fit.heading);
