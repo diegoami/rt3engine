@@ -3444,27 +3444,6 @@ mod tests {
         assert_eq!(closed(&player), 0, "the map keeps its word");
     }
 
-    /// *Southern Pacific* begins with a station that no train uses, and with the rule that all
-    /// track joins the company's own: without that station no line could begin.
-    #[test]
-    fn the_last_station_stays_where_lines_have_to_begin_at_it() {
-        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
-            eprintln!("RT3_HOME unset; skipping");
-            return;
-        };
-        let session = new_map_session(&root, "Southern Pacific", 18, 7, true).unwrap();
-        assert!(session.build_bars().apart && session.built_stations().len() == 1);
-        let mut player = Player::new(session, Style::default(), 1862);
-        let idle = |player: &Player| {
-            let idle = player.idle_now();
-            let mut idle = idle.iter();
-            idle.any(|one| matches!(one, super::idle::Thing::Station(_)))
-        };
-        assert!(idle(&player), "the script reckons it idle");
-        player.visible_objectives = true;
-        assert!(!idle(&player));
-    }
-
     #[test]
     fn objective_trace_preserves_route_and_financing_orders() {
         let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {

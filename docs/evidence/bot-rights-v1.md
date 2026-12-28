@@ -20,10 +20,12 @@ Read from the kept results of the round, all as the bot played it with version 5
 
 None of this comes from the houses in the way: the bot before bought no train in any of the 15 either.
 
-## What version 6 does
+## What version 6 was to do
+
+*The three rules as they were first tried. Only the second is left; see the end of this page.*
 
 1. **It looks at every town,** as somebody does who sees the houses and the prices there without a right to build. The price of a right counts with the first line to its territory, and it is bought only with a line that is laid: all is tried on a copy of the game first, on which no day passes.
-2. **It does what is offered for a line** (`offers.rs`): where the map has told the player that joining two towns brings a right it lacks, or at least as much money as the line costs, that line is laid first. An offer counts from the day on which both towns stood in a text that was shown. On two of the maps there is such an offer: *California Island* from the first day, and *Rhodes Unfinished* later.
+2. **It does what is offered for a line** (`offers.rs`): where the map has told the player that joining two towns brings a right it lacks, or at least as much money as the line costs, that line is laid first. An offer counts from the day on which both towns stood in a text that was shown. *California Island* alone has such an offer, from the first day. (*Rhodes Unfinished* promises $2M for a line too, but on a further condition that is not told, and the bot leaves it alone.)
 3. **Where all track has to join one's own, it keeps the last station,** though no train uses it.
 
 **Tried and left out: work on joined territories.** *State of Germany* alone counts them. Begun early, or when the date was near, it won no medal in seeds 7 to 9, and lost at least one company in each of its forms, where none was lost before. The forms:
@@ -85,3 +87,21 @@ The first condition holds, again by *California Island* alone. **The second is m
 - **On the ten maps of the first two trials,** one pair each with seed 231: the same digest at the end, for nothing is offered there and no station has to be begun at.
 
 If the second is missed, neither rule comes in without a decision of the orchestrator's.
+
+### What came of it
+
+148 games ([table](bot-trials/2026-12-28-rights-seeds-231-238.tsv)), version 5 of b0d3e9a0 and the third form of b557d32f.
+
+| | Gold, silver, bronze | Points | Lost | Better, worse |
+| --- | ---: | ---: | ---: | --- |
+| Three maps, 24 pairs: version 5 | 0, 0, 1 | 1 | 0 | |
+| the third form | 1, 1, 4 | **9** | 1 | 6, 1 |
+| Five maps, 40 pairs: version 5 | 4, 15, 10 | 52 | 0 | |
+| the third form | 4, 15, 8 | **50** | 0 | 1, 3 |
+
+The first condition holds, and so does the third: ten of ten pairs end with the same digest. **The second is missed.** Medals changed on *Rhodes Unfinished* alone; the four others end with the same digest in every pair.
+
+**The two rules never act on the same map.** The kept station acts on *Rhodes Unfinished* and *Southern Pacific*: it lost points on the first and won nothing on the second. What is offered acts on *California Island*. Shown without another trial, by playing seeds 231 to 238 of the three maps with rule 2 alone: *Rhodes Unfinished* and *Southern Pacific* end with version 5's digest in all 16 games, and *California Island* with the third form's in all eight.
+
+So **rule 2 alone is version 5 on every map but *California Island***, and there it is what was measured: over the three trials, whose forms differ, 22 medals in 24 games against 4, better in 19 pairs and worse in 2. One company was lost there for none. That rule 1 or 3 had a part in the first two trials there is not ruled out; the third had rule 2 to act there alone.
+
