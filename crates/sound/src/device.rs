@@ -20,8 +20,8 @@ pub enum Status {
 pub const BUILT: bool = cfg!(any(windows, feature = "device"));
 
 /// How to have one, where it was built without.
-pub const HOW: &str = "This program was built without sound. On Linux build it with \
-     `--features device`, which needs the package libasound2-dev";
+pub const HOW: &str = "This program was built without sound. \
+     On Linux build it with --features device (needs libasound2-dev).";
 
 /// Keeps a loudspeaker open for a mixer, until it is dropped.
 pub struct Loudspeaker {

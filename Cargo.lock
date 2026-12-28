@@ -1192,6 +1192,7 @@ dependencies = [
  "raster3d",
  "rt3-kit",
  "rt3ctl",
+ "sound",
 ]
 
 [[package]]

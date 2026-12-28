@@ -29,6 +29,8 @@ pub struct Play {
     pub speed: f32,
     /// It begins again at its end.
     pub again: bool,
+    /// It fades and waits where it is, until this is false again.
+    pub waits: bool,
 }
 
 impl Default for Play {
@@ -37,6 +39,7 @@ impl Default for Play {
             loud: [1.0; 2],
             speed: 1.0,
             again: false,
+            waits: false,
         }
     }
 }
@@ -52,6 +55,7 @@ impl Play {
             loud: self.loud.map(|loud| within(loud, 0.0, 4.0)),
             speed: within(self.speed, 0.05, 16.0),
             again: self.again,
+            waits: self.waits,
         }
     }
 }
@@ -59,7 +63,8 @@ impl Play {
 enum Order {
     Begin(Voice, Arc<Clip>, Play),
     Change(Voice, Play),
-    End(Voice),
+    /// Over so many seconds.
+    End(Voice, f32),
     /// All of them are held, or go on.
     Hold(bool),
 }
@@ -86,6 +91,8 @@ struct Sounding {
     /// Which moment of the sound is next, and how loud it is now.
     at: f64,
     loud: [f32; 2],
+    /// By how much that changes in a second.
+    glide: f32,
     /// It fades and is over then.
     ends: bool,
 }
@@ -148,7 +155,12 @@ impl Desk {
 
     /// Lets a sound fade away, quickly.
     pub fn end(&mut self, voice: Voice) {
-        self.order(Order::End(voice));
+        self.fade(voice, GLIDE);
+    }
+
+    /// Lets a sound fade away over so many seconds.
+    pub fn fade(&mut self, voice: Voice, seconds: f32) {
+        self.order(Order::End(voice, seconds.max(GLIDE)));
     }
 
     /// Holds all that sounds where it is, or lets it go on.
@@ -206,7 +218,8 @@ impl Mixer {
                         clip,
                         play,
                         at: 0.0,
-                        loud: play.loud,
+                        loud: if play.waits { [0.0; 2] } else { play.loud },
+                        glide: 1.0 / GLIDE,
                         ends: false,
                     });
                 }
@@ -217,10 +230,11 @@ impl Mixer {
                         one.play = play;
                     }
                 }
-                Order::End(voice) => {
+                Order::End(voice, seconds) => {
                     let one = self.voices.iter_mut().find(|one| one.voice == voice);
                     if let Some(one) = one {
                         one.ends = true;
+                        one.glide = one.loud[0].max(one.loud[1]).max(0.001) / seconds;
                         one.play.loud = [0.0; 2];
                     }
                 }
@@ -237,9 +251,8 @@ impl Mixer {
         if self.held || channels == 0 || rate == 0 {
             return;
         }
-        let glide = 1.0 / (GLIDE * rate as f32);
         for voice in &mut self.voices {
-            voice.add_to(out, rate, channels, glide);
+            voice.add_to(out, rate, channels);
         }
         for sample in out {
             *sample = sample.clamp(-1.0, 1.0);
@@ -253,11 +266,13 @@ impl Sounding {
         silent || !self.play.again && self.at >= self.clip.len() as f64
     }
 
-    fn add_to(&mut self, out: &mut [f32], rate: u32, channels: usize, glide: f32) {
+    fn add_to(&mut self, out: &mut [f32], rate: u32, channels: usize) {
+        let glide = self.glide / rate as f32;
         let length = self.clip.len() as f64;
         let step = f64::from(self.clip.rate()) * f64::from(self.play.speed) / f64::from(rate);
+        let waits = self.play.waits && !self.ends;
         for moment in out.chunks_exact_mut(channels) {
-            if self.is_over() {
+            if self.is_over() || waits && self.loud == [0.0; 2] {
                 return;
             }
             let (whole, part) = (self.at as usize, self.at.fract() as f32);
@@ -268,7 +283,8 @@ impl Sounding {
             }
             let mut heard = [0.0; 2];
             for ear in 0..2 {
-                let far = self.play.loud[ear] - self.loud[ear];
+                let wanted = if waits { 0.0 } else { self.play.loud[ear] };
+                let far = wanted - self.loud[ear];
                 self.loud[ear] += far.clamp(-glide, glide);
                 heard[ear] = (now[ear] + (next[ear] - now[ear]) * part) * self.loud[ear];
             }
@@ -343,6 +359,41 @@ mod tests {
     }
 
     #[test]
+    fn one_sound_waits_while_others_go_on() {
+        let (mut desk, mut mixer) = pair();
+        let ramp: Vec<i16> = (0..200).map(|at| at * 100).collect();
+        let voice = desk.begin(&clip(&ramp), Play::default()).unwrap();
+        heard(&mut mixer, 10);
+        let waits = Play {
+            waits: true,
+            ..Play::default()
+        };
+        desk.change(voice, waits);
+        // It fades over the next twentieth of a second, and stands from there on.
+        heard(&mut mixer, 40);
+        assert_eq!(heard(&mut mixer, 500), vec![0.0; 500]);
+        desk.change(voice, Play::default());
+        let on = heard(&mut mixer, 60);
+        let there = on[40] * 32_768.0 / 100.0;
+        assert!((60.0..75.0).contains(&there), "{there}");
+    }
+
+    #[test]
+    fn a_long_fade_takes_its_time() {
+        let (mut desk, mut mixer) = pair();
+        let quiet = Play {
+            loud: [0.5; 2],
+            ..Play::default()
+        };
+        let voice = desk.begin(&clip(&[16_384; 9_000]), quiet).unwrap();
+        assert_eq!(heard(&mut mixer, 1), [0.25]);
+        desk.fade(voice, 2.0);
+        let fades = heard(&mut mixer, 2_100);
+        assert!((fades[1_000] - 0.125).abs() < 0.001, "half way");
+        assert!(fades[1_900] > 0.0 && fades[2_050] == 0.0);
+    }
+
+    #[test]
     fn what_is_held_goes_on_where_it_was() {
         let (mut desk, mut mixer) = pair();
         desk.begin(&clip(&[1_024, 2_048, 3_072, 4_096]), Play::default());
@@ -411,6 +462,7 @@ mod tests {
             loud: [f32::NAN, f32::INFINITY],
             speed: f32::NAN,
             again: true,
+            waits: false,
         };
         desk.begin(&clip(&[1, 2]), odd);
         assert!(heard(&mut mixer, 50).iter().all(|one| one.is_finite()));

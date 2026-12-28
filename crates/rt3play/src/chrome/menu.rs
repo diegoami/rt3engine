@@ -6,12 +6,14 @@ use raster2d::Frame;
 use super::*;
 use crate::keys;
 use crate::options::{self, Options};
+use crate::sounds::Told;
 
 /// What the menu shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuPage {
     Main,
     Options,
+    Sound,
     Shortcuts,
 }
 
@@ -37,6 +39,10 @@ pub enum MenuDo {
     Trees,
     Darker,
     Brighter,
+    Quieter,
+    Louder,
+    NextPiece,
+    Silence,
 }
 
 /// What the window itself has to do, beyond the controls.
@@ -44,6 +50,8 @@ pub enum MenuDo {
 pub enum Wish {
     Drawer,
     Times,
+    NextPiece,
+    Silence,
 }
 
 /// The state of the menu.
@@ -55,16 +63,19 @@ pub(super) struct Menu {
     options: Options,
     /// Whether the graphics card draws the world.
     card: bool,
+    sound: Told,
     wish: Option<Wish>,
     leaves: bool,
 }
 
 /// Everything of it that changes what is drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MenuShown {
     page: Option<MenuPage>,
     options: Options,
     card: bool,
+    /// While its page is open.
+    sound: Option<Told>,
 }
 
 /// A line of the options: what is set, and its buttons.
@@ -76,6 +87,7 @@ impl Chrome {
             page: self.menu.page,
             options: self.menu.options,
             card: self.menu.card,
+            sound: (self.menu.page == Some(MenuPage::Sound)).then(|| self.menu.sound.clone()),
         }
     }
 
@@ -108,6 +120,11 @@ impl Chrome {
     pub fn tell_menu(&mut self, card: bool, times: bool, speed: Speed) {
         self.menu.card = card;
         (self.menu.options.times, self.menu.options.speed) = (times, speed);
+    }
+
+    /// Tells the menu how the window's sound stands.
+    pub fn tell_sound(&mut self, sound: Told) {
+        self.menu.sound = sound;
     }
 
     /// What the window is to do, once.
@@ -154,6 +171,14 @@ impl Chrome {
             }
             MenuDo::Drawer => self.menu.wish = Some(Wish::Drawer),
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
+            MenuDo::NextPiece => self.menu.wish = Some(Wish::NextPiece),
+            MenuDo::Silence => self.menu.wish = Some(Wish::Silence),
+            MenuDo::Quieter => {
+                self.menu.options.music = self.menu.options.music.saturating_sub(10);
+            }
+            MenuDo::Louder => {
+                self.menu.options.music = (self.menu.options.music + 10).min(100);
+            }
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
             MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
             MenuDo::Trees => {
@@ -297,6 +322,45 @@ impl Chrome {
         ]
     }
 
+    /// The lines of the page for the sound. Those without buttons tell how it stands.
+    fn sound_settings(&self) -> Vec<Setting> {
+        let sound = &self.menu.sound;
+        let one = |act: MenuDo, words: &str| vec![(act, words.to_string())];
+        let loud = match self.menu.options.music {
+            0 => "off".to_string(),
+            music => format!("{music} %"),
+        };
+        let piece = match &sound.piece {
+            Some(piece) => format!("Now playing: {piece}"),
+            None => "No music plays".to_string(),
+        };
+        let two = |less, more| vec![(less, "-".to_string()), (more, "+".to_string())];
+        let mut rows = vec![
+            (
+                "All sound".to_string(),
+                one(
+                    MenuDo::Silence,
+                    if sound.silenced { "Silent" } else { "On" },
+                ),
+            ),
+            (
+                format!("How loud the music is: {loud}"),
+                two(MenuDo::Quieter, MenuDo::Louder),
+            ),
+            (piece, one(MenuDo::NextPiece, "The next piece")),
+        ];
+        rows.extend(sound.how.iter().map(|words| (words.clone(), Vec::new())));
+        rows
+    }
+
+    /// The lines of a page of settings.
+    fn settings_of(&self, page: MenuPage) -> Vec<Setting> {
+        match page {
+            MenuPage::Sound => self.sound_settings(),
+            _ => self.settings(),
+        }
+    }
+
     fn row_height(&self) -> i64 {
         self.skin.line(&self.board, Face::Body) + self.art(14.0)
     }
@@ -305,6 +369,7 @@ impl Chrome {
         match page {
             MenuPage::Main => "The game waits",
             MenuPage::Options => "Options",
+            MenuPage::Sound => "Sound",
             MenuPage::Shortcuts => "Shortcuts",
         }
     }
@@ -313,6 +378,7 @@ impl Chrome {
         let mut entries = vec![
             (MenuDo::GoOn, "Go on"),
             (MenuDo::Show(MenuPage::Options), "Options"),
+            (MenuDo::Show(MenuPage::Sound), "Sound"),
             (MenuDo::Show(MenuPage::Shortcuts), "Shortcuts"),
             (MenuDo::Save, "Save"),
             (MenuDo::Leave, "Leave to the start screen"),
@@ -328,7 +394,7 @@ impl Chrome {
         let page = self.menu.page?;
         let (w, rows) = match page {
             MenuPage::Main => (560.0, self.entries().len()),
-            MenuPage::Options => (1_080.0, self.settings().len() + 1),
+            MenuPage::Options | MenuPage::Sound => (1_080.0, self.settings_of(page).len() + 1),
             MenuPage::Shortcuts => (1_060.0, 0),
         };
         let step = self.skin.line(&self.board, Face::Body);
@@ -381,11 +447,15 @@ impl Chrome {
                 }
                 return placed;
             }
-            MenuPage::Options => {
+            MenuPage::Options | MenuPage::Sound => {
                 // The values stand under each other, at the right.
                 let value = self.art(370.0);
                 let x = wide.right() - value;
-                for (_, buttons) in self.settings() {
+                for (_, buttons) in self.settings_of(page) {
+                    if buttons.is_empty() {
+                        y += h + gap;
+                        continue;
+                    }
                     let each = (value - gap * (buttons.len() as i64 - 1)) / buttons.len() as i64;
                     for (place, (what, words)) in buttons.into_iter().enumerate() {
                         placed.push(Placed {
@@ -448,8 +518,8 @@ impl Chrome {
         };
         match page {
             MenuPage::Main => {}
-            MenuPage::Options => {
-                for (words, _) in self.settings() {
+            MenuPage::Options | MenuPage::Sound => {
+                for (words, _) in self.settings_of(page) {
                     write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;
                 }
