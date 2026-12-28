@@ -1,5 +1,7 @@
 # Games worth watching
 
+*Games of rt3engine: whether the bot wins them in the original too, nobody has tried yet ([what was checked where](evidence/bot-against-lab-v1.md#our-claims-and-where-they-were-checked)).*
+
 The bot often buys farms and factories first and runs its first train years later. That wins, but there is little railway to see. These ten were **chosen from about 460 games on record** because trains run early in them and they end with a medal. So they do not show how often the bot wins: [the trials](evidence/bot-trials/README.md) do.
 
 **To watch one:** choose the scenario on the start screen, type the number in *game no.* and click *Watch the bot*. With a command line: `rt3play --bot "South East USA" --seed 301`. *Normal*, without computer players that are added.
