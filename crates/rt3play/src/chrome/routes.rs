@@ -8,6 +8,7 @@ use raster2d::{Frame, Rgb};
 use super::paint::{self, edge, fill, line, plot};
 use super::places::{self, Closed};
 use super::{Chrome, Control, MapMove, Placed, Rect};
+use crate::railway::StationView;
 use crate::skin::Face;
 
 /// The window's size, in shares of the board (`TrainBuy.win`'s own block).
@@ -119,12 +120,17 @@ impl Chrome {
         }
     }
 
+    /// Every station a train can stop at: the company's, and those of whose track it joins.
+    fn on_route_map(&self) -> impl Iterator<Item = &StationView> {
+        self.railway.stations.iter().chain(&self.railway.theirs)
+    }
+
     /// The ground the map shows: every station with room round it, then as
     /// its own buttons moved it.
     fn map_ground(&self, map: Rect) -> Ground {
         let mut low = [f64::INFINITY; 2];
         let mut high = [f64::NEG_INFINITY; 2];
-        for station in &self.railway.stations {
+        for station in self.on_route_map() {
             for axis in 0..2 {
                 low[axis] = low[axis].min(station.at[axis]);
                 high[axis] = high[axis].max(station.at[axis]);
@@ -206,7 +212,7 @@ impl Chrome {
         let ground = self.map_ground(map);
         let reach = self.art(30.0);
         for (station, _) in &self.offers {
-            let Some(view) = railway.stations.iter().find(|view| view.id == *station) else {
+            let Some(view) = self.on_route_map().find(|view| view.id == *station) else {
                 continue;
             };
             let (x, y) = Chrome::on_map(map, ground, view.at);
@@ -554,7 +560,7 @@ impl Chrome {
                 line(frame, map, (from.0, from.1 + 1), (to.0, to.1 + 1), colour);
             }
         }
-        for station in &self.railway.stations {
+        for station in self.on_route_map() {
             let at = Chrome::on_map(map, ground, station.at);
             let hovered = self.hover == Some(Control::AddStop(station.id));
             let numbers: Vec<String> = self

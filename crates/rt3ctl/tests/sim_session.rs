@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 7);
+    assert_eq!(checkpoint["boot"]["save_state"], 8);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -182,6 +182,9 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     };
     let mut kept = new.clone();
     kept["boot"]["save_state"] = json!(6);
+    // Its companies were those of the version before too.
+    assert_eq!(kept["boot"]["rivals"], 12);
+    kept["boot"]["rivals"] = json!(11);
     kept["state_sha256"] = json!(first);
     let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
     assert!(clears(&pair), "a new one has them in the way");
@@ -248,7 +251,14 @@ fn a_new_game_has_the_upgrades_that_stand_on_its_map() {
     assert_ne!(kept["state_sha256"], first);
     let boot = kept["boot"].as_object_mut().unwrap();
     boot.remove("map_upgrades");
-    boot.remove("first_loads");
+    // Nor had it any of the rules since.
+    for since in ["first_loads", "shared_track", "city_bonus", "weather"] {
+        assert_eq!(boot.remove(since), Some(json!(1)), "{since}");
+    }
+    assert_eq!(
+        boot.insert("rivals".to_string(), json!(11)),
+        Some(json!(12))
+    );
     boot.remove("obstacles");
     let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "rules": 11,
         "services": 1, "towns": 2, "trains": 9});

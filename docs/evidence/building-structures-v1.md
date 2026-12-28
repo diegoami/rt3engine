@@ -72,7 +72,7 @@ A railway of a game that was begun before there were bridges has the bridge butt
 - The limit holds in games with costs. In a sandbox it does not, as the map's other bans.
 - Portals and overpasses are the engine's own plain shapes.
 
-**Not built:** bridges over dry valleys, which the original has a setting for, and over rivers above sea level; electric track; a branch from a bridge, a ramp or a tunnel; the suspension bridge as a choice, as in the original.
+**Not built:** bridges over dry valleys, which the original has a setting for, and over rivers above sea level; a branch from a bridge, a ramp or a tunnel; the suspension bridge as a choice, as in the original.
 
 ## The scripted player
 

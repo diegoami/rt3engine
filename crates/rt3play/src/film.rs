@@ -147,6 +147,7 @@ pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
             SessionOrder::BuildTrackPath(_)
             | SessionOrder::LayTrack { .. }
             | SessionOrder::DoubleTrack { .. }
+            | SessionOrder::Electrify { .. }
             | SessionOrder::BuildStation { .. }
             | SessionOrder::BuildTracksideStation { .. }
             | SessionOrder::BuildStationOnTrack { .. }

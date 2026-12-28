@@ -52,6 +52,8 @@ const WAITS_FOR_CARS: u32 = 9;
 
 /// How far two sums of the same lengths of track can lie apart.
 const SAME_PLACE: f64 = 1e-6;
+/// How far two sums of the same lengths of a line can lie apart.
+const SAME_LENGTH: f64 = 1e-3;
 
 /// Declared: the line a locomotive or a car takes up with its coupling, in
 /// world units.
@@ -782,6 +784,12 @@ impl Owned {
 }
 
 impl Fleet {
+    /// The stations its trains stop at, each as often as one does.
+    pub fn stops(&self) -> impl Iterator<Item = usize> + '_ {
+        let stops = self.trains.iter().filter_map(|train| train.stops.as_ref());
+        stops.flat_map(|(stops, _)| stops).copied()
+    }
+
     /// A company without trains, by the rules of a version.
     pub fn of(version: u32) -> Fleet {
         Fleet {
@@ -1896,8 +1904,7 @@ impl Session {
 
     /// Whether there is a wire over all of the way between two stations, there and back.
     pub fn is_wired(&self, stops: [usize; 2]) -> bool {
-        // Nobody lays any yet.
-        if !stops.iter().all(|stop| self.stood(*stop)) || !self.has_wire() {
+        if !self.has_wire() {
             return false;
         }
         let route = self.over_all(|rails| rails.route(&ring(&stops), DEFAULT_DWELL_TICKS));
@@ -1906,27 +1913,44 @@ impl Session {
 
     /// Whether a train can run over a way: an electric one needs a wire over all of it.
     fn is_fed(&self, train: usize, way: &Path) -> bool {
+        !self.takes_a_wire(train) || self.wire_over(way)
+    }
+
+    /// Whether a train runs under a wire alone.
+    fn takes_a_wire(&self, train: usize) -> bool {
         let consist = match &self.fleet {
             Some(fleet) => fleet.get(train).map(|train| &train.consist),
             None => self.player_consist.as_ref(),
         };
-        let electric = consist.is_some_and(|consist| {
+        consist.is_some_and(|consist| {
             let market = self.market();
             market.is_some_and(|market| market.is_electric(&consist.locomotive))
-        });
-        !electric || self.standing.is_none() || self.wire_over(way)
+        })
     }
 
     fn wire_over(&self, way: &Path) -> bool {
-        let mut wired: HashSet<[Key; 2]> = HashSet::default();
         let all = self.with_theirs(&self.network);
-        let network = all.as_ref().unwrap_or(&self.network);
-        for path in 0..network.standing_lines().map_or(0, |lines| lines.len()) {
-            let pieces = network.standing_pieces(path).unwrap_or_default();
-            let points = &network.paths()[path];
-            for (pair, _) in points.windows(2).zip(pieces).filter(|(_, p)| p.electric) {
-                let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
-                wired.extend([[a, b], [b, a]]);
+        Self::wired_by(all.as_ref().unwrap_or(&self.network), way)
+    }
+
+    /// Whether a wire of a network hangs over all of a way: over the whole of each of its
+    /// legs, which lie between two points of a path.
+    fn wired_by(network: &Network, way: &Path) -> bool {
+        let mut wired: HashSet<[Key; 2]> = HashSet::default();
+        for (path, points) in network.paths().iter().enumerate() {
+            let under = network.wire_over(path);
+            if under.is_empty() {
+                continue;
+            }
+            let ends = crate::bridge::vertex_distances(points);
+            for (pair, along) in points.windows(2).zip(ends.windows(2)) {
+                let whole = |[from, to]: &[f64; 2]| {
+                    *from <= along[0] + SAME_LENGTH && along[1] <= *to + SAME_LENGTH
+                };
+                if under.iter().any(whole) {
+                    let [a, b] = [pair[0], pair[1]].map(|[x, z]| key(&[x, z, 0.0]));
+                    wired.extend([[a, b], [b, a]]);
+                }
             }
         }
         let mut legs = way.points.windows(2);
@@ -2711,10 +2735,9 @@ impl Session {
         let network = network.ok_or(UndoRefusal::NothingToRemove)?;
         let network = self.with_theirs(&network).unwrap_or(network);
         let gone = self.network.last_station();
-        let stations: Vec<BuiltStation> = self
-            .stations
-            .iter()
+        let stations: Vec<BuiltStation> = (self.stations.iter())
             .filter(|station| Some(station.id) != gone)
+            .chain(self.stations_of_hosts())
             .cloned()
             .collect();
         let rails = Rails {
@@ -2723,8 +2746,22 @@ impl Session {
             attachments: &self.attachments,
             stations: &stations,
         };
-        self.laid_on(&rails)
-            .map_err(|train| UndoRefusal::TrainOnTrack { train })
+        let ways = self
+            .laid_on(&rails)
+            .map_err(|train| UndoRefusal::TrainOnTrack { train })?;
+        // One under a wire keeps it.
+        if self.network.ends_with_a_second() {
+            let trains = self.trains().into_iter();
+            let mut run = trains.filter(|train| self.takes_a_wire(train.id));
+            let bare = run.find(|train| {
+                let way = train.route.map(|(way, _)| way);
+                way.is_some_and(|way| !Self::wired_by(&network, way))
+            });
+            if let Some(train) = bare {
+                return Err(UndoRefusal::TrainOnTrack { train: train.id });
+            }
+        }
+        Ok(ways)
     }
 
     pub(super) fn take_ways(&mut self, ways: Ways) {

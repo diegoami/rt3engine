@@ -54,8 +54,8 @@ use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{
-    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
-    StationSize, TimedOrder, TrainStatus, Work,
+    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationReach, StationSize,
+    TimedOrder, TrainStatus, Work,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -317,6 +317,8 @@ pub struct SessionHost {
     goal: RefCell<Option<ReadGoal>>,
     /// What the radar shows of everybody's railways, and what it was read for.
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
+    /// The company's track as lines, by how many orders there were, where it has a wire.
+    wired: RefCell<Option<(usize, Vec<engine::standing::Line>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
@@ -678,6 +680,7 @@ impl SessionHost {
             outline_key: None,
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
+            wired: RefCell::new(None),
             wanted: None,
             ledger: None,
             cargo_map: None,
@@ -797,23 +800,33 @@ impl SessionHost {
         }
     }
 
-    /// The masts and the wire over the electric track that stood as the game began: nobody
-    /// lays any.
+    /// The masts and the wire over electric track, and over what is being drawn with a wire.
     fn overhead(&self, sight: &world::Sight) -> (Vec<ModelInput>, Vec<raster3d::Strip>) {
         use engine::bridge::BridgeKind;
         use engine::standing::Carrier;
+        /// So high are the rails over a deck in a line of standing track.
+        const RAILS_AT: f64 = 4.5;
         let Some(assets) = &self.assets else {
             return Default::default();
         };
-        let network = self.session.network();
-        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
-        let own = own.filter_map(|path| {
-            let points = network.paths().get(path)?.as_slice();
-            Some((points, network.standing_pieces(path)?))
-        });
+        let orders = self.session.orders().len();
+        let known = self.wired.borrow().as_ref().map(|(at, _)| *at);
+        if known != Some(orders) {
+            let lines = match self.session.has_wire() {
+                true => self.session.own_lines(),
+                false => Vec::new(),
+            };
+            *self.wired.borrow_mut() = Some((orders, lines));
+        }
+        let own = self.wired.borrow();
+        let own = own.iter().flat_map(|(_, lines)| lines);
         let others = self.session.others().iter().flat_map(|one| &one.lines);
-        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
-        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+        let terrain = self.terrain.as_ref();
+        let hung = |line: world::Wired| {
+            let masts = world::masts(&line, &assets.saved_pieces, &assets.bridges, Some(sight));
+            (masts, world::wires(&line, Some(sight)))
+        };
+        let of = |line: &engine::standing::Line| {
             let leg = |one: &engine::standing::Piece| world::WiredLeg {
                 electric: one.electric,
                 on: match one.carrier {
@@ -824,15 +837,46 @@ impl SessionHost {
                 double: one.double,
                 begins: one.begins,
             };
-            let line = world::Wired {
-                points,
-                legs: pieces.iter().map(leg).collect(),
+            let legs: Vec<_> = line.pieces().iter().map(leg).collect();
+            if !legs.iter().any(|leg| leg.electric) {
+                return Default::default();
+            }
+            // Track lies on the ground as it is drawn, and a bridge is as high as it is.
+            let raised = |at: usize| {
+                let beside = [at.checked_sub(1), Some(at)].map(|leg| legs.get(leg?));
+                beside
+                    .iter()
+                    .flatten()
+                    .any(|leg| leg.on == world::Under::Bridge)
             };
-            let terrain = self.terrain.as_ref();
-            let masts = world::masts(&line, &assets.bridges, terrain, Some(sight));
-            (masts, world::wires(&line, terrain, Some(sight)))
+            let points = line.points();
+            let mut along = vec![0.0];
+            for pair in points.windows(2) {
+                along.push(along[along.len() - 1] + distance(pair[0], pair[1]));
+            }
+            let height = |at: usize| match raised(at) {
+                true => line.height_at(along[at]) - RAILS_AT,
+                false => world::ground(terrain, points[at]),
+            };
+            hung(world::Wired {
+                points,
+                heights: (0..points.len()).map(height).collect(),
+                legs,
+            })
         };
-        let (masts, wires): (Vec<_>, Vec<_>) = own.chain(others).map(of).unzip();
+        // What is being drawn shows its wire at once, as in the original.
+        let draft = self.drawn_draft().filter(|_| self.laid_as.electric);
+        let draft = draft.map(|points| {
+            let path = draft_input(usize::MAX, points, &self.world_to_lay());
+            let (points, heights, legs) = world::drafted(&path, terrain);
+            hung(world::Wired {
+                points: &points,
+                heights,
+                legs,
+            })
+        });
+        let standing = own.chain(others).map(of);
+        let (masts, wires): (Vec<_>, Vec<_>) = standing.chain(draft).unzip();
         (masts.concat(), wires.concat())
     }
 
@@ -2136,7 +2180,7 @@ impl SessionHost {
     }
 
     /// The stations S10 offers as the next stop (the Train tool's).
-    pub fn offered_stops(&self) -> Vec<StationPlace> {
+    pub fn offered_stops(&self) -> Vec<usize> {
         self.core.offered_stops(&self.session)
     }
 
@@ -2822,6 +2866,19 @@ impl SessionHost {
                     lines.map(move |line| line.points.iter().map(place).collect())
                 })
                 .collect(),
+            theirs: {
+                let theirs = session.stations_of_others().into_iter();
+                let view = |station: &engine::session::BuiltStation| StationView {
+                    id: station.id,
+                    name: self.short_name(&station.label),
+                    at: station.at,
+                    serves: station.serves.clone(),
+                    joined: true,
+                    size: station.size,
+                    ..StationView::default()
+                };
+                theirs.map(|(_, station, _)| view(station)).collect()
+            },
             others: {
                 let lines = session.others().iter().flat_map(|one| &one.lines);
                 lines.map(|line| line.points().to_vec()).collect()
@@ -3758,9 +3815,7 @@ impl SessionHost {
     /// one's, else its number.
     fn station_label(&self, station: usize) -> String {
         self.session
-            .built_stations()
-            .iter()
-            .find(|built| built.id == station)
+            .any_station(station)
             .map(|built| self.session.called(&built.label).to_string())
             .or_else(|| {
                 self.session
@@ -3777,12 +3832,7 @@ impl SessionHost {
     pub fn offers(&self) -> Vec<(usize, String)> {
         self.offered_stops()
             .into_iter()
-            .map(|place| {
-                (
-                    place.station,
-                    short_label(&self.station_label(place.station)),
-                )
-            })
+            .map(|station| (station, short_label(&self.station_label(station))))
             .collect()
     }
 
@@ -3836,6 +3886,7 @@ impl SessionHost {
                 "laid track".to_string()
             }
             SessionOrder::DoubleTrack { .. } => "laid a second track".to_string(),
+            SessionOrder::Electrify { .. } => "hung a wire over track".to_string(),
             SessionOrder::BuyTrain { .. } => {
                 format!("bought train {}", self.session.player_train_id())
             }
@@ -4039,7 +4090,11 @@ impl SessionHost {
                     None => "Drag from your track or a station".to_string(),
                 }];
                 if self.doubling() && self.core.track().draft().is_none() {
-                    lines.push("Click a line of yours to give it a second track".to_string());
+                    let gets = match self.laid_as.double {
+                        true => "a second track",
+                        false => "a wire",
+                    };
+                    lines.push(format!("Click a line of yours to give it {gets}"));
                 }
                 if self.session.bars_now().apart {
                     lines.extend(crate::words::bars(self.session.build_bars()));

@@ -177,11 +177,7 @@ fn played(temp: &Temp, save: &Path, home: Option<PathBuf>, models: bool) -> Sess
     // A type of the catalogue, by the names a player may give it.
     let cars = vec!["Boxcar".to_string()];
     assert_eq!(host.buy("Planet Loco", &cars), Some(Ok(())));
-    let offered: Vec<usize> = host
-        .offered_stops()
-        .iter()
-        .map(|place| place.station)
-        .collect();
+    let offered: Vec<usize> = host.offered_stops();
     assert!(
         offered.len() >= 2,
         "the save's stations are offered: {offered:?}"

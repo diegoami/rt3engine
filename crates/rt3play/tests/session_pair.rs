@@ -103,7 +103,7 @@ fn a_played_session_is_kept_and_resumes() {
 
     // The saved stations are on the session's chain: the Train tool offers
     // them, and the bought train is dispatched between the first two.
-    let offered: Vec<usize> = host.offered_stops().iter().map(|p| p.station).collect();
+    let offered: Vec<usize> = host.offered_stops();
     assert!(
         offered.len() >= 2,
         "the save's stations are offered: {offered:?}"
@@ -203,7 +203,7 @@ fn a_session_is_reopened_in_place_from_its_pair() {
     host.select_tool(client_core::Tool::Train);
     host.advance(12);
     assert_eq!(host.buy("Mogul", &["Box".to_string()]), Some(Ok(())));
-    let offered: Vec<usize> = host.offered_stops().iter().map(|p| p.station).collect();
+    let offered: Vec<usize> = host.offered_stops();
     assert!(offered.len() >= 2, "the save's stations: {offered:?}");
     host.add_stop(offered[0]);
     host.add_stop(offered[1]);

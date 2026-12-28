@@ -196,6 +196,8 @@ pub struct TakeCard {
     pub left: bool,
     /// Whether it is about a second track beside one that is there, and takes nothing down.
     pub second: bool,
+    /// The same of a wire over it.
+    pub wire: bool,
 }
 
 /// What the track pane's buttons chose, and which of them there are.
@@ -208,6 +210,9 @@ pub struct LayingView {
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
     pub overpasses: bool,
+    /// Whether electric track has come, and whether it is laid.
+    pub wire: bool,
+    pub electric: bool,
 }
 
 /// A locomotive on sale.
@@ -368,6 +373,8 @@ pub struct Railway {
     pub track: Vec<Vec<WorldPoint>>,
     /// The lines of other companies.
     pub others: Vec<Vec<WorldPoint>>,
+    /// The others' stations that the company's trains can stop at, for the route map.
+    pub theirs: Vec<StationView>,
     /// Whether the company can own several trains, and those it has.
     pub several: bool,
     pub trains: Vec<TrainView>,

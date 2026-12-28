@@ -43,7 +43,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels, Chimney, Fitting, Fittings, Sown};
+use crate::world::{BridgeModels, BuildingModels, Chimney, Fitting, Fittings, SavedPieces, Sown};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -476,6 +476,8 @@ pub struct Assets {
     /// The map's file, and the installation, which the graphics card's ground is
     /// read from when there is one.
     pub map: Vec<u8>,
+    /// Its electric track.
+    pub saved_pieces: SavedPieces,
     /// Its names of rivers, seas and mountains.
     pub labels: Vec<rt3_kit::labels::Label>,
     root: PathBuf,
@@ -556,6 +558,7 @@ impl Assets {
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station).with_fittings(fittings),
             map: Vec::new(),
+            saved_pieces: SavedPieces::default(),
             labels: Vec::new(),
             root: root.to_path_buf(),
         })

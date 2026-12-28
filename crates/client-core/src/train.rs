@@ -7,7 +7,7 @@
 //! [`DispatchWorld`], so a draft it emits is one the session accepts.
 
 pub use engine::schedule::DEFAULT_DWELL_TICKS;
-pub use engine::session::{BuyRefusal, DispatchRefusal, StationPlace, UndoRefusal};
+pub use engine::session::{BuyRefusal, DispatchRefusal, UndoRefusal};
 
 use engine::session::Session;
 
@@ -18,11 +18,9 @@ pub trait DispatchWorld {
     /// The id of the player's one train (0 at boot, the next after each
     /// purchase).
     fn player_train(&self) -> usize;
-    /// Every station on a chain, with its chain and point.
-    fn station_places(&self) -> Vec<StationPlace>;
-    /// The same stations, with the number of what hangs together there
-    /// ([`Session::station_parts`]).
-    fn station_parts(&self) -> Vec<(usize, usize)>;
+    /// Every station on track that a train can stop at, with the number of what hangs
+    /// together there ([`Session::stops`]).
+    fn stops(&self) -> Vec<(usize, usize)>;
     /// The session's check of an `AssignSchedule`.
     fn check_schedule(
         &self,
@@ -43,12 +41,8 @@ impl DispatchWorld for Session {
         self.player_train_id()
     }
 
-    fn station_places(&self) -> Vec<StationPlace> {
-        Session::station_places(self)
-    }
-
-    fn station_parts(&self) -> Vec<(usize, usize)> {
-        Session::station_parts(self)
+    fn stops(&self) -> Vec<(usize, usize)> {
+        Session::stops(self)
     }
 
     fn check_schedule(
@@ -137,21 +131,19 @@ impl TrainTool {
 
     /// The stations S10 offers: every station on a chain until a first stop
     /// is chosen, then only the stations that track joins to that stop, over another
-    /// company's line where a game has that. If the first stop is on no chain any
+    /// company's line and with its stations where a game has that. If the first stop is on no chain any
     /// more (an undo removed its track), nothing is offered: no next stop
     /// can make the schedule valid while it stays first.
-    pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<StationPlace> {
-        let mut places = world.station_places();
+    pub fn offered_stops(&self, world: &dyn DispatchWorld) -> Vec<usize> {
+        let stops = world.stops();
+        let ids = |of: &dyn Fn(usize) -> bool| -> Vec<usize> {
+            let there = stops.iter().filter(|(_, part)| of(*part));
+            there.map(|(station, _)| *station).collect()
+        };
         let Some(first) = self.stops.first() else {
-            return places;
+            return ids(&|_| true);
         };
-        let parts = world.station_parts();
-        let part = |id: usize| {
-            let part = parts.iter().find(|(station, _)| *station == id);
-            part.map(|(_, part)| *part)
-        };
-        let of_first = part(*first);
-        places.retain(|place| of_first.is_some() && part(place.station) == of_first);
-        places
+        let of_first = stops.iter().find(|(station, _)| station == first);
+        of_first.map_or_else(Vec::new, |(_, own)| ids(&|part| part == *own))
     }
 }
