@@ -76,7 +76,8 @@ use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, done};
 
 use crate::railway::{
-    BankPage, CargoSheet, EngineView, Larger, Railway, RightsView, StationView, StopView,
+    BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
+    StopView,
 };
 use crate::skin::Skin;
 use crate::store::StoreSink;
@@ -314,8 +315,8 @@ pub struct SessionHost {
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
-    /// Whether the ledger is open in the window.
-    ledger: bool,
+    /// The page at which the ledger is open in the window.
+    ledger: Option<LedgerPage>,
     /// The map of a cargo, while it is open, and how many there were.
     cargo_map: Option<cargomap::CargoMap>,
     /// What lies at each station, while they are listed.
@@ -375,6 +376,7 @@ pub struct SessionHost {
     /// The clock that smoke goes by.
     wind: on_card::Wind,
     glow: on_card::Glow,
+    trees_aside: bool,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -394,7 +396,7 @@ type BehindKey = (
     usize,
     Option<Vec<WorldPoint>>,
     Vec<Vec<WorldPoint>>,
-    u64,
+    (u64, bool),
 );
 
 /// A goal, and the orders, the month and what others had built when it was read: nothing else
@@ -650,7 +652,7 @@ impl SessionHost {
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
             wanted: None,
-            ledger: false,
+            ledger: None,
             cargo_map: None,
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
@@ -682,6 +684,7 @@ impl SessionHost {
             now_ms: 0,
             wind: on_card::Wind::default(),
             glow: on_card::Glow::default(),
+            trees_aside: false,
         };
         host.glow.spell = host.spell();
         host.news_read();
@@ -2475,17 +2478,23 @@ impl SessionHost {
         })
     }
 
-    /// What the train earned and what the railway costs to keep, in a game
-    /// with costs.
+    /// What the train earned and what it costs to keep, in a game with costs.
     fn earnings(&self) -> Vec<String> {
         if self.session.prices().is_none() {
             return Vec::new();
         }
-        let last = self
-            .train()
-            .and_then(|train| train.last)
+        let train = self.train();
+        let last = (train.as_ref().and_then(|train| train.last))
             .map(|trip| format!("Last trip earned {}", money(trip.fare)));
-        let upkeep = format!("Upkeep {} a year", money(self.session.yearly_upkeep()));
+        // What the whole railway costs is told where no train is shown.
+        let own = train.and_then(|train| self.session.train_upkeep(train.id));
+        let upkeep = match own {
+            Some(own) => format!("Upkeep {} a year, without fuel", money(own)),
+            None => format!(
+                "Upkeep of the railway {} a year",
+                money(self.session.yearly_upkeep())
+            ),
+        };
         last.into_iter().chain([upkeep]).collect()
     }
 
@@ -2722,6 +2731,7 @@ impl SessionHost {
             choice: self.choice_view(),
             takes: self.takes(),
             ledger: self.ledger_rows(),
+            lists: self.ledger_lists(),
             cargo_names: self.cargo_names(),
             money: session.has_money(),
             companies: self.company_rows(),
@@ -4111,7 +4121,7 @@ impl SessionHost {
             self.session.changes_by_others(),
             self.drawn_draft(),
             self.unlaid.clone(),
-            self.cargo_turn(),
+            (self.cargo_turn(), self.hides_trees()),
         );
         let mut kept = self.behind.borrow_mut();
         if kept.as_ref().is_none_or(|behind| behind.key != key) {
@@ -4122,7 +4132,7 @@ impl SessionHost {
             let assets = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
             let ground = assets.and_then(|all| all.ground.as_ref());
             let mut backdrop = raster3d::backdrop_on(&scene, &camera, ground);
-            let grove = assets.and_then(|all| all.grove.as_ref());
+            let grove = assets.and_then(|all| self.grove(all));
             if let (Some(grove), Some(terrain)) = (grove, &scene.terrain) {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
@@ -4145,6 +4155,21 @@ impl SessionHost {
             &trains,
             &camera,
         ))
+    }
+
+    /// Lets trees be gone while track is laid, or stand always.
+    pub fn set_trees_aside(&mut self, aside: bool) {
+        self.trees_aside = aside;
+    }
+
+    /// Whether the trees are out of the way now: with the Track tool, where that is wanted.
+    fn hides_trees(&self) -> bool {
+        self.trees_aside && self.core.tool() == Tool::Track
+    }
+
+    /// The trees that are seen.
+    fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
+        assets.grove.as_ref().filter(|_| !self.hides_trees())
     }
 
     /// The fields of the farms that stand. None yet: the engine draws their shapes when a
@@ -4310,7 +4335,7 @@ impl SessionHost {
             terrain,
             track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
-            grove: natural.and_then(|all| all.grove.as_ref()),
+            grove: natural.and_then(|all| self.grove(all)),
             crops: &crops,
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),

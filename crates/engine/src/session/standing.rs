@@ -248,6 +248,7 @@ impl Session {
                 label: one.name.clone(),
                 serves,
                 size,
+                built: Some(one.built),
             });
             if let Some(carriage) = &mut self.carriage {
                 carriage.open_station(self.tick, (id, size), one.at, one.built);

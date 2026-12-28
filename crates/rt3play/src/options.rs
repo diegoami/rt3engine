@@ -72,6 +72,8 @@ pub struct Options {
     pub night: u32,
     /// The grade of weather that stays, 0 clear to 8 storms; else it comes and goes.
     pub weather: Option<u32>,
+    /// Trees are gone while track is laid.
+    pub trees_aside: bool,
 }
 
 /// The original's words for the two (`RT3.lng`, 2694 and 2707).
@@ -116,6 +118,7 @@ impl Default for Options {
             noon: false,
             night: 0,
             weather: None,
+            trees_aside: false,
         }
     }
 }
@@ -140,6 +143,7 @@ impl Options {
                 }
                 "frame-times" => options.times = value == "yes",
                 "light" => options.noon = value == "noon",
+                "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
                     options.weather = grade.filter(|grade| *grade < WEATHER.len() as u32);
@@ -163,7 +167,7 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -171,7 +175,8 @@ impl Options {
             if self.noon { "noon" } else { "cycling" },
             self.night,
             self.weather
-                .map_or("cycling".to_string(), |grade| grade.to_string())
+                .map_or("cycling".to_string(), |grade| grade.to_string()),
+            if self.trees_aside { "yes" } else { "no" }
         )
     }
 }
@@ -227,6 +232,7 @@ mod tests {
             noon: true,
             night: 30,
             weather: Some(8),
+            trees_aside: true,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
