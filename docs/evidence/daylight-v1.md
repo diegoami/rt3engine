@@ -44,6 +44,11 @@ The light has no colour of its own: red, green and blue of the ground fall alike
 The sun's height is from the length of a tower's shadow against its height on the screen: 33 degrees at dawn, 50 a month before noon, 70 and more at noon.
 It is a rough measure. It stands a little to the south all day.
 
+## The setting
+
+The original's *Time Cycles* has *Normal day/night cycling* and *Frozen at* any full hour (`RT3.lng`, 1906 and 2694 to 2718), and *Brighter Nights* apart from it (3133). Here
+*Esc*, *Options*, *Time cycles* has the first and *Frozen at noon*. Where the game leaps, as by a year for who watches a record, the light glides after it: half a day of light in a second.
+
 ## Declared, or by eye
 
 - Between two months all is mixed evenly.

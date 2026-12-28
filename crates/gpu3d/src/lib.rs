@@ -11,7 +11,7 @@
 
 mod air;
 mod card;
-mod daylight;
+pub mod daylight;
 mod place;
 mod river;
 mod shore;

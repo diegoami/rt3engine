@@ -90,7 +90,14 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
         steps += 1;
     }
     assert!(window.host.session().tick() >= 6 * month, "half a year");
-    let noon = light(&seen(&mut window.host));
+    // The light glides there within a second.
+    for step in 1..=20 {
+        window.host.poll(&Poll {
+            t_ms: 50 + step * 100,
+            ..Poll::default()
+        });
+    }
+    let noon = light(&window.host.frame().expect("a picture"));
     assert!(noon * 10 > dawn * 12, "{dawn} at dawn and {noon} at noon");
     assert_eq!(window.host.card_failure(), None);
 }

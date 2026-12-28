@@ -116,6 +116,53 @@ impl Wind {
     }
 }
 
+/// The light as it is shown. It goes by how long the game has run, and where the game leaps,
+/// by a year as it may for a watcher, the light glides after it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Glow {
+    /// The months that it stands at.
+    at: Option<f64>,
+    noon: bool,
+}
+
+/// So many months of light pass in a second, at the most.
+const MONTHS_A_SECOND: f64 = 12.0;
+const NOON: f64 = 6.5;
+
+impl Glow {
+    pub fn freeze(&mut self, noon: bool) {
+        self.noon = noon;
+    }
+
+    /// So many milliseconds have passed, and the game has run for so many months.
+    pub fn pass(&mut self, ms: u64, months: f64) {
+        let to = self.goal(months);
+        let day = gpu3d::daylight::MONTHS as f64;
+        // The nearer way round, for what is a day off is the same light.
+        let left = (to - self.at.unwrap_or(to)).rem_euclid(day);
+        let left = if left > day / 2.0 { left - day } else { left };
+        let most = MONTHS_A_SECOND * ms.min(LEAP_MS) as f64 / 1000.0;
+        self.at = Some(to - left + left.clamp(-most, most));
+    }
+
+    /// How far it is from where it should be, in hundredths of a month; 0 once it is there.
+    pub fn behind(&self, months: f64) -> i64 {
+        let left = self.at.map_or(0.0, |at| self.goal(months) - at);
+        (left * 100.0).round() as i64
+    }
+
+    pub fn light(&self, months: f64) -> gpu3d::Daylight {
+        gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)))
+    }
+
+    fn goal(&self, months: f64) -> f64 {
+        match self.noon {
+            true => NOON,
+            false => months,
+        }
+    }
+}
+
 /// How fast the smoke's places go, by the smoke's clock, so that a puff stays where it was
 /// let out while its engine goes on.
 #[derive(Debug, Default)]
@@ -657,6 +704,38 @@ mod tests {
         assert_eq!(wind.seconds(), 0.032);
         wind.pass(9_000, (2, 0));
         assert_eq!(wind.seconds(), 0.282);
+    }
+
+    #[test]
+    fn the_light_glides_after_a_leap_and_may_be_frozen_at_noon() {
+        let mut glow = Glow::default();
+        // A game that is opened has its light at once, and then goes along with it.
+        glow.pass(16, 30.0);
+        assert_eq!(glow.at, Some(30.0));
+        glow.pass(16, 30.01);
+        assert!((glow.at.unwrap() - 30.01).abs() < 1e-9);
+        // A year at once: half a day of light, in a second.
+        let mut steps = 0;
+        while (glow.at.unwrap() - 42.01).abs() > 1e-9 {
+            let before = glow.at.unwrap();
+            glow.pass(50, 42.01);
+            let by = (glow.at.unwrap() - before).rem_euclid(24.0);
+            assert!(by.min(24.0 - by) < 0.61, "{by}");
+            steps += 1;
+            assert!(steps < 25, "{glow:?}");
+        }
+        assert!(steps > 15, "{steps}");
+        // Two years on it is the same light.
+        glow.pass(16, 66.01);
+        assert!((glow.at.unwrap() - 66.01).abs() < 1e-9);
+        glow.freeze(true);
+        for _ in 0..40 {
+            glow.pass(50, 70.0);
+        }
+        assert_eq!(glow.light(70.0), gpu3d::Daylight::after(NOON));
+        assert_eq!(glow.behind(70.0), 0);
+        glow.freeze(false);
+        assert!(glow.behind(70.0) != 0);
     }
 
     #[test]
