@@ -21,16 +21,45 @@ pub struct Emitter {
     pub colours: [[u8; 3]; 2],
     /// The size at first and at last.
     pub sizes: [f32; 2],
-    /// The greater the larger a building's smoke is; it goes for how many puffs there are.
-    pub rate: f32,
-    /// The less the longer smoke is there: it goes for the share that is gone in a second.
-    pub fading: f32,
+    /// How many seconds one of it is there, and how many pass until the next comes.
+    pub life: f32,
+    pub each: f32,
     /// How much of it shows, 0 to 1: 0.8 for most smoke, and less for steam.
     pub dense: f32,
-    /// How it rises: below nought for water, ore and coal, which fall, and the greater the
-    /// larger a building's smoke is. In what unit is not known.
-    pub rise: f32,
+    /// How it goes, in units a second: across, along and up; and how much more or less of
+    /// each by chance.
+    pub speed: [f32; 3],
+    pub spread: [f32; 3],
+    /// How it goes at last, and from what share of its life on it turns to that.
+    pub later: Option<([f32; 3], f32)>,
+    /// So far about its place it begins, over the ground.
+    pub about: f32,
+    /// It falls the faster the longer.
+    pub falls: bool,
+    /// It has its speed at the end of its life, and none at first.
+    pub gathers: bool,
+    pub fades: Fades,
+    /// It has a colour between its two, by chance or by its age; else the first.
+    pub changes: bool,
+    /// Its ways are the model's and turn with it; else they are the map's.
+    pub turns: bool,
 }
+
+/// When in its life it shows (`0x005662a0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fades {
+    /// Wholly, but for its last tenth.
+    AtTheEnd,
+    /// Wholly, but for its last three tenths.
+    Late,
+    /// More and more.
+    Never,
+    /// More and more to the middle, and less from there.
+    BothWays,
+}
+
+/// What pulls down that which falls, in units a second a second (`0x00556b30`).
+pub const PULL: f32 = 3.3;
 
 fn word(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
     bytes.get(at..at + 4)?.try_into().ok()
@@ -62,15 +91,35 @@ pub fn read(bytes: &[u8]) -> Option<Vec<Emitter>> {
             };
             // Blue comes first: so water is a pale blue there and bauxite reddish.
             let colour = |at| word(record, at).map(|[b, g, r, _]| [r, g, b]);
+            let three = |at: [usize; 3]| Some([real(at[0])?, real(at[1])?, real(at[2])?]);
+            let flags = word(record, 188).map(u32::from_le_bytes)?;
+            let is = |flag: u32| flags & flag != 0;
+            // Read at `0x004749d0`, `0x00555780` and `0x00565f40`.
             Some(Emitter {
                 name: text(4),
                 particle: text(68),
                 colours: [colour(132)?, colour(196)?],
                 sizes: [real(148)?, real(152)?],
-                rate: real(136)?,
-                fading: real(168)?,
+                life: real(136)?,
+                each: real(144)?,
                 dense: real(180)?,
-                rise: real(164)?,
+                speed: three([156, 160, 164])?,
+                spread: three([168, 172, 176])?,
+                later: match is(0x4000_0000) {
+                    true => Some((three([204, 208, 212])?, real(228)?)),
+                    false => None,
+                },
+                about: if is(0x1000) { real(236)? } else { 0.0 },
+                falls: is(0x800),
+                gathers: is(0x1000_0000),
+                fades: match (is(0x20), is(0x40), is(0x80)) {
+                    (true, ..) => Fades::Late,
+                    (_, true, _) => Fades::Never,
+                    (.., true) => Fades::BothWays,
+                    _ => Fades::AtTheEnd,
+                },
+                changes: is(0x0800_0002),
+                turns: is(0x1),
             })
         })
         .collect()
@@ -116,6 +165,7 @@ mod tests {
                 (148, 4.0),
                 (152, 8.0),
                 (164, 2.9),
+                (144, 0.51),
                 (168, 0.15),
                 (180, 0.8),
             ] {
@@ -137,8 +187,9 @@ mod tests {
             ("BsmokeLiteGreyE", "smoke")
         );
         assert_eq!(first.colours, [[3, 2, 1], [6, 5, 4]]);
-        assert_eq!((first.sizes, first.rise), ([4.0, 8.0], 2.9));
-        assert_eq!((first.rate, first.fading, first.dense), (16.5, 0.15, 0.8));
+        assert_eq!((first.sizes, first.speed), ([4.0, 8.0], [0.0, 0.0, 2.9]));
+        assert_eq!((first.life, first.each, first.dense), (16.5, 0.51, 0.8));
+        assert_eq!((first.spread, first.later), ([0.15, 0.0, 0.0], None));
         assert_eq!(read(&bytes[..bytes.len() - 1]), None);
         assert_eq!(read(&[]), None);
         let mut other = bytes.clone();
@@ -206,14 +257,23 @@ mod tests {
         // Red comes first here: ore is reddish and water is not.
         let [ore, water] = ["BBauxiteA", "WaterfountainA"].map(|name| of(name).colours[0]);
         assert!(ore[0] > ore[2] && water[0] < water[2], "{ore:?} {water:?}");
+        // A mill's smoke goes 48 units up, and coal falls at the end of its chute.
+        let mill = of("BsmokeLiteGreyE");
+        assert!((mill.life * mill.speed[2] - 47.85).abs() < 0.01);
+        assert_eq!(mill.fades, Fades::Late);
+        let coal = of("BCoalA");
+        assert_eq!(coal.later, Some(([0.0, 0.0, -12.0], 0.75)));
+        assert_eq!(coal.fades, Fades::AtTheEnd);
+        assert!(coal.gathers && coal.turns && !coal.falls);
+        assert!(of("WaterfountainA").falls);
         // Smoke and steam rise; ore and coal fall.
         for one in &kinds {
             match one.particle.as_str() {
                 "smoke" | "steam" => {
-                    assert!(one.rise >= 0.0 && one.sizes[0] >= 0.0, "{one:?}");
+                    assert!(one.speed[2] >= 0.0 && one.sizes[0] >= 0.0, "{one:?}");
                     assert!(one.dense > 0.0 && one.dense <= 1.0, "{one:?}");
                 }
-                "Bauxite" | "Coal" | "Iron" => assert!(one.rise < 0.0, "{one:?}"),
+                "Bauxite" | "Coal" | "Iron" => assert!(one.speed[2] < 0.0, "{one:?}"),
                 _ => {}
             }
         }

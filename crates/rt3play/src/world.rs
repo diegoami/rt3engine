@@ -33,7 +33,7 @@ use client_core::WorldPoint;
 use engine::bridge::{self, Raised, PIECE};
 use engine::session::Place;
 use raster3d::Camera3;
-use rt3_kit::emitters::Emitter;
+use rt3_kit::emitters::{Emitter, Fades, PULL};
 use rt3_kit::motions::Works;
 use rt3_kit::three_dp::Light;
 
@@ -68,6 +68,8 @@ pub struct BuildingModels {
 /// What a model has about it: where it smokes, its lamps, and its parts that move.
 #[derive(Debug, Clone, Default)]
 pub struct Fittings {
+    /// Where water comes while a train is served.
+    pub pours: Vec<Chimney>,
     pub chimneys: Vec<Chimney>,
     pub lamps: Vec<Light>,
     pub parts: Vec<Fitting>,
@@ -83,6 +85,8 @@ pub struct Fitting {
     pub part: u32,
     pub hub: [f32; 3],
     pub works: Rc<Works>,
+    /// How far it turns while a train is served there, in degrees, if it does.
+    pub swings: Option<[f32; 3]>,
 }
 
 /// A part that moves, of a building that stands.
@@ -92,14 +96,24 @@ pub struct Working {
     part: u32,
     hub: [f32; 3],
     works: Rc<Works>,
+    /// How far it turns while a train is served there, in degrees, if it does.
+    swings: Option<[f32; 3]>,
     /// So many minutes ahead of others, that no two buildings are at the same moment.
     ahead: f64,
 }
 
 impl Working {
-    /// As it is so many minutes of the game on.
-    pub fn now(&self, minutes: f64) -> gpu3d::Part {
-        let [turn, shift] = self.works.pose(self.part, minutes + self.ahead);
+    /// Where the building stands, if this part swings there.
+    pub fn swings_at(&self) -> Option<WorldPoint> {
+        self.swings.map(|_| [self.thing.at[0], self.thing.at[2]])
+    }
+
+    /// As it is so many minutes of the game on, or swung so far, 0 to 1, where a train is served.
+    pub fn now(&self, minutes: f64, swung: f64) -> gpu3d::Part {
+        let [turn, shift] = match self.swings {
+            Some(turn) => [turn.map(|part| part * swung as f32), [0.0; 3]],
+            None => self.works.pose(self.part, minutes + self.ahead),
+        };
         gpu3d::Part {
             thing: self.thing.clone(),
             hub: self.hub,
@@ -1039,15 +1053,9 @@ pub fn buildings(
 /// By how much worn earth goes beyond a building, in world units: measured in a game that
 /// the original saved, to the ten units or so that its picture can tell.
 const WORN: f64 = 10.0;
-/// How high smoke goes by how it rises and how soon it is gone, by eye beside the original:
-/// over the chimney of a textile mill, which is 65 units high, it goes about 42, and over a
-/// small engine about 20.
-const RISE: f64 = 2.17;
 /// The seconds from one spark of an engine to the next, while it drives: 0.4 to 0.5 in the
 /// original.
 const SPARK_EACH: f64 = 0.45;
-/// How soon the smoke of most chimneys is gone.
-const CHIMNEY_FADING: f64 = 0.15;
 
 /// Where the original's end of track has the top of its bank, under its own origin, and how
 /// far behind its origin the track is over, by its model.
@@ -1152,7 +1160,7 @@ impl About {
                 model: Rc::clone(&fitting.model),
                 ..gpu3d::Thing::of(one, false)
             };
-            if !fitting.works.moves(fitting.part) {
+            if fitting.swings.is_none() && !fitting.works.moves(fitting.part) {
                 self.things.push(thing);
                 continue;
             }
@@ -1161,6 +1169,7 @@ impl About {
                 part: fitting.part,
                 hub: fitting.hub,
                 works: Rc::clone(&fitting.works),
+                swings: fitting.swings,
                 ahead: (one.at[0] * 7.0 + one.at[1] * 13.0).rem_euclid(20_000.0),
             });
         }
@@ -1218,57 +1227,138 @@ pub fn lamps_on(one: &ModelInput, lights: &[Light]) -> Vec<gpu3d::Lamp> {
     lights.iter().map(lamp).collect()
 }
 
-/// The smoke over the chimneys that a model has.
+/// What a kind of smoke lets out at a place `[x, height, z]`, where `way` turns the model's
+/// ways, across and along, to the map's. A `large` one is larger, and there for longer.
+fn let_out(
+    kind: &Emitter,
+    at: [f64; 3],
+    way: &dyn Fn(f64, f64) -> WorldPoint,
+    large: f64,
+    own: f64,
+) -> gpu3d::Smoke {
+    let [first, last] = kind.colours;
+    let picture = match kind.particle.to_ascii_lowercase().as_str() {
+        "steam" => gpu3d::Puff::Steam,
+        // It flashes by how fast it is gone.
+        "sparkle" => gpu3d::Puff::Spark(1.0 / f64::from(kind.spread[0]).max(0.1)),
+        "waterdrop" => gpu3d::Puff::Water,
+        "coal" => gpu3d::Puff::Coal,
+        "iron" => gpu3d::Puff::Iron,
+        "bauxite" => gpu3d::Puff::Bauxite,
+        _ => gpu3d::Puff::Smoke,
+    };
+    // It goes across, along and up there; and here the height is second.
+    let turned = |[across, on, up]: [f32; 3]| {
+        let (across, on) = (f64::from(across), f64::from(on));
+        let [x, z] = if kind.turns {
+            way(across, on)
+        } else {
+            [across, on]
+        };
+        [x, f64::from(up), z]
+    };
+    let life = (f64::from(kind.life) * large).max(0.2);
+    let puffs = life / (f64::from(kind.each) * large).max(0.02);
+    let (later, turns) = kind.later.map_or(([0.0; 3], 1.0), |(later, turns)| {
+        (turned(later), f64::from(turns).clamp(0.0, 1.0))
+    });
+    let [across, on, up] = kind.spread.map(|part| f64::from(part).abs());
+    let smoke = gpu3d::Smoke {
+        at,
+        speed: turned(kind.speed),
+        spread: [across, up, on],
+        later,
+        turns,
+        about: f64::from(kind.about),
+        pull: if kind.falls { f64::from(PULL) } else { 0.0 },
+        gathers: kind.gathers,
+        sizes: kind.sizes.map(|size| f64::from(size) * large),
+        colours: match kind.changes {
+            true => [first, last],
+            false => [first, first],
+        },
+        dense: f64::from(kind.dense),
+        fades: match kind.fades {
+            Fades::AtTheEnd => gpu3d::Fades::AtTheEnd(0.1),
+            Fades::Late => gpu3d::Fades::AtTheEnd(0.3),
+            Fades::Never => gpu3d::Fades::Never,
+            Fades::BothWays => gpu3d::Fades::BothWays,
+        },
+        picture,
+        life,
+        puffs: (puffs as u32).clamp(1, gpu3d::PUFFS),
+        drift: [0.0; 2],
+        own: own.fract().abs(),
+    };
+    match picture {
+        gpu3d::Puff::Spark(_) => gpu3d::Smoke {
+            life: SPARK_EACH,
+            puffs: 1,
+            ..smoke
+        },
+        _ => smoke,
+    }
+}
+
+/// The smoke over the chimneys that a model has, and what falls or spouts there.
 pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
     let Some(place) = placed(one) else {
         return Vec::new();
     };
+    let zero = place(0.0, 0.0);
+    let way = |across: f64, on: f64| {
+        let [x, z] = place(across, on);
+        [x - zero[0], z - zero[1]]
+    };
     let over = |(nth, chimney): (usize, &Chimney)| {
-        let kind = &chimney.kind;
         let [across, on, up] = chimney.place.map(f64::from);
         let [x, z] = place(across, on);
-        let [first, last] = kind.colours;
-        let picture = match kind.particle.as_str() {
-            "steam" => gpu3d::Puff::Steam,
-            "sparkle" => gpu3d::Puff::Spark,
-            _ => gpu3d::Puff::Smoke,
-        };
-        let steam = picture == gpu3d::Puff::Steam;
-        // Three kinds have hardly any, and would go up without an end.
-        let fading = Some(f64::from(kind.fading)).filter(|fading| *fading >= 0.05);
-        let fading = fading.unwrap_or(CHIMNEY_FADING);
         // A building keeps its place, and a train its number.
         let own = match one.beside {
             Beside::Train { id } => id as f64 * 0.618,
             _ => x * 0.137 + z * 0.311,
         };
-        let smoke = gpu3d::Smoke {
-            at: [x, one.base + up, z],
-            // It goes up as a cone, not as a ball.
-            tall: (f64::from(kind.rise) / fading * RISE).max(2.0 * f64::from(kind.sizes[1])),
-            sizes: kind.sizes.map(f64::from),
-            // Steam is black at its end in the file, where it is gone.
-            colours: [first, if steam { first } else { last }],
-            dense: f64::from(kind.dense),
-            picture,
-            // By eye: the puffs of one place run into each other, and one behind an engine
-            // is seen for a while.
-            life: (1.0 / fading).max(2.0),
-            puffs: (f64::from(kind.rate) / fading).clamp(12.0, f64::from(gpu3d::PUFFS)) as u32,
-            drift: [0.0; 2],
-            own: (own + nth as f64 * 0.37).fract().abs(),
-        };
-        match picture {
-            gpu3d::Puff::Spark => gpu3d::Smoke {
-                tall: 1.0 / fading,
-                life: SPARK_EACH,
-                puffs: 1,
-                ..smoke
-            },
-            _ => smoke,
-        }
+        let at = [x, one.base + up, z];
+        let_out(&chimney.kind, at, &way, 1.0, own + nth as f64 * 0.37)
     };
     chimneys.iter().enumerate().map(over).collect()
+}
+
+/// The places along a locomotive where it burns after a crash, in shares of its length from its
+/// middle, and how high: by eye beside the original.
+const BURNS: [f64; 3] = [-0.37, 0.0, 0.37];
+const BURNS_UP: f64 = 8.0;
+/// How large that is, for each unit of half its length: by eye, for the program goes by the size
+/// of the model (`0x005cb660`).
+const LARGE: f64 = 0.029;
+
+/// What a locomotive lets out that broke down or crashed (`0x0045cf40`, `0x0045cc90`).
+pub fn mishap_on(one: &ModelInput, kinds: &[Emitter], crash: bool) -> Vec<gpu3d::Smoke> {
+    let Some((place, bounds)) = placed(one).zip(one.model.bounds()) else {
+        return Vec::new();
+    };
+    let [low, high] = bounds.map(|corner| corner[1] as f64 / FIXED_PER_UNIT as f64);
+    let (middle, long) = ((low + high) / 2.0, high - low);
+    let (names, places) = match crash {
+        true => (
+            &["BrokenDown_Steam", "Crash_SmokeA", "FlamespoutB"][..],
+            &BURNS[..],
+        ),
+        false => (&["BrokenDown_Smoke", "BrokenDown_Steam"][..], &BURNS[1..2]),
+    };
+    let kinds = |name: &&str| kinds.iter().find(|one| one.name == **name);
+    let kinds: Vec<&Emitter> = names.iter().filter_map(kinds).collect();
+    let mut all = Vec::new();
+    for (nth, share) in places.iter().enumerate() {
+        let [x, z] = place(0.0, middle + share * long);
+        let at = [x, one.base + BURNS_UP, z];
+        for (kind, one) in kinds.iter().zip(0..) {
+            let own = nth as f64 * 0.37 + f64::from(one) * 0.21;
+            let plain = |across: f64, on: f64| [across, on];
+            all.push(let_out(kind, at, &plain, long / 2.0 * LARGE, own));
+        }
+    }
+    all
 }
 
 /// The corners on the ground of the box from `low` to `high` along the
@@ -1651,6 +1741,27 @@ mod tests {
     use super::*;
     use engine::bridge::{RailPoint, Raised};
 
+    fn kind(particle: &str) -> Emitter {
+        Emitter {
+            name: String::new(),
+            particle: particle.to_string(),
+            colours: [[200; 3], [0; 3]],
+            sizes: [4.0, 8.0],
+            life: 9.0,
+            each: 0.5,
+            dense: 0.8,
+            speed: [1.0, 0.0, 2.0],
+            spread: [0.5; 3],
+            later: None,
+            about: 0.0,
+            falls: particle == "steam",
+            gathers: false,
+            fades: Fades::Late,
+            changes: particle == "smoke",
+            turns: true,
+        }
+    }
+
     /// Earth and smoke are where the model is, turned as it is.
     #[test]
     fn earth_and_smoke_go_with_the_building() {
@@ -1661,16 +1772,6 @@ mod tests {
             .to_vec();
         let model = Model::new(positions, vec![[0, 1, 2]], vec![[[0, 0]; 3]], texture);
         let model = Rc::new(model.expect("a model"));
-        let kind = |particle: &str| Emitter {
-            name: String::new(),
-            particle: particle.to_string(),
-            colours: [[200; 3], [0; 3]],
-            sizes: [4.0, 8.0],
-            rate: 9.0,
-            fading: 0.5,
-            dense: 0.8,
-            rise: 2.0,
-        };
         let chimneys = ["smoke", "steam"].map(|particle| Chimney {
             place: [30.0, 40.0, 50.0],
             kind: kind(particle),
@@ -1686,6 +1787,7 @@ mod tests {
                 part: 1,
                 hub: [0.0; 3],
                 works: Rc::default(),
+                swings: None,
             }],
             later: Some((Rc::clone(&model), Box::new(later))),
             ..Fittings::default()
@@ -1706,13 +1808,18 @@ mod tests {
         assert_eq!(one.half, [20.0 + WORN, 30.0 + WORN]);
         let all = smoke(&input);
         assert_eq!(all[0].at, [1030.0, 57.0, 2040.0]);
-        assert_eq!(all[0].tall, 16.0, "twice a puff at its end");
+        assert_eq!((all[0].speed, all[0].life), ([1.0, 2.0, 0.0], 9.0));
+        assert_eq!(
+            (all[0].puffs, all[0].pull, all[1].pull > 3.0),
+            (18, 0.0, true)
+        );
         assert_eq!(all[0].colours, [[200; 3], [0; 3]]);
         assert!(all[1].picture == gpu3d::Puff::Steam && all[1].colours == [[200; 3]; 2]);
         // What was north goes east: the right hand of that is south.
         input.along = [2.0, 0.0];
         let turned = smoke(&input);
         assert_eq!(turned[0].at, [1040.0, 57.0, 1970.0]);
+        assert_eq!(turned[0].speed, [0.0, 2.0, -1.0], "its way turns too");
         assert_eq!(worn(std::slice::from_ref(&input))[0].at, [1010.0, 1990.0]);
         input.along = [0.0, 0.0];
         assert!(worn(std::slice::from_ref(&input)).is_empty());
@@ -1724,6 +1831,37 @@ mod tests {
             (all.smoke.len(), all.things.len(), all.parts.len()),
             (3, 2, 0)
         );
+    }
+
+    #[test]
+    fn a_wreck_burns_at_three_places_and_a_breakdown_at_one() {
+        let texture = Texture::new(vec![(1, vec![255; 4])]).expect("a texture");
+        let positions = [[-5, -50, 0], [5, -50, 0], [0, 50, 20]]
+            .map(|at| at.map(|part: i64| part * FIXED_PER_UNIT))
+            .to_vec();
+        let model = Model::new(positions, vec![[0, 1, 2]], vec![[[0, 0]; 3]], texture);
+        let one = ModelInput {
+            beside: Beside::Train { id: 1 },
+            model: Rc::new(model.expect("a model")),
+            at: [1000.0, 2000.0],
+            base: 7.0,
+            along: [0.0, 1.0],
+        };
+        let names = ["BrokenDown_Steam", "Crash_SmokeA", "FlamespoutB", "Other"];
+        let kinds = names.map(|name| Emitter {
+            name: name.to_string(),
+            ..kind("smoke")
+        });
+        let wreck = mishap_on(&one, &kinds, true);
+        let along: Vec<f64> = wreck.iter().map(|one| one.at[2]).collect();
+        let [first, middle, last] = [1963.0, 2000.0, 2037.0];
+        assert_eq!(
+            along,
+            [first, first, first, middle, middle, middle, last, last, last]
+        );
+        assert_eq!(wreck[0].sizes, [4.0, 8.0].map(|size| size * 50.0 * LARGE));
+        let down = mishap_on(&one, &kinds, false);
+        assert_eq!((down.len(), down[0].at), (1, [1000.0, 15.0, middle]));
     }
 
     #[test]

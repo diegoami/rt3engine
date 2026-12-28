@@ -15,7 +15,7 @@
 //!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
 //! step>`, the offset in world units. For a town may stand `@<industry>`, for the first of
-//! its kind, or `@<industry>!` for the first that is upgraded. Each is
+//! its kind, or `@<industry>!` for the first that is upgraded, or `#<number>` for a train. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
 //! a digest are printed and none is written; for one that begins with `lay` a line is
@@ -111,7 +111,13 @@ fn main() -> Result<(), String> {
         let (town, off) = town.split_once('+').unwrap_or((town, "0:0"));
         let (east, north) = off.split_once(':').ok_or("an offset is <x>:<z>")?;
         let units = |text: &str| text.parse::<f64>().map_err(|e| format!("{text}: {e}"));
+        let train = town.strip_prefix('#').and_then(|id| id.parse().ok());
         let near = match town.strip_prefix('@') {
+            None if train.is_some() => {
+                let trains = host.running();
+                let found = trains.iter().find(|one| Some(one.id) == train);
+                found.map(|one| [one.at[0], one.at[2]])
+            }
             Some(kind) => {
                 let upgraded = kind.ends_with('!');
                 let kind = kind.trim_end_matches('!');

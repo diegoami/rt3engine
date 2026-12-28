@@ -416,8 +416,8 @@ fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
   return vec4f(mix(water.rgb * view.lights.x, view.horizon.rgb, in.state.z), water.a * in.state.y);
 }
 
-// Smoke: puffs that rise one after another, all made here. How fast, how light and how
-// they thin out is by eye beside the original.
+// Smoke, and what falls and spouts: puffs that come one after another, all made here by the
+// original's own law (0x00555780, 0x00565f40). How light smoke is is by eye beside it.
 const SMOKE_LIGHT = 1.35;
 
 struct Puff {
@@ -426,40 +426,77 @@ struct Puff {
   @location(1) colour: vec4f,
 };
 
+struct Lets {
+  // Where, and how many seconds a puff is there.
+  @location(0) at: vec4f,
+  // How it goes, and what pulls it down; more or less of that by chance, and how far about.
+  @location(1) speed: vec4f,
+  @location(2) spread: vec4f,
+  // How it goes at last, and from when on.
+  @location(3) later: vec4f,
+  // Its size at first and at last, how much of it shows, and in what part at its end it
+  // fades; or -1 for one that comes, and -2 for one that comes and goes.
+  @location(4) how: vec4f,
+  // Its piece of the sheet, and for how many seconds a spark flashes.
+  @location(5) piece: vec4f,
+  // Its colours, whether it gathers its speed, and how many there are with its own share.
+  @location(6) first: vec4f,
+  @location(7) last: vec4f,
+  // How far what lets it out has gone on, and whether it is smoke, which leans with the wind.
+  @location(8) goes: vec4f,
+};
+
+fn by_chance(seed: vec4f) -> vec4f { return fract(sin(seed) * 4375.85); }
+
 // A spark, so far into its flash: 0 to 1 while it is there.
-fn spark(corner: vec2f, place: vec4f, how: vec4f, first: vec3f, last: vec3f, on: f32) -> Puff {
+fn spark(corner: vec2f, lets: Lets, on: f32) -> Puff {
   var out: Puff;
-  out.clip = on_lens(place.xyz, 8.0);
-  out.clip += vec4f(corner * mix(how.x, how.y, on) * view.lens.xy, 0.0, 0.0);
+  out.clip = on_lens(lets.at.xyz, 8.0);
+  out.clip += vec4f(corner * mix(lets.how.x, lets.how.y, on) * view.lens.xy, 0.0, 0.0);
   if (on < 0.0 || on > 1.0) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
-  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * 0.25 + vec2f(0.75, 0.25);
-  out.colour = vec4f(mix(first, last, on), how.z);
+  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * lets.piece.z + lets.piece.xy;
+  out.colour = vec4f(mix(lets.first.rgb, lets.last.rgb, on), lets.how.z);
   return out;
 }
 
-@vertex fn puff_at(
-  @builtin(vertex_index) index: u32, @location(0) place: vec4f, @location(1) how: vec4f,
-  @location(2) first: vec3f, @location(3) last: vec3f, @location(4) goes: vec4f,
-) -> Puff {
+// How far a puff is after such a share of its life, in seconds of its first speed and of its
+// last one. One that gathers its speed goes by the square of it.
+fn gone_by(age: f32, turns: f32, gathers: f32) -> vec2f {
+  let whole = mix(age, age * age * 0.5, gathers);
+  if (age <= turns) { return vec2f(whole, 0.0); }
+  let a = min(age, 1.0);
+  let part = mix(a - turns - (a * a - turns * turns) * 0.5,
+    (a * a - turns * turns) * 0.5 - (a * a * a - turns * turns * turns) / 3.0, gathers) / (1.0 - turns);
+  return vec2f(whole - part, part);
+}
+
+@vertex fn puff_at(@builtin(vertex_index) index: u32, lets: Lets) -> Puff {
   var corners = array<vec2f, 6>(
     vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
     vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
   let corner = corners[index % 6u];
   let nth = f32(index / 6u);
-  let puffs = floor(goes.w);
-  let own = fract(goes.w);
-  let clock = view.eye.w / goes.z + own;
+  let puffs = floor(lets.last.w);
+  let own = fract(lets.last.w);
+  let life = lets.at.w;
+  let clock = view.eye.w / life + own;
   let age = fract(clock + nth / puffs);
   let round = floor(clock + nth / puffs);
-  let chance = fract(sin(vec2f(1.0, 2.0) * (nth * 12.9898 + round * 78.233 + own * 37.7)) * 4375.85);
-  // It leans a little with the wind, the more the higher.
-  let lean = vec2f(0.12, 0.05) * age * age * place.w + (chance - 0.5) * how.x * age;
-  let at = place.xyz + vec3f(lean.x + goes.x * age, age * place.w, lean.y + goes.y * age);
-  let half = mix(how.x, how.y, age);
-  if (how.w > 1.5) {
-    let on = (age - chance.x * max(1.0 - place.w / goes.z, 0.0)) * goes.z / place.w;
-    return spark(corner, place, how, first, last, select(on, -1.0, nth >= puffs));
+  let seed = nth * 12.9898 + round * 78.233 + own * 37.7;
+  let chance = by_chance(vec4f(1.0, 2.0, 3.0, 5.0) * seed);
+  if (lets.piece.w > 0.0) {
+    let on = (age - chance.x * max(1.0 - lets.piece.w / life, 0.0)) * life / lets.piece.w;
+    return spark(corner, lets, select(on, -1.0, nth >= puffs));
   }
+  let begins = (by_chance(vec4f(7.0, 11.0, 13.0, 17.0) * seed).xy - 0.5) * 2.0 * lets.spread.w;
+  let speed = lets.speed.xyz + (chance.yzw - 0.5) * 2.0 * lets.spread.xyz;
+  let way = gone_by(age, lets.later.w, lets.first.w) * life;
+  var at = lets.at.xyz + vec3f(begins.x, 0.0, begins.y) + speed * way.x + lets.later.xyz * way.y;
+  at.y -= 0.5 * lets.speed.w * age * age * life * life;
+  // Smoke leans a little with the wind, the more the higher.
+  let lean = vec2f(0.12, 0.05) * age * age * max(speed.y, 0.0) * life * lets.goes.z;
+  at += vec3f(lean.x + lets.goes.x * age, 0.0, lean.y + lets.goes.y * age);
+  let half = mix(lets.how.x, lets.how.y, age);
   // A puff has its own turn on its middle.
   let turn = chance.x * 6.283;
   let spun = vec2f(
@@ -469,11 +506,16 @@ fn spark(corner: vec2f, place: vec4f, how: vec4f, first: vec3f, last: vec3f, on:
   out.clip += vec4f(spun * half * view.lens.xy, 0.0, 0.0);
   // No more than there are.
   if (nth >= puffs) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
-  // Smoke is the first quarter of the sheet, steam a piece beside it.
-  let to = corner * vec2f(0.5, -0.5) + 0.5;
-  out.uv = mix(to * 0.5, to * 0.25 + vec2f(0.5, 0.25), how.w);
-  let shows = smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.55, 1.0, age)) * how.z;
-  out.colour = vec4f(hazy(min(mix(first, last, age) * SMOKE_LIGHT, vec3f(1.0)) * view.lights.y, at), shows);
+  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * lets.piece.z + lets.piece.xy;
+  var shows = clamp((1.0 - age) / max(lets.how.w, 0.01), 0.0, 1.0);
+  if (lets.how.w == -1.0) { shows = age; }
+  if (lets.how.w == -2.0) { shows = 1.0 - abs(2.0 * age - 1.0); }
+  shows *= lets.how.z;
+  // Grey smoke alone is lighter.
+  let own_colour = lets.first.rgb - vec3f(min(lets.first.r, min(lets.first.g, lets.first.b)));
+  let grey = 1.0 - clamp(4.0 * max(own_colour.r, max(own_colour.g, own_colour.b)) - 0.4, 0.0, 1.0);
+  let light = mix(1.0, SMOKE_LIGHT, step(0.2, lets.piece.z) * grey);
+  out.colour = vec4f(hazy(min(mix(lets.first.rgb, lets.last.rgb, age) * light, vec3f(1.0)) * view.lights.y, at), shows);
   return out;
 }
 
