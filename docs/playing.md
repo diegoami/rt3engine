@@ -44,6 +44,15 @@ The words above the map always say what to do next, and name the towns.
 - **A city's offer** stands behind its name on the map. Click it in the *Log* to go there. It is paid
   once a station there is joined to another city.
 
+## Keep a state under a name
+
+Your game is kept with each order and as you leave it, so there is one state of it. *Save as* in the
+menu (`Esc`) keeps the game as it is now under a name of your own, and yours goes on. *Load* keeps
+your game and goes to the start screen, where the states stand in the list with their names. *Continue*
+on one begins a **new** game from there: the state stays as it is, as often as you load it. The same
+name again takes the place of the older one, and the box says so before. They lie in the folder
+`states` beside the saved games.
+
 ## While you watch
 
 The view goes to what is built, bought and sent off, and large words say what it is and why. A month

@@ -254,6 +254,10 @@ pub struct Freight {
     profits: f64,
     /// What a rival's industries earned since the last payment, by company.
     rival_profits: BTreeMap<u32, f64>,
+    /// Gigawatt-hours that power plants made since that was last asked, by who has them: 0
+    /// for the player, a company's number, and `None` for nobody. No part of the state: it is
+    /// asked each week in games that count it.
+    power: BTreeMap<Option<u32>, f32>,
     /// Whether the books and the owners are part of the state.
     keeps_books: bool,
     /// The state of the economy: the map's until something changes it.
@@ -359,6 +363,7 @@ impl Freight {
             turn: turns(),
             profits: 0.0,
             rival_profits: BTreeMap::new(),
+            power: BTreeMap::new(),
             keeps_books: false,
             economy: map.economy,
             outside: None,

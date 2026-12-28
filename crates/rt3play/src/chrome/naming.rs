@@ -1,5 +1,5 @@
 //! The box that asks for the name of a train or a station (#693,
-//! `docs/evidence/train-priority-v1.md`). While it is open the keys write in it and do nothing
+//! `docs/evidence/train-priority-v1.md`), or of the game as it is now. While it is open the keys write in it and do nothing
 //! else.
 
 use engine::session::LONGEST_NAME;
@@ -11,6 +11,8 @@ use super::*;
 pub enum Named {
     Train(usize),
     Station(usize),
+    /// The game as it is now, to be kept beside itself.
+    State,
 }
 
 /// The box while it is open.
@@ -18,6 +20,8 @@ pub enum Named {
 pub(super) struct Naming {
     pub what: Named,
     pub text: String,
+    /// The names of that kind there are, each with its date.
+    pub taken: Vec<(String, String)>,
 }
 
 /// What was typed since the last look.
@@ -81,13 +85,23 @@ impl Chrome {
         let (asks, empty) = match naming.what {
             Named::Train(train) => (
                 format!("A name for train {train}"),
-                "With none it goes by its number.",
+                "With none it goes by its number.".to_string(),
             ),
             Named::Station(_) => (
                 "A name for this station".to_string(),
-                "With none it goes by the name it was built with.",
+                "With none it goes by the name it was built with.".to_string(),
             ),
+            Named::State => {
+                let same = naming.taken.iter().find(|one| one.0 == naming.text.trim());
+                (
+                    "Keep the game as it is now, as".to_string(),
+                    match same {
+                        Some((_, date)) => format!("It takes the place of the one of {date}."),
+                        None => "This game goes on. Load begins another from there.".to_string(),
+                    },
+                )
+            }
         };
-        Some([asks, format!("{}_", naming.text), empty.to_string()])
+        Some([asks, format!("{}_", naming.text), empty])
     }
 }

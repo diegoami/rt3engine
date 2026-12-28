@@ -678,7 +678,11 @@ fn settle(
     }
     let heard = ear.hear(chrome, host, clock);
     sounds.play(&heard, chrome.options().sounds);
-    sounds.trains(&host.running(), &host.listener(), chrome.options().sounds);
+    sounds.sites(host.sites_key(), || host.sites());
+    let percent = chrome.options().sounds;
+    let (trains, weather) = (host.running(), host.weather_heard());
+    sounds.world(&trains, weather, &host.listener(), now_ms, percent);
+    sounds.tell(&host.story(), chrome.options().speech);
     let sound = sound_keys(acts, sounds);
     if let Some(Wish::Silence) = wish {
         sounds.silence();

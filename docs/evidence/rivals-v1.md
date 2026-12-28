@@ -22,7 +22,7 @@ owns on the map ([standing-railways-v1.md](standing-railways-v1.md)); dates: inf
 | *Japan Trembles* | Niigata Blue, a railway and 2 trains, no chairman | destroyed in parts and ended, May and June 1964 |
 | *Chicago to New York* | the USRA, money alone, with a chairman | ended April 1920 |
 | *British Isles* | two with money alone | ended on the first day |
-| *Southern Pacific*, not offered | five with railways and chairmen, no trains | nothing |
+| *Southern Pacific* | five with railways and chairmen, no trains | nothing |
 | *State of Germany*, not offered | two with money alone | the player chooses one of three companies; the others end |
 | *War Effort*, not offered | USRA Depot Yards, 3 trains and no track | nothing |
 
@@ -82,7 +82,7 @@ this year and the last, and the price of a share, and a button that goes to its 
 | Highest net worth of all players: *Third Republic*, gold | the same |
 | Loads, connections and track that count all companies | count the rivals' too |
 
-*Southern Pacific* can be judged and is still not offered: no play has won it, with mergers either ([mergers-v1.md](mergers-v1.md#not-built)).
+*Southern Pacific* can be judged and is offered since 2026-12-28; no play has won it, with mergers either ([mergers-v1.md](mergers-v1.md#not-built)).
 
 ## Declared
 

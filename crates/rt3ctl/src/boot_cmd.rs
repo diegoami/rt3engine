@@ -1469,6 +1469,14 @@ pub(crate) fn is_first_scenario(bytes: &[u8]) -> bool {
     map_objective(bytes, &places).is_some()
 }
 
+/// The version of the facts that a new game of a map is judged by.
+pub(crate) fn rules_version(bytes: &[u8]) -> u32 {
+    let rules = map_rules(bytes, engine::session::RULES_VERSION, None);
+    rules.map_or(engine::session::RULES_VERSION, |scenario| {
+        engine::session::rules_for(&scenario.rules)
+    })
+}
+
 /// A map's own rules, with its city names by slot and the territories that
 /// hold land (`docs/evidence/scenario-rules-v1.md`). Those of a map of this name are
 /// corrected as the original corrects them for a new game.
