@@ -30,8 +30,8 @@ use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
 use engine::session::{
-    NoWay, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder, StationSize,
-    TimedOrder, SESSION_VERSION,
+    NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder,
+    StationSize, TimedOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -421,8 +421,10 @@ pub enum Refusal {
     BuyRefused(String),
     /// The engine refused a `RemoveLastBuild`.
     UndoRefused(String),
-    /// The engine refused a `RetireTrain`.
+    /// The engine refused a `RetireTrain` or a `SetPriority`.
     RetireRefused(String),
+    /// The engine refused a `NameTrain` or a `NameStation`.
+    NameRefused(String),
     /// The engine refused an order that takes something down.
     TakeDownRefused(String),
     /// The engine refused a `ChooseCargo` or a `WaitForCars`.
@@ -458,6 +460,7 @@ impl fmt::Display for Refusal {
             Refusal::BuyRefused(detail) => ("BuyRefused", detail),
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
+            Refusal::NameRefused(detail) => ("NameRefused", detail),
             Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
             Refusal::AccessRefused(detail) => ("AccessRefused", detail),
@@ -2066,6 +2069,15 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         }
         SessionOrder::RemoveLastBuild => json!({"remove-last-build": {}}),
         SessionOrder::RetireTrain { train } => json!({"retire-train": {"train": train}}),
+        SessionOrder::SetPriority { train, priority } => {
+            json!({"set-priority": {"priority": priority.word(), "train": train}})
+        }
+        SessionOrder::NameTrain { train, name } => {
+            json!({"name-train": {"name": name, "train": train}})
+        }
+        SessionOrder::NameStation { station, name } => {
+            json!({"name-station": {"name": name, "station": station}})
+        }
         SessionOrder::TakeDownTrack { stretches } => {
             json!({"take-down-track": {"stretches": stretches_json(stretches)}})
         }
@@ -2512,6 +2524,39 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
             };
             Ok(SessionOrder::RetireTrain {
                 train: whole(train, "train")?,
+            })
+        }
+        "set-priority" => {
+            let [priority, train] = members(fields, &["priority", "train"], name)?[..] else {
+                unreachable!("two members")
+            };
+            let word = priority.as_str();
+            let found = Priority::ALL
+                .into_iter()
+                .find(|one| Some(one.word()) == word);
+            Ok(SessionOrder::SetPriority {
+                train: whole(train, "train")?,
+                priority: found.ok_or_else(|| {
+                    format!("bad priority {priority}: stopped, low, normal or high")
+                })?,
+            })
+        }
+        "name-train" | "name-station" => {
+            let what = name.trim_start_matches("name-");
+            let [called, number] = members(fields, &["name", what], name)?[..] else {
+                unreachable!("two members")
+            };
+            let called = called.as_str().ok_or("a name is text")?.to_string();
+            let number = whole(number, what)?;
+            Ok(match what {
+                "train" => SessionOrder::NameTrain {
+                    train: number,
+                    name: called,
+                },
+                _ => SessionOrder::NameStation {
+                    station: number,
+                    name: called,
+                },
             })
         }
         "choose-cargo" => {
@@ -4099,6 +4144,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Buy(refusal) => Refusal::BuyRefused(format!("{refusal:?}")),
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
+        OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
         OrderRefusal::Double(refusal) => {
             Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
         }
@@ -5348,6 +5394,18 @@ mod tests {
                 station: None,
                 cars: 0,
             },
+            SessionOrder::SetPriority {
+                train: 3,
+                priority: Priority::Stopped,
+            },
+            SessionOrder::NameTrain {
+                train: 3,
+                name: "The \"Flyer\" | 1".to_string(),
+            },
+            SessionOrder::NameStation {
+                station: 1_000_001,
+                name: String::new(),
+            },
             SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::Deal(Deal::IssueBond),
             SessionOrder::Deal(Deal::RepayBond(3)),
@@ -5628,6 +5686,20 @@ mod tests {
                     cars: 3,
                 },
                 r#"{"wait-for-cars":{"cars":3,"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::SetPriority {
+                    train: 2,
+                    priority: Priority::High,
+                },
+                r#"{"set-priority":{"priority":"high","train":2}}"#,
+            ),
+            (
+                SessionOrder::NameStation {
+                    station: 1_000_000,
+                    name: "Main".to_string(),
+                },
+                r#"{"name-station":{"name":"Main","station":1000000}}"#,
             ),
             (
                 SessionOrder::BuyAccess { territory: 2 },

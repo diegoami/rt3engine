@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use client_core::roster::{Carried, Power, Status, Train};
 use engine::carriage::CargoLine;
-use engine::session::TrainStatus;
+use engine::session::{TrainStatus, Work};
 use rt3_kit::typed::{self, plain_name};
 
-use super::{capital, money, short_label, train_state, SessionHost};
+use super::{capital, money, train_state, SessionHost};
 use crate::railway::{CarView, TrainLook, TrainView};
 
 /// The loads that lie at the stations, by their ids: goods, and passengers and mail that can
@@ -69,7 +69,7 @@ impl SessionHost {
             let aboard = self.session.aboard_train(train.id);
             TrainView {
                 id: train.id,
-                state: capital(&train_state(&train)),
+                state: capital(&train_state(&self.session, &train)),
                 load: self.load_words(&train, &aboard),
                 earned: match train.last {
                     Some(trip) => format!("last trip {}", money(trip.fare)),
@@ -98,6 +98,8 @@ impl SessionHost {
             },
             ..TrainLook::default()
         };
+        look.name = session.train_name(train.id).map(str::to_string);
+        look.priority = train.priority;
         look.age = train.haul.map(|haul| (look.year - haul.bought).max(0));
         let cars = session.cars_aboard(train.id).into_iter();
         let cars = cars.map(|car| CarView {
@@ -110,7 +112,7 @@ impl SessionHost {
         look.speed = pace.as_ref().map(|pace| [pace.speed, pace.top]);
         let Some(trip) = train.trip else {
             look.place = match stops.last() {
-                Some(stop) => short_label(&stop.station.label),
+                Some(stop) => self.short_name(&stop.station.label),
                 None => "No stops yet".to_string(),
             };
             return look;
@@ -118,7 +120,10 @@ impl SessionHost {
         let stands = trip.stops.last().filter(|stop| stop.departure.is_none());
         let next = trip.stops.len() - usize::from(stands.is_some());
         let plan = &trip.schedule.stops;
-        let name = |at: usize| plan.get(at).map(|stop| short_label(&stop.station.label));
+        let name = |at: usize| {
+            plan.get(at)
+                .map(|stop| self.short_name(&stop.station.label))
+        };
         look.place = name(next).unwrap_or_default();
         // After the last stop comes the second: the trip begins where it ended.
         look.after = name(next + 1)
@@ -142,7 +147,15 @@ impl SessionHost {
                 let least = train.least.map_or(0, |least| least.at(stop.slot));
                 Some(format!("Waiting for cars, {} of {least}", train.loaded))
             }
-            Some(_) => Some("At the station".to_string()),
+            Some(_) => Some(
+                match train.work {
+                    Some(Work::Unloading) => "Unloading",
+                    Some(Work::Loading) => "Loading",
+                    None => "At the station",
+                }
+                .to_string(),
+            ),
+            None if train.stopped => Some("Stopped".to_string()),
             None if served => Some("Servicing".to_string()),
             None => None,
         };
@@ -187,7 +200,7 @@ impl SessionHost {
         let mut stops: Vec<(usize, String)> = Vec::new();
         for stop in train.route.iter().flat_map(|(_, plan)| &plan.stops) {
             if stops.iter().all(|(id, _)| *id != stop.station.slot) {
-                stops.push((stop.station.slot, short_label(&stop.station.label)));
+                stops.push((stop.station.slot, self.short_name(&stop.station.label)));
             }
         }
         Train {
@@ -227,7 +240,7 @@ fn status(train: &TrainStatus) -> Status {
     if train.haul.is_some_and(|haul| haul.trouble.is_some()) {
         return Status::BrokenDown;
     }
-    if train.waiting || train.waits_for_cars {
+    if train.waiting || train.stopped || train.waits_for_cars {
         return Status::Waiting;
     }
     match train.trip.map(|trip| trip.stops.last()) {

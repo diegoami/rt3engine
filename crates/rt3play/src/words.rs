@@ -5,8 +5,8 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, Pace, Refusal,
-    TakeDownRefusal, TrainStatus, UndoRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
+    Pace, Refusal, TakeDownRefusal, TrainStatus, UndoRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -216,7 +216,7 @@ pub(crate) fn pace(pace: &Pace, train: &TrainStatus) -> Option<String> {
     if pace.served {
         return Some("It takes on water, sand and oil.".to_string());
     }
-    if train.waiting || train.trip.is_none_or(Train::dwelling) {
+    if train.waiting || train.stopped || train.trip.is_none_or(Train::dwelling) {
         return None;
     }
     // What takes most of its speed, each against what there is without it.
@@ -315,7 +315,21 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Choice(_) => ("Nothing is asked now", ""),
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
-        Refusal::Retire(_) => ("There is no such train to retire", ""),
+        Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Name(reason) => {
+            return said(match reason {
+                NameRefusal::OneTrain | NameRefusal::UnknownTrain { .. } => {
+                    ("There is no such train", "")
+                }
+                NameRefusal::UnknownStation { .. } => ("There is no such station of yours", ""),
+                NameRefusal::TooLong { .. } => ("The name is too long", "30 letters are the most."),
+                NameRefusal::Unwritable => ("The name cannot be written", "Take other letters."),
+                NameRefusal::Number => (
+                    "A number alone is no name",
+                    "It would be taken for another train.",
+                ),
+            })
+        }
         Refusal::Cargo(reason) => return cargo(reason),
         Refusal::HorizonNotRaised { .. } => ("The horizon cannot be lowered", ""),
     })

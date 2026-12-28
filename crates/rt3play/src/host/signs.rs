@@ -51,8 +51,9 @@ impl SessionHost {
         let near = self.core.view().zoom_level() > ZoomLevel::Overview;
         // From near, one who watches sees the train alone, and no name over it.
         let plates = near && self.near.is_none();
-        for station in self.session.built_stations().iter().filter(|_| plates) {
-            let named = (Names::Station, station.label.as_str());
+        let session = &self.session;
+        for station in session.built_stations().iter().filter(|_| plates) {
+            let named = (Names::Station, session.called(&station.label));
             let plate = pixel(station.at)
                 .and_then(|at| Plate::of(frame, skin, named, at, away(STATION_REACH), &taken));
             if let Some(plate) = plate {
@@ -71,9 +72,10 @@ impl SessionHost {
         let own = own.filter(|(id, _)| self.near.is_none_or(|one| one == Some(*id)));
         for (id, [head, back]) in own.filter(|(id, _)| rivals_train(*id).is_none()) {
             let words = if Some(id) == shown || self.near.is_some() {
-                format!("Train {id}")
+                self.train_called(id)
             } else {
-                id.to_string()
+                let name = session.train_name(id);
+                name.map_or_else(|| id.to_string(), str::to_string)
             };
             let words = match waits(id) {
                 true => format!("{words} waits"),

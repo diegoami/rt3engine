@@ -51,8 +51,8 @@ use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{
-    Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
-    StationSize, TimedOrder, TrainStatus,
+    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
+    StationSize, TimedOrder, TrainStatus, Work,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -502,15 +502,19 @@ impl std::fmt::Debug for SessionHost {
 }
 
 /// What a train is doing, in a few words after its name.
-fn train_state(train: &TrainStatus) -> String {
+fn train_state(session: &Session, train: &TrainStatus) -> String {
+    let called = |label: &str| session.called(label).to_string();
     let Some((_, schedule)) = train.route else {
         return "has no stops yet".to_string();
     };
+    if train.stopped {
+        return "stopped by you".to_string();
+    }
     if train.waiting {
         return "waiting for the track to clear".to_string();
     }
     let end = || match schedule.stops.last() {
-        Some(stop) => format!("at {}", stop.station.label),
+        Some(stop) => format!("at {}", called(&stop.station.label)),
         None => "running".to_string(),
     };
     // Between two trips, for the tick after one ends, it is where that ended.
@@ -527,15 +531,23 @@ fn train_state(train: &TrainStatus) -> String {
                 .zip(train.least)
                 .map_or(0, |(slot, least)| least.at(slot));
             let loaded = train.loaded;
-            return format!("waiting for cars at {}, {loaded} of {least}", at.station);
+            let at = called(&at.station);
+            return format!("waiting for cars at {at}, {loaded} of {least}");
         }
     }
     // Dwelling at the stop it reached last, or on its way to the one after the
     // stops it has reached.
     match trip.stops.last() {
-        Some(last) if last.departure.is_none() => format!("at {}", last.station),
+        Some(last) if last.departure.is_none() => {
+            let at = called(&last.station);
+            match train.work {
+                Some(Work::Unloading) => format!("unloading at {at}"),
+                Some(Work::Loading) => format!("loading at {at}"),
+                None => format!("at {at}"),
+            }
+        }
         _ => match trip.schedule.stops.get(trip.stops.len()) {
-            Some(next) => format!("next stop {}", next.station.label),
+            Some(next) => format!("next stop {}", called(&next.station.label)),
             None => end(),
         },
     }
@@ -1726,6 +1738,29 @@ impl SessionHost {
         })
     }
 
+    /// The button before a train of the list: the next priority for it, as in the original.
+    pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
+        let trains = self.session.trains();
+        let one = trains.iter().find(|one| one.id == train);
+        let Some(priority) = one.and_then(|one| one.priority) else {
+            return Ok(());
+        };
+        let priority = priority.next();
+        self.flush()?;
+        self.apply(SessionOrder::SetPriority { train, priority })
+    }
+
+    /// What a train is called: the name the player gave it, or its number.
+    pub fn train_called(&self, train: usize) -> String {
+        let name = self.session.train_name(train);
+        name.map_or_else(|| format!("Train {train}"), str::to_string)
+    }
+
+    /// What a station is called, by its label and in short.
+    fn short_name(&self, label: &str) -> String {
+        short_label(self.session.called(label))
+    }
+
     /// Whether the company can own several trains in this game.
     pub fn several_trains(&self) -> bool {
         self.session.has_several_trains()
@@ -2517,7 +2552,7 @@ impl SessionHost {
             .iter()
             .map(|station| StationView {
                 id: station.id,
-                name: short_label(&station.label),
+                name: self.short_name(&station.label),
                 at: station.at,
                 serves: station.serves.clone(),
                 joined: joined(station.id),
@@ -2534,7 +2569,7 @@ impl SessionHost {
             if let Some(at) = at {
                 stations.push(StationView {
                     id: saved.slot,
-                    name: short_label(&saved.label),
+                    name: self.short_name(&saved.label),
                     at,
                     serves: Vec::new(),
                     joined: true,
@@ -2575,7 +2610,7 @@ impl SessionHost {
                     .iter()
                     .enumerate()
                     .map(|(index, stop)| StopView {
-                        name: short_label(&stop.station.label),
+                        name: self.short_name(&stop.station.label),
                         current: index == current,
                     })
                     .collect()
@@ -2685,7 +2720,7 @@ impl SessionHost {
         let others: Vec<(String, Vec<Goods>)> = stations
             .iter()
             .filter(|station| station.id != id)
-            .map(|station| (short_label(&station.label), session.goods(station.id)))
+            .map(|station| (self.short_name(&station.label), session.goods(station.id)))
             .collect();
         let best = |cargo: &str| {
             let priced = others.iter().filter_map(|(name, goods)| {
@@ -2723,7 +2758,10 @@ impl SessionHost {
             })
             .collect();
         Some(CargoSheet {
-            title: format!("{}: loads, and what one is worth", short_label(&name.label)),
+            title: format!(
+                "{}: loads, and what one is worth",
+                self.short_name(&name.label)
+            ),
             rows,
             larger: self.larger(id),
             foot: if gone.is_empty() {
@@ -2748,7 +2786,7 @@ impl SessionHost {
         let aboard = session.aboard_train(train.id);
         let next = train.trip.and_then(|train| {
             let stop = schedule.stops.get(train.stops.len())?;
-            Some(short_label(&stop.station.label))
+            Some(self.short_name(&stop.station.label))
         });
         let title = match (aboard.is_empty(), next) {
             (true, _) => "The train carries nothing now".to_string(),
@@ -3420,7 +3458,7 @@ impl SessionHost {
             .built_stations()
             .iter()
             .find(|built| built.id == station)
-            .map(|built| built.label.clone())
+            .map(|built| self.session.called(&built.label).to_string())
             .or_else(|| {
                 self.session
                     .station_attachments()
@@ -3477,7 +3515,8 @@ impl SessionHost {
     /// going to. `None` while it has no route.
     pub fn roster(&self) -> Option<String> {
         let train = self.train().filter(|train| train.route.is_some())?;
-        Some(format!("Train {}: {}", train.id, train_state(&train)))
+        let name = self.train_called(train.id);
+        Some(format!("{name}: {}", train_state(&self.session, &train)))
     }
 
     /// The last order the session applied, in the panel's words (#313).
@@ -3501,6 +3540,12 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::SetPriority { train, priority } => match priority {
+                Priority::Stopped => format!("stopped train {train}"),
+                _ => format!("gave train {train} a {} priority", priority.word()),
+            },
+            SessionOrder::NameTrain { train, .. } => format!("named train {train}"),
+            SessionOrder::NameStation { .. } => "named a station".to_string(),
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
             SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
             SessionOrder::EnlargeStation { size, .. } => {

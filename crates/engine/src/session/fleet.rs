@@ -340,6 +340,37 @@ impl Rails<'_> {
     }
 }
 
+/// Who goes first where two trains meet, as the player says it (`+0xd8` of a train of the
+/// original, `0x004abd70`), from the last to the first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Priority {
+    /// It stands until it is told otherwise, and is in nobody's way.
+    Stopped,
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+impl Priority {
+    pub const ALL: [Priority; 4] = [Self::Stopped, Self::Low, Self::Normal, Self::High];
+
+    /// What a click on the original's button makes of it (`0x004bfa71`).
+    pub fn next(self) -> Priority {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+
+    /// The word an order and the digest have for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Priority::Stopped => "stopped",
+            Priority::Low => "low",
+            Priority::Normal => "normal",
+            Priority::High => "high",
+        }
+    }
+}
+
 /// Where a train may be in its work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -349,6 +380,8 @@ enum State {
     Running,
     /// Stopped on the line for another train to pass.
     Waiting,
+    /// Stopped by the player: it holds nothing.
+    Stopped,
 }
 
 /// One of the company's trains.
@@ -376,6 +409,10 @@ pub(super) struct Owned {
     choices: CargoChoices,
     /// How many cars it waits for.
     least: LeastCars,
+    priority: Priority,
+    /// The ticks of its stand at a stop that go to its cars, after what came is put down. A
+    /// view, not in the digest.
+    loads_for: Option<u64>,
     /// What its last trip brought.
     last: Option<TripReceipt>,
     /// A reporting account rebuilt during replay, outside the state digest.
@@ -409,6 +446,13 @@ impl TrainOperating {
     }
 }
 
+/// What a train does at a stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Unloading,
+    Loading,
+}
+
 /// A train as a client shows it.
 #[derive(Debug, Clone, Copy)]
 pub struct TrainStatus<'a> {
@@ -424,6 +468,12 @@ pub struct TrainStatus<'a> {
     pub moved: f64,
     /// Stopped for another train to pass.
     pub waiting: bool,
+    /// Who goes first, in a game where it can be told to.
+    pub priority: Option<Priority>,
+    /// It stands because the player stopped it.
+    pub stopped: bool,
+    /// What it does at the stop where it stands, as far as that is known.
+    pub work: Option<Work>,
     /// What it takes on.
     pub choices: Option<&'a CargoChoices>,
     /// How many cars it waits for, in a game where it can be told to.
@@ -560,6 +610,9 @@ impl Owned {
             drawn: self.trip.as_ref(),
             moved: self.moved,
             waiting: self.state == State::Waiting,
+            priority: Some(self.priority),
+            stopped: self.state == State::Stopped,
+            work: self.work(),
             choices: Some(&self.choices),
             least: waits.then_some(&self.least),
             loaded: self.aboard.car_count(),
@@ -585,6 +638,17 @@ impl Owned {
     fn lacks_cars(&self) -> bool {
         self.leaves_with()
             .is_some_and(|least| self.aboard.car_count() < least)
+    }
+
+    /// What it does at the stop where it stands: first it puts down what it brought, then it
+    /// takes its cars (`0x004adf30`, `0x004ac6d0`).
+    fn work(&self) -> Option<Work> {
+        let trip = self.trip.as_ref().filter(|trip| trip.dwelling())?;
+        let loads_for = self.loads_for?;
+        Some(match trip.schedule_progress().1 > loads_for {
+            true => Work::Unloading,
+            false => Work::Loading,
+        })
     }
 
     fn broken(&self) -> bool {
@@ -808,6 +872,8 @@ impl Fleet {
             };
             let state = if trip.dwelling() || train.served() {
                 State::Standing
+            } else if train.priority == Priority::Stopped {
+                State::Stopped
             } else if train.state == State::Running {
                 State::Running
             } else {
@@ -848,6 +914,7 @@ impl Fleet {
                     train.state = State::Waiting;
                 }
                 (None, State::Waiting) => trip.movement.wait(),
+                (None, State::Stopped) => trip.halt(trip.movement.distance),
                 (None, _) if served => trip.movement.wait(),
                 (None, _) => {
                     match next.filter(|_| train.pulled.is_some() && rule.is_some()) {
@@ -977,7 +1044,7 @@ fn wear(
         // Come to a place it does not stop at but for what it lacks.
         let stands = train.trip.as_ref().is_some_and(|trip| {
             let on_the_way = !trip.dwelling() && !trip.finished();
-            on_the_way && trip.movement.speed == 0.0
+            on_the_way && trip.movement.speed == 0.0 && train.state != State::Stopped
         });
         let halts = stands && train.moved > 0.0 && train.state == State::Running;
         let Some(pulled) = &mut train.pulled else {
@@ -1030,9 +1097,11 @@ fn wear(
 
 /// Whether a train that comes to another's line goes on and the other stops
 /// (`0x004b2580`): the one with the dearer cargo, else the faster, else the one
-/// that comes. The original first asks for the priority the player gave each,
-/// which here is the same for all.
+/// that comes. Before all that goes the priority the player gave each.
 fn goes_first(comes: &Owned, holds: &Owned, worth: &dyn Fn(&Aboard) -> f64) -> bool {
+    if comes.priority != holds.priority {
+        return comes.priority > holds.priority;
+    }
     let [own, other] = [comes, holds].map(|train| worth(&train.aboard));
     if (own - other).abs() > LIKE_WORTH {
         return own > other;
@@ -1369,6 +1438,9 @@ impl Session {
                 drawn: self.player_train.as_ref().or(self.ended.as_ref()),
                 moved: self.moved[0],
                 waiting: false,
+                priority: None,
+                stopped: false,
+                work: None,
                 choices: None,
                 least: None,
                 loaded: self.carriage.as_ref().map_or(0, |one| one.car_count()),
@@ -1482,6 +1554,14 @@ impl Session {
             return Err(CargoRefusal::TooFewCars { cars: room });
         }
         Ok(())
+    }
+
+    pub(super) fn set_priority(&mut self, id: usize, priority: Priority) {
+        if let Some(fleet) = &mut self.fleet {
+            if let Some(index) = fleet.position(id) {
+                fleet.trains[index].priority = priority;
+            }
+        }
     }
 
     pub(super) fn wait_for(&mut self, id: usize, station: Option<usize>, cars: usize) {
@@ -1645,6 +1725,8 @@ impl Session {
                 aboard: Aboard::default(),
                 choices: CargoChoices::default(),
                 least: LeastCars::default(),
+                priority: Priority::default(),
+                loads_for: None,
                 last: None,
                 operating: TrainOperating::default(),
                 waits: false,
@@ -1897,6 +1979,7 @@ impl Session {
         let told = trip.schedule_progress().1;
         // One of another company that begins its way is only then told to wait for a car.
         let stays = train.waits || self.guests_wait() && trip.stops.len() == 1 || lacks;
+        train.loads_for = self.ticks_to_load(unloaded, cars);
         match self.stand(&mut pulled.haul, unloaded, cars, told) {
             0 if !stays => {
                 trip.go_on();
@@ -1942,8 +2025,10 @@ impl Session {
         if had == 0 && has > 0 {
             self.stand_at_a_stop(train, put);
         } else if let Some(trip) = train.trip.as_mut().filter(|_| has > had) {
+            train.loads_for = Some(u64::MAX);
             trip.stand_for(self.ticks_for_more(had, has).max(2));
         } else if let Some(trip) = &mut train.trip {
+            train.loads_for = None;
             // This tick, and then it looks again.
             trip.stand_for(2);
         }
@@ -2460,6 +2545,9 @@ impl Fleet {
                 for (station, cars) in &train.least.at {
                     write!(out, " at {station} {cars}").unwrap();
                 }
+            }
+            if train.priority != Priority::default() {
+                write!(out, " priority {}", train.priority.word()).unwrap();
             }
             if priced {
                 write!(out, " paid {:x}", train.paid.to_bits()).unwrap();

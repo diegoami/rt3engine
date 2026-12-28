@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use engine::money::Deal;
 use engine::services::Serves;
-use engine::session::{IndustryView, Outcome, ScenarioDate, Session, SessionOrder};
+use engine::session::{IndustryView, Outcome, Priority, ScenarioDate, Session, SessionOrder};
 use engine::track::{distance, WorldPoint};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
@@ -218,7 +218,9 @@ impl Log {
                 0 => String::new(),
                 _ => format!("  +{}", few_letters(one.dollars)),
             };
-            let words = format!("Train {} arrives at {name}{paid}", one.train);
+            let train = train_called(session, one.train);
+            let name = session.station_name(one.station).unwrap_or(&name);
+            let words = format!("{train} arrives at {name}{paid}");
             self.add(session, Topic::Arrivals, words, at, Of::Other);
             let last = self.events.last_mut().expect("just added");
             last.tick = one.tick;
@@ -371,6 +373,30 @@ impl Log {
                 }
                 let words = format!("Train {train} now goes from {from} to {to}");
                 (Topic::Trains, words, at, Of::Other)
+            }
+            SessionOrder::SetPriority { train, priority } => {
+                let name = train_called(session, *train);
+                let words = match priority {
+                    Priority::Stopped => format!("{name} is stopped"),
+                    _ => format!("{name} has a {} priority", priority.word()),
+                };
+                (Topic::Trains, words, None, Of::Other)
+            }
+            SessionOrder::NameTrain { train, .. } => {
+                let words = match session.train_name(*train) {
+                    Some(name) => format!("Train {train} is called {name}"),
+                    None => format!("Train {train} has its number back"),
+                };
+                (Topic::Trains, words, None, Of::Other)
+            }
+            SessionOrder::NameStation { station: id, .. } => {
+                let one = station(*id);
+                let label = one.map_or("A station", |one| one.label.as_str());
+                let words = match session.station_name(*id) {
+                    Some(name) => format!("{label} is called {name}"),
+                    None => format!("{label} has its own name back"),
+                };
+                (Topic::Building, words, one.map(|one| one.at), Of::Other)
             }
             SessionOrder::RetireTrain { train } => {
                 let words = format!("Train {train} is retired");
@@ -660,4 +686,10 @@ fn deal_words(deal: Deal, session: &Session) -> String {
         }
         Deal::BuyRailway { company } => format!("The railway of {} is bought", rival(company)),
     }
+}
+
+/// What a train is called: the name the player gave it, or its number.
+fn train_called(session: &Session, train: usize) -> String {
+    let name = session.train_name(train);
+    name.map_or_else(|| format!("Train {train}"), str::to_string)
 }
