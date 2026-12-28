@@ -51,7 +51,7 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 
 **Town names** are as in the original's pictures: white, large near by, small farther off and from far out, and paler toward the horizon. Large from 0.75 of
 the middle's size on (the objective's from 0.3), pale below 0.3, none below 0.05, and all small where a cell is under 12 pixels: by eye. A name that has no room is left out, but for
-the objective's near ones; the original writes them one over the other. Its **stars** under a name are missing: by what they are counted is not known yet.
+the objective's near ones; the original writes them one over the other. Its **stars** under a name are in [`town-stars-v1.md`](town-stars-v1.md).
 
 ## Which of the original's settings it is held beside
 

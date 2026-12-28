@@ -4503,9 +4503,12 @@ impl SessionHost {
                 let at = (x.round() as i64, y.round() as i64);
                 let skin = self.skin.as_deref();
                 let mark = crate::landmarks::Mark::of(&frame, skin, name, at, style);
-                let Some(mark) = mark else {
+                let Some(mut mark) = mark else {
                     continue;
                 };
+                if self.in_perspective() {
+                    mark = mark.starred(self.session.town_stars(place.at));
+                }
                 let always = match self.in_perspective() {
                     true => named && !mark.gives_way(),
                     false => near || named,

@@ -23,6 +23,8 @@ pub(crate) struct Mark<'a> {
     style: Style,
     /// The name's left edge, top, width and height.
     label: [i64; 4],
+    /// The stars under it: which image of the original's they are, and their place.
+    stars: Option<(usize, [i64; 4])>,
 }
 
 /// How a town's name is written.
@@ -72,7 +74,33 @@ const FAR_OUT: f64 = 12.0;
 /// The room between two names, in pixels.
 const APART: i64 = 3;
 
+/// The original's image bag of stars: 30 images for each of five stars, each a little wider.
+const STARS: &str = "CityStars.imb";
+const IN_A_STAR: f64 = 30.0;
+const IMAGES: usize = 150;
+/// How large they are against their own size, under a large name and under a small one:
+/// measured on its pictures.
+const STAR_SIZE: [f64; 2] = [0.85, 0.405];
+
 impl<'a> Mark<'a> {
+    /// With so many stars under its name, in place of the mark.
+    pub fn starred(mut self, stars: Option<f64>) -> Mark<'a> {
+        let (Some((skin, board)), Some(stars)) = (&self.skin, stars.filter(|all| *all > 0.0))
+        else {
+            return self;
+        };
+        let image = (stars * IN_A_STAR).ceil().clamp(1.0, IMAGES as f64) as usize - 1;
+        let Some((wide, high)) = skin.size(board, STARS, image) else {
+            return self;
+        };
+        let size = STAR_SIZE[usize::from(!self.style.large)];
+        let [wide, high] = [wide, high].map(|side| ((side as f64 * size).round() as i64).max(1));
+        let [left, top, name_wide, name_high] = self.label;
+        let at = [left + (name_wide - wide) / 2, top + name_high];
+        self.stars = Some((image, [at[0], at[1], wide, high]));
+        self
+    }
+
     /// `None` for a town that is not in the frame.
     pub fn of(
         frame: &Frame,
@@ -110,6 +138,7 @@ impl<'a> Mark<'a> {
             at: (x, y),
             style,
             label: [left, top, wide, high],
+            stars: None,
         })
     }
 
@@ -120,7 +149,8 @@ impl<'a> Mark<'a> {
 
     /// What it covers: the name and the mark.
     pub fn rects(&self) -> [[i64; 4]; 2] {
-        [self.label, [self.at.0 - 4, self.at.1 - 4, 9, 9]]
+        let mark = [self.at.0 - 4, self.at.1 - 4, 9, 9];
+        [self.label, self.stars.map_or(mark, |(_, stars)| stars)]
     }
 
     /// Whether it lies clear of all of `taken`.
@@ -134,11 +164,9 @@ impl<'a> Mark<'a> {
         }
         // Written whole, and mixed with what was there.
         let [left, top, wide, high] = self.label;
-        let (from, to) = (
-            left.min(self.at.0 - 4),
-            (left + wide + 3).max(self.at.0 + 5),
-        );
-        let (over, under) = (top.min(self.at.1 - 4), (top + high + 3).max(self.at.1 + 5));
+        let [x, y, w, h] = self.rects()[1];
+        let (from, to) = (left.min(x), (left + wide + 3).max(x + w));
+        let (over, under) = (top.min(y), (top + high + 3).max(y + h));
         let columns = from.max(0) as usize..to.clamp(0, i64::from(frame.width)) as usize;
         let rows = over.max(0) as usize..under.clamp(0, i64::from(frame.height)) as usize;
         let line = |row: usize| {
@@ -163,8 +191,14 @@ impl<'a> Mark<'a> {
     fn write(&self, frame: &mut Frame) {
         let (x, y) = self.at;
         let [left, top, wide, high] = self.label;
-        text::rect(frame, x - 4, y - 4, 9, 9, BACKING);
-        text::rect(frame, x - 2, y - 2, 5, 5, INK);
+        let starred = self.stars.zip(self.skin.as_ref());
+        let drawn = starred.is_some_and(|((image, [x, y, w, h]), (skin, board))| {
+            skin.image(frame, board, (STARS, image), (x, y), Some((w, h)))
+        });
+        if !drawn {
+            text::rect(frame, x - 4, y - 4, 9, 9, BACKING);
+            text::rect(frame, x - 2, y - 2, 5, 5, INK);
+        }
         if let Some((skin, board)) = &self.skin {
             for (dx, dy, ink) in [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, WHITE)] {
                 let at = (left + dx, top + dy);
