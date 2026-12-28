@@ -101,7 +101,7 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 
 - ***Chicago to New York*: the program corrects this map as it opens it** (`0x00443005`): it moves Louisville from 214.7 to 197.0, and with it 51 coarse cells change hands. With that put in by hand, and the cells taken from the save, all 1,071 buildings the rules draw agree; the original has four Barracks after them, whose origin was not looked into. This is a repair after the fact and no test. **The engine has the correction since `rules` 11** ([named-maps-v1.md](named-maps-v1.md)), and the 1,071 agree from the map's own file.
 - ***British Isles* from 314**: the original puts a port down where one quarter of its dry part would lie in the water by our rule. **Explained since,** [below](#the-second-version-ports).
-- ***East Coast, USA***: the one map tried with track and stations on it. **Not explained.**
+- ***East Coast, USA***: the one map tried with track and stations on it. **Explained in part,** [below](#the-second-version-ports).
 
 ## The second version: ports
 
@@ -118,7 +118,15 @@ The rules were made from start saves of nine maps: *British Isles*, *Germantown*
 | *Germany*, 3 | 0 | 1 | 3 |
 | *South East USA*, 3 | 2 | 3 | 3 |
 
-The second rule was looked for because six of them still parted, so these are no test of it. The starts at hand before stay whole, 11 of 11, and *British Isles* from 314 is whole now, 513 of 513. *East Coast, USA* parts at the 185th building instead of the 178th.
+The second rule was looked for because six of them still parted, so these are no test of it. The starts at hand before stay whole, 11 of 11, and *British Isles* from 314 is whole now, 513 of 513.
+
+**Three more things came from what stands on a map before it opens.** *Pacific Coastal*, begun in the original for this, had parted at the 471st of 677 buildings, and *East Coast, USA* at the 178th of 403.
+
+- **A turn can be negative.** One warehouse stands turned by −334 degrees. The original adds whole circles till the turn is none less than nothing (`0x004199d0`), which is 26 degrees; ours dropped the sign. *Pacific Coastal* is whole with it, 677 of 677.
+- **Nothing is built near a bridge, a tunnel, an overpass or a ramp** (`0x004166dd`, `0x00494240`): one cell before the ground of a building and one after, by the cell in which the middle of a piece lies.
+- **The ground is made even by the buildings alone** (`0x00414d44`), not by track that stands.
+
+*East Coast, USA* now parts at the 320th building, and 395 of its 403 stand where the original's do; they were 192.
 
 **Not explained:** twelve starts of *Britain*, *Crossing the Alps*, *Germantown* and *Orient Express*. Their towns differ from the map's by whole parts of a hundred, as they should, but no number gives them, nor for one of them any of the 4,294,967,296 states of the generator. They were begun with a number put in from outside, which may be what they do not have in common with a player's game.
 

@@ -146,13 +146,21 @@ fn towns_open_with_the_buildings_of_the_originals() {
             1016,
             1016,
         ),
-        // One that parts, by standing track.
+        // By a warehouse that stands on the map turned the other way round.
+        (
+            "Pacific Coastal",
+            "start-saves/st-Pacific_Coastal-1.gms",
+            314,
+            677,
+            677,
+        ),
+        // One that parts, with standing track.
         (
             "East Coast, USA",
             "seats/seat-east-start.gms",
             207,
             403,
-            184,
+            319,
         ),
     ] {
         let Some(path) = there(&runs, save) else {

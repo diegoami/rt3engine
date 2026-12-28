@@ -542,6 +542,11 @@ fn alternate_usa_is_played_with_the_mouse() {
 }
 
 #[test]
+fn pacific_coastal_is_played_with_the_mouse() {
+    home().inspect(|home| played(home, "Pacific Coastal", 4));
+}
+
+#[test]
 fn france_is_played_with_the_mouse() {
     home().inspect(|home| played(home, "France", 4));
 }

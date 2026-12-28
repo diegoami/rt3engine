@@ -8,7 +8,7 @@ use engine::session::{Outcome, Place, Session};
 use engine::territory::{NoRights, Way};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::events::kind::{Action, Haul, Measure, Medal, Period, TrainClass};
-use rt3_kit::events::scenario::{Comparison, Operand, Operation};
+use rt3_kit::events::scenario::{Comparison, Join, Operand, Operation};
 use rt3_kit::typed::plain_name;
 
 /// A scenario's goal as it stands.
@@ -182,7 +182,7 @@ pub fn places(session: &Session, what: &What) -> Vec<(WorldPoint, String)> {
 
 /// What a medal asks: its lines, its amounts, and the first and last year it can be
 /// given in.
-type Asked = (Vec<Line>, Vec<Sum>, [Option<i32>; 2]);
+type Asked = (Vec<Line>, Sums, [Option<i32>; 2]);
 
 /// Two towns to join, and whether they are.
 type Line = ([String; 2], bool);
@@ -284,17 +284,32 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             .unwrap_or_default();
         let direct: Vec<Standing> = standing.iter().filter(|one| one.direct).cloned().collect();
         standing.retain(|one| one.direct || leads_there(one, &direct));
-        let mut sums: Vec<Sum> = Vec::new();
-        for sum in standing.iter().filter_map(|one| {
+        let mut sums: Sums = Vec::new();
+        let mut before = None;
+        for one in &standing {
             let counts = one.direct || session.has_events() && sets_what_is_asked(one, &direct);
-            sum(one, session, counts)
-        }) {
+            let Some(sum) = sum(one, session, counts) else {
+                continue;
+            };
             // The same amount can be asked by several events.
-            if sums.iter().all(|other| other.step != sum.step) {
-                sums.push(sum);
+            if sums.iter().all(|(other, _)| other.step != sum.step) {
+                let or = one.condition.join == Join::Or && before == Some(one.event.id);
+                sums.push((sum, or));
+                before = Some(one.event.id);
             }
         }
-        if sums.iter().any(|sum| sum.what == What::Alone) {
+        // One of them is enough.
+        for at in 1..sums.len() {
+            if sums[at].1 && sums[at - 1].0.done {
+                sums[at].0.done = true;
+            }
+        }
+        for at in (1..sums.len()).rev() {
+            if sums[at].1 && sums[at].0.done {
+                sums[at - 1].0.done = true;
+            }
+        }
+        if sums.iter().any(|(sum, _)| sum.what == What::Alone) {
             alone.push(name);
         }
         let money = asks(&sums);
@@ -335,13 +350,13 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         };
         let towns = within.iter().filter(|(_, done)| !done);
         // A town to be joined to a territory can lie in another one.
-        let joined = sums.iter().filter_map(|sum| match &sum.what {
+        let joined = sums.iter().filter_map(|(sum, _)| match &sum.what {
             What::Joined { place, .. } if !sum.done => Some(place),
             _ => None,
         });
         let towns = towns.flat_map(|(towns, _)| towns).chain(joined);
         let towns = towns.filter_map(place);
-        let lands = sums.iter().filter(|sum| !sum.done);
+        let lands = sums.iter().map(|(sum, _)| sum).filter(|sum| !sum.done);
         let lands = lands.filter_map(|sum| sum.territory);
         for none in lands
             .filter_map(|id| held.lacking_in(id))
@@ -418,7 +433,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         .or(within.last())
         .map(|(towns, _)| towns.to_vec())
         .unwrap_or_default();
-    let mut regions: Vec<i32> = sums.iter().filter_map(|sum| sum.territory).collect();
+    let mut regions: Vec<i32> = sums.iter().filter_map(|(sum, _)| sum.territory).collect();
     regions.sort_unstable();
     regions.dedup();
     let many = within.len() + sums.len() > 4;
@@ -427,8 +442,10 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         pair,
         objective: match connect(&within) {
             words if words.is_empty() => {
-                let asked = sums.iter().find(|sum| !sum.done).or(sums.last());
-                asked.map_or("Read the conditions".to_string(), |sum| sum.order.clone())
+                let asked = sums.iter().find(|(sum, _)| !sum.done).or(sums.last());
+                asked.map_or("Read the conditions".to_string(), |(sum, _)| {
+                    sum.order.clone()
+                })
             }
             words => format!("Connect {words}"),
         },
@@ -440,7 +457,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
                 what: What::Line(towns.clone()),
                 done: *done,
             })
-            .chain(sums.iter().map(|sum| Want {
+            .chain(sums.iter().map(|(sum, _)| Want {
                 what: sum.what.clone(),
                 done: sum.done,
             }))
@@ -452,13 +469,17 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         steps: within
             .iter()
             .map(|([from, to], done)| (format!("{from} to {to}"), *done))
-            .chain(sums.into_iter().map(|sum| match &sum.haul {
-                // A long list stands in two columns, where there is less room.
-                Some((_, cargo, way)) if many => {
-                    let short = sum.step.replace(&format!(" loads of {cargo}{way}"), "");
-                    (format!("{short} {cargo}{way}"), sum.done)
-                }
-                _ => (sum.step, sum.done),
+            .chain(sums.into_iter().map(|(sum, or)| {
+                let step = match &sum.haul {
+                    // A long list stands in two columns, where there is less room.
+                    Some((_, cargo, way)) if many => {
+                        let short = sum.step.replace(&format!(" loads of {cargo}{way}"), "");
+                        format!("{short} {cargo}{way}")
+                    }
+                    _ => sum.step,
+                };
+                let step = if or { format!("or {step}") } else { step };
+                (step, sum.done)
             }))
             .collect(),
         rights,
@@ -482,12 +503,16 @@ struct Sum {
     what: What,
 }
 
+/// The sums that a medal asks, with whether each is one that will do in place of the one
+/// before it.
+type Sums = Vec<(Sum, bool)>;
+
 /// What a medal takes, each part after a comma. Loads of several cargoes to one
 /// place are said together: `, to Seattle 100 loads of furniture and 70 of meat`.
-fn asks(sums: &[Sum]) -> String {
+fn asks(sums: &[(Sum, bool)]) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut told: Vec<&String> = Vec::new();
-    for sum in sums {
+    for (sum, _) in sums {
         let Some((_, _, way)) = sum.haul.as_ref().filter(|(_, _, way)| !way.is_empty()) else {
             parts.push(sum.asked.clone());
             continue;
@@ -496,17 +521,25 @@ fn asks(sums: &[Sum]) -> String {
             continue;
         }
         told.push(way);
-        let same = sums.iter().filter_map(|other| other.haul.as_ref());
-        let same: Vec<_> = same.filter(|(_, _, other)| other == way).collect();
+        let same = sums
+            .iter()
+            .filter_map(|(sum, or)| Some((sum.haul.as_ref()?, or)));
+        let same: Vec<_> = same.filter(|((_, _, other), _)| other == way).collect();
         if same.len() < 2 {
             parts.push(sum.asked.clone());
             continue;
         }
-        let loads = same.iter().enumerate().map(|(index, (count, cargo, _))| {
-            let of = if index == 0 { "loads of" } else { "of" };
-            format!("{count} {of} {cargo}")
-        });
-        parts.push(format!("{} {}", way.trim_start(), list(loads.collect())));
+        let loads = same
+            .iter()
+            .enumerate()
+            .map(|(index, ((count, cargo, _), _))| {
+                let of = if index == 0 { "loads of" } else { "of" };
+                format!("{count} {of} {cargo}")
+            });
+        let any = same.iter().skip(1).all(|(_, or)| **or);
+        let loads: Vec<String> = loads.collect();
+        let loads = if any { loads.join(" or ") } else { list(loads) };
+        parts.push(format!("{} {loads}", way.trim_start()));
     }
     parts.iter().map(|part| format!(", {part}")).collect()
 }
@@ -932,6 +965,23 @@ pub fn grouped(value: i64) -> String {
 #[cfg(test)]
 mod money_tests {
     use super::*;
+
+    /// *Pacific Coastal* takes coal or uranium.
+    #[test]
+    fn loads_of_which_some_will_do_are_said_so() {
+        let loads = |count: i64, cargo: &str| Sum {
+            asked: format!("{count} loads of {cargo} to Cali"),
+            order: String::new(),
+            step: String::new(),
+            done: false,
+            territory: None,
+            haul: Some((count, cargo.to_string(), " to Cali".to_string())),
+            what: What::Alone,
+        };
+        let both = |or| asks(&[(loads(20, "coal"), false), (loads(10, "uranium"), or)]);
+        assert_eq!(both(false), ", to Cali 20 loads of coal and 10 of uranium");
+        assert_eq!(both(true), ", to Cali 20 loads of coal or 10 of uranium");
+    }
 
     #[test]
     fn sums_are_said_in_one_form() {

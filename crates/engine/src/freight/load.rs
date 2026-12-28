@@ -1,7 +1,7 @@
 //! Reads the freight model's start from a map of the installation: the ground,
 //! the cargoes, the recipes, what stands on the map and what a new game adds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use rt3_kit::catalogue::{self, Catalogue, Family, MOST_CARGOES};
 use rt3_kit::map::GmpMap;
 use rt3_kit::profile::Rules;
 use rt3_kit::quarters::{self, Quarters, QUARTERS};
+use rt3_kit::rail::{self, TrackStructure};
 use rt3_kit::recipes::{BuildingClass, Industry, Rule};
 use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trade::{ScenarioTrade, TRADE_SLOTS};
@@ -54,6 +55,19 @@ pub(crate) struct Rails {
     posts: Vec<[f64; 2]>,
     /// The stations where the map lets no train take anything on.
     pub(crate) unload_only: Vec<[f64; 2]>,
+}
+
+/// The terrain cells in which track goes over a bridge, through a tunnel or over other track,
+/// or up to that: while a map opens the ramps count too.
+fn raised_track(bytes: &[u8]) -> BTreeSet<(i32, i32)> {
+    let track = rail::track(bytes).map_or_else(Vec::new, |track| track.records);
+    let cell = |piece| {
+        let ground = rail::track_state(piece)?.structure == TrackStructure::Ground;
+        let print = rail::track_footprint(piece).filter(|_| !ground)?;
+        let [x, z] = print.anchor.map(|at| (f64::from(at) / CELL_UNITS) as i32);
+        Some((x, z))
+    };
+    track.iter().filter_map(cell).collect()
 }
 
 impl Rails {
@@ -599,6 +613,7 @@ fn read_bytes(
             heights: grid.heights,
             streets,
             taken,
+            raised: raised_track(bytes),
             bodies: model_bodies,
             names: model_names,
             crops: model_crops,
