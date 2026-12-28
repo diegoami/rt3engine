@@ -671,7 +671,8 @@ pub struct Carriage {
     abroad: Option<Abroad>,
     /// What each year's cargo was paid, by cargo. A view, not in the digest.
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
-    /// What left each station and came to it, by the month. A view, not in the digest.
+    /// What left each station and came to it, by the month, the game's first as the thirteenth:
+    /// twelve were before it. A view, not in the digest.
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
@@ -1185,7 +1186,33 @@ impl Carriage {
     }
 
     fn month_of(&self, tick: u64) -> u32 {
-        (tick / u64::from(self.ticks_per_month.max(1))) as u32
+        (tick / u64::from(self.ticks_per_month.max(1))) as u32 + 12
+    }
+
+    /// What came to a station and left it before the game began, by the years: the one it
+    /// begins in, of which so many months are over, and the last. Each is spread over its
+    /// months (declared).
+    pub(crate) fn moved_before(&mut self, station: usize, years: &[[f64; 4]; 2], over: u32) {
+        let months = self.traffic.entry(station).or_default();
+        let part = |[came, left, for_those, for_these]: [f64; 4], months: u32| {
+            let part = |sum: f64| sum / f64::from(months.max(1));
+            Traffic {
+                out: [part(left), part(for_these)],
+                into: [part(came), part(for_those)],
+            }
+        };
+        let over = over.min(11);
+        for ago in 1..=12 {
+            let month = if ago <= over {
+                part(years[0], over)
+            } else {
+                part(years[1], 12)
+            };
+            months.insert(12 - ago, month);
+        }
+        if over == 0 {
+            months.insert(12, part(years[0], 1));
+        }
     }
 
     /// Whether a cargo is of the three.

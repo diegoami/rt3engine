@@ -25,14 +25,23 @@ const SPARE: f64 = 1.1;
 
 impl SessionHost {
     /// What to do about the towns not joined yet, with a train at work: build, or save
-    /// so much first. The sum is worked out from the way the Route button would lay to
+    /// so much first, or meanwhile buy an industry that earns. The sum is worked out from the way the Route button would lay to
     /// a site near the town, and is given as a rough one, since the player chooses the
     /// site.
     pub(super) fn next_line(&self, missing: Option<&str>) -> String {
         let cost = self.line_cost(missing);
         // The player's own way is seldom the shortest: a tenth to spare before it says build.
         let safe = cost.map(|cost| cost * SPARE);
-        let able = safe.is_some_and(|safe| safe <= self.session.player().cash);
+        let cash = self.session.player().cash;
+        let able = safe.is_some_and(|safe| safe <= cash);
+        // While it saves for a line, money that lies there can earn. A year of the railway's
+        // upkeep is left.
+        if !able {
+            let spare = cash - self.session.yearly_upkeep();
+            if let Some(words) = self.works_that_pay(spare) {
+                return words;
+            }
+        }
         let cost = if able { cost } else { safe };
         match (missing, cost.map(rough)) {
             (Some(city), Some(cost)) if able => {

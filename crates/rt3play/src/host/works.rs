@@ -75,6 +75,10 @@ struct Shelf {
 #[derive(Debug)]
 struct Offered {
     works: usize,
+    /// What it is and near what town, what it costs, and what it made last year.
+    name: String,
+    price: f64,
+    last: f64,
     at: WorldPoint,
     payable: bool,
     row: WorksRow,
@@ -396,6 +400,26 @@ impl SessionHost {
         self.dealing.own = own;
     }
 
+    /// The industry for sale that made most for its price last year, for so much at the most, as
+    /// the list has it. One that would take longer than ten years to bring its price is none.
+    /// `docs/evidence/first-line-v1.md` says why a company should have one.
+    pub(super) fn works_that_pay(&self, most: f64) -> Option<String> {
+        const YEARS: f64 = 10.0;
+        self.read_shelf();
+        let shelf = self.dealing.trade.borrow();
+        // The payable stand first, by what they made for their price.
+        let mut payable = shelf.works.iter().take_while(|one| one.payable);
+        let one = payable.find(|one| one.price <= most)?;
+        (one.last * YEARS >= one.price).then(|| {
+            format!(
+                "Next: buy industry (Industry). {} costs {} and made {} last year.",
+                one.name,
+                money(one.price),
+                money(one.last)
+            )
+        })
+    }
+
     /// Reads what is for sale again when something of it can have changed.
     fn read_shelf(&self) {
         let key = (
@@ -458,6 +482,9 @@ impl SessionHost {
             };
             let offered = Offered {
                 works: one.works,
+                name: format!("{}{}", one.label, self.near(one.at)),
+                price: price as f64,
+                last: one.last_year(),
                 at: one.at,
                 payable,
                 row,

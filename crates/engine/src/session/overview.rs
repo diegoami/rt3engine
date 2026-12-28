@@ -73,6 +73,11 @@ impl Passed {
         }
     }
 
+    /// What ran over a stretch before the game began.
+    pub fn put(&mut self, ends: [Key; 2], count: f64, month: u32) {
+        self.0.insert(ends, (month, count));
+    }
+
     fn now(&self, month: u32) -> impl Iterator<Item = ([Key; 2], f64)> + '_ {
         let all = self.0.iter();
         all.map(move |(ends, (at, count))| (*ends, faded(*count, month.saturating_sub(*at))))
