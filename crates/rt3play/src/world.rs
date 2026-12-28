@@ -1067,6 +1067,7 @@ pub fn stop(stop: &raster3d::Stop, art: &TrackArt) -> Option<gpu3d::Thing> {
         ],
         along: stop.along.map(|part| -part),
         sieve: false,
+        tint: None,
     })
 }
 
@@ -1108,6 +1109,14 @@ pub struct About {
 }
 
 impl About {
+    /// Gives each the colour that it has where it stands, in an overview.
+    pub fn tint(&mut self, colour: &dyn Fn(WorldPoint) -> Option<raster3d::Rgb>) {
+        let parts = self.parts.iter_mut().map(|one| &mut one.thing);
+        for thing in self.things.iter_mut().chain(parts) {
+            thing.tint = colour([thing.at[0], thing.at[2]]);
+        }
+    }
+
     /// About models of buildings, of which some are upgraded, by the slot of their footprint.
     pub fn of(
         standing: &[ModelInput],

@@ -355,6 +355,8 @@ pub struct SessionHost {
     cargo_maps: u64,
     /// Another overview that is open, as it was worked out.
     overlook: Option<overlook::Open>,
+    /// How many overviews were worked out.
+    overlooked: u64,
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
@@ -636,6 +638,9 @@ const CLIMBS: [u32; 4] = [0, 2, 4, 6];
 /// ([`Session::sensible`]).
 pub use rt3ctl::player::first_train;
 
+/// The car that sows barren land, by its record: the *Bio-Accelerator*.
+const SEEDER: &str = "ParticleCar";
+
 impl SessionHost {
     /// A host over `session`, drawing `saved` (the save's pieces) into a
     /// frame of `width` × `height` pixels at `view`. The core adopts the
@@ -728,6 +733,7 @@ impl SessionHost {
             station_loads: trains::StationLoads::default(),
             cargo_maps: 0,
             overlook: None,
+            overlooked: 0,
             bank: (None, None),
             companies: false,
             borders,
@@ -2932,6 +2938,11 @@ impl SessionHost {
                     let left = || loads_left(&self.session, &goal);
                     self.short_train().unwrap_or_else(left)
                 }
+                _ if running && self.session.seeded().is_some() => {
+                    "Send your train where it has not been yet (the train hammer), and lay track \
+                     to get there."
+                        .to_string()
+                }
                 _ if running && self.session.trains().len() > 1 => {
                     "Your trains are at work. See in the stations' list what pays where."
                         .to_string()
@@ -4331,10 +4342,14 @@ impl SessionHost {
         freight.is_some_and(|freight| freight.is_made_once())
     }
 
-    /// Picks a train that was bought and has no stops yet, for the Train tool.
+    /// Picks a train that was bought and has no stops yet, for the Train tool, or the only one
+    /// of a map on which none can be bought.
     /// `false`, and nothing changes, when there is none.
     pub fn pick_idle_train(&mut self) -> bool {
-        let Some(id) = self.idle_train() else {
+        // Where none can be bought, the only one there is.
+        let barred = self.session.build_bars().trains && self.session.trains().len() == 1;
+        let only = || self.player_train().filter(|_| barred);
+        let Some(id) = self.idle_train().or_else(only) else {
             return false;
         };
         self.chosen = Some(id);
@@ -4765,6 +4780,7 @@ impl SessionHost {
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
             bars: crate::words::bars(session.build_bars()),
+            sows: session.seeded().is_some(),
             lost: goal.as_ref().filter(|_| pending).and_then(|goal| goal.lost),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
@@ -5008,6 +5024,10 @@ impl SessionHost {
                 let cleared = world::Cleared::of(&input);
                 let wet = |at| ground.is_some_and(|ground| ground.wet_at(at));
                 backdrop.plant(&camera, terrain, grove, &|at| wet(at) || cleared.has(at));
+                let seeded = grove.of(self.seeded_trees());
+                if !seeded.is_empty() {
+                    backdrop.plant(&camera, terrain, &seeded, &|at| cleared.has(at));
+                }
             }
             self.draw_borders(&mut backdrop, &camera);
             *kept = Some(Behind {
@@ -5046,6 +5066,13 @@ impl SessionHost {
     /// The trees that are seen.
     fn grove<'a>(&self, assets: &'a Assets) -> Option<&'a raster3d::Grove> {
         assets.grove.as_ref().filter(|_| !self.hides_trees())
+    }
+
+    /// The trees that grew where trains sowed barren land.
+    fn seeded_trees(&self) -> Vec<raster3d::Planted> {
+        let known = self.assets.as_ref().zip(self.terrain.as_ref());
+        let sown = known.zip(self.session.sown_cells());
+        sown.map_or_else(Vec::new, |((all, terrain), sown)| all.seeded(sown, terrain))
     }
 
     /// Leaves the buildings out that are far beside the frame: a map has thousands.
@@ -5124,7 +5151,12 @@ impl SessionHost {
             self.session.changes_by_others(),
         );
         let lays = self.core.tool() == Tool::Track;
-        let laid = (self.drawn_draft(), self.unlaid.clone(), lays);
+        let laid = (
+            self.drawn_draft(),
+            self.unlaid.clone(),
+            lays,
+            self.overlook_turn(),
+        );
         let terrain = self.terrain.as_ref();
         let country = || {
             let assets = self.assets.as_ref().zip(terrain);
@@ -5132,7 +5164,14 @@ impl SessionHost {
         };
         let things = |models: &[ModelInput], aside: &[usize]| {
             let of = |one: &ModelInput| match one.beside {
-                scene::Beside::Train { id } => gpu3d::Thing::of(one, aside.contains(&id)),
+                scene::Beside::Train { id } => gpu3d::Thing {
+                    tint: self.colour_of_train(id),
+                    ..gpu3d::Thing::of(one, aside.contains(&id))
+                },
+                scene::Beside::Footprint { .. } => gpu3d::Thing {
+                    tint: self.colour_of_place(one.at),
+                    ..gpu3d::Thing::of(one, false)
+                },
                 _ => gpu3d::Thing::of(one, false),
             };
             models.iter().map(of).collect::<Vec<_>>()
@@ -5140,7 +5179,16 @@ impl SessionHost {
         let still = |sight| {
             let mut input = self.whole_input();
             let whole = input.clone();
-            let models = self.buildings(&input, Some(&sight)).concat();
+            let [mut models, towns] = self.buildings(&input, Some(&sight));
+            // An overview has no dwellings.
+            match self.overlook_turn() {
+                0 => models.extend(towns),
+                _ => {
+                    let dwelling =
+                        |slot: usize| (engine::track::DRAWN_BASE..BUILT_WORKS_BASE).contains(&slot);
+                    input.footprints.retain(|one| !dwelling(one.slot));
+                }
+            }
             let slots: std::collections::HashSet<usize> = (models.iter())
                 .filter_map(|one| match one.beside {
                     scene::Beside::Footprint { slot } => Some(slot),
@@ -5157,7 +5205,8 @@ impl SessionHost {
                 one.is_some_and(|one| one.upgraded)
             };
             let about = known.map(|known| world::About::of(&models, known, &upgraded));
-            let about = about.unwrap_or_default();
+            let mut about = about.unwrap_or_default();
+            about.tint(&|at| self.colour_of_place(at));
             let mut things = things(&models, &input.aside);
             things.extend(about.things);
             on_card::Made {
@@ -5201,7 +5250,13 @@ impl SessionHost {
                 rest: (raised.collect(), wires),
             }
         };
-        let tints = || self.wired_at();
+        let tints = || -> on_card::Tinted<'_> {
+            if let Some(tints) = self.track_overlooked() {
+                return tints;
+            }
+            let wired = self.wired_at();
+            Box::new(move |part| Some(world::tint(part, &wired)))
+        };
         let trains = |track: &[PlayerPathInput], sight| {
             let mut input = self.trains_on(track, Some(&sight));
             let models = std::mem::take(&mut input.models);
@@ -5243,10 +5298,13 @@ impl SessionHost {
                 fields
                     .iter()
                     .flat_map(|field| all.sown(field, terrain))
+                    .chain(self.seeded_trees())
                     .collect()
             })
         };
-        let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
+        let plain = self.overlook_turn();
+        let natural = self.assets.as_ref();
+        let natural = natural.filter(|_| self.cargo_map.is_none() && plain == 0);
         let of = on_card::World {
             terrain,
             levelled: &self.levelled.corners,
@@ -5264,7 +5322,8 @@ impl SessionHost {
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
-            tints: lays.then_some(&tints),
+            tints: (lays || plain != 0).then_some(&tints),
+            plain,
             track: &track,
             worn: &worn,
             trains: &trains,
@@ -5353,11 +5412,15 @@ impl SessionHost {
             return Vec::new();
         };
         let mut trains = Vec::new();
-        for (id, train) in drawn.iter().map(|one| (one.id, one.train)) {
+        for one in drawn {
+            let (id, train) = (one.id, one.train);
             let found = (|| {
                 let mut models = vec![assets.vehicle(&train.consist.locomotive)?];
                 for car in &train.consist.cars {
                     models.push(assets.vehicle(car)?);
+                }
+                for _ in 0..one.seeders {
+                    models.push(assets.vehicle(SEEDER)?);
                 }
                 models
                     .iter()

@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 9);
+    assert_eq!(checkpoint["boot"]["save_state"], 10);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -2524,4 +2524,55 @@ fn a_saved_railways_train_accounts_reconcile_with_its_company_books() {
     assert_eq!(reopened.state_digest(), game.state_digest());
     assert_eq!(account(&reopened, hauling), hauling_account);
     assert_eq!(account(&reopened, idle), idle_account);
+}
+
+/// A warning of the shareholders that the save has stands since the tenth version: it is the
+/// company's (`+0x357`). A game kept with the ninth goes on without it, to the same state.
+#[test]
+fn a_save_states_warning_of_the_shareholders_stands() {
+    let (Some(home), Some(save)) = (env_path("RT3_HOME"), env_path("RT3_TRACK_SAVE")) else {
+        eprintln!("RT3_HOME or RT3_TRACK_SAVE unset; skipping a warning in a save");
+        return;
+    };
+    let mut bytes = fs::read(&save).unwrap();
+    let records = rt3_kit::companies::read(&bytes).unwrap().records;
+    let ours = &records.iter().find(|one| one.data[0x3f] != 0).unwrap().data;
+    let at = bytes
+        .windows(ours.len())
+        .position(|one| one == ours.as_slice())
+        .unwrap();
+    assert_eq!(bytes[at + 0x357..at + 0x35b], [0; 4], "nobody was warned");
+    bytes[at + 0x357..at + 0x35b].copy_from_slice(&1828i32.to_le_bytes());
+
+    let begun = |name: &str, bytes: &[u8]| {
+        let temp = Temp::new(name);
+        let file = temp.path.join("a.gms");
+        fs::write(&file, bytes).unwrap();
+        let pair = Pair::in_dir(&temp.path, Some(&home));
+        let file = file.to_str().expect("UTF-8 path");
+        let state = pair.ok("init", &["--save", file, "--import-state", "--months", "2"]);
+        (temp, pair, state)
+    };
+    let (_plain, plain, without) = begun("not-warned", &fs::read(&save).unwrap());
+    let (_temp, warned, with) = begun("warned", &bytes);
+    assert_ne!(with["state_sha256"], without["state_sha256"]);
+    // By the ninth version it is as if nobody had been warned: both saves come to one state.
+    // What a checkpoint of that version has to say is told by the refusal of another state.
+    let as_ninth = |pair: &Pair, state: &str| {
+        let mut kept: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
+        kept["boot"]["save_state"] = json!(9);
+        kept["state_sha256"] = json!(state);
+        let text = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+        fs::write(&pair.checkpoint, text).unwrap();
+    };
+    let comes_to = |pair: &Pair| {
+        as_ninth(pair, &"0".repeat(64));
+        let refused = stderr(&pair.run("resume", &["--json"]));
+        let state = refused.split("state_sha256 ").nth(1).expect("the state");
+        state[..64].to_string()
+    };
+    let state = comes_to(&plain);
+    assert_eq!(comes_to(&warned), state);
+    as_ninth(&warned, &state);
+    assert_eq!(warned.resume()["state_sha256"], json!(state));
 }

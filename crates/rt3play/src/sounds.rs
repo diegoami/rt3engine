@@ -4,16 +4,21 @@
 //! It belongs to the window and not to a game, for the music goes on from the start screen
 //! into a game and out of it again.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
 use sound::device::{Loudspeaker, Status};
-use sound::{mix, Clip, Desk, Play, Voice};
+use sound::mix::{self, Mixer};
+use sound::{Clip, Desk, Play, Voice};
 
 use self::around::{Country, Once, Site, Weather};
-use self::effects::Heard;
+use crate::chrome::Chrome;
+use crate::clock::Speed;
+use crate::SessionHost;
+
+use self::effects::{Ear, Heard};
 use self::nature::{Land, Nature, Place};
 use self::speech::{Story, Teller};
 use self::trains::{Listener, Running, Sounding, Voices, Yard};
@@ -90,7 +95,7 @@ struct Reading {
 }
 
 /// What sounds on and on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Loop {
     Train(usize),
     Works(usize),
@@ -126,9 +131,75 @@ pub struct Told {
     pub how: Vec<String>,
 }
 
+/// Where the sound goes.
+enum Out {
+    Speaker(Loudspeaker),
+    /// Into a film, which has its own time.
+    Film(Thin),
+}
+
+impl Out {
+    fn status(&self) -> Status {
+        match self {
+            Out::Speaker(speaker) => speaker.status(),
+            Out::Film(_) => Status::Plays("a film".to_string()),
+        }
+    }
+
+    /// What a thread has read. A film waits for it, so that it is always the same film.
+    fn take<T>(&self, comes: &Receiver<T>) -> Result<T, TryRecvError> {
+        match self {
+            Out::Speaker(_) => comes.try_recv(),
+            Out::Film(_) => comes.recv().map_err(|_| TryRecvError::Disconnected),
+        }
+    }
+}
+
+/// A film goes by faster than a game: of its short sounds only some are kept. Each has the
+/// time in milliseconds at which another one of its kind may come.
+#[derive(Debug, Default)]
+struct Thin {
+    now: u64,
+    next: HashMap<&'static str, u64>,
+}
+
+/// So many milliseconds a film keeps between two sounds of a kind, and so many rings of money
+/// at a time.
+const APART: [(&str, u64); 4] = [
+    ("whistle", 4_000),
+    ("ching", 1_500),
+    ("train_", 3_000),
+    ("rnd_", 2_000),
+];
+const OTHERS_APART: u64 = 700;
+const FILM_RINGS: usize = 2;
+/// It goes near to each new train as that leaves, and so much of its whistle is enough.
+const FILM_WHISTLES: f32 = 0.5;
+/// So many trains and buildings a film lets be heard at a time.
+const FILM_LOOPS: usize = 5;
+
+impl Thin {
+    fn keeps(&mut self, file: &str) -> bool {
+        let known = APART.iter().find(|(kind, _)| file.starts_with(kind));
+        let (kind, apart) = known.copied().unwrap_or(("", OTHERS_APART));
+        // Thunder follows what is seen.
+        if file.starts_with("wea_") {
+            return true;
+        }
+        let next = self.next.entry(kind).or_insert(0);
+        let keeps = self.now >= *next;
+        if keeps {
+            *next = self.now + apart;
+        }
+        keeps
+    }
+}
+
 pub struct Sounds {
     desk: Desk,
-    speaker: Loudspeaker,
+    out: Out,
+    /// Nothing more begins.
+    over: bool,
     root: Option<PathBuf>,
     pieces: Vec<PathBuf>,
     names: Vec<String>,
@@ -147,7 +218,7 @@ pub struct Sounds {
     country: Country,
     nature: Nature,
     /// The sounds that go on, and how loud all of them are.
-    loops: HashMap<Loop, (Voice, Sounding)>,
+    loops: BTreeMap<Loop, (Voice, Sounding)>,
     loops_at: Option<f32>,
     teller: Teller,
     words: Words,
@@ -166,17 +237,21 @@ impl Sounds {
     pub fn open() -> Sounds {
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
         let (desk, mixer) = mix::pair();
-        Sounds::on(
-            desk,
-            Loudspeaker::open(mixer),
-            since.map_or(1, |all| all.as_nanos() as u64),
-        )
+        let seed = since.map_or(1, |all| all.as_nanos() as u64);
+        Sounds::on(desk, Out::Speaker(Loudspeaker::open(mixer)), seed)
     }
 
-    fn on(desk: Desk, speaker: Loudspeaker, seed: u64) -> Sounds {
+    /// The sound of a film, and the mixer that gives it. With the same `seed` it is the same.
+    pub fn for_film(seed: u64) -> (Sounds, Mixer) {
+        let (desk, mixer) = mix::pair();
+        (Sounds::on(desk, Out::Film(Thin::default()), seed), mixer)
+    }
+
+    fn on(desk: Desk, out: Out, seed: u64) -> Sounds {
         Sounds {
             desk,
-            speaker,
+            out,
+            over: false,
             root: None,
             pieces: Vec::new(),
             names: Vec::new(),
@@ -192,7 +267,7 @@ impl Sounds {
             sites: (None, Vec::new()),
             country: Country::default(),
             nature: Nature::default(),
-            loops: HashMap::new(),
+            loops: BTreeMap::new(),
             loops_at: None,
             teller: Teller::default(),
             words: Words::None,
@@ -257,6 +332,44 @@ impl Sounds {
         }
     }
 
+    /// Lets all be heard that there is to hear of a window now.
+    pub fn hear(
+        &mut self,
+        ear: &mut Ear,
+        (chrome, host): (&Chrome, &SessionHost),
+        clock: (bool, Speed),
+        now_ms: u64,
+    ) {
+        let set = chrome.options();
+        if let Out::Film(thin) = &mut self.out {
+            thin.now = now_ms;
+        }
+        let heard = ear.hear(chrome, host, clock);
+        self.play(&heard, set.sounds);
+        self.sites(host.sites_key(), || host.sites());
+        let (trains, weather) = (host.running(), host.weather_heard());
+        let listener = host.listener();
+        let country = (host.land(), host.heard_from(&listener));
+        self.world(&trains, weather, country, &listener, now_ms, set.sounds);
+        self.tell(&host.story(), set.speech);
+    }
+
+    /// Lets all but the spoken words fade away over so many seconds, for good.
+    pub fn fade_out(&mut self, seconds: f32) {
+        self.over = true;
+        if let Some(playing) = self.playing.take() {
+            self.desk.fade(playing.voice, seconds);
+        }
+        for (_, (voice, _)) in std::mem::take(&mut self.loops) {
+            self.desk.fade(voice, seconds);
+        }
+    }
+
+    /// Whether somebody speaks, or is about to.
+    pub fn speaks(&self) -> bool {
+        !matches!(self.words, Words::None)
+    }
+
     /// Reads the short sounds on a thread of its own.
     fn read_short(&mut self, root: &Path) {
         let folder = root.join("Data").join("Sound");
@@ -272,7 +385,7 @@ impl Sounds {
     }
 
     fn no_loops(&mut self) {
-        for (_, (voice, _)) in self.loops.drain() {
+        for (_, (voice, _)) in std::mem::take(&mut self.loops) {
             self.desk.end(voice);
         }
     }
@@ -301,12 +414,16 @@ impl Sounds {
         let sites = &self.sites.1;
         let around = self.country.hear(sites, weather, ear, now_ms, chance);
         let (country, creature) = self.nature.hear(land, ear, place, now_ms, chance);
-        if !matches!(self.speaker.status(), Status::Plays(_)) || percent == 0 {
+        if !matches!(self.out.status(), Status::Plays(_)) || percent == 0 || self.over {
             return self.no_loops();
         }
         let share = percent.min(100) as f32 / 100.0;
-        let chugs = trains.chugs.into_iter();
-        let steady = around.steady.into_iter();
+        let most = match self.out {
+            Out::Speaker(_) => usize::MAX,
+            Out::Film(_) => FILM_LOOPS,
+        };
+        let chugs = trains.chugs.into_iter().take(most);
+        let steady = around.steady.into_iter().take(most);
         let loops = (chugs.map(|(id, one)| (Loop::Train(id), one)))
             .chain(steady.map(|(id, one)| (Loop::Works(id), one)))
             .chain(
@@ -328,6 +445,15 @@ impl Sounds {
             let Some(clip) = self.short.get(&*one.sounding.file) else {
                 continue;
             };
+            let mut share = share;
+            if let Out::Film(thin) = &mut self.out {
+                if !thin.keeps(&one.sounding.file) {
+                    continue;
+                }
+                if one.sounding.file.starts_with("whistle") {
+                    share *= FILM_WHISTLES;
+                }
+            }
             let hertz = one.hertz.map(|hertz| hertz / clip.rate() as f32);
             let play = Play {
                 loud: one.sounding.loud.map(|ear| ear * share),
@@ -340,7 +466,7 @@ impl Sounds {
     }
 
     /// Lets these go on, begins those of them that are new, and ends all others.
-    fn go_round(&mut self, now: HashMap<Loop, Sounding>, share: f32) {
+    fn go_round(&mut self, now: BTreeMap<Loop, Sounding>, share: f32) {
         let play = |one: &Sounding| Play {
             loud: one.loud.map(|ear| ear * share),
             speed: one.speed,
@@ -380,7 +506,7 @@ impl Sounds {
         let seed = &mut self.seed;
         let chance = &mut |below: usize| chance(seed, below);
         let next = self.teller.next(story);
-        let plays = matches!(self.speaker.status(), Status::Plays(_));
+        let plays = matches!(self.out.status(), Status::Plays(_));
         if percent == 0 || self.silenced || !plays {
             if percent == 0 {
                 self.hush();
@@ -398,7 +524,7 @@ impl Sounds {
             ..Play::default()
         };
         self.words = match std::mem::take(&mut self.words) {
-            Words::Read(Some(comes)) => match comes.try_recv() {
+            Words::Read(Some(comes)) => match self.out.take(&comes) {
                 Ok(Some(clip)) => match self.desk.begin(&Arc::new(clip), loud) {
                     Some(voice) => Words::Spoken(voice, percent),
                     None => Words::None,
@@ -428,14 +554,23 @@ impl Sounds {
         if let Some(short) = self
             .short_come
             .as_ref()
-            .and_then(|comes| comes.try_recv().ok())
+            .and_then(|comes| self.out.take(comes).ok())
         {
             (self.short, self.short_come) = (short, None);
         }
-        let plays = matches!(self.speaker.status(), Status::Plays(_));
-        if self.silenced || percent == 0 || !plays {
+        let plays = matches!(self.out.status(), Status::Plays(_));
+        if self.silenced || percent == 0 || !plays || self.over {
             return;
         }
+        let thinned: Vec<Heard>;
+        let heard = match &mut self.out {
+            Out::Speaker(_) => heard,
+            Out::Film(thin) => {
+                let kept = heard.iter().filter(|one| thin.keeps(one.effect.kind()));
+                thinned = kept.map(|one| one.with_rings(FILM_RINGS)).collect();
+                &thinned
+            }
+        };
         for (one, after) in effects::timed(heard, &mut |below| chance(&mut self.seed, below)) {
             let Some(clip) = self.short.get(one.effect.file()) else {
                 continue;
@@ -476,7 +611,7 @@ impl Sounds {
     }
 
     pub fn told(&self) -> Told {
-        let how = match self.speaker.status() {
+        let how = match self.out.status() {
             Status::Silent(why) => why,
             _ if self.root.is_none() => "No copy of the original was found to play from.".into(),
             _ if self.names.is_empty() => "The original's folder Data/Music has no piece.".into(),
@@ -502,7 +637,7 @@ impl Sounds {
     /// Goes on with the window, whose music is to be so loud, in percent of the original's at
     /// full.
     pub fn poll(&mut self, now_ms: u64, music: u32) {
-        let heard = matches!(self.speaker.status(), Status::Plays(_));
+        let heard = matches!(self.out.status(), Status::Plays(_));
         // It waits while somebody speaks.
         let speaks = !matches!(self.words, Words::None);
         self.go_on(now_ms, if speaks { 0 } else { music }, heard);
@@ -528,7 +663,7 @@ impl Sounds {
         }
         self.take_what_was_read();
         // Nothing is read for nobody.
-        if !heard || music == 0 || self.silenced {
+        if !heard || music == 0 || self.silenced || self.over {
             return;
         }
         let left = |playing: &Playing| playing.lasts - playing.heard;
@@ -565,7 +700,7 @@ impl Sounds {
         let Some(reading) = &self.reading else {
             return;
         };
-        let read = match reading.comes.try_recv() {
+        let read = match self.out.take(&reading.comes) {
             Err(TryRecvError::Empty) => return,
             Ok(Some(clip)) => Some(Arc::new(clip)),
             Ok(None) | Err(TryRecvError::Disconnected) => None,
@@ -677,6 +812,20 @@ mod tests {
     /// A window with no copy, one with a broken file alone, and one whose music is off, are
     /// silent and go on.
     #[test]
+    fn a_film_keeps_some_of_the_sounds_of_a_kind() {
+        let mut thin = Thin::default();
+        let mut keeps = |now, file| {
+            thin.now = now;
+            thin.keeps(file)
+        };
+        assert!(keeps(0, "whistle_diesel_01") && keeps(0, "ching"));
+        assert!(!keeps(3_900, "whistle_big_steam_01"), "of any train");
+        assert!(keeps(4_000, "whistle_big_steam_01"));
+        assert!(keeps(4_000, "wea_thunder_01") && keeps(4_000, "wea_thunder_02"));
+        assert!(keeps(4_000, "laytrack3") && !keeps(4_100, "int_build"));
+    }
+
+    #[test]
     fn what_cannot_be_played_is_left_out() {
         let dir = std::env::temp_dir().join(format!("rt3play-music-{}", std::process::id()));
         let music = dir.join("Data").join("Music");
@@ -684,7 +833,7 @@ mod tests {
         std::fs::write(music.join("Broken.mp3"), [0x55; 3_000]).expect("written");
         std::fs::write(music.join("words.txt"), "no music").expect("written");
         let (desk, mixer) = mix::pair();
-        let mut sounds = Sounds::on(desk, Loudspeaker::open(mixer), 1);
+        let mut sounds = Sounds::on(desk, Out::Speaker(Loudspeaker::open(mixer)), 1);
         sounds.go_on(0, 100, true);
         assert_eq!(sounds.told().piece, None);
         sounds.from(Some(&dir));
@@ -712,7 +861,7 @@ mod tests {
             return;
         };
         let (desk, mut mixer) = mix::pair();
-        let mut sounds = Sounds::on(desk, Loudspeaker::open(mix::pair().1), 5);
+        let mut sounds = Sounds::on(desk, Out::Speaker(Loudspeaker::open(mix::pair().1)), 5);
         sounds.from(Some(&home));
         assert_eq!(sounds.names.len(), 36);
         let wait = |sounds: &mut Sounds, now_ms: u64| {

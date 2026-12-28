@@ -109,7 +109,12 @@ impl SessionHost {
         if near && self.core.tool() == Tool::Select {
             let close = self.core.view().zoom_level() >= ZoomLevel::Game;
             let up = (COIN_UP.0 * per_unit + COIN_UP.1).round() as i64;
-            for (works, at, coin) in self.coins() {
+            // An overview has marks of its own.
+            let coins = match self.overlook.is_some() || self.cargo_map.is_some() {
+                true => Vec::new(),
+                false => self.coins(),
+            };
+            for (works, at, coin) in coins {
                 let spot = pixel(at).and_then(|at| coin_spot(at, up, close, &taken));
                 if let Some(at) = spot {
                     landmarks::coin(frame, at, coin);

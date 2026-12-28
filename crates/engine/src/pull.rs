@@ -108,9 +108,9 @@ pub struct Car {
 pub struct Stock {
     pub engines: Vec<Engine>,
     pub cars: Vec<Car>,
-    /// What a caboose and a dining car weigh. No part of the text in the digest, which is
+    /// What a caboose, a dining car and a seeder weigh. No part of the text in the digest, which is
     /// older than they are.
-    pub extras: [Vec<Car>; 2],
+    pub extras: [Vec<Car>; 3],
     /// The kind of car each cargo travels in.
     pub cargo: BTreeMap<String, String>,
 }
@@ -121,8 +121,14 @@ const FREIGHT_CAR: &str = "BOX";
 const EXPRESS_CAR: &str = "PASSENGER";
 const TENDER: u32 = 3;
 const CARGO_CAR: u32 = 1;
-/// Caboose and dining car.
-const EXTRA_CARS: [u32; 2] = [0, 4];
+/// Caboose, dining car and seeder.
+const EXTRA_CARS: [u32; 3] = [0, 4, 5];
+
+fn of_the_year(cars: &[Car], year: u32) -> f64 {
+    let mut cars = cars.iter();
+    let car = cars.find(|car| (car.years[0]..=car.years[1]).contains(&year));
+    car.map_or(USUAL_CAR, |car| car.weight)
+}
 
 impl Stock {
     /// Reads them from the installation at `home`.
@@ -253,12 +259,12 @@ impl Stock {
     pub fn extra(&self, extras: Extras, year: u32) -> impl Iterator<Item = f64> + '_ {
         let there = [extras.caboose, extras.dining];
         let kinds = self.extras.iter().zip(there).filter(|(_, there)| *there);
-        kinds.map(move |(cars, _)| {
-            let of_the_year = |car: &&Car| (car.years[0]..=car.years[1]).contains(&year);
-            cars.iter()
-                .find(of_the_year)
-                .map_or(USUAL_CAR, |car| car.weight)
-        })
+        kinds.map(move |(cars, _)| of_the_year(cars, year))
+    }
+
+    /// What a car weighs that sows the land it passes.
+    pub fn seeder(&self, year: u32) -> f64 {
+        of_the_year(&self.extras[2], year)
     }
 
     /// What a car of goods weighs in a year, and one of passengers.

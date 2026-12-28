@@ -80,6 +80,8 @@ pub struct Thing {
     pub along: WorldPoint,
     /// Whether it is seen through, as a train that is taken aside is.
     pub sieve: bool,
+    /// Its colour while the world is drawn plainly ([`Card::plainly`]); without one it is dark.
+    pub tint: Option<raster3d::Rgb>,
 }
 
 impl Thing {
@@ -90,6 +92,7 @@ impl Thing {
             at: [input.at[0], input.base, input.at[1]],
             along: input.along,
             sieve,
+            tint: None,
         }
     }
 }

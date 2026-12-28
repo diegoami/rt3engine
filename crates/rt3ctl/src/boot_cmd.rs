@@ -34,7 +34,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
-    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE,
+    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -673,6 +673,10 @@ pub(crate) fn import_session(
             Some(bodies) => session.with_obstacles(bodies),
             None => Some(session),
         })
+        .and_then(|session| match state >= WARNED_SINCE {
+            true => session.with_the_warning_of_the_save(),
+            false => Some(session),
+        })
         .ok_or_else(|| fail("could not restore the saved state"))
 }
 
@@ -1048,6 +1052,9 @@ pub(crate) fn start_map_session(
         .then(|| load_prices(source))
         .transpose()
         .map_err(StartFailure::Other)?;
+    let counts = scenario.as_ref().map_or(0, |scenario| scenario.version);
+    let sown = counts >= engine::session::RULES_COUNTING_POWER && rt3_kit::trade::seeds_land(bytes);
+    let barren = sown.then(|| barren(bytes, &world.terrain));
     Session::from_map(world, map.start_year(), rules)
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
@@ -1153,6 +1160,10 @@ pub(crate) fn start_map_session(
                 Some(railways) => session.with_railways(railways)?,
                 None => session,
             };
+            let session = match barren {
+                Some(barren) => session.with_seeding(barren?)?,
+                None => session,
+            };
             let session = match rivals {
                 Some(rivals) => session.with_rivals(rivals)?,
                 None => session,
@@ -1206,6 +1217,24 @@ fn open_water(
         .map(|index| matches!(state.shore_class(index), Some(1 | 3 | 4 | 5)))
         .collect();
     engine::track::OpenWater::new(cells, grid.cols)
+}
+
+/// The land of a map that trains sow, and how much track the company that stands there may lay
+/// before an event says so.
+fn barren(bytes: &[u8], grid: &rt3_kit::terrain::HeightGrid) -> Option<engine::session::Barren> {
+    let state = rt3_kit::cellstate::read(bytes, grid)?;
+    let cells = (0..grid.rows)
+        .flat_map(|row| (0..grid.cols).map(move |col| row * (grid.cols + 1) + col))
+        .map(|index| !matches!(state.shore_class(index), Some(1 | 3 | 4 | 5)))
+        .collect();
+    let company = rt3_kit::money::read(bytes).and_then(|start| start.company);
+    // One without a limit has a number under nothing in its record.
+    let left = company.and_then(|(finance, _)| finance.track_left);
+    Some(engine::session::Barren {
+        cells,
+        cols: grid.cols,
+        track_left: left.map_or(-1, |left| i32::try_from(left).unwrap_or(i32::MAX)),
+    })
 }
 
 /// The cells of a map that its own table calls water, for rivals that go by it. `None` for a

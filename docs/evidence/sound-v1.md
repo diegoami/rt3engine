@@ -21,6 +21,7 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
   They have a loudness of their own, and are remembered as *speech*.
 - **The country** is heard about the eye: woods, marshes, mountains, rivers and the sea, the wind high up, crickets at night, and creatures now and then.
 - **A train that breaks down or crashes** is heard, farther than a whistle, and then its wreck or its repair in place of the chug.
+- **A film has its sound** (`--film`, below).
 - **Not there yet:** the sounds of the start screen.
 
 ## The original's music
@@ -120,6 +121,19 @@ All of it is `0x0040b920`, with the tables `0x005ed088` (16 creatures of 27 byte
 - That no creature came fits the rule: a picture counts for a tenth of a second at the most, and here the original draws a few in a second.
 - *Declared:* the height that lets the ground fade is taken for the eye's over the ground. The hour is that of our light: noon in the middle of the sixth month.
 - Heard in our window over Boston: the wood at 0.134, the sea at 0.056, the port at 0.059, two birds and a hawk in 75 s.
+
+## In a film
+
+- `--film` writes the sound beside the pictures and joins both with ffmpeg. `--film-sound all` is what it does without being told; `no-music` leaves the music out, and
+  `none` makes a silent film as before.
+- **The music is the original's, and so is every other sound.** A film with them is for the player's own use. One that is to be shown to others should be made with
+  `--film-sound none`.
+- Nothing is recorded from a loudspeaker, and none is needed: the mixer gives a thirtieth of a second for each picture. The same game gives the same sound again.
+- The music goes at its true speed. A film goes faster than a game, so its short sounds are thinned: a whistle every 4 seconds at the most, money every 1.5,
+  creatures and works by chance every 2, others every 0.7; five trains and five buildings at a time. *Declared,* all of it, as is that a film is 2.5 times as loud
+  as the game, its whistles half of that: the view goes close to each new train as it leaves.
+- Words that are spoken at the end are heard out before the film ends, for a minute at the most. At the end all fades in three seconds.
+- Tried with a finished *Italy* of 1,241 orders: 360 seconds of film in 193, the loudest second at a third of full.
 
 ## How it is done
 

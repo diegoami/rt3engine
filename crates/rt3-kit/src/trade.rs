@@ -24,6 +24,8 @@ const DENSITY_NOW_AT: usize = 0xbde;
 /// `RT3.lng` 2549, *Disable Building Hotel/Restaurant/Tavern/Post Office* (`0x0050a1f9`).
 const BARS_HOUSES_AT: usize = 0x4ab7;
 const BARS_BUILDING_AT: usize = 0x4abf;
+/// Trains sow barren land (`0x004acb56`).
+const SEEDS_AT: usize = 0x4af3;
 const BARS_BUYING_AT: usize = 0x4ac3;
 /// Another: companies lay only as many pieces of track as its events let them
 /// (`RT3.lng` 2576, read at `0x004240a0`).
@@ -129,6 +131,16 @@ pub fn limits_track(bytes: &[u8]) -> Option<bool> {
     scenario_payload(bytes)?;
     let object = &bytes[SCENARIO_FRAME_AT..];
     Some(u32_at(object, LIMITS_TRACK_AT)? != 0)
+}
+
+/// Whether trains sow the barren land of a map as they pass.
+pub fn seeds_land(bytes: &[u8]) -> bool {
+    let read = || {
+        crate::formats::meaning(bytes)?;
+        scenario_payload(bytes)?;
+        u32_at(&bytes[SCENARIO_FRAME_AT..], SEEDS_AT)
+    };
+    read().is_some_and(|flag| flag != 0)
 }
 
 /// What a scenario keeps the player's company from building.

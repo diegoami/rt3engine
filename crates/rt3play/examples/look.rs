@@ -23,7 +23,8 @@
 //! from the lower middle up to the left, electric with an `e` after that and double with a
 //! `d`: `<name>.png` has it drawn, and `<name>-laid.png` laid. One that begins with `run` is written
 //! after the game has gone on for twelve ticks, and `m<two digits>` after so many
-//! months, for their light. The pictures show
+//! months, for their light. One that begins with `grade`, `traffic`, `holdings` or `profit` has
+//! that overview open. The pictures show
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
@@ -31,6 +32,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use client_core::view::ViewState;
+use engine::session::Overlook;
 use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::session_cmd::{run, Action, SessionCommand};
 use rt3play::skin::Skin;
@@ -165,6 +167,14 @@ fn main() -> Result<(), String> {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
+        let overviews = [
+            ("grade", Overlook::Grade),
+            ("traffic", Overlook::Traffic),
+            ("holdings", Overlook::Holdings(None)),
+            ("profit", Overlook::Profit),
+        ];
+        let open = overviews.iter().find(|(kind, _)| name.starts_with(kind));
+        host.read_overlook(open.map(|(_, what)| *what));
         // For the light of a month: `m14...` is after fourteen of them.
         // `…w8` has storms, and so on down to `…w0`.
         let weather = name

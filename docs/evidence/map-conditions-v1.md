@@ -23,7 +23,8 @@
 | `+0x4ae3`, `+0x4ae7` | track, or stations, that a train visited are marked | none; *Greenland Growing* | **not shown** |
 | `+0x4aeb` | the slow date: the game's days pass by the hour | *Greenland Growing*, *War Effort* | **not here**: only that their towns stand still |
 | `+0x4aef` | nothing to do with money | the same two | **not here** |
-| `+0x4af3` to `+0x4b03` | no text; `+0x4af7` gives each building so many loads once, and no goods move by themselves | the same two | `+0x4af7` and `+0x4afb` since `first_loads` 1 ([how](standing-railways-v1.md)); on *Greenland Growing* no building has any loads |
+| `+0x4af3` | no text: trains are filled up with cars that sow the land they pass | *Greenland Growing* | held since `rules` 12 ([how](seven-maps-v1.md#the-seeds-of-greenland-growing)) |
+| `+0x4af7` to `+0x4b03` | no text; `+0x4af7` gives each building so many loads once, and no goods move by themselves | the same two | `+0x4af7` and `+0x4afb` since `first_loads` 1 ([how](standing-railways-v1.md)); on *Greenland Growing* no building has any loads |
 | `+0x4b07` | others look at towns without rights as they begin | four | held |
 
-**So every condition of the other 39 maps holds here,** or is about something this engine does not offer at all. What is missing is about *Greenland Growing* and *War Effort* alone. Those two are another kind of game: days that pass by the hour, no money, and one locomotive or a railway that stands. They cannot be judged by playing them here ([scenario-plays-v1.md](scenario-plays-v1.md)).
+**So every condition of the other 39 maps holds here,** or is about something this engine does not offer at all. What is missing is about *Greenland Growing* and *War Effort* alone. Those two are another kind of game: days that pass by the hour, no money, and one locomotive or a railway that stands. Both are offered now and were played to a medal with the mouse ([seven-maps-v1.md](seven-maps-v1.md#the-seeds-of-greenland-growing), [standing-railways-v1.md](standing-railways-v1.md)).

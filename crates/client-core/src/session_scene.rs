@@ -350,6 +350,8 @@ pub struct DrawnTrain<'a> {
     pub aside: bool,
     /// Where its way has two tracks about where it is. It runs on the right one (declared).
     pub double: Vec<[f64; 2]>,
+    /// So many cars more, the last of them, that sow the land and hold nothing.
+    pub seeders: usize,
 }
 
 /// The way about a train on which it is looked for two tracks: behind its head, which is
@@ -379,6 +381,7 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
                 double: session.two_tracks_on(way, distance - behind, distance + ahead),
                 distance,
                 aside: several && (status.waiting || train.dwelling()) && status.moved == 0.0,
+                seeders: session.seeders(train.consist.cars.len()),
             })
         })
         .collect();
@@ -394,6 +397,7 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
             double: session.two_tracks_of(company, way, distance - behind, distance + ahead),
             distance,
             aside: (status.waiting || train.dwelling()) && status.moved == 0.0,
+            seeders: 0,
         })
     }));
     drawn.extend(session.competitor_train().as_ref().map(|train| DrawnTrain {
@@ -402,6 +406,7 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
         distance: place(train, session.competitor_moved()),
         aside: false,
         double: Vec::new(),
+        seeders: 0,
     }));
     drawn
 }
@@ -409,7 +414,7 @@ pub fn drawn_trains(session: &Session, between: f64) -> Vec<DrawnTrain<'_>> {
 /// The scene input of one of those.
 pub fn train_input(drawn: &DrawnTrain, saved: &SavedTrack) -> Option<TrainInput> {
     let path = &drawn.train.movement.path;
-    let vehicles = 1 + drawn.train.consist.cars.len();
+    let vehicles = 1 + drawn.train.consist.cars.len() + drawn.seeders;
     let mut placed = placed_at(
         drawn.id,
         path,
