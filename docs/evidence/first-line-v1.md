@@ -75,7 +75,7 @@ What came in over three years, in thousands of dollars, seed 7 / seed 8. A dash:
 
 ## In this window
 
-- With a train at work and too little for the next line of the goal, the words above the map name the factory that made most for its price last year, what it costs and what it made, as the list has them. It is none that would need more than ten years for its price, none without rights, and a year's upkeep of the railway stays in hand. Where the next line can be paid, that comes first.
+- With a train at work and too little for the next line of the goal, the words above the map say how much to save, and behind that what the money can do meanwhile: the factory that made most for its price last year, what it costs and what it made, as the list has them. It is none that would need longer for its price than the scenario has years left, or ten, none without rights, and a year's upkeep of the railway stays in hand. A narrow window has a shorter word of it, or the goal alone.
 - After two years with a loss, and less than ten such years' cash, they say so, and what most went for.
 - The advice of the nearest town, and the size of station that is offered first, are as they were.
 - The games of *Italy*, all figures and the programs are private: `rt3drive:rt3engine/experiments/trials/first-line-2026-12-28/`.

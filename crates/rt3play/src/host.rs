@@ -2885,6 +2885,7 @@ impl SessionHost {
                 train,
                 running,
                 next: format!("Next: give train {idle} its stops (the train hammer)."),
+                meanwhile: Vec::new(),
             };
         }
         let guide = self.guide_to(train, running);
@@ -2897,6 +2898,10 @@ impl SessionHost {
         });
         match idle.or_else(|| self.next_service().filter(|_| running && !ended)) {
             Some(next) => Guide { next, ..guide },
+            None if guide.next.starts_with("Next: save ") => Guide {
+                meanwhile: self.meanwhile(),
+                ..guide
+            },
             None => guide,
         }
     }
@@ -3019,6 +3024,7 @@ impl SessionHost {
             train,
             running,
             next,
+            meanwhile: Vec::new(),
         }
     }
 

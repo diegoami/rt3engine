@@ -25,7 +25,7 @@ const SPARE: f64 = 1.1;
 
 impl SessionHost {
     /// What to do about the towns not joined yet, with a train at work: build, or save
-    /// so much first, or meanwhile buy an industry that earns. The sum is worked out from the way the Route button would lay to
+    /// so much first. The sum is worked out from the way the Route button would lay to
     /// a site near the town, and is given as a rough one, since the player chooses the
     /// site.
     pub(super) fn next_line(&self, missing: Option<&str>) -> String {
@@ -34,14 +34,6 @@ impl SessionHost {
         let safe = cost.map(|cost| cost * SPARE);
         let cash = self.session.player().cash;
         let able = safe.is_some_and(|safe| safe <= cash);
-        // While it saves for a line, money that lies there can earn. A year of the railway's
-        // upkeep is left.
-        if !able {
-            let spare = cash - self.session.yearly_upkeep();
-            if let Some(words) = self.works_that_pay(spare) {
-                return words;
-            }
-        }
         let cost = if able { cost } else { safe };
         match (missing, cost.map(rough)) {
             (Some(city), Some(cost)) if able => {
@@ -57,6 +49,19 @@ impl SessionHost {
             (None, Some(cost)) => format!("Next: save about {cost} for track to join the towns."),
             (None, None) => "Next: save up, then join the two towns with track.".to_string(),
         }
+    }
+
+    /// What else to do with the money that lies there while one saves for a line: an industry
+    /// that brings its price before the scenario is decided. A year of the railway's upkeep is
+    /// left in hand.
+    pub(super) fn meanwhile(&self) -> Vec<String> {
+        /// Where nothing says when it is decided.
+        const YEARS: i32 = 10;
+        let (goal, date) = (self.goal(), self.session.date());
+        let end = goal.and_then(|goal| goal.last_year.or(goal.decided));
+        let left = end.zip(date).map(|(end, date)| end - date.year as i32);
+        let spare = self.session.player().cash - self.session.yearly_upkeep();
+        self.works_that_pay(spare, f64::from(left.map_or(YEARS, |left| left.min(YEARS))))
     }
 
     /// What the line to the `missing` town and a station there cost now, or the track
