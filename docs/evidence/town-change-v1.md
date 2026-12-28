@@ -327,7 +327,7 @@ That they fail was tried: each line that passes a gone building over was taken o
 - **What a load was paid** counts for a town in full; the original takes off what the owners of others' track get.
 - **On a campaign map** too the sizes start by the span of a single scenario ([#529](https://github.com/diegoami/rt3engine/issues/529)).
 - The draws are the engine's own, from the game's seed and apart from the opening's.
-- A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds, and farms have no fields. As at the opening and as after an event, no new track is refused for it; only what a company built is in the way.
+- A newcomer stands at least half a terrain cell from any other building, as at the opening, in place of the original's grounds, and farms have no fields. Since `obstacles` 1 ([track-laying-rules-v1.md](track-laying-rules-v1.md)) track, stations and works are refused on its ground; in older games only what a company built is in the way.
 - It stands clear of track, stations and service buildings of every company by its own ground and one cell (92 units). Tunnels are no hindrance.
 - The original starts its random numbers anew before the eighth look of a building. That is not copied.
 - The first of a type is not told in the news.

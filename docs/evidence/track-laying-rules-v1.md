@@ -193,7 +193,26 @@ In this engine only the buildings that the map file holds are in the way. The ho
 | *Italy* 7 | 18 | 11 | 23 |
 
 **Both drags that the original did not lay fit this** ([what came of it](locomotives-on-sale-v1.md#against-lines-laid-in-the-running-original)): looked up by Track E in its save of January 1840, which is another start than ours (its seed 1 is not our seed 1). Near Ayr a house stands 1.0 cell straight before the end where even a drag straight ahead laid nothing. Near Portsmouth one stands 0.3 cells beside the recorded way, just where every drag laid nothing. *Not tried:* the same drags with the houses taken away.
-**To be mended** by a rule of its own.
+**In the engine since `obstacles` 1** (2026-12-28), a boot field that new games but *Go West!* have:
+
+- The ground of each building a game drew is kept in quarters of a cell, from the body of its `.bty` grid. Track is asked at the far edge of each piece and halfway along it, at both sides, 16.7 units off its middle; not in a tunnel. A line that meets one is refused as a whole, `CrossesFootprint`, where the original stops before it. Stations, towers and works are refused on such ground too.
+- The search for a way leads round. Where it finds none in whole cells it looks again in half ones, in games with this rule alone; an older game refuses what it refused (`crates/engine/tests/route_between_houses.rs`).
+- A building that nobody owns can be taken down ([taking-down-v1.md](taking-down-v1.md)).
+- **Held against the original's files first.** Of the 6,269 pieces of track on *War Effort* one has a corner on a building's body; 122 would if the same track lay 1.25 cells off, and 15 if the buildings were turned the other way.
+- *Declared:* a drawn building stands unturned, as it is shown here, and of the types of a kind and a size the first is taken for its ground. The buildings of the map itself are in the way with the whole rectangle of their body, as before. In a game taken over from an original save the buildings of the save are in the way as they were, and those that come later are not.
+
+**It answers why rivals built too much.** Rivals ask the same world. The original's one game against means of this engine, nothing fitted:
+
+| | The original | Without the rule | With it |
+|---|---:|---:|---:|
+| *Southern Pacific*, 4 years, 8 games: stations | 22 | 24.5 | 21.2 |
+| miles | 1,230 | 1,492 | 1,199 |
+| *Germantown* from the same start, 5 years, 30 games: stations | 8 | 8.7 | 8.2 |
+| miles | 315 | 376 | 342 |
+| *Germantown*, 10 years, 8 games: stations | 9 | 9.5 | 8.5 |
+| miles | 386 | 464 | 384 |
+
+**What it does to the scripted player that did not know of it** (ten plays, before and after): *Britain* bronze three times as before; *Third Republic* gold twice, three years later; *Italy* gold, and silver for gold; *Eastern Canada* silver for gold, and lost for gold; *Mexico* lost for gold.
 
 **Seen in the running original** (1.05, *Spanish Mainline*, January 1876, clock stopped, a lone house on open ground at Badajoz; expected so beforehand). A drag whose straight line leads through the house: the track bends round it and goes on to the end. One about a cell beside it: straight. One that ends at the house: the track ends before it. None went through.
 
