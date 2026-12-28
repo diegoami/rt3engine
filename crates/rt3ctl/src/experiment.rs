@@ -68,6 +68,8 @@ struct Config {
     repeats: usize,
     record: bool,
     keep: Option<usize>,
+    /// The bot is made anew each month from what it wrote down.
+    anew: bool,
 }
 fn positive<T: std::str::FromStr + Default + PartialEq>(s: &str) -> Result<T, String> {
     s.parse()
@@ -141,6 +143,7 @@ impl Config {
                 "--keep" if mode == "batch" => cfg.keep = Some(positive(value()?)?),
                 "--repeat" if mode == "bench" => cfg.repeats = positive(value()?)?,
                 "--record" => cfg.record = true,
+                "--anew" => cfg.anew = true,
                 _ => return Err(format!("unknown experiment option {k}")),
             }
         }
@@ -208,6 +211,9 @@ impl Job<'_> {
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
             _ => {}
         }
+        if cfg.anew {
+            identity["anew"] = json!(true);
+        }
         Ok(identity)
     }
     fn play(&self, map: &str, seed: u64, trace: bool) -> Result<(Play, Value), String> {
@@ -243,6 +249,7 @@ impl Job<'_> {
                 None
             },
             shunned: Vec::new(),
+            anew: cfg.anew,
             told: None,
         };
         let clock = Instant::now();

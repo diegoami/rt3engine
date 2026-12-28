@@ -11,6 +11,8 @@ use rt3_kit::companies::Line;
 use super::{distance, Heading, Player, MINUTES_A_YEAR};
 use std::collections::BTreeMap;
 
+use serde_json::{json, Value};
+
 /// The version of the bot that `objective` plays, for the record of its games: 1 read all the
 /// session has, and is played as `objective-1` for comparison. 2 knows what a person does, and
 /// 3 has the goal's true date too, and puts money by for it only as that comes near. 4 builds
@@ -56,6 +58,35 @@ impl Sight {
             part_of_speed: 0.5,
             fuel_a_year: None,
         }
+    }
+
+    /// What it has made of it, for [`super::kept`].
+    pub(super) fn keep(&self, exact: fn(f64) -> Value) -> Value {
+        json!({
+            "houses": self.houses.iter().map(|one| exact(*one)).collect::<Vec<_>>(),
+            "more_than_table": exact(self.more_than_table),
+            "fare_a_unit": exact(self.fare_a_unit),
+            "part_of_speed": exact(self.part_of_speed),
+            "fuel_a_year": self.fuel_a_year.map(exact),
+        })
+    }
+
+    pub(super) fn again(kept: &Value, number: fn(&Value) -> Option<f64>) -> Option<Sight> {
+        let fuel = &kept["fuel_a_year"];
+        Some(Sight {
+            houses: kept["houses"]
+                .as_array()?
+                .iter()
+                .map(number)
+                .collect::<Option<_>>()?,
+            more_than_table: number(&kept["more_than_table"])?,
+            fare_a_unit: number(&kept["fare_a_unit"])?,
+            part_of_speed: number(&kept["part_of_speed"])?,
+            fuel_a_year: match fuel.is_null() {
+                true => None,
+                false => Some(number(fuel)?),
+            },
+        })
     }
 }
 
@@ -158,7 +189,7 @@ impl Player {
 
     /// Corrects its guesses at a year's end.
     pub(super) fn learn(&mut self) {
-        if self.session.month() % 12 != 11 {
+        if self.month() % 12 != 11 {
             return;
         }
         let Some(mut sight) = self.sight.clone() else {
@@ -209,10 +240,10 @@ impl Player {
                 (one.id, speed)
             })
             .collect();
-        let now = self.session.tick();
+        let now = self.now();
         let (mut way, mut by_table) = (0.0, 0.0);
         let trips = self.session.trip_receipts().iter();
-        for trip in trips.filter(|one| one.arrived_tick + 360 > now) {
+        for trip in trips.filter(|one| self.past.ticks + one.arrived_tick + 360 > now) {
             if let Some(speed) = speeds.get(&trip.train) {
                 let ticks = trip.elapsed_ticks.saturating_sub(trip.dwell_ticks) as f64;
                 way += trip.distance;

@@ -60,7 +60,7 @@ impl Player {
             return;
         }
         let idle = self.idle_now();
-        if self.session.month().is_multiple_of(3) {
+        if self.month().is_multiple_of(3) {
             let [before, last] = &mut self.idle;
             *before = std::mem::replace(last, idle.clone());
         }
