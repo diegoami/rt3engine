@@ -98,6 +98,6 @@ All folders are under `rt3drive:rt3engine/experiments/trials/`. **Nobody has loo
 - **A word of the protocol can shut the bot off:** `why` `adapter` means *never again* for that whole kind of order. For one line it is `track`.
 - **Money comes as the month turns.** Save on the 28th, ask, let the game run to the 1st, and give the orders then.
 - **A question that is open on the first day** has to be answered before the first orders.
-- **A guess about a cause is worth a measurement.** Three of this session's were wrong: that saves tell a train's speed badly, that a page on the goods would show a fault of ours, and that the lost companies had one cause.
+- **A guess about a cause is worth a measurement.** Three of this session's were wrong: that saves tell a train's speed badly; that goods grow otherwise in our engine than in the original; that a first turn on *South East USA* would lay a line.
 - **The software card for films** needs Mesa's 64-bit Vulkan driver (`mesa-vulkan-drivers`); it draws one minute of film in seven to eight.
 - **No original bytes in git:** saves, films, pictures with the game's art. Drive, private.
