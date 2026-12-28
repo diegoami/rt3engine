@@ -362,6 +362,11 @@ pub enum Control {
     /// over a line it crosses.
     Tunnels,
     Overpasses,
+    /// Turns electric track on and off; asks whether to hang a wire over all there is; and
+    /// hangs the one that is asked about.
+    Electric,
+    WireAll,
+    WireNow,
     /// Lays the second track that is asked about.
     SecondNow,
     /// Chooses the whole line of the track that is asked about; takes down what is asked
@@ -639,6 +644,13 @@ impl Control {
             Control::Bridge(kind) => host.choose_bridge(kind),
             Control::Tunnels => host.turn_tunnels(),
             Control::Overpasses => host.turn_overpasses(),
+            Control::Electric => host.turn_electric(),
+            Control::WireAll => host.choose_all_for_a_wire(),
+            Control::WireNow => {
+                if host.wire_it().is_ok() {
+                    chrome.announce("The wire hangs", now_ms);
+                }
+            }
             Control::SecondNow => {
                 if host.double_it().is_ok() {
                     chrome.announce("It has two tracks now", now_ms);
@@ -1812,6 +1824,7 @@ impl Chrome {
             Some(vec![
                 Control::TakeNow,
                 Control::SecondNow,
+                Control::WireNow,
                 Control::TakeWhole,
                 Control::LeaveTake,
             ])
@@ -2477,7 +2490,8 @@ impl Chrome {
             return Vec::new();
         };
         let controls: Vec<Control> = [
-            (card.sure && !card.second, Control::TakeNow),
+            (card.sure && !card.second && !card.wire, Control::TakeNow),
+            (card.sure && card.wire, Control::WireNow),
             (card.sure && card.second, Control::SecondNow),
             (card.line, Control::TakeWhole),
             (true, Control::LeaveTake),
@@ -2985,8 +2999,18 @@ impl Chrome {
             Tunnels::Common => "Common",
         };
         let over = if laying.overpasses { "On" } else { "Off" };
-        let rows = [(Control::Tunnels, tunnels), (Control::Overpasses, over)];
-        let rows = rows.into_iter().zip(places::HOW);
+        let wire = if laying.electric { "On" } else { "Off" };
+        let rows = [
+            (Control::Tunnels, tunnels),
+            (Control::Overpasses, over),
+            (Control::Electric, wire),
+            (Control::WireAll, places::label(Control::WireAll)),
+        ];
+        let places = match laying.wire {
+            true => &places::HOW_WIRED[..],
+            false => &places::HOW[..],
+        };
+        let rows = rows.into_iter().zip(places.iter().copied());
         let placed = rows.map(|((control, label), rect)| Placed {
             control,
             rect: Rect::of(self.board.place(rect)),

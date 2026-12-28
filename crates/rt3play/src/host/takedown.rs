@@ -9,7 +9,8 @@ use std::rc::Rc;
 use client_core::input::InputEvent;
 use client_core::{Tool, WorldPoint};
 use engine::session::{
-    DoubleRefusal, Doubled, Fate, TakeDown, TakeDownRefusal, TakenDown, A_BUILDING, A_PIECE,
+    DoubleRefusal, Doubled, Fate, TakeDown, TakeDownRefusal, TakenDown, WireRefusal, Wired,
+    A_BUILDING, A_PIECE,
 };
 use engine::track::{distance, Pieces};
 use raster2d::{Frame, Rgb};
@@ -59,6 +60,9 @@ type Said = ((usize, u64), Result<TakenDown, TakeDownRefusal>);
 /// The same of a second track.
 type SecondSaid = ((usize, u64), Result<Doubled, DoubleRefusal>);
 
+/// The same of a wire.
+type WireSaid = ((usize, u64), Result<Wired, WireRefusal>);
+
 /// What the player is doing with the bulldozer, and with track that is to get a second one
 /// beside it.
 #[derive(Debug, Default)]
@@ -74,6 +78,9 @@ pub(super) struct Taking {
     /// question about one says.
     pub second: Option<Chosen>,
     pub doubled: RefCell<Option<SecondSaid>>,
+    pub wired: RefCell<Option<WireSaid>>,
+    /// Whether a wire over all of the company's track is asked about.
+    pub all: bool,
 }
 
 impl Taking {
@@ -113,6 +120,8 @@ impl SessionHost {
         (self.taking.chosen, self.taking.press) = (None, None);
         self.taking.said.replace(None);
         self.taking.doubled.replace(None);
+        self.taking.wired.replace(None);
+        self.taking.all = false;
     }
 
     pub(super) fn known(&self) -> Rc<Known> {
@@ -223,6 +232,8 @@ impl SessionHost {
         self.taking.since = self.session.orders().len();
         self.taking.said.replace(None);
         self.taking.doubled.replace(None);
+        self.taking.wired.replace(None);
+        self.taking.all = false;
     }
 
     fn order_for(&self, chosen: &Chosen) -> TakeDown {
@@ -416,6 +427,7 @@ impl SessionHost {
                     line,
                     left: aside,
                     second: false,
+                    wire: false,
                 });
             }
         };
@@ -460,12 +472,17 @@ impl SessionHost {
             line,
             left: aside,
             second: false,
+            wire: false,
         })
     }
 
-    /// What is said beside the pointer of a drag along track in double.
+    /// What is said beside the pointer of a drag along track in double, or in electric.
     pub(super) fn second_hint(&self, chosen: &Chosen) -> String {
-        format!("Let go for a second track beside {}", self.named(chosen))
+        let named = self.named(chosen);
+        match self.wants_a_wire(chosen) {
+            true => format!("Let go to hang a wire over {named}"),
+            false => format!("Let go for a second track beside {named}"),
+        }
     }
 
     /// Whether the question stands at the left of the view: where the thing it is about is

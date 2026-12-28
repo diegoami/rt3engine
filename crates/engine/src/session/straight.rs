@@ -25,6 +25,9 @@ const LAYING: Laying = Laying {
     bridge: BridgeChoice::Wood,
     tunnels: Tunnels::Average,
     overpasses: true,
+    // The original's lay a wire where nothing but electric locomotives is on sale
+    // (`0x00402d5f`), which no map has.
+    electric: false,
     rivers: false,
 };
 /// How far ground that a building holds may lie from the mean of all that is held about a

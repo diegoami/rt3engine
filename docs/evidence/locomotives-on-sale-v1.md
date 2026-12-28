@@ -196,8 +196,8 @@ cab-forward engine.) It is a matter of drawing alone, and no golden frame has su
 
 - The locomotive a player is offered first: the one that costs least to own for each trip over 10,000
   units, its price spread over 20 years, among those the cash pays for.
-- **Electric types are not offered**: there is no electric track. The original lists them and
-  says at the dispatch that the track has no wire. If nothing else is on sale, the nearest is offered.
+- **Electric types are offered to a company that has a wire** ([electric-track-v1.md](electric-track-v1.md)). The original lists them always and
+  says at the dispatch that the track has none. If nothing else is on sale, the nearest is offered.
 - Effects that last for a time, and those on stations' cost, maintenance and speed, came with #397
   ([scenario-effects-v1.md](scenario-effects-v1.md)). Those on power are not applied.
 - The *Consolidation*'s two length points are stored the other way round and are put in order.

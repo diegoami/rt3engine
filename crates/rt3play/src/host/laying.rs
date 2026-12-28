@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use client_core::{Tool, WorldPoint};
 use engine::bridge::BridgeKind;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
-use engine::session::{DoubleRefusal, Doubled, SessionOrder};
+use engine::session::{DoubleRefusal, Doubled, SessionOrder, WireRefusal, Wired};
 use engine::track::{distance, SessionTrackWorld, TrackWorld};
 
 use super::standing::of;
@@ -28,6 +28,7 @@ pub(super) fn first() -> Laying {
         bridge: BridgeChoice::Wood,
         tunnels: Tunnels::Average,
         overpasses: true,
+        electric: false,
         rivers: false,
     }
 }
@@ -82,6 +83,24 @@ impl SessionHost {
         self.start_afresh();
     }
 
+    /// The original's *Electric Track*, off and on.
+    pub fn turn_electric(&mut self) {
+        self.laid_as.electric = !self.laid_as.electric && self.session.wire_is_known();
+        self.leave_chosen();
+        self.start_afresh();
+    }
+
+    /// Asks whether to hang a wire over all of the company's track.
+    pub fn choose_all_for_a_wire(&mut self) {
+        if !self.session.wire_is_known() {
+            return;
+        }
+        self.stop_taking_down();
+        let all = (0..self.known().pieces.count()).collect();
+        self.choose(Chosen::Track(all, 0));
+        self.taking.all = true;
+    }
+
     /// What was refused before says nothing of track that is laid otherwise.
     fn start_afresh(&mut self) {
         self.core.forget_refusal();
@@ -97,12 +116,40 @@ impl SessionHost {
             bridge: self.laid_as.bridge,
             tunnels: self.laid_as.tunnels,
             overpasses: self.laid_as.overpasses,
+            wire: self.session.wire_is_known(),
+            electric: self.laid_as.electric,
         }
     }
 
-    /// Whether a line that is pointed at can get a second track now.
+    /// Whether a line that is pointed at can get a second track now, or a wire.
     pub(super) fn doubling(&self) -> bool {
-        self.laid_as.double && self.core.tool() == Tool::Track && !self.taking_down()
+        let more = self.laid_as.double || self.laid_as.electric || self.taking.all;
+        more && self.core.tool() == Tool::Track && !self.taking_down()
+    }
+
+    /// Whether it is a wire that some track of the company's would get: where a second one is
+    /// wanted too, that comes first.
+    pub(super) fn wants_a_wire(&self, chosen: &Chosen) -> bool {
+        let Chosen::Track(pieces, _) = chosen else {
+            return false;
+        };
+        if self.taking.all {
+            return true;
+        }
+        self.laid_as.electric && !(self.laid_as.double && self.any(pieces, true))
+    }
+
+    /// Whether any of some pieces has one track, or no wire.
+    fn any(&self, pieces: &BTreeSet<usize>, single: bool) -> bool {
+        let known = self.known();
+        let network = self.session.network();
+        pieces.iter().any(|piece| {
+            let (path, piece) = known.pieces.place(*piece);
+            match single {
+                true => network.layouts(path)[piece] == engine::standing::Layout::Single,
+                false => !network.wires(path)[piece],
+            }
+        })
     }
 
     /// The track from where a drag began to where it is now, if the drag runs along it.
@@ -127,7 +174,8 @@ impl SessionHost {
         along.then_some(Chosen::Track(way, first))
     }
 
-    /// The line a click chooses: all of it to the next junctions, if any of it is single.
+    /// The line a click chooses: all of it to the next junctions, if any of it is single, or
+    /// has no wire where that is laid.
     pub(super) fn second_at(&self, at: WorldPoint) -> Option<Chosen> {
         // Points are being laid by clicks.
         if !self.doubling() || self.core.track().draft().is_some() {
@@ -138,12 +186,12 @@ impl SessionHost {
         let known = self.known();
         let (piece, away) = known.pieces.nearest(at, |_| true)?;
         let line = known.pieces.line_through(piece, |_| false);
-        let single = |piece: &usize| {
-            let (path, piece) = known.pieces.place(*piece);
-            let layouts = self.session.network().layouts(path);
-            layouts[piece] == engine::standing::Layout::Single
-        };
-        (away <= reach && line.iter().any(single)).then_some(Chosen::Track(line, piece))
+        if away > reach {
+            return None;
+        }
+        let gets = self.laid_as.double && self.any(&line, true)
+            || self.laid_as.electric && self.any(&line, false);
+        gets.then_some(Chosen::Track(line, piece))
     }
 
     fn seconds_verdict(&self, pieces: &BTreeSet<usize>) -> Result<Doubled, DoubleRefusal> {
@@ -167,6 +215,9 @@ impl SessionHost {
         let Chosen::Track(pieces, from) = chosen else {
             return None;
         };
+        if self.wants_a_wire(chosen) {
+            return Some(self.wire_card(chosen, pieces, *from));
+        }
         let line = self.known().pieces.line_through(*from, |_| false);
         let card = TakeCard {
             second: true,
@@ -232,6 +283,84 @@ impl SessionHost {
             sure: true,
             ..card
         })
+    }
+
+    fn wire_verdict(&self, pieces: &BTreeSet<usize>) -> Result<Wired, WireRefusal> {
+        let key = (self.session.orders().len(), self.session.tick());
+        let mut kept = self.taking.wired.borrow_mut();
+        if let Some((_, said)) = kept.as_ref().filter(|(at, _)| *at == key) {
+            return said.clone();
+        }
+        let stretches = self.known().pieces.stretches(pieces);
+        let said = self.session.check_wire(&stretches);
+        *kept = Some((key, said.clone()));
+        said
+    }
+
+    /// The question before a wire is hung.
+    fn wire_card(&self, chosen: &Chosen, pieces: &BTreeSet<usize>, from: usize) -> TakeCard {
+        let line = self.known().pieces.line_through(from, |_| false);
+        let card = TakeCard {
+            wire: true,
+            line: !self.taking.all && !line.is_subset(pieces),
+            left: self.card_goes_left(chosen),
+            ..TakeCard::default()
+        };
+        let said = match self.wire_verdict(pieces) {
+            Ok(said) => said,
+            Err(refusal) => {
+                let (reason, next) = words::wire(&refusal);
+                return TakeCard {
+                    title: format!("{reason}."),
+                    lines: vec![next],
+                    ..card
+                };
+            }
+        };
+        let count = self.session.track_count(None);
+        let part = 100 * count.electric / count.pieces.max(1);
+        let mut lines = vec![format!("{part}% of your track is electric now.")];
+        if self.session.prices().is_some() {
+            let cash = self.session.player().cash;
+            lines.push(format!(
+                "It costs {}. You have {}, and then {}.",
+                money(said.cost),
+                money(cash),
+                money(cash - said.cost)
+            ));
+            let [before, after] = said.upkeep;
+            lines.push(format!(
+                "The railway costs {} a year to keep, and then {}.",
+                money(before),
+                money(after)
+            ));
+        } else {
+            lines.push("It costs nothing in this game.".to_string());
+        }
+        lines.push("Electric locomotives go only where the wire hangs all the way.".to_string());
+        let what = match self.taking.all {
+            true => format!("all of your track, {}", of(said.pieces, "piece")),
+            false => of(said.pieces, "piece"),
+        };
+        TakeCard {
+            title: format!("Hang a wire over {what}?"),
+            lines,
+            sure: true,
+            ..card
+        }
+    }
+
+    /// Hangs the wire that is asked about.
+    pub fn wire_it(&mut self) -> Result<(), ActionError> {
+        let Some(Chosen::Track(pieces, _)) = self.chosen() else {
+            return Ok(());
+        };
+        let stretches = self.known().pieces.stretches(pieces);
+        self.flush()?;
+        self.apply(SessionOrder::Electrify { stretches })?;
+        self.core.adopt_session(&self.session);
+        self.leave_chosen();
+        Ok(())
     }
 
     /// Lays the second track that is asked about.

@@ -128,15 +128,20 @@ impl Session {
         };
         let map = self.territories();
         let pieces = lines.iter().enumerate().flat_map(|(path, line)| {
-            let layouts = self.network.layouts(path);
-            line.whole_pieces().zip(layouts)
+            let laid = self.network.layouts(path).into_iter();
+            let laid = laid.zip(self.network.wires(path));
+            line.whole_pieces().zip(laid)
         });
-        for ((piece, middle), layout) in pieces {
+        for ((piece, middle), (layout, electric)) in pieces {
             let within = territory.is_none_or(|territory| {
                 map.and_then(|map| map.counted_at(middle)) == Some(territory)
             });
             if within {
-                count.take(&Piece { layout, ..*piece });
+                count.take(&Piece {
+                    layout,
+                    electric,
+                    ..*piece
+                });
             }
         }
         count
@@ -144,11 +149,7 @@ impl Session {
 
     /// Whether the company has electric track.
     pub fn has_wire(&self) -> bool {
-        let lines = self.network.standing_lines();
-        lines.is_some_and(|lines| {
-            let mut pieces = lines.iter().flat_map(|line| line.pieces());
-            pieces.any(|piece| piece.electric)
-        })
+        self.network.has_wire()
     }
 
     /// The nearest line of another company's to a place, if one is within `reach`.

@@ -14,11 +14,13 @@ use common::*;
 use engine::bridge::BridgeKind;
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::laying::{BridgeChoice, Tunnels};
+use engine::market::Market;
 use engine::prices::Prices;
 use engine::session::{Session, SessionOrder, SessionRules};
 use engine::track::{station_track, OpenWater};
 use engine::world::World;
 use rt3_kit::terrain::HeightGrid;
+use rt3_kit::trees::Trees;
 use rt3play::assets::Assets;
 use rt3play::chrome::{Chrome, Closed, Control, Only};
 use rt3play::clock::SessionClock;
@@ -34,6 +36,11 @@ const MIDDLE: [f64; 2] = [3_600.0, Z];
 /// A river of three cells from x = 24 on and a steep ridge from x = 48 to 52, and two
 /// stations on either side of the river.
 fn country(year: u32, bridges: bool) -> Session {
+    country_of(year, bridges, false)
+}
+
+/// The same with locomotives on sale and track at the original's prices.
+fn country_of(year: u32, bridges: bool, market: bool) -> Session {
     let heights: Vec<f32> = (0..ROWS * COLS)
         .map(|index| match index % COLS {
             25..=27 => 0.0,
@@ -69,6 +76,17 @@ fn country(year: u32, bridges: bool) -> Session {
         .and_then(|session| session.with_prices(Prices::new(50_000.0, Vec::new())));
     let session = session.and_then(|session| match bridges {
         true => session.with_bridges(OpenWater::new(vec![false; ROWS * COLS], COLS)?),
+        false => Some(session),
+    });
+    let session = session.and_then(|session| match market {
+        true => session.with_market(Market {
+            models: Vec::new(),
+            any_time: true,
+            trees: Trees {
+                counts: vec![0; ROWS * COLS],
+                cols: COLS,
+            },
+        }),
         false => Some(session),
     });
     let mut session = session.expect("a game");
@@ -392,4 +410,71 @@ fn a_line_goes_through_the_ridge_and_over_another() {
     assert_eq!(kinds(session, last), [BridgeKind::Overpass]);
     dump(&mut window, "14-overpass");
     close_look(&mut window, [3_100.0, from[1]], 64, "15-overpass-close");
+}
+
+/// The original's switch and its button with the lightning, from 1904 on.
+#[test]
+fn electric_track_is_laid_and_hung_by_mouse() {
+    let mut early = at_work(country_of(1903, true, true));
+    early.click_control(Control::Tool(Tool::Track), 100);
+    settle(&mut early, 150);
+    let there = |window: &Window, control| window.chrome.rect_of(control).is_some();
+    assert!(!there(&early, Control::Electric) && !there(&early, Control::WireAll));
+
+    let mut window = at_work(country_of(1904, true, true));
+    let cash = window.host.session().player().cash;
+    window.click_control(Control::Tool(Tool::Track), 100);
+    window.click_control(Control::Electric, 200);
+    settle(&mut window, 250);
+    assert!(window.host.laid_as().electric);
+    // New track has it at once.
+    let from = end(WEST, true);
+    let to = pull(&mut window, from, end(MIDDLE, false), 300);
+    let_go(&mut window, to, 500);
+    let count = |window: &Window| window.host.session().track_count(None);
+    let laid = count(&window).electric;
+    assert!(laid > 40, "{laid}");
+    dump(&mut window, "16-electric-track");
+    close_look(&mut window, [1_950.0, from[1]], 32, "17-the-wire");
+
+    // The stations' own track has none: the button asks for all of it.
+    window.click_control(Control::WireAll, 800);
+    settle(&mut window, 850);
+    let card = window.host.railway().take.expect("a question");
+    assert!(card.sure && card.wire && !card.second, "{card:?}");
+    assert!(card.title.starts_with("Hang a wire over all"), "{card:?}");
+    assert!(card.lines[0].contains("% of your track is electric now"));
+    dump(&mut window, "18-all-of-it-is-asked-about");
+    let before = window.host.session().player().cash;
+    window.click_control(Control::WireNow, 900);
+    settle(&mut window, 950);
+    assert_eq!(count(&window).electric, count(&window).pieces);
+    assert!(window.host.session().player().cash < before);
+    window.click_control(Control::WireAll, 1_000);
+    settle(&mut window, 1_050);
+    let card = window.host.railway().take.expect("why not");
+    assert!(!card.sure && card.title.contains("electric already"));
+    window.click_control(Control::LeaveTake, 1_100);
+    window.click_control(Control::Undo, 1_200);
+    window.click_control(Control::Undo, 1_300);
+    assert_eq!(window.host.session().player().cash, cash);
+
+    // Plain track gets it by a click on the line, which is asked about.
+    window.click_control(Control::Electric, 1_400);
+    settle(&mut window, 1_450);
+    let to = pull(&mut window, from, end(MIDDLE, false), 1_500);
+    let_go(&mut window, to, 1_700);
+    assert_eq!(count(&window).electric, 0);
+    window.click_control(Control::Electric, 1_800);
+    settle(&mut window, 1_850);
+    let spot = pixel(&mut window, [1_950.0, from[1]]);
+    window.click(spot, 1_900);
+    settle(&mut window, 1_950);
+    let card = window.host.railway().take.expect("a question");
+    assert!(card.sure && card.wire, "{card:?}");
+    window.click_control(Control::WireNow, 2_000);
+    settle(&mut window, 2_050);
+    assert!(count(&window).electric > 40);
+    let last = &window.host.session().orders().last().expect("one").order;
+    assert!(matches!(last, SessionOrder::Electrify { .. }));
 }
