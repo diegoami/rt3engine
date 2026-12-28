@@ -86,6 +86,7 @@ pub fn old_line() -> Railway {
         station_value: 180_000.0,
         works: Vec::new(),
         building_paid: Vec::new(),
+        building_moved: Vec::new(),
     }
 }
 
@@ -108,6 +109,7 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         extras: Vec::new(),
         along: Default::default(),
         goods: Vec::new(),
+        books: Default::default(),
     }
 }
 

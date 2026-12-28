@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rt3play::film::{film, Film, Game, RATE};
+use rt3play::film::{film, Film, Game, Heard, RATE, SAMPLES};
 
 struct Temp(PathBuf);
 
@@ -37,7 +37,7 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         fs::write(&path, bytes).expect("written");
         path
     });
-    let what = |months| Film {
+    let what = |months, heard| Film {
         game: Game::Kept {
             checkpoint: checkpoint.clone(),
             log: log.clone(),
@@ -51,11 +51,13 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         months,
         renderer: rt3play::drawing::Renderer::Cpu,
         bare: false,
+        heard,
     };
     let mut sizes = Vec::new();
     let mut last = Vec::new();
     // It is refused where it does not end in the state that was kept.
-    let filmed = film(what(None), &mut |frame| {
+    let filmed = film(what(None, Heard::None), &mut |frame, moments| {
+        assert!(moments.is_empty());
         sizes.push((frame.width, frame.height));
         last.clone_from(&frame.rgba);
         Ok(())
@@ -80,10 +82,26 @@ fn a_film_shows_a_kept_game_to_its_end_and_leaves_it_as_it_is() {
         "no lock is left"
     );
 
-    let first = film(what(Some(1)), &mut |_| Ok(())).expect("a film");
-    assert!(first.frames <= filmed.frames, "{first:?}");
+    // With sound, for some seconds: the same each time.
+    let some = || {
+        let mut all: Vec<f32> = Vec::new();
+        let cut = film(what(Some(1), Heard::All), &mut |_, moments| {
+            assert_eq!(moments.len(), (SAMPLES / RATE * 2) as usize);
+            all.extend(moments);
+            match all.len() < (SAMPLES * 2 * 4) as usize {
+                true => Ok(()),
+                false => Err("enough".to_string()),
+            }
+        });
+        assert_eq!(cut, Err("enough".to_string()));
+        all
+    };
+    let heard = some();
+    let loudest = heard.iter().fold(0.0, |most: f32, one| most.max(one.abs()));
+    assert!((0.02..1.0).contains(&loudest), "{loudest}");
+    assert!(some() == heard, "it is the same film again");
 
-    let stopped = film(what(None), &mut |_| Err("full".to_string()));
+    let stopped = film(what(None, Heard::None), &mut |_, _| Err("full".to_string()));
     assert_eq!(stopped, Err("full".to_string()));
 }
 
@@ -109,8 +127,9 @@ fn a_game_of_the_bots_is_filmed_by_its_number() {
             months: Some(18),
             renderer: rt3play::drawing::Renderer::Cpu,
             bare: true,
+            heard: Heard::None,
         };
-        let filmed = film(what, &mut |_| Ok(())).expect("a film");
+        let filmed = film(what, &mut |_, _| Ok(())).expect("a film");
         assert!(filmed.orders > 0);
         filmed.frames
     });

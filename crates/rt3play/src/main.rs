@@ -7,7 +7,7 @@
 //! a scenario; with `--checkpoint` and `--log` it plays a session kept in
 //! that pair.
 
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
@@ -19,6 +19,7 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
+use rt3play::edge::Edge;
 use rt3play::{
     apply_to_view,
     chrome::{Chrome, Wish},
@@ -50,7 +51,8 @@ Usage:
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--film-fast] [--renderer auto|cpu|gpu] [--no-panels]
+           [--film-months <n>] [--film-fast] [--film-sound all|no-music|none]
+           [--renderer auto|cpu|gpu] [--no-panels]
   rt3play --bot <scenario> --seed <n> --film <output.mp4> [and what goes with a film]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
@@ -186,6 +188,8 @@ Usage:
   first, which takes a minute or some, and it is kept nowhere. --film-fast
   looks at less and shorter. --film-ticks is how many ticks lie between two
   pictures, of which there are 30 a second (default 3; a month has 30).
+  A film has the original's music and sounds, for your own use. One that is
+  to be shown to others should be made with --film-sound none.
 ";
 
 #[derive(Clone)]
@@ -218,6 +222,7 @@ struct Options {
     film_fast: bool,
     /// Only so many months of it.
     film_months: Option<u64>,
+    film_sound: film::Heard,
     /// The panels are put away at first, and in a film.
     no_panels: bool,
     /// The recording to watch: its folder, or a kept game's checkpoint.
@@ -253,6 +258,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         film_ticks: 3,
         film_fast: false,
         film_months: None,
+        film_sound: film::Heard::default(),
         no_panels: false,
         watch: None,
         bot: None,
@@ -335,6 +341,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                     .filter(|ticks| *ticks > 0)
                     .ok_or("--film-ticks needs a positive number")?
             }
+            "--film-sound" => options.film_sound = value.parse()?,
             "--film-months" => {
                 let months = value.parse().ok().filter(|months| *months > 0);
                 options.film_months = Some(months.ok_or("--film-months needs a positive number")?)
@@ -444,6 +451,15 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
     // The film's format wants even sides.
     let (width, height) = options.size.unwrap_or(SMALL);
     let (width, height) = (width & !1, height & !1);
+    // The pictures first and the sound beside them; both are put into one file at the end.
+    let heard = options.film_sound != film::Heard::None;
+    let [pictures_in, sound_in] =
+        ["pictures.mp4", "sound.wav"].map(|name| output.with_extension(name));
+    let first = if heard { &pictures_in } else { output };
+    let mut sound = match heard {
+        true => Some(Wave::create(&sound_in)?),
+        false => None,
+    };
     let mut ffmpeg = Command::new("ffmpeg")
         .args([
             "-n",
@@ -458,7 +474,7 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         .args(["-r", &film::RATE.to_string(), "-i", "-"])
         .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23"])
         .args(["-movflags", "+faststart"])
-        .arg(output)
+        .arg(first)
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|error| format!("--film needs the program ffmpeg: {error}"))?;
@@ -473,20 +489,34 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         fast: options.film_fast,
         months: options.film_months,
         bare: options.no_panels,
+        heard: options.film_sound,
         renderer: options
             .renderer
             .or_else(|| remembered().renderer())
             .unwrap_or(Renderer::Auto),
     };
-    let filmed = film::film(what, &mut |frame| {
+    let filmed = film::film(what, &mut |frame, moments| {
+        if let Some(sound) = &mut sound {
+            sound.write(moments)?;
+        }
         let written = pictures.write_all(&frame.rgba);
         written.map_err(|error| format!("ffmpeg takes no more pictures: {error}"))
     });
     drop(pictures);
     let ended = ffmpeg.wait().map_err(|error| error.to_string())?;
+    if let (Err(_), true) = (&filmed, heard) {
+        // Half a film is none, and its parts are of no use.
+        for part in [&pictures_in, &sound_in] {
+            let _ = std::fs::remove_file(part);
+        }
+    }
     let filmed = filmed?;
     if !ended.success() {
         return Err("ffmpeg could not write the film".to_string());
+    }
+    if let Some(sound) = sound {
+        sound.end()?;
+        join(&pictures_in, &sound_in, output)?;
     }
     println!(
         "{}: {} seconds, {} orders, {}",
@@ -496,6 +526,85 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         filmed.outcome
     );
     Ok(())
+}
+
+/// Puts the pictures and the sound of a film into one file, and takes the two away.
+fn join(pictures: &Path, sound: &Path, output: &Path) -> Result<(), String> {
+    let ended = Command::new("ffmpeg")
+        .args(["-n", "-loglevel", "error", "-i"])
+        .arg(pictures)
+        .arg("-i")
+        .arg(sound)
+        .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"])
+        .args(["-movflags", "+faststart"])
+        .arg(output)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !ended.success() {
+        return Err(format!(
+            "ffmpeg could not join the film; its parts are {} and {}",
+            pictures.display(),
+            sound.display()
+        ));
+    }
+    for part in [pictures, sound] {
+        std::fs::remove_file(part).map_err(|error| format!("{}: {error}", part.display()))?;
+    }
+    Ok(())
+}
+
+/// A wave file of two channels that is written as it comes.
+struct Wave {
+    file: std::io::BufWriter<std::fs::File>,
+    bytes: u32,
+}
+
+impl Wave {
+    const HEAD: u32 = 44;
+
+    fn create(path: &Path) -> Result<Wave, String> {
+        let file = std::fs::File::create_new(path);
+        let file = file.map_err(|error| format!("{}: {error}", path.display()))?;
+        let mut wave = Wave {
+            file: std::io::BufWriter::new(file),
+            bytes: 0,
+        };
+        wave.put(&[0; Wave::HEAD as usize])?;
+        Ok(wave)
+    }
+
+    fn put(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let written = self.file.write_all(bytes);
+        written.map_err(|error| format!("the film's sound: {error}"))
+    }
+
+    fn write(&mut self, moments: &[f32]) -> Result<(), String> {
+        let samples = moments.iter().map(|one| (one * 32_767.0) as i16);
+        let bytes: Vec<u8> = samples.flat_map(i16::to_le_bytes).collect();
+        self.bytes = self.bytes.saturating_add(bytes.len() as u32);
+        self.put(&bytes)
+    }
+
+    /// Writes the head, for now its length is known.
+    fn end(mut self) -> Result<(), String> {
+        let rate = film::SAMPLES;
+        let mut head = Vec::new();
+        head.extend(b"RIFF");
+        head.extend((self.bytes.saturating_add(Wave::HEAD - 8)).to_le_bytes());
+        head.extend(b"WAVEfmt ");
+        head.extend(16u32.to_le_bytes());
+        // Whole numbers, two channels of 16 bits.
+        head.extend([1u16, 2].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend([rate, rate * 4].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend([4u16, 16].iter().flat_map(|one| one.to_le_bytes()));
+        head.extend(b"data");
+        head.extend(self.bytes.to_le_bytes());
+        let back = self.file.seek(std::io::SeekFrom::Start(0));
+        back.map_err(|error| format!("the film's sound: {error}"))?;
+        self.put(&head)?;
+        let flushed = self.file.flush();
+        flushed.map_err(|error| format!("the film's sound: {error}"))
+    }
 }
 
 /// The size of a picture that is drawn where no window tells one.
@@ -702,13 +811,7 @@ fn settle(
         let words = drawing.change(host);
         chrome.announce_news(&words, now_ms);
     }
-    let heard = ear.hear(chrome, host, clock);
-    sounds.play(&heard, chrome.options().sounds);
-    sounds.sites(host.sites_key(), || host.sites());
-    let percent = chrome.options().sounds;
-    let (trains, weather) = (host.running(), host.weather_heard());
-    sounds.world(&trains, weather, &host.listener(), now_ms, percent);
-    sounds.tell(&host.story(), chrome.options().speech);
+    sounds.hear(ear, (chrome, host), clock, now_ms);
     let sound = sound_keys(acts, sounds);
     if let Some(Wish::Silence) = wish {
         sounds.silence();
@@ -978,6 +1081,7 @@ fn watch_in(
     let mut screenshot = options.screenshot.clone();
     let (mut shown, mut drawn, mut buffer) = (0u64, None, Pixels::default());
     let (mut title, mut told) = (String::new(), false);
+    let mut edge = Edge::default();
     let mut sea = 0;
     screen.forget();
     while screen.is_open()
@@ -987,6 +1091,12 @@ fn watch_in(
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
+        edge.look(
+            &game.chrome,
+            &mut game.host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let pause = screen.asked().contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
@@ -1156,6 +1266,7 @@ fn play_in(
     let mut open = None;
 
     let clock = Instant::now();
+    let mut edge = Edge::default();
     let mut session_clock =
         SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
     let paused = session_clock.paused();
@@ -1184,6 +1295,12 @@ fn play_in(
         // drive it: the controls take their clicks, the world sees what is
         // left, the window's own keys are answered, the clock steps the
         // session, and the chrome is told what the host shows now.
+        edge.look(
+            &chrome,
+            &mut host,
+            (&poll.pointer, poll.t_ms),
+            screen.is_active(),
+        );
         let (routed, state) = window::poll(
             &mut chrome,
             &mut host,

@@ -15,11 +15,12 @@ use crate::clock::Speed;
 use crate::SessionHost;
 
 /// The archives under `Data/Sound` that are read.
-pub const ARCHIVES: [&str; 4] = [
+pub const ARCHIVES: [&str; 5] = [
     "RT3SoundInterface.PK4",
     "RT3SoundTrains.PK4",
     "RT3SoundBuildings.PK4",
     "RT3SoundWeather.PK4",
+    "RT3SoundNature.PK4",
 ];
 
 /// One train's money rings once for so many dollars (`0x004adf30`), at most ten times, and so
@@ -148,6 +149,27 @@ pub fn timed(heard: &[Heard], chance: &mut dyn FnMut(usize) -> usize) -> Vec<(He
         }
     }
     all
+}
+
+impl Effect {
+    /// What kind of sound it is, for a film to leave some out.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Effect::Rings(_) => "ching",
+            _ => self.file(),
+        }
+    }
+}
+
+impl Heard {
+    /// The same with so many rings of money at the most.
+    pub fn with_rings(self, most: usize) -> Heard {
+        let effect = match self.effect {
+            Effect::Rings(times) => Effect::Rings(times.min(most)),
+            other => other,
+        };
+        Heard { effect, ..self }
+    }
 }
 
 /// How often the money of a train rings.

@@ -184,6 +184,8 @@ pub struct Card {
     /// The seconds of the smoke's clock.
     blown: f64,
     light: Daylight,
+    /// The land is grey and all things dark but for their tints.
+    plain: bool,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
     /// The card's own clock, where it has one: its two times, and how many nanoseconds a
@@ -308,7 +310,7 @@ impl Card {
         let origin = filled(
             &device,
             &queue,
-            &place::foot([0.0; 3], [0.0, 1.0], false),
+            &place::foot([0.0; 3], [0.0, 1.0], false, None),
             BufferUsages::VERTEX,
         );
         let white = picture(&device, &queue, COLOUR, (1, 1), &[&[255; 4]]);
@@ -361,6 +363,7 @@ impl Card {
             lamps: [None, None],
             blown: 0.0,
             light: daylight::PLAIN,
+            plain: false,
             canvas: None,
             clock,
             spent: Spent::default(),
@@ -639,7 +642,7 @@ impl Card {
                 by_model.push((key, Vec::new()));
                 by_model.len() - 1
             });
-            let foot = place::foot(thing.at, thing.along, thing.sieve);
+            let foot = place::foot(thing.at, thing.along, thing.sieve, thing.tint);
             by_model[at].1.extend_from_slice(&foot);
         }
         let faces = place::faces(solids);
@@ -711,7 +714,7 @@ impl Card {
         for tree in still.trees {
             if let Some(feet) = feet.get_mut(usize::from(tree.model)) {
                 let at = tree.foot.map(|at| at as f64 / FIXED_PER_UNIT as f64);
-                feet.extend_from_slice(&place::foot(at, [0.0, 1.0], false));
+                feet.extend_from_slice(&place::foot(at, [0.0, 1.0], false, None));
             }
         }
         let kinds = still.kinds.iter().zip(feet);
@@ -752,6 +755,12 @@ impl Card {
         self.blown = seconds;
     }
 
+    /// Draws the world plainly from now on, or as it is: grey land under a black sky, and all
+    /// things dark but for their tints, as the original's overviews have it.
+    pub fn plainly(&mut self, plain: bool) {
+        self.plain = plain;
+    }
+
     /// The light from now on.
     pub fn lit(&mut self, light: Daylight) {
         self.light = light;
@@ -780,7 +789,7 @@ impl Card {
         let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.picture.is_some() && land.coloured.is_none());
         // A map of colours is seen in a plain light at any hour.
-        let light = match self.coloured() {
+        let light = match self.coloured() || self.plain {
             true => daylight::PLAIN,
             false => self.light,
         };
@@ -815,7 +824,15 @@ impl Card {
             ])
             .chain(shade(&seen, away, light.sun))
             .chain(light.numbers())
-            .chain([light.sunshine, light.rain, 0.0, 0.0]);
+            .chain([
+                light.sunshine,
+                light.rain,
+                match (self.coloured(), self.plain) {
+                    (true, _) => 2.0,
+                    (false, plain) => f64::from(u8::from(plain)),
+                },
+                0.0,
+            ]);
         // Far out the eye is over the clouds.
         let near = 1.0 - ((away - RAIN_TO[0]) / (RAIN_TO[1] - RAIN_TO[0])).clamp(0.0, 1.0);
         let drops = (light.rain * near * f64::from(DROPS)) as u32;
@@ -886,7 +903,8 @@ impl Card {
             ..Default::default()
         });
         // Where nothing asks for shadows there is nothing to draw.
-        if self.light.shadows * self.light.sunshine == 0.0 && !self.coloured() {
+        let dark = self.light.shadows * self.light.sunshine == 0.0 && !self.coloured();
+        if dark || self.plain {
             return;
         }
         pass.set_bind_group(0, &self.sun_group, &[]);
@@ -985,7 +1003,8 @@ impl Card {
         let natural = self.land.as_ref().filter(|land| land.coloured.is_none());
         if let Some(land) = natural {
             for (what, pipeline) in [(&land.streams, &all.stream), (&land.waves, &all.surf)] {
-                if let Some((corners, count, group)) = what {
+                let still = self.plain && std::ptr::eq(what, &land.waves);
+                if let Some((corners, count, group)) = what.as_ref().filter(|_| !still) {
                     pass.set_pipeline(pipeline);
                     pass.set_bind_group(1, group, &[]);
                     pass.set_vertex_buffer(0, corners.slice(..));
@@ -1022,6 +1041,8 @@ impl Card {
             pass.set_vertex_buffer(0, lines.slice(..));
             pass.draw(0..*count, 0..1);
         }
+        // Nor has a plain world weather, smoke and lamps.
+        let natural = natural.filter(|_| !self.plain);
         let sheet = natural.and_then(|land| land.smoke.as_ref());
         for ((smoke, count), sheet) in [&self.smoke, &self.trails]
             .into_iter()

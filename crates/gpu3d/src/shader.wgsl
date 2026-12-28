@@ -24,7 +24,8 @@ struct View {
   // The same share for trees, water and track; for models; how much of the stars shows; and
   // how far the lamps are lit.
   lights: vec4f,
-  // How much of the sun comes through the clouds, and how hard it rains.
+  // How much of the sun comes through the clouds, how hard it rains, and whether the world is
+  // drawn plainly: 1 with grey land, 2 with a map's colours.
   weather: vec4f,
 };
 @group(0) @binding(0) var<uniform> view: View;
@@ -55,7 +56,16 @@ struct Seen {
   @location(1) normal: vec3f,
   @location(2) uv: vec2f,
   @location(3) @interpolate(flat) paint: u32,
+  // Of a thing in a plain world: a bit that there is one, and seven for each part.
+  @location(4) @interpolate(flat) tint: u32,
 };
+
+// The land, the sea and a river as the original's overviews have them, and how dark what has
+// no colour there is (measured, docs/evidence/overviews-v1.md).
+const PLAIN_LAND = vec3f(125.0, 126.0, 120.0) / 255.0;
+const PLAIN_SEA = vec3f(119.0, 122.0, 127.0) / 255.0;
+const PLAIN_RIVER = vec3f(88.0, 95.0, 88.0) / 255.0;
+const PLAIN_THINGS = 0.5;
 
 fn on_lens(p: vec3f, nearer: f32) -> vec4f {
   let q = view.axes * vec4f(p - view.eye.xyz, 0.0);
@@ -78,7 +88,9 @@ fn stood(
   out.clip = on_lens(out.world, 0.0);
   out.normal = turned(normal, stands.xy);
   out.uv = uv;
-  out.paint = paint | (u32(stands.z) * SIEVE) << 24u;
+  let how = u32(stands.z);
+  out.paint = paint | ((how & 1u) * SIEVE) << 24u;
+  out.tint = how >> 1u;
   return out;
 }
 
@@ -173,6 +185,7 @@ fn sun_at(world: vec3f, normal: vec3f) -> f32 {
 }
 
 fn hazy(colour: vec3f, world: vec3f) -> vec3f {
+  if (view.weather.z > 0.0) { return colour; }
   let far = distance(world, view.eye.xyz) - view.lens.w;
   return mix(colour, view.horizon.rgb, clamp(far / 60000.0, 0.0, 0.55));
 }
@@ -223,6 +236,10 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
 @fragment fn ground(in: Seen) -> @location(0) vec4f {
   let picture = textureSample(tex, edged, in.uv);
   let water = textureSample(wet, edged, in.world.xz / view.map.xy).rg * vec2f(1.0, 1.0 - view.map.w);
+  if (view.weather.z == 1.0) {
+    let land = mix(PLAIN_LAND, PLAIN_RIVER, smoothstep(0.4, 0.7, water.g));
+    return vec4f(mix(land, PLAIN_SEA, smoothstep(0.3, 0.7, water.r)), 1.0);
+  }
   let far = distance(in.world, view.eye.xyz);
   // Less at the feet, where a spot of it is many pixels wide.
   let near = mix(0.6, 1.6, smoothstep(50.0, 700.0, far)) * (1.0 - smoothstep(1500.0, 6000.0, far));
@@ -289,6 +306,13 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
   let texel = textureSample(tex, smooth_, in.uv);
   let alpha = cut(texel.a, fwidth(texel.a));
   if (alpha < 0.1 || gone(in)) { discard; }
+  if (view.weather.z > 0.0) {
+    var tint = vec3f(PLAIN_THINGS);
+    if ((in.tint & 1u) != 0u) {
+      tint = vec3f(vec3u(in.tint >> 1u, in.tint >> 8u, in.tint >> 15u) & vec3u(127u)) / 127.0;
+    }
+    return vec4f(texel.rgb * unpack4x8unorm(in.paint).rgb * tint, alpha);
+  }
   var light = 1.0;
   if (((in.paint >> 24u) & BAKED) == 0u) {
     let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
@@ -332,6 +356,7 @@ fn pane(uv: vec2f, wide: f32, smoothed: f32) -> f32 {
     let tint = vec3f(parts) / 127.0;
     return vec4f(hazy(texel.rgb * tint * view.lights.x, in.world), texel.a);
   }
+  if (view.weather.z > 0.0) { return vec4f(texel.rgb * PLAIN_THINGS, texel.a); }
   let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
   let light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
   return vec4f(hazy(texel.rgb * light * view.lights.x, in.world), texel.a);
@@ -385,6 +410,9 @@ fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
   let dx = dpdx(in.uv) * vec2f(0.125, 1.0);
   let dy = dpdy(in.uv) * vec2f(0.125, 1.0);
   let water = textureSampleGrad(tex, smooth_, vec2f(across, in.uv.y), dx, dy);
+  if (view.weather.z > 0.0) {
+    return vec4f(PLAIN_RIVER * (0.85 + 0.5 * water.g), min(water.a * 2.5, 1.0) * in.state.y);
+  }
   return vec4f(mix(water.rgb * view.lights.x, view.horizon.rgb, in.state.z), water.a * in.state.y);
 }
 
@@ -600,6 +628,7 @@ fn star(way: vec3f) -> vec3f {
 }
 
 @fragment fn sky(in: Sky) -> @location(0) vec4f {
+  if (view.weather.z > 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let ray = vec4f(in.at.x / view.lens.x, in.at.y / view.lens.y, 1.0, 0.0);
   let way = normalize((transpose(view.axes) * ray).xyz);
   let cloud = textureSampleLevel(tex, smooth_, clouds_at(way), 0.0);

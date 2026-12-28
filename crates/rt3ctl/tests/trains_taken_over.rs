@@ -179,3 +179,64 @@ fn goes_on_as_it_was(home: PathBuf, version: u32, (checkpoint, log): (&[u8], &[u
     assert_eq!(digest, later);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// What the trains and stations of a save did before is in the books of the game that goes on
+/// from it: each train's accounts, what the stations moved in twelve months, what ran over the
+/// track, and what came in by the year. None of it is part of the game's state.
+#[test]
+fn what_was_earned_before_is_in_the_books() {
+    use engine::session::Overlook;
+    use rt3_kit::companies::{Hauled, Line};
+    let Some(home) = home() else { return };
+    let mut booked = 0;
+    for variable in ["RT3_TRACK_SAVE", "RT3_MISMATCH_SAVE"] {
+        let Some(mut session) = begun(&home, variable) else {
+            continue;
+        };
+        let bytes = std::fs::read(named(variable).expect("the save")).expect("its bytes");
+        let saved = rt3_kit::standing::read(&bytes).expect("what stands");
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{variable}: {a} for {b}");
+        assert_eq!(session.trains().len(), saved.trains.len());
+        for (train, was) in session.trains().iter().zip(&saved.trains) {
+            let (last, all) = train.profits.expect("accounts");
+            let this = was.years[0].iter().sum::<f64>();
+            near(train.operating.expect("an account").profit(), this);
+            near(all, this + was.before.iter().sum::<f64>());
+            let year = session.date().expect("a date").year as i32;
+            assert_eq!(last.is_some(), was.bought < year);
+            near(last.unwrap_or(0.0), was.years[1].iter().sum());
+            near(train.mean_speed.unwrap_or(was.pace), was.pace);
+            booked += usize::from(was.years[0].iter().any(|sum| *sum != 0.0));
+        }
+        let month = f64::from(session.date().expect("a date").month) - 1.0;
+        for (station, was) in session.built_stations().iter().zip(
+            // Towers and sheds are records of the same kind.
+            saved
+                .stations
+                .iter()
+                .filter(|one| !matches!(one.kind.as_str(), "ServiceTower" | "Maintenance")),
+        ) {
+            let moved = session.traffic(station.id).expect("what it moved");
+            let part = (12.0 - month) / 12.0;
+            near(moved.into[0], was.moved[0][0] + was.moved[1][0] * part);
+            near(moved.out[1], was.moved[0][3] + was.moved[1][3] * part);
+        }
+        let ran = saved.pieces.iter().any(|piece| piece.passed > 0.0);
+        let track = session.overlook(Overlook::Traffic).track;
+        assert_eq!(track.iter().any(|(_, share)| *share < 1.0), ran);
+        let (year, books) = session.taken_over().expect("it is from a save");
+        assert_eq!(year, session.date().expect("a date").year as i32);
+        let paid = [Line::ExpressRevenue, Line::FreightRevenue];
+        let paid: f64 = paid.iter().filter_map(|line| books.line(*line, 0)).sum();
+        let [loads, _] = books.hauled(Hauled::All, 0).expect("the year's loads");
+        assert_eq!(paid > 0.0, loads > 0.0);
+
+        let state = session.state_digest();
+        session.step();
+        let mut again = begun(&home, variable).expect("the same game");
+        assert_eq!(again.state_digest(), state);
+        again.step();
+        assert_eq!(again.state_digest(), session.state_digest());
+    }
+    assert!(booked > 0 || named("RT3_TRACK_SAVE").is_none());
+}
