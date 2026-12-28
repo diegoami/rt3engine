@@ -21,8 +21,11 @@ One slip of the program is kept: round the east edge of a block it moves the oth
 ## What we draw
 
 - A kind is drawn once for a view as a small picture with its depths, from the installation's own model and texture, and stamped wherever one stands.
-- **Declared:** from 32 pixels a cell on, for far off the original shows none; the same light on the whole of a tree; none within 22 units of a track's middle, within 8 of a
+- **Declared:** from 32 pixels a cell on, for far off the original shows none; the same light on the whole of a tree; none within 8 units of a
   building's wall, or in the water as we draw it, which is wider than the original's rivers.
+- **Beside track** trees go by quarters of a cell, 46 units a side, as in the original: a quarter is bare whose middle is within 52 units of the track, east or west and north or
+  south. Measured on *Poland*, whose map holds a railway: of 1,407 trees within 35 units of its track none stands, from 35 to 110 fewer and fewer are gone, and beyond 115 hardly any. By the quarter's
+  middle, the farther of the two ways, all are gone up to 50 units and 29 % from 55 to 60; what is gone farther off has another reason, which was not looked for. Until 2026-12-28 we cleared 22 units.
 - Trees stay display only. What track costs through a wood goes by the engine's own count, as before ([locomotives-on-sale-v1.md](locomotives-on-sale-v1.md)).
 - A game from a save shows its map's trees, and not what was felled or grown in the save.
 

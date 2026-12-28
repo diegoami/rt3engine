@@ -27,6 +27,10 @@ use crate::skin::Skin;
 use crate::store::Drawn;
 use crate::{edition, window, HostKey, Poll, SessionHost};
 
+/// How long a day stands while what was done on it is looked at, about, and how much faster
+/// than usual a thing is looked at for that.
+const DAY_MS: f64 = 8_000.0;
+const HASTE: f64 = 0.6;
 /// How long a tick lasts at normal speed, in milliseconds: a month takes two seconds.
 pub const TICK_MS: u64 = 64;
 /// How long the map is seen before the first order.
@@ -175,6 +179,12 @@ pub struct Watch {
     /// What else was done, to be said when all that is shown has been seen.
     afterwards: Option<String>,
     shown_last: u64,
+    /// The orders whose doings were told, while there are others still to be shown; and how
+    /// many there were before the day that is played now.
+    told_to: usize,
+    before: usize,
+    /// The day on which things are looked at, and when that began.
+    stood: Option<(u64, u64)>,
     /// How many of a kind were shown, and when the last was.
     seen: BTreeMap<Kind, (usize, u64)>,
     hurry: Option<Hurry>,
@@ -253,6 +263,9 @@ pub fn open_any(
     let shared = game
         .extension()
         .is_some_and(|ending| ending == share::ENDING);
+    // A shared file has the name of its map, in one word.
+    let name = game.file_stem().filter(|_| shared);
+    let name = name.map(|name| name.to_string_lossy().replace('_', " "));
     let files = match shared {
         true => Some(Shared::open(game)?.unpack(&std::env::temp_dir())?),
         false => None,
@@ -268,6 +281,7 @@ pub fn open_any(
         host,
         Watch {
             _files: files,
+            name: name.unwrap_or(watch.name),
             ..watch
         },
     ))
@@ -347,6 +361,9 @@ impl Watch {
             then: VecDeque::new(),
             afterwards: None,
             shown_last: 0,
+            told_to: 0,
+            before: 0,
+            stood: None,
             seen: BTreeMap::new(),
             hurry: None,
             reached: None,
@@ -448,7 +465,7 @@ pub fn poll(
     }));
     host.read_log();
     let mut state = window::tell(chrome, host, clock);
-    chrome.set_log(host.log(), poll.t_ms);
+    chrome.set_log_up_to(host.log(), watch.told_orders(), poll.t_ms);
     // One who watches is told money in one form, and in few letters.
     for (step, _) in &mut state.steps {
         *step = shorter(step);
@@ -467,6 +484,7 @@ pub fn poll(
     chrome.lay_out();
     let room = chrome.viewport();
     host.resize(room.w as u32, room.h as u32);
+    host.set_captions(chrome.captions());
     // What to do next is not for one who watches.
     state.guide.next = match watch.film {
         true => watch.name.clone(),
@@ -548,6 +566,11 @@ fn only_looks(control: Control) -> bool {
 }
 
 impl Watch {
+    /// The same under the name that the bar has for it.
+    pub(crate) fn named(self, name: String) -> Watch {
+        Watch { name, ..self }
+    }
+
     /// Whether the game has come to its end.
     pub fn over(&self) -> bool {
         self.over
@@ -724,6 +747,7 @@ impl Watch {
                 if !showing.told && 4 * on_the_way >= 3 * showing.flight.ms {
                     showing.told = true;
                     if !showing.quiet {
+                        self.told_to = self.told_to.max(showing.shot.after);
                         let words = showing.shot.words.clone();
                         self.line = with_reason(&mut self.reasons, words);
                         self.said = Some(time);
@@ -797,6 +821,7 @@ impl Watch {
             let next = |watch: &Watch| watch.orders.get(watch.next).map(|one| one.at_tick);
             if next(self).is_some_and(|at| at <= tick) {
                 let mut day = Vec::new();
+                self.before = self.next;
                 while next(self).is_some_and(|at| at <= tick) {
                     self.carry_out(host, &mut day)?;
                 }
@@ -817,6 +842,7 @@ impl Watch {
             if host.session().month() != month {
                 // What was hauled can reach a goal on any day.
                 let mut day = Vec::new();
+                self.before = self.next;
                 self.reach(host, &mut day);
                 if !day.is_empty() {
                     self.tell(day, speed, host);
@@ -875,10 +901,12 @@ impl Watch {
             if entry.after > self.next {
                 break;
             }
-            let kind = entry.about.map(|about| match about {
-                About::Line => Kind::Line,
-                About::Industry => Kind::Industry,
-            });
+            let kind = match entry.about {
+                Some(About::Line) => Some(Kind::Line),
+                Some(About::Industry) => Some(Kind::Industry),
+                // Another train on a line that is there.
+                None => entry.ends.as_ref().map(|_| Kind::Train),
+            };
             // What the player wrote of a line says more: what it costs, and why.
             let mut of = day.iter_mut().enumerate();
             let of = of.find(|(index, shot)| {
@@ -889,13 +917,14 @@ impl Watch {
             host.explain(entry);
             self.told += 1;
             if let Some((index, shot)) = of {
-                if shot.kind == Kind::Line {
+                if matches!(shot.kind, Kind::Line | Kind::Train) {
                     shot.words = words;
                 } else if let Some(next) = next {
                     shot.weigh(next, host.session());
                 }
                 taken.insert(index);
-            } else {
+            } else if kind != Some(Kind::Train) {
+                // The log has the reason for a train that is not gone to.
                 others.push((words, weighty));
             }
         }
@@ -910,11 +939,13 @@ impl Watch {
         let next = self.hurry == Some(Hurry::Next);
         let skips = self.by_hand || matches!(self.hurry, Some(Hurry::Until(_)));
         let mut seen = self.seen.clone();
+        // With no train to look at the view goes to all that is done.
+        let no_trains = host.session().trains().is_empty();
         let shown = |shot: &Shot| {
             // What was seen often is only named, but now and then.
             let (often, rests) = shots::known(shot.kind);
             let (count, at) = seen.entry(shot.kind).or_default();
-            let news = *count < often || time >= *at + rests;
+            let news = *count < often || time >= *at + rests || no_trains;
             let in_time = match shot.kind {
                 Kind::Goal | Kind::Merger => true,
                 Kind::Line => first || late(apart[0]),
@@ -932,14 +963,19 @@ impl Watch {
             let named = others.into_iter().find(|(_, weighty)| *weighty);
             self.afterwards = named.map(|(words, _)| words).or(self.afterwards.take());
             looked.truncate(most);
+            if !self.waits_to_show() {
+                self.told_to = self.before;
+            }
             self.then.extend(looked);
             return;
         }
         if let Some(shot) = day.first() {
             if self.by_hand {
                 self.eye.at = start_of(shot).unwrap_or(self.eye.at);
+                others.insert(0, (shot.words.clone(), true));
             }
-            others.insert(0, (shot.words.clone(), true));
+            // Large words over another place would seem to be about that: the corner and the
+            // log tell of what is not gone to.
         }
         for (words, weighty) in others {
             self.say(words, weighty);
@@ -968,6 +1004,7 @@ impl Watch {
             // Whoever is in a hurry does not wait for the opening either.
             self.time = self.time.max(OPENING_MS);
             // What was to be shown next is the next thing.
+            self.stood = None;
             if to == Hurry::Next && !self.then.is_empty() {
                 self.hurry = None;
             } else {
@@ -1009,15 +1046,58 @@ impl Watch {
         let Some(goal) = host.goal() else {
             return;
         };
-        for words in log::reached(&goal, &mut self.reached) {
+        // What is reached on one day is told at once.
+        let all = log::reached(&goal, &mut self.reached);
+        let mut steps: Vec<&str> = Vec::new();
+        let mut rest = "";
+        for words in &all {
+            let (step, more) = words.split_once(". ").unwrap_or((words, ""));
+            steps.push(step.strip_prefix("Reached: ").unwrap_or(step));
+            rest = more;
+        }
+        if !steps.is_empty() {
             day.push(Shot {
                 kind: Kind::Goal,
                 after: self.next,
-                words,
+                words: format!("Reached: {}. {rest}", steps.join(", ")),
                 scene: Scene::Here,
                 bought: None,
             });
         }
+    }
+
+    /// Whether there is something to be shown that was not told yet.
+    fn waits_to_show(&self) -> bool {
+        let untold = |showing: &Showing| !showing.quiet && !showing.told;
+        !self.then.is_empty() || self.showing.as_ref().is_some_and(untold)
+    }
+
+    /// The orders whose doings the corner can tell of: it waits for the view.
+    fn told_orders(&self) -> usize {
+        match self.waits_to_show() {
+            true => self.told_to,
+            false => usize::MAX,
+        }
+    }
+
+    /// How much faster than usual something is looked at that takes `needs` milliseconds, so
+    /// that a day does not stand for much longer than [`DAY_MS`]. `None` where there is no
+    /// time left for it: the corner has it.
+    fn haste(&mut self, needs: f64, kind: Kind, speed: Speed, tick: u64) -> Option<f64> {
+        let began = match self.stood {
+            Some((day, began)) if day == tick => began,
+            _ => self.time,
+        };
+        self.stood = Some((tick, began));
+        let slower = match speed {
+            Speed::VerySlow => 3.0,
+            Speed::Slow => 2.0,
+            _ => 1.0,
+        };
+        let left = DAY_MS * slower - (self.time - began) as f64;
+        let haste = (left / needs).min(1.0);
+        let must = began == self.time || matches!(kind, Kind::Goal | Kind::Merger);
+        (must || haste >= HASTE).then_some(haste.max(HASTE))
     }
 
     /// Goes to what is shown next. Where nothing was built for a while that is a train on its
@@ -1058,6 +1138,18 @@ impl Watch {
             _ => SEE_MS,
         };
         let read = shot.words.chars().count() as f64 * LETTER_MS - flight.ms as f64 / 4.0;
+        let stays = see.max(read);
+        let mut pace = patience(speed).1;
+        // Beside a train the days go on.
+        if !matches!(shot.scene, Scene::Beside(..)) {
+            let needs = (flight.ms as f64 + stays) * pace;
+            let tick = host.session().tick();
+            match self.haste(needs, shot.kind, speed, tick) {
+                Some(haste) => pace *= haste,
+                None if self.then.is_empty() => return self.shown(host),
+                None => return self.show_next(host, speed),
+            }
+        }
         self.lines += usize::from(shot.kind == Kind::Line);
         if !quiet {
             let (count, at) = self.seen.entry(shot.kind).or_default();
@@ -1072,8 +1164,8 @@ impl Watch {
             began: self.time,
             flight,
             told: false,
-            stays: see.max(read) as u64,
-            pace: patience(speed).1,
+            stays: stays as u64,
+            pace,
             ticked: self.time,
             train: None,
             moved: None,

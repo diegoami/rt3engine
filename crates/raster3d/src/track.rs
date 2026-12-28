@@ -44,7 +44,7 @@ use raster2d::palette;
 use raster2d::Rgb;
 
 use crate::mesh::{self, Colours, CELL, H, TRACK_LIFT};
-use crate::raster::{shaded, Target};
+use crate::raster::{shaded, Layer as Sheet, Stop, Strip, Target};
 use crate::Camera3;
 
 /// Track is drawn with its rails and sleepers from this many pixels a cell.
@@ -100,6 +100,39 @@ const RAIL_TOP: i64 = TRACK_LIFT * H;
 const DRAFT_STRIP: i64 = 4 * H;
 const FAR_LINE: i64 = 2 * H;
 const FAR_CORE: i64 = 3 * H;
+
+/// The original's bank, from the model that ends its track (`TrackCapST_Cap.3dp`): level so
+/// far to either side, down to its shoulder there, and faded out into the ground here.
+pub const BANK_TOP: f64 = 11.88;
+const BANK_SHOULDER: f64 = 15.38;
+const BANK_FOOT: f64 = 19.25;
+/// The sheet is 512 texels wide; how many of them a unit has across it for gravel, and for
+/// rails and sleepers, whose rails are so 6 units apart.
+const GRAVEL_TEXELS: f64 = 128.0 / BANK_FOOT;
+const RAIL_TEXELS: f64 = 24.2 / 6.0;
+/// The middles of the strips on it, half as many texels as rails with sleepers are wide,
+/// and how many units their pieces are long: 256 texels of gravel, and 128.
+const GRAVEL_MIDDLE: f64 = 384.0;
+const RAIL_MIDDLE: f64 = 34.7;
+const RAIL_HALF: f64 = 23.0;
+const GRAVEL_LONG: f64 = 256.0 / GRAVEL_TEXELS;
+const RAIL_LONG: f64 = 128.0 / RAIL_TEXELS;
+/// The heights of the bank's top, its shoulder and its foot, and of the sleepers.
+const BANK_HIGH: i64 = 22;
+const SHOULDER_HIGH: i64 = 5;
+const FOOT_HIGH: i64 = 3;
+const SLEEPERS_HIGH: i64 = 26;
+/// A raised bank has walls that go out by so much for each unit down, as its section does.
+const WALL_SLOPE: f64 = 3.87 / 10.83;
+/// The stones of a wall on the sheet, from its top down, and those of a low bank, which is
+/// gravel; and how high a bank has stones.
+const WALL_STONES: [f64; 2] = [99.0, 25.0];
+const WALL_GRAVEL: [f64; 2] = [463.0, 493.0];
+const STONES_FROM: f64 = 8.0;
+/// A wall goes so far down into the ground.
+const INTO_GROUND: f64 = 2.0;
+/// The bank of a ramp in the gravel's own tone.
+const GRAVEL_COLOUR: Rgb = [104, 101, 96];
 
 const BALLAST_COLOUR: Rgb = [150, 142, 130];
 const SLEEPER_COLOUR: Rgb = [84, 60, 42];
@@ -313,6 +346,16 @@ impl Surface<'_> {
         lift: i64,
         colour: Rgb,
     ) {
+        self.pieces(polygon, |points, slope| {
+            for point in points.iter_mut() {
+                point[1] += lift;
+            }
+            fan(target, camera, points, shaded(colour, slope));
+        });
+    }
+
+    /// The pieces of a polygon on the drawn ground, each with its slope.
+    fn pieces(&self, polygon: &[Ground], mut piece_of: impl FnMut(&mut [[i64; 3]], [i128; 3])) {
         let mut polygon = polygon.to_vec();
         let area: f64 = (0..polygon.len())
             .map(|index| cross(polygon[index], polygon[(index + 1) % polygon.len()]))
@@ -324,30 +367,25 @@ impl Surface<'_> {
             return;
         }
         if let Some(plane) = &self.plane {
-            let points: Vec<[i64; 3]> = polygon
+            let mut points: Vec<[i64; 3]> = polygon
                 .iter()
                 .map(|point| {
                     let [x, z] = fixed(*point);
-                    [x, plane.height(*point) + lift, z]
+                    [x, plane.height(*point), z]
                 })
                 .collect();
             let unit = (1 << 20) as f64;
             let [x, z] = plane.rise().map(|part| (-part * unit) as i128);
-            fan(
-                target,
-                camera,
-                &points,
-                shaded(colour, [x, unit as i128, z]),
-            );
+            piece_of(&mut points, [x, unit as i128, z]);
             return;
         }
         if self.shown.is_none() {
-            let points: Vec<[i64; 3]> = polygon
+            let mut points: Vec<[i64; 3]> = polygon
                 .iter()
                 .map(|point| fixed(*point))
-                .map(|[x, z]| [x, lift, z])
+                .map(|[x, z]| [x, 0, z])
                 .collect();
-            fan(target, camera, &points, shaded(colour, [0, 1, 0]));
+            piece_of(&mut points, [0, 1, 0]);
             return;
         }
         let (rows, cols) = (self.terrain.rows as i64, self.terrain.cols as i64);
@@ -390,7 +428,7 @@ impl Surface<'_> {
                     if piece.len() < 3 {
                         continue;
                     }
-                    let points: Vec<[i64; 3]> = piece
+                    let mut points: Vec<[i64; 3]> = piece
                         .iter()
                         .map(|point| fixed(*point))
                         .map(|[x, z]| {
@@ -399,7 +437,7 @@ impl Surface<'_> {
                             let rise = (i128::from(rise_x) * i128::from(u) * depth
                                 + i128::from(rise_z) * i128::from(v) * width)
                                 .div_euclid(width * depth);
-                            [x, ha + rise as i64 + lift, z]
+                            [x, ha + rise as i64, z]
                         })
                         .collect();
                     let slope = [
@@ -407,7 +445,7 @@ impl Surface<'_> {
                         i128::from(width) * i128::from(depth),
                         -i128::from(rise_z) * i128::from(width),
                     ];
-                    fan(target, camera, &points, shaded(colour, slope));
+                    piece_of(&mut points, slope);
                 }
             }
         }
@@ -756,6 +794,12 @@ impl Layer<'_, '_, '_> {
                     self.lay(&dash, DRAFT_BED, pale(colour));
                 }
                 (DRAFT_SLEEPER, DRAFT_SLEEPER_COLOUR)
+            } else if self.target.strips.is_some() {
+                self.gravel(&leg, wide, true);
+                for lane in lanes(&leg, double, LANE) {
+                    self.sheet(&lane);
+                }
+                continue;
             } else {
                 let half = BED_HALF_WIDTH + wide;
                 self.strips(&leg, -half, half, VERGE, colour);
@@ -769,6 +813,77 @@ impl Layer<'_, '_, '_> {
                     self.rails(&lane);
                 }
             }
+        }
+    }
+
+    /// A strip of the original's sheet on a leg, from `low` to `high` to its left: at each of
+    /// the two its height over the ground and its texel across the sheet.
+    fn sheeted(&mut self, leg: &Leg, layer: Sheet, low: (f64, i64, f64), high: (f64, i64, f64)) {
+        let long = match layer {
+            Sheet::Gravel => GRAVEL_LONG,
+            Sheet::Sleepers | Sheet::Rails => RAIL_LONG,
+        };
+        let side = normal(leg.along);
+        // The pieces are counted from the line's beginning, and numbers stay small.
+        let begin = (leg.start / long).fract();
+        for quad in strip(leg, low.0, high.0) {
+            let surface = &self.surface;
+            let strips = &mut self.target.strips;
+            surface.pieces(&quad, |points, _| {
+                let mut on = Vec::with_capacity(points.len());
+                for point in points.iter_mut() {
+                    let from = plus(units([point[0], point[2]]), leg.from, -1.0);
+                    let part = (dot(from, side) - low.0) / (high.0 - low.0);
+                    let part = part.clamp(0.0, 1.0);
+                    point[1] += (low.1 as f64 + (high.1 - low.1) as f64 * part).round() as i64;
+                    let across = (low.2 + (high.2 - low.2) * part) / 512.0;
+                    on.push([across as f32, (begin + dot(from, leg.along) / long) as f32]);
+                }
+                for index in 1..points.len().saturating_sub(1) {
+                    let three = [0, index, index + 1];
+                    if let Some(strips) = strips {
+                        strips.faces.push(Strip {
+                            corners: three.map(|nth| points[nth]),
+                            layer,
+                            on: three.map(|nth| on[nth]),
+                        });
+                    }
+                }
+            });
+        }
+    }
+
+    /// The original's bank of gravel under a leg, and its slopes where it lies on the ground.
+    fn gravel(&mut self, leg: &Leg, wide: f64, slopes: bool) {
+        let texel = |aside: f64| GRAVEL_MIDDLE + aside * GRAVEL_TEXELS;
+        let top = BANK_TOP + wide;
+        self.sheeted(
+            leg,
+            Sheet::Gravel,
+            (-top, BANK_HIGH, texel(-BANK_TOP)),
+            (top, BANK_HIGH, texel(BANK_TOP)),
+        );
+        let edges = [
+            (BANK_TOP, BANK_HIGH),
+            (BANK_SHOULDER, SHOULDER_HIGH),
+            (BANK_FOOT, FOOT_HIGH),
+        ];
+        for pair in edges.windows(2).filter(|_| slopes) {
+            let [inner, outer] = [pair[0], pair[1]];
+            let at = |way: f64, (aside, high): (f64, i64)| {
+                (way * (aside + wide), high, texel(way * aside))
+            };
+            self.sheeted(leg, Sheet::Gravel, at(-1.0, outer), at(-1.0, inner));
+            self.sheeted(leg, Sheet::Gravel, at(1.0, inner), at(1.0, outer));
+        }
+    }
+
+    /// The original's sleepers and rails on a leg.
+    fn sheet(&mut self, leg: &Leg) {
+        let half = RAIL_HALF / RAIL_TEXELS;
+        for (layer, high) in [(Sheet::Sleepers, SLEEPERS_HIGH), (Sheet::Rails, RAIL_TOP)] {
+            let at = |way: f64| (way * half, high, RAIL_MIDDLE + way * RAIL_HALF);
+            self.sheeted(leg, layer, at(-1.0), at(1.0));
         }
     }
 
@@ -1037,6 +1152,14 @@ impl Layer<'_, '_, '_> {
             return;
         }
         match detail {
+            Detail::Rails if self.target.strips.is_some() => {
+                if bridge.is_none() {
+                    self.gravel(leg, self.wide, false);
+                }
+                for lane in lanes(leg, self.wide > 0.0, LANE) {
+                    self.sheet(&lane);
+                }
+            }
             Detail::Rails => {
                 if bridge.is_none() {
                     let half = BED_HALF_WIDTH + self.wide;
@@ -1079,12 +1202,28 @@ impl Layer<'_, '_, '_> {
         }
     }
 
+    /// Half the width of a bank's top for one track.
+    fn bed(&self) -> f64 {
+        match self.target.strips {
+            Some(_) => BANK_TOP,
+            None => BED_HALF_WIDTH,
+        }
+    }
+
+    fn earth(&self, draft: bool) -> Rgb {
+        match (draft, &self.target.strips) {
+            (true, _) => pale(EARTH_COLOUR),
+            (false, Some(_)) => GRAVEL_COLOUR,
+            (false, None) => EARTH_COLOUR,
+        }
+    }
+
     /// The edge of a ramp's bank at `at`, on the side `way` of the line: its
     /// top beside the bed and its foot on the ground.
     fn bank_edge(&self, at: Ground, side: Ground, height: i64, way: f64) -> [[i64; 3]; 2] {
         let [x, z] = fixed(at);
         let high = height - mesh::ground(self.surface.terrain, x, z);
-        let bed = BED_HALF_WIDTH + self.wide;
+        let bed = self.bed() + self.wide;
         let out = bed + BANK_SLOPE * (high.max(0) as f64 / H as f64);
         let [x, z] = fixed(plus(at, side, way * out));
         let foot = [
@@ -1093,17 +1232,21 @@ impl Layer<'_, '_, '_> {
             z,
         ];
         let [x, z] = fixed(plus(at, side, way * bed));
-        [[x, height + VERGE, z], foot]
+        let verge = match self.target.strips {
+            Some(_) => BANK_HIGH,
+            None => VERGE,
+        };
+        [[x, height + verge, z], foot]
     }
 
     /// The bank of earth under one leg of a ramp: its two slopes, from the
     /// bed's edges down to the ground.
     fn bank(&mut self, leg: &Leg, heights: [i64; 2], draft: bool) {
-        let colour = if draft {
-            pale(EARTH_COLOUR)
-        } else {
-            EARTH_COLOUR
-        };
+        if !draft && self.target.strips.is_some() {
+            self.walls(leg, heights);
+            return;
+        }
+        let colour = self.earth(draft);
         for way in [-1.0, 1.0] {
             let [top, foot] = self.bank_edge(leg.from, leg.sides[0], heights[0], way);
             let [far_top, far_foot] = self.bank_edge(leg.to, leg.sides[1], heights[1], way);
@@ -1116,14 +1259,69 @@ impl Layer<'_, '_, '_> {
         }
     }
 
+    /// The walls of a raised bank under one leg, course over course of the sheet's stones.
+    fn walls(&mut self, leg: &Leg, heights: [i64; 2]) {
+        let ends = [
+            (leg.from, leg.sides[0], heights[0]),
+            (leg.to, leg.sides[1], heights[1]),
+        ];
+        let edge = self.bed() + self.wide;
+        for way in [-1.0, 1.0] {
+            // At either end the wall's top, the way it goes out, and how far down its foot is.
+            let ends = ends.map(|(at, side, height)| {
+                let top = plus(at, side, way * edge);
+                let [x, z] = fixed(top);
+                let high = (height + BANK_HIGH) as f64 / H as f64;
+                let ground = mesh::ground(self.surface.terrain, x, z) as f64 / H as f64;
+                // A little into the ground, which may fall away from it.
+                let deep = (high - ground).max(0.0) * (1.0 + WALL_SLOPE) + INTO_GROUND;
+                (top, side, high, deep)
+            });
+            let deepest = ends[0].3.max(ends[1].3);
+            let seen = (deepest - INTO_GROUND) / (1.0 + WALL_SLOPE);
+            let across = if seen > STONES_FROM {
+                WALL_STONES
+            } else {
+                WALL_GRAVEL
+            };
+            let course = (across[1] - across[0]).abs() / GRAVEL_TEXELS;
+            let along = [leg.start, leg.start + leg.length].map(|at| at / GRAVEL_LONG);
+            let begin = along[0].floor();
+            let corner = |end: usize, down: f64, from: f64| {
+                let (top, side, high, deep) = ends[end];
+                let down = down.min(deep);
+                let [x, z] = fixed(plus(top, side, way * WALL_SLOPE * down));
+                let height = ((high - down) * H as f64).round() as i64;
+                let part = ((down - from) / course).clamp(0.0, 1.0);
+                let on = (across[0] + (across[1] - across[0]) * part) / 512.0;
+                ([x, height, z], [on as f32, (along[end] - begin) as f32])
+            };
+            let mut from = 0.0;
+            while from < deepest {
+                let to = from + course;
+                let mut four = [(0, to), (1, to), (1, from), (0, from)]
+                    .map(|(end, down)| corner(end, down, from));
+                if way > 0.0 {
+                    four.reverse();
+                }
+                for three in [[0, 1, 2], [0, 2, 3]] {
+                    if let Some(strips) = &mut self.target.strips {
+                        strips.faces.push(Strip {
+                            corners: three.map(|nth: usize| four[nth].0),
+                            layer: Sheet::Gravel,
+                            on: three.map(|nth: usize| four[nth].1),
+                        });
+                    }
+                }
+                from = to;
+            }
+        }
+    }
+
     /// The face that closes a ramp's bank at an end of it, seen from both
     /// sides.
     fn bank_end(&mut self, at: Ground, side: Ground, height: i64, draft: bool) {
-        let colour = if draft {
-            pale(EARTH_COLOUR)
-        } else {
-            EARTH_COLOUR
-        };
+        let colour = self.earth(draft);
         let [left, left_foot] = self.bank_edge(at, side, height, -1.0);
         let [right, right_foot] = self.bank_edge(at, side, height, 1.0);
         let mut corners = [left_foot, right_foot, right, left];
@@ -1246,6 +1444,20 @@ impl Layer<'_, '_, '_> {
             return;
         }
         let side = normal(along);
+        let double = self.wide > 0.0;
+        if let (false, Some(strips)) = (draft, &mut self.target.strips) {
+            // The original has no mark where track meets track.
+            if !meets {
+                let [x, z] = fixed(at);
+                let ground = mesh::ground(self.surface.terrain, x, z);
+                strips.stops.push(Stop {
+                    at: [at[0], (ground + BANK_HIGH) as f64 / H as f64, at[1]],
+                    along,
+                    double,
+                });
+            }
+            return;
+        }
         if meets {
             let plate = [
                 plus(at, along, -JOIN_REACH),

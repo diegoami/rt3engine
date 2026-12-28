@@ -51,8 +51,8 @@ use engine::market;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::{
-    Place, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
-    StationSize, TimedOrder, TrainStatus,
+    Place, Priority, Refusal as SessionRefusal, Session, SessionOrder, StationPlace, StationReach,
+    StationSize, TimedOrder, TrainStatus, Work,
 };
 use engine::track::{
     distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
@@ -67,6 +67,7 @@ use rt3ctl::session_cmd::SessionStore;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
+use crate::chrome::Named;
 use crate::clock::Speed;
 use crate::goal::{self, Goal};
 use crate::landmarks::Style;
@@ -360,8 +361,14 @@ pub struct SessionHost {
     card: OnCard,
     /// Shown in the world's corner: how long the pictures take.
     corner: Option<String>,
+    /// What the panels need to the right of it.
+    corner_room: i64,
+    /// Where the window's own words stand over the world.
+    captions: Vec<[i64; 4]>,
     /// The host's clock at the last poll, which the sea goes by.
     now_ms: u64,
+    /// The clock that smoke goes by.
+    wind: on_card::Wind,
 }
 
 /// What stands still in the view, drawn, and what it was drawn for.
@@ -496,15 +503,19 @@ impl std::fmt::Debug for SessionHost {
 }
 
 /// What a train is doing, in a few words after its name.
-fn train_state(train: &TrainStatus) -> String {
+fn train_state(session: &Session, train: &TrainStatus) -> String {
+    let called = |label: &str| session.called(label).to_string();
     let Some((_, schedule)) = train.route else {
         return "has no stops yet".to_string();
     };
+    if train.stopped {
+        return "stopped by you".to_string();
+    }
     if train.waiting {
         return "waiting for the track to clear".to_string();
     }
     let end = || match schedule.stops.last() {
-        Some(stop) => format!("at {}", stop.station.label),
+        Some(stop) => format!("at {}", called(&stop.station.label)),
         None => "running".to_string(),
     };
     // Between two trips, for the tick after one ends, it is where that ended.
@@ -521,15 +532,23 @@ fn train_state(train: &TrainStatus) -> String {
                 .zip(train.least)
                 .map_or(0, |(slot, least)| least.at(slot));
             let loaded = train.loaded;
-            return format!("waiting for cars at {}, {loaded} of {least}", at.station);
+            let at = called(&at.station);
+            return format!("waiting for cars at {at}, {loaded} of {least}");
         }
     }
     // Dwelling at the stop it reached last, or on its way to the one after the
     // stops it has reached.
     match trip.stops.last() {
-        Some(last) if last.departure.is_none() => format!("at {}", last.station),
+        Some(last) if last.departure.is_none() => {
+            let at = called(&last.station);
+            match train.work {
+                Some(Work::Unloading) => format!("unloading at {at}"),
+                Some(Work::Loading) => format!("loading at {at}"),
+                None => format!("at {at}"),
+            }
+        }
         _ => match trip.schedule.stops.get(trip.stops.len()) {
-            Some(next) => format!("next stop {}", next.station.label),
+            Some(next) => format!("next stop {}", called(&next.station.label)),
             None => end(),
         },
     }
@@ -650,7 +669,10 @@ impl SessionHost {
             ends: RefCell::default(),
             card: OnCard::default(),
             corner: None,
+            corner_room: 0,
+            captions: Vec::new(),
             now_ms: 0,
+            wind: on_card::Wind::default(),
         };
         host.news_read();
         host.read_industries();
@@ -849,6 +871,16 @@ impl SessionHost {
         }
     }
 
+    /// Keeps the names in the world from under words that the window shows over it.
+    pub fn set_captions(&mut self, captions: Vec<[i64; 4]>) {
+        self.captions = captions;
+    }
+
+    /// Keeps so many pixels free to the right of the lines in the corner.
+    pub fn set_corner_room(&mut self, room: i64) {
+        self.corner_room = room;
+    }
+
     /// Writes lines into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
@@ -1024,6 +1056,9 @@ impl SessionHost {
     /// a stretch laid with one drag (P7): the gesture is the host's until it
     /// ends, and the core sees neither the press nor a pan.
     pub fn poll(&mut self, poll: &Poll) {
+        let moment = (self.session.tick(), self.between.to_bits());
+        let passed = poll.t_ms.saturating_sub(self.now_ms);
+        self.wind.pass(passed, moment);
         self.now_ms = poll.t_ms;
         let mut rest = poll.clone();
         self.take(&mut rest);
@@ -1703,6 +1738,51 @@ impl SessionHost {
             station,
             cars,
         })
+    }
+
+    /// The button before a train of the list: the next priority for it, as in the original.
+    pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
+        let trains = self.session.trains();
+        let one = trains.iter().find(|one| one.id == train);
+        let Some(priority) = one.and_then(|one| one.priority) else {
+            return Ok(());
+        };
+        let priority = priority.next();
+        self.flush()?;
+        self.apply(SessionOrder::SetPriority { train, priority })
+    }
+
+    /// The name the player gave a train or a station; empty where none was given.
+    pub fn given_name(&self, what: Named) -> String {
+        let name = match what {
+            Named::Train(train) => self.session.train_name(train),
+            Named::Station(station) => self.session.station_name(station),
+        };
+        name.unwrap_or_default().to_string()
+    }
+
+    /// Gives it one, or with an empty one takes it back. The same again is no order.
+    pub fn give_name(&mut self, what: Named, name: &str) -> Result<(), ActionError> {
+        let name = name.trim().to_string();
+        if name == self.given_name(what) {
+            return Ok(());
+        }
+        self.flush()?;
+        self.apply(match what {
+            Named::Train(train) => SessionOrder::NameTrain { train, name },
+            Named::Station(station) => SessionOrder::NameStation { station, name },
+        })
+    }
+
+    /// What a train is called: the name the player gave it, or its number.
+    pub fn train_called(&self, train: usize) -> String {
+        let name = self.session.train_name(train);
+        name.map_or_else(|| format!("Train {train}"), str::to_string)
+    }
+
+    /// What a station is called, by its label and in short.
+    fn short_name(&self, label: &str) -> String {
+        short_label(self.session.called(label))
     }
 
     /// Whether the company can own several trains in this game.
@@ -2496,7 +2576,7 @@ impl SessionHost {
             .iter()
             .map(|station| StationView {
                 id: station.id,
-                name: short_label(&station.label),
+                name: self.short_name(&station.label),
                 at: station.at,
                 serves: station.serves.clone(),
                 joined: joined(station.id),
@@ -2513,7 +2593,7 @@ impl SessionHost {
             if let Some(at) = at {
                 stations.push(StationView {
                     id: saved.slot,
-                    name: short_label(&saved.label),
+                    name: self.short_name(&saved.label),
                     at,
                     serves: Vec::new(),
                     joined: true,
@@ -2554,7 +2634,7 @@ impl SessionHost {
                     .iter()
                     .enumerate()
                     .map(|(index, stop)| StopView {
-                        name: short_label(&stop.station.label),
+                        name: self.short_name(&stop.station.label),
                         current: index == current,
                     })
                     .collect()
@@ -2664,7 +2744,7 @@ impl SessionHost {
         let others: Vec<(String, Vec<Goods>)> = stations
             .iter()
             .filter(|station| station.id != id)
-            .map(|station| (short_label(&station.label), session.goods(station.id)))
+            .map(|station| (self.short_name(&station.label), session.goods(station.id)))
             .collect();
         let best = |cargo: &str| {
             let priced = others.iter().filter_map(|(name, goods)| {
@@ -2702,9 +2782,13 @@ impl SessionHost {
             })
             .collect();
         Some(CargoSheet {
-            title: format!("{}: loads, and what one is worth", short_label(&name.label)),
+            title: format!(
+                "{}: loads, and what one is worth",
+                self.short_name(&name.label)
+            ),
             rows,
             larger: self.larger(id),
+            station: Some(id),
             foot: if gone.is_empty() {
                 others
             } else {
@@ -2727,7 +2811,7 @@ impl SessionHost {
         let aboard = session.aboard_train(train.id);
         let next = train.trip.and_then(|train| {
             let stop = schedule.stops.get(train.stops.len())?;
-            Some(short_label(&stop.station.label))
+            Some(self.short_name(&stop.station.label))
         });
         let title = match (aboard.is_empty(), next) {
             (true, _) => "The train carries nothing now".to_string(),
@@ -2771,6 +2855,7 @@ impl SessionHost {
             rows,
             foot,
             larger: Vec::new(),
+            station: None,
         })
     }
 
@@ -3399,7 +3484,7 @@ impl SessionHost {
             .built_stations()
             .iter()
             .find(|built| built.id == station)
-            .map(|built| built.label.clone())
+            .map(|built| self.session.called(&built.label).to_string())
             .or_else(|| {
                 self.session
                     .station_attachments()
@@ -3456,7 +3541,8 @@ impl SessionHost {
     /// going to. `None` while it has no route.
     pub fn roster(&self) -> Option<String> {
         let train = self.train().filter(|train| train.route.is_some())?;
-        Some(format!("Train {}: {}", train.id, train_state(&train)))
+        let name = self.train_called(train.id);
+        Some(format!("{name}: {}", train_state(&self.session, &train)))
     }
 
     /// The last order the session applied, in the panel's words (#313).
@@ -3480,6 +3566,12 @@ impl SessionHost {
                 format!("dispatched train {train} ({} stops)", stops.len())
             }
             SessionOrder::RetireTrain { train } => format!("retired train {train}"),
+            SessionOrder::SetPriority { train, priority } => match priority {
+                Priority::Stopped => format!("stopped train {train}"),
+                _ => format!("gave train {train} a {} priority", priority.word()),
+            },
+            SessionOrder::NameTrain { train, .. } => format!("named train {train}"),
+            SessionOrder::NameStation { .. } => "named a station".to_string(),
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
             SessionOrder::TakeDownStation { .. } => "took down a station".to_string(),
             SessionOrder::EnlargeStation { size, .. } => {
@@ -4068,12 +4160,18 @@ impl SessionHost {
             // What a model stands for has no box, and the track is laid apart.
             input.footprints.retain(|one| !slots.contains(&one.slot));
             (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
+            let known = self.assets.as_ref().map(|assets| &assets.buildings);
+            let smoke = known.map(|known| world::smoke(&models, known));
             on_card::Made {
                 scene: self.built(&input),
                 things: things(&models, &input.aside),
-                rest: whole,
+                rest: on_card::Standing {
+                    built: whole,
+                    smoke: smoke.unwrap_or_default(),
+                },
             }
         };
+        let worn = || world::worn(&self.buildings(&self.whole_input(), None).concat());
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
@@ -4111,27 +4209,39 @@ impl SessionHost {
                     _ => None,
                 })
                 .collect();
+            let smoke = models.iter().filter_map(|one| {
+                let scene::Beside::Train { id } = one.beside else {
+                    return None;
+                };
+                let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
+                let all = world::smoke_over(one, &vehicle.chimneys);
+                Some(all.into_iter().map(move |smoke| (id, smoke)))
+            });
+            let smoke = smoke.flatten().collect();
             // What models stand for has no boxes.
             input.trains.retain(|train| !ids.contains(&train.id));
             input.player_track = track.to_vec();
             on_card::Made {
                 scene: scene::build_trains(&input),
                 things,
-                rest: (),
+                rest: smoke,
             }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
         let of = on_card::World {
             terrain,
+            track_art: self.assets.as_ref().and_then(|all| all.track.as_ref()),
             country: &country,
             ground: self.assets.as_ref().and_then(|all| all.ground.as_ref()),
             grove: natural.and_then(|all| all.grove.as_ref()),
             seconds: self.now_ms as f64 / 1000.0,
+            blown: self.wind.seconds(),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
             track: &track,
+            worn: &worn,
             trains: &trains,
             when: (self.session.tick(), self.between.to_bits()),
         };
@@ -4241,7 +4351,7 @@ impl SessionHost {
             }
         };
         self.draw_cargo_map(&mut frame);
-        let mut taken: Vec<[i64; 4]> = Vec::new();
+        let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();
         if let Some(goal) = self.goal().filter(|_| !flies) {
@@ -4291,7 +4401,8 @@ impl SessionHost {
                     true => named && !mark.gives_way(),
                     false => near || named,
                 };
-                if !always && !mark.has_room(&taken) {
+                let taken_from = if always { &self.captions } else { &taken };
+                if !mark.has_room(taken_from) {
                     continue;
                 }
                 mark.draw(&mut frame);
@@ -4306,7 +4417,7 @@ impl SessionHost {
             frame = larger(&frame, self.lens);
         }
         if let Some(line) = &self.corner {
-            on_card::write_corner(&mut frame, line);
+            on_card::write_corner(&mut frame, line, self.corner_room);
         }
         Ok(frame)
     }

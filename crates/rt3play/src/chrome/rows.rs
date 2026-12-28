@@ -4,16 +4,19 @@
 //! line that grows from the right as it comes nearer to its stop. The pointer has something to
 //! say on each part.
 
+use engine::session::Priority;
 use raster2d::Frame;
 
 use super::paint::{self, Look, INK, MUTED, NOTE};
-use super::{Chrome, Rect};
+use super::{Chrome, Control, Placed, Rect};
 use crate::host::money;
 use crate::railway::{CarView, StationView, TrainView};
 use crate::skin::Face;
 use crate::text;
 
 const TRAIN_ICONS: &str = "TrainIcons.imb";
+/// The picture of each priority's button, from the one that stops a train to the high one.
+const PRIORITIES: [usize; 4] = [20, 22, 24, 26];
 const GAUGE: usize = 14;
 const COIN: usize = 16;
 const STATION_ICONS: &str = "StationIcons.imb";
@@ -53,7 +56,7 @@ impl Chrome {
             let side = self.skin.car_side(&car.cargo, look.year)?;
             Some((Part::Car(nth), side))
         });
-        let mut x = r.x + self.art(12.0);
+        let mut x = r.x + self.art(12.0) + self.before(train);
         let end = self.gauge(r).x - self.art(8.0);
         let mut placed = Vec::new();
         for (part, (bag, place)) in std::iter::once((Part::Engine, engine)).chain(cars) {
@@ -68,6 +71,80 @@ impl Chrome {
             x += w;
         }
         placed
+    }
+
+    /// How much room the priority's button takes before the words of a train's row.
+    fn before(&self, train: &TrainView) -> i64 {
+        train.look.priority.map_or(0, |_| self.art(36.0))
+    }
+
+    /// The button for a train's priority, at the left over both lines of its row; none in a
+    /// game where all go alike.
+    pub(super) fn priority_button(&self, id: usize, r: Rect) -> Option<Placed> {
+        let trains = &self.railway.trains;
+        let priority = trains.iter().find(|train| train.id == id)?.look.priority?;
+        let picture = PRIORITIES[priority as usize];
+        let size = self.skin.size(&self.board, TRAIN_ICONS, picture);
+        let (w, h) = size.unwrap_or((self.art(24.0), self.art(24.0)));
+        Some(Placed {
+            control: Control::Priority(id),
+            rect: Rect {
+                x: r.x + self.art(6.0),
+                y: r.y + self.art(4.0),
+                w,
+                h,
+            },
+            label: String::new(),
+        })
+    }
+
+    pub(super) fn draw_priority(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
+        let trains = &self.railway.trains;
+        let train = trains.iter().find(|train| train.id == id);
+        let Some(priority) = train.and_then(|train| train.look.priority) else {
+            return;
+        };
+        let picture = (TRAIN_ICONS, PRIORITIES[priority as usize]);
+        let shown = (self.skin).image(frame, &self.board, picture, (r.x, r.y), None);
+        if !shown {
+            // Without the installation's pictures a letter says it.
+            let word = ["X", "L", "N", "H"][priority as usize];
+            self.centred(frame, Face::Body, word, r, INK);
+        }
+        if look.hovered {
+            paint::edge(frame, r, NOTE);
+        }
+    }
+
+    /// What the help strip says of it, after the original (`RT3.lng` 2848 to 2851).
+    pub(super) fn priority_told(&self, id: usize) -> Option<(String, String)> {
+        let train = self.railway.trains.iter().find(|one| one.id == id)?;
+        let priority = train.look.priority?;
+        let (is, does) = match priority {
+            Priority::Stopped => (
+                "You have stopped this train.",
+                "It stands until you click here, and is in nobody's way.",
+            ),
+            Priority::Low => (
+                "This train's priority is low.",
+                "It lets all others go first, but low ones with a less valuable load.",
+            ),
+            Priority::Normal => (
+                "This train's priority is normal.",
+                "It lets high ones go first, and normal ones with a more valuable load.",
+            ),
+            Priority::High => (
+                "This train's priority is high.",
+                "It lets only high ones go first that have a more valuable load.",
+            ),
+        };
+        let next = match priority.next() {
+            Priority::Stopped => "stop it",
+            Priority::Low => "let it go on, with a low one",
+            Priority::Normal => "give it a normal one",
+            Priority::High => "give it a high one",
+        };
+        Some((is.to_string(), format!("{does} Click to {next}.")))
     }
 
     fn gauge(&self, r: Rect) -> Rect {
@@ -103,9 +180,14 @@ impl Chrome {
     /// The first line of a train's row.
     fn train_words(&self, train: &TrainView) -> String {
         let look = &train.look;
+        // The original has the number and a bracket; a name would look odd before one.
+        let name = match &look.name {
+            Some(name) => format!("{name}:"),
+            None => format!("{})", train.id),
+        };
         match &look.doing {
-            Some(doing) => format!("{}) {} ({doing})", train.id, look.place),
-            None => format!("{}) {}", train.id, look.place),
+            Some(doing) => format!("{name} {} ({doing})", look.place),
+            None => format!("{name} {}", look.place),
         }
     }
 
@@ -128,16 +210,23 @@ impl Chrome {
         if vehicles.is_empty() {
             // Without the installation's pictures the load is told in words.
             let load = format!("{}; {earned}", crate::host::capital(&train.load));
-            self.draw_row(frame, r, look, [self.train_words(train), load]);
+            self.draw_row_after(
+                frame,
+                r,
+                look,
+                [self.train_words(train), load],
+                self.before(train),
+            );
         } else {
-            self.draw_row(frame, r, look, [self.train_words(train), String::new()]);
+            let words = [self.train_words(train), String::new()];
+            self.draw_row_after(frame, r, look, words, self.before(train));
             let y = r.y + self.art(3.0);
             let wide = self.skin.width(&self.board, Face::Body, &earned);
             let x = r.right() - r.w / 4 - self.art(24.0) - wide;
             let taken = self
                 .skin
                 .width(&self.board, Face::Body, &self.train_words(train));
-            if r.x + self.art(24.0) + taken < x {
+            if r.x + self.before(train) + self.art(24.0) + taken < x {
                 let end = r.right();
                 self.skin
                     .write(frame, &self.board, Face::Body, &earned, (x, y), MUTED, end);
@@ -203,7 +292,9 @@ impl Chrome {
         let words = self.train_words(train);
         let line = self.skin.line(&self.board, Face::Body);
         let place = Rect {
-            w: self.skin.width(&self.board, Face::Body, &words) + self.art(12.0),
+            w: self.skin.width(&self.board, Face::Body, &words)
+                + self.art(12.0)
+                + self.before(train),
             h: line,
             ..r
         };

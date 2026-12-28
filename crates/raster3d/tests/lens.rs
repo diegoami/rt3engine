@@ -1,9 +1,9 @@
 //! The camera with a lens: what it shows, and that every place on its picture
 //! is found again.
 
-use client_core::scene::{self, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
+use client_core::scene::{self, RailPoint, Raised, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::view::ViewState;
-use raster3d::{ground_at, Camera3, Laid, DEFAULT_PITCH};
+use raster3d::{ground_at, Camera3, Laid, Layer, DEFAULT_PITCH};
 
 const SIDE: usize = 65;
 
@@ -246,4 +246,146 @@ fn the_camera_goes_the_way_of_the_originals() {
         let off = (seen.eye[1] - height).abs() / height;
         assert!(off < 0.03, "{} high, not {height}", seen.eye[1]);
     }
+}
+
+/// With the original's sheet track lies on a bank, over hills and through a bend: gravel
+/// under sleepers under rails, each at its place on the sheet, and an end that meets
+/// nothing is given apart.
+#[test]
+fn track_is_laid_in_strips_of_the_originals_sheet() {
+    let terrain = hills();
+    let path = |path, points: Vec<[f64; 2]>| scene::PlayerPathInput {
+        path,
+        points,
+        grades: Vec::new(),
+        raised: Vec::new(),
+        double: Vec::new(),
+    };
+    let line = [[600.0, 800.0], [900.0, 900.0], [1200.0, 850.0]];
+    let side = [[900.0, 900.0], [900.0, 1200.0]];
+    let input = scene::SceneInput {
+        player_track: vec![path(0, line.to_vec()), path(1, side.to_vec())],
+        ..scene::SceneInput::default()
+    };
+    let scene = scene::build(&input);
+    let view = ViewState::at([900.0, 900.0], 64).unwrap();
+    let camera = Camera3::of(&view, 1000, 700).unwrap();
+    let camera = camera.with_lens(1.0, Some(&terrain));
+    let (solids, strips) = raster3d::track_in_strips(&scene, Some(&terrain), &camera);
+    assert!(solids.is_empty(), "no declared bed, rail, plate or buffer");
+    let unit = |value: i64| value as f64 / 16.0;
+    let mut high = [(f64::MAX, f64::MIN); 3];
+    let mut across = [(1.0f32, 0.0f32); 3];
+    for face in &strips.faces {
+        let nth = face.layer as usize;
+        for (corner, on) in face.corners.iter().zip(face.on) {
+            let [x, y, z] = corner.map(unit);
+            let ground = raster3d::ground_at(&terrain, x, z).expect("on the map");
+            let over = y - ground;
+            high[nth] = (high[nth].0.min(over), high[nth].1.max(over));
+            across[nth] = (across[nth].0.min(on[0]), across[nth].1.max(on[0]));
+            assert!(on[0].is_finite() && on[1].abs() < 60.0, "{on:?}");
+            // No farther from its line than the bank goes, or a bend's outer corner.
+            let from = [line[0], line[1], line[2], side[1]];
+            let near = [(from[0], from[1]), (from[1], from[2]), (from[1], from[3])]
+                .map(|(a, b)| {
+                    let by = [b[0] - a[0], b[1] - a[1]];
+                    let part =
+                        ((x - a[0]) * by[0] + (z - a[1]) * by[1]) / (by[0] * by[0] + by[1] * by[1]);
+                    let part = part.clamp(0.0, 1.0);
+                    (x - a[0] - by[0] * part).hypot(z - a[1] - by[1] * part)
+                })
+                .into_iter()
+                .fold(f64::MAX, f64::min);
+            assert!(
+                near < [20.5, 6.5, 6.5][nth],
+                "layer {nth} is {near} from the line"
+            );
+        }
+    }
+    let [gravel, sleepers, rails] = high;
+    assert!(gravel.0 >= 0.0 && gravel.1 < sleepers.0 + 0.1, "{high:?}");
+    assert!(sleepers.1 < rails.0 + 0.1 && rails.1 <= 2.2, "{high:?}");
+    assert!(
+        across[0].0 >= 0.5 && across[0].1 <= 1.0,
+        "gravel at {:?}",
+        across[0]
+    );
+    assert!(across[1].1 < 0.125 && across[2] == across[1], "{across:?}");
+    // The branch begins on the line, and three ends are free.
+    let mut ends: Vec<[f64; 2]> = strips
+        .stops
+        .iter()
+        .map(|one| [one.at[0], one.at[2]])
+        .collect();
+    ends.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(ends, [[600.0, 800.0], [900.0, 1200.0], [1200.0, 850.0]]);
+    let north = strips.stops.iter().find(|one| one.at[2] == 1200.0).unwrap();
+    assert_eq!((north.along, north.double), ([0.0, 1.0], false));
+}
+
+/// A ramp has walls from its bank down into the ground on both sides: gravel where it is
+/// low, and stones where it is high.
+#[test]
+fn a_ramp_stands_on_walls_that_reach_the_ground() {
+    let flat = TerrainLayer {
+        heights: vec![0; SIDE * SIDE],
+        ..hills()
+    };
+    let walls = |top: f64| {
+        let points = [([600.0, 800.0], 0.0, 0.0), ([1000.0, 800.0], 400.0, top)];
+        let points = points.map(|(at, along, height)| RailPoint { at, along, height });
+        let input = scene::SceneInput {
+            player_track: vec![scene::PlayerPathInput {
+                path: 0,
+                points: vec![[600.0, 800.0], [1000.0, 800.0]],
+                grades: Vec::new(),
+                raised: vec![Raised {
+                    bridge: None,
+                    points: points.to_vec(),
+                }],
+                double: Vec::new(),
+            }],
+            ..scene::SceneInput::default()
+        };
+        let view = ViewState::at([800.0, 800.0], 64).unwrap();
+        let camera = Camera3::of(&view, 1000, 700).unwrap();
+        let camera = camera.with_lens(1.0, Some(&flat));
+        let (_, strips) = raster3d::track_in_strips(&scene::build(&input), Some(&flat), &camera);
+        // What of the bank does not lie on the track's own level.
+        let unit = |corner: [i64; 3]| corner.map(|value| value as f64 / 16.0);
+        let over = |[x, y, _]: [f64; 3]| (x - 600.0) / 400.0 * top - y;
+        let steep = strips.faces.into_iter().filter(|face| {
+            face.layer == Layer::Gravel && face.corners.iter().any(|one| over(unit(*one)) > 0.5)
+        });
+        let corners = steep.flat_map(|face| face.corners.map(unit).into_iter().zip(face.on));
+        corners.collect::<Vec<_>>()
+    };
+    let high = walls(60.0);
+    let at_the_end = |side: f64| {
+        let end = high
+            .iter()
+            .filter(|([x, _, z], _)| *x > 999.0 && (z - 800.0) * side > 0.0);
+        let heights: Vec<f64> = end.map(|([_, y, _], _)| *y).collect();
+        let [low, top] = [f64::min, f64::max].map(|pick| heights.iter().copied().reduce(pick));
+        (low.unwrap(), top.unwrap())
+    };
+    for side in [-1.0, 1.0] {
+        let (low, top) = at_the_end(side);
+        assert!(low < 0.0 && low > -30.0, "its foot is at {low}");
+        assert!((top - 61.4).abs() < 0.2, "its top is at {top}");
+    }
+    assert!(
+        high.iter().all(|(_, on)| on[0] < 0.25),
+        "stones, from their part of the sheet"
+    );
+    for ([_, y, z], _) in &high {
+        let out = (z - 800.0).abs();
+        assert!((11.8..45.0).contains(&out), "{out} beside the track at {y}");
+    }
+    let low = walls(4.0);
+    assert!(
+        !low.is_empty() && low.iter().all(|(_, on)| on[0] > 0.85),
+        "gravel"
+    );
 }

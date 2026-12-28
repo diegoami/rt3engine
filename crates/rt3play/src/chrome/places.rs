@@ -470,6 +470,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
         Control::KeepTrain => "Keep it",
+        Control::Name(_) => "Rename",
+        Control::NameNow => "OK",
+        Control::LeaveName => "Cancel",
         Control::Rights => "Rights",
         Control::BuyRights => "Buy",
         Control::Upgrade | Control::UpgradeNow => "Upgrade",
@@ -526,6 +529,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AddStop(_)
         | Control::Station(_)
         | Control::Train(_)
+        | Control::Priority(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
@@ -902,6 +906,9 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::SortBy(_) => ("Choose by this", "See what there is to choose from."),
         Control::SortValue(_) => ("Choose this", "It goes with what else you chose."),
         Control::KeepTrain => ("Keep it", "Close this. The train runs on."),
+        Control::Name(_) => ("Rename", "Give it a name of your own. The game goes on as before."),
+        Control::NameNow => ("OK", "It is called so from now on. (Enter)"),
+        Control::LeaveName => ("Cancel", "It keeps the name it has. (Esc)"),
         Control::Rights => (
             "Rights in other territories",
             "See where you may not build yet, and what it costs to be let in.",
@@ -954,6 +961,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LogRow(_) => ("Go there", "The view goes to where it was."),
         Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
+        Control::Priority(_) => ("Priority", "Click for the next one."),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",

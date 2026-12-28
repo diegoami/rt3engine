@@ -223,7 +223,7 @@ impl SessionHost {
         };
         Some(vec![
             format!("A train of {}", one.name),
-            capital(&train_state(train)),
+            capital(&train_state(&self.session, train)),
             cargo,
         ])
     }

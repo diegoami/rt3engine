@@ -63,5 +63,6 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 - *Declared:* a coin is $10,000, as counted. The needle lies flat at 60 miles an hour, or at the locomotive's top speed if that is more; in the original it stood about a fifth round at 14. The line is red at 0, yellow at 14 and green from 28 on, by the colours seen up to 14.
 - **More than the original has, and kept:** what the last trip brought, or the profit when the list is sorted by it, beside the coins; our button to narrow and sort the list.
 
-**Missing, for the game behind the window has nothing of it:** the button for the priority, and with it a train that the player stops; new names for trains and stations; the famous trains and their star; *Unloading* as a state of its own, which here is *At the station*.
+**Since 2026-12-28** ([train-priority-v1.md](train-priority-v1.md)): the button for the priority, and with it a train that the player stops; *Unloading* and *Loading* as states of their own; orders that name trains and stations.
+**Missing:** the famous trains and their star.
 **Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger's sorted lists are still to be made.

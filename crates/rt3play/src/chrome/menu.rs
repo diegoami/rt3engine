@@ -30,6 +30,8 @@ pub enum MenuDo {
     Lines,
     Slower,
     Faster,
+    Smaller,
+    Larger,
 }
 
 /// What the window itself has to do, beyond the controls.
@@ -42,7 +44,7 @@ pub enum Wish {
 /// The state of the menu.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Menu {
-    page: Option<MenuPage>,
+    pub(super) page: Option<MenuPage>,
     /// Whether the clock stood before.
     paused: bool,
     options: Options,
@@ -61,7 +63,7 @@ pub struct MenuShown {
 }
 
 /// A line of the options: what is set, and its buttons.
-type Setting = (&'static str, Vec<(MenuDo, String)>);
+type Setting = (String, Vec<(MenuDo, String)>);
 
 impl Chrome {
     pub(super) fn menu_shown(&self) -> MenuShown {
@@ -83,6 +85,18 @@ impl Chrome {
 
     pub fn set_options(&mut self, options: Options) {
         self.menu.options = options;
+        self.lay_again();
+    }
+
+    /// The size of the panels beside the one now, where the window has room for it.
+    fn size_beside(&self, larger: bool) -> Option<u32> {
+        let now = self.panel_size();
+        let mut sizes = Board::SIZES.to_vec();
+        if !larger {
+            sizes.reverse();
+        }
+        let next = sizes.into_iter().skip_while(|size| *size != now).nth(1)?;
+        Board::has_room(self.width, self.height, next).then_some(next)
     }
 
     /// Tells the menu who draws the world, and how fast the game goes.
@@ -136,6 +150,14 @@ impl Chrome {
             MenuDo::Drawer => self.menu.wish = Some(Wish::Drawer),
             MenuDo::Times => self.menu.wish = Some(Wish::Times),
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
+            MenuDo::Smaller | MenuDo::Larger => {
+                if let Some(size) = self.size_beside(what == MenuDo::Larger) {
+                    self.menu.options.size = size;
+                    self.lay_again();
+                    let room = self.viewport();
+                    host.resize(room.w as u32, room.h as u32);
+                }
+            }
             MenuDo::Slower | MenuDo::Faster => {
                 let by = if what == MenuDo::Faster { 1 } else { -1 };
                 clock.run(options::beside(clock.speed(), by), now_ms);
@@ -174,6 +196,7 @@ impl Chrome {
         let sheets = [
             (self.result_open(), Control::Continue),
             (self.retire_rect().is_some(), Control::KeepTrain),
+            (self.name_rect().is_some(), Control::LeaveName),
             (self.rights_rect().is_some(), Control::LeaveRights),
             (self.industry_rect().is_some(), Control::LeaveDeal),
             (self.take_rect().is_some(), Control::LeaveTake),
@@ -197,37 +220,43 @@ impl Chrome {
             lines,
             times,
             speed,
+            ..
         } = self.menu.options;
+        // Between two buttons what is set stands with its name.
+        let two = |less, more| vec![(less, "-".to_string()), (more, "+".to_string())];
+        let size = self.panel_size();
+        let largest = self.size_beside(true).is_none();
+        let size = match (largest, size) {
+            (true, size) if size < 150 => format!("{size} % (no larger fits)"),
+            _ => format!("{size} %"),
+        };
         let one = |act: MenuDo, words: &str| vec![(act, words.to_string())];
         let drawer = match self.menu.card {
             true => "The graphics card",
             false => "The processor",
         };
         vec![
-            ("Who draws the world", one(MenuDo::Drawer, drawer)),
             (
-                "How long a picture takes",
+                "Who draws the world".to_string(),
+                one(MenuDo::Drawer, drawer),
+            ),
+            (
+                "How long a picture takes".to_string(),
                 one(MenuDo::Times, if times { "Shown" } else { "Hidden" }),
             ),
             (
-                "How fast the game goes",
-                vec![
-                    (MenuDo::Slower, "-".to_string()),
-                    (MenuDo::Faster, "+".to_string()),
-                ],
+                format!("How fast the game goes: {}", options::speed_words(speed)),
+                two(MenuDo::Slower, MenuDo::Faster),
             ),
             (
-                "Events told in the corner",
+                format!("How large the panels are: {size}"),
+                two(MenuDo::Smaller, MenuDo::Larger),
+            ),
+            (
+                "Events told in the corner".to_string(),
                 one(MenuDo::Lines, lines.words()),
             ),
         ]
-        .into_iter()
-        .map(|(words, buttons)| match buttons[0].0 {
-            // The speed stands between its two buttons.
-            MenuDo::Slower => (options::speed_words(speed), buttons),
-            _ => (words, buttons),
-        })
-        .collect()
     }
 
     fn row_height(&self) -> i64 {
@@ -261,7 +290,7 @@ impl Chrome {
         let page = self.menu.page?;
         let (w, rows) = match page {
             MenuPage::Main => (560.0, self.entries().len()),
-            MenuPage::Options => (900.0, self.settings().len() + 1),
+            MenuPage::Options => (1_080.0, self.settings().len() + 1),
             MenuPage::Shortcuts => (1_060.0, 0),
         };
         let step = self.skin.line(&self.board, Face::Body);
@@ -382,13 +411,8 @@ impl Chrome {
         match page {
             MenuPage::Main => {}
             MenuPage::Options => {
-                for (words, buttons) in self.settings() {
-                    let named = matches!(buttons[0].0, MenuDo::Slower);
-                    let line = match named {
-                        true => format!("How fast the game goes: {words}"),
-                        false => words.to_string(),
-                    };
-                    write(&line, menu.x + pad, y + (h - step) / 2, paint::INK);
+                for (words, _) in self.settings() {
+                    write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;
                 }
             }

@@ -3,6 +3,7 @@
 
 struct View {
   axes: mat4x4f,
+  // The eye, and the seconds of the smoke's clock.
   eye: vec4f,
   // Of x and of y, the near plane, and where the haze begins.
   lens: vec4f,
@@ -191,6 +192,26 @@ fn cut(alpha: f32, wide: f32) -> f32 {
   return vec4f(hazy(texel.rgb, in.world), alpha);
 }
 
+// Track, from the original's sheet: gravel in its lower right quarter, and strips of
+// sleepers and of rails one over the other at its upper left. Each piece begins again where
+// it ends, which the card cannot do by itself on a part of a sheet.
+@fragment fn track(in: Seen) -> @location(0) vec4f {
+  let layer = in.paint & 3u;
+  var piece = vec2f(0.5, 0.5);
+  if (layer == 1u) { piece = vec2f(0.25, 0.25); }
+  if (layer == 2u) { piece = vec2f(0.0, 0.25); }
+  let dx = dpdx(in.uv) * vec2f(1.0, piece.y);
+  let dy = dpdy(in.uv) * vec2f(1.0, piece.y);
+  let room = clamp(0.5 * max(abs(dx.y), abs(dy.y)) + 0.001, 0.001, 0.5 * piece.y);
+  let along = piece.x + clamp(fract(in.uv.y) * piece.y, room, piece.y - room);
+  let texel = textureSampleGrad(tex, smooth_, vec2f(in.uv.x, along), dx, dy);
+  // What is clear hides nothing.
+  if (texel.a < 0.02) { discard; }
+  let toward = max(dot(normalize(in.normal), view.sun.xyz), 0.0);
+  let light = min(0.5625 + 0.5 * toward * sun_at(in.world, in.normal), 1.0);
+  return vec4f(hazy(texel.rgb * light, in.world), texel.a);
+}
+
 struct Line { @builtin(position) clip: vec4f, @location(0) colour: vec4f };
 
 // A line on the ground may lie a little under what is drawn there.
@@ -240,6 +261,57 @@ fn wave_picture(nth: f32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
   let dy = dpdy(in.uv) * vec2f(0.125, 1.0);
   let water = textureSampleGrad(tex, smooth_, vec2f(across, in.uv.y), dx, dy);
   return vec4f(mix(water.rgb, HORIZON, in.state.z), water.a * in.state.y);
+}
+
+// Smoke: puffs that rise one after another, all made here. How fast, how light and how
+// they thin out is by eye beside the original.
+const SMOKE_LIGHT = 1.35;
+
+struct Puff {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) colour: vec4f,
+};
+
+@vertex fn puff_at(
+  @builtin(vertex_index) index: u32, @location(0) place: vec4f, @location(1) how: vec4f,
+  @location(2) first: vec3f, @location(3) last: vec3f, @location(4) goes: vec4f,
+) -> Puff {
+  var corners = array<vec2f, 6>(
+    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+    vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let corner = corners[index % 6u];
+  let nth = f32(index / 6u);
+  let puffs = floor(goes.w);
+  let own = fract(goes.w);
+  let clock = view.eye.w / goes.z + own;
+  let age = fract(clock + nth / puffs);
+  let round = floor(clock + nth / puffs);
+  let chance = fract(sin(vec2f(1.0, 2.0) * (nth * 12.9898 + round * 78.233 + own * 37.7)) * 4375.85);
+  // It leans a little with the wind, the more the higher.
+  let lean = vec2f(0.12, 0.05) * age * age * place.w + (chance - 0.5) * how.x * age;
+  let at = place.xyz + vec3f(lean.x + goes.x * age, age * place.w, lean.y + goes.y * age);
+  let half = mix(how.x, how.y, age);
+  // A puff has its own turn on its middle.
+  let turn = chance.x * 6.283;
+  let spun = vec2f(
+    corner.x * cos(turn) - corner.y * sin(turn), corner.x * sin(turn) + corner.y * cos(turn));
+  var out: Puff;
+  out.clip = on_lens(at, 0.0);
+  out.clip += vec4f(spun * half * view.lens.xy, 0.0, 0.0);
+  // No more than there are.
+  if (nth >= puffs) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
+  // Smoke is the first quarter of the sheet, steam a piece beside it.
+  let to = corner * vec2f(0.5, -0.5) + 0.5;
+  out.uv = mix(to * 0.5, to * 0.25 + vec2f(0.5, 0.25), how.w);
+  let shows = smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.55, 1.0, age)) * how.z;
+  out.colour = vec4f(hazy(min(mix(first, last, age) * SMOKE_LIGHT, vec3f(1.0)), at), shows);
+  return out;
+}
+
+@fragment fn puff(in: Puff) -> @location(0) vec4f {
+  let texel = textureSample(tex, smooth_, in.uv);
+  return vec4f(texel.rgb * in.colour.rgb, texel.a * in.colour.a);
 }
 
 struct Sky { @builtin(position) clip: vec4f, @location(0) at: vec2f };

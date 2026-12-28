@@ -192,6 +192,89 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     assert_eq!(pair.ok("step", &["--ticks", "60"])["state_sha256"], later);
 }
 
+/// Ten industries stand upgraded on the map of *War Effort*, and in a new game of it as in the
+/// original's own. A game that was kept without goes on without, and no other map has any.
+#[test]
+fn a_new_game_has_the_upgrades_that_stand_on_its_map() {
+    let Some(home) = env_path("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; skipping the upgrades of the maps");
+        return;
+    };
+    let mut found = Vec::new();
+    for map in fs::read_dir(home.join("maps")).expect("the maps") {
+        let path = map.expect("a map").path();
+        let is_map = path.extension().is_some_and(|kind| kind == "gmp");
+        if is_map && rt3_kit::buildings::any_upgraded(&fs::read(&path).expect("it reads")) {
+            found.push(path.file_stem().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    assert_eq!(found, ["War Effort"]);
+    let game = rt3ctl::session_cmd::new_map_session(&home, "War Effort", 4, 1, true);
+    let game = game.expect("a new game");
+    let all = game.industries();
+    let mut upgraded: Vec<&str> = all
+        .iter()
+        .filter(|one| one.upgraded)
+        .map(|one| one.kind.as_str())
+        .collect();
+    upgraded.sort_unstable();
+    // By a game of the original 1.05, saved on its first day.
+    assert_eq!(
+        upgraded,
+        [
+            "DairyProcessor",
+            "Meat Packing Plant",
+            "Munitions Factory",
+            "Oil Refinery",
+            "Port02",
+            "Port07",
+            "Steel Mill",
+            "Textile Mill",
+            "Warehouse01",
+            "Weapons Factory",
+        ]
+    );
+
+    let temp = Temp::new("upgrades-of-a-map");
+    let pair = Pair::in_dir(&temp.path, Some(&home));
+    let map = |name| ["--map", name, "--costs", "--months", "4"];
+    pair.ok("init", &map("War Effort"));
+    let bytes = fs::read(&pair.checkpoint).unwrap();
+    let mut kept: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(kept["boot"]["map_upgrades"], 1);
+    // The digests are of the program before.
+    let first = "bf50349bf6ed638dd676845b13c6e1d902c87c42c7dedeecad927463e4701774";
+    let later = "2ee3440710afd339e3d9339c947ae416ca5eaa01631baf3386e25234c44d4752";
+    assert_ne!(kept["state_sha256"], first);
+    let boot = kept["boot"].as_object_mut().unwrap();
+    boot.remove("map_upgrades");
+    boot.remove("obstacles");
+    let rules = json!({"bridges": 3, "events": 3, "freight": 5, "money": 4, "rules": 11,
+        "services": 1, "towns": 2, "trains": 9});
+    for (name, version) in rules.as_object().unwrap() {
+        boot[name] = version.clone();
+    }
+    kept["state_sha256"] = json!(first);
+    let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
+    fs::write(&pair.checkpoint, kept).unwrap();
+    assert_eq!(pair.resume()["state_sha256"], first);
+    // The clock waits for an answer on the first day.
+    let answer = r#"{"answer-choice":{"answer":1,"event":2}}"#;
+    pair.ok("order", &["--order", answer]);
+    let on = pair.ok("step", &["--ticks", "60"]);
+    assert_eq!(
+        (&on["tick"], &on["state_sha256"]),
+        (&json!(60), &json!(later))
+    );
+
+    let other = Temp::new("a-map-without-upgrades");
+    let pair = Pair::in_dir(&other.path, Some(&home));
+    pair.ok("init", &map("Britain"));
+    let bytes = fs::read(&pair.checkpoint).unwrap();
+    let other: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(other["boot"].get("map_upgrades").is_none());
+}
+
 /// The industries of a save keep what they earned and the year they were put up, and so
 /// their price. Each began as new, with no year behind it, until the third version.
 #[test]

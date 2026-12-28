@@ -8,7 +8,7 @@ use client_core::Tool;
 use engine::session::Session;
 use engine::track::TERRAIN_CELL_UNITS;
 
-use crate::chrome::{Chrome, ChromeState, Control, List, Routed};
+use crate::chrome::{Chrome, ChromeState, Control, List, Routed, Typed};
 use crate::clock::SessionClock;
 use crate::goal;
 use crate::host::SessionHost;
@@ -33,6 +33,25 @@ pub fn opening_view(session: &Session) -> ViewState {
     let mut view = ViewState::new(centre, 1);
     view.zoom(-1, centre);
     view
+}
+
+/// Where a name is asked for, the keys write it and do nothing else: `poll` is left without
+/// them. Whether it was so.
+pub fn type_in(
+    chrome: &mut Chrome,
+    host: &mut SessionHost,
+    clock: &mut SessionClock,
+    poll: &mut Poll,
+    typed: &Typed,
+) -> bool {
+    if !chrome.is_typing() {
+        return false;
+    }
+    if let Some(button) = chrome.type_name(typed) {
+        button.apply(host, clock, chrome, poll.t_ms);
+    }
+    poll.keys.clear();
+    true
 }
 
 /// One poll of the window, and what the controls then show. The controls
@@ -117,6 +136,7 @@ pub fn poll(
     host.read_log();
     let state = tell(chrome, host, clock);
     chrome.set_log(host.log(), poll.t_ms);
+    host.set_captions(chrome.captions());
     (routed, state)
 }
 

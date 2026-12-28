@@ -114,14 +114,16 @@ The [save-entry report](docs/evidence/save-entry-v1.md) lists the
 reconstructed fields, fixture requirements and simulation limits. The
 [observer notes](docs/evidence/observer-v1.md) describe what the page shows.
 
-**4. Play *Go West!* in the native window.** Build once with `cargo build
---release -p rt3play`. Then, on Windows, drop your Railroad Tycoon 3 folder
+**4. Play, or watch a win, in the native window.** Build it with `cargo build
+--release -p rt3play`, and again after each `git pull`. Then, on Windows, drop your Railroad Tycoon 3 folder
 on `tools\play.cmd`; from then on, double-click `tools\play.cmd` (right-click
 it, *Send to*, *Desktop* for an icon). On Linux, run
 `target/release/rt3play --path "<the game's folder>"` once, then
-`target/release/rt3play`. The launcher's three buttons start a new game,
-continue a saved one and quit; quitting a game saves it.
-[How it works](docs/evidence/ui-launch-v1.md). `rt3play --demo` shows the
+`target/release/rt3play`. The start screen begins a new game, goes on with a
+saved one, lets the bot play while you watch, and shows recorded wins; quitting
+a game saves it. In a game `Esc` opens the menu, with the options and all keys.
+[From a fresh copy to a watched win](docs/playing.md) ·
+[how it works](docs/evidence/ui-launch-v1.md). `rt3play --demo` shows the
 committed synthetic scenario without an installation, and `rt3play --help`
 lists the rest.
 

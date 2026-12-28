@@ -158,6 +158,45 @@ pub(crate) struct Target<'a> {
     /// The faces as they are in the world, for another renderer, in place of
     /// all of the above.
     pub solids: Option<Vec<Solid>>,
+    /// Track as strips of the original's sheet, where that is wanted in place of the
+    /// declared bed, sleepers, rails and ends.
+    pub strips: Option<Strips>,
+}
+
+/// Track that is laid with the original's sheet.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Strips {
+    pub faces: Vec<Strip>,
+    pub stops: Vec<Stop>,
+}
+
+/// What of the sheet a strip has. They lie over each other in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layer {
+    Gravel,
+    Sleepers,
+    Rails,
+}
+
+/// A face of a strip of track, seen from above.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strip {
+    /// In the scene's fixed point, `[x, height, z]`.
+    pub corners: [[i64; 3]; 3],
+    pub layer: Layer,
+    /// Where each corner is on the sheet: across it, 0 to 1, and along the track, in
+    /// lengths of the layer's piece.
+    pub on: [[f32; 2]; 3],
+}
+
+/// An end of the track that meets nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stop {
+    /// `[x, height of the bank's top, z]` in world units.
+    pub at: [f64; 3],
+    /// The way the track goes on to it.
+    pub along: [f64; 2],
+    pub double: bool,
 }
 
 /// A face of one colour in the world, its light in it: seen from the side its
@@ -191,6 +230,7 @@ impl<'a> Target<'a> {
             sieve: false,
             sun,
             solids: None,
+            strips: None,
         }
     }
 

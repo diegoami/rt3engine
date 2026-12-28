@@ -89,6 +89,12 @@ pub fn upgrade(record: &[u8]) -> Option<(bool, [f32; 2])> {
     read.then_some((u32::from_le_bytes(word(UPGRADED_OFFSET)?) != 0, scores))
 }
 
+/// Whether a map has industries that stand upgraded: of the shipped ones *War Effort* alone.
+pub fn any_upgraded(bytes: &[u8]) -> bool {
+    let upgraded = |one: &BuildingRecord| upgrade(&one.data).is_some_and(|(upgraded, _)| upgraded);
+    read(bytes).is_some_and(|all| all.records.iter().any(upgraded))
+}
+
 /// The slot of the town or region a placed building belongs to, 0 for none.
 pub fn town_slot(record: &BuildingRecord) -> Option<usize> {
     let bytes = record.data.get(TOWN_OFFSET..TOWN_OFFSET + 2)?;

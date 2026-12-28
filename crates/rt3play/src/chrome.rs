@@ -34,6 +34,7 @@ mod cargo;
 mod cargomap;
 mod log;
 mod menu;
+mod naming;
 mod news;
 mod open;
 mod paint;
@@ -63,6 +64,8 @@ use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
 pub use log::BookShown;
 pub use menu::{MenuDo, MenuPage, MenuShown, Wish};
+use naming::Naming;
+pub use naming::{Named, Typed};
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 pub use watch::{Viewing, Watching};
@@ -285,6 +288,8 @@ pub enum Control {
     /// Opens the pane of a train of the list, by its id, and goes back to the
     /// list.
     Train(usize),
+    /// Gives a train of the list its next priority.
+    Priority(usize),
     AllTrains,
     /// Shows the map of a cargo by its place among the names, or of all.
     MapCargo(Option<usize>),
@@ -300,6 +305,10 @@ pub enum Control {
     Retire,
     RetireNow,
     KeepTrain,
+    /// Asks for a name, gives it, or not.
+    Name(Named),
+    NameNow,
+    LeaveName,
     /// Lists the rights the company can buy, or closes the list.
     Rights,
     /// Asks whether to buy the rights in a territory, by its id, does it, or not.
@@ -445,6 +454,7 @@ impl Control {
             chrome.unsaved = false;
         }
         chrome.retiring = false;
+        let naming = chrome.naming.take();
         let asked = chrome.asking.take();
         let listed = std::mem::take(&mut chrome.rights);
         let asks = std::mem::take(&mut chrome.dealing);
@@ -639,6 +649,10 @@ impl Control {
             }
             Control::Works(works) => host.show_industry(works),
             Control::OwnWorks(own) => (chrome.own_works, chrome.scrolled) = (own, 0),
+            Control::Priority(id) => {
+                // A refusal says itself why.
+                let _ = host.next_priority(id);
+            }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
             }
@@ -658,7 +672,16 @@ impl Control {
                 }
                 chrome.one_train = false;
             }
-            Control::KeepTrain | Control::LeaveRights => {}
+            Control::Name(what) => {
+                let text = host.given_name(what);
+                chrome.naming = Some(Naming { what, text });
+            }
+            Control::NameNow => {
+                // One that is refused stays to be changed; the refusal says itself why.
+                let refused = |one: &Naming| host.give_name(one.what, &one.text).is_err();
+                chrome.naming = naming.filter(refused);
+            }
+            Control::KeepTrain | Control::LeaveRights | Control::LeaveName => {}
             Control::Rights => chrome.rights = !listed,
             Control::AskRights(territory) => chrome.asking = Some(territory),
             Control::BuyRights => {
@@ -1041,6 +1064,7 @@ pub struct Shown {
     banner: Option<String>,
     tool: Tool,
     list: (Option<List>, bool, usize),
+    naming: Option<Naming>,
     train: [bool; 2],
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
@@ -1134,6 +1158,8 @@ pub struct Chrome {
     /// and whether it asks if that one is to be retired.
     one_train: bool,
     retiring: bool,
+    /// The box that asks for a name, while it is open.
+    naming: Option<Naming>,
     /// Whether the list of industry shows the company's own, and not what is for sale.
     own_works: bool,
     /// Which trains the list shows, and in which order.
@@ -1201,9 +1227,19 @@ impl Chrome {
         if (width, height) == self.size() {
             return;
         }
-        let fresh = Chrome::new(width, height);
         (self.width, self.height) = (width, height);
-        (self.board, self.viewport) = (fresh.board, fresh.viewport);
+        self.lay_again();
+    }
+
+    /// How large everything is, in percent: what is set, or the nearest that has room.
+    pub fn panel_size(&self) -> u32 {
+        Board::nearest(self.width, self.height, self.options().size)
+    }
+
+    /// Lays all out again, for another window or another size of the panels.
+    pub(super) fn lay_again(&mut self) {
+        self.board = Board::sized(self.width, self.height, self.panel_size());
+        self.viewport.w = i64::from(self.width);
         self.lay_out();
         self.skin.forget_sizes();
         let terrain = self.terrain.clone();
@@ -1244,13 +1280,22 @@ impl Chrome {
 
     /// The button that brings them back: at first, and while the pointer is at the top.
     fn way_back(&self) -> Option<Placed> {
-        if !(self.bare && self.way_back) {
-            return None;
+        (self.bare && self.way_back).then(|| self.back_button())
+    }
+
+    /// How much of the world's upper right corner that button has while the panels are away.
+    pub fn corner_room(&self) -> i64 {
+        match self.bare {
+            true => self.viewport.right() - self.back_button().rect.x,
+            false => 0,
         }
+    }
+
+    fn back_button(&self) -> Placed {
         let label = "Show the panels".to_string();
         let pad = self.art(12.0);
         let w = self.skin.width(&self.board, Face::Body, &label) + 2 * pad;
-        Some(Placed {
+        Placed {
             control: Control::Panels,
             rect: Rect {
                 x: self.viewport.right() - pad - w,
@@ -1259,7 +1304,7 @@ impl Chrome {
                 h: self.art(40.0),
             },
             label,
-        })
+        }
     }
 
     /// Gives the world the room that the lower strip leaves it, or all of the window.
@@ -1336,6 +1381,7 @@ impl Chrome {
             one_train: false,
             own_works: false,
             retiring: false,
+            naming: None,
             roster: roster::Roster::default(),
             cargo_map: None,
             rights: false,
@@ -1588,6 +1634,7 @@ impl Chrome {
         placed.extend(self.bank_buttons());
         placed.extend(self.go_on());
         placed.extend(self.retire_buttons());
+        placed.extend(self.name_buttons());
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
         placed.extend(self.take_buttons());
@@ -1698,6 +1745,8 @@ impl Chrome {
             Some(vec![Control::Continue])
         } else if self.retire_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::RetireNow, Control::KeepTrain])
+        } else if self.name_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![Control::NameNow, Control::LeaveName])
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.rights_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
@@ -2047,6 +2096,7 @@ impl Chrome {
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
             train: [self.one_train, self.retiring],
+            naming: self.naming.clone(),
             roster: self.roster.clone(),
             cargo_map: self.cargo_map.clone(),
             rights: (self.rights, self.asking),
@@ -2433,7 +2483,22 @@ impl Chrome {
             },
             label: larger.label.clone(),
         };
-        sheet.larger.iter().enumerate().map(one).collect()
+        let mut placed: Vec<Placed> = sheet.larger.iter().enumerate().map(one).collect();
+        if let Some(station) = sheet.station {
+            let w = self.art(130.0);
+            let control = Control::Name(Named::Station(station));
+            placed.push(Placed {
+                control,
+                rect: Rect {
+                    x: rect.right() - self.art(16.0) - w,
+                    y: rect.bottom() - h - pad,
+                    w,
+                    h,
+                },
+                label: places::label(control).to_string(),
+            });
+        }
+        placed
     }
 
     /// The selected tool, which chooses the pane's controls.
@@ -2478,6 +2543,16 @@ impl Chrome {
     }
 
     /// The room for the selected tool's words in its pane.
+    /// Where the pane of a train tells of it: beside its buttons.
+    fn service_room(&self) -> Rect {
+        let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
+        Rect {
+            x,
+            w,
+            ..self.pane()
+        }
+    }
+
     fn words_rect(&self) -> Rect {
         let pane = self.pane();
         let across = |from: f64, to: f64| {
@@ -2694,6 +2769,14 @@ impl Chrome {
                     rect: *rect,
                     label: String::new(),
                 }));
+                // Over the rows, so they come after them.
+                let own = rows
+                    .iter()
+                    .filter_map(|(index, rect)| match trains.get(*index) {
+                        Some(Control::Train(id)) => self.priority_button(*id, *rect),
+                        _ => None,
+                    });
+                placed.extend(own);
                 if rows.len() < self.listed() {
                     if let (Some((_, first)), Some((_, last))) = (first, last) {
                         let (w, h) = (self.art(40.0), self.art(48.0));
@@ -2782,7 +2865,12 @@ impl Chrome {
                     placed.extend(self.row(row(0), &[Control::FocusTrain, Control::Follow]));
                 }
                 if self.railway.several {
-                    placed.extend(self.row(row(1), &[Control::PickTrain, Control::Retire]));
+                    let room = self.service_room();
+                    let owned = self.railway.owned;
+                    placed.extend(owned.and_then(|id| self.priority_button(id, room)));
+                    let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
+                    let own = own.into_iter().chain([Control::PickTrain, Control::Retire]);
+                    placed.extend(self.row(row(1), &own.collect::<Vec<_>>()));
                     let cargo = self.railway.choice.as_ref().map(|_| Control::TakesOn);
                     let last: Vec<Control> =
                         [Control::AllTrains].into_iter().chain(cargo).collect();

@@ -330,3 +330,19 @@ fn track_that_only_crosses_joins_nothing() {
     let along = 1000.0 + path_length(&over) - 200.0;
     assert!((path_length(&way) - along).abs() < 1e-6, "{way:?}");
 }
+
+#[test]
+fn an_undone_station_takes_its_name_with_it() {
+    let mut session = branched();
+    let name = |name: &str| SessionOrder::NameStation {
+        station: C,
+        name: name.to_string(),
+    };
+    session.apply(name("The Pits")).unwrap();
+    assert_eq!(session.station_name(C), Some("The Pits"));
+    session.apply(SessionOrder::RemoveLastBuild).unwrap();
+    // The next one has its number, but a name of its own.
+    session.apply(stand(1, [2300.0, 2300.0])).unwrap();
+    assert!(session.built_stations().iter().any(|one| one.id == C));
+    assert_eq!(session.station_name(C), None);
+}

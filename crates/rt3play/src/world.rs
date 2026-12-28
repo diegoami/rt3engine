@@ -20,7 +20,7 @@
 //!   and nothing more: they stand for no building of the game and for no
 //!   industry, and they give way to what the player builds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use client_core::scene::{
@@ -33,8 +33,9 @@ use client_core::WorldPoint;
 use engine::bridge::PIECE;
 use engine::session::Place;
 use raster3d::Camera3;
+use rt3_kit::emitters::Emitter;
 
-use crate::assets::VehicleModel;
+use crate::assets::{TrackArt, VehicleModel};
 
 /// A building whose model would be smaller than this many pixels across is
 /// left as its declared box, and a town's house is left out (declared).
@@ -58,6 +59,16 @@ pub struct BuildingModels {
     models: HashMap<String, Rc<Model>>,
     /// The station drawn for a station whose own type has no model.
     station: Option<Rc<Model>>,
+    /// Where the models smoke, for those that do.
+    chimneys: Vec<(Rc<Model>, Vec<Chimney>)>,
+}
+
+/// A place of a model that smokes or steams.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chimney {
+    /// Across, along and up, in the model's own space.
+    pub place: [f32; 3],
+    pub kind: Emitter,
 }
 
 impl BuildingModels {
@@ -71,7 +82,14 @@ impl BuildingModels {
                 .map(|(name, model)| (name.to_ascii_lowercase(), model))
                 .collect(),
             station,
+            chimneys: Vec::new(),
         }
+    }
+
+    /// Lets models smoke.
+    pub fn with_chimneys(mut self, chimneys: Vec<(Rc<Model>, Vec<Chimney>)>) -> BuildingModels {
+        self.chimneys = chimneys;
+        self
     }
 
     /// The model of a saved building type: its own; for a station without
@@ -169,15 +187,17 @@ fn reach(model: &Model) -> f64 {
     (far(0) * far(0) + far(1) * far(1) + far(2) * far(2)).sqrt()
 }
 
-/// How near to a track's middle, and to a building's wall, no tree stands, in
-/// world units (declared; the crown of one is some 20 across).
-const TRACK_CLEARED: f64 = 22.0;
+/// Trees go by quarters of a cell: the original has none in one whose middle is so near to a
+/// track, east or west and north or south (`docs/evidence/woods-v1.md`).
+const QUARTER: f64 = CELL_UNITS as f64 / 2.0;
+const TRACK_CLEARED: f64 = 52.0;
+/// How near to a building's wall no tree stands, in world units (declared).
 const WALL_CLEARED: f64 = 8.0;
 
 /// Where the trees of the map are gone for what stands there now.
 pub struct Cleared {
-    /// Points along the tracks, by the square of [`TRACK_CLEARED`] they are in.
-    track: HashMap<[i64; 2], Vec<WorldPoint>>,
+    /// The quarters of cells that track has cleared.
+    track: HashSet<[i64; 2]>,
     /// The buildings by the terrain cells they reach into.
     buildings: HashMap<[i64; 2], Vec<FootprintInput>>,
 }
@@ -186,15 +206,10 @@ fn square(at: WorldPoint, side: f64) -> [i64; 2] {
     at.map(|value| (value / side).floor() as i64)
 }
 
-/// The square and the eight about it.
-fn about([x, z]: [i64; 2]) -> impl Iterator<Item = [i64; 2]> {
-    (-1..=1).flat_map(move |east| (-1..=1).map(move |north| [x + east, z + north]))
-}
-
 impl Cleared {
     pub fn of(input: &SceneInput) -> Cleared {
         let mut cleared = Cleared {
-            track: HashMap::new(),
+            track: HashSet::new(),
             buildings: HashMap::new(),
         };
         let middle = |a: [f64; 2], b: [f64; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
@@ -206,12 +221,17 @@ impl Cleared {
         for line in lines.chain(saved) {
             for leg in line.windows(2) {
                 let [dx, dz] = [leg[1][0] - leg[0][0], leg[1][1] - leg[0][1]];
-                let steps = (dx.hypot(dz) / (TRACK_CLEARED / 2.0)).ceil().max(1.0);
+                let steps = (dx.hypot(dz) / (QUARTER / 4.0)).ceil().max(1.0);
                 for step in 0..=steps as usize {
                     let part = step as f64 / steps;
                     let at = [leg[0][0] + dx * part, leg[0][1] + dz * part];
-                    let near = cleared.track.entry(square(at, TRACK_CLEARED));
-                    near.or_default().push(at);
+                    let ends = [-TRACK_CLEARED, TRACK_CLEARED]
+                        .map(|by| at.map(|part| (part + by) / QUARTER - 0.5));
+                    let [from, to] = [ends[0].map(f64::ceil), ends[1].map(f64::floor)];
+                    for east in from[0] as i64..=to[0] as i64 {
+                        let north = from[1] as i64..=to[1] as i64;
+                        cleared.track.extend(north.map(|north| [east, north]));
+                    }
                 }
             }
         }
@@ -233,13 +253,7 @@ impl Cleared {
 
     pub fn has(&self, at: WorldPoint) -> bool {
         let from = |other: WorldPoint| [at[0] - other[0], at[1] - other[1]];
-        let on_track = about(square(at, TRACK_CLEARED))
-            .filter_map(|near| self.track.get(&near))
-            .flatten()
-            .any(|&point| {
-                let [x, z] = from(point);
-                x.hypot(z) < TRACK_CLEARED
-            });
+        let on_track = self.track.contains(&square(at, QUARTER));
         let under = || {
             let here = self.buildings.get(&square(at, CELL_UNITS as f64));
             here.into_iter().flatten().any(|building| {
@@ -370,7 +384,7 @@ pub fn trains(
 pub struct BridgeModels {
     /// Two pieces of a wooden bridge, about their middle.
     pub wood: Option<Rc<Model>>,
-    /// The stone pier under either end of it, about the middle of the end's
+    /// The stone pier under either end of it, and of one of steel or of stone, about the middle of the end's
     /// piece, on the side of `-y`.
     pub abutment: Option<Rc<Model>>,
     /// Two pieces of a steel and of a stone bridge, about their middle. Nobody builds one;
@@ -474,7 +488,10 @@ pub fn bridges(
                     SpanPart::End { .. } => stand(model, from, tower, along),
                     SpanPart::Section => stand(model, from, far / 2.0, along),
                 }
-                if let (BridgeKind::Wood, Some(pier)) = (kind, &models.abutment) {
+                // A pier of stone ends these, as in what the original saves.
+                let ends = [BridgeKind::Wood, BridgeKind::Steel, BridgeKind::Stone];
+                let pier = models.abutment.as_ref().filter(|_| ends.contains(&kind));
+                if let Some(pier) = pier {
                     if index == 0 {
                         stand(pier, from, HALF_PIECE, along);
                     }
@@ -581,6 +598,112 @@ fn lowest_ground(
             Some(lowest.map_or(height, |lowest| lowest.min(height)))
         })
         .unwrap_or(0.0)
+}
+
+/// By how much worn earth goes beyond a building, in world units: measured in a game that
+/// the original saved, to the ten units or so that its picture can tell.
+const WORN: f64 = 10.0;
+/// How high smoke goes by how it rises and how soon it is gone, by eye beside the original:
+/// over the chimney of a textile mill, which is 65 units high, it goes about 42, and over a
+/// small engine about 20.
+const RISE: f64 = 2.17;
+/// How soon the smoke of most chimneys is gone.
+const CHIMNEY_FADING: f64 = 0.15;
+
+/// Where the original's end of track has the top of its bank, under its own origin, and how
+/// far behind its origin the track is over, by its model.
+const STOP_BANK: f64 = 10.7;
+const STOP_BACK: f64 = 11.9;
+
+/// The original's end of a track that meets nothing.
+pub fn stop(stop: &raster3d::Stop, art: &TrackArt) -> Option<gpu3d::Thing> {
+    let model = art.stops[usize::from(stop.double)].as_ref()?;
+    let [x, height, z] = stop.at;
+    Some(gpu3d::Thing {
+        model: Rc::clone(model),
+        at: [
+            x - stop.along[0] * STOP_BACK,
+            height + STOP_BANK,
+            z - stop.along[1] * STOP_BACK,
+        ],
+        along: stop.along.map(|part| -part),
+        sieve: false,
+    })
+}
+
+/// The ways of a model that stands somewhere: from its own place, across and along, to one
+/// on the map.
+fn placed(one: &ModelInput) -> Option<impl Fn(f64, f64) -> WorldPoint> {
+    let long = one.along[0].hypot(one.along[1]);
+    let ([x, z], along) = (one.at, one.along.map(|part| part / long));
+    (long.is_finite() && long > 0.0).then_some(move |across: f64, on: f64| {
+        [
+            x + across * along[1] + on * along[0],
+            z - across * along[0] + on * along[1],
+        ]
+    })
+}
+
+/// The worn earth under models of buildings.
+pub fn worn(standing: &[ModelInput]) -> Vec<gpu3d::Worn> {
+    let one = |one: &ModelInput| {
+        let [[x0, y0, _], [x1, y1, _]] = (one.model.bounds()?)
+            .map(|corner| corner.map(|steps| steps as f64 / FIXED_PER_UNIT as f64));
+        Some(gpu3d::Worn {
+            at: placed(one)?((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+            along: one.along,
+            half: [x1 - x0, y1 - y0].map(|side| side / 2.0 + WORN),
+        })
+    };
+    standing.iter().filter_map(one).collect()
+}
+
+/// The smoke over the chimneys of models of buildings.
+pub fn smoke(standing: &[ModelInput], models: &BuildingModels) -> Vec<gpu3d::Smoke> {
+    let of = |one: &ModelInput| {
+        let own = (models.chimneys.iter()).find(|(model, _)| Rc::ptr_eq(model, &one.model));
+        own.map(|(_, chimneys)| smoke_over(one, chimneys))
+    };
+    standing.iter().filter_map(of).flatten().collect()
+}
+
+/// The smoke over the chimneys that a model has.
+pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
+    let Some(place) = placed(one) else {
+        return Vec::new();
+    };
+    let over = |(nth, chimney): (usize, &Chimney)| {
+        let kind = &chimney.kind;
+        let [across, on, up] = chimney.place.map(f64::from);
+        let [x, z] = place(across, on);
+        let steam = kind.particle == "steam";
+        let [first, last] = kind.colours;
+        // Three kinds have hardly any, and would go up without an end.
+        let fading = Some(f64::from(kind.fading)).filter(|fading| *fading >= 0.05);
+        let fading = fading.unwrap_or(CHIMNEY_FADING);
+        // A building keeps its place, and a train its number.
+        let own = match one.beside {
+            Beside::Train { id } => id as f64 * 0.618,
+            _ => x * 0.137 + z * 0.311,
+        };
+        gpu3d::Smoke {
+            at: [x, one.base + up, z],
+            // It goes up as a cone, not as a ball.
+            tall: (f64::from(kind.rise) / fading * RISE).max(2.0 * f64::from(kind.sizes[1])),
+            sizes: kind.sizes.map(f64::from),
+            // Steam is black at its end in the file, where it is gone.
+            colours: [first, if steam { first } else { last }],
+            dense: f64::from(kind.dense),
+            steam,
+            // By eye: the puffs of one place run into each other, and one behind an engine
+            // is seen for a while.
+            life: (1.0 / fading).max(2.0),
+            puffs: (f64::from(kind.rate) / fading).clamp(12.0, f64::from(gpu3d::PUFFS)) as u32,
+            drift: [0.0; 2],
+            own: (own + nth as f64 * 0.37).fract().abs(),
+        }
+    };
+    chimneys.iter().enumerate().map(over).collect()
 }
 
 /// The corners on the ground of the box from `low` to `high` along the
@@ -947,8 +1070,11 @@ mod cleared {
             ..SceneInput::default()
         };
         let cleared = Cleared::of(&input);
-        assert!(cleared.has([1005.0, 150.0]) && cleared.has([1020.0, 299.0]));
-        assert!(!cleared.has([1040.0, 150.0]) && !cleared.has([1005.0, 340.0]));
+        // The quarters with their middles at 989 and 1035 east are within 52 units of the
+        // track, those at 943 and 1081 are not; to the north 345 is the last.
+        assert!(cleared.has([967.0, 150.0]) && cleared.has([1057.0, 299.0]));
+        assert!(!cleared.has([965.0, 150.0]) && !cleared.has([1059.0, 150.0]));
+        assert!(cleared.has([1005.0, 367.0]) && !cleared.has([1005.0, 369.0]));
         // The house lies slantwise, its long axis to the south east.
         assert!(cleared.has([-440.0, 340.0]) && cleared.has([-560.0, 460.0]));
         assert!(!cleared.has([-440.0, 460.0]) && !cleared.has([-500.0, 440.0]));
@@ -959,6 +1085,57 @@ mod cleared {
 mod tests {
     use super::*;
     use engine::bridge::{RailPoint, Raised};
+
+    /// Earth and smoke are where the model is, turned as it is.
+    #[test]
+    fn earth_and_smoke_go_with_the_building() {
+        let texture = Texture::new(vec![(1, vec![255; 4])]).expect("a texture");
+        let steps = |place: [i64; 3]| place.map(|part| part * FIXED_PER_UNIT);
+        let positions = [[-10, -20, 0], [30, -20, 0], [30, 40, 50]]
+            .map(steps)
+            .to_vec();
+        let model = Model::new(positions, vec![[0, 1, 2]], vec![[[0, 0]; 3]], texture);
+        let model = Rc::new(model.expect("a model"));
+        let kind = |particle: &str| Emitter {
+            name: String::new(),
+            particle: particle.to_string(),
+            colours: [[200; 3], [0; 3]],
+            sizes: [4.0, 8.0],
+            rate: 9.0,
+            fading: 0.5,
+            dense: 0.8,
+            rise: 2.0,
+        };
+        let chimneys = ["smoke", "steam"].map(|particle| Chimney {
+            place: [30.0, 40.0, 50.0],
+            kind: kind(particle),
+        });
+        let models = BuildingModels::new([("mill".to_string(), Rc::clone(&model))], None)
+            .with_chimneys(vec![(Rc::clone(&model), chimneys.to_vec())]);
+        let mut input = ModelInput {
+            beside: Beside::Footprint { slot: 1 },
+            model,
+            at: [1000.0, 2000.0],
+            base: 7.0,
+            along: [0.0, 1.0],
+        };
+        let one = worn(std::slice::from_ref(&input))[0];
+        assert_eq!(one.at, [1010.0, 2010.0]);
+        assert_eq!(one.half, [20.0 + WORN, 30.0 + WORN]);
+        let all = smoke(std::slice::from_ref(&input), &models);
+        assert_eq!(all[0].at, [1030.0, 57.0, 2040.0]);
+        assert_eq!(all[0].tall, 16.0, "twice a puff at its end");
+        assert_eq!(all[0].colours, [[200; 3], [0; 3]]);
+        assert!(all[1].steam && all[1].colours == [[200; 3]; 2]);
+        // What was north goes east: the right hand of that is south.
+        input.along = [2.0, 0.0];
+        let turned = smoke(std::slice::from_ref(&input), &models);
+        assert_eq!(turned[0].at, [1040.0, 57.0, 1970.0]);
+        assert_eq!(worn(std::slice::from_ref(&input))[0].at, [1010.0, 1990.0]);
+        input.along = [0.0, 0.0];
+        assert!(worn(std::slice::from_ref(&input)).is_empty());
+        assert!(smoke(&[input], &models).is_empty());
+    }
 
     /// Every vehicle stands on a cut line where it stood on the whole one.
     #[test]

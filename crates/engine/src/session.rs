@@ -60,6 +60,7 @@ mod fleet;
 mod industry;
 mod level;
 mod money;
+mod names;
 mod progress;
 mod pull;
 mod quick;
@@ -78,10 +79,12 @@ pub use counts::{COUNTS_VERSION, TOWNS_COUNT_SINCE};
 pub use double::{DoubleRefusal, Doubled, BUILD_BARS_VERSION, TRACK_LIMIT_VERSION};
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use fleet::{
-    CargoRefusal, LeastCars, TrainOperating, TrainStatus, KEEPS_ITS_GOODS, TRAINS_VERSION,
-    VEHICLE_SPACE,
+    CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
+    TRAINS_VERSION, VEHICLE_SPACE,
 };
 pub use industry::{BuiltIndustry, IndustryView, Trade};
+use names::Names;
+pub use names::{NameRefusal, LONGEST_NAME};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote};
@@ -356,6 +359,8 @@ pub struct Session {
     places: Vec<Place>,
     /// The stations the applied `BuildStation` orders built, in order.
     stations: Vec<BuiltStation>,
+    /// What the player calls trains and stations.
+    names: Names,
     /// Where the boot trip starts along the path: 0 unless
     /// [`Session::start_at_saved_train`] placed it at the saved train.
     start_distance: f64,
@@ -1150,6 +1155,15 @@ pub enum SessionOrder {
         station: Option<usize>,
         cars: usize,
     },
+    /// Says who goes first where a train meets another, or stops it where it is, in a game
+    /// with several trains. It holds from the next tick on.
+    SetPriority { train: usize, priority: Priority },
+    /// Gives a train of its own a name, or with an empty one its number back. No rule asks
+    /// for it.
+    NameTrain { train: usize, name: String },
+    /// Gives a station of the company's a name, or with an empty one that of its town back.
+    /// No rule asks for it.
+    NameStation { station: usize, name: String },
     /// Buys the right to build and run trains in a territory, for good.
     BuyAccess { territory: i32 },
     /// Buys an industry that stands on the map, by its number
@@ -1277,6 +1291,15 @@ impl SessionOrder {
             } => {
                 let station = station.map_or("all".to_string(), |id| id.to_string());
                 format!("wait-for-cars {train} {station} {cars}")
+            }
+            SessionOrder::SetPriority { train, priority } => {
+                format!("set-priority {train} {}", priority.word())
+            }
+            SessionOrder::NameTrain { train, name } => {
+                format!("name-train {train} {}", escape(name))
+            }
+            SessionOrder::NameStation { station, name } => {
+                format!("name-station {station} {}", escape(name))
             }
             SessionOrder::BuyAccess { territory } => format!("buy-access {territory}"),
             SessionOrder::Deal(deal) => match deal {
@@ -1493,8 +1516,10 @@ pub enum Refusal {
     Buy(BuyRefusal),
     /// `BuildStation` was refused, for the named reason.
     Station(StationRefusal),
-    /// `RetireTrain` was refused, for the named reason.
+    /// `RetireTrain` or `SetPriority` was refused, for the named reason.
     Retire(RetireRefusal),
+    /// `NameTrain` or `NameStation` was refused, for the named reason.
+    Name(NameRefusal),
     /// Something was not taken down, for the named reason.
     TakeDown(TakeDownRefusal),
     /// No second track was laid, for the named reason.
@@ -1526,6 +1551,7 @@ impl Refusal {
             Refusal::Buy(reason) => reason.name(),
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
+            Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
             Refusal::Cargo(reason) => reason.name(),
@@ -1765,6 +1791,7 @@ impl Session {
             live_site: TrackSite::default(),
             places: Vec::new(),
             stations: Vec::new(),
+            names: Names::default(),
             start_distance: 0.0,
             chain,
             network: Network::default(),
@@ -1861,6 +1888,7 @@ impl Session {
             live_site: TrackSite::default(),
             places: Vec::new(),
             stations: Vec::new(),
+            names: Names::default(),
             start_distance: 0.0,
             chain: Vec::new(),
             network: Network::default(),
@@ -3616,6 +3644,7 @@ impl Session {
         self.player_train_id = 0;
         self.receipts.clear();
         self.arrivals = Default::default();
+        self.names = Names::default();
         self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         (self.moved, self.ended) = ([0.0; 2], None);
         self.carriage = self
@@ -4121,6 +4150,20 @@ impl Session {
             SessionOrder::TakeDownBuilding { building } => {
                 self.take_down(&TakeDown::Building(building))
                     .map_err(Refusal::TakeDown)?;
+            }
+            SessionOrder::SetPriority { train, priority } => {
+                self.check_retire(train).map_err(Refusal::Retire)?;
+                self.set_priority(train, priority);
+            }
+            SessionOrder::NameTrain { train, ref name } => {
+                let name = self.check_train_name(train, name).map_err(Refusal::Name)?;
+                self.names.trains.set(train, name);
+            }
+            SessionOrder::NameStation { station, ref name } => {
+                let name = self
+                    .check_station_name(station, name)
+                    .map_err(Refusal::Name)?;
+                self.names.stations.set(station, name);
             }
             SessionOrder::RetireTrain { train } => {
                 self.check_retire(train).map_err(Refusal::Retire)?;
@@ -5049,6 +5092,7 @@ impl Session {
         self.write_money(&mut out);
         self.aside.write(&mut out, "player");
         self.write_rivals(&mut out);
+        self.names.write(&mut out);
         if let Some(left) = self.track_left {
             writeln!(out, "track-left {left}").unwrap();
         }

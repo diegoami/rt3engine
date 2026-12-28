@@ -274,7 +274,7 @@ The stand itself was right: 4,320 minutes, the filling (0.44 of its water in 3.7
 
 ## Declared
 
-- Every train has the same priority; the window offers no choice.
+- No train runs on another company's track, so none has to come last for that. (The priority itself is there since 2026-12-28, [train-priority-v1.md](train-priority-v1.md).)
 - 28 units of line for each vehicle, and 16 steps in a tick.
 - A waiting train is drawn on half of its pixels. The original draws it a quarter solid.
 - A train turns round at a stop by running back through its own cars, as before.

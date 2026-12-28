@@ -1,0 +1,66 @@
+# From a fresh copy to a watched win
+
+For Windows; on Linux the same with `target/release/rt3play` in place of `tools\play.cmd`. You need
+[Rust](https://rustup.rs/) and your own copy of Railroad Tycoon 3, patch 1.05. The game's folder is
+only read.
+
+1. **Get the newest version and build it**, in the repository's folder. After each `git pull` it has
+   to be built again, which takes some minutes the first time:
+
+   ```bat
+   git pull
+   cargo build --release -p rt3play
+   ```
+
+2. **Name the game once.** Drop the folder that holds `RT3.exe` on `tools\play.cmd`. From then on a
+   double click on `tools\play.cmd` is enough.
+3. **Watch a recorded win.** *Recorded* on the start screen lists the recorded games, wins first:
+   choose one and click *Watch*. They are files that end in `.rt3game`, or folders of recordings, and
+   are looked for in a folder `rt3engine-lab` beside `rt3play.exe` or beside your saved games
+   (`%APPDATA%\rt3engine\saves\rt3engine-lab`). You can also drop one on `tools\play.cmd`.
+   No other program is needed. [How to make such a file](experiments.md#give-a-win-to-others).
+4. **Or let the bot play a new game**: turn to a scenario with *Other*, then *Watch the bot*. This
+   game is kept, and *Watch* beside *Continue* shows it again.
+5. **Or play yourself**: *New* and the scenario's name. *Take over* goes on with a game that you watch.
+
+## While you watch
+
+The view goes to what is built, bought and sent off, and large words say what it is and why. A month
+takes two seconds at normal speed, and a whole win ten to fifteen minutes. *Next* goes on at once to
+the next thing worth a look, *+1 year* to the next January. If you move the map the view stays with
+you, until *Go along again*. You can open every list and sheet, but give no order.
+
+## Keys
+
+The same list is in the game: `Esc`, *Shortcuts*.
+
+| Key | What it does |
+| --- | --- |
+| `Esc` | Closes what is open; else opens the menu, and the game waits. There are the options, the shortcuts, and the ways out |
+| `Tab` | Puts all panels away, and brings them back; *Hide* in the bar does the same |
+| `H` | Opens the log of all that happened, back to the first day |
+| `P` | Pauses, and goes on |
+| Arrows, `+` `-`, `Q` `E`, `R` `F` | Move, zoom, turn and tilt the view; the mouse drags, and its wheel zooms |
+| `V` | Changes between the map and the 3D view |
+| `F8` | Changes between the graphics card and the processor |
+| `F9` | Shows who draws the 3D view, and how long a picture takes |
+| `S` | Saves a game that you play. Closing the window saves it too |
+
+On Windows `Alt+F4` does not close the window. Its cross does, and `Esc`, *Quit*.
+
+## How it looks, and how fast
+
+- **The graphics card draws by itself** where there is one that can, and else the processor. *Graphics*
+  on the start screen, *Options* in the menu and `F8` change it, and it is remembered. A card that fails
+  is let go of, and the game goes on.
+- **If it is slow**, look with `F9` who draws and for how long. A smaller window helps most where the
+  processor draws.
+- **The size of the panels** is in the menu's options: 75 to 150 per cent, as far as the window has room.
+  At 1920 x 1080 up to 110, at 2560 x 1440 up to 125. Windows counts a scaled screen smaller: one of
+  2560 x 1440 at 150 per cent is 1707 x 960 for the program.
+- The options have the speed too, and which events are told in the upper left.
+
+Everything that is set is kept beside the saved games, in `%APPDATA%\rt3engine\saves`.
+
+[Playing 1.06](playing-1.06.md) · [going on from a saved game of the original](original-saves.md) ·
+[more about watching, sharing and filming](experiments.md#watch-a-win)

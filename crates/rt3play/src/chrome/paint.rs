@@ -207,8 +207,8 @@ impl Chrome {
     pub fn draw(&self, frame: &mut Frame, state: &ChromeState) {
         self.draw_pointer_note(frame);
         self.draw_banner(frame);
-        let top = self.draw_corner(frame);
-        self.draw_latest(frame, top);
+        self.draw_corner(frame);
+        self.draw_latest(frame);
         if !self.bare() {
             self.draw_panels(frame, state);
         }
@@ -448,6 +448,10 @@ impl Chrome {
         }
         if let Control::Station(id) = placed.control {
             self.draw_station_row(frame, id, r, look);
+            return;
+        }
+        if let Control::Priority(id) = placed.control {
+            self.draw_priority(frame, id, r, look);
             return;
         }
         if let Control::Train(id) = placed.control {
@@ -950,6 +954,18 @@ impl Chrome {
 
     /// A row of a list: its name over what there is to say of it.
     pub(super) fn draw_row(&self, frame: &mut Frame, r: Rect, look: Look, words: [String; 2]) {
+        self.draw_row_after(frame, r, look, words, 0);
+    }
+
+    /// The same with its words so much further to the right.
+    pub(super) fn draw_row_after(
+        &self,
+        frame: &mut Frame,
+        r: Rect,
+        look: Look,
+        words: [String; 2],
+        after: i64,
+    ) {
         if look.active {
             wash(frame, r, CHOSEN_EDGE, 50);
             edge(frame, r, CHOSEN_EDGE);
@@ -960,7 +976,7 @@ impl Chrome {
             wash(frame, r, [255, 250, 220], 30);
         }
         let line = self.skin.line(&self.board, Face::Body);
-        let x = r.x + self.art(12.0);
+        let x = r.x + self.art(12.0) + after;
         for (index, (words, ink)) in words.into_iter().zip([INK, MUTED]).enumerate() {
             let at = (x, r.y + self.art(3.0) + index as i64 * line);
             self.skin
@@ -988,7 +1004,8 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body).max(1);
         let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
         // Under the guide bar, and clear of the middle of the view.
-        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let bare = sheet.larger.is_empty() && sheet.station.is_none();
+        let buttons = self.art(if bare { 0.0 } else { 44.0 });
         let high = (room.y - self.viewport.y) * 3 / 5 - buttons;
         let lines = (high / line - 1).max(2) as usize;
         let foot: Vec<String> = foot.into_iter().take(lines / 2).collect();
@@ -1006,7 +1023,8 @@ impl Chrome {
         let sheet = self.cargo_sheet()?;
         let (rows, foot) = self.cargo_words(sheet);
         let line = self.skin.line(&self.board, Face::Body);
-        let buttons = self.art(if sheet.larger.is_empty() { 0.0 } else { 44.0 });
+        let bare = sheet.larger.is_empty() && sheet.station.is_none();
+        let buttons = self.art(if bare { 0.0 } else { 44.0 });
         let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0) + buttons;
         let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
         let pane = self.pane();
@@ -1087,11 +1105,13 @@ impl Chrome {
     /// order, the current one marked. A new draft is never shown here.
     fn draw_service(&self, frame: &mut Frame) {
         let railway = &self.railway;
-        let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
+        let room = self.service_room();
+        let button = railway.owned.and_then(|id| self.priority_button(id, room));
+        let before = button.map_or(0, |_| self.art(36.0));
         let room = Rect {
-            x,
-            w,
-            ..self.pane()
+            x: room.x + before,
+            w: room.w - before,
+            ..room
         };
         let mut lines = Vec::new();
         match (&railway.status, railway.owned) {
@@ -1422,6 +1442,7 @@ impl Chrome {
             }
             let told = match control {
                 Control::Train(id) => self.train_told(id),
+                Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
                 _ => None,
             };
@@ -1637,25 +1658,46 @@ impl Chrome {
         })
     }
 
+    /// The lines of the banner over the world and the strip they stand on, in the middle of
+    /// what the log leaves of the world.
+    fn banner_lines(&self) -> Option<(Vec<String>, Rect)> {
+        let words = self.banner()?;
+        let v = self.viewport;
+        let pad = self.art(14.0);
+        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let face = Face::Large;
+        let room = end - v.x - 4 * pad;
+        let lines = self.skin.wrap(&self.board, face, words, room);
+        let wide = lines
+            .iter()
+            .map(|line| self.skin.width(&self.board, face, line));
+        let w = wide.max()? + 2 * pad;
+        let rect = Rect {
+            x: v.x + (end - v.x - w) / 2,
+            y: v.y + v.h / 5,
+            w,
+            h: lines.len() as i64 * self.skin.line(&self.board, face) + pad,
+        };
+        Some((lines, rect))
+    }
+
+    /// Where the banner stands, while there is one.
+    pub fn banner_rect(&self) -> Option<Rect> {
+        self.banner_lines().map(|(_, rect)| rect)
+    }
+
     /// What the clock or the file menu just did, for a moment, over the
     /// world (U2).
     fn draw_banner(&self, frame: &mut Frame) {
-        let Some(words) = self.banner() else {
+        let Some((lines, rect)) = self.banner_lines() else {
             return;
         };
-        let v = self.viewport;
-        let row = Rect {
-            y: v.y + v.h / 5,
-            h: self.skin.line(&self.board, Face::Large),
-            ..v
-        };
-        for (x, y, ink) in [(2, 2, WOOD_EDGE), (0, 0, INK)] {
-            let row = Rect {
-                x: row.x + x,
-                y: row.y + y,
-                ..row
-            };
-            self.centred(frame, Face::Large, words, row, ink);
+        shade(frame, rect);
+        let h = self.skin.line(&self.board, Face::Large);
+        let mut y = rect.y + self.art(7.0);
+        for line in lines {
+            self.centred(frame, Face::Large, &line, Rect { y, h, ..rect }, INK);
+            y += h;
         }
     }
 
@@ -1699,6 +1741,11 @@ impl Chrome {
             let words = [(format!("Retire train {train}?"), NOTE), (books, INK)];
             self.page(frame, self.sheet_page(sheet), &words);
         }
+        if let (Some(sheet), Some([asks, name, empty])) = (self.name_rect(), self.name_words()) {
+            self.draw_frame(frame, sheet);
+            let words = [(asks, NOTE), (name, INK), (empty, MUTED)];
+            self.page(frame, self.sheet_page(sheet), &words);
+        }
         if let Some(sheet) = self.rights_rect() {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.rights_words());
@@ -1714,6 +1761,7 @@ impl Chrome {
         let sheets = self.start().into_iter().chain(self.go_on());
         let sheets = sheets.chain(self.take_buttons());
         let sheets = sheets.chain(self.retire_buttons());
+        let sheets = sheets.chain(self.name_buttons());
         let sheets = sheets.chain(self.industry_buttons());
         for placed in sheets.chain(self.rights_buttons()) {
             let look = self.look(placed.control, state);

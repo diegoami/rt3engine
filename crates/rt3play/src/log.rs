@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use engine::money::Deal;
 use engine::services::Serves;
-use engine::session::{IndustryView, Outcome, ScenarioDate, Session, SessionOrder};
+use engine::session::{IndustryView, Outcome, Priority, ScenarioDate, Session, SessionOrder};
 use engine::track::{distance, WorldPoint, TERRAIN_CELL_UNITS as CELL_UNITS};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
@@ -46,6 +46,8 @@ impl Topic {
 /// What is to be known of an event beside its words.
 #[derive(Debug, Clone, PartialEq)]
 enum Of {
+    /// Which priority the player gave a train.
+    Priority(usize),
     /// Track, and the end it goes on from.
     Line(WorldPoint),
     /// A station, which can be taken back as track can.
@@ -56,6 +58,8 @@ enum Of {
     Bond,
     /// The map's news, by its place in the session's. Its words come from the window's cards.
     News(usize),
+    /// A train that stands for a month.
+    Breakdown,
     Other,
 }
 
@@ -84,6 +88,16 @@ impl Event {
             let (month, year) = words.split_once(' ').unwrap_or((&words, ""));
             format!("{} {year}", &month[..3.min(month.len())])
         })
+    }
+
+    /// How many orders were given by then.
+    pub(crate) fn after(&self) -> usize {
+        self.after
+    }
+
+    /// Whether a train broke down, which is over in a month.
+    pub(crate) fn breakdown(&self) -> bool {
+        self.of == Of::Breakdown
     }
 
     /// The place of the map's news it is, among the session's.
@@ -206,7 +220,9 @@ impl Log {
                 0 => String::new(),
                 _ => format!("  +{}", few_letters(one.dollars)),
             };
-            let words = format!("Train {} arrives at {name}{paid}", one.train);
+            let train = train_called(session, one.train);
+            let name = session.station_name(one.station).unwrap_or(&name);
+            let words = format!("{train} arrives at {name}{paid}");
             self.add(session, Topic::Arrivals, words, at, Of::Other);
             let last = self.events.last_mut().expect("just added");
             last.tick = one.tick;
@@ -223,7 +239,8 @@ impl Log {
             let at = place_of_train(session, one.train);
             let words = words::mishap(one);
             let words = words.trim_end_matches('.');
-            self.add(session, Topic::Trains, words, at, Of::Other);
+            let of = if one.crash { Of::Other } else { Of::Breakdown };
+            self.add(session, Topic::Trains, words, at, of);
             let last = self.events.last_mut().expect("just added");
             last.tick = one.tick;
             last.date = date_of(session, one.tick);
@@ -358,6 +375,38 @@ impl Log {
                 }
                 let words = format!("Train {train} now goes from {from} to {to}");
                 (Topic::Trains, words, at, Of::Other)
+            }
+            SessionOrder::SetPriority { train, priority } => {
+                let name = train_called(session, *train);
+                let words = match priority {
+                    Priority::Stopped => format!("{name} is stopped"),
+                    _ => format!("{name} has a {} priority", priority.word()),
+                };
+                // The button goes through all of them: what counts is where it ends.
+                let of = Of::Priority(*train);
+                let same = |event: &&mut Event| event.of == of && event.tick == session.tick();
+                if let Some(event) = self.events.last_mut().filter(same) {
+                    event.words = words;
+                    self.changes += 1;
+                    return;
+                }
+                (Topic::Trains, words, None, of)
+            }
+            SessionOrder::NameTrain { train, .. } => {
+                let words = match session.train_name(*train) {
+                    Some(name) => format!("Train {train} is called {name}"),
+                    None => format!("Train {train} has its number back"),
+                };
+                (Topic::Trains, words, None, Of::Other)
+            }
+            SessionOrder::NameStation { station: id, .. } => {
+                let one = station(*id);
+                let label = one.map_or("A station", |one| one.label.as_str());
+                let words = match session.station_name(*id) {
+                    Some(name) => format!("{label} is called {name}"),
+                    None => format!("{label} has its own name back"),
+                };
+                (Topic::Building, words, one.map(|one| one.at), Of::Other)
             }
             SessionOrder::RetireTrain { train } => {
                 let words = format!("Train {train} is retired");
@@ -497,12 +546,15 @@ impl Log {
     /// Gives an event the reason that the bot wrote down for it.
     pub fn explain(&mut self, entry: &Entry, session: &Session) {
         let bond = entry.words.starts_with("Borrows ");
+        // Another train on a line that is there.
+        let train = entry.about.is_none() && entry.ends.is_some();
         let is = |event: &Event| match entry.about {
+            None if train => matches!(event.of, Of::Bought(..)),
             Some(About::Line) => matches!(event.of, Of::Line(_)),
             Some(About::Industry) => event.of == Of::Industry,
             None => bond && event.of == Of::Bond,
         };
-        if entry.about.is_none() && !bond {
+        if entry.about.is_none() && !bond && !train {
             return;
         }
         // They stand in the order of their ticks.
@@ -519,6 +571,8 @@ impl Log {
             let one = event.words.trim_start_matches("The ");
             let one = one.split(" is bought").next().unwrap_or_default();
             event.why.push_str(&shots::next_best(one, next, session));
+        } else if train {
+            event.why = split(&entry.words).1;
         } else if entry.about != Some(About::Industry) {
             (event.words, event.why) = split(&entry.words);
         }
@@ -655,4 +709,10 @@ fn deal_words(deal: Deal, session: &Session) -> String {
         }
         Deal::BuyRailway { company } => format!("The railway of {} is bought", rival(company)),
     }
+}
+
+/// What a train is called: the name the player gave it, or its number.
+fn train_called(session: &Session, train: usize) -> String {
+    let name = session.train_name(train);
+    name.map_or_else(|| format!("Train {train}"), str::to_string)
 }

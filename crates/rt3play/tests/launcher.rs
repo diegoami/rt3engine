@@ -984,14 +984,19 @@ fn a_recorded_game_is_found_and_watched_without_typing() {
         fs::write(folder.join(name), bytes).expect("written");
     }
     let shared = rt3ctl::share::Shared::read(&folder).expect("it can be shared");
-    fs::write(lab.join("again.rt3game"), shared.to_bytes()).expect("written");
+    let file = lab.join("again.rt3game");
+    fs::write(&file, shared.to_bytes()).expect("written");
 
+    let names = |screen: &Launcher| -> Vec<String> {
+        let found = screen.wins().expect("the page").found().iter();
+        let name = |one: &rt3ctl::share::Found| one.path.file_name().map(PathBuf::from);
+        let names = found.filter_map(name);
+        names.map(|name| name.display().to_string()).collect()
+    };
     let mut screen = launcher(temp.shelf(), Ok(home));
     click(&mut screen, Target::Wins);
-    let names: Vec<String> = (screen.wins().expect("the page").found().iter())
-        .map(|one| one.path.file_name().unwrap().to_string_lossy().to_string())
-        .collect();
-    assert_eq!(names, ["a-win", "again.rt3game"]);
+    // The file and the folder that it was made of are one game.
+    assert_eq!(names(&screen), ["again.rt3game"]);
     assert_eq!(placed(&screen, Target::Win(0)).label, "Germantown");
     // All of the page is in the window, and its rows do not lie on its buttons.
     let foot = placed(&screen, Target::WatchWin).rect.y;
@@ -1002,14 +1007,19 @@ fn a_recorded_game_is_found_and_watched_without_typing() {
         let row = matches!(one.target, Target::Win(_));
         assert!(!row || r.bottom() <= foot, "{one:?}");
     }
-    for index in [0, 1] {
-        click(&mut screen, Target::Win(index));
+    for name in ["again.rt3game", "a-win"] {
+        assert_eq!(names(&screen), [name]);
+        click(&mut screen, Target::Win(0));
         click(&mut screen, Target::WatchWin);
         assert_eq!(screen.opening(), Some(Choice::Win));
         assert!(screen.open(PLAY).is_none(), "it is not played");
         let shown = screen.take_shown().expect("it is shown");
         assert_eq!(shown.host.orders().len(), 0, "from its beginning");
         assert!(shown.pair.is_none(), "and kept nowhere");
+        // Without the file the folder is there.
+        let _ = fs::remove_file(&file);
+        click(&mut screen, Target::Back);
+        click(&mut screen, Target::Wins);
     }
     for (name, bytes) in pair {
         assert_eq!(fs::read(folder.join(name)).expect("it"), bytes);

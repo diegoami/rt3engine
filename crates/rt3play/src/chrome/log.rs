@@ -74,6 +74,12 @@ struct Row {
 impl Chrome {
     /// Tells the chrome what happened so far.
     pub fn set_log(&mut self, log: Rc<RefCell<Log>>, now_ms: u64) {
+        self.set_log_up_to(log, usize::MAX, now_ms);
+    }
+
+    /// The same, but what came of the orders after the first so many waits for its turn in the
+    /// corner: one who watches has not been shown it yet.
+    pub fn set_log_up_to(&mut self, log: Rc<RefCell<Log>>, orders: usize, now_ms: u64) {
         let lines = self.options().lines;
         let book = &mut self.book;
         if !Rc::ptr_eq(&book.log, &log) {
@@ -83,12 +89,16 @@ impl Chrome {
         book.now = now_ms;
         let log = book.log.borrow();
         let all = log.events().len();
-        let seen = book.seen.replace(all).unwrap_or(all);
+        let seen = book.seen.unwrap_or(all);
+        let fresh = log.events().iter().skip(seen);
+        let turn = fresh.take_while(|event| event.after() <= orders).count();
+        let to = all.min(seen + turn);
+        book.seen = Some(to);
         if all < seen {
             // One was taken back, or the game was opened again.
             book.latest.retain(|(index, _)| *index < all);
         }
-        for (index, event) in log.events().iter().enumerate().skip(seen) {
+        for (index, event) in log.events()[..to].iter().enumerate().skip(seen) {
             if book.open && book.first > 0 && !book.hidden.contains(&event.topic) {
                 // Whoever reads what is over keeps their place.
                 book.first += 1;
@@ -99,6 +109,12 @@ impl Chrome {
                 Lines::None => false,
             };
             if told && !event.quiet {
+                if event.breakdown() {
+                    // A large railway has many: the corner has the last, the log all.
+                    let other =
+                        |index: usize| log.events().get(index).is_none_or(|one| !one.breakdown());
+                    book.latest.retain(|(index, _)| other(*index));
+                }
                 book.latest.push_back((index, now_ms));
             }
             if book.latest.len() > LATEST {
@@ -343,43 +359,59 @@ impl Chrome {
         all.filter_map(words).collect()
     }
 
-    /// The latest events, under a message where there is one.
-    pub(super) fn draw_latest(&self, frame: &mut Frame, top: i64) {
+    /// The latest events under a message where there is one: when each came, its words, their
+    /// ink, and where they stand.
+    fn latest_lines(&self) -> Vec<(u64, String, Rgb, Rect)> {
         let v = self.viewport;
         let pad = self.art(14.0);
-        let step = self.skin.line(&self.board, Face::Body);
+        let h = self.skin.line(&self.board, Face::Body) + self.art(4.0);
         let log = self.book.log.borrow();
-        let mut y = top;
+        let note = self.corner_rect();
+        let mut y = note.map_or(v.y + pad, |note| note.bottom() + pad / 2);
+        // Beside the open log there is less room.
+        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let room = (v.w * 3 / 5).min(end - v.x - 2 * pad);
+        let mut lines = Vec::new();
         for (index, came) in &self.book.latest {
             let Some(event) = log.events().get(*index).filter(|one| !one.words.is_empty()) else {
                 continue;
             };
-            let words = self.cut(&event.words, v.w * 2 / 5);
+            let words = self.cut(&event.words, room);
             let line = Rect {
                 x: v.x + pad,
                 y,
                 w: self.skin.width(&self.board, Face::Body, &words) + pad,
-                h: step + self.art(4.0),
+                h,
             };
             let ink = match event.topic {
                 Topic::Arrivals => paint::PAID,
                 Topic::Building | Topic::Trains => paint::INK,
                 Topic::Money | Topic::News => paint::NOTE,
             };
-            paint::faded(
-                frame,
-                line,
-                self.fades(*came) as u32,
-                STEPS as u32,
-                |frame| {
-                    paint::shade(frame, line);
-                    let at = (line.x + pad / 2, line.y + self.art(2.0));
-                    let face = Face::Body;
-                    self.skin
-                        .write(frame, &self.board, face, &words, at, ink, line.right());
-                },
-            );
-            y += line.h;
+            lines.push((*came, words, ink, line));
+            y += h;
+        }
+        lines
+    }
+
+    /// Where the message and the latest events stand.
+    pub(super) fn corner_rects(&self) -> Vec<Rect> {
+        let lines = self.latest_lines().into_iter();
+        let lines = lines.map(|(.., line)| line);
+        self.corner_rect().into_iter().chain(lines).collect()
+    }
+
+    pub(super) fn draw_latest(&self, frame: &mut Frame) {
+        let pad = self.art(14.0);
+        for (came, words, ink, line) in self.latest_lines() {
+            let share = self.fades(came) as u32;
+            paint::faded(frame, line, share, STEPS as u32, |frame| {
+                paint::shade(frame, line);
+                let at = (line.x + pad / 2, line.y + self.art(2.0));
+                let face = Face::Body;
+                self.skin
+                    .write(frame, &self.board, face, &words, at, ink, line.right());
+            });
         }
     }
 
