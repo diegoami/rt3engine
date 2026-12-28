@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::scene;
-use client_core::session_scene::{rivals_train, train_placement, DrawnTrain};
+use client_core::session_scene::{rivals_train, rivals_train_id, train_placement, DrawnTrain};
 use client_core::view::ZoomLevel;
 use client_core::{Tool, WorldPoint};
 use engine::session::{Outcome, TrainStatus};
@@ -20,7 +20,7 @@ use crate::landmarks::{self, Names, Plate};
 use crate::sounds::around::{Site, Weather};
 use crate::sounds::nature::{Land, Place};
 use crate::sounds::speech::{Moment, Story};
-use crate::sounds::trains::{Listener, Running};
+use crate::sounds::trains::{Listener, Running, Trouble};
 
 /// How far a plate is from what it names, in pixels, besides what that covers: about
 /// so many world units of a station and of a train.
@@ -155,25 +155,43 @@ impl SessionHost {
         kept.1.clone()
     }
 
-    /// The trains as they are heard: those of the company, which alone tell how fast they go.
+    /// The trains as they are heard, those of other companies too.
     pub fn running(&self) -> Vec<Running> {
         let ends: HashMap<usize, [WorldPoint; 2]> = self.train_ends().into_iter().collect();
-        let trains = self.session.trains();
-        let one = |status: &TrainStatus| {
-            let [head, _] = *ends.get(&status.id)?;
+        let one = |id: usize, status: &TrainStatus| {
+            let [head, _] = *ends.get(&id)?;
             let terrain = self.terrain.as_ref();
             let height = terrain.and_then(|all| raster3d::ground_at(all, head[0], head[1]));
-            let pace = self.session.pace(status.id);
+            // How fast another company's goes is told by its movement, and so is one's own in a
+            // game where locomotives do not differ in pull.
+            let own = id == status.id;
+            let pace = self.session.pace(id).filter(|_| own);
+            let movement = status.drawn.map(|train| &train.movement);
+            let (speed, top) = match (pace, movement) {
+                (Some(pace), _) => (pace.speed, pace.top),
+                (None, Some(movement)) => (movement.speed, movement.cruise),
+                (None, None) => (0.0, 0.0),
+            };
+            let trouble = status.haul.and_then(|haul| haul.trouble);
             Some(Running {
-                id: status.id,
+                id,
                 locomotive: status.consist.locomotive.clone(),
                 at: [head[0], height.unwrap_or(0.0), head[1]],
-                speed: pace.map_or(0.0, |pace| pace.speed),
-                top: pace.map_or(0.0, |pace| pace.top),
+                speed,
+                top,
                 at_stop: status.work.is_some(),
+                trouble: trouble.map(|trouble| match trouble.crash {
+                    true => Trouble::Crashed,
+                    false => Trouble::BrokenDown,
+                }),
             })
         };
-        trains.iter().filter_map(one).collect()
+        let own = self.session.trains();
+        let others = self.session.rivals_trains();
+        let own = own.iter().filter_map(|status| one(status.id, status));
+        let others = (others.iter())
+            .filter_map(|(company, status)| one(rivals_train_id(*company, status.id), status));
+        own.chain(others).collect()
     }
 
     /// The buildings that sound, where they stand.
