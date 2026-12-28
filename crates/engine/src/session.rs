@@ -4651,6 +4651,7 @@ impl Session {
         self.step_fleet();
         self.take_profits();
         self.step_rivals();
+        self.take_visits();
         self.step_builders();
         self.follow_others();
         // Four weeks to a month, as the original's. A period's end is judged

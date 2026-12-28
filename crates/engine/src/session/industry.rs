@@ -12,7 +12,7 @@ use rt3_kit::companies::Line;
 
 use super::Session;
 use crate::freight::IndustryOwner;
-use crate::freight::{Books, Freight, CELL_UNITS};
+use crate::freight::{Books, Freight, CELL_UNITS, INNS};
 use crate::industry::{
     check_site, IndustryRefusal, IndustryRules, IndustryType, BUILT_WORKS_BASE, SOLD_FOR,
 };
@@ -232,6 +232,20 @@ impl Session {
         types
     }
 
+    /// The houses for a station's passengers and mail that the company can build now, in the
+    /// order of their names.
+    pub fn houses_to_build(&self) -> Vec<&IndustryType> {
+        let year = self.date().map_or(0, |date| date.year as i32);
+        let travel = self.freight().is_some_and(|freight| freight.has_express());
+        let Some(industry) = self.industry.as_ref().filter(|_| travel) else {
+            return Vec::new();
+        };
+        let able = |one: &&IndustryType| !industry.rules.bars_houses && one.first_year <= year;
+        let mut types: Vec<&IndustryType> = industry.rules.houses.iter().filter(able).collect();
+        types.sort_by(|a, b| a.label.cmp(&b.label));
+        types
+    }
+
     /// What a type makes and takes in this year.
     pub fn recipe_of(&self, kind: &str) -> Trade {
         let Some(freight) = self.freight() else {
@@ -370,12 +384,19 @@ impl Session {
             .industry
             .as_deref()
             .ok_or(IndustryRefusal::NotInThisGame)?;
-        if industry.rules.bars_building {
+        let rules = &industry.rules;
+        let travel = self.freight().is_some_and(|freight| freight.has_express());
+        let mut houses = rules.houses.iter().filter(|_| travel);
+        let house = houses.find(|one| one.name == name);
+        if match house {
+            Some(_) => rules.bars_houses,
+            None => rules.bars_building,
+        } {
             return Err(IndustryRefusal::BuildingBarred);
         }
-        let mut types = industry.rules.types.iter();
-        let one = types
-            .find(|one| one.name == name && one.can_build)
+        let mut types = rules.types.iter();
+        let one = house
+            .or_else(|| types.find(|one| one.name == name && one.can_build))
             .ok_or_else(|| IndustryRefusal::UnknownType {
                 name: name.to_string(),
             })?;
@@ -547,6 +568,20 @@ impl Session {
         }
     }
 
+    /// Pays the company what passengers left at its hotels, taverns and restaurants in this
+    /// tick (`0x0040d380`).
+    pub(super) fn take_visits(&mut self) {
+        let visited = |freight: &Freight| freight.was_visited();
+        if !self.freight().is_some_and(|freight| visited(&freight)) {
+            return;
+        }
+        let dear = INNS.map(|(key, _)| self.dearness(key));
+        let earned = self.freight().map_or(0.0, |mut one| one.take_visits(dear));
+        if earned != 0.0 {
+            self.note_industry_profits(earned);
+        }
+    }
+
     pub(super) fn note_industry_profits(&mut self, earned: f64) {
         let Some(industry) = &mut self.industry else {
             return;
@@ -633,7 +668,10 @@ fn view(industry: &Industry, freight: &Freight, works: usize, dear: f64) -> Opti
         .buildings
         .get(works)
         .filter(|_| !freight.is_gone(works))?;
-    let kind = map.kinds.get(placed.kind).filter(|kind| kind.industry)?;
+    let kind = map.kinds.get(placed.kind)?;
+    if !freight.keeps_accounts(placed.kind) {
+        return None;
+    }
     let one = industry.rules.get(&kind.name)?;
     let books = *freight.books(works)?;
     let upgraded = freight.is_upgraded(works);

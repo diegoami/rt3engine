@@ -629,6 +629,10 @@ impl Session {
                 ) => self.has_money(),
                 Action::Modifier("merger-premium") => self.deals_in_others(),
                 Action::Modifier(what) if crate::effects::of_pull(what) => self.has_pull(),
+                Action::Modifier(what) if crate::effects::of_inns(what) => {
+                    self.industry.is_some()
+                        && (self.freight()).is_some_and(|freight| freight.has_express())
+                }
                 _ => true,
             }
     }

@@ -226,7 +226,7 @@ pub(crate) fn host_of(
         .map(|footprint| footprint.building_type.clone())
         .chain(
             industries
-                .flat_map(|rules| &rules.types)
+                .flat_map(|rules| rules.types.iter().chain(&rules.houses))
                 .map(|one| one.model.clone()),
         )
         // What the player builds beside the track.
