@@ -180,6 +180,8 @@ pub(crate) struct World<'a> {
     pub grove: Option<&'a Grove>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
+    /// Its light, where the game has a calendar.
+    pub light: Option<gpu3d::Daylight>,
     /// Of the clock that smoke goes by, which stands while the game does.
     pub blown: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
@@ -539,6 +541,7 @@ impl Given {
             self.moved = Some(now);
         }
         self.card.blow(world.blown);
+        self.card.lit(world.light.unwrap_or_default());
         self.card.draw(camera, world.seconds)
     }
 

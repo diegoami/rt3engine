@@ -4121,6 +4121,16 @@ impl SessionHost {
         ))
     }
 
+    /// The light by how long the game has run, between two ticks too.
+    fn light(&self) -> Option<gpu3d::Daylight> {
+        let month = 28.0 * 1440.0;
+        let began = f64::from(self.session.scenario_start()?.year) * 12.0 * month;
+        let run = self.session.calendar_minute()? as f64 - began;
+        let tick = month / f64::from(self.session.rules().ticks_per_month);
+        let now = (run - tick * (1.0 - self.between)).max(0.0);
+        Some(gpu3d::Daylight::after(now / month))
+    }
+
     /// The world as the graphics card draws it; `None` where it does not.
     fn frame_on_card(&self) -> Option<Frame> {
         let camera = self.camera().ok()?;
@@ -4233,6 +4243,7 @@ impl SessionHost {
             grove: natural.and_then(|all| all.grove.as_ref()),
             seconds: self.now_ms as f64 / 1000.0,
             blown: self.wind.seconds(),
+            light: self.light(),
             colours: (&|| self.cargo_tints(), self.cargo_turn()),
             borders: &self.borders,
             still: &still,
