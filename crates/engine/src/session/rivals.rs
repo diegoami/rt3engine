@@ -1350,6 +1350,9 @@ impl Session {
 
     /// The companies that are not wound up, by their numbers.
     pub(super) fn parties(&self) -> Vec<Party> {
+        if let Some(all) = self.seated(|seat| seat.company) {
+            return all;
+        }
         let lost = self.company_lost() == Some(crate::money::Loss::WoundUp);
         let mut all: Vec<Party> = Vec::new();
         all.extend((!lost).then(|| self.own_party()));
@@ -1382,6 +1385,9 @@ impl Session {
 
     /// The players, by their numbers.
     pub(super) fn player_parties(&self) -> Vec<Party> {
+        if let Some(all) = self.seated(|seat| seat.player) {
+            return all;
+        }
         let mut all = vec![super::PLAYER];
         if let Some(rivals) = &self.rivals {
             let lone = rivals.lone.iter().map(|one| one.id);
