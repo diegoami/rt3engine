@@ -1932,16 +1932,14 @@ impl SessionHost {
         let offers = self.session.on_sale().unwrap_or_default().into_iter();
         let view = |offer: market::Offer| {
             let speed = format!("Top speed {:.0} miles an hour.", offer.top_speed);
-            let keeps = format!("Keeping it takes {} a year", money(offer.upkeep));
             let mut facts = Vec::new();
             if costs {
-                let ages = if self.session.has_pull() {
-                    ", more with age"
-                } else {
-                    ""
-                };
-                facts.push(format!("It costs {}.", money(offer.price)));
-                facts.push(format!("{keeps}{ages}."));
+                // Each a line of its own: the table of its speeds stands below.
+                let [price, keeps] = [offer.price, offer.upkeep].map(money);
+                facts.push(format!("It costs {price}, then {keeps} a year."));
+                if self.session.has_pull() {
+                    facts.push("It costs more a year as it ages.".to_string());
+                }
             }
             facts.push(speed);
             facts.extend(self.breaks_down(&offer.name));
