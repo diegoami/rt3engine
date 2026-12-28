@@ -47,5 +47,5 @@ together, decide nothing. They were looked at: 16 points against 13 of the bot b
    **The condition is the one that was declared there:** the new way is used on all maps if by medals (gold 3, silver 2, bronze 1) it is worse in no more games than it is better in, and no more than one company more is lost. Otherwise on the maps with the rule alone.
 2. **`mine`, 512 games, seeds 71 to 78,** which nothing was played on. The last word on a mine before a line, by the three conditions of [bot-rules-again-v1.md](bot-rules-again-v1.md), once, on the state that the first round leaves.
 
-**Seen before this was written,** while the bot was made, of the games of the first round, always the side *as it is*: seed 7 of *Crossing the Alps*, *Eastern Canada*, *Ireland*, *Italy*, *Britain*, *Germantown* and *Texas Tea*, all four seeds of *Louisiana*, and seed 8 of
-*Rhodes Unfinished*, some of them on earlier states of the rule. No game of the other side was.
+**Seen before this was written,** while the bot was made, of the games of the first round, always the side *as it is*: seed 7 of *Crossing the Alps*, *Eastern Canada*, *Ireland*, *Italy*, *Britain*, *Germantown* and *Texas Tea*, all four seeds of *Louisiana*, seed 8 of
+*Rhodes Unfinished* and *Italy*, seed 9 of *Britain* and seed 7 of *Germany*, some of them on earlier states of the rule. No game of the other side was.
