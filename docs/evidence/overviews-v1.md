@@ -47,7 +47,7 @@ Measured on pictures of the running original at one save, *Britain* in July 1845
 
 - Along the line by Dumfries the figures are the same to one, but for the steep pieces in its loop: 14 there and 12 here.
 - The cargo map has the black sky and the dark things too, on its own colours. The original shows loads as cars that stand there, ours as boxes.
-- *Declared:* names of stations, numbers of trains and the coins of industries stay, which the original has not. The figures' colours are by eye. From what
+- *Declared:* names of stations and numbers of trains stay, which the original has not. The figures' colours are by eye. From what
   zoom on the original writes them is not known.
 
 ## Checks
