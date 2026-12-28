@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use client_core::scenario;
 use client_core::scene;
@@ -146,7 +146,8 @@ Usage:
   or gpu holds for one start, and auto for one as if nothing were
   remembered. A card that fails is let go of, and the game goes on.
   F9 shows in the upper right of the world who draws it and how many
-  milliseconds a picture takes, and takes it away; --frame-times begins so.
+  milliseconds a picture and its parts take, and takes it away; --frame-times
+  begins so.
   --tick-ms is the real time of one session tick (default 500; 64 for a
   game that is watched).
   --watch shows a game from its first order, as the bot or you played it:
@@ -499,7 +500,13 @@ struct Screen {
     window: Window,
     /// Pixels of the window for one of a picture's.
     scale: usize,
+    /// How long it took to show the last picture, and when that was.
+    shown: Duration,
+    last: Instant,
 }
+
+/// From one showing to the next.
+const PACE: Duration = Duration::from_micros(16_667);
 
 impl Screen {
     fn open(options: &Options) -> Result<Screen, String> {
@@ -514,7 +521,8 @@ impl Screen {
         };
         let mut window = Window::new("rt3play — rt3engine", size.0, size.1, how)
             .map_err(|error| format!("open the window: {error}"))?;
-        window.set_target_fps(60);
+        // The pace is kept in `present`, that the showing itself can be measured.
+        window.set_target_fps(0);
         // `--scale` holds for every size the window has.
         let scale = match options.scale {
             Scale::X2 => 2,
@@ -524,7 +532,12 @@ impl Screen {
             Scale::X32 => 32,
             _ => 1,
         };
-        Ok(Screen { window, scale })
+        Ok(Screen {
+            window,
+            scale,
+            shown: Duration::ZERO,
+            last: Instant::now(),
+        })
     }
 
     /// The size a picture is drawn at to fill the window as it is now. In a window that is
@@ -549,9 +562,15 @@ impl Screen {
     }
 
     fn present(&mut self, buffer: &[u32], (width, height): (u32, u32)) -> Result<(), String> {
-        self.window
+        let began = Instant::now();
+        let done = self
+            .window
             .update_with_buffer(buffer, width as usize, height as usize)
-            .map_err(|error| format!("show the frame: {error}"))
+            .map_err(|error| format!("show the frame: {error}"));
+        self.shown = began.elapsed();
+        std::thread::sleep(PACE.saturating_sub(self.last.elapsed()));
+        self.last = Instant::now();
+        done
     }
 
     /// The step of the sea that the window shows, after `last`. For the sea alone a window
@@ -1005,7 +1024,7 @@ fn watch_in(
             let world_done = Instant::now();
             let frame = game.chrome.compose(&world, &state);
             buffer = pixels(&frame);
-            if let Some(words) = drawing.drawn(&mut game.host, began, world_done) {
+            if let Some(words) = drawing.drawn(&mut game.host, began, world_done, screen.shown) {
                 game.chrome.announce_news(&words, poll.t_ms);
             }
             if let Some(path) = screenshot.take() {
@@ -1161,7 +1180,7 @@ fn play_in(
             let world_done = Instant::now();
             let frame = chrome.compose(&world, &state);
             buffer = pixels(&frame);
-            if let Some(words) = drawing.drawn(&mut host, began, world_done) {
+            if let Some(words) = drawing.drawn(&mut host, began, world_done, screen.shown) {
                 chrome.announce_news(&words, poll.t_ms);
             }
             if let Some(path) = screenshot.take() {

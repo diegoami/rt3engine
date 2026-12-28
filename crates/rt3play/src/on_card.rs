@@ -100,12 +100,20 @@ pub(crate) struct World<'a> {
     /// The colours of a cargo's map, and which map it is: 0 for none.
     pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
-    /// What stands still, as far as a sight has it, and what it was made of: all
-    /// but the track, and the track with its bridges.
-    pub still: &'a dyn Fn(Sight) -> (Scene, SceneInput),
-    pub track: &'a dyn Fn(Sight) -> (Scene, SceneInput),
-    /// The trains now, on this track.
-    pub trains: &'a dyn Fn(&[PlayerPathInput]) -> Scene,
+    /// What stands still, as far as a sight has it, with all that is built;
+    /// and the track with its bridges, of which what is raised is kept for the trains.
+    pub still: &'a dyn Fn(Sight) -> Made<SceneInput>,
+    pub track: &'a dyn Fn(Sight) -> Made<Vec<PlayerPathInput>>,
+    /// The trains now, on this track and as far as a sight has them, and the moment: while it is the same, so are they.
+    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<()>,
+    pub when: (u64, u64),
+}
+
+/// What is made for the card: the scene of what no model stands for, and the models.
+pub(crate) struct Made<T> {
+    pub scene: Scene,
+    pub things: Vec<gpu3d::Thing>,
+    pub rest: T,
 }
 
 /// A card and what it was given.
@@ -120,48 +128,99 @@ struct Given {
     coloured: u64,
     laid: Option<(BuiltKey, LaidKey, Near)>,
     track: Vec<PlayerPathInput>,
+    /// The moment, the railway and the place that the trains were given for.
+    moved: Option<((u64, u64), BuiltKey, Near)>,
 }
 
-/// How long the last pictures took: a line for the corner of the world.
+/// Where the time of a picture went, part after part.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Parts {
+    /// Laying out what stands and what moves.
+    pub laid: Duration,
+    pub card: gpu3d::Spent,
+    /// Names, signs and previews over the world.
+    pub names: Duration,
+    /// The window's panels, and the picture as the window wants it.
+    pub panels: Duration,
+    /// Putting the picture before it on the screen.
+    pub shown: Duration,
+}
+
+impl Parts {
+    /// The world's picture.
+    fn world(&self) -> Duration {
+        self.laid + self.card.told + self.card.waited + self.card.copied + self.names
+    }
+}
+
+/// How long the last pictures took: two lines for the corner of the world.
 #[derive(Debug, Default)]
 pub struct Times {
-    /// Of the world and of the whole picture, in milliseconds.
-    taken: VecDeque<[f64; 2]>,
+    taken: VecDeque<Parts>,
 }
 
-/// So many pictures are told of together, and the line is written anew after
+/// So many pictures are told of together, and the lines are written anew after
 /// so many.
 const TOLD: usize = 60;
 const ANEW: usize = 15;
 
 impl Times {
-    /// Keeps the times of a picture. Now and then there is a new line: the
-    /// middle one of the last pictures, and the longest.
-    pub fn add(&mut self, world: Duration, whole: Duration) {
+    /// Keeps the times of a picture. Now and then there are new lines: the
+    /// middle one of the last pictures for each part, and the longest.
+    pub fn add(&mut self, parts: Parts) {
         if self.taken.len() == TOLD {
             self.taken.pop_front();
         }
-        let both = [world, whole].map(|time| time.as_secs_f64() * 1000.0);
-        self.taken.push_back(both);
+        self.taken.push_back(parts);
     }
 
-    /// The line for pictures of the world this large, drawn by `card` or by the
+    /// The lines for pictures of the world this large, drawn by `card` or by the
     /// processor.
-    pub fn line(&self, card: Option<&str>, (width, height): (u32, u32)) -> String {
-        let sorted = |which: usize| {
-            let mut all: Vec<f64> = self.taken.iter().map(|both| both[which]).collect();
+    pub fn lines(&self, card: Option<&str>, (width, height): (u32, u32)) -> String {
+        let sorted = |of: &dyn Fn(&Parts) -> Duration| {
+            let mut all: Vec<f64> = (self.taken.iter())
+                .map(|parts| of(parts).as_secs_f64() * 1000.0)
+                .collect();
             all.sort_by(f64::total_cmp);
             all
         };
-        let (world, whole) = (sorted(0), sorted(1));
-        let middle = |all: &[f64]| all.get(all.len() / 2).copied().unwrap_or(0.0);
-        format!(
-            "{}  {width}x{height}  world {:.1} ms  picture {:.1} ms  longest {:.1} ms",
+        let middle = |of: &dyn Fn(&Parts) -> Duration| {
+            let all = sorted(of);
+            all.get(all.len() / 2).copied().unwrap_or(0.0)
+        };
+        let whole = |parts: &Parts| parts.world() + parts.panels;
+        let mut lines = format!(
+            "{}  {width}x{height}  world {:.1} ms  picture {:.1} ms  longest {:.1} ms\n",
             card.unwrap_or("processor"),
-            middle(&world),
+            middle(&Parts::world),
             middle(&whole),
-            whole.last().copied().unwrap_or(0.0),
-        )
+            sorted(&whole).last().copied().unwrap_or(0.0),
+        );
+        if card.is_some() {
+            let works = match self.taken.iter().any(|parts| parts.card.card.is_some()) {
+                true => format!(
+                    "{:.1}",
+                    middle(&|parts| parts.card.card.unwrap_or_default())
+                ),
+                false => "?".to_string(),
+            };
+            lines += &format!(
+                "lay out {:.1}  tell {:.1}  wait {:.1} (card {works})  copy {:.1}  names {:.1}",
+                middle(&|parts| parts.laid),
+                middle(&|parts| parts.card.told),
+                middle(&|parts| parts.card.waited),
+                middle(&|parts| parts.card.copied),
+                middle(&|parts| parts.names),
+            );
+        } else {
+            lines += "world and names together";
+        }
+        lines += &format!(
+            "  panels {:.1}  show {:.1}",
+            middle(&|parts| parts.panels),
+            middle(&|parts| parts.shown),
+        );
+        lines
     }
 }
 
@@ -193,15 +252,24 @@ impl Meter {
         [self.shown, !self.times.taken.is_empty()]
     }
 
-    /// After a picture: when it was begun, and when its world was done.
-    pub fn drawn(&mut self, host: &mut SessionHost, began: Instant, world: Instant) {
+    /// After a picture that was begun and whose world was done then, with how long the
+    /// one before it took to be put on the screen.
+    pub fn drawn(&mut self, host: &mut SessionHost, [began, world]: [Instant; 2], shown: Duration) {
         if !self.shown {
             return;
         }
-        self.times.add(world - began, began.elapsed());
+        let (laid, card) = host.card_parts();
+        let known = laid + card.told + card.waited + card.copied;
+        self.times.add(Parts {
+            laid,
+            card,
+            names: (world - began).saturating_sub(known),
+            panels: world.elapsed(),
+            shown,
+        });
         if self.since == 0 {
-            let line = self.times.line(host.card_name().as_deref(), host.size());
-            host.set_corner(Some(line));
+            let lines = self.times.lines(host.card_name().as_deref(), host.size());
+            host.set_corner(Some(lines));
         }
         self.since = (self.since + 1) % ANEW;
     }
@@ -214,6 +282,8 @@ pub(crate) struct OnCard {
     draws: Cell<bool>,
     name: Option<String>,
     failure: RefCell<Option<String>>,
+    /// Of the last picture: laying it out, and what the card did.
+    parts: Cell<(Duration, gpu3d::Spent)>,
 }
 
 impl OnCard {
@@ -222,6 +292,7 @@ impl OnCard {
             draws: Cell::new(true),
             name: Some(card.name().to_string()),
             failure: RefCell::default(),
+            parts: Cell::default(),
             given: RefCell::new(Some(Given {
                 card,
                 map: None,
@@ -230,6 +301,7 @@ impl OnCard {
                 coloured: 0,
                 laid: None,
                 track: Vec::new(),
+                moved: None,
             })),
         }
     }
@@ -238,7 +310,7 @@ impl OnCard {
     pub fn for_another_map(self) -> OnCard {
         if let Some(given) = self.given.borrow_mut().as_mut() {
             (given.map, given.trees, given.still) = (None, None, None);
-            given.laid = None;
+            (given.laid, given.moved) = (None, None);
         }
         self
     }
@@ -250,6 +322,14 @@ impl OnCard {
 
     pub fn name(&self) -> Option<String> {
         self.name.clone().filter(|_| self.draws())
+    }
+
+    /// How long laying out the last picture took, and what the card did for it.
+    pub fn parts(&self) -> (Duration, gpu3d::Spent) {
+        match self.draws() {
+            true => self.parts.get(),
+            false => Default::default(),
+        }
     }
 
     /// Why it draws no more, once.
@@ -266,8 +346,15 @@ impl OnCard {
         near: Near,
         camera: &Camera3,
     ) -> Option<Frame> {
+        let began = Instant::now();
         let mut given = self.given.borrow_mut();
         let drawn = given.as_mut()?.frame(world, key, near, camera);
+        if let Some(given) = given.as_ref() {
+            let spent = given.card.spent();
+            let on_it = spent.told + spent.waited + spent.copied;
+            self.parts
+                .set((began.elapsed().saturating_sub(on_it), spent));
+        }
         match drawn {
             Ok(frame) => Some(frame),
             Err(reason) => {
@@ -293,7 +380,7 @@ impl Given {
                 self.card.country(terrain, &(world.country)())?;
             }
             self.map = Some(lines(world));
-            (self.still, self.laid) = (None, None);
+            (self.still, self.laid, self.moved) = (None, None, None);
             self.coloured = 0;
         }
         let (colours, turn) = world.colours;
@@ -310,24 +397,30 @@ impl Given {
         }
         let now = (built, laid, near);
         if self.laid.as_ref() != Some(&now) {
-            let (scene, input) = (world.track)(Sight::round(near.round()));
+            let made = (world.track)(Sight::round(near.round()));
             let around = near.camera().ok_or("a view without a camera")?;
-            let solids = raster3d::solids(&scene, Laid::Track, world.terrain, &around);
-            self.card.lay(&scene, &solids)?;
-            self.track = input.player_track;
+            let solids = raster3d::solids(&made.scene, Laid::Track, world.terrain, &around);
+            self.card.lay(&made.things, &solids)?;
+            self.track = made.rest;
+            self.moved = None;
             self.laid = Some(now);
         }
-        let trains = (world.trains)(&self.track);
-        let solids = raster3d::solids(&trains, Laid::Boxes, world.terrain, camera);
-        self.card.draw(camera, &trains, &solids, world.seconds)
+        let now = (world.when, built, near);
+        if self.moved != Some(now) {
+            let made = (world.trains)(&self.track, Sight::round(near.round()));
+            let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
+            self.card.set_moving(&made.things, &solids)?;
+            self.moved = Some(now);
+        }
+        self.card.draw(camera, world.seconds)
     }
 
     fn stand(&mut self, world: &World, built: BuiltKey, near: Near) -> Result<(), String> {
         let round = near.round();
-        let (scene, input) = (world.still)(Sight::round(round));
+        let made = (world.still)(Sight::round(round));
         // Boxes lie the same way for every camera.
         let solids = match near.camera() {
-            Some(around) => raster3d::solids(&scene, Laid::Boxes, world.terrain, &around),
+            Some(around) => raster3d::solids(&made.scene, Laid::Boxes, world.terrain, &around),
             None => Vec::new(),
         };
         let mut kinds: &[_] = &[];
@@ -335,7 +428,7 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, world.ground, &Cleared::of(&input));
+                let standing = standing(grove, world.ground, &Cleared::of(&made.rest));
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -348,7 +441,7 @@ impl Given {
             }
         }
         self.card.stand(&Still {
-            scene: &scene,
+            things: &made.things,
             solids: &solids,
             kinds,
             trees: &trees,
@@ -396,12 +489,23 @@ fn lines(world: &World) -> Vec<Line> {
     lines
 }
 
-/// Writes a line in the upper right corner of the world.
-pub(crate) fn write_corner(frame: &mut Frame, line: &str) {
+/// Writes lines in the upper right corner of the world.
+pub(crate) fn write_corner(frame: &mut Frame, lines: &str) {
     let scale = if frame.height >= 900 { 2 } else { 1 };
-    let (wide, right) = (text::width(line, scale), i64::from(frame.width));
+    let right = i64::from(frame.width);
+    let wide = lines.lines().map(|line| text::width(line, scale));
+    let wide = wide.max().unwrap_or(0);
     let (x, y) = ((right - wide - 8 * scale).max(0), 4 * scale);
-    let back = [x - 3 * scale, y - 3 * scale, wide + 6 * scale, 13 * scale];
+    let high = lines.lines().count() as i64 * 11 * scale;
+    let back = [
+        x - 3 * scale,
+        y - 3 * scale,
+        wide + 6 * scale,
+        high + 2 * scale,
+    ];
     text::rect(frame, back[0], back[1], back[2], back[3], [24, 24, 28]);
-    text::draw(frame, line, x, y, scale, [240, 240, 220], right);
+    for (nth, line) in (0..).zip(lines.lines()) {
+        let y = y + nth * 11 * scale;
+        text::draw(frame, line, x, y, scale, [240, 240, 220], right);
+    }
 }

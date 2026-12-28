@@ -1,12 +1,6 @@
 //! The scene as corners for the card: each in its place in the world.
 
-use std::collections::HashMap;
-use std::rc::Rc;
-
-use client_core::scene::{
-    Beside, Item, Model, Scene, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT,
-    TEXTURE_FIXED_PER_UNIT,
-};
+use client_core::scene::{Model, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
 use raster3d::{Solid, EDGE, SKIRT_DEPTH};
 
 /// A corner has its place, its normal, its place on the texture and its paint:
@@ -69,23 +63,19 @@ fn model(out: &mut Corners, model: &Model, paint: u32, at: impl Fn(usize) -> Pla
     }
 }
 
-/// A tree of one kind, its foot at the origin.
-pub fn kind(tree: &Model) -> Corners {
+/// A model about its own origin, which stands upright and faces the north.
+pub fn shape(of: &Model) -> Corners {
     let mut out = Corners::default();
     // A model has its height last.
-    model(&mut out, tree, WHITE, |corner| {
-        let [across, along, up] = tree.positions[corner];
+    model(&mut out, of, WHITE, |corner| {
+        let [across, along, up] = of.positions[corner];
         [across, up, along].map(unit)
     });
     out
 }
 
-/// Things in the world by the texture they are drawn from; without one, for
-/// what is of one colour.
-pub type ByTexture = Vec<(Option<Rc<Texture>>, Corners)>;
-
-/// The models of a scene and the faces beside them.
-pub fn things(scene: &Scene, solids: &[Solid]) -> ByTexture {
+/// Faces of one colour, in their place in the world.
+pub fn faces(solids: &[Solid]) -> Corners {
     let mut plain = Corners::default();
     for solid in solids {
         let places = solid.corners.map(|corner| corner.map(unit));
@@ -97,31 +87,25 @@ pub fn things(scene: &Scene, solids: &[Solid]) -> ByTexture {
             plain.push(place, normal, [0.0; 2], paint);
         }
     }
-    let mut out: ByTexture = Vec::new();
-    if plain.count() > 0 {
-        out.push((None, plain));
+    plain
+}
+
+/// Where a model stands, which way it faces, and whether it is seen through: the six
+/// numbers of one of its feet.
+pub const FOOT_BYTES: u64 = 24;
+
+pub fn foot(at: [f64; 3], along: [f64; 2], sieve: bool) -> [u8; FOOT_BYTES as usize] {
+    let long = along[0].hypot(along[1]);
+    let [x, z] = match long.is_finite() && long > 0.0 {
+        true => along.map(|part| part / long),
+        false => [0.0, 1.0],
+    };
+    let mut bytes = [0; FOOT_BYTES as usize];
+    let numbers = [at[0], at[1], at[2], x, z, f64::from(u8::from(sieve))];
+    for (to, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(numbers) {
+        *to = (number as f32).to_le_bytes();
     }
-    let mut known: HashMap<*const Texture, usize> = HashMap::new();
-    for item in &scene.items {
-        let Item::Model {
-            beside,
-            positions,
-            model: shape,
-        } = item
-        else {
-            continue;
-        };
-        let aside = matches!(beside, Beside::Train { id } if scene.aside.contains(id));
-        let at = *known.entry(Rc::as_ptr(&shape.texture)).or_insert_with(|| {
-            out.push((Some(Rc::clone(&shape.texture)), Corners::default()));
-            out.len() - 1
-        });
-        let paint = if aside { WHITE | SIEVE } else { WHITE };
-        model(&mut out[at].1, shape, paint, |corner| {
-            positions[corner].map(unit)
-        });
-    }
-    out
+    bytes
 }
 
 /// How long and how deep the cut earth's picture hangs, in world units (by eye), and how

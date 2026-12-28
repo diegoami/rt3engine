@@ -92,6 +92,9 @@ use raster2d::Frame;
 /// mark over it in perspective.
 const LEAST_NEARNESS: f64 = 0.3;
 
+/// Half the length of what is seen of a train from afar, in world units.
+const TRAIN_SIZE: f64 = 40.0;
+
 /// Where the host keeps what it does: called around each order, and when
 /// saving. An error is worded for the player.
 pub trait OrderSink {
@@ -820,6 +823,11 @@ impl SessionHost {
         self.card.name()
     }
 
+    /// How long laying out the last picture took, and what the card did for it.
+    pub fn card_parts(&self) -> (std::time::Duration, gpu3d::Spent) {
+        self.card.parts()
+    }
+
     /// Why the card is not drawn on any more, once.
     pub fn card_failure(&mut self) -> Option<String> {
         let why = self.card.failure()?;
@@ -837,7 +845,7 @@ impl SessionHost {
         }
     }
 
-    /// Writes a line into the world's upper right corner, or none.
+    /// Writes lines into the world's upper right corner, or none.
     pub fn set_corner(&mut self, line: Option<String>) {
         self.corner = line;
     }
@@ -3918,15 +3926,35 @@ impl SessionHost {
 
     /// The trains where they are now between two ticks, over the `track`.
     fn trains_input(&self, track: &[PlayerPathInput]) -> SceneInput {
-        let drawn = self.drawn_trains();
+        SceneInput {
+            player_track: track.to_vec(),
+            ..self.trains_on(track, None)
+        }
+    }
+
+    /// The same without the track, which is only read; of trains that would show, where a
+    /// sight is given.
+    fn trains_on(&self, track: &[PlayerPathInput], sight: Option<&world::Sight>) -> SceneInput {
+        let mut drawn = self.drawn_trains();
+        if let Some(sight) = sight {
+            // Where a train is was found for its name already.
+            let near: std::collections::HashSet<usize> = (self.train_ends().into_iter())
+                .filter(|(_, [head, _])| sight.shows(*head, 0.0, TRAIN_SIZE))
+                .map(|(id, _)| id)
+                .collect();
+            drawn.retain(|one| near.contains(&one.id));
+        }
         let trains = drawn.iter().filter_map(|one| train_input(one, &self.saved));
         let aside = drawn.iter().filter(|one| one.aside).map(|one| one.id);
         let mut input = SceneInput {
             trains: trains.collect(),
             aside: aside.collect(),
-            player_track: track.to_vec(),
             ..SceneInput::default()
         };
+        if sight.is_some() {
+            // Each vehicle looks for its place along the line: only that about the train.
+            input.trains.iter_mut().for_each(world::cut_to_the_train);
+        }
         // The trains the models cover in full take the original's own
         // lengths, coupled; then every model is placed.
         let covered = self.covered(&drawn);
@@ -3935,7 +3963,7 @@ impl SessionHost {
                 train.lengths = models.iter().filter_map(|model| model.length()).collect();
             }
         }
-        input.models = world::trains(&input, &covered, self.terrain.as_ref());
+        input.models = world::trains(&input.trains, track, &covered, self.terrain.as_ref());
         input
     }
 
@@ -4006,15 +4034,77 @@ impl SessionHost {
             let assets = self.assets.as_ref().zip(terrain);
             assets.map_or_else(Default::default, |(all, terrain)| all.country(terrain))
         };
+        let things = |models: &[ModelInput], aside: &[usize]| {
+            let of = |one: &ModelInput| match one.beside {
+                scene::Beside::Train { id } => gpu3d::Thing::of(one, aside.contains(&id)),
+                _ => gpu3d::Thing::of(one, false),
+            };
+            models.iter().map(of).collect::<Vec<_>>()
+        };
         let still = |sight| {
             let mut input = self.whole_input();
-            input.models = self.buildings(&input, Some(&sight)).concat();
-            (self.built(&input), input)
+            let whole = input.clone();
+            let models = self.buildings(&input, Some(&sight)).concat();
+            let slots: std::collections::HashSet<usize> = (models.iter())
+                .filter_map(|one| match one.beside {
+                    scene::Beside::Footprint { slot } => Some(slot),
+                    _ => None,
+                })
+                .collect();
+            // What a model stands for has no box, and the track is laid apart.
+            input.footprints.retain(|one| !slots.contains(&one.slot));
+            (input.player_track, input.saved_track) = (Vec::new(), Vec::new());
+            on_card::Made {
+                scene: self.built(&input),
+                things: things(&models, &input.aside),
+                rest: whole,
+            }
         };
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
-            (self.built(&input), input)
+            let scene = self.built(&input);
+            let things = things(&input.models, &input.aside);
+            // Trains ask only how high raised track is, a stretch at a time.
+            let raised = input.player_track.into_iter().flat_map(|line| {
+                let PlayerPathInput {
+                    path,
+                    raised,
+                    double,
+                    ..
+                } = line;
+                raised.into_iter().map(move |stretch| PlayerPathInput {
+                    path,
+                    points: Vec::new(),
+                    grades: Vec::new(),
+                    raised: vec![stretch],
+                    double: double.clone(),
+                })
+            });
+            on_card::Made {
+                scene,
+                things,
+                rest: raised.collect(),
+            }
+        };
+        let trains = |track: &[PlayerPathInput], sight| {
+            let mut input = self.trains_on(track, Some(&sight));
+            let models = std::mem::take(&mut input.models);
+            let things = things(&models, &input.aside);
+            let ids: std::collections::HashSet<usize> = (models.iter())
+                .filter_map(|one| match one.beside {
+                    scene::Beside::Train { id } => Some(id),
+                    _ => None,
+                })
+                .collect();
+            // What models stand for has no boxes.
+            input.trains.retain(|train| !ids.contains(&train.id));
+            input.player_track = track.to_vec();
+            on_card::Made {
+                scene: scene::build_trains(&input),
+                things,
+                rest: (),
+            }
         };
         // The map of a cargo has colours for its ground, and nothing in their way.
         let natural = self.assets.as_ref().filter(|_| self.cargo_map.is_none());
@@ -4028,7 +4118,8 @@ impl SessionHost {
             borders: &self.borders,
             still: &still,
             track: &track,
-            trains: &|track| scene::build_trains(&self.trains_input(track)),
+            trains: &trains,
+            when: (self.session.tick(), self.between.to_bits()),
         };
         self.card.frame(&of, (built, laid), near, &camera)
     }
