@@ -90,7 +90,7 @@ Since `save_state` 2 (2026-12-27). A map's scenario has a density at `+0xbe2`, a
 
 ## Its industries keep their upgrades
 
-Since `save_state` 5 (2026-12-27). A building's record has at `+0x246` whether it was upgraded (any word but 0, `0x004101e0`), and at `+0x296` and `+0x29a` how well it has done towards that, by its profit and by what it gets. **Of an industry's record only:** other buildings keep other things there.
+Since `save_state` 6 (2026-12-27). A building's record has at `+0x246` whether it was upgraded (any word but 0, `0x004101e0`), and at `+0x296` and `+0x29a` how well it has done towards that, by its profit and by what it gets. **Of an industry's record only:** other buildings keep other things there.
 
 **Corroborated** on every readable save of *Germantown*'s game `g1`, of `n3` to `n5` and of the seats: both scores lie within −6 and 36 and are halves, as the engine's own steps make them.
 
@@ -101,7 +101,7 @@ Since `save_state` 5 (2026-12-27). A building's record has at `+0x246` whether i
 | the original | 2 | 3 | 5 | 9 | 15 |
 | here | 3 | 3 | 5 | 12 | 21 |
 
-Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 4 goes on without them, to its own states. **New games** are as they were: ten factories that stand upgraded on the map of *War Effort* begin there without it.
+Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 5 goes on without them, to its own states. **New games** are as they were: ten factories that stand upgraded on the map of *War Effort* begin there without it.
 
 ## The scenario goes on
 

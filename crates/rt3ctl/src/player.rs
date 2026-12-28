@@ -42,6 +42,7 @@ mod bank;
 mod buyout;
 mod double;
 mod idle;
+mod joined;
 mod services;
 mod sight;
 mod works;
@@ -319,6 +320,11 @@ struct Player {
     /// What it reckons where a person sees nothing; none for one that sees all.
     sight: Option<Sight>,
     style: Style,
+    /// Whether every line begins at track of its own, and a station comes with the line that
+    /// leads to it (`joined.rs`).
+    binds: bool,
+    /// How many builds the line laid last was, to take it back.
+    with_line: usize,
     /// What is on sale this month.
     offers: Vec<Offer>,
     /// What track has cost, and the straight distance it was laid over.
@@ -501,7 +507,8 @@ pub(crate) fn controlled_with_objectives(
     player.trace = options.trace;
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
-    if matches!(planning, Planning::Objective) {
+    // Where no station can be built to look, every one of them reckons as a person does.
+    if matches!(planning, Planning::Objective) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
@@ -737,6 +744,8 @@ impl Player {
         let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
             sight: None,
+            binds: session.build_bars().apart,
+            with_line: 1,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -1095,7 +1104,7 @@ impl Player {
         points.into_iter().find_map(|at| {
             [0.0, std::f64::consts::FRAC_PI_2]
                 .into_iter()
-                .find(|heading| self.session.check_trackside_station(at, *heading).is_ok())
+                .find(|heading| self.may_stand(at, *heading))
                 .map(|heading| (at, heading))
         })
     }
@@ -1190,7 +1199,9 @@ impl Player {
             if self.towns[town].closed.is_some() {
                 continue;
             }
-            if self.build_station(town, f64::INFINITY) {
+            if self.binds {
+                self.towns[town].shut = !self.look_from_afar(town);
+            } else if self.build_station(town, f64::INFINITY) {
                 self.undo();
                 self.towns[town].shut = false;
             } else {
@@ -1732,9 +1743,17 @@ impl Player {
 
     /// Whether the player may lay or run between two towns at all.
     fn open(&self, ends: [usize; 2]) -> bool {
+        self.joins_its_own(ends) && self.may_join(ends)
+    }
+
+    /// The same whatever is there to join on to.
+    fn may_join(&self, ends: [usize; 2]) -> bool {
         let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
         let one_land = self.lands[ends[0]] == self.lands[ends[1]];
-        one_land && !ends.iter().any(|town| self.towns[*town].shut) && !self.apart.contains(&key)
+        self.is_let_lay(ends)
+            && one_land
+            && !ends.iter().any(|town| self.towns[*town].shut)
+            && !self.apart.contains(&key)
     }
 
     /// Whether the company has the rights at both.
@@ -1756,6 +1775,10 @@ impl Player {
         at: Option<(Way, i32)>,
         will_do: impl Fn([usize; 2], bool) -> bool,
     ) -> Vec<Plan> {
+        // Every plan is of a train.
+        if self.session.build_bars().trains {
+            return Vec::new();
+        }
         self.look_at_rows();
         let true_part = self.true_part();
         let land = self.session.territories();
@@ -1867,6 +1890,10 @@ impl Player {
         // By the books: the map can pay a reward for a line as it is laid.
         let before = self.stands_for();
         let away = self.away(ends);
+        if self.binds {
+            return self.lay_on(ends, most);
+        }
+        self.with_line = 1;
         let mut built = 0;
         let mut good = true;
         // Whether it was the map's limit to track that refused it.
@@ -1930,6 +1957,13 @@ impl Player {
                 break;
             }
         }
+        self.not_laid(ends, wanting, dear);
+        None
+    }
+
+    /// Remembers that no line could be laid between two towns: that the map let it lay too
+    /// little, or what it cost where that alone was in the way.
+    fn not_laid(&mut self, ends: [usize; 2], wanting: bool, dear: Option<f64>) {
         let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
         match self.session.track_left().filter(|_| wanting) {
             // It is tried again when there is more.
@@ -1944,7 +1978,6 @@ impl Player {
                 };
             }
         }
-        None
     }
 
     /// Opens the lines again that were only too dear, and that it can pay for now.
@@ -2101,8 +2134,11 @@ impl Player {
             };
             train = seen;
             if !worth(&seen) {
-                // The track is taken back. The stations wait for another line.
-                self.undo();
+                // The track is taken back. The stations wait for another line, where they
+                // can stand without one.
+                for _ in 0..self.with_line {
+                    self.undo();
+                }
                 return false;
             }
             self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
@@ -2384,7 +2420,7 @@ impl Player {
             }
             done[at] = true;
             for next in 0..count {
-                if next == at || !self.open([at, next]) {
+                if next == at || !self.may_join([at, next]) {
                     continue;
                 }
                 let hop = self.hop_cost([at, next], &chains);
@@ -2430,12 +2466,10 @@ impl Player {
                 return 0.0;
             };
             let chains = self.chains();
-            let hops: Vec<[usize; 2]> = way
-                .windows(2)
-                .map(|pair| [pair[0], pair[1]])
-                .filter(|pair| self.hop_cost(*pair, &chains) > 0.0)
-                .collect();
-            let Some(hop) = hops.first() else {
+            let hops = self.led_from_its_own(self.hops(&way, &chains), ends, &chains);
+            // The first that can be laid now.
+            let next = hops.iter().find(|hop| self.joins_its_own(**hop));
+            let Some(hop) = next.or(hops.first()) else {
                 return 0.0;
             };
             let rest = self.rest_of(&hops, &chains);
@@ -2600,6 +2634,12 @@ impl Player {
         };
         let places: Vec<(usize, [f64; 2])> = places.filter(|(_, at)| lonely(*at)).collect();
         for (from, at) in places {
+            if self.binds {
+                if self.lay_on_to_country(from + 1, at, most) {
+                    return true;
+                }
+                continue;
+            }
             let before = self.stands_for();
             let order = SessionOrder::BuildTracksideStation {
                 at,
@@ -3169,6 +3209,71 @@ mod tests {
         assert_eq!(player.lay([town, other], f64::INFINITY), None);
         assert!(player.towns[town].station.is_none());
         assert_eq!(player.session.built_stations().len(), stations);
+    }
+
+    /// Where the map binds the company's track together, towns are looked at without building,
+    /// and see what a station there has; and every line joins the one before.
+    #[test]
+    fn every_line_joins_its_own_where_the_map_binds_track_together() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let session = new_map_session(&root, "Crossing the Alps", 18, 7, true).unwrap();
+        assert!(session.build_bars().apart);
+        let mut player = Player::new(session, Style::default(), 1850);
+        player.visible_objectives = true;
+        let state = player.session.state_digest();
+        player.look_round();
+        player.look_at_the_sea();
+        assert_eq!(player.session.state_digest(), state, "nothing was built");
+        let seen = |town: &super::Town| !town.goods.is_empty();
+        assert!(player.towns.iter().any(seen));
+
+        // The nearest towns that a line can lead between, and what the first has.
+        let count = player.towns.len();
+        let pairs = (0..count).flat_map(|a| (a + 1..count).map(move |b| [a, b]));
+        let mut pairs: Vec<[usize; 2]> = pairs
+            .filter(|pair| player.open(*pair) && player.allowed(*pair))
+            .collect();
+        pairs.sort_by(|a, b| player.away(*a).total_cmp(&player.away(*b)));
+        let from_afar = |player: &Player, town: usize| -> Vec<(String, f64, i32)> {
+            let goods = player.towns[town].goods.iter();
+            goods
+                .map(|one| (one.cargo.clone(), one.loads, one.price))
+                .collect()
+        };
+        let first = pairs[0][0];
+        let told = from_afar(&player, first);
+        assert!(player.build_station(first, f64::INFINITY));
+        assert_eq!(from_afar(&player, first), told, "as a station there has it");
+        assert!(player.undo());
+
+        let most = player.cash();
+        let laid = pairs.iter().find(|pair| player.lay(**pair, most).is_some());
+        let laid = *laid.expect("a first line");
+        let apart = pairs
+            .iter()
+            .find(|pair| pair.iter().all(|town| !laid.contains(town)));
+        let apart = *apart.expect("two other towns");
+        assert!(!player.open(apart), "it would join nothing");
+        let orders = player.session.orders().len();
+        assert_eq!(player.lay(apart, most), None);
+        assert_eq!(player.session.orders().len(), orders);
+        // A line that is asked for there is led to first.
+        let chains = player.chains();
+        let hops = player.led_from_its_own(vec![apart], apart, &chains);
+        assert!(hops.len() > 1);
+        assert!(player.joins_its_own(hops[0]), "{hops:?}");
+        assert!(hops.contains(&apart) || hops.contains(&[apart[1], apart[0]]));
+        // All of it hangs together, and a line taken back goes with its station.
+        let places = player.session.station_places();
+        assert!(places.len() == 2 && places[0].chain == places[1].chain);
+        for _ in 0..player.with_line {
+            assert!(player.undo());
+        }
+        assert!(player.session.built_stations().is_empty());
+        assert_eq!(player.session.track_pieces(None), 0);
     }
 
     #[test]

@@ -33,7 +33,12 @@ impl SessionHost {
         if self.goal().is_none() {
             return;
         }
-        let per_unit = 1.0 / self.core.view().world_per_px();
+        let lens = if self.in_perspective() {
+            self.lens
+        } else {
+            1.0
+        };
+        let per_unit = lens / self.core.view().world_per_px();
         let away = |reach: f64| (AWAY + reach * per_unit).min(MOST_AWAY).round() as i64;
         let pixel = |at: WorldPoint| {
             let (x, y) = self.sign_at(at)?;
@@ -54,6 +59,11 @@ impl SessionHost {
         }
         // The train the window is on has its name, the others their number.
         let shown = self.player_train();
+        let trains = self.session.trains();
+        let waits = |id: usize| {
+            let mut trains = trains.iter();
+            trains.any(|train| train.id == id && train.waits_for_cars)
+        };
         let own = self.train_ends().into_iter();
         let own = own.filter(|(id, _)| self.near.is_none_or(|one| one == Some(*id)));
         for (id, [head, back]) in own.filter(|(id, _)| rivals_train(*id).is_none()) {
@@ -61,6 +71,10 @@ impl SessionHost {
                 format!("Train {id}")
             } else {
                 id.to_string()
+            };
+            let words = match waits(id) {
+                true => format!("{words} waits"),
+                false => words,
             };
             let plate = pixel(head).and_then(|at| {
                 let back = pixel(back).unwrap_or(at);

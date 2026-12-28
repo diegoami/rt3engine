@@ -22,12 +22,13 @@ use rt3play::{
     apply_to_view,
     chrome::Chrome,
     clock::SessionClock,
-    draw_in, edition, film, ground,
+    draw_in,
+    drawing::{Drawing, Remembered, Renderer},
+    edition, film, ground,
     launch::{
         any_seed, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup, Shelf, Shown,
         Started, Target, OFFERS,
     },
-    on_card::{Meter, Renderer},
     pixels,
     skin::Skin,
     view_for, watch, window, HostKey, PointerState, Poll, Projection, SessionHost, Translator,
@@ -38,13 +39,13 @@ const USAGE: &str = "rt3play — the live window over the 3D view, the 2D view o
 Usage:
   rt3play [--profile <id>] [--path <install-root>] [--save <file.gms>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
-           [--renderer cpu|gpu] [--frame-times]
+           [--renderer auto|cpu|gpu] [--frame-times]
   rt3play --demo | --scenario <file> [--2d] [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> [--profile <id>] [--path <install-root>] [--tick-ms <n>] [--2d] [--boxes]
            [--size <width>x<height>] [--scale <n>] [--screenshot <output.png>] [--frames <n>]
   rt3play --checkpoint <file> --log <file> --film <output.mp4> [--film-ticks <n>] [--profile <id>]
            [--path <install-root>] [--size <width>x<height>]
-           [--film-months <n>] [--renderer cpu|gpu]
+           [--film-months <n>] [--renderer auto|cpu|gpu]
   rt3play --bot <scenario> [--seed <n>] [and what goes with --watch]
   rt3play --watch <file.rt3game | recording's folder | kept game's .json>
            [--profile <id>] [--path <install-root>]
@@ -135,9 +136,12 @@ Usage:
   the map shows the medal or the loss; Continue dismisses it.
   The window can be made any size; without --size it opens nearly as large
   as the screen.
-  --renderer gpu draws the 3D view on the graphics card, in perspective as
-  the original shows it. This is on trial: without it the processor draws,
-  as it does where no card is found or the card fails, and a line says so.
+  The graphics card draws the 3D view, in perspective as the original shows
+  it, where the computer has one, and else the processor. A line says which.
+  F8 changes over in a game, and the button Graphics in the launcher;
+  that is remembered beside the saved games, in drawing.txt. --renderer cpu
+  or gpu holds for one start, and auto for one as if nothing were
+  remembered. A card that fails is let go of, and the game goes on.
   F9 shows in the upper right of the world who draws it and how many
   milliseconds a picture takes, and takes it away; --frame-times begins so.
   --tick-ms is the real time of one session tick (default 500; 64 for a
@@ -202,8 +206,8 @@ struct Options {
     /// The scenario the bot is to play, and the number of the game.
     bot: Option<String>,
     seed: Option<u64>,
-    /// Who draws the 3D view.
-    renderer: Renderer,
+    /// Who draws the 3D view, where it is said.
+    renderer: Option<Renderer>,
     /// Whether the window says how long its pictures take.
     frame_times: bool,
 }
@@ -232,7 +236,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
         watch: None,
         bot: None,
         seed: None,
-        renderer: Renderer::default(),
+        renderer: None,
         frame_times: false,
     };
     // A recorded game that is dropped on the program, or opened with it.
@@ -290,7 +294,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
                 options.tick_ms = Some(ms.ok_or("--tick-ms needs a positive number")?)
             }
             "--screenshot" => options.screenshot = Some(PathBuf::from(value)),
-            "--renderer" => options.renderer = value.parse()?,
+            "--renderer" => options.renderer = Some(value.parse()?),
             "--bot" => options.bot = Some(value.clone()),
             "--seed" => options.seed = Some(value.parse().map_err(|_| "--seed needs a number")?),
             "--watch" => options.watch = Some(PathBuf::from(value)),
@@ -449,7 +453,10 @@ fn film(options: Options, output: &Path) -> Result<(), String> {
         height,
         ticks: options.film_ticks,
         months: options.film_months,
-        renderer: options.renderer,
+        renderer: options
+            .renderer
+            .or_else(|| remembered().renderer())
+            .unwrap_or(Renderer::Auto),
     };
     let filmed = film::film(what, &mut |frame| {
         let written = pictures.write_all(&frame.rgba);
@@ -545,10 +552,10 @@ impl Screen {
     }
 }
 
-/// Says that the graphics card is let go of, in the window and beside it.
-fn fallen_back(why: &str) -> String {
-    eprintln!("rt3play: the 3D view is drawn by the processor from here on: {why}");
-    "The graphics card failed. The processor draws the world from here on.".to_string()
+/// What is remembered of who draws the 3D view.
+fn remembered() -> Remembered {
+    let shelf = Shelf::find(cfg!(windows), |name| std::env::var_os(name));
+    Remembered::beside(shelf.as_ref())
 }
 
 fn write_screenshot(path: &Path, frame: &raster2d::Frame) -> Result<(), String> {
@@ -782,6 +789,7 @@ fn launch(mut options: Options) -> Result<(), String> {
         profile: options.profile,
         path: options.path.clone(),
         save: options.save.clone(),
+        renderer: options.renderer,
         redirected: cfg!(windows)
             .then(|| std::env::var_os("LOCALAPPDATA"))
             .flatten(),
@@ -824,6 +832,7 @@ fn launch(mut options: Options) -> Result<(), String> {
         if launcher.opening().is_some() {
             // Once more, so that the words are on the screen for the wait.
             screen.present(&buffer, size)?;
+            options.renderer = launcher.renderer();
             let started = launcher.go_on_opening(within(how, &screen));
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
@@ -910,10 +919,8 @@ fn watch_in(
     options: &Options,
 ) -> Result<(), String> {
     let edition = edition::name(options.profile.unwrap_or_default());
-    if let Some(line) = options.renderer.draw(&mut game.host) {
-        println!("{line}");
-    }
-    let mut meter = Meter::new(options.frame_times);
+    let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
+    println!("{}", drawing.begin(&mut game.host));
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     let mut screenshot = options.screenshot.clone();
@@ -949,11 +956,15 @@ fn watch_in(
             }
         }
         if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
-            meter.toggle(&mut game.host);
+            drawing.toggle_times(&mut game.host);
+        }
+        if screen.window.is_key_pressed(Key::F8, KeyRepeat::No) {
+            let words = drawing.change(&mut game.host);
+            game.chrome.announce_news(&words, poll.t_ms);
         }
         let host = &game.host;
         let now = (
-            (*host.view(), size, host.lens(), meter.shown()),
+            (*host.view(), size, host.lens(), drawing.shown(host)),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
@@ -966,10 +977,9 @@ fn watch_in(
             let world_done = Instant::now();
             let frame = game.chrome.compose(&world, &state);
             buffer = pixels(&frame);
-            if let Some(why) = host.card_failure() {
-                game.chrome.announce_news(&fallen_back(&why), poll.t_ms);
+            if let Some(words) = drawing.drawn(&mut game.host, began, world_done) {
+                game.chrome.announce_news(&words, poll.t_ms);
             }
-            meter.drawn(&mut game.host, began, world_done);
             if let Some(path) = screenshot.take() {
                 write_screenshot(&path, &frame)?;
             }
@@ -1054,10 +1064,8 @@ fn play_in(
         }
     };
     let edition = edition::name(host.profile());
-    if let Some(line) = options.renderer.draw(&mut host) {
-        println!("{line}");
-    }
-    let mut meter = Meter::new(options.frame_times);
+    let mut drawing = Drawing::new(options.renderer, remembered(), options.frame_times);
+    println!("{}", drawing.begin(&mut host));
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1099,11 +1107,15 @@ fn play_in(
         // projection, the session's tick, the trains between two ticks, the
         // orders, the pointer's rubber band, and what the controls show.
         if screen.window.is_key_pressed(Key::F9, KeyRepeat::No) {
-            meter.toggle(&mut host);
+            drawing.toggle_times(&mut host);
+        }
+        if screen.window.is_key_pressed(Key::F8, KeyRepeat::No) {
+            let words = drawing.change(&mut host);
+            chrome.announce_news(&words, poll.t_ms);
         }
         let chrome_shown = chrome.shown();
         let shown_state = (
-            (*host.view(), size, host.lens(), meter.shown()),
+            (*host.view(), size, host.lens(), drawing.shown(&host)),
             host.projection(),
             (host.session().tick(), host.motion()),
             host.orders().len(),
@@ -1118,10 +1130,9 @@ fn play_in(
             let world_done = Instant::now();
             let frame = chrome.compose(&world, &state);
             buffer = pixels(&frame);
-            if let Some(why) = host.card_failure() {
-                chrome.announce_news(&fallen_back(&why), poll.t_ms);
+            if let Some(words) = drawing.drawn(&mut host, began, world_done) {
+                chrome.announce_news(&words, poll.t_ms);
             }
-            meter.drawn(&mut host, began, world_done);
             if let Some(path) = screenshot.take() {
                 write_screenshot(&path, &frame)?;
             }
@@ -1293,17 +1304,21 @@ mod tests {
     }
 
     #[test]
-    fn the_processor_draws_unless_the_card_is_asked_for() {
+    fn who_draws_is_said_or_left_open() {
         let of = |list: &[&str]| {
             parse(&args(list)).map(|options| {
                 let options = options.expect("options");
                 (options.renderer, options.frame_times)
             })
         };
-        assert_eq!(of(&[]), Ok((Renderer::Cpu, false)));
-        assert_eq!(of(&["--renderer", "cpu"]), Ok((Renderer::Cpu, false)));
+        assert_eq!(of(&[]), Ok((None, false)));
+        assert_eq!(of(&["--renderer", "cpu"]), Ok((Some(Renderer::Cpu), false)));
+        assert_eq!(
+            of(&["--renderer", "auto"]),
+            Ok((Some(Renderer::Auto), false))
+        );
         let both = of(&["--renderer", "gpu", "--frame-times"]);
-        assert_eq!(both, Ok((Renderer::Gpu, true)));
+        assert_eq!(both, Ok((Some(Renderer::Gpu), true)));
         assert!(of(&["--renderer"]).is_err());
         assert!(of(&["--renderer", "card"]).is_err());
     }

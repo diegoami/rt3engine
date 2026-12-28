@@ -324,7 +324,8 @@ impl Chrome {
             Control::TakeAny
             | Control::TakeGoods
             | Control::TakeExpress
-            | Control::TakeNamed(_) => self.is_taken(control),
+            | Control::TakeNamed(_)
+            | Control::LeaveWith(_) => self.is_taken(control),
             Control::Engine(index) => {
                 let engines = &self.railway.engines;
                 engines.get(index).is_some_and(|engine| engine.chosen)
@@ -1778,6 +1779,7 @@ impl Chrome {
             ),
             (state.medals.join("\n"), INK),
             (state.unjudged.clone().unwrap_or_default(), MUTED),
+            (state.bars.clone().unwrap_or_default(), INK),
             (
                 match (state.costs, caution) {
                     // In the place of the advice: the page has no line to spare.

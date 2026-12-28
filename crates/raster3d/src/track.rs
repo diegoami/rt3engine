@@ -49,6 +49,8 @@ use crate::Camera3;
 
 /// Track is drawn with its rails and sleepers from this many pixels a cell.
 pub const CLOSE_PIXELS: i64 = 64;
+/// The same through a lens, where the front of the picture is nearer.
+const LENS_PIXELS: f64 = 20.0;
 /// Track is drawn as a strip of its own width from this many.
 pub const STRIP_PIXELS: i64 = 32;
 /// Each rail is this far from the middle, in world units: the original's
@@ -175,7 +177,7 @@ fn pale(base: Rgb) -> Rgb {
 fn units_per_pixel(camera: &Camera3, along: Ground, rise: Ground) -> f64 {
     if camera.reach().is_some() {
         // Laid once for every turn and tilt.
-        return CELL_UNITS as f64 / camera.px_per_cell() as f64;
+        return 1.0 / camera.scale();
     }
     let angle = |value: i64| value as f64 / f64::from(1 << 30);
     let (sin_yaw, cos_yaw) = (angle(camera.sin_yaw), angle(camera.cos_yaw));
@@ -831,7 +833,7 @@ impl Layer<'_, '_, '_> {
 
     /// The length and the spacing of a draft's dashes at the camera's zoom.
     fn dashes(&self) -> (f64, f64) {
-        let pixels = CELL_UNITS as f64 / self.camera.px_per_cell() as f64;
+        let pixels = CELL_UNITS as f64 / self.camera.detail();
         let length = DASH_LENGTH.max(DASH_PIXELS * pixels);
         (length, length * (DASH_SPACING / DASH_LENGTH))
     }
@@ -1363,17 +1365,16 @@ fn grade_colour(grade: Option<&GradeBand>) -> Rgb {
 /// Whether the track of a scene is all drawn here at the camera's zoom: at
 /// the middle zoom built track is the mesh's own strip.
 pub(crate) fn draws_built(camera: &Camera3) -> bool {
-    close(camera) || camera.px_per_cell() < STRIP_PIXELS
+    camera.reach().is_some() || close(camera) || camera.px_per_cell() < STRIP_PIXELS
 }
 
 /// Whether track has its rails and sleepers. Through a lens the front of the
 /// middle zoom is near enough for them.
 fn close(camera: &Camera3) -> bool {
-    let from = match camera.reach() {
-        Some(_) => STRIP_PIXELS,
-        None => CLOSE_PIXELS,
-    };
-    camera.px_per_cell() >= from
+    match camera.reach() {
+        Some(_) => camera.detail() >= LENS_PIXELS,
+        None => camera.px_per_cell() >= CLOSE_PIXELS,
+    }
 }
 
 /// Draws the scene's track, on the ground drawn in blocks of `step` cells.
@@ -1490,7 +1491,7 @@ pub(crate) fn draw(
                 } else {
                     layer.dashed_strip(&line, &look);
                 }
-                if camera.px_per_cell() < STRIP_PIXELS {
+                if camera.detail() < STRIP_PIXELS as f64 && !close {
                     continue;
                 }
                 let run = legs(&line, 0.0);

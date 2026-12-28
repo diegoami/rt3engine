@@ -108,7 +108,7 @@ fn status(train: &TrainStatus) -> Status {
     if train.haul.is_some_and(|haul| haul.trouble.is_some()) {
         return Status::BrokenDown;
     }
-    if train.waiting {
+    if train.waiting || train.waits_for_cars {
         return Status::Waiting;
     }
     match train.trip.map(|trip| trip.stops.last()) {

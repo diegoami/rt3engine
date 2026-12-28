@@ -233,7 +233,7 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
     let Some(mut card) = card() else { return };
     let mut terrain = level(0);
     // Wet: the four cells south west of the middle.
-    for (row, col) in [(12, 12), (12, 13), (13, 12), (13, 13)] {
+    for (row, col) in [(14, 14), (14, 15), (15, 14), (15, 15)] {
         terrain.water[row * SIDE + col] = true;
     }
     // The north half red, the south half white.
@@ -255,9 +255,9 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
         at(&frame, x, y)
     };
     let north = seen(MIDDLE, MIDDLE + 200.0);
-    let south = seen(MIDDLE + 200.0, MIDDLE - 200.0);
+    let south = seen(MIDDLE + 120.0, MIDDLE - 120.0);
     let cell = CELL_UNITS as f64;
-    let wet = seen(13.0 * cell, 13.0 * cell);
+    let wet = seen(15.0 * cell, 15.0 * cell);
     assert!(north[0] > 100 && north[1] < 60, "{north:?}");
     assert!(near(south, [south[0]; 3], 2) && south[0] > 150, "{south:?}");
     assert!(wet[2] > wet[0] + 15 && wet[0] < 100, "{wet:?}");
@@ -409,4 +409,58 @@ fn colours_take_the_place_of_the_picture_and_are_taken_off_again() {
     let green = |[r, g, b]: Rgb| g > r && g > b;
     assert!(green(seen(&[], [MIDDLE + 200.0, MIDDLE + 200.0])));
     assert!(green(seen(&tints[1..], [MIDDLE + 200.0, MIDDLE + 200.0])));
+}
+
+/// The grain is as fine on a steep slope as on level ground, and not drawn out.
+#[test]
+fn the_grain_is_not_drawn_out_on_a_slope() {
+    let Some(mut card) = card() else { return };
+    // Stripes of four texels across the map's north, of 256 to a tile.
+    let stripes = (0..256 * 256).flat_map(|at| match at / 256 / 4 % 2 {
+        0 => [255, 255, 255, 255],
+        _ => [0, 0, 0, 255],
+    });
+    let stripes = Texture::new(vec![(256, stripes.collect())]).unwrap();
+    let mut steep = level(0);
+    // North of the middle it rises four units in each.
+    for row in 17..SIDE {
+        for col in 0..SIDE {
+            steep.heights[row * SIDE + col] = (row as i64 - 16) * 4 * CELL_UNITS * FIXED_PER_UNIT;
+        }
+    }
+    let country = Country {
+        picture: Some((1, vec![128, 128, 128, 0])),
+        grain: Some(Rc::new(stripes)),
+        ..Country::default()
+    };
+    card.country(&steep, &country).unwrap();
+    stand(&mut card, &nothing(), &[], &[]);
+    let view = ViewState::at([MIDDLE, MIDDLE + 150.0], 256).unwrap();
+    let camera = Camera3::new(&view, 0, 0, WIDE, HIGH).unwrap();
+    let camera = camera.with_lens(2.0, Some(&steep));
+    let frame = card.draw(&camera, &nothing(), &[]).unwrap();
+    // How far it is on the slope from one stripe to the next.
+    let column: Vec<(f64, bool)> = (0..HIGH)
+        .filter_map(|y| {
+            let hit = camera.pick(&steep, 160.5, f64::from(y) + 0.5)?;
+            let bright = at(&frame, 160.0, f64::from(y))[0] > 128;
+            (hit.y > 40.0).then_some((hit.y.hypot(hit.z - MIDDLE), bright))
+        })
+        .collect();
+    let changes: Vec<f64> = (column.windows(2))
+        .filter(|pair| pair[0].1 != pair[1].1)
+        .map(|pair| pair[0].0)
+        .collect();
+    assert!(
+        changes.len() > 4,
+        "{} changes in {} rows",
+        changes.len(),
+        column.len()
+    );
+    let along = (changes[0] - changes[changes.len() - 1]).abs() / (changes.len() - 1) as f64;
+    // Four texels of 184 units in 256 are 2.9 units on level ground.
+    assert!(
+        (2.0..4.5).contains(&along),
+        "a stripe is {along} units on the slope"
+    );
 }

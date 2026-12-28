@@ -357,6 +357,8 @@ pub enum Control {
     TakeGoods,
     TakeExpress,
     TakeNamed(usize),
+    /// Lets the train leave with so many cars that hold something at the least.
+    LeaveWith(usize),
     /// Opens the ledger of what trains earned.
     Ledger,
     /// Closes the choice or the ledger, and scrolls it.
@@ -492,6 +494,11 @@ impl Control {
             | Control::TakeNamed(_) => {
                 if let Some((train, station, cargo)) = chrome.chosen_cargo(self) {
                     let _ = host.choose_cargo(train, station, cargo);
+                }
+            }
+            Control::LeaveWith(cars) => {
+                if let Some((train, station)) = chrome.chosen_place() {
+                    let _ = host.wait_for_cars(train, station, cars);
                 }
             }
             Control::OtherBuildings => {
@@ -850,6 +857,8 @@ pub struct ChromeState {
     pub medals: Vec<String>,
     /// Which of its medals this version cannot judge, in a sentence.
     pub unjudged: Option<String>,
+    /// What the map keeps the company from building, in a sentence.
+    pub bars: Option<String>,
     /// The conditions of a scenario judged by its map's own rules, and whether
     /// each holds; empty for another.
     pub steps: Vec<(String, bool)>,
@@ -901,6 +910,7 @@ impl Default for ChromeState {
             objective: None,
             medals: Vec::new(),
             unjudged: None,
+            bars: None,
             steps: Vec::new(),
             guide: Guide::default(),
             outcome: None,

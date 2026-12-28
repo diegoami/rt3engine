@@ -31,6 +31,8 @@ the window already had).
 | What becomes of goods that wait at a station that goes | unknown | |
 | The effect that changes the price of bulldozing (`bulldoze-cost`, 101) is asked for buildings that nobody owns alone | inferred | `0x0044b160` |
 
+**A building that nobody owns costs what it would cost to buy** (`0x0040d540`, in `0x0044b817` to `0x0044b8d0`), a house times its size, times the map's `bulldoze-cost`. The price doubles where another company's track is near, and doubles again where that is nearer than one's own (the distances are read but not checked in a game). **Seen 2026-12-27** in the running original at Badajoz, January 1876: a house of size 1 took $20,000 of the cash and a textile mill $750,000, each at one press and without a question.
+
 **What was paid for each piece is in the map's records**, and adds up to the dollar to what the ledger has of track: $4,909,187 in *Poland* and
 $11,035,386 in *Japan Trembles*, and for the stations $1,100,000 and $1,980,000. So *less any track you've bulldozed* (1318) is each piece's own price
 (**corroborated**). In *War Effort* the pieces add up to $39.8M and the ledger has $33.5M.

@@ -371,6 +371,27 @@ impl Freight {
         })
     }
 
+    /// What a station of a size at a place in terrain cells would have of every cargo but
+    /// passengers, mail and troops, as [`Self::offers`] gives it for one that stands there.
+    pub fn would_offers(&self, x: f64, z: f64, size: usize) -> Vec<Offer> {
+        let ground = &self.map.ground;
+        let Some(stands) = ground.cell_at(x, z) else {
+            return Vec::new();
+        };
+        let cells = reach(ground, x, z, size);
+        let all = (0..self.map.cargo.len()).filter(|&cargo| self.is_freight(cargo));
+        all.map(|cargo| {
+            let (plane, lane) = self.place[cargo];
+            let stock = &self.planes[plane].stock;
+            Offer {
+                cargo,
+                loads: cells.iter().map(|&(cell, _)| stock[cell][lane]).sum(),
+                price: self.price(stands, cargo),
+            }
+        })
+        .collect()
+    }
+
     /// The dry cells that hold most of a cargo, each away from those before it,
     /// for a map of where it is: their middles in terrain cells.
     pub fn richest(

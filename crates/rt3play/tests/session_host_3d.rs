@@ -20,6 +20,9 @@ use engine::world::World;
 use raster2d::palette;
 use rt3_kit::rail::{TrackGraph, TrackPiece};
 use rt3_kit::terrain::HeightGrid;
+use std::time::Duration;
+
+use rt3play::drawing::{Drawing, Remembered, Renderer, REMEMBERED, TRIED};
 use rt3play::{draw, Ground, HostKey, PointerState, Poll, Projection, SessionHost};
 
 /// The frame of every host in this file.
@@ -890,6 +893,82 @@ fn without_its_card_the_view_is_the_processors_again() {
     assert_eq!(camera.sighted(), None, "picking goes by the same camera");
 }
 
+/// The wheel goes from beside a train to the whole map and no farther, over the
+/// sky too, and back to where it was.
+#[test]
+fn on_the_card_the_wheel_has_the_originals_range() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let mut t_ms = 0;
+    let mut turn = |host: &mut SessionHost, wheel: f32| {
+        t_ms += 20;
+        host.poll(&Poll {
+            pointer: PointerState {
+                position: Some((400.0, 5.0)),
+                wheel,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms,
+        });
+    };
+    let away = |host: &SessionHost| {
+        let scale = host.camera().unwrap().scale();
+        raster3d::FOCAL_HEIGHTS * f64::from(HEIGHT) / scale
+    };
+    let eye = |host: &SessionHost| host.camera().unwrap().sighted().unwrap().eye[1];
+    for _ in 0..40 {
+        let before = away(&host);
+        turn(&mut host, 1.0);
+        let step = before / away(&host);
+        assert!((0.999..1.401).contains(&step), "{step} times nearer");
+    }
+    assert!((away(&host) - raster3d::DISTANCES[0]).abs() < 0.1);
+    assert!((25.0..90.0).contains(&eye(&host)), "{}", eye(&host));
+    assert!(host.frame().is_ok());
+    let steps = (0..60)
+        .take_while(|_| {
+            let before = away(&host);
+            turn(&mut host, -1.0);
+            away(&host) > before * 1.001
+        })
+        .count();
+    assert!((18..=22).contains(&steps), "{steps} steps from end to end");
+    assert!((away(&host) - raster3d::DISTANCES[1]).abs() < 50.0);
+    assert!(eye(&host) > 33_000.0);
+    assert!(host.frame().is_ok());
+    assert_eq!(host.card_failure(), None);
+}
+
+/// A flight may go to any zoom between the ends, whichever draws, and has the
+/// place it goes to in the middle.
+#[test]
+fn a_view_from_a_zoom_is_that_zoom_as_far_as_it_goes() {
+    let mut plain = host_3d(game_view());
+    let on_card = host_on_card(game_view());
+    plain.look_from([1500.0, 1700.0], 1.0);
+    let [_, far] = plain.zoom_ends();
+    assert_eq!(far, 3.0);
+    assert_eq!((plain.view().px_per_cell(), plain.lens()), (8, 1.0));
+    let Some(mut host) = on_card else { return };
+    let [near, far] = host.zoom_ends();
+    assert!((-0.5..1.0).contains(&far) && near > 9.0, "{near} to {far}");
+    for (asked, given) in [
+        (5.5, 5.5),
+        (2.0, 2.0),
+        (-3.0, far),
+        (20.0, near),
+        (3.0, 3.0),
+    ] {
+        let place = [1500.0, 1700.0];
+        host.look_from(place, asked);
+        let scale = host.camera().unwrap().scale() * 92.0;
+        assert!((scale.log2() - given).abs() < 1e-6, "{asked}: {scale}");
+        assert_eq!(host.view().centre(), place);
+    }
+}
+
 /// The overview's outline ends short of the horizon, which has no end.
 #[test]
 fn on_the_card_the_outline_stays_near_the_view() {
@@ -919,4 +998,129 @@ fn a_card_changes_nothing_in_the_2d_view() {
     assert_eq!(host.view_outline(), flat.view_outline());
     host.toggle_view();
     assert!(host.frame().unwrap() == seen);
+}
+
+/// A folder for what is remembered, gone with the test.
+struct Saves(std::path::PathBuf);
+
+impl Saves {
+    fn new(tag: &str) -> Saves {
+        let name = format!("rt3play-drawing-{tag}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        Saves(dir)
+    }
+
+    fn remembered(&self) -> Remembered {
+        let shelf = rt3play::launch::Shelf::new(self.0.clone(), String::new());
+        Remembered::beside(Some(&shelf))
+    }
+
+    fn file(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.0.join(name)).ok()
+    }
+}
+
+impl Drop for Saves {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const PICTURE: Duration = Duration::from_millis(20);
+
+/// The key takes the card and gives it back, and the last choice is remembered.
+#[test]
+fn who_draws_is_changed_in_the_game_and_remembered() {
+    let saves = Saves::new("change");
+    let mut host = host_3d(game_view());
+    if host_on_card(game_view()).is_none() {
+        return;
+    }
+    let mut drawing = Drawing::new(Some(Renderer::Software), saves.remembered(), false);
+    drawing.begin(&mut host);
+    assert!(host.card_name().is_some());
+    assert!(
+        saves.file(TRIED).is_some(),
+        "it is written down until a picture"
+    );
+    host.frame().expect("a picture");
+    assert_eq!(drawing.after(&mut host, PICTURE), None);
+    assert!(saves.file(TRIED).is_none());
+    assert_eq!(saves.file(REMEMBERED), None, "nothing was chosen");
+    let shown = drawing.shown(&host);
+    drawing.change(&mut host);
+    assert_eq!(host.card_name(), None);
+    assert_ne!(drawing.shown(&host), shown, "the window draws anew");
+    assert_eq!(saves.remembered().renderer(), Some(Renderer::Cpu));
+    let plain = host_3d(game_view()).frame().expect("a picture");
+    assert!(host.frame().expect("a picture") == plain);
+    let words = drawing.change(&mut host);
+    assert_eq!(
+        host.card_name(),
+        None,
+        "from the processor only a real card is taken: {words}"
+    );
+    assert_eq!(saves.remembered().renderer(), Some(Renderer::Auto));
+}
+
+/// A program that acts as a card is not taken by itself.
+#[test]
+fn by_itself_only_a_real_card_is_taken() {
+    let real = gpu3d::Card::find(gpu3d::Which::Real).is_ok();
+    let mut host = host_3d(game_view());
+    let saves = Saves::new("itself");
+    let mut drawing = Drawing::new(None, saves.remembered(), false);
+    let line = drawing.begin(&mut host);
+    assert_eq!(host.card_name().is_some(), real, "{line}");
+    assert_eq!(line.contains("by the processor"), !real, "{line}");
+    assert_eq!(saves.file(TRIED).is_some(), real);
+}
+
+/// A start that ended while the card was tried is not repeated by itself, but when asked.
+#[test]
+fn a_try_that_never_came_to_a_picture_is_not_made_again() {
+    let saves = Saves::new("tried");
+    std::fs::create_dir_all(&saves.0).expect("a folder");
+    std::fs::write(saves.0.join(TRIED), "").expect("a file");
+    let mut host = host_3d(game_view());
+    let line = Drawing::new(None, saves.remembered(), false).begin(&mut host);
+    assert!(line.contains("F8") && host.card_name().is_none(), "{line}");
+    assert!(saves.file(TRIED).is_some(), "nor the time after");
+    Drawing::new(None, saves.remembered(), false).change(&mut host);
+    assert_eq!(saves.file(TRIED).is_some(), host.card_name().is_some());
+}
+
+/// Slowness is told once, after some seconds of it, and nothing is changed for it.
+#[test]
+fn a_slow_card_is_told_of_once_and_kept() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let ms = Duration::from_millis;
+    let told = |host: &mut SessionHost, times: &[u64]| -> Vec<String> {
+        let saves = Remembered::default();
+        let mut drawing = Drawing::new(Some(Renderer::Software), saves, false);
+        let words = times
+            .iter()
+            .filter_map(|time| drawing.after(host, ms(*time)));
+        words.collect()
+    };
+    assert!(told(&mut host, &[99; 200]).is_empty());
+    // Now and then a long one, as when a month begins.
+    let some: Vec<u64> = (0..200)
+        .map(|nth| if nth % 3 == 0 { 400 } else { 12 })
+        .collect();
+    assert!(told(&mut host, &some).is_empty());
+    assert!(told(&mut host, &[150; 29]).is_empty(), "not yet");
+    let words = told(&mut host, &[150; 200]);
+    assert_eq!(words.len(), 1);
+    assert!(
+        words[0].contains("150 ms") && words[0].contains("F8"),
+        "{words:?}"
+    );
+    assert!(host.card_name().is_some());
+    // The processor's own pictures are not the card's.
+    host.draw_by_processor();
+    assert!(told(&mut host, &[150; 200]).is_empty());
 }

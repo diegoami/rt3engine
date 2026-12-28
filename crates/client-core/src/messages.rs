@@ -84,6 +84,7 @@ pub const TABLE: &[Message] = &[
     ),
     own("CrossesFootprint", "The track crosses a building"),
     own("TooSharp", "The track bends too sharply"),
+    own("TooSteep", "The ground is too steep there"),
     own("TooShort", "The track is too short"),
     own("TooLong", "The track is too long"),
     own("SelfOverlap", "The track crosses itself"),

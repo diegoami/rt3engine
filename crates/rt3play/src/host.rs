@@ -499,6 +499,19 @@ fn train_state(train: &TrainStatus) -> String {
     let Some(trip) = train.trip else {
         return end();
     };
+    if train.waits_for_cars {
+        if let Some(at) = trip.stops.last() {
+            let stops = trip.schedule.stops.iter();
+            let slot = stops.map(|stop| &stop.station);
+            let mut slot = slot.filter(|station| station.label == at.station);
+            let slot = slot.next().map(|station| station.slot);
+            let least = slot
+                .zip(train.least)
+                .map_or(0, |(slot, least)| least.at(slot));
+            let loaded = train.loaded;
+            return format!("waiting for cars at {}, {loaded} of {least}", at.station);
+        }
+    }
     // Dwelling at the stop it reached last, or on its way to the one after the
     // stops it has reached.
     match trip.stops.last() {
@@ -759,6 +772,7 @@ impl SessionHost {
             Projection::Planar => Projection::ThreeD,
             Projection::ThreeD => Projection::Planar,
         };
+        self.lens = 1.0;
         self.core.view_changed();
         self.projection
     }
@@ -783,14 +797,22 @@ impl SessionHost {
         self.card = OnCard::with(card);
     }
 
+    /// Draws it with the processor again.
+    pub fn draw_by_processor(&mut self) {
+        (self.card, self.lens) = (OnCard::default(), 1.0);
+    }
+
     /// The card the 3D view is drawn on.
     pub fn card_name(&self) -> Option<String> {
         self.card.name()
     }
 
     /// Why the card is not drawn on any more, once.
-    pub fn card_failure(&self) -> Option<String> {
-        self.card.failure()
+    pub fn card_failure(&mut self) -> Option<String> {
+        let why = self.card.failure()?;
+        // What only the card draws at any size.
+        self.lens = 1.0;
+        Some(why)
     }
 
     /// Writes a line into the world's upper right corner, or none.
@@ -1352,32 +1374,83 @@ impl SessionHost {
         if self.serve(&event) || self.deal(&event) || self.keeps_from_core(&event) {
             return;
         }
-        let kept = self.kept_by(&event);
+        if let InputEvent::Zoom {
+            steps,
+            anchor_world,
+        } = event
+        {
+            if self.in_perspective() {
+                self.zoom_through_lens(steps, anchor_world);
+                return;
+            }
+        }
         let world = self.session.track_world_for(self.laid_as);
         self.core.input(event, &world);
-        if let Some((pixel, hit)) = kept {
-            // The height the view turns about is another after a zoom.
-            for _ in 0..3 {
-                let Ok(camera) = self.camera() else { break };
-                let [x, z] = camera.ground(pixel.0, pixel.1, hit.y);
-                let (dx_world, dz_world) = (x - hit.x, z - hit.z);
-                let pan = InputEvent::Pan { dx_world, dz_world };
-                self.core.input(pan, &world);
-            }
+        let _ = self.flush();
+    }
+
+    /// Moves the view in perspective nearer or farther by steps of the wheel, as
+    /// far as the original's goes, and keeps the ground at `anchor` on its pixel.
+    fn zoom_through_lens(&mut self, steps: i32, anchor: WorldPoint) {
+        let kept = self.kept_by(anchor);
+        let [most, least] = self.zoom_ends();
+        let wanted = self.zoom() + f64::from(steps) * raster3d::WHEEL_STEP.log2();
+        self.set_zoom(wanted.clamp(least, most), anchor);
+        let world = self.session.track_world_for(self.laid_as);
+        // The height the view turns about is another after a zoom.
+        for _ in 0..3 {
+            let (Some((pixel, hit)), Ok(camera)) = (kept, self.camera()) else {
+                break;
+            };
+            let [x, z] = camera.ground(pixel.0, pixel.1, hit.y);
+            let (dx_world, dz_world) = (x - hit.x, z - hit.z);
+            let pan = InputEvent::Pan { dx_world, dz_world };
+            self.core.input(pan, &world);
         }
         let _ = self.flush();
     }
 
-    /// The ground a zoom keeps on its pixel in perspective, and the pixel.
-    fn kept_by(&self, event: &InputEvent) -> Option<((f64, f64), raster3d::Hit)> {
-        let InputEvent::Zoom { anchor_world, .. } = event else {
-            return None;
-        };
-        if !self.in_perspective() {
-            return None;
+    /// Sets the zoom in powers of two of a cell's pixels: the next level under it,
+    /// and the lens for the rest.
+    fn set_zoom(&mut self, zoom: f64, anchor: WorldPoint) {
+        let levels = [
+            (8.0, ZoomLevel::Street),
+            (7.0, ZoomLevel::Detail),
+            (6.0, ZoomLevel::Close),
+            (5.0, ZoomLevel::Game),
+            (3.0, ZoomLevel::Region),
+        ];
+        let level = levels.into_iter().find(|(from, _)| *from <= zoom + 1e-6);
+        self.bring_to(
+            level.map_or(ZoomLevel::Overview, |(_, level)| level),
+            anchor,
+        );
+        self.lens = (zoom - f64::from(self.view().px_per_cell()).log2()).exp2();
+    }
+
+    /// Brings the view state to a level of the zoom.
+    fn bring_to(&mut self, level: ZoomLevel, anchor_world: WorldPoint) {
+        let world = self.session.track_world_for(self.laid_as);
+        for _ in 0..8 {
+            let now = self.core.view().zoom_level();
+            if now == level {
+                break;
+            }
+            let steps = if now < level { 1 } else { -1 };
+            let zoom = InputEvent::Zoom {
+                steps,
+                anchor_world,
+            };
+            self.core.input(zoom, &world);
         }
+        let _ = self.flush();
+    }
+
+    /// The ground a zoom about `anchor` keeps on its pixel in perspective, and
+    /// the pixel.
+    fn kept_by(&self, anchor: WorldPoint) -> Option<((f64, f64), raster3d::Hit)> {
         let camera = self.camera().ok()?;
-        let [x, z] = scene::fixed_point(*anchor_world);
+        let [x, z] = scene::fixed_point(anchor);
         let height = camera.turns_at() * scene::HEIGHT_FIXED_PER_UNIT as f64;
         let pixel = camera.pixel([x, height.round() as i64, z]);
         let hit = camera.pick(self.terrain.as_ref()?, pixel.0, pixel.1)?;
@@ -1558,6 +1631,22 @@ impl SessionHost {
             train,
             station,
             cargo,
+        })
+    }
+
+    /// Says with how many cars that hold something a train leaves, all of its stops or one of
+    /// its stations, at the least.
+    pub fn wait_for_cars(
+        &mut self,
+        train: usize,
+        station: Option<usize>,
+        cars: usize,
+    ) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
         })
     }
 
@@ -2670,7 +2759,13 @@ impl SessionHost {
 
     /// Moves the view over a point at any zoom, in powers of two of a cell's pixels: the
     /// picture of the next zoom that shows as much is drawn larger.
-    pub(crate) fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+    pub fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+        if self.in_perspective() {
+            let [near, far] = self.zoom_ends();
+            self.set_zoom(zoom.clamp(far, near), at);
+            self.look_at_ground(at);
+            return;
+        }
         let levels = [
             (8.0, ZoomLevel::Street),
             (7.0, ZoomLevel::Detail),
@@ -2681,6 +2776,17 @@ impl SessionHost {
         let (from, level) = level.unwrap_or((3.0, ZoomLevel::Region));
         self.look_closely(at, level);
         self.lens = (zoom - from).exp2().max(1.0);
+    }
+
+    /// The nearest and the farthest zoom of [`SessionHost::look_from`]: in
+    /// perspective those of the original's camera, for a world of this height.
+    pub fn zoom_ends(&self) -> [f64; 2] {
+        if !self.in_perspective() {
+            return [10.0, 3.0];
+        }
+        let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
+        let cell = client_core::scene::CELL_UNITS as f64;
+        raster3d::DISTANCES.map(|away| (focal / away * cell).log2())
     }
 
     /// The ground in the middle of the picture.
@@ -2714,22 +2820,17 @@ impl SessionHost {
         !self.unlaid.is_empty() || self.near.is_some()
     }
 
+    /// Takes the picture at its own size again. In perspective every size is its own.
     pub(crate) fn drop_lens(&mut self) {
-        self.lens = 1.0;
+        if !self.in_perspective() {
+            self.lens = 1.0;
+        }
     }
 
     /// Moves the view over a point at a zoom.
     pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
-        for _ in 0..8 {
-            let now = self.core.view().zoom_level();
-            if now == zoom {
-                break;
-            }
-            self.input(InputEvent::Zoom {
-                steps: if now < zoom { 1 } else { -1 },
-                anchor_world: at,
-            });
-        }
+        self.bring_to(zoom, at);
+        self.lens = 1.0;
         self.look_at_ground(at);
     }
 
@@ -3322,6 +3423,9 @@ impl SessionHost {
                 Serves::Shed => "built a maintenance shed".to_string(),
             },
             SessionOrder::ChooseCargo { train, .. } => format!("chose train {train}'s cargo"),
+            SessionOrder::WaitForCars { train, .. } => {
+                format!("set how many cars train {train} waits for")
+            }
             SessionOrder::BuyAccess { .. } => "bought rights".to_string(),
             SessionOrder::BuyIndustry { .. } => "bought an industry".to_string(),
             SessionOrder::BuildIndustry { .. } => "built an industry".to_string(),
@@ -3485,6 +3589,9 @@ impl SessionHost {
                 if self.doubling() && self.core.track().draft().is_none() {
                     lines.push("Click a line of yours to give it a second track".to_string());
                 }
+                if self.session.bars_now().apart {
+                    lines.extend(crate::words::bars(self.session.build_bars()));
+                }
                 if let Some(left) = self.session.track_left() {
                     lines.push(format!("This map lets you lay {left} more pieces of track"));
                 }
@@ -3594,6 +3701,7 @@ impl SessionHost {
             objective: goal.as_ref().map(|goal| goal.objective.clone()),
             medals: goal.as_ref().map_or(Vec::new(), |goal| goal.medals.clone()),
             unjudged: goal.as_ref().and_then(|goal| goal.unjudged.clone()),
+            bars: crate::words::bars(session.build_bars()),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {

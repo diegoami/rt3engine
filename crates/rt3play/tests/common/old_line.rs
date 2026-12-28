@@ -54,6 +54,7 @@ pub fn game_over(session: Session) -> Session {
         locomotive: "Planet Loco".to_string(),
         cars: 3,
         cargo: vec![Cargo::Any; stops.len()],
+        least: vec![0; stops.len()],
         stops,
         next: None,
         bought: 1_836,

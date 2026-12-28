@@ -13,6 +13,7 @@
 //! go-west-003.note            what the screen says about it
 //! british-isles-004.gms       the original's save it was begun from, if it was (#603)
 //! installation.txt            the game folder, remembered
+//! drawing.txt                 who draws the 3D view, if it was chosen
 //! community-106/              the same four of RT3 1.06
 //! community-106-full/         and of 1.06 with all it adds (#458)
 //! ```
@@ -44,6 +45,7 @@ use rt3ctl::session_cmd::{
 
 use crate::chrome::{Chrome, ChromeState, Rect};
 use crate::clock::SessionClock;
+use crate::drawing::{Remembered, Renderer};
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
@@ -795,6 +797,8 @@ pub struct Search {
     /// On Windows `%LOCALAPPDATA%`, under which it keeps what an old program writes to a
     /// folder it may not write to ([`originals::redirected`]).
     pub redirected: Option<OsString>,
+    /// Who it was told is to draw the 3D view, else what is remembered.
+    pub renderer: Option<Renderer>,
     /// The profiles' variables, in the order of [`Profile::ALL`].
     pub homes: [Option<OsString>; 3],
 }
@@ -949,6 +953,8 @@ pub enum Target {
     Older,
     /// Change to the next installation profile.
     Edition,
+    /// Have the graphics card draw the 3D view, or the processor.
+    Drawing,
     /// Show the recorded games that lie beside the program, choose one, and watch it.
     Wins,
     Win(usize),
@@ -1158,6 +1164,8 @@ pub struct Launcher {
     /// The game that was opened to be watched.
     shown: Option<Shown>,
     quitting: bool,
+    /// Who is to draw the 3D view, where that was asked for or chosen.
+    renderer: Option<Renderer>,
     hover: Option<Target>,
     /// What the held press began on; the outer `Some` is a held press.
     pressed: Option<Option<Target>>,
@@ -1185,13 +1193,15 @@ const LOOK: [i64; 4] = [222, 236, 356, 50];
 const PANEL: [i64; 4] = [222, 292, 356, 244];
 const ROWS_INSET: i64 = 28;
 const ROW: i64 = 22;
-/// Quit stood alone in the middle before the other came beside it (#458), and
-/// still lies under where its middle was.
-const QUIT: [i64; 4] = [222, 542, 84, 44];
-const WINS: [i64; 4] = [310, 542, 108, 44];
+/// Quit, who draws, the recorded games and the version share the row that Quit once had
+/// alone. The recorded games lie where its middle was: a click of habit changes nothing there.
+const QUIT: [i64; 4] = [222, 542, 60, 44];
+const DRAWING: [i64; 4] = [285, 542, 80, 44];
+const GRAPHICS: &str = "Graphics";
+const WINS: [i64; 4] = [368, 542, 88, 44];
 /// The first row of the page of recorded games.
 const FIRST_WIN: i64 = 176;
-const EDITION: [i64; 4] = [422, 542, 156, 44];
+const EDITION: [i64; 4] = [459, 542, 119, 44];
 const MARGIN: i64 = 10;
 /// The page of a save, over the whole column, with its two buttons.
 const PAGE_OF_A_SAVE: [i64; 4] = [222, 128, 356, 408];
@@ -1228,6 +1238,8 @@ impl Launcher {
         let nothing = Err(String::new());
         let mut launcher = Launcher::new(size, Rc::new(Skin::plain()), None, nothing);
         let profile = search.profile.unwrap_or_default();
+        let remembered = Remembered::beside(all.as_ref());
+        launcher.renderer = search.renderer.or_else(|| remembered.renderer());
         launcher.all = all;
         launcher.search = search;
         launcher.change(profile, boxes);
@@ -1279,6 +1291,7 @@ impl Launcher {
         root: Result<PathBuf, String>,
     ) -> Launcher {
         let mut launcher = Launcher {
+            renderer: None,
             width,
             height,
             skin,
@@ -1645,6 +1658,13 @@ impl Launcher {
             ));
         }
         targets.push(placed(
+            Target::Drawing,
+            DRAWING,
+            GRAPHICS,
+            self.draws().to_string(),
+            true,
+        ));
+        targets.push(placed(
             Target::Edition,
             EDITION,
             edition::name(self.profile),
@@ -1656,7 +1676,7 @@ impl Launcher {
             Target::Wins,
             WINS,
             "Recorded",
-            "games to watch".to_string(),
+            "to watch".to_string(),
             self.root.is_ok(),
         ));
         targets
@@ -1701,6 +1721,18 @@ impl Launcher {
         targets
     }
 
+    /// Who was asked to draw the 3D view; `None` for by itself.
+    pub fn renderer(&self) -> Option<Renderer> {
+        self.renderer
+    }
+
+    fn draws(&self) -> &'static str {
+        match self.renderer {
+            Some(Renderer::Cpu) => "processor",
+            _ => "on the card",
+        }
+    }
+
     /// The first of the list's page, and how many the list has.
     fn listed(&self) -> (usize, usize) {
         match self.of_the_original {
@@ -1723,6 +1755,7 @@ impl Launcher {
         }
         targets.push(placed(Target::Back, BACK, "Back", ""));
         let version = edition::name(self.profile);
+        targets.push(placed(Target::Drawing, DRAWING, GRAPHICS, self.draws()));
         targets.push(placed(Target::Edition, EDITION, version, "change version"));
         targets.push(placed(Target::Quit, QUIT, "Quit", ""));
         targets
@@ -1828,6 +1861,11 @@ impl Launcher {
                 };
             }
             Target::Edition => self.opening = Some(Choice::Edition(edition::next(self.profile))),
+            Target::Drawing => {
+                let processor = self.renderer != Some(Renderer::Cpu);
+                self.renderer = processor.then_some(Renderer::Cpu);
+                Remembered::beside(self.all.as_ref()).keep(processor);
+            }
             Target::Quit => self.quitting = true,
         }
     }

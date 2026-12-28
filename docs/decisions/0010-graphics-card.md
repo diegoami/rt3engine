@@ -54,8 +54,8 @@ The owner's yes is to `wgpu`, not yet to `winit`. That is proposed apart, with t
 
 - `wgpu` is held at exactly 31.0.1 in `crates/gpu3d/Cargo.toml`, with the features `wgsl`, `vulkan`, `dx12`, `gles` and `std` and no
   others. `Cargo.lock` holds every version. Only `rt3play` depends on the crate.
-- It is on trial: `--renderer gpu` turns it on, and without that the processor draws as before. (The proposal had the card by
-  default and `--software` to turn it off.) The choice by itself and a switch in the launcher come when the owner has seen it run.
+- It began on trial, behind `--renderer gpu`. The owner ran it on their Windows PC and said on 27 December 2026: "yes, with the graphics
+  card, make it automatic". So a real card is taken by itself. `F8`, a button of the launcher and `--renderer cpu` go back to the processor.
 - Where there is no card, or it fails in the middle of a game, the processor draws and a line says why.
 - The 89 packages that came into `Cargo.lock` for all systems are under MIT, Apache-2.0, Zlib, BSD-2-Clause, ISC or the Unlicense, most of them at our
   choice; one (`unicode-ident`) adds Unicode-3.0, which covers its tables. None is copyleft. (`cargo metadata`, the field `license`.)

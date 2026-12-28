@@ -3,7 +3,7 @@
 
 use client_core::scene::{self, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT};
 use client_core::view::ViewState;
-use raster3d::{ground_at, Camera3, Laid};
+use raster3d::{ground_at, Camera3, Laid, DEFAULT_PITCH};
 
 const SIDE: usize = 65;
 
@@ -57,7 +57,8 @@ fn what_a_pixel_picks_is_on_that_pixel_and_on_the_ground() {
             assert!((ground - hit.y).abs() < 1e-3, "{ground} and {}", hit.y);
             let (px, py) = camera.pixel(fixed([hit.x, hit.y, hit.z]));
             let off = (px - x).hypot(py - y);
-            assert!(off < 0.6, "{off} pixels off at ({x}, {y})");
+            // A sixteenth of a unit just under a low eye is most of a pixel.
+            assert!(off < 1.0, "{off} pixels off at ({x}, {y})");
         }
     }
     assert!(found > 1000, "{found}");
@@ -108,7 +109,7 @@ fn a_cell_in_the_middle_is_as_wide_as_the_zoom_says_and_a_nearer_one_wider() {
 }
 
 #[test]
-fn a_zoom_about_a_point_keeps_it_on_its_pixel_over_level_ground() {
+fn a_zoom_about_a_point_keeps_it_near_its_pixel_over_level_ground() {
     let mut level = hills();
     level.heights.fill(100 * scene::HEIGHT_FIXED_PER_UNIT);
     let mut view = ViewState::at([MIDDLE, MIDDLE], 32).unwrap();
@@ -119,7 +120,8 @@ fn a_zoom_about_a_point_keeps_it_on_its_pixel_over_level_ground() {
     let hit = seen(&view).pick(&level, 700.0, 480.0).unwrap();
     view.zoom(1, seen(&view).zoom_anchor(&hit));
     let (x, y) = seen(&view).pixel(fixed([hit.x, hit.y, hit.z]));
-    assert!((x - 700.0).hypot(y - 480.0) < 0.5, "({x}, {y})");
+    // The tilt goes with the zoom, and the host puts right what that moves.
+    assert!((x - 700.0).hypot(y - 480.0) < 25.0, "({x}, {y})");
 }
 
 #[test]
@@ -213,4 +215,35 @@ fn the_eye_is_never_inside_a_mountain() {
     let lifted = low.with_lens(1.0, Some(&terrain)).sighted().unwrap().eye;
     assert_eq!((lifted[0], lifted[2]), (eye[0], eye[2]));
     assert!(lifted[1] > 900.0, "{} over the ground", lifted[1]);
+}
+
+/// The original's own places, read from its memory over ground 88.6 units high:
+/// how high its eye was and how far down it looked.
+#[test]
+fn the_camera_goes_the_way_of_the_originals() {
+    let mut level = hills();
+    level
+        .heights
+        .fill((88.6 * FIXED_PER_UNIT as f64).round() as i64);
+    let places = [
+        (119.1, 5.7, 36.0),
+        (134.4, 19.1, 140.0),
+        (301.2, 27.4, 462.0),
+        (653.7, 34.5, 998.0),
+        (1_811.6, 45.3, 2_424.0),
+        (4_076.8, 56.1, 4_805.0),
+        (12_124.1, 76.0, 12_404.0),
+        (33_618.9, 84.3, 33_700.0),
+    ];
+    for (height, down, away) in places {
+        let view = ViewState::at([MIDDLE, MIDDLE], 32).unwrap();
+        let camera = Camera3::new(&view, 0, DEFAULT_PITCH, 1024, 768).unwrap();
+        // So large that the middle is as far away as the original's was.
+        let by = raster3d::FOCAL_HEIGHTS * 768.0 / away * CELL_UNITS as f64 / 32.0;
+        let seen = camera.with_lens(by, Some(&level)).sighted().unwrap();
+        let tilt = (-seen.forward[1]).asin().to_degrees();
+        assert!((tilt - down).abs() < 0.7, "{tilt} degrees, not {down}");
+        let off = (seen.eye[1] - height).abs() / height;
+        assert!(off < 0.03, "{} high, not {height}", seen.eye[1]);
+    }
 }

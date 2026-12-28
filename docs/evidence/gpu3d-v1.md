@@ -1,14 +1,21 @@
 # The 3D view on the graphics card
 
 Date: 2026-12-27. Issue #677, decision [0010](../decisions/0010-graphics-card.md). Code: `crates/gpu3d`,
-`crates/raster3d/src/lens.rs`, `crates/rt3play/src/on_card.rs`.
+`crates/raster3d/src/lens.rs`, `crates/rt3play/src/{on_card,drawing}.rs`.
 
-`rt3play --renderer gpu` draws the 3D view on the graphics card. It is on trial and off by default. It is display
-alone: no rule, order or digest of the simulation is touched, and the processor's renderer and its golden pictures are as they were.
+`rt3play` draws the 3D view on the graphics card. The owner ran it on their Windows PC on 27 December 2026 ("It looks great") and wants it
+to go by itself, which it does since then. It is display alone: no rule, order or digest of the simulation is touched, and the processor's
+renderer and its golden pictures are as they were.
 
 ## For the player
 
-    rt3play.exe --renderer gpu --frame-times
+- Where the computer has a graphics card, it draws. Else the processor does. A line on the console says which.
+- `F8` changes over in a game, and the button *Graphics* in the launcher. That is remembered in `drawing.txt` beside the saved games.
+- `--renderer cpu` or `gpu` holds for one start and is not remembered; `auto` is as if nothing were.
+- A card that fails during a game is let go of, and the processor goes on. The window says so.
+- A card whose pictures take over 100 ms in the middle of the last 30 is told of once, with the key. Nothing is changed for it.
+- A driver can end the program. So `drawing-tried.txt` is there from the first call of the card to its first picture. A start that finds it takes the
+  processor and says that `F8` tries the card again. A program that is closed in that moment by hand leaves it too.
 
 `F9` shows and hides the same line in the upper right of the world, for example
 
@@ -18,9 +25,9 @@ alone: no rule, order or digest of the simulation is touched, and the processor'
 picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Both are the middle one of the last 60
 pictures, and *longest* is the longest of them. 33 ms are 30 pictures a second.
 
-Where no card is found, or it fails during a game, the processor draws and a line on the console says why; a failure in a game is
-said in the window too. A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
-not taken: it is slower than the processor's own way. `--renderer software` takes it all the same, for trials.
+A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
+not taken: it is slower than the processor's own way. `--renderer software` takes it all the same, for trials. No test takes a card
+by itself but the one that asks whether only a real one is.
 
 ## The camera
 
@@ -28,7 +35,7 @@ not taken: it is slower than the processor's own way. `--renderer software` take
 | --- | --- | --- |
 | Perspective, 80.3 degrees from top to bottom | focal length 1.1852 of half the height | the original's own projection matrix, read from its memory |
 | Near plane | 8 units | the same |
-| Distance | a cell in the middle of the picture is as wide as the zoom says | declared: zooms, turns and tilts stay as they are |
+| Distance and tilt | the original's path, from 36 to 33,700 units | [`camera-path-v1.md`](camera-path-v1.md) |
 | Height it turns about | the mean of the ground round the middle, a sixth of the distance to each side | declared |
 | Eye | at least 30 units over the ground | declared |
 
@@ -36,18 +43,16 @@ The camera is `raster3d::Camera3` with a lens. Picking, dragging, zooming, names
 answer in perspective. So the pointer, the tools and the picture cannot disagree. Names and coins
 of what is drawn at less than 0.3 of the middle's size are left out, for on the horizon they would stand one over the other.
 
-The original's range, from the whole map to beside a train, is **not** done: the zooms are ours.
-
 ## What is drawn
 
 | | how | basis |
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
-| Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | the original's shader text. Its size (184 units), strength (1.6) and fading (1,500 to 6,000 units) are chosen by eye |
+| Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
 | Sea and rivers | the map's water table, smooth between cells, the bed showing near the shore, brighter at a low angle | table: the map. The rest is declared |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
-| Track, drafts, boxes | the faces of the processor's view | as there; its rails show from the middle zoom on |
+| Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
@@ -72,6 +77,7 @@ stand is worked out anew only when something is built or a month begins: 33 ms.
 | `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn |
 | `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |
 | `crates/rt3play/tests/session_host_3d.rs` | track laid, a train bought and sent off by clicks in perspective, and the orders replay to the same digest; wheel and drag keep the ground under the pointer; with a lost card the picture is the processor's to the byte; the 2D view is the same |
+| the same, and `launcher.rs` | who draws is changed by key and by button and remembered; by itself only a real card is taken; a try that never came to a picture is not made again; slowness is told once |
 | `crates/rt3play/tests/window_on_card.rs` | over a map of the installation: a cargo's map colours the ground and leaves it as it was, and the game's digest stays |
 
 The tests that need a card run on Mesa's software Vulkan. Where there is none they print `skipped:` and check nothing.
@@ -88,4 +94,4 @@ Cloud machine with four cores, no graphics card: Mesa's llvmpipe draws, one samp
 | a line being drawn there, the view at rest | 25 ms (1920 x 1080) | 24 ms (320 x 200) |
 
 At 320 x 200 nearly all is work on corners, which a real card does itself, and laying out, which it does not.
-**Not known: the time on a real card, and whether it runs on Windows at all.** It type-checks for `x86_64-pc-windows-gnu`.
+**Not known: the time on a real card.** It runs on the owner's Windows PC; they gave no figures yet.

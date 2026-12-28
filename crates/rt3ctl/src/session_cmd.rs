@@ -37,7 +37,7 @@ use engine::track::{BuildTrackPath, Join, Stretch};
 use rt3_kit::profile::{Identity, Installation, Profile, Rules, SCHEME};
 use rt3_kit::save::{self, sha256};
 use rt3_kit::sparse::SparseBlobCollection;
-use rt3_kit::trade::limits_track;
+use rt3_kit::trade::{build_bars, limits_track, BuildBars};
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
@@ -85,7 +85,7 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 ];
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 35] = [
+const BOOT_FIELDS: [&str; 36] = [
     LEVEL,
     COUNTS,
     "save",
@@ -108,6 +108,7 @@ const BOOT_FIELDS: [&str; 35] = [
     "services",
     "standing",
     "track_limit",
+    "build_bars",
     "rivals",
     COMPUTER_PLAYERS,
     "towns",
@@ -422,7 +423,7 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused an order that takes something down.
     TakeDownRefused(String),
-    /// The engine refused a `ChooseCargo`.
+    /// The engine refused a `ChooseCargo` or a `WaitForCars`.
     CargoRefused(String),
     /// The engine refused a `BuyAccess`.
     AccessRefused(String),
@@ -1026,7 +1027,8 @@ enum BootSource {
     /// With `pull` locomotives differ in what they pull, and slopes slow a train. With
     /// `services` towers and sheds alone give trains water, sand and oil. With
     /// `standing` the railways the map starts with stand, and the player runs their own.
-    /// With `track_limit` the company lays no more track than the map's events let it. With
+    /// With `track_limit` the company lays no more track than the map's events let it, and
+    /// with `build_bars` it builds what the map lets it alone. With
     /// `rivals` the other companies of the map do business, and from version 2 on found
     /// others and lay lines, and from version 3 on everybody deals in their shares and the
     /// player can buy them. From version 2 of `money` on the player's own company can end.
@@ -1050,6 +1052,7 @@ enum BootSource {
         services: Option<u32>,
         standing: bool,
         track_limit: bool,
+        build_bars: bool,
         rivals: Option<u32>,
         computer_players: u8,
         towns: Option<u32>,
@@ -1105,8 +1108,10 @@ pub(crate) const DENSITY_SINCE: u32 = 2;
 pub(crate) const BOOKS_SINCE: u32 = 3;
 /// Since this one the economy goes on as it is driven in the save.
 pub(crate) const ECONOMY_SINCE: u32 = 4;
+/// Since this one what the scenario keeps the player from building holds.
+pub(crate) const BARS_SINCE: u32 = 5;
 /// Since this one an industry that was upgraded is so, and the others go on towards it.
-pub(crate) const UPGRADES_SINCE: u32 = 5;
+pub(crate) const UPGRADES_SINCE: u32 = 6;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -1353,6 +1358,7 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             services,
             standing,
             track_limit,
+            build_bars,
             rivals,
             computer_players,
             towns,
@@ -1421,6 +1427,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent where the map does not limit track, and where it was not heeded.
             if *track_limit {
                 value["boot"]["track_limit"] = json!(engine::session::TRACK_LIMIT_VERSION);
+            }
+            // Absent where the map bars nothing, and where it was not heeded.
+            if *build_bars {
+                value["boot"]["build_bars"] = json!(engine::session::BUILD_BARS_VERSION);
             }
             // Absent where the map has nobody else, and where they stood idle.
             if let Some(version) = rivals {
@@ -1879,6 +1889,11 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     u64::from(engine::session::TRACK_LIMIT_VERSION),
                 )?
                 .is_some(),
+                build_bars: versioned(
+                    "build_bars",
+                    u64::from(engine::session::BUILD_BARS_VERSION),
+                )?
+                .is_some(),
                 rivals,
                 computer_players,
                 towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
@@ -2070,6 +2085,11 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
             };
             json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
         }
+        SessionOrder::WaitForCars {
+            train,
+            station,
+            cars,
+        } => json!({"wait-for-cars": {"cars": cars, "station": station, "train": train}}),
         SessionOrder::Deal(deal) => match deal {
             Deal::IssueBond => json!({"issue-bond": {}}),
             Deal::RepayBond(bond) => json!({"repay-bond": {"bond": bond}}),
@@ -2503,6 +2523,20 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     }
                     None => CargoChoice::Named(strings(cargo, "cargo")?),
                 },
+            })
+        }
+        "wait-for-cars" => {
+            let [cars, station, train] = members(fields, &["cars", "station", "train"], name)?[..]
+            else {
+                unreachable!("three members")
+            };
+            Ok(SessionOrder::WaitForCars {
+                train: whole(train, "train")?,
+                station: match station {
+                    Value::Null => None,
+                    station => Some(whole(station, "station")?),
+                },
+                cars: whole(cars, "cars")?,
             })
         }
         "issue-bond" | "issue-shares" | "buy-back-shares" | "declare-bankruptcy" => {
@@ -3145,6 +3179,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             services,
             standing,
             track_limit,
+            build_bars,
             rivals,
             computer_players,
             towns,
@@ -3174,6 +3209,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 services: *services,
                 standing: *standing,
                 track_limit: *track_limit,
+                build_bars: *build_bars,
                 rivals: *rivals,
                 computer_players: *computer_players,
                 towns: *towns,
@@ -3744,6 +3780,9 @@ fn new_map_game(
             standing: whole,
             // As the map's bans on deals, in a game with money alone.
             track_limit: whole && costs && limits_track(&bytes) == Some(true),
+            build_bars: whole
+                && costs
+                && build_bars(&bytes).is_some_and(|bars| bars != BuildBars::default()),
             // A sandbox has no companies with money.
             rivals,
             computer_players,
@@ -5231,6 +5270,16 @@ mod tests {
                 station: None,
                 cargo: CargoChoice::Goods,
             },
+            SessionOrder::WaitForCars {
+                train: 3,
+                station: Some(1_000_001),
+                cars: 4,
+            },
+            SessionOrder::WaitForCars {
+                train: 3,
+                station: None,
+                cars: 0,
+            },
             SessionOrder::BuyAccess { territory: 2 },
             SessionOrder::Deal(Deal::IssueBond),
             SessionOrder::Deal(Deal::RepayBond(3)),
@@ -5503,6 +5552,14 @@ mod tests {
                     cargo: CargoChoice::AsItComes,
                 },
                 r#"{"choose-cargo":{"cargo":"any","station":null,"train":2}}"#,
+            ),
+            (
+                SessionOrder::WaitForCars {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cars: 3,
+                },
+                r#"{"wait-for-cars":{"cars":3,"station":1000000,"train":2}}"#,
             ),
             (
                 SessionOrder::BuyAccess { territory: 2 },

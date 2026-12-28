@@ -32,6 +32,7 @@ use raster2d::{Camera, CameraError, Frame};
 pub mod assets;
 pub mod chrome;
 pub mod clock;
+pub mod drawing;
 pub mod edition;
 pub mod film;
 pub use rt3ctl::goal;
@@ -168,6 +169,10 @@ pub struct PlanarGround<'a> {
     height: u32,
 }
 
+/// How large a thing is drawn beside one in the middle, in perspective, that
+/// the wheel goes to.
+const NEAR_ENOUGH: f64 = 0.3;
+
 /// The 3D view's ground: the heightfield ray cast of `raster3d`, over the
 /// scene's terrain. Without a terrain no pixel is over the world.
 pub struct TerrainGround<'a> {
@@ -276,8 +281,16 @@ impl Ground for TerrainGround<'_> {
         if !self.inside(x, y) {
             return None;
         }
-        let hit = self.camera.pick(self.terrain?, x, y)?;
-        Some(self.camera.zoom_anchor(&hit))
+        let hit = self.camera.pick(self.terrain?, x, y);
+        if self.camera.sighted().is_some() {
+            // Over the sky or the far country the view goes on where it looks.
+            let near = hit.filter(|hit| {
+                let at = [hit.x, hit.y, hit.z].map(client_core::scene::to_fixed);
+                self.camera.nearness(at) >= Some(NEAR_ENOUGH)
+            });
+            return Some(near.map_or(self.centre, |hit| self.camera.zoom_anchor(&hit)));
+        }
+        Some(self.camera.zoom_anchor(&hit?))
     }
 
     fn centre(&self) -> WorldPoint {

@@ -196,6 +196,8 @@ pub struct ChoicePlace {
     /// That it takes the one cargo it names whatever it gains, and what that loses now,
     /// in a game by those rules of 1.06.
     pub loses: Option<String>,
+    /// With how many cars that hold something it leaves there at the least.
+    pub least: usize,
 }
 
 /// What a train can be told to take on.
@@ -205,6 +207,9 @@ pub struct ChoiceView {
     pub places: Vec<ChoicePlace>,
     /// The cargoes on the map now.
     pub cargo: Vec<String>,
+    /// How many cars it can be told to wait for; `None` in a game where it leaves with what
+    /// it has.
+    pub most: Option<usize>,
 }
 
 /// A line of the ledger: a year, or what one cargo brought in it.
