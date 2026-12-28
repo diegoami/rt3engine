@@ -196,6 +196,7 @@ impl Chrome {
         let sheets = [
             (self.result_open(), Control::Continue),
             (self.retire_rect().is_some(), Control::KeepTrain),
+            (self.name_rect().is_some(), Control::LeaveName),
             (self.rights_rect().is_some(), Control::LeaveRights),
             (self.industry_rect().is_some(), Control::LeaveDeal),
             (self.take_rect().is_some(), Control::LeaveTake),

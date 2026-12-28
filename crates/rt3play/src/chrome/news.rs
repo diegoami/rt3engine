@@ -408,16 +408,14 @@ impl Chrome {
         self.desk.corner.as_ref().map(|(words, _)| words.as_str())
     }
 
-    /// A message in the upper left corner of the world, as the original has it.
-    /// Where the world is free under it.
-    pub(super) fn draw_corner(&self, frame: &mut Frame) -> i64 {
+    /// The lines of the message in the upper left corner of the world, and where it stands.
+    fn corner_note(&self) -> Option<(Vec<String>, Rect)> {
         let v = self.viewport;
         let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
-        let Some(words) = self.corner_words() else {
-            return v.y + pad;
-        };
         let room = v.w * 2 / 5;
-        let lines = self.skin.wrap(&self.board, Face::Body, words, room);
+        let lines = self
+            .skin
+            .wrap(&self.board, Face::Body, self.corner_words()?, room);
         let widths = lines.iter();
         let w = widths.map(|line| self.skin.width(&self.board, Face::Body, line));
         let note = Rect {
@@ -426,6 +424,19 @@ impl Chrome {
             w: w.max().unwrap_or(0) + 2 * pad,
             h: lines.len() as i64 * step + 2 * pad,
         };
+        Some((lines, note))
+    }
+
+    pub(super) fn corner_rect(&self) -> Option<Rect> {
+        self.corner_note().map(|(_, note)| note)
+    }
+
+    /// Draws that message, as the original has it.
+    pub(super) fn draw_corner(&self, frame: &mut Frame) {
+        let Some((lines, note)) = self.corner_note() else {
+            return;
+        };
+        let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
         paint::fill(frame, note, paint::WOOD);
         paint::edge(frame, note, paint::BRASS);
         for (index, line) in lines.iter().enumerate() {
@@ -434,7 +445,6 @@ impl Chrome {
             self.skin
                 .write(frame, &self.board, Face::Body, line, at, ink, note.right());
         }
-        note.bottom() + pad / 2
     }
 
     /// The open sheet with its words; its buttons are drawn over it.

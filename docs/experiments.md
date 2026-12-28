@@ -82,7 +82,8 @@ before use in comparisons. No dynamic plugin loading is involved.
 
 ## Watch a win
 
-A recorded run can be watched in the window, from its first order to its medal:
+A recorded run can be watched in the window, from its first order to its medal. The short way,
+without a command line, is in [From a fresh copy to a watched win](playing.md). With one:
 
 ```sh
 run=.cache/experiments/RUN-recorded
@@ -90,10 +91,10 @@ cargo build --locked --release -p rt3play
 target/release/rt3play --watch "$run"
 ```
 
-On Windows, with the recording's folder copied to `C:\games\win`:
+On Windows, in the repository's folder, with the recording's folder copied to `C:\games\win`:
 
 ```bat
-rt3play.exe --watch C:\games\win --path C:\games\RT3
+target\release\rt3play.exe --watch C:\games\win --path C:\games\RT3
 ```
 
 The view goes to everything the bot does, near enough to see it. It goes along each new line from
@@ -104,8 +105,8 @@ Large words under the middle of the map say what it is and why. That comes from 
 that file the orders alone are named.
 
 Of several things on one day the weightiest come first: a railway, a line, an industry, a station, a
-train. At most three are shown, small ones are only named, and what was built and taken back at once
-is left out. At *fast* two are shown, and at the fastest speed a line now and then. While nothing is
+train. At most three are shown, and a day stands for about eight seconds: what is left over is told at
+the upper left. What was built and taken back at once is left out. At *fast* two are shown, and at the fastest speed a line now and then. While nothing is
 built the view goes along with one train and another; while there is no train either, the game goes
 four times as fast.
 
@@ -124,7 +125,8 @@ draws, `drawing.txt`. The panels follow the window's size, and can be set to 75,
 what is told over it. `Tab` brings them back as they were, and so does the button that comes when the
 pointer is at the top. `--no-panels` begins so, and makes a film (`--film`) without them.
 
-What happened stands at the upper left for some seconds, the arrivals with what they earned too.
+What happened stands at the upper left for some seconds, the arrivals with what they earned too, once
+the view has come to it.
 *Log*, or the `H` key, opens all of it, back to the first day, with the reasons: the wheel turns to
 what is older, the buttons show and hide building, trains, money, news and arrivals (these are hidden
 at first), and a click on a line goes to its place, or opens the news. What is still to come in a
@@ -134,8 +136,8 @@ Each line says why it was laid: what it should earn a year and what the next bes
 its price, or what of the goal asks for it; each purchase says the same of the next best industry. Only
 what the bot could pay for then is compared. A recording made before 2026-12-27 has less to tell.
 
-What was seen often is only named: after six farms and mines, three stations and four new trains one
-of them is shown now and then. Every line is shown, and so is every part of the goal that is
+What was seen often is told at the upper left alone: after six farms and mines, three stations and
+four new trains one of them is shown now and then, and all of them while there is no train yet. Every line is shown, and so is every part of the goal that is
 reached, with how many are left. The line at the bottom has the goal, how far it is and its year. At
 the end the view draws back over the whole railway, before the medal and what it all came to.
 
@@ -150,7 +152,8 @@ screen. Rest the pointer on a picture to read what it is.
 
 **Without the command line:** *Recorded* in the launcher lists the recordings and `.rt3game` files that
 lie beside the program, where your saved games are, or in a folder `rt3engine-lab` in either, wins
-first; choose one and click *Watch*. Or drop such a file on the program itself.
+first; choose one and click *Watch*. A game that lies there twice, as a file and as its folder, is
+listed once. Or drop such a file on the program itself, or on `tools\play.cmd`.
 
 In the launcher, *Watch* beside *Continue* does the same with a game you kept yourself. The game
 is only read, and no other program is needed. At its end the window compares the state it came to

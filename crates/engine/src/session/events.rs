@@ -911,6 +911,8 @@ impl Session {
     }
 
     pub(super) fn forget_station(&mut self, id: usize) {
+        // An undo gives its number to the next one, but not its name.
+        self.names.stations.set(id, String::new());
         if let Some(events) = &mut self.events {
             events.paid.remove(&id);
         }

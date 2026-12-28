@@ -424,6 +424,13 @@ impl Session {
         unloaded.filter(|loads| !self.empties_go_on || *loads > 0.0)
     }
 
+    /// How many of the ticks a train stands at a stop go to so many cars; `None` where it has
+    /// nothing to put down and none to take.
+    pub(super) fn ticks_to_load(&self, unloaded: Option<f64>, cars: usize) -> Option<u64> {
+        let works = cars > 0 || self.to_unload(unloaded).is_some();
+        works.then(|| self.ticks_for_more(0, cars))
+    }
+
     /// How many ticks a train that waits at a stop needs for the cars it found there.
     pub(super) fn ticks_for_more(&self, had: usize, has: usize) -> u64 {
         let quicker = quicker(self.year());

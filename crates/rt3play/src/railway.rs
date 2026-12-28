@@ -6,7 +6,7 @@ use client_core::{roster, WorldPoint};
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Tunnels};
 use engine::money::Deal;
-use engine::session::StationSize;
+use engine::session::{Priority, StationSize};
 
 /// A station the player can list, inspect and send a train to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -37,6 +37,10 @@ pub struct CarView {
 /// What a train's row draws, as the original's list has it (#693).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainLook {
+    /// The name the player gave it.
+    pub name: Option<String>,
+    /// Who goes first, in a game where it can be told to.
+    pub priority: Option<Priority>,
     /// Where it goes or stands, and what else is to be said of that.
     pub place: String,
     pub doing: Option<String>,
@@ -106,6 +110,8 @@ pub struct CargoSheet {
     pub foot: String,
     /// The sizes that the station looked at can be made now.
     pub larger: Vec<Larger>,
+    /// The station of the player's that it is about, which can be given a name.
+    pub station: Option<usize>,
 }
 
 /// A territory the company has no rights in, and can buy them.

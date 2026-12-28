@@ -102,7 +102,7 @@ impl SessionHost {
             if places.iter().all(|place| place.station != station) {
                 places.push(ChoicePlace {
                     station,
-                    name: format!("at {}", short_label(&stop.station.label)),
+                    name: format!("at {}", self.short_name(&stop.station.label)),
                     choice: choices.at(stop.station.slot).clone(),
                     waits: waits(&[stop.station.slot]),
                     loses: loses(choices.at(stop.station.slot), &|from| Some(from) == station),
@@ -152,7 +152,7 @@ impl SessionHost {
         let stations = self.session.built_stations();
         for (id, choice) in &choices.at {
             if let Some(station) = stations.iter().find(|station| station.id == *id) {
-                let name = short_label(&station.label);
+                let name = self.short_name(&station.label);
                 words.push_str(&format!("; at {name} {}", taken(choice)));
             }
         }
@@ -162,7 +162,7 @@ impl SessionHost {
             }
             for (id, count) in &least.at {
                 if let Some(station) = stations.iter().find(|station| station.id == *id) {
-                    let name = short_label(&station.label);
+                    let name = self.short_name(&station.label);
                     let count = match count {
                         0 => "what it has".to_string(),
                         count => format!("{} or more", cars(*count)),
