@@ -62,3 +62,26 @@ If the first holds and the second does not, rule 1 is taken out for the lines th
 As said above for this case: **a line that has only to pay for itself buys no right any more; a line of the goal's does.** The other two rules stay, and it still looks at every town.
 
 *Written before any of its games was played:* the same two conditions, the same 13 maps, against version 5 again, seeds 221 to 228, which nothing was played on. If one of the two is missed again, rule 1 goes altogether, and what is offered for a line and the last station are put to a test without it.
+
+### What came of it
+
+208 games ([table](bot-trials/2026-12-28-rights-seeds-221-228.tsv)), version 5 of b0d3e9a0 and the second form of 58211f84.
+
+| | Gold, silver, bronze | Points | Lost | Better, worse |
+| --- | ---: | ---: | ---: | --- |
+| Three maps, 24 pairs: version 5 | 0, 1, 0 | 2 | 0 | |
+| the second form | 0, 4, 4 | **12** | 0 | 7, 0 |
+| Ten maps, 80 pairs: version 5 | 17, 11, 19 | 92 | 10 | |
+| the second form | 17, 11, 18 | **91** | 10 | 0, 1 |
+
+The first condition holds, again by *California Island* alone. **The second is missed again,** by one game: *New Beginnings* seed 226, a bronze that was not won. So rule 1 goes altogether, as was said. The bot looks at no town where it lacks the right, and buys one only as version 5 did.
+
+## The third form: what is offered, and the last station
+
+*Written before any of its games was played.* Version 5 against rules 2 and 3 alone, seeds 231 to 238, which nothing was played on:
+
+- **On *California Island*, *State of Germany* and *Southern Pacific*,** 24 pairs: medals better in more games than worse.
+- **On the five other maps where one of the two rules can do anything,** those that bind track together, with a verdict that can be had: *Central Pacific*, *Chicago to New York*, *Crossing the Alps*, *Dutchlantis* and *Rhodes Unfinished*, 40 pairs: nothing worse, as above.
+- **On the ten maps of the first two trials,** one pair each with seed 231: the same digest at the end, for nothing is offered there and no station has to be begun at.
+
+If the second is missed, neither rule comes in without a decision of the orchestrator's.
