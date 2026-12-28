@@ -67,7 +67,7 @@ every map where nothing stands keep their digests.
   slow on them by the original's factors. No station and no branch goes on a ramp, bridge or tunnel; a building may stand over a tunnel.
 - **Double track:** trains that meet on it pass each other.
 - **Electric track:** electric locomotives are sold to a company that has a wire, and go only where it runs all the way
-  (`NoElectricTrack`). Track the player lays has none.
+  (`NoElectricTrack`). Track the player lays has one since 2026-12-28 ([electric-track-v1.md](electric-track-v1.md)).
 - **Stations** have their size, serve towns, and hold goods from the first day. Towers and sheds fill up trains that pass.
 - **Trains** stand where they stood, with their age and what is left of water, sand and oil, their stops and what each is told to take on.
 - **Books:** cash, shares, balances, finished years, salary and overhead are the map's. Track, stations and trains are worth what the map says, and cost upkeep.

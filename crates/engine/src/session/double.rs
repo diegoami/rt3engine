@@ -314,18 +314,28 @@ impl Session {
         })
     }
 
-    /// Whether electric track can be laid: from 1904 on, in a game with a calendar.
+    /// Whether electric track can be laid: from 1904 on, in a game with the original's prices
+    /// of track.
     pub fn wire_is_known(&self) -> bool {
         self.wire_year().is_ok()
     }
 
     fn wire_year(&self) -> Result<(), WireRefusal> {
         let since = crate::laying::WIRE_YEAR;
-        let known = self.track_world().bridge_year();
+        let world = self.track_world();
+        let known = world
+            .bridge_year()
+            .filter(|_| world.piece_factors().is_some());
         match known.is_some_and(|year| year >= since) {
             true => Ok(()),
             false => Err(WireRefusal::NotYet { since }),
         }
+    }
+
+    /// The company's track as lines of pieces: what stood as the game began, and all it laid
+    /// and hung since.
+    pub fn own_lines(&self) -> Vec<crate::standing::Line> {
+        self.network.lines(&self.track_world())
     }
 
     /// All of the company's track, as an order names it.

@@ -19,7 +19,7 @@
 
 | | What | Weight | Size | Why here |
 |---|---|---|---|---|
-| 1 | **Electric track,** laid new or put over old, and with it the electric locomotives | A | middle | On **nine maps that begin in 1946 or later** 3 to 9 types of locomotive are electric, three tenths to two thirds of all that are sold there in the first 30 years: *New Beginnings* 8 of 12, *Poland* 9 of 14, *Italy* 9 of 15, *Dutchlantis* 4 of 7, *Eastern China* 7 of 14. Here they can be bought only for wire that the map has, as in *Japan Trembles*, and on no line laid since. The rules of running on it are there (`NoElectricTrack`), since maps have such track |
+| 1 | *(done, [electric-track-v1.md](electric-track-v1.md))* **Electric track,** laid new or put over old, and with it the electric locomotives | A | middle | On **nine maps that begin in 1946 or later** 3 to 9 types of locomotive are electric, three tenths to two thirds of all that are sold there in the first 30 years: *New Beginnings* 8 of 12, *Poland* 9 of 14, *Italy* 9 of 15, *Dutchlantis* 4 of 7, *Eastern China* 7 of 14. Here they can be bought only for wire that the map has, as in *Japan Trembles*, and on no line laid since. The rules of running on it are there (`NoElectricTrack`), since maps have such track |
 | 2 | **Another locomotive for a train,** and **a train like this one** | B | small | Here a train is retired, bought and given its stops again. The manual advises it every 20 to 30 years, so it comes in every long game, once for each train |
 | 3 | **Caboose and dining car** | A | small | A caboose halves the danger of a breakdown, a dining car brings 20 % more from passengers; each takes one of 8 places. Both are choices in every train |
 | 4 | **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
@@ -61,7 +61,7 @@
 | The manual | Here | Weight |
 |---|---|---|
 | Laying by dragging, obstacles, connections, double track, wood, stone and steel, tunnels, overpasses, long bridges over water from 1895, undo of several | here | |
-| **Electric track** | not here | A |
+| **Electric track** | here since 2026-12-28 ([electric-track-v1.md](electric-track-v1.md)) | |
 | A bridge over a dry valley, and how often | not here: only over water. In mountains track goes round, or by a tunnel | B |
 | Branches from a bridge, a ramp or a tunnel | not here | C |
 | Joining another company's line | here since today ([shared-track-v1.md](shared-track-v1.md)) | |
@@ -120,7 +120,7 @@ Neither is here, and neither is promised. **C** for somebody who plays alone, an
 
 ## Different, and not missing
 
-- **The other companies** lay 17 % more track than the original's in five years of *Germantown*, 7 % more in ten, and 3 % less in four of *Southern Pacific*; one game of the original each ([city-bonus-v1.md](city-bonus-v1.md)). They lay no second track and no electric one.
+- **The other companies** lay 17 % more track than the original's in five years of *Germantown*, 7 % more in ten, and 3 % less in four of *Southern Pacific*; one game of the original each ([city-bonus-v1.md](city-bonus-v1.md)). They lay no second track.
 - **Two trains that meet at a crossing or a junction** do not see each other before they are on one line ([several-trains-v1.md](several-trains-v1.md)).
 - ***Go West!*** has rules of its own by the owner's decision, and no locomotives of the date.
 - **What this window has and the original has not:** the words that say what to do next, *Route*, the log of all that happened, games that can be watched again and filmed, and the bot.

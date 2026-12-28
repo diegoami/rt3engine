@@ -317,6 +317,8 @@ pub struct SessionHost {
     goal: RefCell<Option<ReadGoal>>,
     /// What the radar shows of everybody's railways, and what it was read for.
     holdings: RefCell<Option<(signs::HoldingsKey, Rc<crate::chrome::Holdings>)>>,
+    /// The company's track as lines, by how many orders there were, where it has a wire.
+    wired: RefCell<Option<(usize, Vec<engine::standing::Line>)>>,
     /// The territory the chosen tool was refused in for want of rights.
     wanted: Option<i32>,
     /// The page at which the ledger is open in the window.
@@ -658,6 +660,7 @@ impl SessionHost {
             outline_key: None,
             goal: RefCell::new(None),
             holdings: RefCell::new(None),
+            wired: RefCell::new(None),
             wanted: None,
             ledger: None,
             cargo_map: None,
@@ -776,18 +779,24 @@ impl SessionHost {
         }
     }
 
-    /// The masts over the electric track that stood as the game began: nobody lays any.
+    /// The masts over electric track.
     fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
         use engine::standing::Carrier;
         let Some(assets) = &self.assets else {
             return Vec::new();
         };
-        let network = self.session.network();
-        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
-        let own = own.filter_map(|path| {
-            let points = network.paths().get(path)?.as_slice();
-            Some((points, network.standing_pieces(path)?))
-        });
+        let orders = self.session.orders().len();
+        let known = self.wired.borrow().as_ref().map(|(at, _)| *at);
+        if known != Some(orders) {
+            let lines = match self.session.has_wire() {
+                true => self.session.own_lines(),
+                false => Vec::new(),
+            };
+            *self.wired.borrow_mut() = Some((orders, lines));
+        }
+        let own = self.wired.borrow();
+        let own = own.iter().flat_map(|(_, lines)| lines);
+        let own = own.map(|line| (line.points(), line.pieces().to_vec()));
         let others = self.session.others().iter().flat_map(|one| &one.lines);
         let others = others.map(|line| (line.points(), line.pieces().to_vec()));
         let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
@@ -3759,6 +3768,7 @@ impl SessionHost {
                 "laid track".to_string()
             }
             SessionOrder::DoubleTrack { .. } => "laid a second track".to_string(),
+            SessionOrder::Electrify { .. } => "hung a wire over track".to_string(),
             SessionOrder::BuyTrain { .. } => {
                 format!("bought train {}", self.session.player_train_id())
             }
@@ -3962,7 +3972,11 @@ impl SessionHost {
                     None => "Drag from your track or a station".to_string(),
                 }];
                 if self.doubling() && self.core.track().draft().is_none() {
-                    lines.push("Click a line of yours to give it a second track".to_string());
+                    let gets = match self.laid_as.double {
+                        true => "a second track",
+                        false => "a wire",
+                    };
+                    lines.push(format!("Click a line of yours to give it {gets}"));
                 }
                 if self.session.bars_now().apart {
                     lines.extend(crate::words::bars(self.session.build_bars()));

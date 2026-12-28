@@ -264,7 +264,8 @@ pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
 
 /// Refuses a bridge that cannot be built yet, and a wire.
 pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusal> {
-    let wired = |year: u32| year >= WIRE_YEAR;
+    // Its price is the original's, and so are the locomotives for it.
+    let wired = |year: u32| year >= WIRE_YEAR && world.piece_factors().is_some();
     if world.laying().electric && !world.bridge_year().is_some_and(wired) {
         return Err(Refusal::WireNotYet { since: WIRE_YEAR });
     }

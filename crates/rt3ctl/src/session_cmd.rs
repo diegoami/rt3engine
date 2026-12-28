@@ -5885,6 +5885,7 @@ mod tests {
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
                         overpasses: true,
+                        electric: false,
                         rivers: false,
                     },
                 },

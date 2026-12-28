@@ -150,6 +150,15 @@ pub(super) const HOW: [[f64; 4]; 2] = [
     [0.9125, 0.8733, 0.0775, 0.0367],
 ];
 
+/// The same since there is electric track: its switch under them, and beside that the button
+/// that hangs a wire over all there is.
+pub(super) const HOW_WIRED: [[f64; 4]; 4] = [
+    [0.9125, 0.7967, 0.0775, 0.0317],
+    [0.9125, 0.8483, 0.0775, 0.0317],
+    [0.9125, 0.9, 0.0425, 0.0317],
+    [0.9575, 0.9, 0.0325, 0.0317],
+];
+
 /// The radar's glass, the date, the cash and the help strip.
 pub(super) const RADAR: Place = Place {
     window: "Game",
@@ -401,7 +410,9 @@ pub(super) fn label(control: Control) -> &'static str {
             BridgeChoice::Steel => "Steel",
         },
         // Their settings stand on them.
-        Control::Tunnels | Control::Overpasses => "",
+        Control::Tunnels | Control::Overpasses | Control::Electric => "",
+        Control::WireAll => "All",
+        Control::WireNow => "Hang it",
         Control::SecondNow => "Lay it",
         Control::TakeDown => "Bulldoze",
         Control::Flexible(false) => "Locked",
@@ -718,6 +729,18 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Overpasses => (
             "Overpasses",
             "On: new track goes over a line it crosses, where ramps have room. Off: they cross on the level.",
+        ),
+        Control::Electric => (
+            "Electric track",
+            "On: new track has a wire, and a line of yours that you click gets one. Electric locomotives need it.",
+        ),
+        Control::WireAll => (
+            "Electrify all",
+            "Hang a wire over all of your track that has none. You are asked first.",
+        ),
+        Control::WireNow => (
+            "Hang it",
+            "It is done at once. Undo takes it back while nothing was built since.",
         ),
         Control::SecondNow => (
             "Lay it",
