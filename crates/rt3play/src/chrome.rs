@@ -1201,9 +1201,19 @@ impl Chrome {
         if (width, height) == self.size() {
             return;
         }
-        let fresh = Chrome::new(width, height);
         (self.width, self.height) = (width, height);
-        (self.board, self.viewport) = (fresh.board, fresh.viewport);
+        self.lay_again();
+    }
+
+    /// How large everything is, in percent: what is set, or the nearest that has room.
+    pub fn panel_size(&self) -> u32 {
+        Board::nearest(self.width, self.height, self.options().size)
+    }
+
+    /// Lays all out again, for another window or another size of the panels.
+    pub(super) fn lay_again(&mut self) {
+        self.board = Board::sized(self.width, self.height, self.panel_size());
+        self.viewport.w = i64::from(self.width);
         self.lay_out();
         self.skin.forget_sizes();
         let terrain = self.terrain.clone();

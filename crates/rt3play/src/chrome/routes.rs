@@ -63,11 +63,16 @@ impl Chrome {
             ]);
             Rect {
                 x: x + self.beyond() / 2,
-                y,
+                y: y + self.middle(),
                 w,
                 h,
             }
         })
+    }
+
+    /// How far the middle of the window is under the board's, which stands at its foot.
+    fn middle(&self) -> i64 {
+        (-self.board.y / 2.0).round() as i64
     }
 
     /// The window's corner as [`Chrome::bound`] takes it.
@@ -77,7 +82,7 @@ impl Chrome {
             .place([(1.0 - SIZE[0]) / 2.0, (1.0 - SIZE[1]) / 2.0, 0.0, 0.0]);
         (
             x + self.beyond() / 2 - self.board.x as i64,
-            y - self.board.y as i64,
+            y - self.board.y as i64 + self.middle(),
         )
     }
 
