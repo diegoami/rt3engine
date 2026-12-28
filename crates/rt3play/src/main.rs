@@ -661,6 +661,8 @@ fn settle(
     }
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, speed);
+    let set = chrome.options();
+    host.set_light(set.noon, set.night);
     kept.keep(chrome.options());
 }
 
@@ -939,9 +941,18 @@ fn watch_in(
         let host = &game.host;
         sea = self::sea(screen, host, sea);
         let now = (
-            (*host.view(), size, host.lens(), drawing.shown(host)),
+            (
+                *host.view(),
+                size,
+                (host.lens(), host.lean()),
+                drawing.shown(host),
+            ),
             host.projection(),
-            (host.session().tick(), host.motion(), sea),
+            (
+                host.session().tick(),
+                host.motion(),
+                (sea, host.light_behind()),
+            ),
             host.orders().len(),
             state.clone(),
             game.chrome.shown(),
@@ -1115,9 +1126,18 @@ fn play_in(
         let chrome_shown = chrome.shown();
         sea = self::sea(screen, &host, sea);
         let shown_state = (
-            (*host.view(), size, host.lens(), drawing.shown(&host)),
+            (
+                *host.view(),
+                size,
+                (host.lens(), host.lean()),
+                drawing.shown(&host),
+            ),
             host.projection(),
-            (host.session().tick(), host.motion(), sea),
+            (
+                host.session().tick(),
+                host.motion(),
+                (sea, host.light_behind()),
+            ),
             host.orders().len(),
             host.core().track().draft().cloned(),
             routed.world.pointer.position,

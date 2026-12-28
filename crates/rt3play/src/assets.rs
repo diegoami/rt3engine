@@ -35,7 +35,7 @@ use rt3_kit::dds;
 use rt3_kit::emitters::{self, Emitter};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
-use rt3_kit::three_dp::{self, Face, Mesh};
+use rt3_kit::three_dp::{self, Chunk, Face, Light, Mesh};
 use rt3_kit::typed::{scan_family, BuildingType, CarType};
 use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
@@ -93,6 +93,8 @@ pub struct VehicleModel {
     pub tender: Option<(Rc<VehicleModel>, f64)>,
     /// Where it smokes.
     pub chimneys: Vec<Chimney>,
+    /// Its lamps, in the vehicle's own frame.
+    pub lamps: Vec<Light>,
 }
 
 impl VehicleModel {
@@ -186,6 +188,23 @@ impl Archives {
         three_dp::read(&bytes).ok()
     }
 
+    /// The lamps of a model, those on its first truck too, which are the headlights.
+    fn lamps(&self, model: &str) -> Vec<Light> {
+        let named = |part: &str| {
+            let of = |nth: usize| self.model(&format!("{model}_{part}Light{nth}.3dp"));
+            (1..).map_while(of).collect::<Vec<_>>()
+        };
+        let all = [named(""), named("Truck1")].concat();
+        let light = |chunk: Chunk| match chunk {
+            Chunk::Light(light) => Some(light),
+            Chunk::Mesh(_) => None,
+        };
+        all.into_iter()
+            .flat_map(|model| model.chunks)
+            .filter_map(light)
+            .collect()
+    }
+
     /// Where a model smokes or steams, for those of `kinds` that do. What is built on later
     /// is left out, as its walls are.
     fn chimneys(&self, model: &str, kinds: &[Emitter]) -> Vec<Chimney> {
@@ -221,10 +240,41 @@ impl Archives {
     fn texture(&self, family: &str) -> Option<Texture> {
         texture_in(&self.textures, family)
     }
+
+    /// The texture of a model, whose windows are lit at night.
+    fn dress(&self, family: &str) -> Option<Texture> {
+        let levels = levels_in(&self.textures, family);
+        Texture::new(levels.into_iter().map(panes_only).collect())
+    }
 }
 
 /// The images of a texture family in these archives ([`Archives::texture`]).
+/// Lets only panes be half clear in a texture. The original has windows that are lit at
+/// night in its fourth value, between a half and all; where a railing or a truss ends in
+/// nothing its edge is half clear too, and is none.
+fn panes_only((side, mut rgba): (u32, Vec<u8>)) -> (u32, Vec<u8>) {
+    let wide = side as i64;
+    let holes: Vec<bool> = rgba.chunks(4).map(|texel| texel[3] < 100).collect();
+    if !holes.contains(&true) {
+        return (side, rgba);
+    }
+    let hole = |x: i64, y: i64| {
+        (0..wide).contains(&x) && (0..wide).contains(&y) && holes[(y * wide + x) as usize]
+    };
+    let near = |x: i64, y: i64| (-2..=2).any(|by| (-2..=2).any(|on| hole(x + on, y + by)));
+    for (at, texel) in (0..).zip(rgba.chunks_mut(4)) {
+        if (100..255).contains(&texel[3]) && near(at % wide, at / wide) {
+            texel[3] = 255;
+        }
+    }
+    (side, rgba)
+}
+
 fn texture_in(archives: &[Pk4Archive], family: &str) -> Option<Texture> {
+    Texture::new(levels_in(archives, family))
+}
+
+fn levels_in(archives: &[Pk4Archive], family: &str) -> Vec<(u32, Vec<u8>)> {
     let mut levels = Vec::new();
     for letter in 'A'..='H' {
         let read = |ending: &str| {
@@ -247,7 +297,7 @@ fn texture_in(archives: &[Pk4Archive], family: &str) -> Option<Texture> {
             None => break,
         }
     }
-    Texture::new(levels)
+    levels
 }
 
 /// An archive's entries by their names in lower case.
@@ -391,7 +441,7 @@ impl Assets {
         let kinds = std::fs::read(root.join("Data").join("Other").join("emitters.dat")).ok();
         let kinds = kinds.and_then(|bytes| emitters::read(&bytes));
         let kinds = kinds.unwrap_or_default();
-        let mut chimneys = Vec::new();
+        let (mut chimneys, mut lamps) = (Vec::new(), Vec::new());
         let mut model_of = |building_type: &str| {
             // A marker carries the third name of its type's record; the
             // display name stands in for a type named by that alone.
@@ -405,13 +455,14 @@ impl Assets {
             let mesh = archives.first_mesh(&format!("{}_body.3dp", record.names[2]))?;
             let texture = textures
                 .entry(record.names[4].to_ascii_lowercase())
-                .or_insert_with(|| archives.texture(&record.names[4]).map(Rc::new))
+                .or_insert_with(|| archives.dress(&record.names[4]).map(Rc::new))
                 .clone()?;
             let model = merged(&[mesh], texture).map(Rc::new)?;
             let smokes = archives.chimneys(&record.names[2], &kinds);
             if !smokes.is_empty() {
                 chimneys.push((Rc::clone(&model), smokes));
             }
+            lamps.push((Rc::clone(&model), archives.lamps(&record.names[2])));
             Some(model)
         };
         let named: BTreeSet<String> = buildings
@@ -438,7 +489,9 @@ impl Assets {
             asked: RefCell::default(),
             kinds,
             vehicles: RefCell::new(HashMap::new()),
-            buildings: BuildingModels::new(models, station).with_chimneys(chimneys),
+            buildings: BuildingModels::new(models, station)
+                .with_chimneys(chimneys)
+                .with_lamps(lamps),
             map: Vec::new(),
             root: root.to_path_buf(),
         })
@@ -583,7 +636,7 @@ impl Assets {
                 *position = [-position[0], -position[1], position[2]];
             }
         }
-        let model = Rc::new(merged(&meshes, self.archives.texture(&family)?)?);
+        let model = Rc::new(merged(&meshes, self.archives.dress(&family)?)?);
         let lowest = model
             .bounds()
             .map(|[[_, _, low], _]| f64::from(low as i32) / FIXED_PER_UNIT as f64)
@@ -599,8 +652,17 @@ impl Assets {
             couplers,
             tender: None,
             chimneys: self.archives.chimneys(id, &self.kinds),
+            lamps: self.archives.lamps(id),
         };
         // Turned about, as its vertices are.
+        for light in &mut own.lamps {
+            for place in [Some(&mut light.position), light.trailing.as_mut()] {
+                let Some([across, along, _]) = place else {
+                    continue;
+                };
+                (*across, *along) = (-*across, -*along);
+            }
+        }
         for chimney in &mut own.chimneys {
             let [across, along, up] = chimney.place;
             chimney.place = [-across, -along, up];
@@ -664,7 +726,7 @@ fn track_art(root: &Path, archives: &Archives) -> Option<TrackArt> {
 
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
-    let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
+    let texture = archives.dress(BRIDGE_TEXTURE).map(Rc::new);
     let (Some(archive), Some(texture)) = (opened, texture) else {
         return BridgeModels::default();
     };
@@ -730,6 +792,30 @@ mod tests {
         Texture::new(vec![(1, vec![255; 4])]).expect("a texture")
     }
 
+    /// A pane stays half clear, and the edge of a railing does not.
+    #[test]
+    fn only_panes_are_half_clear() {
+        const SIDE: usize = 16;
+        let texel = |at: usize| match (at % SIDE, at / SIDE) {
+            (2..5, 2..5) => 170,
+            (10, _) => 0,
+            (11, _) => 170,
+            _ => 255,
+        };
+        let rgba = (0..SIDE * SIDE)
+            .flat_map(|at| [9, 9, 9, texel(at)])
+            .collect();
+        let (side, seen) = panes_only((SIDE as u32, rgba));
+        assert_eq!(side, SIDE as u32);
+        for at in 0..SIDE * SIDE {
+            let wanted = match at % SIDE {
+                11 => 255,
+                _ => texel(at),
+            };
+            assert_eq!(seen[at * 4 + 3], wanted, "{at}");
+        }
+    }
+
     #[test]
     fn parts_are_merged_in_their_own_frame_and_in_fixed_point() {
         let body = mesh(
@@ -771,6 +857,7 @@ mod tests {
             couplers: Some((7.0, -3.0)),
             tender: None,
             chimneys: Vec::new(),
+            lamps: Vec::new(),
         };
         let engine = VehicleModel {
             model: Rc::clone(&model),
@@ -778,6 +865,7 @@ mod tests {
             couplers: Some((6.0, -10.0)),
             tender: Some((Rc::new(tender), 17.0)),
             chimneys: Vec::new(),
+            lamps: Vec::new(),
         };
         // Front coupler to the engine's origin 6, on to the tender's origin
         // 17 more, on to its rear coupler 3.
@@ -790,6 +878,7 @@ mod tests {
                 couplers: None,
                 tender: None,
                 chimneys: Vec::new(),
+                lamps: Vec::new(),
             }
             .length(),
             None

@@ -17,9 +17,10 @@
 //! step>`, the offset in world units. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
-//! a digest are printed and none is written; one that begins with `run` is
-//! written after the game has gone on for twelve ticks; for one that begins with `lay` a
-//! line is being drawn over ground that stands still. The pictures show
+//! a digest are printed and none is written; for one that begins with `lay` a line is
+//! being drawn over ground that stands still. One that begins with `run` is written
+//! after the game has gone on for twelve ticks, and `m<two digits>` after so many
+//! months, for their light. The pictures show
 //! the original's art: they are private and are never committed.
 
 use std::path::PathBuf;
@@ -65,7 +66,7 @@ fn main() -> Result<(), String> {
                 Action::ImportSave {
                     save: PathBuf::from(map),
                     inputs: BootInputs {
-                        months: 12,
+                        months: 30,
                         seed: 7,
                         stations: Vec::new(),
                         saved_consist: false,
@@ -76,7 +77,7 @@ fn main() -> Result<(), String> {
             } else {
                 Action::InitMap {
                     map: map.clone(),
-                    months: 12,
+                    months: 30,
                     seed: 7,
                     costs: true,
                     computer_players: 0,
@@ -144,6 +145,13 @@ fn main() -> Result<(), String> {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
+        // For the light of a month: `m14...` is after fourteen of them.
+        let months = name
+            .strip_prefix('m')
+            .and_then(|rest| rest.get(..2)?.parse::<u64>().ok());
+        if let Some(months) = months {
+            host.advance(months * u64::from(host.session().rules().ticks_per_month));
+        }
         // For a train under way the game goes on for a little.
         let ran = if name.starts_with("run") { 12 } else { 0 };
         for nth in 1..=ran {
@@ -185,7 +193,7 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         click(&mut host, [0.4, 0.5]);
     }
     let (mut times, mut pictures) = (Vec::new(), Vec::new());
-    let mut parts = [const { Vec::new() }; 5];
+    let mut parts = [const { Vec::new() }; 7];
     for nth in 1..=40 {
         if name.ends_with("run") {
             host.advance(1);
@@ -209,19 +217,30 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         times.push(took.as_secs_f64() * 1000.0);
         let (laid, card) = host.card_parts();
         let known = laid + card.told + card.waited + card.copied;
-        let each = [laid, card.told, card.waited, card.copied, took - known];
+        let of_card = [card.shadows, card.trees].map(Option::unwrap_or_default);
+        let each = [
+            laid,
+            card.told,
+            card.waited,
+            card.copied,
+            took - known,
+            of_card[0],
+            of_card[1],
+        ];
         for (all, one) in parts.iter_mut().zip(each) {
             all.push(one.as_secs_f64() * 1000.0);
         }
         pictures.extend(rt3_kit::save::sha256(&frame.rgba));
     }
     times.sort_by(f64::total_cmp);
-    let [laid, told, waited, copied, names] = parts.map(|mut all| {
+    let slowest = parts[0].iter().copied().fold(0.0, f64::max);
+    let [laid, told, waited, copied, names, shadows, trees] = parts.map(|mut all| {
         all.sort_by(f64::total_cmp);
         all[20]
     });
     println!(
-        "{name}: lay out {laid:.1}, tell {told:.1}, wait {waited:.1}, copy {copied:.1}, names {names:.1}"
+        "{name}: lay out {laid:.1} (once {slowest:.1}), tell {told:.1}, \
+         wait {waited:.1} (shadows {shadows:.1}, trees {trees:.1}), copy {copied:.1}, names {names:.1}"
     );
     let digest = rt3_kit::save::sha256(&pictures);
     println!(

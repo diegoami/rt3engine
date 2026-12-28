@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use client_core::view::CELL_WORLD_UNITS;
-use engine::session::TimedOrder;
+use engine::session::{SessionOrder, TimedOrder};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
@@ -190,6 +190,8 @@ pub struct Watch {
     hurry: Option<Hurry>,
     /// What was asked for that was reached once, from when that was first looked at.
     reached: Option<BTreeSet<usize>>,
+    /// The words of the last answer to a question of the map.
+    answer: Option<String>,
     /// How often each reason was told.
     reasons: BTreeMap<String, usize>,
     /// How many of a kind there were in all.
@@ -367,12 +369,17 @@ impl Watch {
             seen: BTreeMap::new(),
             hurry: None,
             reached: None,
+            answer: None,
             reasons: BTreeMap::new(),
             done: BTreeMap::new(),
             ended: None,
             lines: 0,
             ridden: None,
-            eye: Eye { at, zoom },
+            eye: Eye {
+                at,
+                zoom,
+                lean: [0.0; 2],
+            },
             away: None,
             by_hand: false,
             film: false,
@@ -686,12 +693,14 @@ impl Watch {
         }
         let to = Eye {
             zoom: shots::AROUND,
+            lean: [0.0; 2],
             ..self.eye
         };
         self.by_hand = false;
         self.eye = Eye {
             at: host.middle(),
             zoom: host.zoom(),
+            lean: host.lean(),
         };
         self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
     }
@@ -883,6 +892,9 @@ impl Watch {
             return Ok(());
         };
         let order = one.order.clone();
+        if let SessionOrder::AnswerChoice { answer, .. } = &order {
+            self.answer = crate::news::answer(host.session(), *answer);
+        }
         host.show_order(order.clone())?;
         host.read_log();
         let shown = !self.tries.contains(&self.next);
@@ -915,7 +927,12 @@ impl Watch {
             let of = of.find(|(index, shot)| {
                 Some(shot.kind) == kind && shot.after <= entry.after && !taken.contains(index)
             });
-            let (words, weighty) = (entry.words.clone(), entry.weighty);
+            let (mut words, weighty) = (entry.words.clone(), entry.weighty);
+            if words.starts_with(diary::ANSWERS) {
+                if let Some(answer) = self.answer.take() {
+                    words = format!("{}: {answer}.", diary::ANSWERS);
+                }
+            }
             let next = entry.next;
             host.explain(entry);
             self.told += 1;
@@ -1127,9 +1144,15 @@ impl Watch {
             Scene::Beside(..) if quiet => shots::NEAR,
             Scene::Place(_) | Scene::Beside(..) => shots::BESIDE,
         };
+        let lean = match &shot.scene {
+            Scene::Here => self.eye.lean,
+            Scene::Place(at) => host.clear_lean(*at, zoom),
+            _ => [0.0; 2],
+        };
         let to = Eye {
             at: start_of(&shot).unwrap_or(self.eye.at),
             zoom,
+            lean,
         };
         let flight = Flight::new(self.eye, to, wide);
         let [least, view, most] = LINE_MS;
@@ -1206,6 +1229,7 @@ impl Watch {
             }
             let to = Eye {
                 zoom: shots::AROUND,
+                lean: [0.0; 2],
                 ..self.eye
             };
             self.away = Some((Flight::new(self.eye, to, host.wide()), self.time));
@@ -1257,6 +1281,7 @@ impl Watch {
         self.show_near(host);
         if eye != self.eye {
             self.eye = eye;
+            host.set_lean(eye.lean);
             host.look_from(eye.at, eye.zoom);
         }
     }
@@ -1284,11 +1309,13 @@ fn whole(host: &SessionHost) -> Eye {
     }
     let Some([low, high]) = ends else {
         let (at, zoom) = (host.view().centre(), shots::FAR);
-        return Eye { at, zoom };
+        let lean = [0.0; 2];
+        return Eye { at, zoom, lean };
     };
     // It is seen aslant, and with room at its edges.
     let cells = 1.5 * distance(low, high).max(CELL_WORLD_UNITS) / CELL_WORLD_UNITS;
     Eye {
+        lean: [0.0; 2],
         at: [0, 1].map(|axis| (low[axis] + high[axis]) / 2.0),
         zoom: (host.wide() / cells)
             .log2()

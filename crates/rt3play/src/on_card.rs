@@ -6,7 +6,7 @@
 //! it, and again when the view has left that place, or when something is built.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use client_core::scene::{
@@ -16,7 +16,7 @@ use client_core::view::ViewState;
 use client_core::WorldPoint;
 use gpu3d::{Card, Country, Line, Still};
 use raster2d::{Frame, Rgb};
-use raster3d::{Camera3, Grove, Laid, Painted, Planted};
+use raster3d::{Camera3, Grove, Laid, Planted};
 
 use crate::assets::TrackArt;
 use crate::world::{self, Cleared, Round, Sight};
@@ -24,7 +24,7 @@ use crate::{overlay, text, SessionHost};
 
 /// Trees are drawn as far off as they are so many pixels high, and what is
 /// this high is one.
-const TREE_PIXELS: f64 = 3.0;
+const TREE_PIXELS: f64 = 1.5;
 const TREE_HEIGHT: f64 = 25.0;
 /// The least the view moves before things are laid out again, and the least far
 /// that track is laid out, in world units.
@@ -116,6 +116,56 @@ impl Wind {
     }
 }
 
+/// The light as it is shown. It goes by how long the game has run, and where the game leaps,
+/// by a year as it may for a watcher, the light glides after it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Glow {
+    /// The months that it stands at.
+    at: Option<f64>,
+    noon: bool,
+    /// How much brighter nights are than they were, 0 to 1.
+    brighter: f64,
+}
+
+/// So many months of light pass in a second, at the most.
+const MONTHS_A_SECOND: f64 = 12.0;
+const NOON: f64 = 6.5;
+
+impl Glow {
+    pub fn set(&mut self, noon: bool, brighter: f64) {
+        (self.noon, self.brighter) = (noon, brighter);
+    }
+
+    /// So many milliseconds have passed, and the game has run for so many months.
+    pub fn pass(&mut self, ms: u64, months: f64) {
+        let to = self.goal(months);
+        let day = gpu3d::daylight::MONTHS as f64;
+        // The nearer way round, for what is a day off is the same light.
+        let left = (to - self.at.unwrap_or(to)).rem_euclid(day);
+        let left = if left > day / 2.0 { left - day } else { left };
+        let most = MONTHS_A_SECOND * ms.min(LEAP_MS) as f64 / 1000.0;
+        self.at = Some(to - left + left.clamp(-most, most));
+    }
+
+    /// How far it is from where it should be, in hundredths of a month; 0 once it is there.
+    pub fn behind(&self, months: f64) -> i64 {
+        let left = self.at.map_or(0.0, |at| self.goal(months) - at);
+        (left * 100.0).round() as i64
+    }
+
+    pub fn light(&self, months: f64) -> gpu3d::Daylight {
+        let light = gpu3d::Daylight::after(self.at.unwrap_or(self.goal(months)));
+        light.brighter(self.brighter)
+    }
+
+    fn goal(&self, months: f64) -> f64 {
+        match self.noon {
+            true => NOON,
+            false => months,
+        }
+    }
+}
+
 /// How fast the smoke's places go, by the smoke's clock, so that a puff stays where it was
 /// let out while its engine goes on.
 #[derive(Debug, Default)]
@@ -176,10 +226,11 @@ pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
     pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
-    pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
+    /// Its light, where the game has a calendar.
+    pub light: Option<gpu3d::Daylight>,
     /// Of the clock that smoke goes by, which stands while the game does.
     pub blown: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
@@ -193,8 +244,8 @@ pub(crate) struct World<'a> {
     pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
     /// The trains now, on this track and as far as a sight has them, and the moment: while
     /// it is the same, so are they.
-    /// With the smoke of each train by its number.
-    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<TrainSmoke>,
+    /// With the smoke of each train by its number, and the lamps of all.
+    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<OnTrains>,
     pub when: (u64, u64),
 }
 
@@ -202,10 +253,14 @@ pub(crate) struct World<'a> {
 pub(crate) struct Standing {
     pub built: SceneInput,
     pub smoke: Vec<gpu3d::Smoke>,
+    pub lamps: Vec<gpu3d::Lamp>,
 }
 
 /// Smoke, each with the number of the train it is of.
 pub(crate) type TrainSmoke = Vec<(usize, gpu3d::Smoke)>;
+
+/// What is about the trains: their smoke and their lamps.
+pub(crate) type OnTrains = (TrainSmoke, Vec<gpu3d::Lamp>);
 
 /// What is made for the card: the scene of what no model stands for, and the models.
 pub(crate) struct Made<T> {
@@ -222,6 +277,8 @@ struct Given {
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
     still: Option<(BuiltKey, u64, Near)>,
+    /// The squares that are in a stream.
+    wet: HashSet<[i64; 2]>,
     /// Where the earth is worn, for all that is built.
     worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
     trails: Trails,
@@ -298,13 +355,23 @@ impl Times {
             sorted(&whole).last().copied().unwrap_or(0.0),
         );
         if card.is_some() {
-            let works = match self.taken.iter().any(|parts| parts.card.card.is_some()) {
-                true => format!(
-                    "{:.1}",
-                    middle(&|parts| parts.card.card.unwrap_or_default())
-                ),
-                false => "?".to_string(),
+            // What a card cannot say is no part of the line.
+            let known = |name: &str, of: &dyn Fn(&gpu3d::Spent) -> Option<Duration>| {
+                let any = self.taken.iter().any(|parts| of(&parts.card).is_some());
+                any.then(|| {
+                    let time = middle(&|parts| of(&parts.card).unwrap_or_default());
+                    format!("{name}{time:.1}")
+                })
             };
+            let works = [
+                known("", &|spent| spent.card),
+                known("shadows ", &|spent| spent.shadows),
+                known("trees ", &|spent| spent.trees),
+            ];
+            let mut works = works.into_iter().flatten().collect::<Vec<_>>().join(", ");
+            if works.is_empty() {
+                works.push('?');
+            }
             lines += &format!(
                 "lay out {:.1}  tell {:.1}  wait {:.1} (card {works})  copy {:.1}  names {:.1}",
                 middle(&|parts| parts.laid),
@@ -388,6 +455,20 @@ pub(crate) struct OnCard {
 }
 
 impl OnCard {
+    /// The trees so near to a point as the card has them.
+    pub(crate) fn trees_near(&self, grove: &Grove, at: WorldPoint, reach: f64) -> Vec<Tree> {
+        let given = self.given.borrow();
+        let all = given.iter().filter_map(|given| given.trees.as_ref());
+        let near = all.flat_map(|(_, trees)| trees);
+        let near = near.filter(|tree| engine::track::distance(foot(tree), at) < reach);
+        let near = near.filter_map(|tree| {
+            let model = grove.kinds().get(usize::from(tree.model))?.as_ref()?;
+            let (wide, high) = size(model);
+            Some((foot(tree), wide, high))
+        });
+        near.collect()
+    }
+
     pub fn with(card: Card) -> OnCard {
         OnCard {
             draws: Cell::new(true),
@@ -404,6 +485,7 @@ impl OnCard {
                 track: Vec::new(),
                 moved: None,
                 worn: None,
+                wet: HashSet::new(),
                 trails: Trails::default(),
             })),
         }
@@ -480,7 +562,9 @@ impl Given {
     ) -> Result<Frame, String> {
         if self.map.is_none() {
             if let Some(terrain) = world.terrain {
-                self.card.country(terrain, &(world.country)())?;
+                let country = (world.country)();
+                self.wet = in_stream(&gpu3d::course(terrain, &country.rivers));
+                self.card.country(terrain, &country)?;
             }
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
@@ -535,10 +619,13 @@ impl Given {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
             self.card.set_moving(&made.things, &solids)?;
-            self.card.trail(&self.trails.of(made.rest, world.blown))?;
+            let (smoke, lamps) = made.rest;
+            let smoke = self.trails.of(smoke, world.blown);
+            self.card.trail(&smoke, &lamps)?;
             self.moved = Some(now);
         }
         self.card.blow(world.blown);
+        self.card.lit(world.light.unwrap_or_default());
         self.card.draw(camera, world.seconds)
     }
 
@@ -555,7 +642,7 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, world.ground, &Cleared::of(&made.rest.built));
+                let standing = standing(grove, &self.wet, &Cleared::of(&made.rest.built));
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -573,6 +660,7 @@ impl Given {
             kinds,
             trees: &trees,
             smoke: &made.rest.smoke,
+            lamps: &made.rest.lamps,
             lines: self.map.as_deref().unwrap_or_default(),
         })
     }
@@ -582,11 +670,49 @@ fn foot(tree: &Planted) -> WorldPoint {
     [tree.foot[0], tree.foot[2]].map(|at| at as f64 / FIXED_PER_UNIT as f64)
 }
 
+/// What can stand before something else: where it is, how far it reaches, and how high.
+pub(crate) type Tree = (WorldPoint, f64, f64);
+
+/// How far a tree of a model reaches to its sides, and how high.
+fn size(model: &client_core::scene::Model) -> (f64, f64) {
+    let most = |axis: usize| {
+        let all = model.positions.iter().map(|at| at[axis].abs());
+        all.max().unwrap_or(0) as f64 / FIXED_PER_UNIT as f64
+    };
+    // A model stands along its third axis.
+    (most(0).max(most(1)), most(2))
+}
+
 /// The trees that nothing has been built in place of, and that stand in no water.
-fn standing(grove: &Grove, ground: Option<&Painted>, cleared: &Cleared) -> Vec<Planted> {
+/// No tree stands so near to the middle of a stream, in world units, which goes by squares.
+const IN_STREAM: f64 = 45.0;
+const SQUARE: f64 = 15.0;
+
+fn square(at: WorldPoint) -> [i64; 2] {
+    at.map(|part| (part / SQUARE).floor() as i64)
+}
+
+/// The squares that are in a stream which runs through these points.
+fn in_stream(course: &[WorldPoint]) -> HashSet<[i64; 2]> {
+    let reach = (IN_STREAM / SQUARE).ceil() as i64;
+    let about = |at: &WorldPoint| {
+        let (at, [x, z]) = (*at, square(*at));
+        let all =
+            (-reach..=reach).flat_map(move |by| (-reach..=reach).map(move |on| [x + on, z + by]));
+        all.filter(move |here| {
+            let middle = here.map(|part| (part as f64 + 0.5) * SQUARE);
+            (middle[0] - at[0]).hypot(middle[1] - at[1]) < IN_STREAM
+        })
+    };
+    course.iter().flat_map(about).collect()
+}
+
+/// The trees that stand: the map says which are gone at water, but for some where a stream
+/// is drawn.
+fn standing(grove: &Grove, wet: &HashSet<[i64; 2]>, cleared: &Cleared) -> Vec<Planted> {
     let stands = |tree: &&Planted| {
         let at = foot(tree);
-        !ground.is_some_and(|ground| ground.wet_at(at)) && !cleared.has(at)
+        !wet.contains(&square(at)) && !cleared.has(at)
     };
     grove.trees().filter(stands).copied().collect()
 }
@@ -657,6 +783,38 @@ mod tests {
     }
 
     #[test]
+    fn the_light_glides_after_a_leap_and_may_be_frozen_at_noon() {
+        let mut glow = Glow::default();
+        // A game that is opened has its light at once, and then goes along with it.
+        glow.pass(16, 30.0);
+        assert_eq!(glow.at, Some(30.0));
+        glow.pass(16, 30.01);
+        assert!((glow.at.unwrap() - 30.01).abs() < 1e-9);
+        // A year at once: half a day of light, in a second.
+        let mut steps = 0;
+        while (glow.at.unwrap() - 42.01).abs() > 1e-9 {
+            let before = glow.at.unwrap();
+            glow.pass(50, 42.01);
+            let by = (glow.at.unwrap() - before).rem_euclid(24.0);
+            assert!(by.min(24.0 - by) < 0.61, "{by}");
+            steps += 1;
+            assert!(steps < 25, "{glow:?}");
+        }
+        assert!(steps > 15, "{steps}");
+        // Two years on it is the same light.
+        glow.pass(16, 66.01);
+        assert!((glow.at.unwrap() - 66.01).abs() < 1e-9);
+        glow.set(true, 0.0);
+        for _ in 0..40 {
+            glow.pass(50, 70.0);
+        }
+        assert_eq!(glow.light(70.0), gpu3d::Daylight::after(NOON));
+        assert_eq!(glow.behind(70.0), 0);
+        glow.set(false, 0.0);
+        assert!(glow.behind(70.0) != 0);
+    }
+
+    #[test]
     fn a_puff_stays_where_its_engine_let_it_out() {
         let one = |x: f64| gpu3d::Smoke {
             at: [x, 20.0, 50.0],
@@ -690,5 +848,33 @@ mod tests {
         // Very fast is not longer than the longest, and put elsewhere is no trail.
         assert_eq!(drift(1000.0, 7.0), [-LONGEST_TRAIL, 0.0]);
         assert_eq!(drift(9000.0, 8.0), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_stream_is_as_wide_as_it_is_drawn() {
+        let wet = in_stream(&[[1000.0, 2000.0], [1030.0, 2000.0]]);
+        let has = |x: f64, z: f64| wet.contains(&square([x, z]));
+        assert!(has(1000.0, 2000.0) && has(1015.0, 2030.0) && has(1030.0, 1965.0));
+        assert!(!has(1015.0, 2070.0) && !has(1015.0, 1930.0) && !has(930.0, 2000.0));
+        assert!(in_stream(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_line_tells_of_what_the_card_can_say() {
+        let ms = |ms| Some(Duration::from_millis(ms));
+        let mut spent = gpu3d::Spent::default();
+        let line = |spent: gpu3d::Spent| {
+            let mut times = Times::default();
+            times.add(Parts {
+                card: spent,
+                ..Parts::default()
+            });
+            times.lines(Some("A card"), (100, 50))
+        };
+        assert!(line(spent).contains("(card ?)"), "{}", line(spent));
+        spent.card = ms(5);
+        assert!(line(spent).contains("(card 5.0)"), "{}", line(spent));
+        (spent.shadows, spent.trees) = (ms(1), ms(2));
+        assert!(line(spent).contains("(card 5.0, shadows 1.0, trees 2.0)"));
     }
 }
