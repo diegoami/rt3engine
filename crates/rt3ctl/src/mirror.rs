@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value};
 use crate::diary;
 use crate::player::shunned::{undone, word, Shunned};
 use crate::player::{self, mirrored};
+use crate::profile::Choice;
 
 /// The version of the protocol.
 const VERSION: u32 = 1;
@@ -663,13 +664,15 @@ fn sorted(mut needs: Vec<usize>) -> Vec<usize> {
 }
 
 /// The text of the orders of the next months, and what the bot remembers after them.
-fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, String> {
+fn think(command: &Next, choice: &Choice, memory: &mut Memory) -> Result<String, String> {
     let bytes = std::fs::read(&command.save)
         .map_err(|error| format!("{}: {error}", command.save.display()))?;
     let heading = rt3_kit::save::heading(&bytes).ok_or("the save's heading does not read")?;
     let map = heading.source_map.trim_end_matches(".gmp").to_string();
     let now = calendar::read(&bytes).ok_or("the save's date does not read")?;
-    let start = crate::session_cmd::saved_session(root, &command.save, LONG, SEED)?;
+    let path = command.path.as_deref();
+    let saved = crate::session_cmd::saved_session(choice, path, &command.save, LONG, SEED);
+    let (start, rules) = saved?;
     if start.outcome() != engine::session::Outcome::Pending {
         return Err("the game is over in this save".to_string());
     }
@@ -709,7 +712,7 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
     let first = json!({
         "mirror": VERSION,
         "map": map,
-        "rules": "1.05",
+        "rules": rules,
         "save_sha256": hex(&rt3_kit::save::sha256(&bytes)),
         "bot": player::BOT_VERSION,
         "company": company,
@@ -1007,11 +1010,9 @@ enum Found {
 }
 
 /// Runs a command: its text, and whether all is as it should be.
-pub fn run(command: &Command) -> Result<(String, bool), String> {
+pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String> {
     match command {
         Command::Next(next) => {
-            let root = crate::install_root(next.path.clone());
-            let root = root.ok_or("no installation root: pass --path or set RT3_HOME")?;
             let mut memory = match &next.memory {
                 Some(path) => Memory::read(path)?,
                 None => Memory::default(),
@@ -1019,7 +1020,7 @@ pub fn run(command: &Command) -> Result<(String, bool), String> {
             if let Some(answers) = &next.answers {
                 memory.learn(&lines(answers)?);
             }
-            let text = think(next, &root, &mut memory)?;
+            let text = think(next, choice, &mut memory)?;
             if let Some(path) = &next.memory {
                 memory.write(path)?;
             }
@@ -1041,6 +1042,7 @@ pub fn run(command: &Command) -> Result<(String, bool), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rt3_kit::profile::Profile;
 
     fn root() -> Option<PathBuf> {
         let root = std::env::var_os("RT3_HOME").map(PathBuf::from);
@@ -1142,7 +1144,7 @@ mod tests {
     /// save itself has its own station and train where they are.
     #[test]
     fn a_save_gives_orders_and_can_be_looked_at() {
-        let (Some(root), Some(save)) = (root(), crate::fixture_path("RT3_TRACK_SAVE")) else {
+        let (Some(_), Some(save)) = (root(), crate::fixture_path("RT3_TRACK_SAVE")) else {
             eprintln!("RT3_TRACK_SAVE unset; skipping");
             return;
         };
@@ -1153,16 +1155,17 @@ mod tests {
             answers: None,
             without: vec![without.to_string()],
         };
+        let plain = Choice::default();
         let mut memory = Memory::default();
-        let text = think(&next(""), &root, &mut memory).unwrap();
+        let text = think(&next(""), &plain, &mut memory).unwrap();
         assert_eq!(
             text,
-            think(&next(""), &root, &mut Memory::default()).unwrap()
+            think(&next(""), &plain, &mut Memory::default()).unwrap()
         );
         assert_eq!(text.lines().count(), memory.orders.len() + 1);
         let bought = |text: &str| text.contains("\"do\":\"buy-industry\"");
         assert!(bought(&text), "{text}");
-        let without = think(&next("buy-industry"), &root, &mut Memory::default()).unwrap();
+        let without = think(&next("buy-industry"), &plain, &mut Memory::default()).unwrap();
         assert!(!bought(&without), "{without}");
         // One that is refused is not asked for in the next turn, another may be.
         let industry = |memory: &Memory| {
@@ -1172,7 +1175,7 @@ mod tests {
         };
         let (number, at) = industry(&memory).unwrap();
         memory.learn(&[json!({"order": number, "answer": "refused", "why": "other"})]);
-        think(&next(""), &root, &mut memory).unwrap();
+        think(&next(""), &plain, &mut memory).unwrap();
         assert_ne!(industry(&memory).map(|(_, at)| at), Some(at));
 
         let bytes = std::fs::read(&save).unwrap();
@@ -1200,5 +1203,32 @@ mod tests {
         let refused = json!({"order": 1, "answer": "refused", "why": "water"});
         let (text, right) = after.compare(&[wrong], &[refused]);
         assert!(right && text.contains("not-asked"), "{text}");
+    }
+
+    /// A save of 1.06 is played on by its own rules, and not by those of 1.05.
+    #[test]
+    fn a_save_of_106_gives_orders_under_its_profile() {
+        let saves = ["RT3_CONTROL_SAVE_106", "RT3_CONTROL_SAVE_106_FULL"].map(crate::fixture_path);
+        let profiles = [Profile::Community106, Profile::Community106Full];
+        for (save, profile) in saves.into_iter().zip(profiles) {
+            let root = std::env::var_os(profile.root_variable());
+            let (Some(save), Some(_)) = (save, root) else {
+                eprintln!("a save of 1.06 or its installation is not there; skipping");
+                continue;
+            };
+            let next = Next {
+                path: None,
+                save,
+                memory: None,
+                answers: None,
+                without: Vec::new(),
+            };
+            let of = |choice: &Choice| think(&next, choice, &mut Memory::default());
+            let text = of(&Choice::of(profile)).unwrap();
+            let first = order(text.lines().next().unwrap());
+            assert_eq!(first["rules"], "1.06", "{text}");
+            assert!(first["orders"].as_u64() > Some(0), "{text}");
+            assert!(of(&Choice::default()).is_err());
+        }
     }
 }

@@ -2,6 +2,8 @@
 
 2026-12-28, [#737](https://github.com/diegoami/rt3engine/issues/737), part of #678. **Our bot plays another game that is the truth.** That game saves; this engine takes the save over; the bot thinks here, with all its tries; what it wants done goes across in a player's words; the other game runs on and saves again.
 
+A save of 1.06 is taken over with `--profile community-106` or `community-106-full` before or after the command, and its turn is played by those rules; without it a save is one of 1.05.
+
 Written from this engine's own orders and from the original's saves alone. Whoever carries the orders out (*the adapter*) needs nothing else of ours, and we need nothing of the adapter but its answers. **What is marked *open* is not settled:** say what suits, by message.
 
 ## A turn
