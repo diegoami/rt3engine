@@ -185,8 +185,31 @@ pub enum Choice {
     Express,
     /// One cargo by its place in the catalogue, from 1.
     One(i32),
-    /// A choice for each of the eight cars.
-    ByCar,
+    /// A choice for each car, by the numbers of [`Choice::of_number`]: how many there are, and theirs.
+    ByCar(u8, [i32; 8]),
+}
+
+impl Choice {
+    /// What a number says, of a stop or of one of its cars.
+    pub fn of_number(number: i32) -> Choice {
+        match number {
+            900 => Choice::Any,
+            901 => Choice::Freight,
+            902 => Choice::Express,
+            one => Choice::One(one),
+        }
+    }
+
+    /// The cars that are chosen one by one; none for any other choice.
+    pub fn cars(&self) -> Vec<Choice> {
+        match self {
+            Choice::ByCar(count, cars) => {
+                let cars = cars.iter().take(usize::from(*count));
+                cars.map(|car| Choice::of_number(*car)).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A building that belongs to a company and is no station.

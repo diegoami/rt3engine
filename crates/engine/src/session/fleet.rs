@@ -2200,6 +2200,7 @@ impl Session {
                     Cargo::Goods => CargoChoice::Goods,
                     Cargo::Express => CargoChoice::Express,
                     Cargo::Named(name) => CargoChoice::Named(vec![name.clone()]),
+                    Cargo::Cars(cars) => CargoChoice::Cars(cars.clone()),
                 };
                 let carriage = self.carriage.as_ref().filter(|_| self.has_express());
                 let known = carriage.and_then(|one| one.know_choice(self.tick, &choice).ok());

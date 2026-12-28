@@ -33,7 +33,7 @@ use serde_json::{json, Value};
 use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
-    ImportedRules, BARS_SINCE, BOOKS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
+    ImportedRules, BARS_SINCE, BOOKS_SINCE, CARS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
     OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
@@ -552,6 +552,7 @@ pub(crate) fn import_session(
     let rail_catalogue = RailwayCatalogue::read(source, &world.cargo).map_err(|why| fail(&why))?;
     let mut railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
+    railways.choose_by_car(state >= CARS_SINCE);
     if state < EXTRAS_SINCE {
         let all = railways.own.iter_mut().chain(&mut railways.others);
         let trains = all.flat_map(|railway| &mut railway.trains);
@@ -1003,7 +1004,11 @@ pub(crate) fn start_map_session(
     let railways = standing
         .then(|| {
             let catalogue = RailwayCatalogue::read(source, &world.cargo)?;
-            let read = engine::standing::read(bytes, &catalogue);
+            let mut read = engine::standing::read(bytes, &catalogue);
+            // No map of the installation has such a stop.
+            if let Some(railways) = &mut read {
+                railways.choose_by_car(false);
+            }
             read.ok_or("the railways that stand on it do not read".to_string())
         })
         .transpose()
