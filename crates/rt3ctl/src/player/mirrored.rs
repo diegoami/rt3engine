@@ -83,6 +83,7 @@ impl Player {
             self.look_at_the_sea();
         }
         self.look_again(year);
+        self.look_sooner();
         Some(())
     }
 
