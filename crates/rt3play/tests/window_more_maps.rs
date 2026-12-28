@@ -402,3 +402,8 @@ fn southern_pacific_is_played_with_the_mouse() {
 fn alternate_usa_is_played_with_the_mouse() {
     home().inspect(|home| played(home, "Alternate USA", 4));
 }
+
+#[test]
+fn france_is_played_with_the_mouse() {
+    home().inspect(|home| played(home, "France", 4));
+}

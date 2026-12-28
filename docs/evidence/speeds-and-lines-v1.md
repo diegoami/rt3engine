@@ -68,7 +68,7 @@ Over all 41 maps, by the measure and the medals it blocks:
 | --- | ---: | --- |
 | Number of companies | 2: *Britain* and *Germantown*, gold (and the loss of *Central Pacific* and *Rhodes Unfinished*) | The gold is judged since #431 ([rivals-building-v1.md](rivals-building-v1.md)). The two losses are not: nobody else is on those maps, and a game without others does not count companies |
 | Highest of all | 1: *Third Republic*, gold. *Southern Pacific*, all, is judged since #429 | Judged since #431 |
-| Electricity | 3: *France* | power plants sell none |
+| Electricity | 3: *France* | counted since `rules` 12 |
 | Seeded land | 3: *Greenland Growing* | not built |
 
 With this version 14 medals more can be judged: gold and silver of *Germany*, *Orient Express* and *Tex-Mex*, silver of *Britain*, gold of

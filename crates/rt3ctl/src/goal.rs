@@ -76,6 +76,8 @@ pub enum What {
     Revenue(i64),
     Profit(i64),
     IndustryProfit(i64),
+    /// Gigawatt-hours of the company's power plants.
+    Electricity(i64),
     /// The player's own cash and shares.
     NetWorth(i64),
     /// More than any other company or player has.
@@ -718,6 +720,19 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
         Measure::CompanyRevenue(_) => money("revenue", What::Revenue(target)),
         Measure::CompanyProfit(_) => money("profit", What::Profit(target)),
         Measure::CompanyIndustryProfit(_) => money("industry profit", What::IndustryProfit(target)),
+        Measure::CompanyElectricity(_) => {
+            let wanted = What::Electricity(target);
+            let [now, target] = [now, target].map(grouped);
+            Sum {
+                asked: format!("{target} GWh of electricity"),
+                order: format!("Make {target} GWh of electricity in your own power plants"),
+                step: format!("Electricity {now} of {target} GWh"),
+                done,
+                territory: None,
+                haul: None,
+                what: wanted,
+            }
+        }
         Measure::PlayerNetWorth => Sum {
             order: format!("Be worth {} yourself, in cash and shares", dollars(target)),
             ..money("fortune of your own", What::NetWorth(target))

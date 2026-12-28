@@ -42,8 +42,8 @@ use rt3_kit::trade::{build_bars, limits_track, BuildBars};
 use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
-    has_own_rules, import_session, is_first_scenario, parse_named, start_map_session,
-    start_session, state_of, BootInputs, MapGame, StartFailure,
+    has_own_rules, import_session, is_first_scenario, parse_named, rules_version,
+    start_map_session, start_session, state_of, BootInputs, MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -1205,7 +1205,7 @@ impl ImportedRules {
             community: patched.then_some(engine::session::COMMUNITY_VERSION),
             level: Some(level.ok_or("the saved level of difficulty does not read")?),
             counts: Some(engine::session::COUNTS_VERSION),
-            rules: Some(engine::session::RULES_VERSION),
+            rules: Some(rules_version(bytes)),
         })
     }
 
@@ -1829,7 +1829,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 community: versioned("community", u64::from(engine::session::COMMUNITY_VERSION))?,
                 level,
                 counts: versioned(COUNTS, u64::from(engine::session::COUNTS_VERSION))?,
-                rules: versioned("rules", u64::from(engine::session::RULES_VERSION))?,
+                rules: versioned("rules", u64::from(engine::session::RULES_COUNTING_POWER))?,
             };
             if rules.community.is_some() && !patched {
                 return Err(corrupt(format!(
@@ -1880,7 +1880,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     "{what} has rules of 1.06, and the game is of no community profile"
                 )));
             }
-            let rules = versioned("rules", u64::from(engine::session::RULES_VERSION))?;
+            let rules = versioned("rules", u64::from(engine::session::RULES_COUNTING_POWER))?;
             let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
             let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
             let opening_number = match boot.get(OPENING_NUMBER) {
@@ -4001,7 +4001,7 @@ fn new_map_game(
             sha256: digest_hex(&bytes),
             costs,
             rules: own_rules.then_some(if whole {
-                engine::session::RULES_VERSION
+                rules_version(&bytes)
             } else {
                 FIRST_SCENARIO_RULES
             }),

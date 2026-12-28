@@ -194,6 +194,11 @@ impl Freight {
         std::mem::take(&mut self.profits)
     }
 
+    /// The gigawatt-hours that were made since it was last asked, by who has the plants.
+    pub(crate) fn take_power(&mut self) -> std::collections::BTreeMap<Option<u32>, f32> {
+        std::mem::take(&mut self.power)
+    }
+
     pub(crate) fn take_rival_profits(&mut self) -> std::collections::BTreeMap<u32, f64> {
         std::mem::take(&mut self.rival_profits)
     }

@@ -552,6 +552,7 @@ fn the_notes_are_those_of_the_record() {
                 "Mexico",
                 "Southern Pacific",
                 rt3play::launch::GOLD_OR_NOTHING,
+                "France",
             ];
             let without = ["Go West!", rt3play::launch::BY_ORDERS];
             assert!(without.contains(&offer.map) || later.contains(&offer.map));
