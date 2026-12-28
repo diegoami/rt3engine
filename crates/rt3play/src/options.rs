@@ -74,6 +74,8 @@ pub struct Options {
     pub weather: Option<u32>,
     /// Trees are gone while track is laid.
     pub trees_aside: bool,
+    /// How loud the music is, in percent of the original's at full.
+    pub music: u32,
 }
 
 /// The original's words for the two (`RT3.lng`, 2694 and 2707).
@@ -119,6 +121,7 @@ impl Default for Options {
             night: 0,
             weather: None,
             trees_aside: false,
+            music: 100,
         }
     }
 }
@@ -152,6 +155,10 @@ impl Options {
                     let night = value.parse().ok().filter(|night| *night <= 100);
                     options.night = night.unwrap_or(options.night);
                 }
+                "music" => {
+                    let music = value.parse().ok().filter(|music| *music <= 100);
+                    options.music = music.unwrap_or(options.music);
+                }
                 "panel-size" => {
                     let size = value.parse().ok();
                     let size = size.filter(|size| Board::SIZES.contains(size));
@@ -167,7 +174,7 @@ impl Options {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -176,7 +183,8 @@ impl Options {
             self.night,
             self.weather
                 .map_or("cycling".to_string(), |grade| grade.to_string()),
-            if self.trees_aside { "yes" } else { "no" }
+            if self.trees_aside { "yes" } else { "no" },
+            self.music
         )
     }
 }
@@ -233,11 +241,12 @@ mod tests {
             night: 30,
             weather: Some(8),
             trees_aside: true,
+            music: 30,
         };
         assert_eq!(Options::from_text(&set.to_text()), set);
         assert_eq!(Options::from_text(""), Options::default());
         let odd =
-            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\n";
+            "speed warp\nevent-lines\nsomething else\nframe-times perhaps\nnight 101\nweather 9\nmusic 101\n";
         assert_eq!(Options::from_text(odd), Options::default());
     }
 

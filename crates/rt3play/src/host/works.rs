@@ -454,7 +454,7 @@ impl SessionHost {
                     }
                     false => format!("{}{}{more}", one.label, self.near(one.at)),
                 },
-                about: format!("{}; {earned}", trade(&one.trade)),
+                about: format!("{}; {earned}", self.does(&one.kind, &one.trade)),
             };
             let offered = Offered {
                 works: one.works,
@@ -595,14 +595,16 @@ impl SessionHost {
         }
         let paid = self.session.prices().is_some();
         let cash = self.session.player().cash;
-        let types = self.session.industries_to_build().into_iter();
-        types
+        // The houses for stations come first, as in the original.
+        let houses = self.session.houses_to_build().into_iter();
+        houses
+            .chain(self.session.industries_to_build())
             .map(|one| IndustryRow {
                 kind: one.name.clone(),
                 label: one.label.clone(),
                 price: paid.then(|| money(self.session.industry_cost(one) as f64)),
                 payable: !paid || self.session.industry_cost(one) as f64 <= cash,
-                trade: trade(&self.session.recipe_of(&one.name)),
+                trade: self.does(&one.name, &self.session.recipe_of(&one.name)),
                 makes: self.session.recipe_of(&one.name).makes,
             })
             .collect()
@@ -611,6 +613,9 @@ impl SessionHost {
     /// Why that list is empty, where it is.
     pub(super) fn no_industries(&self) -> Option<String> {
         let rules = self.session.industry_rules()?;
+        if !self.session.houses_to_build().is_empty() {
+            return None;
+        }
         if rules.bars_building {
             let (reason, next) = words::industry(&IndustryRefusal::BuildingBarred);
             return Some(format!("{reason}. {next}"));
@@ -649,8 +654,12 @@ impl SessionHost {
                 });
             }
         };
-        if !self.served(at) {
-            lines.push("No station of yours reaches this place yet.".to_string());
+        match self.is_house(kind) {
+            true => lines.push(self.house_serves(at)),
+            false if !self.served(at) => {
+                lines.push("No station of yours reaches this place yet.".to_string());
+            }
+            false => {}
         }
         Some(IndustryCard {
             works: None,
@@ -659,6 +668,41 @@ impl SessionHost {
             deal: Some("Build".to_string()),
             ..IndustryCard::default()
         })
+    }
+
+    /// Whether a type is one of the houses for a station's passengers and mail.
+    fn is_house(&self, kind: &str) -> bool {
+        let rules = self.session.industry_rules();
+        rules.is_some_and(|rules| rules.houses.iter().any(|one| one.name == kind))
+    }
+
+    /// What a type of industry makes, or what a house does for a station, in a sentence
+    /// without its stop.
+    fn does(&self, kind: &str, made: &Trade) -> String {
+        match kind {
+            "Hotel" => "Lives by passengers, most where they change trains",
+            "Restaurant" => "Lives by the passengers of a station",
+            "Saloon" => "Lives by passengers, most where they set out",
+            "PostOffice" => "Mail waits twice as long at a station near it",
+            _ => return trade(made),
+        }
+        .to_string()
+    }
+
+    /// The stations a house at a place serves, whoever has them.
+    fn house_serves(&self, at: WorldPoint) -> String {
+        let at = at.map(|at| at / engine::freight::CELL_UNITS);
+        let near = self.session.freight();
+        let near = near.map_or(Vec::new(), |freight| freight.served_from(at));
+        let names = near
+            .into_iter()
+            .filter_map(|id| self.session.any_station(id));
+        let names: Vec<&str> = names.map(|one| one.label.as_str()).collect();
+        match names.split_last() {
+            None => "No station stands near enough: it is no use here.".to_string(),
+            Some((one, [])) => format!("It serves {one}."),
+            Some((one, more)) => format!("It serves {} and {one}.", more.join(", ")),
+        }
     }
 
     /// Whether a station sells from the cell of a place.
@@ -693,11 +737,14 @@ impl SessionHost {
         }
         let one = self.session.industry(self.dealing.chosen?)?;
         let title = format!("{}{}", one.label, self.near(one.at));
-        let mut lines = vec![format!(
-            "{}, {:.0} loads a year at most.",
-            trade(&one.trade),
-            one.trade.capacity
-        )];
+        let does = self.does(&one.kind, &one.trade);
+        let mut lines = match self.is_house(&one.kind) {
+            true => vec![format!("{does}."), self.house_serves(one.at)],
+            false => vec![format!(
+                "{does}, {:.0} loads a year at most.",
+                one.trade.capacity
+            )],
+        };
         if one.upgraded {
             lines.push("It was enlarged to twice its size.".to_string());
         }
@@ -830,14 +877,19 @@ impl SessionHost {
             (None, None) if one.price.is_some() => "Nobody owns it; free in this game".to_string(),
             (None, None) => "Nobody can own it".to_string(),
         };
-        vec![one.label.clone(), trade(&one.trade), earned, whose]
+        let does = self.does(&one.kind, &one.trade);
+        vec![one.label.clone(), does, earned, whose]
     }
 
     /// What the station pane says while an industry is being placed.
     pub(super) fn siting_panel(&self) -> Option<Activity> {
         let kind = self.dealing.siting.as_deref()?;
         let one = self.session.industry_rules()?.get(kind)?;
-        let mut lines = vec![one.label.clone(), trade(&self.session.recipe_of(kind))];
+        let does = self.does(kind, &self.session.recipe_of(kind));
+        let mut lines = vec![one.label.clone(), does];
+        if let Some(at) = self.pointer.filter(|_| self.is_house(kind)) {
+            lines.push(self.house_serves(at));
+        }
         let refusal = match self.pointer {
             Some(at) => self.new_industry_at(at).err(),
             None => {

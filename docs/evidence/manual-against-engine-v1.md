@@ -10,7 +10,7 @@
 
 **The game as such is here:** track, stations, trains, the economy, companies, shares, rivals, medals. What is missing comes in four heaps:
 
-1. **Things to build and buy:** electric track, hotels and post offices, cabooses and dining cars, a new locomotive for an old train.
+1. **Things to build and buy:** *all here since 2026-12-28:* electric track, hotels and post offices, cabooses and dining cars, a new locomotive for an old train.
 2. *(done)* **Things to see:** four of the five overviews, and half of the ledger.
 3. **Sound:** none at all, neither trains nor music.
 4. **What is around the game:** campaign, tutorial, high scores, multiplayer, map editor.
@@ -22,7 +22,7 @@
 | 1 | *(done, [electric-track-v1.md](electric-track-v1.md))* **Electric track,** laid new or put over old, and with it the electric locomotives | A | middle | On **nine maps that begin in 1946 or later** 3 to 9 types of locomotive are electric, three tenths to two thirds of all that are sold there in the first 30 years: *New Beginnings* 8 of 12, *Poland* 9 of 14, *Italy* 9 of 15, *Dutchlantis* 4 of 7, *Eastern China* 7 of 14. Here they can be bought only for wire that the map has, as in *Japan Trembles*, and on no line laid since. The rules of running on it are there (`NoElectricTrack`), since maps have such track |
 | 2 | *(done, [several-trains-v1.md](several-trains-v1.md))* **Another locomotive for a train,** and **a train like this one** | B | small | Here a train is retired, bought and given its stops again. The manual advises it every 20 to 30 years, so it comes in every long game, once for each train |
 | 3 | *(done, [caboose-v1.md](caboose-v1.md))* **Caboose and dining car** | A | small | A caboose halves the danger of a breakdown, a dining car brings 20 % more from passengers; each takes one of 8 places. Both are choices in every train |
-| 4 | **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
+| 4 | *(done, [hotels-v1.md](hotels-v1.md))* **Hotels, taverns, restaurants, post offices** | A | middle | They earn by the travellers of a station, another company's too, and many goals ask for industry profit or own money. The rule of the post office is in the engine already; nobody can build one |
 | 5 | *(done, [overviews-v1.md](overviews-v1.md))* **The other overviews:** profitability, grade, traffic, and what each company holds | B | middle | Traffic says where a second track is worth it; grade why a train crawls. Neither is told otherwise |
 | 6 | *(done, [ledger-v1.md](ledger-v1.md))* **The ledger's other half:** the balance sheet, the industries, the cargoes, the players, the price of a share as a curve | B | middle | Ours has the accounts by the year with what each cargo brought, the trains and the stations |
 | 7 | **Sound:** trains, stations, weather, and the 36 pieces of music | B | large | Heard in every minute of the original. Needs a program part to play sound and MP3, the first such dependency, so the owner decides |
@@ -72,7 +72,7 @@
 | The manual | Here | Weight |
 |---|---|---|
 | Three sizes, making one larger, towers and maintenance, *Flexible* and *Locked* | here | |
-| Hotels, taverns, restaurants, post offices | not here. A map's own post office works | A |
+| Hotels, taverns, restaurants, post offices | here since 2026-12-28 ([hotels-v1.md](hotels-v1.md)) | |
 | Building, buying, selling and upgrading industry | here | |
 | Choosing the style of a station | not here | C |
 

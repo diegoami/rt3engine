@@ -253,7 +253,12 @@ fn travelling() -> Freight {
         placed(HOUSE, 7.0, 10.0),
         placed(SMITHY, 50.0, 10.0),
     ];
-    let draw = |wants, sends, post| Draw { wants, sends, post };
+    let draw = |wants, sends, post| Draw {
+        wants,
+        sends,
+        post,
+        inn: None,
+    };
     let draws = vec![
         draw([0.0; 3], [40.0; 3], false),
         draw([0.0; 3], [0.0; 3], true),

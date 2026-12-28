@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Freight, QUARTERS_A_MONTH, QUARTERS_A_WEEK};
+use super::{Freight, IndustryOwner, QUARTERS_A_MONTH, QUARTERS_A_WEEK};
 use crate::rng::SplitMix64;
 
 /// The names of the three, in the order of the executable's tables.
@@ -92,8 +92,27 @@ const INVITING: f32 = 40.0;
 const SERVED: f32 = 1.8;
 /// Minutes of a month, by which what a station knows of a way grows old.
 const MONTH: f32 = 40_320.0;
-/// How far a post office may be from the station it serves, in terrain cells.
+/// How far a post office, a hotel, a tavern or a restaurant may be from the station it serves,
+/// in terrain cells (`0x0047fef0`).
 const POST_REACH: f64 = 7.0;
+/// The chance of a restaurant, a hotel and a tavern, by [`Visit`], to take the money of a
+/// group (`0x005f2ae8`).
+const CHANCES: [[f32; 3]; INNS.len()] = [[0.3, 0.3, 0.3], [0.1, 0.4, 0.3], [0.4, 0.2, 0.3]];
+/// The houses that live by the passengers of a station, in the order of the chances, as what
+/// events do to them is named: what a group leaves there (`0x0040d380`).
+pub const INNS: [(&str, f64); 3] = [
+    ("restaurant-revenue", 600.0),
+    ("hotel-revenue", 1_800.0),
+    ("tavern-revenue", 300.0),
+];
+
+/// What brings a group of passengers to a station.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Visit {
+    SetsOut,
+    Changes,
+    Arrives,
+}
 
 /// What a type of building is to the three.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -104,6 +123,8 @@ pub struct Draw {
     pub sends: [f32; 3],
     /// A post office: mail waits longer at a station near it.
     pub post: bool,
+    /// Which of [`INNS`] it is.
+    pub inn: Option<usize>,
 }
 
 /// A fifth of a load with a place to go to.
@@ -166,6 +187,10 @@ pub(super) struct Express {
     near: BTreeMap<usize, Vec<usize>>,
     /// Derived: whether a station has a post office.
     post: Vec<bool>,
+    /// Derived: by station, its [`INNS`] with how far off each is.
+    inns: Vec<[Vec<(usize, f32)>; INNS.len()]>,
+    /// The houses where a group left money since they were asked for.
+    visits: Vec<usize>,
     /// The places of service towers and maintenance sheds, whoever has them, in terrain
     /// cells: to those who choose where to go each is a large station more. Empty in games
     /// where they are not ([`Freight::let_serve`]).
@@ -235,9 +260,39 @@ impl Express {
             ways: Vec::new(),
             near: BTreeMap::new(),
             post: Vec::new(),
+            inns: Vec::new(),
+            visits: Vec::new(),
             posts: Vec::new(),
             by_posts: BTreeMap::new(),
             list: None,
+        }
+    }
+
+    /// A group of passengers at a station may leave its money at one house near it
+    /// (`0x00467a10`): one draw says at which kind, if any, and of more than one of that kind
+    /// each draws for it, the near ones with better luck. One far off may get nothing though it
+    /// stands alone. A game without such houses draws nothing.
+    fn visit(&mut self, station: usize, visit: Visit) {
+        let Some(inns) = self.inns.get(station) else {
+            return;
+        };
+        if inns.iter().all(Vec::is_empty) {
+            return;
+        }
+        let mut left = self.rng.between(1, 99) as f32 / 100.0;
+        for (inns, chances) in inns.iter().zip(CHANCES) {
+            left -= chances[visit as usize];
+            if left < 0.0 {
+                let mut best = (5_000.0, None);
+                for (building, away) in inns {
+                    let drawn = (away + 3.0) * self.rng.between(1, 1_000) as f32;
+                    if drawn < best.0 {
+                        best = (drawn, Some(*building));
+                    }
+                }
+                self.visits.extend(best.1);
+                return;
+            }
         }
     }
 
@@ -409,6 +464,53 @@ impl Freight {
             .collect();
     }
 
+    /// The stations that a house for passengers or mail serves from a place, in terrain cells,
+    /// by their ids.
+    pub fn served_from(&self, [x, z]: [f64; 2]) -> Vec<usize> {
+        let near = |stop: &&super::stops::Stop| {
+            let (x, z) = (x - stop.x, z - stop.z);
+            x * x + z * z <= POST_REACH * POST_REACH
+        };
+        let stops = self.stops.list.iter().filter(near);
+        stops.map(|stop| stop.id).collect()
+    }
+
+    /// Whether a type of building keeps accounts: the industries, and what serves a station's
+    /// passengers and mail.
+    pub(crate) fn keeps_accounts(&self, kind: usize) -> bool {
+        let serves = |express: &Express| {
+            let draw = express.draws.get(kind);
+            draw.is_some_and(|draw| draw.post || draw.inn.is_some())
+        };
+        self.map.kinds[kind].industry || self.express.as_deref().is_some_and(serves)
+    }
+
+    /// Writes down what the groups left at the houses near the stations since the last time,
+    /// each kind's money multiplied by its part of `dear`. What the company's have of it.
+    pub(crate) fn take_visits(&mut self, dear: [f64; INNS.len()]) -> f64 {
+        let Some(express) = &mut self.express else {
+            return 0.0;
+        };
+        let mut earned = 0.0;
+        for building in std::mem::take(&mut express.visits) {
+            let works = &mut self.works[building];
+            let Some(inn) = express.draws[works.kind].inn else {
+                continue;
+            };
+            let left = INNS[inn].1 * dear[inn];
+            works.books.revenue[0] += left as f32;
+            if works.owner == IndustryOwner::Player {
+                earned += left;
+            }
+        }
+        earned
+    }
+
+    /// Whether any group left money that was not taken yet.
+    pub(crate) fn was_visited(&self) -> bool {
+        (self.express.as_deref()).is_some_and(|express| !express.visits.is_empty())
+    }
+
     /// Tells how many pieces of track there are now.
     pub fn count_track(&mut self, pieces: usize) {
         if let Some(express) = &mut self.express {
@@ -436,15 +538,28 @@ impl Freight {
         };
         express.near.clear();
         express.post.clear();
+        express.inns.clear();
         for (index, stop) in self.stops.list.iter().enumerate() {
             for (cell, _) in &stop.cells {
                 express.near.entry(*cell).or_default().push(index);
             }
-            let post = self.standing().any(|(_, placed)| {
+            let (mut post, mut inns) = (false, <[Vec<_>; INNS.len()]>::default());
+            for (building, placed) in self.standing() {
+                let draw = &express.draws[placed.kind];
+                if !draw.post && draw.inn.is_none() {
+                    continue;
+                }
                 let (x, z) = (placed.x - stop.x, placed.z - stop.z);
-                express.draws[placed.kind].post && x * x + z * z <= POST_REACH * POST_REACH
-            });
+                let square = x * x + z * z;
+                if square <= POST_REACH * POST_REACH {
+                    post |= draw.post;
+                    if let Some(inn) = draw.inn {
+                        inns[inn].push((building, square.sqrt() as f32));
+                    }
+                }
+            }
             express.post.push(post);
+            express.inns.push(inns);
         }
         self.express = Some(express);
     }
@@ -662,7 +777,8 @@ impl Freight {
         comfort: f32,
     ) -> (f32, Vec<Party>) {
         let found = self.bound(from, to, kind, loads);
-        let Some(express) = &mut self.express else {
+        let station = self.stop_index(from);
+        let (Some(express), Some(station)) = (&mut self.express, station) else {
             return (0.0, Vec::new());
         };
         let mut gone = vec![false; express.parties.len()];
@@ -673,6 +789,10 @@ impl Freight {
             party.used = party.used.saturating_add(share);
             aboard.push(party);
             gone[index] = true;
+            // Not again where it only goes on.
+            if kind == 0 && party.used == share {
+                express.visit(station, Visit::SetsOut);
+            }
         }
         if !aboard.is_empty() {
             let mut gone = gone.into_iter();
@@ -690,7 +810,11 @@ impl Freight {
         let cell = self.stops.list[index].cell;
         if let Some(express) = &mut self.express {
             for mut party in parties {
-                if !express.stations_near(party.goal).contains(&index) {
+                let there = express.stations_near(party.goal).contains(&index);
+                if party.kind == 0 {
+                    express.visit(index, [Visit::Changes, Visit::Arrives][usize::from(there)]);
+                }
+                if !there {
                     party.cell = cell;
                     express.parties.push(party);
                 }

@@ -6,7 +6,9 @@ mod ore;
 use std::collections::BTreeMap;
 
 use engine::carriage::{CargoChoice, Extras, Opening};
-use engine::freight::{Draw, Freight, Output, Outside, Party, Placed};
+use engine::freight::{Draw, Freight, Output, Outside, Party, Placed, INNS};
+use engine::industry::{IndustryRules, IndustryType};
+use engine::prices::{LocomotivePrice, Prices};
 use engine::rules::{Rules, Verdict};
 use engine::session::{
     CargoRefusal, Outcome, Refusal, ScenarioRules, Session, SessionOrder, RULES_VERSION,
@@ -31,6 +33,7 @@ fn house(wants: [f32; 3], sends: [f32; 3]) -> Draw {
         wants,
         sends,
         post: false,
+        inn: None,
     }
 }
 
@@ -67,6 +70,7 @@ const QUIET: Draw = Draw {
     wants: [0.0; 3],
     sends: [0.0; 3],
     post: false,
+    inn: None,
 };
 
 /// A new building takes the place in the list of one that is gone, and who sets out goes by
@@ -382,6 +386,11 @@ const MIDDLE: usize = MINE + 2;
 /// [`ore`]'s mine and town with a third place behind them: the mine sends out ore and
 /// people who go to the third place, which sends people back.
 fn travelling(mines: f64, people: f32) -> Session {
+    travelling_by(mines, people, 3, Vec::new())
+}
+
+/// The same with types of houses that nobody has built, each with what it is to the three.
+fn travelling_by(mines: f64, people: f32, seed: u64, houses: Vec<(&str, f64, Draw)>) -> Session {
     let mut map = map(mines);
     let mut cargo = map.cargo[2].clone();
     cargo.name = "Passengers".to_string();
@@ -389,6 +398,11 @@ fn travelling(mines: f64, people: f32) -> Session {
     let mut far = map.kinds[1].clone();
     (far.name, far.recipes) = ("Resort".to_string(), Vec::new());
     map.kinds.push(far);
+    for (name, cost, _) in &houses {
+        let mut kind = map.kinds[3].clone();
+        (kind.name, kind.cost) = (name.to_string(), *cost);
+        map.kinds.push(kind);
+    }
     map.buildings.push(Placed {
         kind: 3,
         x: FAR_AT[0] / 92.0,
@@ -396,9 +410,11 @@ fn travelling(mines: f64, people: f32) -> Session {
         size: 1,
         town: 7,
     });
-    let mut freight = Freight::new(map, 3, 1).expect("freight");
+    let mut freight = Freight::new(map, seed, 1).expect("freight");
     let source = house([1.0; 3], [people, 0.0, 0.0]);
-    freight.let_travel(vec![source, QUIET, QUIET, source], 3);
+    let mut draws = vec![source, QUIET, QUIET, source];
+    draws.extend(houses.into_iter().map(|(_, _, draw)| draw));
+    freight.let_travel(draws, seed);
     freight.warm_up();
     let mut opening: Opening = opened(freight);
     opening.names = BTreeMap::from([(7, "Seaside".to_string())]);
@@ -730,6 +746,235 @@ fn passengers_pay_a_fifth_more_with_a_dining_car() {
     assert_eq!(other, rest);
 }
 
+const HOTEL: usize = 1;
+
+/// What the houses are to the three, by the place of each among [`INNS`]; the last is a post
+/// office.
+fn houses() -> Vec<(&'static str, f64, Draw)> {
+    let inn = |inn| Draw {
+        inn: Some(inn),
+        ..QUIET
+    };
+    let post = Draw {
+        post: true,
+        ..QUIET
+    };
+    vec![
+        ("Restaurant", 50_000.0, inn(0)),
+        ("Hotel", 100_000.0, inn(HOTEL)),
+        ("Saloon", 50_000.0, inn(2)),
+        ("PostOffice", 25_000.0, post),
+    ]
+}
+
+fn sold(bars_houses: bool) -> IndustryRules {
+    let types = houses().into_iter().map(|(name, cost, _)| IndustryType {
+        name: name.to_string(),
+        label: name.to_string(),
+        cost: cost as i64,
+        base: cost as i64,
+        upgrade: None,
+        first_year: if name == "Hotel" { 1830 } else { 0 },
+        offered: true,
+        can_build: true,
+        can_buy: true,
+        model: name.to_string(),
+        half: [30.0, 30.0],
+    });
+    IndustryRules {
+        houses: types.collect(),
+        bars_houses,
+        ..IndustryRules::default()
+    }
+}
+
+/// Costs of nothing but the houses.
+fn free() -> Prices {
+    let engine = LocomotivePrice {
+        name: "Quick".to_string(),
+        price: 0.0,
+        upkeep: 0.0,
+    };
+    Prices::new(0.0, vec![engine])
+}
+
+/// The game of [`travelling`] with money, and a train between the first place and the third.
+fn with_houses(seed: u64) -> Session {
+    let session = travelling_by(12.0, 60.0, seed, houses());
+    let session = session.with_prices(free()).expect("prices");
+    let mut session = session.with_industry(sold(false)).expect("industry");
+    line(&mut session);
+    train(&mut session, 4, &[MINE, FAR]);
+    session
+}
+
+fn put_up(kind: &str, at: WorldPoint) -> SessionOrder {
+    SessionOrder::BuildIndustry {
+        kind: kind.to_string(),
+        at,
+        heading: 0.0,
+    }
+}
+
+/// So far off a station's middle, clear of the station and of the line.
+fn off(station: WorldPoint, cells: f64) -> WorldPoint {
+    [station[0], station[1] - cells * 92.0]
+}
+
+/// Hotels, taverns and restaurants live by the passengers of the stations within 7 cells
+/// (`0x00467a10`, `0x0040d380`).
+#[test]
+fn a_hotel_takes_the_money_of_groups_at_a_station_near_it() {
+    // By house, the times that groups left money in it, over some games.
+    let mut times = [0.0; 3];
+    let mut groups = 0.0;
+    for seed in 1..=6 {
+        let mut session = with_houses(seed);
+        let cash = session.player().cash;
+        for kind in ["Restaurant", "Hotel", "Saloon"] {
+            let by = ["Restaurant", "Hotel", "Saloon"]
+                .iter()
+                .position(|one| *one == kind);
+            let at = off(FAR_AT, 3.0);
+            let at = [at[0] + 80.0 * by.unwrap() as f64, at[1]];
+            order(&mut session, put_up(kind, at));
+        }
+        assert_eq!(session.player().cash, cash - 200_000.0);
+        assert_eq!(session.industries_owned(), 3);
+        session.step_ticks(TPM * 24);
+        let mut earned = 0.0;
+        for one in session.industries() {
+            let (_, left) = INNS[(one.works - 3).min(2)];
+            let books = one.books;
+            let revenue: f64 = books.revenue.iter().map(|sum| f64::from(*sum)).sum();
+            assert_eq!(revenue % left, 0.0, "{}: {revenue}", one.kind);
+            times[one.works - 3] += revenue / left;
+            // A quarter of a hundredth of its cost each month.
+            let overhead: f64 = books.overhead.iter().map(|sum| f64::from(*sum)).sum();
+            let cost = if one.kind == "Hotel" {
+                100_000.0
+            } else {
+                50_000.0
+            };
+            assert_eq!(overhead, cost * 0.0025 * 24.0, "{}", one.kind);
+            earned += revenue - overhead;
+        }
+        // All of it is the company's, as profits of its industry.
+        let profit = session.industry_profit(false).expect("industry");
+        assert!((profit - earned).abs() < 1e-6, "{profit} and {earned}");
+        // Who gets off at the third place has arrived, and who boards there sets out.
+        let trips = session.trip_receipts().iter().flat_map(|trip| &trip.cargo);
+        let people = trips.filter(|one| one.cargo == "Passengers");
+        groups += people.map(|one| one.loads * 5.0).sum::<f64>();
+
+        let mut fresh = session.clone();
+        fresh.reset();
+        let again = Session::replay(fresh, session.orders(), session.tick());
+        let again = again.expect("it replays");
+        assert_eq!(again.state_digest(), session.state_digest());
+    }
+    // As many set out as arrive, near enough: 30 % at the restaurant, 20 % at the hotel and
+    // 35 % at the tavern.
+    let shares = times.map(|times| times / groups);
+    for (share, chance) in shares.iter().zip([0.3, 0.2, 0.35]) {
+        assert!((share - chance).abs() < 0.05, "{shares:?} of {groups}");
+    }
+}
+
+/// One further than 7 cells gets nothing; of two the nearer gets more, and one at the edge
+/// not all of it.
+#[test]
+fn a_house_far_off_gets_less_and_then_nothing() {
+    let earned = |places: &[f64]| -> Vec<f64> {
+        let mut sums = vec![0.0; places.len()];
+        for seed in 1..=4 {
+            let mut session = with_houses(seed);
+            for away in places {
+                order(&mut session, put_up("Saloon", off(FAR_AT, *away)));
+            }
+            session.step_ticks(TPM * 24);
+            for (sum, one) in sums.iter_mut().zip(session.industries()) {
+                let books = one.books.revenue.iter();
+                *sum += books.map(|sum| f64::from(*sum)).sum::<f64>();
+            }
+        }
+        sums
+    };
+    assert_eq!(earned(&[7.1]), [0.0]);
+    let (near, edge) = (earned(&[1.9])[0], earned(&[6.9])[0]);
+    // (6.9 + 3) × 1 to 1,000 is under 5,000 every other time.
+    assert!((edge / near - 0.505).abs() < 0.12, "{edge} of {near}");
+    let both = earned(&[2.0, 6.5]);
+    assert!(both[0] > 1.5 * both[1] && both[1] > 0.0, "{both:?}");
+}
+
+/// *Orient Express* has guests pay 15 % more. Nothing in a game's text tells of it: games
+/// that were kept before there were hotels stay what they were.
+#[test]
+fn an_event_can_have_guests_pay_more() {
+    let after = |more: i32| {
+        let effect = Effect {
+            kind: 0,
+            action: Action::Modifier("hotel-revenue"),
+            value: more,
+            operation: Operation::Add,
+            lasts: None,
+            site: None,
+            name: None,
+        };
+        let session = travelling_by(12.0, 60.0, 3, houses());
+        let mut session = (session.with_prices(free()))
+            .and_then(|one| one.with_industry(sold(false)))
+            .and_then(Session::with_events)
+            .and_then(|one| one.with_rules(gives(effect, 0, RULES_VERSION)))
+            .expect("a game with events");
+        line(&mut session);
+        train(&mut session, 4, &[MINE, FAR]);
+        session.step_ticks(TPM * 3);
+        session
+    };
+    let sessions = [after(0), after(15)];
+    let [plain, more] = sessions.map(|mut session| {
+        order(&mut session, put_up("Hotel", off(FAR_AT, 3.0)));
+        let digest = session.state_digest();
+        session.step_ticks(TPM * 8);
+        let revenue = session.industries()[0].books.revenue[0];
+        (digest, f64::from(revenue))
+    });
+    assert_eq!(plain.0, more.0);
+    assert!(
+        (more.1 / plain.1 - 1.15).abs() < 1e-4 && plain.1 > 0.0,
+        "{plain:?} {more:?}"
+    );
+}
+
+#[test]
+fn a_scenario_can_bar_the_houses_and_one_that_is_sold_earns_nobody_a_thing() {
+    let session = travelling_by(12.0, 60.0, 3, houses());
+    let session = session.with_prices(free()).unwrap();
+    let mut barred = session.clone().with_industry(sold(true)).unwrap();
+    assert!(barred.houses_to_build().is_empty());
+    let refusal = barred.apply(put_up("Hotel", off(FAR_AT, 3.0)));
+    assert_eq!(refusal.unwrap_err().name(), "IndustryBuildingBarred");
+
+    let mut session = with_houses(3);
+    let names = session.houses_to_build();
+    let names: Vec<&str> = names.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["Hotel", "PostOffice", "Restaurant", "Saloon"]);
+    assert!(session.industries_to_build().is_empty());
+    order(&mut session, put_up("Hotel", off(FAR_AT, 3.0)));
+    let works = session.industries()[0].works;
+    let cash = session.player().cash;
+    order(&mut session, SessionOrder::SellIndustry { works });
+    assert_eq!(session.player().cash, cash + 50_000.0);
+    let before = session.industry_profit(false);
+    session.step_ticks(TPM * 24);
+    assert_eq!(session.industry_profit(false), before);
+    // Its books go on, and anybody may buy it.
+    let one = session.industry(works).expect("it stands");
+    assert!(one.books.revenue.iter().sum::<f32>() > 0.0 && one.price.is_some());
+}
+
 #[test]
 fn a_wait_that_cannot_be_is_refused() {
     let mut session = travelling(12.0, 60.0);
@@ -820,6 +1065,19 @@ fn a_medal_for_passengers_is_judged_where_they_travel() {
 
 /// Gold at any week's end with so many loads of passengers hauled.
 fn asks_for(loads: i32, version: u32) -> ScenarioRules {
+    let gold = Effect {
+        kind: 0,
+        action: Action::Win(Medal::Gold),
+        value: 1,
+        operation: Operation::Flag,
+        lasts: None,
+        site: None,
+        name: None,
+    };
+    gives(gold, loads, version)
+}
+
+fn gives(effect: Effect, loads: i32, version: u32) -> ScenarioRules {
     let none = || EffectList {
         target: Target::Tested,
         territory: 0,
@@ -827,15 +1085,7 @@ fn asks_for(loads: i32, version: u32) -> ScenarioRules {
         effects: Vec::new(),
     };
     let gold = EffectList {
-        effects: vec![Effect {
-            kind: 0,
-            action: Action::Win(Medal::Gold),
-            value: 1,
-            operation: Operation::Flag,
-            lasts: None,
-            site: None,
-            name: None,
-        }],
+        effects: vec![effect],
         ..none()
     };
     let event = ScenarioEvent {

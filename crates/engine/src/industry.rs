@@ -65,9 +65,14 @@ pub struct IndustryType {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct IndustryRules {
     pub types: Vec<IndustryType>,
+    /// What serves a station's passengers and mail: hotels, taverns, restaurants and post
+    /// offices. Not part of the boot input's text: the orders for them say all.
+    pub houses: Vec<IndustryType>,
     /// The scenario forbids building new ones, or buying those that stand.
     pub bars_building: bool,
     pub bars_buying: bool,
+    /// It forbids building such houses.
+    pub bars_houses: bool,
 }
 
 impl IndustryRules {
@@ -109,33 +114,39 @@ impl IndustryRules {
         let scenario = trade::read(bytes)
             .ok_or_else(|| WorldError::new(map, "no trade in the scenario record"))?;
         let extents = Extents::from_building_types(models);
-        let types = industries
-            .iter()
-            .map(|(_, industry)| industry)
-            .filter(|industry| industry.class == BuildingClass::Industry)
-            .map(|industry| {
-                let model = models
-                    .iter()
-                    .find(|(_, one)| one.behavior().eq_ignore_ascii_case(&industry.name))
-                    .map(|(_, one)| one.marker_name().to_owned())
-                    .unwrap_or_default();
-                IndustryType {
-                    name: industry.name.clone(),
-                    label: plain_name(&industry.label).to_owned(),
-                    cost: i64::from(industry.build_cost()),
-                    base: i64::from(industry.cost),
-                    upgrade: industry.upgrade_cost().map(i64::from),
-                    first_year: i32::from(industry.first_year),
-                    offered: scenario.has_industry(&industry.name),
-                    can_build: industry.can_build,
-                    can_buy: industry.can_buy,
-                    half: extents.half_extent(&model),
-                    model,
-                }
-            })
-            .collect();
+        let (given, extents) = (&scenario, &extents);
+        let of = |class: BuildingClass| {
+            let all = industries.iter().map(|(_, industry)| industry);
+            all.filter(move |industry| industry.class == class)
+                .map(move |industry| {
+                    let model = models
+                        .iter()
+                        .find(|(_, one)| one.behavior().eq_ignore_ascii_case(&industry.name))
+                        .map(|(_, one)| one.marker_name().to_owned())
+                        .unwrap_or_default();
+                    IndustryType {
+                        name: industry.name.clone(),
+                        label: plain_name(&industry.label).to_owned(),
+                        cost: i64::from(industry.build_cost()),
+                        base: i64::from(industry.cost),
+                        upgrade: industry.upgrade_cost().map(i64::from),
+                        first_year: i32::from(industry.first_year),
+                        // The map's list is of industries alone (`0x0050a196`).
+                        offered: class == BuildingClass::StationSupport
+                            || given.has_industry(&industry.name),
+                        can_build: industry.can_build,
+                        can_buy: industry.can_buy,
+                        half: extents.half_extent(&model),
+                        model,
+                    }
+                })
+        };
         Ok(IndustryRules {
-            types,
+            types: of(BuildingClass::Industry).collect(),
+            houses: of(BuildingClass::StationSupport)
+                .filter(|one| one.can_build)
+                .collect(),
+            bars_houses: scenario.bars_houses,
             bars_building: scenario.bars_building,
             bars_buying: scenario.bars_buying,
         })
@@ -145,7 +156,7 @@ impl IndustryRules {
     pub fn get(&self, name: &str) -> Option<&IndustryType> {
         let same = |one: &&IndustryType, name: &str| one.name.eq_ignore_ascii_case(name);
         let plain = name.trim_end_matches(|c: char| c.is_ascii_digit());
-        let mut types = self.types.iter();
+        let mut types = self.types.iter().chain(&self.houses);
         types
             .find(|one| same(one, name))
             .or_else(|| self.types.iter().find(|one| same(one, plain)))

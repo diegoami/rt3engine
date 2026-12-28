@@ -10,15 +10,22 @@ use client_core::Tool;
 use common::*;
 use engine::carriage::{CargoChoice, Opening};
 use engine::freight::{Draw, Freight, Placed};
+use engine::industry::{IndustryRules, IndustryType};
 use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
+use engine::track::distance;
 use rt3play::chrome::{Closed, Control, List, Rect};
 use rt3play::log::Topic;
 use rt3play::railway::LedgerPage;
-use rt3play::{HostKey, PointerState, Poll};
+use rt3play::{Ground, HostKey, PointerState, Poll};
 
 /// The shared map's pit and market with a street of houses in each town, whose people
 /// and letters go to the other, and so many further cargoes to name.
 fn towns(more: usize) -> Opening {
+    towns_by(more, false)
+}
+
+/// And with a hotel among the types of buildings, that nobody has put up.
+fn towns_by(more: usize, hotel: bool) -> Opening {
     let mut opening = ore();
     let mut map = opening.freight.map().clone();
     let template = map.cargo[0].clone();
@@ -34,7 +41,11 @@ fn towns(more: usize) -> Opening {
     }
     let mut house = map.kinds[1].clone();
     (house.name, house.recipes) = ("House".to_string(), Vec::new());
-    map.kinds.push(house);
+    map.kinds.push(house.clone());
+    if hotel {
+        (house.name, house.cost) = ("Hotel".to_string(), 100_000.0);
+        map.kinds.push(house);
+    }
     // More than a walk apart, each in its station's cell.
     for (town, x, z) in [(1, 8.0, 12.5), (2, 23.0, 15.5)] {
         map.buildings.push(Placed {
@@ -50,9 +61,16 @@ fn towns(more: usize) -> Opening {
         wants: [1.0; 3],
         sends: [60.0, 40.0, 0.0],
         post: false,
+        inn: None,
     };
     let mut draws = vec![Draw::default(); 3];
     draws.push(street);
+    if hotel {
+        draws.push(Draw {
+            inn: Some(1),
+            ..Draw::default()
+        });
+    }
     freight.let_travel(draws, 5);
     freight.warm_up();
     opening.freight = freight;
@@ -140,6 +158,107 @@ fn a_station_lists_who_waits_for_where_and_what_they_pay() {
         assert_eq!(row[3], "to Eastburg");
     }
     assert!(!sheet.foot.contains("no line of yours"), "{}", sheet.foot);
+}
+
+/// A hotel is on top of the list of the other buildings, says which stations it serves before
+/// it is paid, and what it earned on its sheet.
+#[test]
+fn a_hotel_is_built_by_a_station_by_mouse_and_lives_by_its_passengers() {
+    let hotel = IndustryType {
+        name: "Hotel".to_string(),
+        label: "Hotel".to_string(),
+        cost: 100_000,
+        base: 100_000,
+        upgrade: None,
+        first_year: 1830,
+        offered: true,
+        can_build: true,
+        can_buy: true,
+        model: "Hotel".to_string(),
+        half: [40.0, 40.0],
+    };
+    let rules = IndustryRules {
+        types: vec![IndustryType {
+            name: "Forge".to_string(),
+            label: "Forge".to_string(),
+            ..hotel.clone()
+        }],
+        houses: vec![hotel],
+        ..IndustryRules::default()
+    };
+    let session = session().with_freight(towns_by(0, true));
+    let session = session.and_then(|one| one.with_industry(rules));
+    let session = session.and_then(Session::with_trains).expect("a game");
+    let mut window = over(session.clone());
+    window.click_control(Control::Start, 50);
+    // Before there is a station it is no use anywhere.
+    window.click_control(Control::Tool(Tool::Station), 100);
+    window.click_control(Control::OtherBuildings, 200);
+    window.click_control(Control::PickIndustry(0), 300);
+    let v = window.chrome.viewport();
+    let middle = ((v.x + v.w / 2) as f32, (v.y + v.h / 3) as f32);
+    window.poll(&pointer(Some(middle), false, 0.0, 400));
+    let said = window.host.tool_panel().lines;
+    assert_eq!(said[2], "No station stands near enough: it is no use here.");
+
+    let mut window = over(session);
+    dispatched(&mut window);
+    window.click_control(Control::Tool(Tool::Station), 2_000);
+    window.click_control(Control::OtherBuildings, 2_100);
+    settle(&mut window, 2_150);
+    let rows = window.host.railway().industries;
+    let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(labels, ["Hotel", "Forge"]);
+    let does = "Lives by passengers, most where they change trains";
+    assert_eq!(rows[0].trade, does);
+    window.click_control(Control::PickIndustry(0), 2_200);
+    // A place by a station that nothing stands on.
+    let session = window.host.session();
+    let west = session.built_stations()[0].clone();
+    let near = {
+        let v = window.chrome.viewport();
+        let ground = window.host.ground().expect("ground");
+        let spots = (100..v.h - 60).step_by(6);
+        let mut spots = spots.flat_map(|y| (150..v.w - 150).step_by(6).map(move |x| (x, y)));
+        spots.find_map(|(x, y)| {
+            let at = ground.world(x as f64, y as f64)?;
+            let near = distance(west.at, at) < 6.0 * 92.0;
+            let fits = near && session.check_build_industry("Hotel", at, 0.0).is_ok();
+            fits.then_some(((x + v.x) as f32, (y + v.y) as f32))
+        })
+    };
+    let near = near.expect("a place");
+    window.poll(&pointer(Some(near), false, 0.0, 2_400));
+    let said = window.host.tool_panel().lines;
+    let serves = format!("It serves {}.", west.label);
+    assert_eq!((said[1].as_str(), &said[2]), (does, &serves));
+    window.click(near, 2_500);
+    settle(&mut window, 2_600);
+    let asked = window.host.railway().site.expect("a question");
+    assert!(asked.lines.contains(&serves), "{:?}", asked.lines);
+    window.click_control(Control::DealNow, 2_700);
+    settle(&mut window, 2_800);
+    assert_eq!(window.host.session().industries_owned(), 1);
+
+    let end = window.host.session().tick() + 30 * 24;
+    while window.host.session().tick() < end {
+        window.host.advance(end - window.host.session().tick());
+        window.read_on(2_900);
+    }
+    let one = window.host.session().industries().pop().expect("the hotel");
+    let earned: f32 = one.books.revenue.iter().sum();
+    assert!(earned > 0.0 && earned % 1_800.0 == 0.0, "{earned}");
+    window.click_control(Control::Tool(Tool::Select), 3_000);
+    window.click(near, 3_100);
+    settle(&mut window, 3_200);
+    let sheet = window.host.railway().works.expect("its sheet");
+    assert!(sheet.title.starts_with("Hotel near "), "{}", sheet.title);
+    assert_eq!(sheet.lines[..2], [format!("{does}."), serves]);
+    assert!(!sheet.lines.iter().any(|line| line.contains("loads a year")));
+    if let Some(dir) = std::env::var_os("RT3_FRAME_DUMP") {
+        let png = raster2d::png(&window.frame());
+        std::fs::write(std::path::Path::new(&dir).join("hotel.png"), png).expect("png");
+    }
 }
 
 #[test]

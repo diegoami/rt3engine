@@ -1003,7 +1003,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Menu(_) => (
             "The menu",
-            "Options, all shortcuts, and the ways out. The game waits. (Esc)",
+            "Options, sound, all shortcuts, and the ways out. The game waits. (Esc)",
         ),
         Control::LogTopic(_) => ("Show or hide", "Shows or hides what is of this kind."),
         Control::LogRow(_) => ("Go there", "The view goes to where it was."),

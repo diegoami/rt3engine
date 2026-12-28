@@ -35,6 +35,7 @@ use rt3play::{
     pixels,
     screen::{self, Pixels, Screen},
     skin::Skin,
+    sounds::Sounds,
     view_for, watch, window, HostKey, Poll, Projection, SessionHost, Translator,
 };
 
@@ -635,16 +636,33 @@ fn buttons(asked: &[Act], host: &mut SessionHost) -> bool {
                     host.add_stop(*station);
                 }
             }
-            Act::Host(_) | Act::Drawer | Act::Times => {}
+            Act::Host(_) | Act::Drawer | Act::Times | Act::Silence | Act::NextPiece => {}
         }
     }
     pauses
+}
+
+/// The keys for the sound, and what is said of them.
+fn sound_keys(acts: &[Act], sounds: &mut Sounds) -> Option<String> {
+    if acts.contains(&Act::NextPiece) {
+        sounds.next_piece();
+    }
+    if !acts.contains(&Act::Silence) {
+        return None;
+    }
+    sounds.silence();
+    let words = match sounds.told().silenced {
+        true => "All is silent (M brings the sound back)",
+        false => "The sound is back",
+    };
+    Some(words.to_string())
 }
 
 /// Does what the keys and the menu ask of the window itself, tells the menu how that stands,
 /// and remembers what was set.
 fn settle(
     acts: &[Act],
+    sounds: &mut Sounds,
     (chrome, host): (&mut Chrome, &mut SessionHost),
     drawing: &mut Drawing,
     (speed, kept): (Speed, &mut KeptOptions),
@@ -658,6 +676,18 @@ fn settle(
         let words = drawing.change(host);
         chrome.announce_news(&words, now_ms);
     }
+    let sound = sound_keys(acts, sounds);
+    if let Some(Wish::Silence) = wish {
+        sounds.silence();
+    }
+    if let Some(Wish::NextPiece) = wish {
+        sounds.next_piece();
+    }
+    sounds.poll(now_ms, chrome.options().music);
+    if let Some(words) = sounds.take_said().or(sound) {
+        chrome.announce_news(&words, now_ms);
+    }
+    chrome.tell_sound(sounds.told());
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, speed);
     let set = chrome.options();
@@ -769,6 +799,8 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
     let mut drawn: Vec<u8> = Vec::new();
     let mut buffer = Pixels::default();
     let mut frames = 0u64;
+    let music = kept_options().options().music;
+    screen.sounds.in_game(false);
     screen.forget();
     while screen.is_open()
         && !launcher.quitting()
@@ -781,6 +813,11 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
             launcher.type_number(figure);
         }
         launcher.route(&poll);
+        let root = launcher.places().map(|(_, root)| root);
+        screen.sounds.from(root.as_deref());
+        let asked = screen.asked();
+        sound_keys(&asked, &mut screen.sounds);
+        screen.sounds.poll(poll.t_ms, music);
         launcher.begin_early();
         let frame = launcher.draw();
         if frame.rgba != drawn || buffer.len() * 4 != frame.rgba.len() {
@@ -796,6 +833,8 @@ fn launch_one(screen: &mut Screen, options: &mut Options) -> Result<Ended, Strin
             // Once more, so that the words are on the screen for the wait.
             screen.present(&buffer, size)?;
             options.renderer = launcher.renderer();
+            // The music fades while the map is read.
+            screen.sounds.in_game(true);
             let started = launcher.go_on_opening(within(how, screen));
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
@@ -893,6 +932,8 @@ fn watch_in(
     let mut drawing = Drawing::new(options.renderer, remembered(), times);
     println!("{}", drawing.begin(&mut game.host));
     game.chrome.put_away(options.no_panels, 0);
+    screen.sounds.from(game.host.installation());
+    screen.sounds.in_game(true);
     let clock = Instant::now();
     let mut pace = SessionClock::new(options.tick_ms.unwrap_or(watch::TICK_MS), false);
     pace.run(set.speed, 0);
@@ -932,6 +973,7 @@ fn watch_in(
         }
         settle(
             &screen.asked(),
+            &mut screen.sounds,
             (&mut game.chrome, &mut game.host),
             &mut drawing,
             (pace.speed(), &mut kept),
@@ -1066,6 +1108,8 @@ fn play_in(
     let mut drawing = Drawing::new(options.renderer, remembered(), times);
     println!("{}", drawing.begin(&mut host));
     chrome.put_away(options.no_panels, 0);
+    screen.sounds.from(host.installation());
+    screen.sounds.in_game(true);
     let mut noted = (host.orders().len(), host.kept().clone());
     println!("opened {}", held(&host));
     // What stands open over the world, for a script that plays by the clock: news comes
@@ -1118,6 +1162,7 @@ fn play_in(
         // orders, the pointer's rubber band, and what the controls show.
         settle(
             &screen.asked(),
+            &mut screen.sounds,
             (&mut chrome, &mut host),
             &mut drawing,
             (session_clock.speed(), &mut kept),
