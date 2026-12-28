@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use engine::route::find_route;
 use engine::session::{Session, BUILT_STATION_BASE};
 use engine::track::WorldPoint;
-use engine::track::{grade_band, station_points, RED_GRADE};
+use engine::track::{grade_band, station_points};
 use rt3ctl::session_cmd::SessionStore;
 use serde_json::Value;
 
@@ -171,7 +171,7 @@ fn a_declared_route_connects_boston_to_buffalo_and_the_pair_takes_it() {
         .windows(2)
         .map(|pair| engine::track::steepest_grade(pair[0], pair[1], &session.track_world()))
         .collect();
-    assert!(grades.iter().filter(|g| **g > RED_GRADE).count() >= 8);
+    assert!(grades.iter().filter(|g| **g > 0.05).count() >= 8);
     assert!(grades.iter().cloned().fold(0.0, f64::max) > 0.2);
     assert!(route.length >= straight && route.length < 2.0 * straight);
     // The grade is measured and banded, never refused: the original's own

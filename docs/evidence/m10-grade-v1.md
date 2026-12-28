@@ -22,7 +22,7 @@ in `crates/engine/src/track.rs` and `crates/engine/src/route.rs`; checked by
 - The grade is still measured (`steepest_grade`: heights sampled at most 30
   units apart along each segment), shown as a percentage (the window title's
   *draft grade*) and banded: green up to 2 %, yellow up to 5 %, red above
-  `RED_GRADE` (formerly `MAX_GRADE`, a refusal threshold). The path is drawn
+  `RED_GRADE` (since 2026-12-28 up to 3 % and 6 %, as the original shows grades) (formerly `MAX_GRADE`, a refusal threshold). The path is drawn
   in its bands in 2D and 3D.
 - The wording table of the client no longer has `TooSteep`.
 

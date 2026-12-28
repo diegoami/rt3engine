@@ -59,9 +59,9 @@ use engine::session::{
     TimedOrder, TrainStatus, Work,
 };
 use engine::track::{
-    distance, grade_band, station_polygon, station_track, End, GradeBand, Join, Network,
-    Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, STATION_CATCHMENT,
-    TERRAIN_CELL_UNITS,
+    distance, grade_band, shown_grade, station_polygon, station_track, End, GradeBand, Join,
+    Network, Refusal as TrackRefusal, StationRefusal, TargetKind, TrackWorld, SHOWN_GRADE,
+    STATION_CATCHMENT, TERRAIN_CELL_UNITS,
 };
 
 use engine::schedule::Consist;
@@ -220,8 +220,8 @@ pub struct TrackPreview {
     /// Why a draft ending at the pointer would be refused now, if it
     /// would.
     pub refusal: Option<TrackRefusal>,
-    /// The steepest grade of the draft up to the pointer, as a percentage
-    /// and its declared band.
+    /// The steepest grade of the draft up to the pointer, in percent as the original
+    /// shows it, and its band.
     pub grade: Option<(f64, GradeBand)>,
 }
 
@@ -445,11 +445,14 @@ const SCROLL_PX_PER_MS: f64 = 0.5;
 /// the ground it shows is read again.
 const OUTLINE_KEPT_FOR: f64 = 500.0;
 
-fn steepness(band: GradeBand) -> &'static str {
-    match band {
-        GradeBand::Green => "easy",
-        GradeBand::Yellow => "steep",
-        GradeBand::Red => "very steep",
+/// A grade as shown in words, which go with the colours of the line: dark green, brighter
+/// green, yellow and beyond, and all red.
+fn steepness(percent: f64) -> &'static str {
+    match percent {
+        ..0.8 => "level",
+        ..3.0 => "gentle",
+        ..6.0 => "steep",
+        _ => "very steep",
     }
 }
 
@@ -594,8 +597,8 @@ fn train_state(session: &Session, train: &TrainStatus) -> String {
     }
 }
 
-/// The climbs the train window tells speeds for, in units of a hundred along.
-const CLIMBS: [u32; 4] = [0, 2, 5, 15];
+/// The grades the train window tells speeds for, in percent as they are shown.
+const CLIMBS: [u32; 4] = [0, 2, 4, 6];
 
 /// The train the one-key buy gives a session that has none (a map start):
 /// the catalogue's *Planet* locomotive with two boxcars, by catalogue names,
@@ -942,7 +945,11 @@ impl SessionHost {
         if self.levelled_for == Some(key) {
             return;
         }
-        let (Some(assets), Some(mut terrain)) = (self.assets.clone(), self.terrain.take()) else {
+        // Without the models there are no bodies to go by.
+        let Some(assets) = self.assets.clone() else {
+            return;
+        };
+        let Some(mut terrain) = self.terrain.take() else {
             return;
         };
         let first = self.levelled_for.replace(key).is_none();
@@ -2137,7 +2144,7 @@ impl SessionHost {
                 _ => format!("{percent}% uphill"),
             };
             let speed = |cars: usize| {
-                let grade = f64::from(percent) / 100.0;
+                let grade = f64::from(percent) / SHOWN_GRADE;
                 let reach = self.session.would_reach(name, car * cars as f64, grade);
                 reach.map_or(String::new(), |reach| format!("{reach:.0}"))
             };
@@ -2769,7 +2776,7 @@ impl SessionHost {
         }
         let grade = self
             .draft_grade()
-            .map(|(percent, band)| format!("grade {percent:.1}%, {}", steepness(band)));
+            .map(|(percent, _)| format!("grade {percent:.1}%, {}", steepness(percent)));
         let bridges = self.draft_bridges();
         let double = self.laid_as.double.then(|| "double track".to_string());
         let shore = self.ends_at_shore().then(|| "up to the shore".to_string());
@@ -2832,7 +2839,7 @@ impl SessionHost {
         Some(format!(
             "{} with {cars} cars: {:.0} miles an hour up it, {:.0} on the level",
             self.engine_title(&train.locomotive),
-            speed(percent / 100.0)?,
+            speed(percent / SHOWN_GRADE)?,
             speed(0.0)?,
         ))
     }
@@ -4180,8 +4187,8 @@ impl SessionHost {
                             "Pointer on {}",
                             end_name(preview.end, self.session.network())
                         ));
-                        if let Some((percent, band)) = preview.grade {
-                            lines.push(format!("Grade {percent:.1}%, {}", steepness(band)));
+                        if let Some((percent, _)) = preview.grade {
+                            lines.push(format!("Grade {percent:.1}%, {}", steepness(percent)));
                         }
                         if let Some(bridges) = self.draft_bridges() {
                             lines.push(format!("Takes: {bridges}"));
@@ -4882,7 +4889,7 @@ impl SessionHost {
     }
 
     /// The steepest grade of the Track tool's draft up to the pointer, as a
-    /// percentage and its declared band, for the title: the number is the
+    /// percentage of the original's scale and its band, for the title: the number is the
     /// channel that is not colour.
     pub fn draft_grade(&self) -> Option<(f64, GradeBand)> {
         let points = self.drawn_draft()?;
@@ -4891,7 +4898,7 @@ impl SessionHost {
             .fold(None, |most: Option<f64>, grade| {
                 Some(most.map_or(grade, |m| m.max(grade)))
             })?;
-        Some((steepest * 100.0, grade_band(steepest)))
+        Some((shown_grade(steepest), grade_band(steepest)))
     }
 
     /// The frame the window shows now, through the one drawing path of

@@ -118,7 +118,7 @@ fn the_window_says_what_each_pulls_and_gives_a_train_its_cars() {
     assert_eq!(words(&quick[0]), "Cars 2 4 6 8");
     // 20 tons are free; 40, 60 and 80 are 5, 10 and 15 times 4 too many.
     assert_eq!(words(&quick[1]), "Level 60 54 49 44");
-    assert!(quick[2][0].starts_with("2%") && quick[3][0].starts_with("5%"));
+    assert!(quick[2][0].starts_with("2%") && quick[3][0].starts_with("4%"));
     let number = |row: usize, column: usize| quick[row][column].parse::<f64>().expect("mph");
     for column in 1..5 {
         assert!(number(2, column) >= number(3, column), "{quick:?}");

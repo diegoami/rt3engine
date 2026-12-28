@@ -488,9 +488,7 @@ const TINTS: [[[raster3d::Rgb; 2]; 2]; 2] = [
         [[0xff, 0xbf, 0xbf], [0xff, 0xcf, 0xcf]],
     ],
 ];
-/// The grade of a piece as the original shows it, in percent of its rise in world units
-/// (`0x0048a790`), and the grade that is all red (`0x0048a7f0`).
-const GRADE_SHOWN: f64 = 0.509_28;
+/// The grade as shown that is all red (`0x0048a7f0`).
 const GRADE_RED: f64 = 6.0;
 
 /// Which of the track that stands has a wire, by the middles of its pieces.
@@ -526,9 +524,8 @@ pub fn tint(part: &raster3d::Stretch, wired: &WiredAt) -> raster3d::Rgb {
     let [from, to] = part.ends;
     let (from_at, to_at) = ([from[0], from[2]], [to[0], to[2]]);
     if part.draft {
-        // The original's pieces are all as long.
         let long = distance(from_at, to_at).max(1.0);
-        let grade = (to[1] - from[1]).abs() / long * PIECE * GRADE_SHOWN;
+        let grade = engine::track::shown_grade((to[1] - from[1]).abs() / long);
         return crate::host::on_scale((1.0 - grade / GRADE_RED) as f32);
     }
     let electric = wired.at([0, 1].map(|axis| (from_at[axis] + to_at[axis]) / 2.0));
@@ -1889,7 +1886,7 @@ mod tests {
         let mut wired = WiredAt::default();
         let grade = |rise| tint(&part(true, false, rise), &wired);
         assert_eq!(grade(0.0), [0, 153, 0], "level");
-        assert_eq!(grade(3.0 / 0.509_28), [255, 255, 0], "3 % as shown");
+        assert_eq!(grade(2.999 / 0.509_28), [254, 255, 0], "3 % as shown");
         assert_eq!(grade(-20.0), [153, 0, 0], "beyond 6 %, down too");
         assert_eq!(tint(&part(false, false, 5.0), &wired), [0, 0, 0x5f]);
         assert_eq!(tint(&part(false, true, 5.0), &wired), [0xdf, 0x6f, 0x6f]);

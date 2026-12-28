@@ -151,7 +151,7 @@ Held beside the original in *Japan Trembles* by Fuji, 2026-12-28.
     and the lower one is 5.2 below. It is not seen from far, and until that day this page said that there was none.
   - *Declared:* a player's pieces are counted from the line's end, for they have no numbers here; a mast is left out only on bridges and in tunnels. On the card only.
 - **With the Track tool in hand** track is tinted, as in the original (`0x0048b660`, `0x0048a7f0`, `0x0051dfc0`; seen running by Cardiff, 2026-12-28). The sheet is multiplied by the tint and not lit.
-  - **What is being drawn** is track at once, on its bank and with its buffers, each piece in the colour of its grade: dark green when level, bright green from 0.8 % as shown to the player, yellow at 3 %, no green from 5.2 %, dark red at 6 % and beyond ([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)). These are not the three bands of the window's note.
+  - **What is being drawn** is track at once, on its bank and with its buffers, each piece in the colour of its grade: dark green when level, bright green from 0.8 % as shown to the player, yellow at 3 %, no green from 5.2 %, dark red at 6 % and beyond ([track-laying-rules-v1.md](track-laying-rules-v1.md#grade)). The window's note goes by the same scale: *level* below 0.8 %, *gentle* below 3 %, *steep* below 6 %, *very steep* from there on, with the speed that the next train would keep up it. So do the three colours of the plain views and the grades in the window of the locomotives.
   - **What stands** is blue, others' is pink:
 
     | | single | double | electric | electric, double |

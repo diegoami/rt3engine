@@ -278,14 +278,14 @@ fn the_track_panel_shows_the_join_points_the_grade_and_the_manual_actions() {
     // Over open ground the panel shows the draft's grade and its band.
     window.poll(&pointer(Some(middle), false, 0.0, 1_100));
     let preview = window.host.track_preview().expect("a preview");
-    let (percent, band) = preview.grade.expect("a grade");
+    let (percent, _) = preview.grade.expect("a grade");
     assert!(percent.abs() < 1.0, "{percent}");
     let activity = window.host.chrome_state(true).activity;
     assert!(
         activity
             .lines
             .iter()
-            .any(|line| line == &format!("Grade {percent:.1}%, {}", steepness(band))),
+            .any(|line| line == &format!("Grade {percent:.1}%, {}", steepness(percent))),
         "{:?}",
         activity.lines
     );
@@ -401,11 +401,10 @@ fn the_previews_are_drawn_over_the_world_and_follow_the_pointer() {
     assert!(count(&window.host.frame().expect("drawable"), [120, 220, 140]) > 50);
 }
 
-/// A grade's band in the pane's words.
-fn steepness(band: engine::track::GradeBand) -> &'static str {
-    match band {
-        engine::track::GradeBand::Green => "easy",
-        engine::track::GradeBand::Yellow => "steep",
-        engine::track::GradeBand::Red => "very steep",
+/// A gentle grade in the pane's words.
+fn steepness(percent: f64) -> &'static str {
+    match percent < 0.8 {
+        true => "level",
+        false => "gentle",
     }
 }

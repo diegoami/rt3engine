@@ -51,8 +51,8 @@ collection (`session_scene::SavedTrack::from_collection`).
 | `DOUBLE_CLICK_MS` | 400 ms | a second click this soon after the first (release to release) and within 8 px completes a double click |
 | `SNAP_RADIUS_PX` | 16 px | a click this close to a target snaps to the nearest |
 | `MAX_TURN_DEGREES` | 45° | sharpest turn at a vertex (`TooSharp`) |
-| `RED_GRADE` | 5 % | red above it; since milestone 10 claim C6 a band only, never a refusal (formerly `MAX_GRADE` and `TooSteep`) |
-| `EASY_GRADE` | 2 % | green up to it, yellow above |
+| `RED_GRADE` | 6 % as the original shows grades, a slope of 0.35 (5 % of true slope until 2026-12-28) | red above it; since milestone 10 claim C6 a band only, never a refusal (formerly `MAX_GRADE` and `TooSteep`) |
+| `EASY_GRADE` | 3 % as shown, a slope of 0.18 (2 % of true slope until 2026-12-28) | green up to it, yellow above |
 | sample spacing | `BUILD_STEP_UNITS` (30 units) | grade samples along each segment |
 | zoom levels | Z0 1 or 2, Z1 8, Z2 32 (default), Z3 64 px per cell; since 2026-12-16 also Z4 128 and Z5 256 (milestone 10 C1, [raster3d-v1](raster3d-v1.md)) | pixel thresholds become world units as `92 / px_per_cell` per px |
 | length bounds | `MIN_TRACK_LENGTH ..= MAX_TRACK_LENGTH` (2 to 100,000 units) | `TooShort` / `TooLong`, from `engine::orders` |
