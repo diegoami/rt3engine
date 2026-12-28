@@ -101,7 +101,7 @@ Since `save_state` 6 (2026-12-27). A building's record has at `+0x246` whether i
 | the original | 2 | 3 | 5 | 9 | 15 |
 | here | 3 | 3 | 5 | 12 | 21 |
 
-Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 5 goes on without them, to its own states. **New games** are as they were: ten factories that stand upgraded on the map of *War Effort* begin there without it.
+Both draw by chance, and one run of each says little; the later years may well be too many. A game kept with `save_state` 1 to 5 goes on without them, to its own states. New games have what stands upgraded on their map since `map_upgrades` 1 ([industry-ownership-v1.md](industry-ownership-v1.md#upgraded-on-the-map)).
 
 ## The scenario goes on
 

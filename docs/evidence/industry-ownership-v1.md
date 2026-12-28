@@ -92,6 +92,12 @@ and the rule gives $500,000; the ledger carries it at $500,000 (line 17).
   price of industry. It may leave the cash $500 under nothing. There is one upgrade, for good.
   *In a session* it is an order of its own that no older game has, so it needs no version.
 
+### Upgraded on the map
+
+Ten industries stand upgraded on the map of *War Effort* (`+0x246` of the building's record is not 0), and on no other map of the three installations. **Seen (2026-12-28, Track C):** a new game of it in the original 1.05, saved on its first day before the clock ran, has the word in the same ten records and in no other of 58 industries: *DairyProcessor*, *Meat Packing Plant*, *Munitions Factory*, *Oil Refinery*, *Port02*, *Port07*, *Steel Mill*, *Textile Mill*, *Warehouse01*, *Weapons Factory*. The word itself is another one in the save, so only whether it is 0 means something. One game, one map.
+
+**Here** a new game of that map has them so, from the three years before it on, and names it as `boot.map_upgrades` 1. A game that was kept without goes on without. A game of any other map has no such entry and is as before.
+
 ### Closing
 
 A town that shrinks takes away one of its buildings, never one that a company owns
