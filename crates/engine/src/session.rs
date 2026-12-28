@@ -407,6 +407,9 @@ pub struct Session {
     /// [`RECEIPT_LIMIT`]. A view of what was credited, derived from the
     /// run: it is not in the digest, and a reset or a replay rebuilds it.
     receipts: Vec<TripReceipt>,
+    /// The latest arrivals of the player's trains, and how many there were in all. A view, not
+    /// in the digest.
+    arrivals: (Vec<Arrival>, u64),
     /// The map's freight and what the train carries of it: a boot input and the
     /// state that follows from it. `None` in a game with declared fares.
     carriage: Option<Box<Carriage>>,
@@ -1016,6 +1019,20 @@ impl Assets {
 
 /// How many of the player's latest trip receipts a session keeps.
 pub const RECEIPT_LIMIT: usize = 64;
+
+/// How many of the player's latest arrivals a session keeps, at the least.
+pub const ARRIVALS_KEPT: usize = 1_024;
+
+/// One of the player's trains came to a stop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Arrival {
+    pub tick: u64,
+    pub train: usize,
+    /// The station, by the number of [`Session::built_stations`].
+    pub station: usize,
+    /// What it was paid there for what it brought.
+    pub dollars: f64,
+}
 
 /// What one completed player trip earned and cost: the same figures the
 /// company was credited with, split into their parts (design: the trip
@@ -1760,6 +1777,7 @@ impl Session {
             player_consist,
             player_train_id: 0,
             receipts: Vec::new(),
+            arrivals: Default::default(),
             carriage: None,
             fleet: None,
             land: None,
@@ -1854,6 +1872,7 @@ impl Session {
             player_consist: None,
             player_train_id: 0,
             receipts: Vec::new(),
+            arrivals: Default::default(),
             carriage: None,
             fleet: None,
             land: None,
@@ -3584,6 +3603,7 @@ impl Session {
         self.player_consist = self.consist.clone();
         self.player_train_id = 0;
         self.receipts.clear();
+        self.arrivals = Default::default();
         self.fleet = self.fleet.take().map(|fleet| Fleet::of(fleet.version()));
         (self.moved, self.ended) = ([0.0; 2], None);
         self.carriage = self
@@ -4519,7 +4539,15 @@ impl Session {
         train.step();
         self.moved[usize::from(!player)] = train.movement.distance - from;
         if player {
-            self.work_stops(&train, before, &CargoChoices::default());
+            let mut paid = self.work_stops(&train, before, &CargoChoices::default());
+            if calls(&train).0 != before.0 {
+                if let Some(stop) = train.stops.last() {
+                    if self.carriage.is_none() && train.finished() {
+                        paid = self.declared_fare(&train);
+                    }
+                    self.note_arrival(self.player_train_id, stop.slot, paid);
+                }
+            }
         }
         if train.finished() {
             let cargo = match &mut self.carriage {
@@ -4549,6 +4577,17 @@ impl Session {
         }
     }
 
+    /// What a trip brings where no goods are paid for.
+    fn declared_fare(&self, train: &Train) -> f64 {
+        let distance = train.movement.path.length() - train.start_distance;
+        // The train's own cars: the player's consist can be a bought one.
+        let fare = match &self.prices {
+            Some(prices) => prices.fare_per_car_unit * distance,
+            None => self.rules.company.fare_per_car_trip,
+        };
+        fare * train.consist.car_count() as f64
+    }
+
     /// Credits a company with a trip that has ended and says what it came to.
     /// `cargo` is what its goods were paid, stop by stop, where it carried the
     /// map's. `None` where the sums run out of numbers.
@@ -4562,15 +4601,10 @@ impl Session {
         let ticks = train.movement.tick;
         // A trip placed mid-route is charged for the part it ran.
         let distance = train.movement.path.length() - train.start_distance;
-        // The train's own cars: the player's consist can be a bought one.
-        let fare = match &self.prices {
-            Some(prices) => prices.fare_per_car_unit * distance,
-            None => self.rules.company.fare_per_car_trip,
-        };
         // Goods are paid for as they arrive, at every stop.
         let revenue = match cargo {
             Some(_) => 0.0,
-            None => fare * train.consist.car_count() as f64,
+            None => self.declared_fare(train),
         };
         // Where locomotives differ a train costs its fuel, billed each week.
         let rates = match self.has_pull() {
@@ -4620,6 +4654,28 @@ impl Session {
             cash_after,
             cargo,
         })
+    }
+
+    fn note_arrival(&mut self, train: usize, station: usize, dollars: f64) {
+        let (kept, all) = &mut self.arrivals;
+        if kept.len() == 2 * ARRIVALS_KEPT {
+            kept.drain(..ARRIVALS_KEPT);
+        }
+        kept.push(Arrival {
+            tick: self.tick,
+            train,
+            station,
+            dollars,
+        });
+        *all += 1;
+    }
+
+    /// How often the player's trains arrived somewhere, and the arrivals after the first
+    /// `known` of them, as far as they are kept.
+    pub fn arrivals_after(&self, known: u64) -> (u64, &[Arrival]) {
+        let (kept, all) = &self.arrivals;
+        let new = usize::try_from(all.saturating_sub(known)).unwrap_or(usize::MAX);
+        (*all, &kept[kept.len() - new.min(kept.len())..])
     }
 
     fn keep_receipt(&mut self, receipt: TripReceipt) {

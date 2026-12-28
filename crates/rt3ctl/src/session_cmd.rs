@@ -23,6 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::Mutex;
 
 use engine::carriage::CargoChoice;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
@@ -2928,7 +2929,9 @@ fn replay_order(
     }
     session
         .apply(line.order.clone())
-        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))
+        .map_err(|refusal| bad(format!("the order was refused: {refusal:?}")))?;
+    progress.show(session);
+    Ok(())
 }
 
 /// A resumed session.
@@ -3024,6 +3027,7 @@ fn replay_once(
     progress.begin(checkpoint.tick);
     engine::freight::keep_to_one_core(progress.keeps_to_one_core());
     let mut session = boot(&checkpoint.boot, source.clone())?;
+    progress.show(&session);
     let broken = |detail| {
         corrupt(format!(
             "its boot inputs do not reproduce the log it covers: {detail}"
@@ -4401,6 +4405,18 @@ pub struct Progress {
     one_core: AtomicBool,
     /// It looks at the freight after each tick, as a window does that shows the game.
     looks: AtomicBool,
+    listener: Listening,
+}
+
+/// Whoever is shown the game as it is worked out.
+#[derive(Default)]
+struct Listening(Mutex<Option<Listener>>);
+type Listener = Box<dyn FnMut(&Session) + Send>;
+
+impl std::fmt::Debug for Listening {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Listening")
+    }
 }
 
 /// The ticks after which it looks whether it was stopped: a month.
@@ -4416,6 +4432,28 @@ impl Progress {
     /// while it goes on, and comes to the same.
     pub fn keep_to_one_core(&self, one: bool) {
         self.one_core.store(one, Ordering::Relaxed);
+    }
+
+    /// Has `listener` shown the game as it goes on: at its beginning, after each order and as
+    /// each month begins. If the game is worked out twice it begins again.
+    pub fn listen(&self, listener: impl FnMut(&Session) + Send + 'static) {
+        let mut place = self
+            .listener
+            .0
+            .lock()
+            .unwrap_or_else(|one| one.into_inner());
+        *place = Some(Box::new(listener));
+    }
+
+    fn show(&self, session: &Session) {
+        let mut place = self
+            .listener
+            .0
+            .lock()
+            .unwrap_or_else(|one| one.into_inner());
+        if let Some(listener) = place.as_mut() {
+            listener(session);
+        }
     }
 
     fn keeps_to_one_core(&self) -> bool {
@@ -4447,11 +4485,14 @@ impl Progress {
                 session.step_ticks(tick.saturating_sub(before).min(1));
                 drop(session.freight());
             } else {
-                session.step_ticks(tick.saturating_sub(before).min(LOOKS_EVERY));
+                // To the beginning of a month, where whoever listens looks at it.
+                let month = LOOKS_EVERY - before % LOOKS_EVERY;
+                session.step_ticks(tick.saturating_sub(before).min(month));
             }
             self.tick.store(session.tick(), Ordering::Relaxed);
             let year = session.date().map_or(0, |date| date.year);
             self.year.store(year, Ordering::Relaxed);
+            self.show(session);
             if session.tick() == before || session.tick() >= tick {
                 return Ok(());
             }
@@ -4649,6 +4690,17 @@ impl SessionStore {
         path: Option<PathBuf>,
         choice: Choice,
     ) -> Result<Opened, Refusal> {
+        SessionStore::open_seen(checkpoint, log, path, choice, &Progress::default())
+    }
+
+    /// [`SessionStore::open_as`], and whoever listens to `progress` sees the game go on.
+    pub fn open_seen(
+        checkpoint: PathBuf,
+        log: PathBuf,
+        path: Option<PathBuf>,
+        choice: Choice,
+        progress: &Progress,
+    ) -> Result<Opened, Refusal> {
         let command = SessionCommand {
             checkpoint,
             log,
@@ -4659,7 +4711,7 @@ impl SessionStore {
         let command = Job { command, choice };
         guard(&command)?;
         let locks = lock_session(&command)?;
-        let (resumed, log, checkpoint) = resume_current(&command, &Progress::default())?;
+        let (resumed, log, checkpoint) = resume_current(&command, progress)?;
         SessionStore::keep(command, locks, resumed, log, checkpoint)
     }
 

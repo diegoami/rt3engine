@@ -27,7 +27,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
@@ -37,7 +37,7 @@ use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
 use rt3ctl::boot_cmd::BootInputs;
-use rt3ctl::diary::path_beside;
+use rt3ctl::diary::{self, path_beside, Entry};
 use rt3ctl::session_cmd::{
     map_computer_player_limit, run_as, seed_of, Action, Choice as Run, Opened, Progress, Refusal,
     SessionCommand, SessionStore, WorkedOut,
@@ -46,6 +46,7 @@ use rt3ctl::session_cmd::{
 use crate::chrome::{Chrome, ChromeState, Rect};
 use crate::clock::SessionClock;
 use crate::drawing::{Remembered, Renderer};
+use crate::log::Log;
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
@@ -884,20 +885,45 @@ pub fn prepare(
     skin: Rc<Skin>,
     play: Play,
 ) -> Result<(Chrome, SessionHost), String> {
-    let opened = SessionStore::open_as(checkpoint, log, root, run_of(play.profile))
+    let diary = diary::beside(&checkpoint);
+    let progress = Progress::default();
+    let seen = Seen::of(&progress);
+    let opened = SessionStore::open_seen(checkpoint, log, root, run_of(play.profile), &progress)
         .map_err(|refusal| refusal.to_string())?;
-    prepare_opened(opened, skin, play)
+    prepare_opened(opened, (seen.take(), diary), skin, play)
 }
 
-/// The same of a pair that is open.
+/// What happened in a game, read as it is worked out on another thread.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Seen(Arc<Mutex<Log>>);
+
+impl Seen {
+    pub fn of(progress: &Progress) -> Seen {
+        let seen = Seen::default();
+        let log = Arc::clone(&seen.0);
+        progress.listen(move |session| {
+            log.lock()
+                .unwrap_or_else(|one| one.into_inner())
+                .read(session)
+        });
+        seen
+    }
+
+    pub fn take(&self) -> Log {
+        std::mem::take(&mut self.0.lock().unwrap_or_else(|one| one.into_inner()))
+    }
+}
+
+/// The same of a pair that is open, with what happened in it and what the bot wrote of that.
 fn prepare_opened(
     opened: Opened,
+    (log, diary): (Log, Vec<Entry>),
     skin: Rc<Skin>,
     play: Play,
 ) -> Result<(Chrome, SessionHost), String> {
     let mut chrome = Chrome::new(play.width, play.height).with_skin(Rc::clone(&skin));
     let viewport = chrome.viewport();
-    let host = store::show(
+    let mut host = store::show(
         opened,
         play.boxes,
         window::opening_view,
@@ -906,6 +932,8 @@ fn prepare_opened(
     )?
     .with_projection(play.projection)
     .with_skin(skin);
+    host.go_on_with_log(log, &diary);
+    chrome.set_log(host.log(), 0);
     chrome.set_asked(host.goal().is_some());
     chrome.show_map(host.terrain(), &host.objective_towns());
     chrome.show_borders(host.borders());
@@ -1041,6 +1069,7 @@ struct Working {
     root: PathBuf,
     profile: Profile,
     progress: Arc<Progress>,
+    seen: Seen,
     work: Option<JoinHandle<Result<WorkedOut, Refusal>>>,
     /// The player asked for it, and nobody else had it then.
     asked: bool,
@@ -1051,6 +1080,7 @@ impl Working {
     fn on(pair: &Pair, root: &Path, profile: Profile, one_core: bool) -> Working {
         let progress = Arc::new(Progress::default());
         progress.keep_to_one_core(one_core);
+        let seen = Seen::of(&progress);
         let (pair, root) = (pair.clone(), root.to_path_buf());
         let work = {
             let (pair, root, progress) = (pair.clone(), root.clone(), Arc::clone(&progress));
@@ -1064,6 +1094,7 @@ impl Working {
             root,
             profile,
             progress,
+            seen,
             work: Some(work),
             asked: false,
         }
@@ -1729,7 +1760,7 @@ impl Launcher {
     fn draws(&self) -> &'static str {
         match self.renderer {
             Some(Renderer::Cpu) => "processor",
-            _ => "on the card",
+            _ => "automatic",
         }
     }
 
@@ -2069,9 +2100,10 @@ impl Launcher {
     fn begin(&mut self, choice: Choice, play: Play) -> Result<Started, String> {
         let root = self.root.clone()?;
         if let (Choice::Continue(_), Some(worked)) = (choice, self.working.take()) {
-            let pair = worked.pair.clone();
+            let (pair, seen) = (worked.pair.clone(), worked.seen.clone());
             let opened = worked.keep().map_err(|refusal| explain(&refusal))?;
-            let (chrome, host) = prepare_opened(opened, Rc::clone(&self.skin), play)
+            let known = (seen.take(), diary::beside(&pair.checkpoint));
+            let (chrome, host) = prepare_opened(opened, known, Rc::clone(&self.skin), play)
                 .map_err(|refusal| explain(&refusal))?;
             let _ = pair.note(host.session());
             return Ok(Started { chrome, host, pair });

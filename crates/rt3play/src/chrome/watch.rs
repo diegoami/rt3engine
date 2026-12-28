@@ -74,7 +74,9 @@ impl Chrome {
         let v = self.viewport;
         let pad = self.art(14.0);
         let bodies = self.of_place(&places::SOLID[3]);
-        let free = v.right() - bodies.right();
+        // The log at the right is not covered.
+        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let free = end - bodies.right();
         let room = free - 4 * pad;
         let wide = |face, words: &str| self.skin.width(&self.board, face, words);
         let mut lines = match wide(Face::Large, &what) <= room {
@@ -96,7 +98,7 @@ impl Chrome {
         let y = (v.y + v.h * 7 / 10).min(v.bottom() - h - pad);
         // In the middle, unless a body stands there.
         let middle = v.x + (v.w - w) / 2;
-        let x = match middle < bodies.right() + pad {
+        let x = match middle < bodies.right() + pad || middle + w + pad > end {
             true => bodies.right() + (free - w) / 2,
             false => middle,
         };

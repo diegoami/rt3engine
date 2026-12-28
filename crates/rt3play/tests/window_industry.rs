@@ -854,6 +854,9 @@ fn ones_own_industry_is_upgraded_after_a_question() {
     assert_eq!(session.player().cash, cash - 130_000.0);
     assert!(session.industry(PIT).unwrap().upgraded);
     assert!(!has(&window, Control::Upgrade), "once is all");
+    let log = window.host.log();
+    let told = |words: &str| log.borrow().events().iter().any(|one| one.words == words);
+    assert!(told("The pit near Westville is upgraded"));
     assert!(has(&window, Control::Deal));
     let lines = card(&window).lines;
     let large = "It was enlarged to twice its size.";

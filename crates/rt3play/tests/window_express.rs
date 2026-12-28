@@ -12,6 +12,8 @@ use engine::carriage::{CargoChoice, Opening};
 use engine::freight::{Draw, Freight, Placed};
 use engine::session::{Session, SessionOrder, COMMUNITY_VERSION};
 use rt3play::chrome::{Closed, Control, List, Rect};
+use rt3play::log::Topic;
+use rt3play::{HostKey, PointerState, Poll};
 
 /// The shared map's pit and market with a street of houses in each town, whose people
 /// and letters go to the other, and so many further cargoes to name.
@@ -613,4 +615,101 @@ fn an_older_game_has_no_numbers_to_wait_for() {
     window.click_control(Control::TakesOn, 2_000);
     assert!(has(&window, Control::TakeAny));
     assert!(!has(&window, Control::LeaveWith(0)));
+}
+
+/// What happened stands in the corner for a while, and all of it in the log: by one key or
+/// one click, with the arrivals only where they are asked for, and a row leads to its place.
+#[test]
+fn what_happened_is_told_in_the_corner_and_kept_in_the_log() {
+    let mut window = game(0);
+    dispatched(&mut window);
+    while window.host.session().arrivals_after(0).0 == 0 {
+        window.host.advance(1);
+    }
+    settle(&mut window, 2_000);
+    let latest = window.chrome.latest();
+    let arrival = |line: &String| line.starts_with("Train 1 arrives at ") && line.contains("  +$");
+    assert!(latest.iter().any(arrival), "{latest:?}");
+    let digest = window.host.session().state_digest();
+
+    // One key opens it, and the newest is first. The arrivals wait to be asked for.
+    let key = |t_ms| Poll {
+        keys: vec![HostKey::Log],
+        t_ms,
+        ..Poll::default()
+    };
+    window.poll(&key(2_100));
+    settle(&mut window, 2_150);
+    let panel = window.chrome.log_rect().expect("the panel");
+    whole(panel);
+    let words = window.chrome.log_words();
+    assert!(words.len() >= 4, "{words:?}");
+    assert!(
+        words.last().unwrap().ends_with("The game begins"),
+        "{words:?}"
+    );
+    assert!(
+        !words.iter().any(|row| row.contains("arrives")),
+        "{words:?}"
+    );
+    let bought = "Train 1 is bought, from Westville to Eastburg";
+    assert!(words.iter().any(|row| row.contains(bought)), "{words:?}");
+    assert!(
+        words.iter().any(|row| row.contains("Track from ")),
+        "{words:?}"
+    );
+    window.click_control(Control::LogTopic(Topic::Arrivals), 2_200);
+    settle(&mut window, 2_250);
+    let with = window.chrome.log_words();
+    assert!(with[0].contains("Train 1 arrives at Eastburg"), "{with:?}");
+    // Everything of it can be hidden.
+    for (index, topic) in Topic::ALL.into_iter().enumerate() {
+        window.click_control(Control::LogTopic(topic), 2_300 + 10 * index as u64);
+    }
+    settle(&mut window, 2_400);
+    assert!(window.chrome.log_words().is_empty());
+    for (index, topic) in Topic::ALL.into_iter().enumerate() {
+        window.click_control(Control::LogTopic(topic), 2_410 + 10 * index as u64);
+    }
+
+    // The wheel turns to what is older, and not the world under it.
+    let view = *window.host.view();
+    let (x, y) = panel.centre();
+    let wheel = Poll {
+        pointer: PointerState {
+            position: Some((x as f32, y as f32)),
+            wheel: -1.0,
+            ..PointerState::default()
+        },
+        t_ms: 2_500,
+        ..Poll::default()
+    };
+    window.poll(&wheel);
+    settle(&mut window, 2_550);
+    assert_eq!(window.chrome.log_words()[0], with[2]);
+    assert_eq!(*window.host.view(), view);
+
+    // A row leads to where it was.
+    window.click_control(Control::LogTopic(Topic::Arrivals), 2_560);
+    settle(&mut window, 2_570);
+    window.host.look_at([0.0, 0.0]);
+    let away = *window.host.view();
+    let rows = window.chrome.controls();
+    let mut rows = rows.iter().map(|(control, _)| *control);
+    let row = rows.find(|control| matches!(control, Control::LogRow(_)));
+    window.click_control(row.expect("a row with a place"), 2_600);
+    settle(&mut window, 2_650);
+    assert_ne!(*window.host.view(), away);
+
+    // The corner is empty after a while, and one click closes the log.
+    settle(&mut window, 60_000);
+    assert!(
+        window.chrome.latest().is_empty(),
+        "{:?}",
+        window.chrome.latest()
+    );
+    window.click_control(Control::Log, 60_100);
+    settle(&mut window, 60_200);
+    assert!(window.chrome.log_rect().is_none());
+    assert_eq!(window.host.session().state_digest(), digest);
 }

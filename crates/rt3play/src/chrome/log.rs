@@ -1,0 +1,439 @@
+//! The log over the world (#692): the latest events as lines in its upper left corner, as the
+//! original has them, which fade; and all of them in a panel at its right.
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
+use raster2d::Frame;
+
+use super::*;
+use crate::log::{Log, Topic};
+
+/// How many of the latest stand in the corner, for how long, and how long they fade.
+const LATEST: usize = 7;
+const LASTS_MS: u64 = 8_000;
+const FADES_MS: u64 = 1_600;
+/// In how many steps they fade.
+const STEPS: u64 = 16;
+/// The most lines that an event has in the panel for what it is, and for why.
+const MOST_LINES: usize = 3;
+/// The width of the panel in art pixels.
+const WIDE: f64 = 660.0;
+
+/// The state of the log in the window.
+#[derive(Debug, Clone)]
+pub(super) struct Book {
+    log: Rc<RefCell<Log>>,
+    open: bool,
+    hidden: Vec<Topic>,
+    /// How many of the events that are not hidden were scrolled past, from the newest.
+    first: usize,
+    /// How many events there were when it was looked at last.
+    seen: Option<usize>,
+    /// The latest, by their places, and when each came.
+    latest: VecDeque<(usize, u64)>,
+    now: u64,
+}
+
+impl Default for Book {
+    fn default() -> Book {
+        Book {
+            log: Rc::default(),
+            open: false,
+            // There are thousands.
+            hidden: vec![Topic::Arrivals],
+            first: 0,
+            seen: None,
+            latest: VecDeque::new(),
+            now: 0,
+        }
+    }
+}
+
+/// Everything of it that changes what is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BookShown {
+    open: bool,
+    hidden: Vec<Topic>,
+    first: usize,
+    changes: u64,
+    latest: Vec<(usize, u64)>,
+}
+
+/// An event in the panel: its place in the log, its lines, and where it stands.
+struct Row {
+    index: usize,
+    when: String,
+    lines: Vec<(String, Rgb)>,
+    rect: Rect,
+    /// Whether a click leads somewhere.
+    leads: bool,
+}
+
+impl Chrome {
+    /// Tells the chrome what happened so far.
+    pub fn set_log(&mut self, log: Rc<RefCell<Log>>, now_ms: u64) {
+        let book = &mut self.book;
+        if !Rc::ptr_eq(&book.log, &log) {
+            (book.seen, book.first) = (None, 0);
+            book.log = log;
+        }
+        book.now = now_ms;
+        let log = book.log.borrow();
+        let all = log.events().len();
+        let seen = book.seen.replace(all).unwrap_or(all);
+        if all < seen {
+            // One was taken back, or the game was opened again.
+            book.latest.retain(|(index, _)| *index < all);
+        }
+        for (index, event) in log.events().iter().enumerate().skip(seen) {
+            if book.open && book.first > 0 && !book.hidden.contains(&event.topic) {
+                // Whoever reads what is over keeps their place.
+                book.first += 1;
+            }
+            if !event.quiet {
+                book.latest.push_back((index, now_ms));
+            }
+            if book.latest.len() > LATEST {
+                // The arrivals give way first: at a high speed they come one on another.
+                let topic = |index: usize| log.events().get(index).map(|event| event.topic);
+                let arrival = |(index, _): &(usize, u64)| topic(*index) == Some(Topic::Arrivals);
+                let place = book.latest.iter().position(arrival).unwrap_or(0);
+                book.latest.remove(place);
+            }
+        }
+        book.latest
+            .retain(|(_, came)| now_ms < came.saturating_add(LASTS_MS));
+    }
+
+    pub(super) fn log_shown(&self) -> BookShown {
+        let book = &self.book;
+        let latest = book.latest.iter();
+        BookShown {
+            open: book.open,
+            hidden: book.hidden.clone(),
+            first: book.first,
+            changes: book.log.borrow().changes,
+            latest: latest.map(|(at, came)| (*at, self.fades(*came))).collect(),
+        }
+    }
+
+    /// How much of a line of the corner is still there, of [`STEPS`].
+    fn fades(&self, came: u64) -> u64 {
+        let left = (came + LASTS_MS).saturating_sub(self.book.now);
+        (left * STEPS / FADES_MS).min(STEPS)
+    }
+
+    pub fn log_open(&self) -> bool {
+        self.book.open
+    }
+
+    pub(super) fn turn_log(&mut self) {
+        self.book.open = !self.book.open;
+        self.book.first = 0;
+        // A tall list has the same place.
+        self.expanded &= !self.book.open;
+    }
+
+    pub(super) fn turn_topic(&mut self, topic: Topic) {
+        let hidden = &mut self.book.hidden;
+        match hidden.iter().position(|one| *one == topic) {
+            Some(place) => {
+                hidden.remove(place);
+            }
+            None => hidden.push(topic),
+        }
+        self.book.first = 0;
+    }
+
+    pub(super) fn shows_topic(&self, topic: Topic) -> bool {
+        !self.book.hidden.contains(&topic)
+    }
+
+    pub(super) fn scroll_log(&mut self, by: i32) {
+        let events = self.book.log.borrow();
+        let shown = events.events().iter();
+        let all = shown.filter(|one| self.shows_topic(one.topic)).count();
+        drop(events);
+        let first = self.book.first.saturating_add_signed(by as isize);
+        self.book.first = first.min(all.saturating_sub(1));
+    }
+
+    /// Where a row of the log leads.
+    pub(super) fn log_place(&self, index: usize) -> Option<(Option<WorldPoint>, Option<usize>)> {
+        let log = self.book.log.borrow();
+        let event = log.events().get(index)?;
+        Some((event.at, event.card()))
+    }
+
+    /// The panel, while it is open: the right part of the world, over the pane.
+    pub fn log_rect(&self) -> Option<Rect> {
+        if !self.book.open || self.tall() {
+            return None;
+        }
+        let v = self.viewport;
+        let pad = self.art(12.0);
+        let w = self.art(WIDE).min(v.w * 2 / 5);
+        let bottom = match self.folds() {
+            true => v.bottom(),
+            false => self.pane().y - self.art(56.0),
+        };
+        Some(Rect {
+            x: v.right() - pad - w,
+            y: v.y + pad,
+            w,
+            h: bottom - pad - (v.y + pad),
+        })
+    }
+
+    /// The panel's buttons: the kinds, the way out, and the arrows where there is more.
+    pub(super) fn log_buttons(&self) -> Vec<Placed> {
+        let Some(panel) = self.log_rect() else {
+            return Vec::new();
+        };
+        let (pad, gap) = (self.art(14.0), self.art(6.0));
+        let line = self.skin.line(&self.board, Face::Body);
+        let h = line + self.art(10.0);
+        let wide = |label: &str| self.skin.width(&self.board, Face::Body, label) + 2 * pad;
+        let mut placed = vec![Placed {
+            control: Control::Log,
+            rect: Rect {
+                x: panel.right() - pad - wide("Close"),
+                y: panel.y + pad / 2,
+                w: wide("Close"),
+                h,
+            },
+            label: "Close".to_string(),
+        }];
+        let (mut x, mut y) = (panel.x + pad, panel.y + pad / 2 + h + 2 * gap);
+        for topic in Topic::ALL {
+            let w = wide(topic.name());
+            if x + w > panel.right() - pad {
+                (x, y) = (panel.x + pad, y + h + gap);
+            }
+            placed.push(Placed {
+                control: Control::LogTopic(topic),
+                rect: Rect { x, y, w, h },
+                label: topic.name().to_string(),
+            });
+            x += w + gap;
+        }
+        let rows = self.log_rows(panel, y + h + gap);
+        let all = self.book.log.borrow();
+        let oldest = all.events().iter();
+        let oldest = oldest
+            .enumerate()
+            .find(|(_, one)| self.shows_topic(one.topic));
+        let oldest = oldest.map(|(index, _)| index);
+        let more = rows.last().is_some_and(|row| Some(row.index) != oldest);
+        let size = self.art(40.0);
+        let x = panel.right() - self.art(6.0) - size;
+        if self.book.first > 0 {
+            placed.push(Placed {
+                control: Control::LogScroll(-8),
+                rect: Rect {
+                    x,
+                    y: y + h + gap,
+                    w: size,
+                    h: size,
+                },
+                label: "^".to_string(),
+            });
+        }
+        if more {
+            placed.push(Placed {
+                control: Control::LogScroll(8),
+                rect: Rect {
+                    x,
+                    y: panel.bottom() - pad / 2 - size,
+                    w: size,
+                    h: size,
+                },
+                label: "v".to_string(),
+            });
+        }
+        placed.extend(rows.into_iter().filter(|row| row.leads).map(|row| Placed {
+            control: Control::LogRow(row.index),
+            rect: row.rect,
+            label: String::new(),
+        }));
+        placed
+    }
+
+    /// The events that show, the newest first, from `top` down.
+    fn log_rows(&self, panel: Rect, top: i64) -> Vec<Row> {
+        let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
+        let gap = self.art(10.0);
+        let dates = self.skin.width(&self.board, Face::Body, "Mar 0000 ") + self.art(8.0);
+        let room = panel.w - 2 * pad - dates - self.art(40.0);
+        let bottom = panel.bottom() - pad / 2;
+        let log = self.book.log.borrow();
+        let events = log.events().iter().enumerate().rev();
+        let events = events.filter(|(_, one)| self.shows_topic(one.topic));
+        let (mut rows, mut y) = (Vec::new(), top);
+        for (index, event) in events.skip(self.book.first) {
+            let mut lines = Vec::new();
+            for (words, ink) in [(&event.words, paint::INK), (&event.why, paint::MUTED)] {
+                let mut broken = self.skin.wrap(&self.board, Face::Body, words, room);
+                if broken.len() > MOST_LINES {
+                    broken.truncate(MOST_LINES);
+                    if let Some(last) = broken.last_mut() {
+                        last.push_str(" ...");
+                    }
+                }
+                lines.extend(broken.into_iter().map(|line| (line, ink)));
+            }
+            let h = lines.len().max(1) as i64 * step;
+            if y + h > bottom {
+                break;
+            }
+            rows.push(Row {
+                index,
+                when: event.when(),
+                lines,
+                rect: Rect {
+                    x: panel.x + pad / 2,
+                    y,
+                    w: panel.w - pad / 2 - self.art(52.0),
+                    h,
+                },
+                leads: event.at.is_some() || event.card().is_some(),
+            });
+            y += h + gap;
+        }
+        rows
+    }
+
+    /// What the panel says, row by row, for a test and for what is said of a picture.
+    pub fn log_words(&self) -> Vec<String> {
+        let Some((panel, top)) = self.log_rect().zip(self.log_top()) else {
+            return Vec::new();
+        };
+        let words = |row: Row| {
+            let lines = row.lines.into_iter().map(|(line, _)| line);
+            format!("{} {}", row.when, lines.collect::<Vec<_>>().join(" "))
+        };
+        self.log_rows(panel, top).into_iter().map(words).collect()
+    }
+
+    /// Where the rows of the panel begin.
+    fn log_top(&self) -> Option<i64> {
+        let buttons = self.log_buttons().into_iter();
+        let topics = buttons.filter(|one| matches!(one.control, Control::LogTopic(_)));
+        let last = topics.map(|one| one.rect.bottom()).max()?;
+        Some(last + self.art(6.0))
+    }
+
+    /// The lines in the corner, the newest last.
+    pub fn latest(&self) -> Vec<String> {
+        let log = self.book.log.borrow();
+        let all = self.book.latest.iter();
+        let words = |(index, _): &(usize, u64)| Some(log.events().get(*index)?.words.clone());
+        all.filter_map(words).collect()
+    }
+
+    /// The latest events, under a message where there is one.
+    pub(super) fn draw_latest(&self, frame: &mut Frame, top: i64) {
+        let v = self.viewport;
+        let pad = self.art(14.0);
+        let step = self.skin.line(&self.board, Face::Body);
+        let log = self.book.log.borrow();
+        let mut y = top;
+        for (index, came) in &self.book.latest {
+            let Some(event) = log.events().get(*index).filter(|one| !one.words.is_empty()) else {
+                continue;
+            };
+            let words = self.cut(&event.words, v.w * 2 / 5);
+            let line = Rect {
+                x: v.x + pad,
+                y,
+                w: self.skin.width(&self.board, Face::Body, &words) + pad,
+                h: step + self.art(4.0),
+            };
+            let ink = match event.topic {
+                Topic::Arrivals => paint::PAID,
+                Topic::Building | Topic::Trains => paint::INK,
+                Topic::Money | Topic::News => paint::NOTE,
+            };
+            paint::faded(
+                frame,
+                line,
+                self.fades(*came) as u32,
+                STEPS as u32,
+                |frame| {
+                    paint::shade(frame, line);
+                    let at = (line.x + pad / 2, line.y + self.art(2.0));
+                    let face = Face::Body;
+                    self.skin
+                        .write(frame, &self.board, face, &words, at, ink, line.right());
+                },
+            );
+            y += line.h;
+        }
+    }
+
+    pub(super) fn draw_log(&self, frame: &mut Frame, state: &ChromeState) {
+        let Some((panel, top)) = self.log_rect().zip(self.log_top()) else {
+            return;
+        };
+        paint::fill(frame, panel, paint::FELT);
+        paint::edge(frame, panel, paint::BRASS);
+        let pad = self.art(14.0);
+        let title = Rect {
+            x: panel.x + pad,
+            y: panel.y + pad / 2,
+            h: self.skin.line(&self.board, Face::Large),
+            ..panel
+        };
+        let at = (title.x, title.y);
+        let face = Face::Large;
+        let end = panel.right();
+        self.skin.write(
+            frame,
+            &self.board,
+            face,
+            "What happened",
+            at,
+            paint::NOTE,
+            end,
+        );
+        let step = self.skin.line(&self.board, Face::Body);
+        let dates = self.skin.width(&self.board, Face::Body, "Mar 0000 ") + self.art(8.0);
+        let rows = self.log_rows(panel, top);
+        if rows.is_empty() {
+            let row = Rect {
+                y: top,
+                h: step,
+                ..panel
+            };
+            self.centred(frame, Face::Body, "Nothing yet.", row, paint::INK);
+        }
+        for row in rows {
+            let r = row.rect;
+            if row.leads && self.hover == Some(Control::LogRow(row.index)) {
+                paint::fill(frame, r, paint::FELT_EDGE);
+            }
+            let mut write = |words: &str, x: i64, y: i64, ink| {
+                let end = r.right();
+                self.skin
+                    .write(frame, &self.board, Face::Body, words, (x, y), ink, end);
+            };
+            write(&row.when, r.x + pad / 2, r.y, paint::MUTED);
+            for (place, (words, ink)) in row.lines.iter().enumerate() {
+                let y = r.y + place as i64 * step;
+                write(words, r.x + pad / 2 + dates, y, *ink);
+            }
+        }
+        for placed in self.log_buttons() {
+            if !matches!(placed.control, Control::LogRow(_)) {
+                self.draw_control(frame, &placed, state);
+                // A kind that is hidden is dark, and one that shows is not.
+                if let Control::LogTopic(topic) = placed.control {
+                    if !self.shows_topic(topic) {
+                        paint::darken(frame, placed.rect);
+                    }
+                }
+            }
+        }
+    }
+}

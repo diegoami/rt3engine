@@ -95,6 +95,8 @@ pub struct IndustryRow {
     pub payable: bool,
     /// What it makes and takes in.
     pub trade: String,
+    /// The cargoes it makes.
+    pub makes: Vec<String>,
 }
 
 /// An industry for sale, as the list shows it.
@@ -105,6 +107,8 @@ pub struct WorksRow {
     pub name: String,
     /// What it makes and what it earned.
     pub about: String,
+    /// The cargoes it makes.
+    pub makes: Vec<String>,
 }
 
 /// The company's own industries, as the list shows them: what they come to, and each, the

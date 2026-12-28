@@ -32,6 +32,7 @@
 mod bank;
 mod cargo;
 mod cargomap;
+mod log;
 mod news;
 mod open;
 mod paint;
@@ -53,10 +54,12 @@ use rt3_kit::profile::Profile;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
+use crate::log::Topic;
 use crate::railway::{BankPage, CargoSheet, Larger, Railway, RightsView};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
+pub use log::BookShown;
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 pub use watch::{Viewing, Watching};
@@ -320,6 +323,12 @@ pub enum Control {
     /// Asks whether to upgrade the industry looked at, and does it.
     Upgrade,
     UpgradeNow,
+    /// Opens the log of what happened, or closes it; shows or hides one kind of it; goes to
+    /// where one was; and turns its pages.
+    Log,
+    LogTopic(Topic),
+    LogRow(usize),
+    LogScroll(i32),
     /// Turns the track pane to taking down (the original's bulldozer), and back to
     /// laying.
     TakeDown,
@@ -543,6 +552,20 @@ impl Control {
                     chrome.announce("It is upgraded", now_ms);
                 }
             }
+            Control::Log => chrome.turn_log(),
+            Control::LogTopic(topic) => chrome.turn_topic(topic),
+            Control::LogScroll(by) => chrome.scroll_log(by),
+            Control::LogRow(index) => match chrome.log_place(index) {
+                Some((Some(at), _)) => {
+                    host.stop_following();
+                    host.show_place(at);
+                }
+                Some((None, Some(news))) => {
+                    let card = host.first_card() + news;
+                    chrome.read_news(Some(Sheet::Card(card)));
+                }
+                _ => {}
+            },
             Control::LeaveDeal => {
                 if chrome.railway.site.is_some() {
                     host.leave_site();
@@ -1001,6 +1024,7 @@ pub struct Shown {
     bank: bank::BankDesk,
     tip: bool,
     watching: (Option<Watching>, bool),
+    log: BookShown,
 }
 
 /// The window's controls, laid out for one window size.
@@ -1095,6 +1119,7 @@ pub struct Chrome {
     engine_page: Option<usize>,
     /// The map's news.
     desk: news::Desk,
+    book: log::Book,
     /// The choice of a train's cargo, and the ledger.
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
@@ -1224,6 +1249,7 @@ impl Chrome {
             map: routes::MapView::default(),
             engine_page: None,
             desk: news::Desk::default(),
+            book: log::Book::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
             rested: None,
@@ -1409,10 +1435,11 @@ impl Chrome {
             Control::Camera(Camera::ZoomOut),
             Control::Camera(Camera::MapRight),
             Control::Camera(Camera::MapLeft),
+            Control::Log,
         ] {
             let label = places::label(control);
             let w = match control {
-                Control::Camera(Camera::Reset) | Control::View(_) => {
+                Control::Camera(Camera::Reset) | Control::View(_) | Control::Log => {
                     self.skin.width(&self.board, Face::Body, label) + pad
                 }
                 _ => h,
@@ -1459,6 +1486,7 @@ impl Chrome {
         placed.extend(self.industry_button());
         placed.extend(self.table_buttons());
         placed.extend(self.watch_buttons());
+        placed.extend(self.log_buttons());
         placed
     }
 
@@ -1563,6 +1591,9 @@ impl Chrome {
                 Control::TakeWhole,
                 Control::LeaveTake,
             ])
+        } else if self.log_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.log_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
@@ -1890,6 +1921,7 @@ impl Chrome {
             bank: self.bank_shown(),
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
+            log: self.log_shown(),
         }
     }
 
@@ -2868,6 +2900,9 @@ impl Chrome {
         if key && !covered && lists() {
             clicks.push(Control::List(List::Industry));
         }
+        if poll.keys.contains(&crate::HostKey::Log) && !covered {
+            clicks.push(Control::Log);
+        }
         // The wheel turns the pages of an open sheet of news.
         let turned = position.is_some_and(|(x, y)| {
             let sheet = self.news_rect();
@@ -2883,6 +2918,8 @@ impl Chrome {
                 clicks.push(Control::CargoScroll(by));
             } else if over(self.bank_rect()) {
                 clicks.push(Control::BankScroll(by.signum()));
+            } else if over(self.log_rect()) {
+                clicks.push(Control::LogScroll(2 * by.signum()));
             } else if over(self.cargo_rect()) {
                 clicks.push(Control::TableScroll(by));
             }

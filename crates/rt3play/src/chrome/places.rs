@@ -544,6 +544,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Bank(BankPage::Exchange) => "Stock",
         Control::Bank(_) | Control::TurnTo(_) => "",
         Control::CloseBank => "Close",
+        Control::Log => "Log",
+        // The panel writes them itself.
+        Control::LogTopic(_) | Control::LogRow(_) | Control::LogScroll(_) => "",
         Control::LeaveAsking => "Not now",
         Control::News => "News",
         Control::CloseNews => "Close",
@@ -933,6 +936,13 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "It can make twice as much then. You are asked once more before anything is paid.",
         ),
         Control::UpgradeNow => ("Upgrade it", "It is paid and done at once."),
+        Control::Log => (
+            "What happened",
+            "All that was built, bought, earned and told, and why. (H)",
+        ),
+        Control::LogTopic(_) => ("Show or hide", "Shows or hides what is of this kind."),
+        Control::LogRow(_) => ("Go there", "The view goes to where it was."),
+        Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
         Control::Train(_) => (
             "Look at this train",
