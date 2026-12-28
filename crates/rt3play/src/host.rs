@@ -761,9 +761,40 @@ impl SessionHost {
     /// The bridges of the tracks that a sight has.
     fn bridges(&self, input: &SceneInput, sight: Option<&world::Sight>) -> Vec<ModelInput> {
         match (&self.assets, sight) {
-            (Some(assets), Some(_)) => world::bridges(&input.player_track, &assets.bridges, sight),
+            (Some(assets), Some(_)) => {
+                // The calendar has years of twelve months of 28 days.
+                let year = self.session.calendar_minute().unwrap_or(0) / (12 * 28 * 1440);
+                world::bridges(&input.player_track, &assets.bridges, year as i32, sight)
+            }
             _ => Vec::new(),
         }
+    }
+
+    /// The masts over the electric track that stood as the game began: nobody lays any.
+    fn masts(&self, sight: &world::Sight) -> Vec<ModelInput> {
+        use engine::standing::Carrier;
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
+        let network = self.session.network();
+        let own = 0..network.standing_lines().map_or(0, |lines| lines.len());
+        let own = own.filter_map(|path| {
+            let points = network.paths().get(path)?.as_slice();
+            Some((points, network.standing_pieces(path)?))
+        });
+        let others = self.session.others().iter().flat_map(|one| &one.lines);
+        let others = others.map(|line| (line.points(), line.pieces().to_vec()));
+        let of = |(points, pieces): (&[WorldPoint], Vec<engine::standing::Piece>)| {
+            let leg = |one: &engine::standing::Piece| {
+                (one.electric && one.carrier == Carrier::Ground, one.double)
+            };
+            let line = world::Wired {
+                points,
+                legs: pieces.iter().map(leg).collect(),
+            };
+            world::masts(&line, &assets.bridges, self.terrain.as_ref(), Some(sight))
+        };
+        own.chain(others).flat_map(of).collect()
     }
 
     /// The buildings that a sight has, and the dwellings of the towns.
@@ -4360,6 +4391,7 @@ impl SessionHost {
         let track = |sight| {
             let mut input = self.still_input();
             input.models = self.bridges(&input, Some(&sight));
+            input.models.extend(self.masts(&sight));
             let scene = self.built(&input);
             let things = things(&input.models, &input.aside);
             // Trains ask only how high raised track is, a stretch at a time.

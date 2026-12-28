@@ -38,8 +38,10 @@ struct View {
 @group(1) @binding(3) var ripple: texture_2d<f32>;
 @group(1) @binding(4) var mirrored: texture_2d<f32>;
 
-// The water's own, at noon: the sea's measured, the river's as in raster3d.
-const SEA = vec3f(0.118, 0.298, 0.384);
+// The water's own, at noon: the sea's measured, the river's as in raster3d. So much of the
+// sea's bed is seen through it, which each map has painted its own way.
+const SEA = vec3f(0.02, 0.345, 0.53);
+const CLEAR = 0.5;
 const RIVER = vec3f(0.278, 0.373, 0.282);
 // Trees are this much lighter than their pictures; by eye beside the original.
 const TREE_LIGHT = 1.28;
@@ -204,7 +206,7 @@ fn sky_at(way: vec3f, cloud: vec4f) -> vec3f {
   let sky = sky_at(up, vec4f(cloud.rgb, cloud.a * 0.5));
   // The more so the flatter it is seen; and clouds from above too, but faintly.
   let mirrors = mix(0.6, 0.15, smoothstep(0.03, 0.9, up.y)) + 0.25 * cloud_share(up, cloud) * up.y;
-  var wave = mix(SEA * view.lights.x, sky, mirrors);
+  var wave = mix(mix(SEA * view.lights.x, land, CLEAR), sky, mirrors);
   wave = mix(wave, RIVER * view.lights.x, step(water.r, water.g));
   wave += unrest * 0.035 * view.lights.x * (1.0 - smoothstep(1000.0, 5000.0, far)) * step(water.g, water.r);
   let colour = mix(land, wave, cover * mix(0.96, 0.9, river));

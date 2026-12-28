@@ -416,7 +416,12 @@ fn the_picture_lies_on_the_ground_north_up_and_water_is_where_the_table_says() {
     let wet = seen(15.0 * cell, 15.0 * cell);
     assert!(north[0] > 100 && north[1] < 60, "{north:?}");
     assert!(near(south, [south[0]; 3], 2) && south[0] > 150, "{south:?}");
-    assert!(wet[2] > wet[0] + 15 && wet[0] < 100, "{wet:?}");
+    // The water is blue, and its white bed is seen through it.
+    assert!(
+        wet[2] > wet[0] + 40 && wet[0] + 40 < south[0],
+        "{wet:?} for {south:?}"
+    );
+    assert!(wet[0] > 60, "nothing of its bed: {wet:?}");
 }
 
 #[test]
