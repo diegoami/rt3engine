@@ -7,6 +7,8 @@ use crate::PointerState;
 
 /// Declared: how near the edge counts, in pixels of the frame.
 const RIM: f32 = 3.0;
+/// Declared: how far inside the window a button still takes the edge beside it.
+const BESIDE: f32 = 16.0;
 /// Declared: how long the pointer rests there first, so that one that leaves the window, or
 /// goes to a button at its edge, moves nothing.
 const RESTS_MS: u64 = 200;
@@ -47,9 +49,13 @@ impl Edge {
         let held = pointer.primary || pointer.middle || pointer.secondary;
         let free = active && !held && chrome.options().edge && chrome.open().is_empty();
         let to = pointer.position.filter(|_| free).filter(|(x, y)| {
-            // Someone who means a button there does not mean the view.
-            let on = chrome.control_at(f64::from(*x), f64::from(*y));
-            on.is_none()
+            // Someone who means a button there, or one just inside of it, does not mean the view.
+            let within = |at: f32, size: u32| at.clamp(BESIDE, size as f32 - BESIDE);
+            let near = (within(*x, size.0), within(*y, size.1));
+            [(*x, *y), near].iter().all(|(x, y)| {
+                let on = chrome.control_at(f64::from(*x), f64::from(*y));
+                on.is_none()
+            })
         });
         let to = to.map(|at| side(at, size)).filter(|to| *to != [0.0; 2]);
         let Some([right, down]) = to else {

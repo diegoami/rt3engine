@@ -450,8 +450,8 @@ fn the_view_moves_with_the_pointer_at_the_edge() {
     still(rest(&mut window, (width as f32 - 10.0, 200.0), true));
     // A button at the top edge, where there is one.
     let menu = Control::Menu(MenuDo::Show(rt3play::chrome::MenuPage::Main));
-    if let Some(rect) = window.chrome.rect_of(menu).filter(|rect| rect.y < 3) {
-        still(rest(&mut window, (rect.x as f32 + 5.0, 2.0), true));
+    if let Some(rect) = window.chrome.rect_of(menu).filter(|rect| rect.y < 16) {
+        still(rest(&mut window, (rect.x as f32 + 5.0, 0.0), true));
     }
     let mut options = window.chrome.options();
     options.edge = false;
