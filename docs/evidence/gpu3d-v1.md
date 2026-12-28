@@ -17,13 +17,18 @@ renderer and its golden pictures are as they were.
 - A driver can end the program. So `drawing-tried.txt` is there from the first call of the card to its first picture. A start that finds it takes the
   processor and says that `F8` tries the card again. A program that is closed in that moment by hand leaves it too.
 
-`F9` shows and hides the same line in the upper right of the world, for example
+`F9` shows and hides two lines in the upper right of the world, for example
 
     NVIDIA GeForce RTX 3060 (Dx12)  1920x780  world 6.1 ms  picture 11.4 ms  longest 14.0 ms
+    lay out 0.4  tell 0.3  wait 4.2 (card 2.1)  copy 0.8  names 0.4  panels 4.9  show 0.9
 
 (the figures here are made up). First who draws: the card and the way to it, or `processor`. Then the size of the world's
-picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Both are the middle one of the last 60
+picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Each figure is the middle one of the last 60
 pictures, and *longest* is the longest of them. 33 ms are 30 pictures a second.
+
+The second line is where the time goes: *lay out*, the processor working out what stands and what moves; *tell*, giving it to the card; *wait*, until the
+picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none); *copy*, taking the picture out; *names* and signs over it; the *panels*; and
+*show*, putting it on the screen.
 
 A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
 not taken: it is slower than the processor's own way. `--renderer software` takes it all the same, for trials. No test takes a card
@@ -40,8 +45,12 @@ by itself but the one that asks whether only a real one is.
 | Eye | at least 30 units over the ground | declared |
 
 The camera is `raster3d::Camera3` with a lens. Picking, dragging, zooming, names and tags ask the same calls as before, and those
-answer in perspective. So the pointer, the tools and the picture cannot disagree. Names and coins
+answer in perspective. So the pointer, the tools and the picture cannot disagree. Coins
 of what is drawn at less than 0.3 of the middle's size are left out, for on the horizon they would stand one over the other.
+
+**Town names** are as in the original's pictures: white, large near by, small farther off and from far out, and paler toward the horizon. Large from 0.75 of
+the middle's size on (the objective's from 0.3), pale below 0.3, none below 0.05, and all small where a cell is under 12 pixels: by eye. A name that has no room is left out, but for
+the objective's near ones; the original writes them one over the other. Its **stars** under a name are missing: by what they are counted is not known yet.
 
 ## What is drawn
 
@@ -49,7 +58,8 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 | --- | --- | --- |
 | Ground | every cell, the map's own painted picture, smooth normals, the light of `raster3d` at noon | [`ground-picture-v1.md`](ground-picture-v1.md) |
 | Grain | the original's `GroundDetail`, as much as the picture's fourth value leaves | amount: the original's shader text. Size (184 units), strength (1.6, at the feet 0.6) and fading (1,500 to 6,000 units): by eye. The original lays it by the map's plane (`VShader.g`: `mul oT0.xy, v7, c[10].xy`), which draws it out in streaks on steep slopes; here a steep slope has it by the upright plane it is nearest to |
-| Sea and rivers | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell, a river with a firmer edge; brighter at a low angle; a faint unrest from the original's `OCEAN101` | table: the map. The rest by eye beside the original at Qingdao and Portsmouth |
+| Sea | the map's water table, smooth between cells. The sea begins slowly in the outer half of its first cell; brighter at a low angle; a faint unrest from the original's `OCEAN101` | table: the map. The rest by eye beside the original at Qingdao and Portsmouth |
+| Rivers | ribbons 94 units wide along the middle of the bands of cells the map marks (thinned to lines, then smoothed), with the original's own `RiverFlow`: eight pictures of water that flows. Where a band runs on into the sea it is sea; an end near the sea is led on to it. An installation without the art has the bands as water, as before | course: the map, and it lies on the original's at London, Oxford and Shanghai. Width, pace and lengths: by eye. The processor's view keeps the bands |
 | Waves | the original's own `ShoreLine`: 64 pictures of a wave that rises, breaks and runs out. Two rows of them along every shore of the open sea, 260 units deep, a wave in 9 seconds. None on lakes (under 600 cells and not at the map's edge), on rivers or across their mouths | the art: the original's. That it is these 64 in turn, sea side up: read off the art and off its pictures. Sizes, time and the limit for a lake: by eye |
 | Trees | the original's models at the original's places | [`woods-v1.md`](woods-v1.md). Drawn as far as 3 pixels high: declared |
 | Buildings, bridges, trains | the models and places of the processor's view | as there |
@@ -57,22 +67,39 @@ of what is drawn at less than 0.3 of the middle's size are left out, for on the 
 | Track, drafts, boxes | the faces of the processor's view | as there; its rails show from 20 pixels a cell on |
 | Borders | lines on the ground | as there |
 | The map of a cargo | its colours in place of the picture, no trees | [`cargo-map-v1.md`](cargo-map-v1.md), from cell to cell without steps |
+| The map's edge | the original's `CutEarth`, which is one slab: water, sand, earth, stone and glowing rock with a ragged lower edge. It hangs 400 units from the ground, with its strip of water only where the sea is cut | the art: the original's. Its size, and that the water is for the sea: by eye. The original's own edge was not looked at from near |
 | Sky and clouds | the original's `Clouds`, from a pale horizon to blue | colours measured on one picture of the original |
 | Haze | from 9,000 units on, 55 % at the most | declared |
 
-Not done yet: narrow rivers with a current, smoke, the sky by the hour, worn earth, track with the original's texture.
+Not done yet: smoke, the sky by the hour, worn earth, track with the original's texture.
 
 ## Laying out
 
-The sea has the window draw some twenty pictures a second, in a game that stands still too.
+The sea moves in a paused game too, as the original's does: in the running original, paused, the waves at Qingdao changed from one picture to the next
+while the date and the smoke of a chimney stood still (three pictures, 2 and 3 seconds apart, 2026-12-28). For the sea alone the window draws ten pictures a
+second, and none while it is not in front.
 
 A view that moves gives the card the camera and the trains, and nothing else. What stands still is laid out round a place as
 far as it is 3 pixels large, and again when the view has left that place by half its distance from the ground (500 units at the
 least), or when something is built or a month begins. The track with its bridges is laid out apart from the rest, so that a line being
 drawn, or one that grows before a watcher, costs only itself.
 
-Over Shanghai on the cloud machine, with other work running beside it: buildings and houses 10 ms, track 2 ms, handing over 10 ms. Which trees
-stand is worked out anew only when something is built or a month begins: 33 ms.
+The card has each model once, about its own origin, and is told where it stands, which way it faces and whether it is seen through. It turns it into its place itself.
+Trains are given anew when a train moves, and only those that would be two pixels long.
+
+### Why: the owner's first figures
+
+2026-12-28, RTX 4090 laptop, Direct3D 12, a finished game of *Italy*, 1707 x 651: *world* 27.0 ms, *picture* 31.0, *longest* 86.8. Far too slow for that card. A finished
+game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures over Rome, in ms:
+
+| | lay out | tell | wait (software) | copy | names |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| before, the game stands | 12.2 | 4.5 | 157.8 | 0.7 | 1.4 |
+| now, the game stands | 0.0 | 0.4 | 122.9 | 0.7 | 1.4 |
+| now, trains run | 1.4 | 0.3 | 123.5 | 0.7 | 1.4 |
+
+The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
+second line of *F9* will tell, *wait* and *card* above all.
 
 ## Checks
 
@@ -80,6 +107,7 @@ stand is worked out anew only when something is built or a month begins: 33 ms.
 | --- | --- |
 | `crates/raster3d/tests/lens.rs` | what a pixel picks lies on that pixel and on the ground, and nothing stands before it, for 210 cameras over steep hills; the zoom's scale; a zoom keeps its point; what is behind the eye is not on the picture; track lies on the ground and is the same for every turn |
 | `crates/gpu3d/src/shore.rs` | waves lie along the shore and come in from the sea, round an island too; none on a lake, in a river or across its mouth |
+| `crates/gpu3d/src/river.rs` | a band becomes one stream along its middle that comes to the sea; as wide as said; rivers that meet stay joined; no rivers, no ribbons |
 | `crates/gpu3d/tests/card.rs` | a thing is drawn where the camera says; near hides far; faces have one side; clear texture is seen through; the ground's picture lies north up; water, trees and lines are in their places; a thing, one that moves too, throws its shadow away from the sun, and none where its texture is clear; waves go by the clock; a lost card gives a reason. With one sample a pixel, and where things stand, models and trees with the four of a real card too |
 | `crates/rt3play/tests/session_host_3d.rs` | track laid, a train bought and sent off by clicks in perspective, and the orders replay to the same digest; wheel and drag keep the ground under the pointer; with a lost card the picture is the processor's to the byte; the 2D view is the same |
 | the same, and `launcher.rs` | who draws is changed by key and by button and remembered; by itself only a real card is taken; a try that never came to a picture is not made again; slowness is told once |
@@ -101,3 +129,8 @@ Cloud machine with four cores, no graphics card: Mesa's llvmpipe draws, one samp
 
 At 320 x 200 nearly all is work on corners, which a real card does itself, and laying out, which it does not.
 **Not known: the time on a real card.** It runs on the owner's Windows PC; they gave no figures yet.
+
+## Known differences of the water
+
+Trees keep off the whole band of a river, for the map calls it water; the original has some nearer to the stream. Picking, building and bridges go by the
+map's table, so all of the band is a river to them, wherever the ribbon lies.

@@ -33,12 +33,14 @@ mod bank;
 mod cargo;
 mod cargomap;
 mod log;
+mod menu;
 mod news;
 mod open;
 mod paint;
 mod places;
 mod roster;
 mod routes;
+mod rows;
 mod watch;
 
 use std::rc::Rc;
@@ -60,6 +62,7 @@ use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
 pub use log::BookShown;
+pub use menu::{MenuDo, MenuPage, MenuShown, Wish};
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 pub use watch::{Viewing, Watching};
@@ -67,6 +70,8 @@ pub use watch::{Viewing, Watching};
 /// The guide bar's height as a share of the board's width: 28 pixels at
 /// the baseline size.
 const BAR_SHARE: f64 = 28.0 / 800.0;
+/// How wide a window is whose bar has room for the menu's button.
+const WIDE_ENOUGH: u32 = 1_000;
 /// Where the world's view ends, as a share of the board's height: under
 /// the top edge of the activity pane, so that nothing shows between them.
 const WORLD_END: f64 = 0.7;
@@ -326,6 +331,10 @@ pub enum Control {
     /// Opens the log of what happened, or closes it; shows or hides one kind of it; goes to
     /// where one was; and turns its pages.
     Log,
+    /// Puts all panels away, so that the world alone shows, or brings them back.
+    Panels,
+    /// The menu that `Esc` opens, and what is in it.
+    Menu(MenuDo),
     LogTopic(Topic),
     LogRow(usize),
     LogScroll(i32),
@@ -553,6 +562,15 @@ impl Control {
                 }
             }
             Control::Log => chrome.turn_log(),
+            Control::Menu(what) => chrome.do_in_menu(what, host, clock, now_ms),
+            Control::Panels => {
+                chrome.put_away(!chrome.bare, now_ms);
+                if chrome.bare {
+                    chrome.announce_news("Tab brings the panels back", now_ms);
+                } else {
+                    chrome.banner = None;
+                }
+            }
             Control::LogTopic(topic) => chrome.turn_topic(topic),
             Control::LogScroll(by) => chrome.scroll_log(by),
             Control::LogRow(index) => match chrome.log_place(index) {
@@ -911,12 +929,25 @@ pub struct ChromeState {
     /// And those of other companies.
     pub rivals: Vec<WorldPoint>,
     pub works: Vec<WorldPoint>,
+    /// What stands of the company's and of others, for the radar too.
+    pub holdings: Rc<Holdings>,
     /// Which way the Station tool's station faces on the screen: across
     /// and down, for the pane's dial.
     pub needle: Option<(f64, f64)>,
     /// What the selected tool's panel shows. The window hands it to the
     /// chrome, which lays the panel out for its text.
     pub activity: Activity,
+}
+
+/// Track, stations and industry on the radar: the company's own and other companies'. It is
+/// read when something was built, and shared from one picture to the next.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Holdings {
+    pub track: Vec<Vec<WorldPoint>>,
+    pub works: Vec<WorldPoint>,
+    pub others_track: Vec<Vec<WorldPoint>>,
+    pub others_stations: Vec<WorldPoint>,
+    pub others_works: Vec<WorldPoint>,
 }
 
 impl Default for ChromeState {
@@ -948,6 +979,7 @@ impl Default for ChromeState {
             trains: Vec::new(),
             rivals: Vec::new(),
             works: Vec::new(),
+            holdings: Rc::default(),
             needle: None,
             activity: Activity::default(),
         }
@@ -1024,6 +1056,8 @@ pub struct Shown {
     bank: bank::BankDesk,
     tip: bool,
     watching: (Option<Watching>, bool),
+    bare: [bool; 2],
+    menu: MenuShown,
     log: BookShown,
 }
 
@@ -1081,6 +1115,8 @@ pub struct Chrome {
     on_town: bool,
     /// The control the pointer is over, when no gesture is in flight.
     hover: Option<Control>,
+    /// Whether the pointer is over the radar.
+    on_radar: bool,
     /// What just happened, shown over the world until the time given.
     banner: Option<(String, u64)>,
     /// The map's ground, for the train window's route map.
@@ -1133,6 +1169,15 @@ pub struct Chrome {
     /// Whether one who watches has the objective's pane open. Else the strip is one line of
     /// what is asked for, and the world has its room.
     unfolded: bool,
+    /// Whether the panels are put away, until when the way back shows by itself, whether it
+    /// shows now, and whether the log was open.
+    bare: bool,
+    bare_told: u64,
+    way_back: bool,
+    log_was_open: bool,
+    menu: menu::Menu,
+    /// Whether something is being drawn that `Esc` gives up.
+    drafts: bool,
 }
 
 impl Chrome {
@@ -1172,8 +1217,59 @@ impl Chrome {
         self.watching.is_some() && !self.unfolded && self.showing() == Pane::Objective
     }
 
-    /// Gives the world the room that the lower strip leaves it.
+    /// Whether the panels are put away and the world alone shows.
+    pub fn bare(&self) -> bool {
+        self.bare
+    }
+
+    /// Puts the panels away, or brings them back as they were.
+    pub fn put_away(&mut self, away: bool, now_ms: u64) {
+        if self.bare == away {
+            return;
+        }
+        self.bare = away;
+        self.bare_told = now_ms.saturating_add(NEWS_MS);
+        if away {
+            self.log_was_open = self.log_open();
+        }
+        self.open_log(!away && (self.log_was_open || self.log_open()));
+        self.lay_out();
+        self.tick(now_ms);
+    }
+
+    /// Nobody can bring them back in a film, so nothing says how.
+    pub(crate) fn nobody_is_there(&mut self) {
+        (self.bare_told, self.way_back) = (0, false);
+    }
+
+    /// The button that brings them back: at first, and while the pointer is at the top.
+    fn way_back(&self) -> Option<Placed> {
+        if !(self.bare && self.way_back) {
+            return None;
+        }
+        let label = "Show the panels".to_string();
+        let pad = self.art(12.0);
+        let w = self.skin.width(&self.board, Face::Body, &label) + 2 * pad;
+        Some(Placed {
+            control: Control::Panels,
+            rect: Rect {
+                x: self.viewport.right() - pad - w,
+                y: self.art(6.0),
+                w,
+                h: self.art(40.0),
+            },
+            label,
+        })
+    }
+
+    /// Gives the world the room that the lower strip leaves it, or all of the window.
     pub(crate) fn lay_out(&mut self) {
+        self.viewport.y = (BAR_SHARE * self.board.w).round() as i64;
+        if self.bare {
+            self.viewport.y = 0;
+            self.viewport.h = i64::from(self.height);
+            return;
+        }
         let board = &self.board;
         let end = match self.folds() {
             true => self.of_place(&places::HELP).y - self.art(6.0),
@@ -1229,6 +1325,7 @@ impl Chrome {
             pressed: None,
             on_town: false,
             hover: None,
+            on_radar: false,
             banner: None,
             terrain: None,
             railway: Railway::default(),
@@ -1256,6 +1353,12 @@ impl Chrome {
             tip: false,
             watching: None,
             unfolded: false,
+            bare: false,
+            bare_told: 0,
+            way_back: false,
+            log_was_open: false,
+            menu: menu::Menu::default(),
+            drafts: false,
         }
     }
 
@@ -1436,12 +1539,20 @@ impl Chrome {
             Control::Camera(Camera::MapRight),
             Control::Camera(Camera::MapLeft),
             Control::Log,
+            Control::Panels,
+            Control::Menu(MenuDo::Show(MenuPage::Main)),
         ] {
+            // What to do next has to have its room; `Esc` opens the menu all the same.
+            if matches!(control, Control::Menu(_)) && self.width < WIDE_ENOUGH {
+                continue;
+            }
             let label = places::label(control);
             let w = match control {
-                Control::Camera(Camera::Reset) | Control::View(_) | Control::Log => {
-                    self.skin.width(&self.board, Face::Body, label) + pad
-                }
+                Control::Camera(Camera::Reset)
+                | Control::View(_)
+                | Control::Log
+                | Control::Panels
+                | Control::Menu(_) => self.skin.width(&self.board, Face::Body, label) + pad,
                 _ => h,
             };
             x -= w;
@@ -1458,6 +1569,9 @@ impl Chrome {
     /// Every control as laid out now, those of a sheet over the others
     /// first.
     fn placed(&self) -> Vec<Placed> {
+        if self.menu_open() {
+            return self.menu_buttons();
+        }
         let mut placed = Vec::new();
         if let Some(menu) = self.file_rect() {
             // The menu's rectangles start at its own corner.
@@ -1477,6 +1591,11 @@ impl Chrome {
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
         placed.extend(self.take_buttons());
+        if self.bare {
+            placed.extend(self.log_buttons());
+            placed.extend(self.way_back());
+            return placed;
+        }
         placed.extend(self.wanted_button());
         placed.extend(self.enlarge_buttons());
         placed.extend(self.train_controls());
@@ -1552,6 +1671,12 @@ impl Chrome {
 
     /// The region under a window pixel that takes the pointer for itself.
     fn region_at(&self, x: f64, y: f64) -> Option<Region> {
+        if self.menu_open() {
+            // Nothing else answers while it is open.
+            let own = self.menu_buttons().into_iter();
+            let hit = own.rev().find(|placed| placed.rect.contains(x, y));
+            return Some(hit.map_or(Region::Solid, |placed| Region::Control(placed.control)));
+        }
         // A sheet covers what is under it: only its own buttons answer.
         let sheet = if self.file {
             Some(places::FILE.to_vec())
@@ -1594,7 +1719,7 @@ impl Chrome {
         } else if self.log_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.log_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
-        } else if self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
+        } else if !self.bare && self.train_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(
                 self.train_controls()
                     .into_iter()
@@ -1621,6 +1746,9 @@ impl Chrome {
         if sheet.is_some() {
             return Some(Region::Solid);
         }
+        if self.bare {
+            return None;
+        }
         if let Some(overview) = &self.overview {
             if overview.rect.contains(x, y) {
                 return Some(Region::Overview);
@@ -1643,6 +1771,7 @@ impl Chrome {
     /// list, or the train's beside its service.
     pub fn cargo_sheet(&self) -> Option<&CargoSheet> {
         match self.showing() {
+            _ if self.bare => None,
             Pane::Stations if !self.tall() => self.railway.goods.as_ref(),
             Pane::Service => self.railway.aboard.as_ref(),
             _ => None,
@@ -1704,7 +1833,7 @@ impl Chrome {
 
     /// Whether a list stands at its full height.
     fn tall(&self) -> bool {
-        self.expanded && self.showing().is_list()
+        !self.bare && self.expanded && self.showing().is_list()
     }
 
     /// What the activity pane shows now. A train with a route shows its
@@ -1734,6 +1863,11 @@ impl Chrome {
     /// Whether the train window is open.
     fn drafting(&self) -> bool {
         self.showing() == Pane::Draft
+    }
+
+    /// Tells the chrome whether something is being drawn that `Esc` gives up.
+    pub fn set_drafts(&mut self, drafts: bool) {
+        self.drafts = drafts;
     }
 
     /// Tells the chrome what the railway is, and which station is
@@ -1888,6 +2022,11 @@ impl Chrome {
         self.rested = over.map(|control| since.unwrap_or((control, now_ms)));
         let rests = |(_, since): (Control, u64)| now_ms >= since + REST_MS;
         self.tip = self.rested.is_some_and(rests);
+        let top = self.previous.position.is_some_and(|(_, y)| {
+            let y = f64::from(y);
+            (0.0..self.art(90.0) as f64).contains(&y)
+        });
+        self.way_back = self.bare && (top || now_ms < self.bare_told);
     }
 
     /// The banner over the world, while there is one.
@@ -1921,6 +2060,8 @@ impl Chrome {
             bank: self.bank_shown(),
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
+            bare: [self.bare, self.way_back],
+            menu: self.menu_shown(),
             log: self.log_shown(),
         }
     }
@@ -2893,15 +3034,22 @@ impl Chrome {
                 }
             }
         }
+        let menu = self.menu_open();
+        if poll.keys.contains(&crate::HostKey::Escape) {
+            clicks.extend(self.escape());
+        }
         // The key of the list of industry, where the strip's lists can be opened.
         let lists = || self.rect_of(Control::List(List::Stations)).is_some();
-        let covered = self.file || self.briefing || self.drafting();
+        let covered = self.file || self.briefing || self.drafting() || menu;
         let key = poll.keys.contains(&crate::HostKey::Industry) && self.railway.market;
         if key && !covered && lists() {
             clicks.push(Control::List(List::Industry));
         }
         if poll.keys.contains(&crate::HostKey::Log) && !covered {
             clicks.push(Control::Log);
+        }
+        if poll.keys.contains(&crate::HostKey::Panels) && !self.file && !self.briefing && !menu {
+            clicks.push(Control::Panels);
         }
         // The wheel turns the pages of an open sheet of news.
         let turned = position.is_some_and(|(x, y)| {
@@ -2936,6 +3084,7 @@ impl Chrome {
             Some(Region::Control(control)) => Some(control),
             _ => None,
         };
+        self.on_radar = over == Some(Region::Overview);
         self.hover = if self.captured {
             match self.pressed {
                 Some(Region::Control(control)) => Some(control),
@@ -2979,7 +3128,11 @@ impl Chrome {
         Routed {
             world: Poll {
                 pointer,
-                keys: poll.keys.clone(),
+                // The world hears nothing while the menu is open.
+                keys: match menu {
+                    true => Vec::new(),
+                    false => poll.keys.clone(),
+                },
                 t_ms: poll.t_ms,
             },
             clicks,

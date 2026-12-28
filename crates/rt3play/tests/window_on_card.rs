@@ -64,6 +64,15 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     assert!(changed * 4 > plain.rgba.len() / 4, "{changed} pixels");
     window.host.read_cargo_map(None);
     assert!(seen(&mut window.host) == plain);
+    // The towns have their names between two of the old steps of the zoom too.
+    let town = window.host.session().places()[0].at;
+    for zoom in [5.0, 5.5, 4.5, 3.5, 1.5] {
+        window.host.look_from(town, zoom);
+        let frame = seen(&mut window.host);
+        let white = |pixel: &&[u8]| pixel[..3] == [250, 250, 246];
+        let letters = frame.rgba.chunks(4).filter(white).count();
+        assert!(letters > 60, "{letters} pixels of names at {zoom}");
+    }
     assert_eq!(window.host.card_failure(), None);
     assert_eq!(window.host.session().state_digest(), digest);
     let _ = std::fs::remove_dir_all(&dir);

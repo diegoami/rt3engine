@@ -74,6 +74,13 @@ pub(super) struct Taking {
     pub doubled: RefCell<Option<SecondSaid>>,
 }
 
+impl Taking {
+    /// Whether a press is held that may take something down.
+    pub fn holds(&self) -> bool {
+        self.press.is_some()
+    }
+}
+
 impl SessionHost {
     /// Whether the Track tool takes down instead of laying.
     pub fn taking_down(&self) -> bool {

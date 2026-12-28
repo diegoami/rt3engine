@@ -1,0 +1,408 @@
+//! The menu over a game that `Esc` opens (#701): to go on, what can be set, all shortcuts, and
+//! the ways out. The game stands while it is open, and goes on as it was.
+
+use raster2d::Frame;
+
+use super::*;
+use crate::keys;
+use crate::options::{self, Options};
+
+/// What the menu shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuPage {
+    Main,
+    Options,
+    Shortcuts,
+}
+
+/// What its buttons do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuDo {
+    /// Opens the menu, or another page of it.
+    Show(MenuPage),
+    GoOn,
+    Save,
+    /// Leaves the game for the start screen, or the program.
+    Leave,
+    Quit,
+    Drawer,
+    Times,
+    Lines,
+    Slower,
+    Faster,
+}
+
+/// What the window itself has to do, beyond the controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wish {
+    Drawer,
+    Times,
+}
+
+/// The state of the menu.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Menu {
+    page: Option<MenuPage>,
+    /// Whether the clock stood before.
+    paused: bool,
+    options: Options,
+    /// Whether the graphics card draws the world.
+    card: bool,
+    wish: Option<Wish>,
+    leaves: bool,
+}
+
+/// Everything of it that changes what is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MenuShown {
+    page: Option<MenuPage>,
+    options: Options,
+    card: bool,
+}
+
+/// A line of the options: what is set, and its buttons.
+type Setting = (&'static str, Vec<(MenuDo, String)>);
+
+impl Chrome {
+    pub(super) fn menu_shown(&self) -> MenuShown {
+        MenuShown {
+            page: self.menu.page,
+            options: self.menu.options,
+            card: self.menu.card,
+        }
+    }
+
+    pub fn menu_open(&self) -> bool {
+        self.menu.page.is_some()
+    }
+
+    /// What is set. The window remembers it when it changes.
+    pub fn options(&self) -> Options {
+        self.menu.options
+    }
+
+    pub fn set_options(&mut self, options: Options) {
+        self.menu.options = options;
+    }
+
+    /// Tells the menu who draws the world, and how fast the game goes.
+    pub fn tell_menu(&mut self, card: bool, times: bool, speed: Speed) {
+        self.menu.card = card;
+        (self.menu.options.times, self.menu.options.speed) = (times, speed);
+    }
+
+    /// What the window is to do, once.
+    pub fn take_wish(&mut self) -> Option<Wish> {
+        self.menu.wish.take()
+    }
+
+    /// Whether the player left the game for the start screen, and not the program.
+    pub fn leaves_for_start(&self) -> bool {
+        self.menu.leaves
+    }
+
+    pub(super) fn do_in_menu(
+        &mut self,
+        what: MenuDo,
+        host: &mut SessionHost,
+        clock: &mut SessionClock,
+        now_ms: u64,
+    ) {
+        match what {
+            MenuDo::Show(page) => {
+                if self.menu.page.replace(page).is_none() {
+                    self.menu.paused = clock.paused();
+                    clock.set_paused(true, now_ms);
+                }
+            }
+            MenuDo::GoOn => {
+                if self.menu.page.take().is_some() {
+                    clock.set_paused(self.menu.paused, now_ms);
+                }
+            }
+            MenuDo::Save => {
+                // It is said over the world, as a save by the file menu is.
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                Control::Save.apply(host, clock, self, now_ms);
+            }
+            MenuDo::Leave | MenuDo::Quit => {
+                Control::Quit.apply(host, clock, self, now_ms);
+                self.menu.leaves = self.quitting() && what == MenuDo::Leave;
+                if !self.quitting() {
+                    // It could not be kept, which the message bar says.
+                    self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                }
+            }
+            MenuDo::Drawer => self.menu.wish = Some(Wish::Drawer),
+            MenuDo::Times => self.menu.wish = Some(Wish::Times),
+            MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
+            MenuDo::Slower | MenuDo::Faster => {
+                let by = if what == MenuDo::Faster { 1 } else { -1 };
+                clock.run(options::beside(clock.speed(), by), now_ms);
+                clock.set_paused(true, now_ms);
+            }
+        }
+    }
+
+    /// What `Esc` does now: closes what stands in front, or opens the menu. `None` where it
+    /// gives up what is being drawn, or where a question waits for its answer.
+    pub(super) fn escape(&self) -> Option<Control> {
+        if let Some(page) = self.menu.page {
+            return Some(Control::Menu(match page {
+                MenuPage::Main => MenuDo::GoOn,
+                _ => MenuDo::Show(MenuPage::Main),
+            }));
+        }
+        if self.file {
+            return Some(Control::CloseFile);
+        }
+        if self.briefing {
+            return Some(Control::Start);
+        }
+        if self.news_sheet().is_some() {
+            return (!self.asks()).then_some(Control::CloseNews);
+        }
+        if self.cargo_desk_rect().is_some() {
+            return Some(Control::LeaveCargo);
+        }
+        if let (Some(_), deal) = self.wants_bank() {
+            return Some(match deal {
+                Some(_) => Control::LeaveAsking,
+                None => Control::CloseBank,
+            });
+        }
+        let sheets = [
+            (self.result_open(), Control::Continue),
+            (self.retire_rect().is_some(), Control::KeepTrain),
+            (self.rights_rect().is_some(), Control::LeaveRights),
+            (self.industry_rect().is_some(), Control::LeaveDeal),
+            (self.take_rect().is_some(), Control::LeaveTake),
+            (self.log_rect().is_some(), Control::Log),
+        ];
+        if let Some((_, close)) = sheets.into_iter().find(|(open, _)| *open) {
+            return Some(close);
+        }
+        if self.drafts {
+            return None;
+        }
+        // A list, a train's service or a tool gives way to the objective.
+        if !self.bare() && self.showing() != Pane::Objective {
+            return Some(Control::Tool(Tool::Select));
+        }
+        Some(Control::Menu(MenuDo::Show(MenuPage::Main)))
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        let Options {
+            lines,
+            times,
+            speed,
+        } = self.menu.options;
+        let one = |act: MenuDo, words: &str| vec![(act, words.to_string())];
+        let drawer = match self.menu.card {
+            true => "The graphics card",
+            false => "The processor",
+        };
+        vec![
+            ("Who draws the world", one(MenuDo::Drawer, drawer)),
+            (
+                "How long a picture takes",
+                one(MenuDo::Times, if times { "Shown" } else { "Hidden" }),
+            ),
+            (
+                "How fast the game goes",
+                vec![
+                    (MenuDo::Slower, "-".to_string()),
+                    (MenuDo::Faster, "+".to_string()),
+                ],
+            ),
+            (
+                "Events told in the corner",
+                one(MenuDo::Lines, lines.words()),
+            ),
+        ]
+        .into_iter()
+        .map(|(words, buttons)| match buttons[0].0 {
+            // The speed stands between its two buttons.
+            MenuDo::Slower => (options::speed_words(speed), buttons),
+            _ => (words, buttons),
+        })
+        .collect()
+    }
+
+    fn row_height(&self) -> i64 {
+        self.skin.line(&self.board, Face::Body) + self.art(14.0)
+    }
+
+    fn menu_title(page: MenuPage) -> &'static str {
+        match page {
+            MenuPage::Main => "The game waits",
+            MenuPage::Options => "Options",
+            MenuPage::Shortcuts => "Shortcuts",
+        }
+    }
+
+    fn entries(&self) -> Vec<(MenuDo, &'static str)> {
+        let mut entries = vec![
+            (MenuDo::GoOn, "Go on"),
+            (MenuDo::Show(MenuPage::Options), "Options"),
+            (MenuDo::Show(MenuPage::Shortcuts), "Shortcuts"),
+            (MenuDo::Save, "Save"),
+            (MenuDo::Leave, "Leave to the start screen"),
+            (MenuDo::Quit, "Quit"),
+        ];
+        // A game that is watched is not the watcher's to save.
+        entries.retain(|(what, _)| *what != MenuDo::Save || self.watching.is_none());
+        entries
+    }
+
+    /// The menu, in the middle of the window.
+    pub fn menu_rect(&self) -> Option<Rect> {
+        let page = self.menu.page?;
+        let (w, rows) = match page {
+            MenuPage::Main => (560.0, self.entries().len()),
+            MenuPage::Options => (900.0, self.settings().len() + 1),
+            MenuPage::Shortcuts => (1_060.0, 0),
+        };
+        let step = self.skin.line(&self.board, Face::Body);
+        let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
+        let foot = self.art(20.0);
+        let inner = match page {
+            MenuPage::Shortcuts => {
+                let list = keys::list(self.watching.is_some()).len() as i64;
+                list * (step + self.art(3.0)) + self.art(10.0) + self.row_height()
+            }
+            _ => rows as i64 * (self.row_height() + self.art(8.0)),
+        };
+        let (w, h) = (self.art(w), title + inner + foot);
+        let (width, height) = (i64::from(self.width), i64::from(self.height));
+        let w = w.min(width - 2);
+        Some(Rect {
+            x: (width - w) / 2,
+            y: ((height - h) / 2).max(0),
+            w,
+            h,
+        })
+    }
+
+    fn menu_top(&self, menu: Rect) -> i64 {
+        menu.y + self.skin.line(&self.board, Face::Large) + self.art(30.0)
+    }
+
+    pub(super) fn menu_buttons(&self) -> Vec<Placed> {
+        let (Some(menu), Some(page)) = (self.menu_rect(), self.menu.page) else {
+            return Vec::new();
+        };
+        let (h, gap, pad) = (self.row_height(), self.art(8.0), self.art(40.0));
+        let mut y = self.menu_top(menu);
+        let mut placed = Vec::new();
+        let wide = Rect {
+            x: menu.x + pad,
+            y,
+            w: menu.w - 2 * pad,
+            h,
+        };
+        match page {
+            MenuPage::Main => {
+                for (what, words) in self.entries() {
+                    placed.push(Placed {
+                        control: Control::Menu(what),
+                        rect: Rect { y, ..wide },
+                        label: words.to_string(),
+                    });
+                    y += h + gap;
+                }
+                return placed;
+            }
+            MenuPage::Options => {
+                // The values stand under each other, at the right.
+                let value = self.art(370.0);
+                let x = wide.right() - value;
+                for (_, buttons) in self.settings() {
+                    let each = (value - gap * (buttons.len() as i64 - 1)) / buttons.len() as i64;
+                    for (place, (what, words)) in buttons.into_iter().enumerate() {
+                        placed.push(Placed {
+                            control: Control::Menu(what),
+                            rect: Rect {
+                                x: x + place as i64 * (each + gap),
+                                y,
+                                w: each,
+                                h,
+                            },
+                            label: words,
+                        });
+                    }
+                    y += h + gap;
+                }
+            }
+            MenuPage::Shortcuts => y = menu.bottom() - self.art(20.0) - h,
+        }
+        let back = self.art(240.0);
+        placed.push(Placed {
+            control: Control::Menu(MenuDo::Show(MenuPage::Main)),
+            rect: Rect {
+                x: menu.x + (menu.w - back) / 2,
+                y,
+                w: back,
+                h,
+            },
+            label: "Back".to_string(),
+        });
+        placed
+    }
+
+    pub(super) fn draw_menu(&self, frame: &mut Frame, state: &ChromeState) {
+        let (Some(menu), Some(page)) = (self.menu_rect(), self.menu.page) else {
+            return;
+        };
+        let all = Rect {
+            x: 0,
+            y: 0,
+            w: i64::from(self.width),
+            h: i64::from(self.height),
+        };
+        paint::dim(frame, all);
+        paint::fill(frame, menu, paint::FELT);
+        paint::edge(frame, menu, paint::BRASS);
+        let title = Rect {
+            y: menu.y + self.art(14.0),
+            h: self.skin.line(&self.board, Face::Large),
+            ..menu
+        };
+        let words = Chrome::menu_title(page);
+        self.centred(frame, Face::Large, words, title, paint::NOTE);
+        let (h, gap, pad) = (self.row_height(), self.art(8.0), self.art(40.0));
+        let step = self.skin.line(&self.board, Face::Body);
+        let mut y = self.menu_top(menu);
+        let mut write = |words: &str, x: i64, y: i64, ink| {
+            let end = menu.right() - self.art(10.0);
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, end);
+        };
+        match page {
+            MenuPage::Main => {}
+            MenuPage::Options => {
+                for (words, buttons) in self.settings() {
+                    let named = matches!(buttons[0].0, MenuDo::Slower);
+                    let line = match named {
+                        true => format!("How fast the game goes: {words}"),
+                        false => words.to_string(),
+                    };
+                    write(&line, menu.x + pad, y + (h - step) / 2, paint::INK);
+                    y += h + gap;
+                }
+            }
+            MenuPage::Shortcuts => {
+                let does = menu.x + pad + self.art(190.0);
+                for [name, words] in keys::list(self.watching.is_some()) {
+                    write(name, menu.x + pad, y, paint::NOTE);
+                    write(words, does, y, paint::INK);
+                    y += step + self.art(3.0);
+                }
+            }
+        }
+        for placed in self.menu_buttons() {
+            self.draw_control(frame, &placed, state);
+        }
+    }
+}

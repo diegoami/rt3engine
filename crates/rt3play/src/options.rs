@@ -1,0 +1,166 @@
+//! What the player sets in the menu, and where it is remembered: beside the saves, as who
+//! draws the world is ([`crate::drawing`]).
+
+use std::fs;
+use std::path::PathBuf;
+
+use crate::clock::Speed;
+use crate::launch::Shelf;
+
+/// The file beside the saves.
+pub const FILE: &str = "options.txt";
+
+/// Which events are told in the corner of the world. The log has all of them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Lines {
+    #[default]
+    All,
+    WithoutArrivals,
+    None,
+}
+
+impl Lines {
+    const ALL: [(Lines, &'static str, &'static str); 3] = [
+        (Lines::All, "all", "All"),
+        (Lines::WithoutArrivals, "no-arrivals", "Not the arrivals"),
+        (Lines::None, "none", "None"),
+    ];
+
+    pub fn words(self) -> &'static str {
+        Lines::ALL.iter().find(|one| one.0 == self).expect("one").2
+    }
+
+    pub fn next(self) -> Lines {
+        let at = Lines::ALL.iter().position(|one| one.0 == self);
+        Lines::ALL[(at.expect("one") + 1) % Lines::ALL.len()].0
+    }
+}
+
+const SPEEDS: [(Speed, &str, &str); 5] = [
+    (Speed::VerySlow, "very-slow", "Very slow"),
+    (Speed::Slow, "slow", "Slow"),
+    (Speed::Normal, "normal", "Normal"),
+    (Speed::Fast, "fast", "Fast"),
+    (Speed::VeryFast, "very-fast", "Very fast"),
+];
+
+pub fn speed_words(speed: Speed) -> &'static str {
+    SPEEDS.iter().find(|one| one.0 == speed).expect("one").2
+}
+
+/// The next speed, slower or faster; the same at an end.
+pub fn beside(speed: Speed, by: isize) -> Speed {
+    let at = SPEEDS.iter().position(|one| one.0 == speed).expect("one");
+    let next = at.checked_add_signed(by).and_then(|at| SPEEDS.get(at));
+    next.map_or(speed, |one| one.0)
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    pub lines: Lines,
+    /// How long the pictures take is shown.
+    pub times: bool,
+    /// How fast a game goes.
+    pub speed: Speed,
+}
+
+impl Options {
+    /// Reads them. What is not there, or is not known, is as at first.
+    pub fn from_text(text: &str) -> Options {
+        let mut options = Options::default();
+        for line in text.lines() {
+            let Some((name, value)) = line.split_once(' ') else {
+                continue;
+            };
+            let value = value.trim();
+            match name {
+                "event-lines" => {
+                    let one = Lines::ALL.iter().find(|one| one.1 == value);
+                    options.lines = one.map_or(options.lines, |one| one.0);
+                }
+                "speed" => {
+                    let one = SPEEDS.iter().find(|one| one.1 == value);
+                    options.speed = one.map_or(options.speed, |one| one.0);
+                }
+                "frame-times" => options.times = value == "yes",
+                _ => {}
+            }
+        }
+        options
+    }
+
+    pub fn to_text(self) -> String {
+        let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
+        let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
+        format!(
+            "event-lines {}\nspeed {}\nframe-times {}\n",
+            lines.expect("one").1,
+            speed.expect("one").1,
+            if self.times { "yes" } else { "no" }
+        )
+    }
+}
+
+/// The options beside the saves; nothing is kept where there is no folder for them.
+#[derive(Debug, Clone, Default)]
+pub struct Kept {
+    file: Option<PathBuf>,
+    last: Options,
+}
+
+impl Kept {
+    pub fn beside(shelf: Option<&Shelf>) -> Kept {
+        let file = shelf.map(|shelf| shelf.dir().join(FILE));
+        let text = file.as_ref().and_then(|file| fs::read_to_string(file).ok());
+        Kept {
+            file,
+            last: Options::from_text(&text.unwrap_or_default()),
+        }
+    }
+
+    pub fn options(&self) -> Options {
+        self.last
+    }
+
+    /// Keeps them if they are others. That they cannot be written is no failure of the game.
+    pub fn keep(&mut self, options: Options) {
+        if std::mem::replace(&mut self.last, options) == options {
+            return;
+        }
+        let Some((file, dir)) = self
+            .file
+            .as_ref()
+            .and_then(|file| Some((file, file.parent()?)))
+        else {
+            return;
+        };
+        let _ = fs::create_dir_all(dir).and_then(|()| fs::write(file, options.to_text()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_set_is_read_again_and_nonsense_changes_nothing() {
+        let set = Options {
+            lines: Lines::WithoutArrivals,
+            times: true,
+            speed: Speed::Fast,
+        };
+        assert_eq!(Options::from_text(&set.to_text()), set);
+        assert_eq!(Options::from_text(""), Options::default());
+        let odd = "speed warp\nevent-lines\nsomething else\nframe-times perhaps\n";
+        assert_eq!(Options::from_text(odd), Options::default());
+    }
+
+    #[test]
+    fn each_choice_comes_round_and_the_speeds_have_ends() {
+        let lines = Lines::default();
+        assert_eq!(lines.next().next().next(), lines);
+        assert_eq!(beside(Speed::Normal, 1), Speed::Fast);
+        assert_eq!(beside(Speed::VeryFast, 1), Speed::VeryFast);
+        assert_eq!(beside(Speed::VerySlow, -1), Speed::VerySlow);
+    }
+}

@@ -60,6 +60,8 @@ const WORLD_PICTURES: &str = "Data/3D/rt3_TGAW.PK4";
 const GRAIN: &str = "GroundDetail";
 const CLOUDS: &str = "Clouds";
 const SURF: &str = "ShoreLine";
+const EARTH: &str = "CutEarth";
+const STREAM: &str = "RiverFlow";
 const RIPPLE: &str = "OCEAN101";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
 
@@ -316,6 +318,8 @@ pub struct Assets {
     /// a type is built the first time a train names it, since each takes a
     /// texture of its own.
     vehicles: RefCell<HashMap<String, Rc<VehicleModel>>>,
+    /// The same by the names they were asked for by, those that no record answers to too.
+    asked: RefCell<HashMap<String, Option<Rc<VehicleModel>>>>,
     /// The models of the building types the session names, and the default
     /// station's.
     pub buildings: BuildingModels,
@@ -388,6 +392,7 @@ impl Assets {
             ground: None,
             grove: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
+            asked: RefCell::default(),
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station),
             map: Vec::new(),
@@ -406,7 +411,9 @@ impl Assets {
             rivers: rivers(&self.map, terrain),
             grain: texture(GRAIN),
             clouds: texture(CLOUDS),
+            earth: self.archives.texture(EARTH).map(Rc::new),
             surf: texture(SURF),
+            stream: texture(STREAM),
             ripple: texture(RIPPLE),
         }
     }
@@ -458,6 +465,17 @@ impl Assets {
     /// that answers — built on first use. `None` for a name no record of
     /// the installation answers to, or a type without a body.
     pub fn vehicle(&self, name: &str) -> Option<Rc<VehicleModel>> {
+        // Every vehicle of every train is asked for with each picture.
+        if let Some(known) = self.asked.borrow().get(name) {
+            return known.clone();
+        }
+        let found = self.found(name);
+        let mut asked = self.asked.borrow_mut();
+        asked.insert(name.to_string(), found.clone());
+        found
+    }
+
+    fn found(&self, name: &str) -> Option<Rc<VehicleModel>> {
         let record = self.car_record(name)?;
         let key = record.id_name.to_ascii_lowercase();
         if let Some(found) = self.vehicles.borrow().get(&key) {

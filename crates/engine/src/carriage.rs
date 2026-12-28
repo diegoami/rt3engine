@@ -1479,6 +1479,17 @@ impl Carriage {
         self.lines(sums)
     }
 
+    /// The same car by car, from the first behind the locomotive.
+    pub fn each_car(&self, aboard: &Aboard) -> Vec<CargoLine> {
+        let cargo = &self.opening.freight.map().cargo;
+        let cars = aboard.cars.iter().map(|car| CargoLine {
+            cargo: cargo[car.cargo].name.clone(),
+            loads: f64::from(car.loads),
+            dollars: f64::from(car.value * car.kept),
+        });
+        cars.collect()
+    }
+
     /// What a station has and what each cargo is worth there.
     pub fn goods(&self, tick: u64, station: usize) -> Vec<Goods> {
         let freight = self.freight(tick);

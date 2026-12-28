@@ -26,7 +26,8 @@ use std::rc::Rc;
 use client_core::scene::{
     local_x_axis, raised_height, spans, to_fixed, vehicles_of, Beside, BridgeKind, BuildingKind,
     FootprintInput, Model, ModelInput, PlayerPathInput, SceneInput, Span, SpanPart, TerrainLayer,
-    Texture, CELL_UNITS, FIXED_PER_UNIT, HEIGHT_FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT,
+    Texture, TrainInput, CELL_UNITS, FIXED_PER_UNIT, HEIGHT_FIXED_PER_UNIT, LANE,
+    TEXTURE_FIXED_PER_UNIT,
 };
 use client_core::WorldPoint;
 use engine::bridge::PIECE;
@@ -141,7 +142,7 @@ impl Sight {
 
     /// Whether a thing `reach` world units about `at`, standing on
     /// `base`, is in the frame and [`LEAST_PIXELS`] across.
-    fn shows(&self, at: WorldPoint, base: f64, reach: f64) -> bool {
+    pub fn shows(&self, at: WorldPoint, base: f64, reach: f64) -> bool {
         let Some(camera) = &self.camera else {
             return 2.0 * reach * self.round.scale(at) >= LEAST_PIXELS;
         };
@@ -258,17 +259,79 @@ fn ground(terrain: Option<&TerrainLayer>, at: WorldPoint) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// No vehicle with its tender is longer than this, in world units.
+const LONGEST: f64 = 80.0;
+
+/// Leaves of a train's line what it can stand on. Its places on it stay as they are.
+pub(crate) fn cut_to_the_train(train: &mut TrainInput) {
+    let Some(head) = train.head_distance else {
+        return;
+    };
+    let from = head - LONGEST * (train.vehicles + 1) as f64;
+    let to = head + LONGEST;
+    let (mut along, mut first, mut before) = (0.0, 0, 0.0);
+    let mut last = train.centre_line.len();
+    for (nth, leg) in train.centre_line.windows(2).enumerate() {
+        if along <= from {
+            (first, before) = (nth, along);
+        }
+        if along > to {
+            last = nth + 1;
+            break;
+        }
+        along += distance(leg[0], leg[1]);
+    }
+    train.centre_line.truncate(last);
+    train.centre_line.drain(..first);
+    train.head_distance = Some(head - before);
+}
+
+/// The raised track of some lines, each with the box about it, so that a place asks only
+/// what is near.
+struct RaisedBoxes<'a>(Vec<([WorldPoint; 2], &'a PlayerPathInput)>);
+
+impl RaisedBoxes<'_> {
+    fn of(tracks: &[PlayerPathInput]) -> RaisedBoxes<'_> {
+        let boxed = |track| -> Option<([WorldPoint; 2], &PlayerPathInput)> {
+            let track: &PlayerPathInput = track;
+            let points = || track.raised.iter().flat_map(|raised| &raised.points);
+            points().next()?;
+            // One on the second of two tracks is a lane beside the line.
+            let room = LANE + 1.01;
+            let end = |pick: fn(f64, f64) -> f64, by: f64| {
+                [0, 1].map(|axis| {
+                    let all = points().map(|point| point.at[axis]);
+                    all.reduce(pick).unwrap_or_default() + by
+                })
+            };
+            Some(([end(f64::min, -room), end(f64::max, room)], track))
+        };
+        RaisedBoxes(tracks.iter().filter_map(boxed).collect())
+    }
+
+    /// [`raised_height`] over all of them.
+    fn height(&self, at: WorldPoint) -> Option<f64> {
+        let near = self.0.iter().filter(|([low, high], _)| {
+            (0..2).all(|axis| (low[axis]..=high[axis]).contains(&at[axis]))
+        });
+        near.filter_map(|(_, track)| raised_height(std::slice::from_ref(track), at))
+            .reduce(f64::max)
+    }
+}
+
 /// The models of the trains the assets cover in full (claim C3): each
 /// model with its origin behind its vehicle's front by the type's own front
 /// coupler, the tender behind the engine, facing along the line and with
 /// its wheels on the rail.
 pub fn trains(
-    input: &SceneInput,
+    trains: &[TrainInput],
+    tracks: &[PlayerPathInput],
     covered: &[(usize, Vec<Rc<VehicleModel>>)],
     terrain: Option<&TerrainLayer>,
 ) -> Vec<ModelInput> {
     let mut models = Vec::new();
-    for train in &input.trains {
+    let raised = RaisedBoxes::of(tracks);
+    for train in trains {
         let Some(covered) = covered.iter().find(|(id, _)| *id == train.id) else {
             continue;
         };
@@ -290,8 +353,7 @@ pub fn trains(
                     at,
                     // The wheels' bottom on the rail, which the view
                     // draws this far over the ground.
-                    base: raised_height(&input.player_track, at)
-                        .unwrap_or_else(|| ground(terrain, at))
+                    base: raised.height(at).unwrap_or_else(|| ground(terrain, at))
                         + raster3d::TRACK_LIFT as f64
                         - model.lowest,
                     along,
@@ -890,5 +952,85 @@ mod cleared {
         // The house lies slantwise, its long axis to the south east.
         assert!(cleared.has([-440.0, 340.0]) && cleared.has([-560.0, 460.0]));
         assert!(!cleared.has([-440.0, 460.0]) && !cleared.has([-500.0, 440.0]));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::bridge::{RailPoint, Raised};
+
+    /// Every vehicle stands on a cut line where it stood on the whole one.
+    #[test]
+    fn a_train_stands_where_it_stood_on_the_piece_of_its_line() {
+        let line: Vec<WorldPoint> = (0..400)
+            .map(|nth| f64::from(nth) * 25.0)
+            .map(|at| [at, 60.0 * (at / 300.0).sin()])
+            .collect();
+        for head in [3.0, 90.0, 700.0, 4_000.0, 9_990.0] {
+            let whole = TrainInput {
+                id: 1,
+                centre_line: line.clone(),
+                fraction: 0.0,
+                head_distance: Some(head),
+                vehicles: 7,
+                lengths: vec![40.0; 7],
+                fallback: None,
+            };
+            let mut cut = whole.clone();
+            cut_to_the_train(&mut cut);
+            assert!(cut.centre_line.len() < 45, "{}", cut.centre_line.len());
+            let (all, few) = (vehicles_of(&whole), vehicles_of(&cut));
+            assert_eq!(all.len(), few.len(), "at {head}");
+            for (a, b) in all.iter().zip(&few) {
+                for (p, q) in a.points.iter().zip(&b.points) {
+                    assert!(distance(*p, *q) < 1e-6, "{p:?} and {q:?} at {head}");
+                }
+                let poses = [(a, &whole), (b, &cut)].map(|(vehicle, train)| {
+                    vehicle.pose_at(&train.centre_line, 12.0).expect("on it")
+                });
+                assert!(distance(poses[0].0, poses[1].0) < 1e-6, "at {head}");
+            }
+        }
+    }
+
+    /// The boxes leave nothing out: every place near raised track, on it, on its second lane
+    /// or off it has the height that a search of all has.
+    #[test]
+    fn raised_track_is_found_by_its_box_as_by_a_search_of_all() {
+        let stretch = |x: f64, z: f64, height: f64| Raised {
+            bridge: None,
+            points: (0..6)
+                .map(|nth| RailPoint {
+                    at: [x + 30.0 * f64::from(nth), z + 12.0 * f64::from(nth)],
+                    along: 32.0 * f64::from(nth),
+                    height: height + 2.0 * f64::from(nth),
+                })
+                .collect(),
+        };
+        let line = |raised, double| PlayerPathInput {
+            path: 0,
+            points: Vec::new(),
+            grades: Vec::new(),
+            raised,
+            double,
+        };
+        let two = vec![stretch(0.0, 0.0, 50.0), stretch(400.0, 0.0, 80.0)];
+        let tracks = [
+            line(two, vec![[0.0, 99.0]]),
+            line(vec![stretch(60.0, 40.0, 90.0)], Vec::new()),
+            line(Vec::new(), Vec::new()),
+        ];
+        let boxes = RaisedBoxes::of(&tracks);
+        let mut on = 0;
+        for x in -10..310 {
+            for z in -10..60 {
+                let at = [f64::from(x) * 2.0, f64::from(z) * 2.0];
+                let found = boxes.height(at);
+                assert_eq!(found, raised_height(&tracks, at), "{at:?}");
+                on += usize::from(found.is_some());
+            }
+        }
+        assert!(on > 500, "{on}");
     }
 }

@@ -385,7 +385,7 @@ pub fn poll(
         )
     });
     host.poll(&world);
-    if pause {
+    if pause && !chrome.menu_open() {
         clock.toggle(poll.t_ms);
     }
     let mut given_back = false;
@@ -529,6 +529,8 @@ fn only_looks(control: Control) -> bool {
             | Control::CloseBank
             | Control::BankScroll(_)
             | Control::Log
+            | Control::Panels
+            | Control::Menu(_)
             | Control::LogTopic(_)
             | Control::LogRow(_)
             | Control::LogScroll(_)

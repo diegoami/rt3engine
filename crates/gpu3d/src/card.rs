@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use client_core::scene::{Scene, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT};
+use client_core::scene::{Model, TerrainLayer, Texture, CELL_UNITS, FIXED_PER_UNIT};
 use raster2d::palette;
 use raster3d::{Camera3, Frame, Rgb, Solid, NEAR};
 use wgpu::{
@@ -12,9 +13,9 @@ use wgpu::{
     TextureFormat, TextureUsages, TextureView,
 };
 
-use crate::place::{self, ByTexture, Corners};
-use crate::shore;
-use crate::{Country, Still, Which};
+use crate::place;
+use crate::{river, shore};
+use crate::{Country, Spent, Still, Thing, Which};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -23,6 +24,8 @@ const COLOUR: TextureFormat = TextureFormat::Rgba8Unorm;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// The bytes of a row that is read back come in multiples of this.
 const ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+/// The bytes of the card's two times of a picture.
+const TIMES: u64 = 16;
 /// Toward the light, as the rasteriser has it: from the south west.
 const SUN: [f64; 3] = [-0.52, 0.68, -0.52];
 /// The sea's clock begins again after so many seconds: all that moves in it does so in
@@ -64,13 +67,31 @@ struct Batch {
     count: u32,
 }
 
+/// Where models stand: the feet of all in one buffer, those of a model after each other.
+#[derive(Default)]
+struct Feet {
+    buffer: Option<Buffer>,
+    /// The model, and which of the feet are its.
+    models: Vec<(*const Model, std::ops::Range<u32>)>,
+}
+
+/// Models in their places, and faces of one colour beside them.
+#[derive(Default)]
+struct Stood {
+    feet: Feet,
+    faces: Option<Batch>,
+}
+
 /// The ground of a map on the card.
 struct Land {
     corners: Buffer,
     threes: Buffer,
     count: u32,
     walls: (Buffer, u32),
+    /// The number of the group that these are drawn from.
+    earth: usize,
     waves: Option<(Buffer, u32, BindGroup)>,
+    streams: Option<(Buffer, u32, BindGroup)>,
     ripple: TextureView,
     group: BindGroup,
     /// The same with colours in place of the picture, while a map of them is
@@ -102,6 +123,7 @@ struct Pipelines {
     tree: RenderPipeline,
     line: RenderPipeline,
     surf: RenderPipeline,
+    stream: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -129,15 +151,20 @@ pub struct Card {
     textures: HashMap<*const Texture, usize>,
     held: Vec<Rc<Texture>>,
     groups: Vec<BindGroup>,
-    /// The kinds of trees, by where their model is kept.
-    kinds: HashMap<*const client_core::scene::Model, (Rc<client_core::scene::Model>, Batch)>,
+    /// The models by where they are kept, each about its own origin.
+    shapes: HashMap<*const Model, (Rc<Model>, Batch)>,
     land: Option<Land>,
-    still: Vec<Batch>,
+    still: Stood,
     /// The track and its bridges.
-    laid: Vec<Batch>,
-    trees: Vec<(*const client_core::scene::Model, Buffer, u32)>,
+    laid: Stood,
+    moving: Stood,
+    trees: Feet,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
+    /// The card's own clock, where it has one: its two times, and how many nanoseconds a
+    /// step of it is.
+    clock: Option<(wgpu::QuerySet, Buffer, f64)>,
+    spent: Spent,
 }
 
 /// The better card first: one of its own, one in the processor, and then what
@@ -190,7 +217,9 @@ impl Card {
 
     fn open(adapter: &wgpu::Adapter, name: String, samples: Option<u32>) -> Result<Card, String> {
         let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+        let clock = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
         let wanted = wgpu::DeviceDescriptor {
+            required_features: clock,
             required_limits: limits,
             ..Default::default()
         };
@@ -248,8 +277,27 @@ impl Card {
             })
         };
         let (view_group, sun_group) = (group(&per_view, &both), group(&per_sun, &both[..3]));
-        let origin = filled(&device, &queue, &[0; 12], BufferUsages::VERTEX);
+        let origin = filled(
+            &device,
+            &queue,
+            &place::foot([0.0; 3], [0.0, 1.0], false),
+            BufferUsages::VERTEX,
+        );
         let white = picture(&device, &queue, COLOUR, (1, 1), &[&[255; 4]]);
+        let clock = (!clock.is_empty()).then(|| {
+            let times = device.create_query_set(&wgpu::QuerySetDescriptor {
+                label: None,
+                ty: wgpu::QueryType::Timestamp,
+                count: 2,
+            });
+            let kept = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: TIMES,
+                usage: BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            });
+            (times, kept, f64::from(queue.get_timestamp_period()))
+        });
         let mut card = Card {
             name,
             samples,
@@ -267,13 +315,16 @@ impl Card {
             textures: HashMap::new(),
             held: Vec::new(),
             groups: Vec::new(),
-            kinds: HashMap::new(),
+            shapes: HashMap::new(),
             land: None,
-            still: Vec::new(),
-            laid: Vec::new(),
-            trees: Vec::new(),
+            still: Stood::default(),
+            laid: Stood::default(),
+            moving: Stood::default(),
+            trees: Feet::default(),
             lines: None,
             canvas: None,
+            clock,
+            spent: Spent::default(),
         };
         let plain = card.group([&card.white; 4]);
         card.groups.push(plain);
@@ -284,6 +335,11 @@ impl Card {
     /// The card's name and the way to it.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Where the time of the last picture went.
+    pub fn spent(&self) -> Spent {
+        self.spent
     }
 
     /// Loses the card, as a driver that is changed under the game does. For
@@ -336,9 +392,8 @@ impl Card {
     /// The ground of another map: all that was given before is gone.
     pub fn country(&mut self, terrain: &TerrainLayer, of: &Country) -> Result<(), String> {
         self.land = None;
-        self.still.clear();
-        self.laid.clear();
-        self.trees.clear();
+        (self.still, self.laid) = (Stood::default(), Stood::default());
+        (self.moving, self.trees) = (Stood::default(), Feet::default());
         self.lines = None;
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
@@ -348,7 +403,7 @@ impl Card {
         {
             return Ok(());
         }
-        let (corners, threes, walls) = place::ground(terrain);
+        let (corners, threes, walls) = place::ground(terrain, of.earth.is_some());
         let painted = (of.picture.as_ref())
             .filter(|(side, rgba)| side.is_power_of_two() && rgba.len() == side * side * 4);
         let land = match painted {
@@ -370,19 +425,25 @@ impl Card {
             Some(ripple) => self.texture(ripple),
             None => self.whole(1, vec![vec![128, 128, 128, 255]]),
         };
-        let waves = of.surf.as_ref().and_then(|surf| {
-            let bytes = floats(shore::waves(terrain, &of.rivers));
+        let rivers = river::on_land(terrain, &of.rivers);
+        let laid = |art: &Option<Rc<Texture>>, corners: fn(&TerrainLayer, &[bool]) -> Vec<f64>| {
+            let art = art.as_ref()?;
+            let bytes = floats(corners(terrain, &rivers));
             let count = (bytes.len() / 28) as u32;
-            let seen = self.texture(surf);
+            let seen = self.texture(art);
             let group = self.group([&seen, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
-        });
+        };
+        let waves = laid(&of.surf, shore::waves);
+        let streams = laid(&of.stream, river::ribbons);
         let cells = (cols as u32 - 1, rows as u32 - 1);
-        let wet = place::water(terrain, &of.rivers);
+        let wet = place::water(terrain, &rivers);
         let format = TextureFormat::Rg8Unorm;
         let wet = picture(&self.device, &self.queue, format, cells, &[&wet]);
         let threes_bytes: Vec<u8> = threes.iter().flat_map(|at| at.to_le_bytes()).collect();
+        let earth = of.earth.clone().map_or(0, |earth| self.group_of(earth));
         self.land = Some(Land {
+            earth,
             corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
             threes: self.filled(&threes_bytes, BufferUsages::INDEX),
             count: threes.len() as u32,
@@ -393,6 +454,7 @@ impl Card {
             group: self.group([&land, &grain, &wet, &ripple]),
             sky: self.group([&clouds, &self.white, &self.white, &self.white]),
             waves,
+            streams,
             ripple,
             coloured: None,
             grain,
@@ -430,16 +492,72 @@ impl Card {
         filled(&self.device, &self.queue, bytes, usage)
     }
 
-    fn batches(&mut self, things: ByTexture) -> Vec<Batch> {
-        let batch = |(texture, corners): (Option<Rc<Texture>>, Corners)| {
-            let texture = texture.map_or(0, |texture| self.group_of(texture));
-            Batch {
-                texture,
-                corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
-                count: corners.count(),
+    /// Puts feet on the card, into `old` where there is room.
+    fn feet(&self, by_model: Vec<(*const Model, Vec<u8>)>, old: Option<Buffer>) -> Feet {
+        let mut bytes = Vec::new();
+        let mut models = Vec::new();
+        let number = |bytes: &Vec<u8>| (bytes.len() as u64 / place::FOOT_BYTES) as u32;
+        for (model, feet) in by_model {
+            let from = number(&bytes);
+            bytes.extend(feet);
+            models.push((model, from..number(&bytes)));
+        }
+        let fits = |buffer: &Buffer| buffer.size() >= bytes.len() as u64;
+        let buffer = match old.filter(fits) {
+            Some(buffer) => {
+                self.queue.write_buffer(&buffer, 0, &bytes);
+                buffer
+            }
+            // With room for some more: trains come and go.
+            None => {
+                let room = (bytes.len() as u64 * 3 / 2).max(place::FOOT_BYTES);
+                let made = buffer(&self.device, room.next_multiple_of(4), BufferUsages::VERTEX);
+                self.queue.write_buffer(&made, 0, &bytes);
+                made
             }
         };
-        things.into_iter().map(batch).collect()
+        Feet {
+            buffer: Some(buffer),
+            models,
+        }
+    }
+
+    /// Has a model on the card, about its own origin.
+    fn shape(&mut self, model: &Rc<Model>) -> *const Model {
+        let key = Rc::as_ptr(model);
+        if !self.shapes.contains_key(&key) {
+            let corners = place::shape(model);
+            let batch = Batch {
+                texture: self.group_of(Rc::clone(&model.texture)),
+                corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
+                count: corners.count(),
+            };
+            self.shapes.insert(key, (Rc::clone(model), batch));
+        }
+        key
+    }
+
+    fn stood(&mut self, things: &[Thing], solids: &[Solid], old: Stood) -> Stood {
+        let mut by_model: Vec<(*const Model, Vec<u8>)> = Vec::new();
+        let mut known: HashMap<*const Model, usize> = HashMap::new();
+        for thing in things {
+            let key = self.shape(&thing.model);
+            let at = *known.entry(key).or_insert_with(|| {
+                by_model.push((key, Vec::new()));
+                by_model.len() - 1
+            });
+            let foot = place::foot(thing.at, thing.along, thing.sieve);
+            by_model[at].1.extend_from_slice(&foot);
+        }
+        let faces = place::faces(solids);
+        Stood {
+            feet: self.feet(by_model, old.feet.buffer),
+            faces: (faces.count() > 0).then(|| Batch {
+                texture: 0,
+                corners: self.filled(&faces.bytes, BufferUsages::VERTEX),
+                count: faces.count(),
+            }),
+        }
     }
 
     /// The number of a texture's group, which it is given on first use.
@@ -456,43 +574,37 @@ impl Card {
         self.groups.len() - 1
     }
 
-    /// The track from now on: the models of a scene and the faces beside them. It
-    /// is apart from what stands, for it changes with each picture while a line
-    /// is drawn or grows.
-    pub fn lay(&mut self, scene: &Scene, solids: &[Solid]) -> Result<(), String> {
-        self.laid = self.batches(place::things(scene, solids));
+    /// The track from now on: the models that stand for its bridges, and the faces beside
+    /// them. It is apart from what stands, for it changes with each picture while a line is
+    /// drawn or grows.
+    pub fn lay(&mut self, things: &[Thing], solids: &[Solid]) -> Result<(), String> {
+        self.laid = self.stood(things, solids, Stood::default());
+        self.sound()
+    }
+
+    /// What moves from now on.
+    pub fn set_moving(&mut self, things: &[Thing], solids: &[Solid]) -> Result<(), String> {
+        let old = std::mem::take(&mut self.moving);
+        self.moving = self.stood(things, solids, old);
         self.sound()
     }
 
     /// What else stands still from now on.
     pub fn stand(&mut self, still: &Still) -> Result<(), String> {
-        self.still = self.batches(place::things(still.scene, still.solids));
+        self.still = self.stood(still.things, still.solids, Stood::default());
         let mut feet: Vec<Vec<u8>> = vec![Vec::new(); still.kinds.len()];
         for tree in still.trees {
             if let Some(feet) = feet.get_mut(usize::from(tree.model)) {
-                let foot = tree.foot.map(|at| at as f64 / FIXED_PER_UNIT as f64);
-                feet.extend(floats(foot));
+                let at = tree.foot.map(|at| at as f64 / FIXED_PER_UNIT as f64);
+                feet.extend_from_slice(&place::foot(at, [0.0, 1.0], false));
             }
         }
-        self.trees.clear();
-        for (kind, feet) in still.kinds.iter().zip(feet) {
-            let Some(kind) = kind.as_ref().filter(|_| !feet.is_empty()) else {
-                continue;
-            };
-            let key = Rc::as_ptr(kind);
-            if !self.kinds.contains_key(&key) {
-                let corners = place::kind(kind);
-                let batch = Batch {
-                    texture: self.group_of(Rc::clone(&kind.texture)),
-                    corners: self.filled(&corners.bytes, BufferUsages::VERTEX),
-                    count: corners.count(),
-                };
-                self.kinds.insert(key, (Rc::clone(kind), batch));
-            }
-            let count = (feet.len() / 12) as u32;
-            self.trees
-                .push((key, self.filled(&feet, BufferUsages::VERTEX), count));
-        }
+        let kinds = still.kinds.iter().zip(feet);
+        let by_model = kinds
+            .filter(|(_, feet)| !feet.is_empty())
+            .filter_map(|(kind, feet)| Some((self.shape(kind.as_ref()?), feet)))
+            .collect();
+        self.trees = self.feet(by_model, None);
         let lines = still.lines.iter().flat_map(|line| {
             let [red, green, blue] = line.colour.map(|part| f64::from(part) / 255.0);
             let share = f64::from(line.share) / 256.0;
@@ -508,13 +620,8 @@ impl Card {
 
     /// The world as `camera` sees it, with what moves in it. The camera has a
     /// lens ([`Camera3::with_lens`]). The sea is as it is at `seconds` of any clock.
-    pub fn draw(
-        &mut self,
-        camera: &Camera3,
-        moving: &Scene,
-        solids: &[Solid],
-        seconds: f64,
-    ) -> Result<Frame, String> {
+    pub fn draw(&mut self, camera: &Camera3, seconds: f64) -> Result<Frame, String> {
+        let began = Instant::now();
         let seen = camera.sighted().ok_or("the camera has no lens")?;
         let size = (camera.width(), camera.height());
         let most = self.device.limits().max_texture_dimension_2d;
@@ -528,10 +635,10 @@ impl Card {
         {
             self.canvas = Some(self.canvas(size));
         }
-        let moving = self.batches(place::things(moving, solids));
         let land = self.land.as_ref();
         let (wide, high) = land.map_or((1, 1), |land| land.cells);
         let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
+        let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
         let painted = land.is_some_and(|land| land.painted && land.coloured.is_none());
         let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
@@ -551,13 +658,18 @@ impl Card {
             ])
             .chain(SUN.map(|part| part / long))
             .chain([seconds.rem_euclid(CLOCK)])
-            .chain([sides[0], sides[1], f64::from(u8::from(painted)), 0.0])
+            .chain([
+                sides[0],
+                sides[1],
+                f64::from(u8::from(painted)),
+                f64::from(u8::from(streams)),
+            ])
             .chain(shade(&seen, away));
         self.queue.write_buffer(&self.view, 0, &floats(view));
         let canvas = self.canvas.as_ref().ok_or("no canvas")?;
         let mut work = self.device.create_command_encoder(&Default::default());
-        self.shade_pass(&mut work, &moving);
-        self.pass(&mut work, canvas, &moving);
+        self.shade_pass(&mut work);
+        self.pass(&mut work, canvas);
         let extent = wgpu::Extent3d {
             width: size.0,
             height: size.1,
@@ -575,16 +687,39 @@ impl Card {
             },
             extent,
         );
+        if let Some((times, kept, _)) = &self.clock {
+            work.resolve_query_set(times, 0..2, kept, 0);
+            let after = u64::from(canvas.row) * u64::from(size.1);
+            work.copy_buffer_to_buffer(kept, 0, &canvas.back, after, TIMES);
+        }
         self.queue.submit([work.finish()]);
-        let frame = self.read(canvas);
+        let told = began.elapsed();
+        let frame = self.read(canvas).map(|(frame, spent)| {
+            self.spent = Spent { told, ..spent };
+            frame
+        });
         // What went wrong says more than that nothing came back.
         self.sound()?;
         frame
     }
 
+    /// Has the card write down when a pass begins, or ends.
+    fn at_time(
+        &self,
+        begin: Option<u32>,
+        end: Option<u32>,
+    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let (times, ..) = self.clock.as_ref()?;
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: times,
+            beginning_of_pass_write_index: begin,
+            end_of_pass_write_index: end,
+        })
+    }
+
     /// Draws what throws a shadow as the sun sees it: the models and the trees.
     /// Track lies on the ground, and has none.
-    fn shade_pass(&self, work: &mut wgpu::CommandEncoder, moving: &[Batch]) {
+    fn shade_pass(&self, work: &mut wgpu::CommandEncoder) {
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.shades,
@@ -594,33 +729,46 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
+            timestamp_writes: self.at_time(Some(0), None),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.sun_group, &[]);
         pass.set_pipeline(&self.pipelines.shade);
-        pass.set_vertex_buffer(1, self.origin.slice(..));
-        let bridges = self.laid.iter().filter(|one| one.texture != 0);
-        let things = self.still.iter().chain(bridges).chain(moving);
-        for batch in things.filter(|one| one.count > 0) {
-            pass.set_bind_group(1, &self.groups[batch.texture], &[]);
-            pass.set_vertex_buffer(0, batch.corners.slice(..));
-            pass.draw(0..batch.count, 0..1);
+        // Track lies on the ground: of what is laid the bridges alone throw a shadow.
+        for stood in [&self.still, &self.moving] {
+            self.faces(&mut pass, stood);
         }
-        self.wood(&mut pass);
+        for stood in [&self.still, &self.laid, &self.moving] {
+            self.models(&mut pass, &stood.feet);
+        }
+        self.models(&mut pass, &self.trees);
     }
 
-    /// Draws the trees with what is set.
-    fn wood(&self, pass: &mut wgpu::RenderPass) {
-        for (kind, feet, count) in &self.trees {
-            let (_, kind) = &self.kinds[kind];
-            pass.set_bind_group(1, &self.groups[kind.texture], &[]);
-            pass.set_vertex_buffer(0, kind.corners.slice(..));
-            pass.set_vertex_buffer(1, feet.slice(..));
-            pass.draw(0..kind.count, 0..*count);
+    /// Draws faces that are in their place already, with what is set.
+    fn faces(&self, pass: &mut wgpu::RenderPass, stood: &Stood) {
+        if let Some(faces) = &stood.faces {
+            pass.set_bind_group(1, &self.groups[faces.texture], &[]);
+            pass.set_vertex_buffer(0, faces.corners.slice(..));
+            pass.set_vertex_buffer(1, self.origin.slice(..));
+            pass.draw(0..faces.count, 0..1);
         }
     }
 
-    fn pass(&self, work: &mut wgpu::CommandEncoder, canvas: &Canvas, moving: &[Batch]) {
+    /// Draws models on their feet, with what is set.
+    fn models(&self, pass: &mut wgpu::RenderPass, feet: &Feet) {
+        let Some(buffer) = feet.buffer.as_ref().filter(|_| !feet.models.is_empty()) else {
+            return;
+        };
+        pass.set_vertex_buffer(1, buffer.slice(..));
+        for (model, which) in &feet.models {
+            let (_, shape) = &self.shapes[model];
+            pass.set_bind_group(1, &self.groups[shape.texture], &[]);
+            pass.set_vertex_buffer(0, shape.corners.slice(..));
+            pass.draw(0..shape.count, which.clone());
+        }
+    }
+
+    fn pass(&self, work: &mut wgpu::CommandEncoder, canvas: &Canvas) {
         let many = canvas.sampled.as_ref();
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -640,6 +788,7 @@ impl Card {
                 }),
                 stencil_ops: None,
             }),
+            timestamp_writes: self.at_time(None, Some(1)),
             ..Default::default()
         });
         let all = &self.pipelines;
@@ -656,33 +805,28 @@ impl Card {
             pass.set_index_buffer(land.threes.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..land.count, 0, 0..1);
             pass.set_pipeline(&all.model);
-            pass.set_bind_group(1, &self.groups[0], &[]);
+            pass.set_bind_group(1, &self.groups[land.earth], &[]);
             pass.set_vertex_buffer(0, land.walls.0.slice(..));
             pass.draw(0..land.walls.1, 0..1);
         }
-        if let Some((waves, count, group)) = (self.land.as_ref())
-            .filter(|land| land.coloured.is_none())
-            .and_then(|land| land.waves.as_ref())
-        {
-            pass.set_pipeline(&all.surf);
-            pass.set_bind_group(1, group, &[]);
-            pass.set_vertex_buffer(0, waves.slice(..));
-            pass.draw(0..*count, 0..1);
+        // A map of colours has neither waves nor streams.
+        if let Some(land) = self.land.as_ref().filter(|land| land.coloured.is_none()) {
+            for (what, pipeline) in [(&land.streams, &all.stream), (&land.waves, &all.surf)] {
+                if let Some((corners, count, group)) = what {
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(1, group, &[]);
+                    pass.set_vertex_buffer(0, corners.slice(..));
+                    pass.draw(0..*count, 0..1);
+                }
+            }
         }
         pass.set_pipeline(&all.model);
-        for batch in self
-            .still
-            .iter()
-            .chain(&self.laid)
-            .chain(moving)
-            .filter(|one| one.count > 0)
-        {
-            pass.set_bind_group(1, &self.groups[batch.texture], &[]);
-            pass.set_vertex_buffer(0, batch.corners.slice(..));
-            pass.draw(0..batch.count, 0..1);
+        for stood in [&self.still, &self.laid, &self.moving] {
+            self.faces(&mut pass, stood);
+            self.models(&mut pass, &stood.feet);
         }
         pass.set_pipeline(&all.tree);
-        self.wood(&mut pass);
+        self.models(&mut pass, &self.trees);
         if let Some((lines, count)) = &self.lines {
             pass.set_pipeline(&all.line);
             pass.set_vertex_buffer(0, lines.slice(..));
@@ -690,7 +834,8 @@ impl Card {
         }
     }
 
-    fn read(&self, canvas: &Canvas) -> Result<Frame, String> {
+    fn read(&self, canvas: &Canvas) -> Result<(Frame, Spent), String> {
+        let began = Instant::now();
         let (width, height) = canvas.size;
         let answer = Arc::new(Mutex::new(None));
         let kept = Arc::clone(&answer);
@@ -704,7 +849,9 @@ impl Card {
         waited.map_err(|error| error.to_string())?;
         let result = answer.lock().map_err(|_| "no answer")?.take();
         (result.ok_or("no answer from the card")?).map_err(|error| error.to_string())?;
+        let waited = began.elapsed();
         let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        let mut card = None;
         {
             let seen = whole
                 .get_mapped_range()
@@ -712,13 +859,28 @@ impl Card {
             for row in seen.chunks(canvas.row as usize).take(height as usize) {
                 rgba.extend_from_slice(&row[..width as usize * 4]);
             }
+            if let Some((_, _, step)) = &self.clock {
+                let after = canvas.row as usize * height as usize;
+                let times = seen[after..].as_chunks::<8>().0;
+                if let [from, to] = times[..] {
+                    let steps = u64::from_le_bytes(to).saturating_sub(u64::from_le_bytes(from));
+                    card = Some(Duration::from_nanos((steps as f64 * step) as u64));
+                }
+            }
         }
         canvas.back.unmap();
-        Ok(Frame {
+        let frame = Frame {
             width,
             height,
             rgba,
-        })
+        };
+        let spent = Spent {
+            told: Duration::ZERO,
+            waited,
+            card,
+            copied: began.elapsed() - waited,
+        };
+        Ok((frame, spent))
     }
 
     fn canvas(&self, size: (u32, u32)) -> Canvas {
@@ -751,7 +913,7 @@ impl Card {
             depth: sheet(DEPTH, self.samples, drawn).create_view(&Default::default()),
             back: self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
-                size: u64::from(row) * u64::from(size.1),
+                size: u64::from(row) * u64::from(size.1) + TIMES,
                 usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             }),
@@ -964,7 +1126,7 @@ fn pipelines(
     [per_view, per_sun, by_texture]: [&BindGroupLayout; 3],
     samples: u32,
 ) -> Pipelines {
-    use wgpu::{VertexFormat as Of, VertexStepMode as Step};
+    use wgpu::VertexStepMode as Step;
     let layout = |groups: [&BindGroupLayout; 2]| {
         device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
@@ -981,7 +1143,7 @@ fn pipelines(
     let corner = wgpu::vertex_attr_array![
         0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32
     ];
-    let foot = wgpu::vertex_attr_array![4 => Float32x3];
+    let foot = wgpu::vertex_attr_array![4 => Float32x3, 5 => Float32x3];
     let end = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
     let rows = |stride: u64, step, attributes| {
         Some(wgpu::VertexBufferLayout {
@@ -992,7 +1154,7 @@ fn pipelines(
     };
     let things = [
         rows(place::CORNER_BYTES, Step::Vertex, &corner[..]),
-        rows(Of::Float32x3.size(), Step::Instance, &foot[..]),
+        rows(place::FOOT_BYTES, Step::Instance, &foot[..]),
     ];
     let lines = [rows(28, Step::Vertex, &end[..])];
     struct How<'a> {
@@ -1062,6 +1224,16 @@ fn pipelines(
         mixed: false,
         one_sided: true,
     };
+    let on_water = |fragment| How {
+        names: ["wave_at", fragment],
+        rows: &lines,
+        depth: wgpu::CompareFunction::GreaterEqual,
+        writes: false,
+        cut: false,
+        line: false,
+        mixed: true,
+        one_sided: false,
+    };
     let shade = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
         layout: Some(&sun_layout),
@@ -1104,16 +1276,8 @@ fn pipelines(
         ground: make(solid("ground", false)),
         model: make(solid("model", true)),
         tree: make(solid("tree", true)),
-        surf: make(How {
-            names: ["wave_at", "wave"],
-            rows: &lines,
-            depth: wgpu::CompareFunction::GreaterEqual,
-            writes: false,
-            cut: false,
-            line: false,
-            mixed: true,
-            one_sided: false,
-        }),
+        surf: make(on_water("wave")),
+        stream: make(on_water("stream")),
         line: make(How {
             names: ["line_at", "line"],
             rows: &lines,
