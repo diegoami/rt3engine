@@ -163,6 +163,8 @@ A game that began before keeps its books as they were.
 | Original | 1.4 | 0.6 | 2.1 | 0.5 or more |
 | Here | **none** | 0.6 | 2.0 | 0.75 |
 
+**In the window** all of it goes by the mouse: the stops of the train that has none, its cars at each stop and its cargo, tested on this map (`window_standing.rs`). The page of a train's cargo names all cargoes here, in the original only the six that the map has.
+
 *Declared:* a train that stood without stops as the game began starts at its first stop. In the original it goes there first. On this trip that is 1.4 months, and each of the three locomotives has such a way once.
 
 *Not here:* the clock with hours, and that the map has nothing to do with money. Its company pays for its trains and track, and has enough to the end: $59.7M at first, $52.1M in April 1947.
