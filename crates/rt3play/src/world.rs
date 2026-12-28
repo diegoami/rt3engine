@@ -34,7 +34,7 @@ use engine::bridge::{Raised, PIECE};
 use engine::session::Place;
 use raster3d::Camera3;
 use rt3_kit::emitters::Emitter;
-use rt3_kit::motions::Motion;
+use rt3_kit::motions::Works;
 use rt3_kit::three_dp::Light;
 
 use crate::assets::{TrackArt, VehicleModel};
@@ -70,10 +70,43 @@ pub struct BuildingModels {
 pub struct Fittings {
     pub chimneys: Vec<Chimney>,
     pub lamps: Vec<Light>,
-    /// A part whose motion is not known stands still.
-    pub parts: Vec<(Rc<Model>, Option<gpu3d::Motion>)>,
+    pub parts: Vec<Fitting>,
     /// What is built on to it when it is upgraded.
     pub later: Option<(Rc<Model>, Box<Fittings>)>,
+}
+
+/// A part of a building.
+#[derive(Debug, Clone)]
+pub struct Fitting {
+    pub model: Rc<Model>,
+    /// Its number, by which the building's works mean it, and what it turns about.
+    pub part: u32,
+    pub hub: [f32; 3],
+    pub works: Rc<Works>,
+}
+
+/// A part that moves, of a building that stands.
+#[derive(Debug, Clone)]
+pub struct Working {
+    thing: gpu3d::Thing,
+    part: u32,
+    hub: [f32; 3],
+    works: Rc<Works>,
+    /// So many minutes ahead of others, that no two buildings are at the same moment.
+    ahead: f64,
+}
+
+impl Working {
+    /// As it is so many minutes of the game on.
+    pub fn now(&self, minutes: f64) -> gpu3d::Part {
+        let [turn, shift] = self.works.pose(self.part, minutes + self.ahead);
+        gpu3d::Part {
+            thing: self.thing.clone(),
+            hub: self.hub,
+            turn: turn.map(f32::to_radians),
+            shift,
+        }
+    }
 }
 
 /// A place of a model that smokes, steams or sparks.
@@ -438,77 +471,169 @@ pub struct BridgeModels {
     pub two: Option<Rc<BridgeModels>>,
 }
 
-/// One mast in so many pieces of track. Declared: in the original seven stand on 964 units by
-/// Fuji (*Japan Trembles*), unevenly.
-const MAST_EACH: f64 = 4.0 * PIECE;
-/// How far to both sides of a mast it is looked at which way the track bends.
-const BEND_SEEN: usize = 3;
+/// So many pieces from one mast to the next (`0x00493960`).
+const MAST_EACH: usize = 6;
+/// The wire over the track, and the one it hangs from, over the ground: where the masts' arms
+/// end, and by the picture of both on the sheet.
+const WIRES: [f64; 2] = [27.2, 32.4];
+/// Where they are on the original's sheet of track, across it.
+const WIRES_ON_SHEET: [f32; 2] = [78.0 / 512.0, 118.0 / 512.0];
 
-/// What an electric line needs of itself for its masts.
+/// What an electric line needs of itself for its masts and its wire.
 pub struct Wired<'a> {
     pub points: &'a [WorldPoint],
-    /// Of each leg between two points, whether a mast can stand there, and whether it has two
-    /// tracks.
-    pub legs: Vec<(bool, bool)>,
+    /// Of each leg between two points.
+    pub legs: Vec<WiredLeg>,
 }
 
-/// The masts along a line, on the outer side where it bends and on the right where it does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WiredLeg {
+    pub electric: bool,
+    pub on: Under,
+    pub double: bool,
+    /// False for the second half of a piece.
+    pub begins: bool,
+}
+
+/// What is under a leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Under {
+    Ground,
+    /// A bridge or its ramp.
+    Bridge,
+    Tunnel,
+}
+
+/// The masts along a line as the original has them: on the first piece with a wire and the
+/// last, at their outer ends, and on every sixth between, all on the right; and none on a
+/// bridge or in a tunnel. Pieces are counted along the line, for theirs have no numbers here.
 pub fn masts(
     line: &Wired,
     models: &BridgeModels,
     terrain: Option<&TerrainLayer>,
     sight: Option<&Sight>,
 ) -> Vec<ModelInput> {
-    let mut placed = Vec::new();
-    let mut since = MAST_EACH / 2.0;
-    for (leg, pair) in line.points.windows(2).enumerate() {
-        let (from, to) = (pair[0], pair[1]);
-        let far = distance(from, to);
-        let Some(&(true, double)) = line.legs.get(leg) else {
-            since = MAST_EACH / 2.0;
-            continue;
-        };
-        if far < 1e-6 {
-            continue;
+    // The legs of each piece.
+    let mut pieces: Vec<std::ops::Range<usize>> = Vec::new();
+    for (leg, one) in line.legs.iter().enumerate() {
+        match pieces.last_mut().filter(|_| !one.begins) {
+            Some(piece) => piece.end = leg + 1,
+            None => pieces.push(leg..leg + 1),
         }
-        let along = [0, 1].map(|axis| (to[axis] - from[axis]) / far);
-        // What is before and after it, to see the bend.
-        let ends = [
-            line.points[leg.saturating_sub(BEND_SEEN)],
-            line.points[(leg + 1 + BEND_SEEN).min(line.points.len() - 1)],
-        ];
-        let [before, after] = ends.map(|end| [end[0] - from[0], end[1] - from[1]]);
-        let turn = before[1] * after[0] - before[0] * after[1];
-        // Below nought both ends lie to the right of it: it turns that way.
-        let right = turn / (far * far) > -0.05;
-        while since <= far {
-            let at = [0, 1].map(|axis| from[axis] + along[axis] * since);
-            since += MAST_EACH;
-            let set = match (&models.two, double) {
-                (Some(two), true) => &two.masts,
-                _ => &models.masts,
-            };
-            let Some(set) = set else {
-                continue;
-            };
-            let model = &set[usize::from(right)];
-            let base = ground(terrain, at);
-            if sight.is_none_or(|sight| sight.shows(at, base, reach(model))) {
-                placed.push(ModelInput {
-                    beside: Beside::Bridge {
-                        path: usize::MAX,
-                        span: 0,
-                    },
-                    model: Rc::clone(model),
-                    at,
-                    base,
-                    along,
-                });
-            }
-        }
-        since -= far;
     }
-    placed
+    let electric = |piece: Option<&std::ops::Range<usize>>| {
+        piece.is_some_and(|piece| line.legs[piece.start].electric)
+    };
+    let mast = |(nth, piece): (usize, &std::ops::Range<usize>)| {
+        let own = line.legs[piece.start];
+        let first = !electric(nth.checked_sub(1).and_then(|before| pieces.get(before)));
+        let last = !electric(pieces.get(nth + 1));
+        let wanted = first || last || nth.is_multiple_of(MAST_EACH);
+        if !own.electric || own.on != Under::Ground || !wanted {
+            return None;
+        }
+        let (from, to) = (*line.points.get(piece.start)?, *line.points.get(piece.end)?);
+        let far = distance(from, to);
+        if far < 1e-6 {
+            return None;
+        }
+        let set = match (&models.two, own.double) {
+            (Some(two), true) => two.masts.as_ref()?,
+            _ => models.masts.as_ref()?,
+        };
+        let model = &set[usize::from(first)];
+        let at = [0, 1].map(|axis| (from[axis] + to[axis]) / 2.0);
+        let base = ground(terrain, at);
+        let shows = sight.is_none_or(|sight| sight.shows(at, base, reach(model)));
+        shows.then(|| ModelInput {
+            beside: Beside::Bridge {
+                path: usize::MAX,
+                span: 0,
+            },
+            model: Rc::clone(model),
+            at,
+            base,
+            // They look back along the line.
+            along: [0, 1].map(|axis| (from[axis] - to[axis]) / far),
+        })
+    };
+    pieces.iter().enumerate().filter_map(mast).collect()
+}
+
+/// The wire over a line: a ribbon that stands over each of its tracks, with the wire at its
+/// foot and the one it hangs from at its top. Over a bridge it goes straight from bank to bank.
+pub fn wires(
+    line: &Wired,
+    terrain: Option<&TerrainLayer>,
+    sight: Option<&Sight>,
+) -> Vec<raster3d::Strip> {
+    let legs = || line.points.windows(2).zip(&line.legs);
+    if !line.legs.iter().any(|leg| leg.electric) {
+        return Vec::new();
+    }
+    // How far along each point is, and how high, where it is on the ground.
+    let mut far = vec![0.0];
+    far.extend(legs().scan(0.0, |far, (pair, _)| {
+        *far += distance(pair[0], pair[1]);
+        Some(*far)
+    }));
+    let grounded = |at: usize| {
+        let beside = [at.checked_sub(1), Some(at)].map(|leg| line.legs.get(leg?));
+        beside.iter().flatten().all(|leg| leg.on != Under::Bridge)
+    };
+    let points = 0..far.len();
+    let banks: Vec<usize> = points.clone().filter(|at| grounded(*at)).collect();
+    let heights: Vec<f64> = points
+        .map(|at| {
+            let height = |at: usize| ground(terrain, line.points[at]);
+            let next = banks.partition_point(|bank| *bank < at);
+            match (
+                next.checked_sub(1).map(|before| banks[before]),
+                banks.get(next),
+            ) {
+                (_, Some(own)) if *own == at => height(at),
+                (Some(a), Some(b)) => {
+                    let share = (far[at] - far[a]) / (far[*b] - far[a]).max(1e-6);
+                    height(a) + (height(*b) - height(a)) * share
+                }
+                (Some(a), None) => height(a),
+                (None, Some(b)) => height(*b),
+                (None, None) => height(at),
+            }
+        })
+        .collect();
+    let mut strips = Vec::new();
+    for (nth, (pair, leg)) in legs().enumerate() {
+        let long = far[nth + 1] - far[nth];
+        let shows = sight.is_none_or(|sight| sight.shows(pair[0], heights[nth], long + 40.0));
+        if !leg.electric || leg.on == Under::Tunnel || long < 1e-6 || !shows {
+            continue;
+        }
+        let along = [0, 1].map(|axis| (pair[1][axis] - pair[0][axis]) / long);
+        let sides: &[f64] = match leg.double {
+            true => &[-client_core::scene::LANE, client_core::scene::LANE],
+            false => &[0.0],
+        };
+        for side in sides {
+            let corner = |end: usize, wire: usize| {
+                let [x, z] = [
+                    pair[end][0] + along[1] * side,
+                    pair[end][1] - along[0] * side,
+                ];
+                let place = [x, heights[nth + end] + WIRES[wire], z];
+                let on = [WIRES_ON_SHEET[wire], (far[nth + end] / PIECE) as f32];
+                let fixed = place.map(|value| (value * FIXED_PER_UNIT as f64).round() as i64);
+                (fixed, on)
+            };
+            let [a, b, c, d] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+            strips.extend([[a, b, c], [a, c, d]].map(|corners| raster3d::Strip {
+                corners: corners.map(|(place, _)| place),
+                layer: raster3d::Layer::Wire,
+                on: corners.map(|(_, on)| on),
+            }));
+        }
+    }
+    strips
 }
 
 /// From this year on tunnels are of concrete. Declared: the original has both, and which it
@@ -782,6 +907,9 @@ const WORN: f64 = 10.0;
 /// over the chimney of a textile mill, which is 65 units high, it goes about 42, and over a
 /// small engine about 20.
 const RISE: f64 = 2.17;
+/// The seconds from one spark of an engine to the next, while it drives: 0.4 to 0.5 in the
+/// original.
+const SPARK_EACH: f64 = 0.45;
 /// How soon the smoke of most chimneys is gone.
 const CHIMNEY_FADING: f64 = 0.15;
 
@@ -838,7 +966,7 @@ pub fn worn(standing: &[ModelInput]) -> Vec<gpu3d::Worn> {
 pub struct About {
     /// What was built on, and the parts that stand still.
     pub things: Vec<gpu3d::Thing>,
-    pub parts: Vec<gpu3d::Part>,
+    pub parts: Vec<Working>,
     pub smoke: Vec<gpu3d::Smoke>,
     pub lamps: Vec<gpu3d::Lamp>,
 }
@@ -874,47 +1002,24 @@ impl About {
     fn add(&mut self, one: &ModelInput, fittings: &Fittings) {
         self.smoke.extend(smoke_over(one, &fittings.chimneys));
         self.lamps.extend(lamps_on(one, &fittings.lamps));
-        for (model, motion) in &fittings.parts {
+        for fitting in &fittings.parts {
             let thing = gpu3d::Thing {
-                model: Rc::clone(model),
+                model: Rc::clone(&fitting.model),
                 ..gpu3d::Thing::of(one, false)
             };
-            match *motion {
-                Some(motion) => self.parts.push(gpu3d::Part { thing, motion }),
-                None => self.things.push(thing),
+            if !fitting.works.moves(fitting.part) {
+                self.things.push(thing);
+                continue;
             }
+            self.parts.push(Working {
+                thing,
+                part: fitting.part,
+                hub: fitting.hub,
+                works: Rc::clone(&fitting.works),
+                ahead: (one.at[0] * 7.0 + one.at[1] * 13.0).rem_euclid(20_000.0),
+            });
         }
     }
-}
-
-/// How the original has a part move: a step that goes on by itself, among those of the part.
-/// `None` where it goes in turn with others, or from a place it is set to first: how those
-/// wait for each other is not followed.
-pub fn motion(steps: &[Motion], hub: [f32; 3]) -> Option<gpu3d::Motion> {
-    let set_first = |step: &Motion| step.flags & 0x14 == 4;
-    let step = (steps.iter()).find(|step| step.is_alone())?;
-    if steps.iter().any(set_first) || step.each == 0 {
-        return None;
-    }
-    let each = [step.turn, step.shift].concat();
-    let whole = [step.turns, step.shifts].concat();
-    let times = |(each, whole): (&f32, &f32)| {
-        let times = whole / each;
-        (times.is_finite() && times > 0.0).then_some(times)
-    };
-    let most = each.iter().zip(&whole).filter_map(times).reduce(f32::max);
-    // Without an end it goes round, and begins again where it was.
-    let turns = step.turn.iter().map(|turn| turn.abs()).reduce(f32::max)?;
-    let round = (turns > 0.0).then_some(360.0 / turns);
-    let times = most.or(round)?;
-    Some(gpu3d::Motion {
-        hub,
-        turn: step.turn.map(|turn| (turn * times).to_radians()),
-        shift: step.shift.map(|shift| shift * times),
-        going: times * step.each as f32 / 1000.0,
-        rest: step.rest as f32 / 1000.0,
-        back: step.goes_back(),
-    })
 }
 
 /// A farm's field: the first of its 8 by 8 cells, column and row, and which of them are sown.
@@ -1010,9 +1115,8 @@ pub fn smoke_over(one: &ModelInput, chimneys: &[Chimney]) -> Vec<gpu3d::Smoke> {
         };
         match picture {
             gpu3d::Puff::Spark => gpu3d::Smoke {
-                // Gone at once, and then for ten seconds or so there is none.
                 tall: 1.0 / fading,
-                life: f64::from(kind.rest) / 1000.0 + 1.0 / fading,
+                life: SPARK_EACH,
                 puffs: 1,
                 ..smoke
             },
@@ -1421,7 +1525,6 @@ mod tests {
             fading: 0.5,
             dense: 0.8,
             rise: 2.0,
-            rest: 0.0,
         };
         let chimneys = ["smoke", "steam"].map(|particle| Chimney {
             place: [30.0, 40.0, 50.0],
@@ -1433,7 +1536,12 @@ mod tests {
         };
         let fittings = Fittings {
             chimneys: chimneys.to_vec(),
-            parts: vec![(Rc::clone(&model), None)],
+            parts: vec![Fitting {
+                model: Rc::clone(&model),
+                part: 1,
+                hub: [0.0; 3],
+                works: Rc::default(),
+            }],
             later: Some((Rc::clone(&model), Box::new(later))),
             ..Fittings::default()
         };
@@ -1471,52 +1579,6 @@ mod tests {
             (all.smoke.len(), all.things.len(), all.parts.len()),
             (3, 2, 0)
         );
-    }
-
-    #[test]
-    fn a_part_moves_by_the_step_that_goes_on_by_itself() {
-        let still = Motion {
-            part: 1,
-            turn: [0.0; 3],
-            turns: [0.0; 3],
-            shift: [0.0; 3],
-            shifts: [0.0; 3],
-            each: 48,
-            rest: 0,
-            flags: 0x300,
-        };
-        let sails = Motion {
-            turn: [0.0, 3.0, 0.0],
-            ..still
-        };
-        let round = motion(&[sails], [1.0, 2.0, 3.0]).expect("it turns");
-        assert_eq!(round.hub, [1.0, 2.0, 3.0]);
-        assert!((round.turn[1] - std::f32::consts::TAU).abs() < 1e-5);
-        assert!((round.going - 5.76).abs() < 1e-4 && !round.back);
-        let pump = Motion {
-            shift: [0.0, 0.0, 0.5],
-            shifts: [0.0, 0.0, 6.0],
-            each: 60,
-            rest: 20,
-            flags: 0x281,
-            ..still
-        };
-        let up = motion(&[pump], [0.0; 3]).expect("it pumps");
-        assert_eq!((up.shift, up.back), ([0.0, 0.0, 6.0], true));
-        assert!((up.going - 0.72).abs() < 1e-5 && (up.rest - 0.02).abs() < 1e-6);
-        // One that waits for others, one that is set first, and one that does nothing.
-        let told = Motion {
-            flags: 0x296,
-            ..pump
-        };
-        let set = Motion {
-            flags: 0x284,
-            ..pump
-        };
-        assert_eq!(motion(&[told], [0.0; 3]), None);
-        assert_eq!(motion(&[set, pump], [0.0; 3]), None);
-        assert_eq!(motion(&[still], [0.0; 3]), None);
-        assert_eq!(motion(&[], [0.0; 3]), None);
     }
 
     #[test]
@@ -1573,42 +1635,79 @@ mod tests {
         }
     }
 
-    /// Masts stand on the outer side of a bend, none where there is no wire or no ground.
+    fn wired(points: &[WorldPoint], leg: impl Fn(usize) -> (bool, Under)) -> Wired<'_> {
+        let one = |nth| {
+            let (electric, on) = leg(nth);
+            WiredLeg {
+                electric,
+                on,
+                double: false,
+                begins: true,
+            }
+        };
+        let legs = (0..points.len() - 1).map(one).collect();
+        Wired { points, legs }
+    }
+
+    /// Masts stand at either end of the wire and on every sixth piece, and on no bridge.
     #[test]
-    fn masts_stand_along_the_wire_alone() {
+    fn masts_stand_as_in_the_original() {
         let models = BridgeModels {
             masts: Some([post(), post()]),
             ..BridgeModels::default()
         };
         let straight: Vec<WorldPoint> = (0..=20).map(|at| [f64::from(at) * PIECE, 0.0]).collect();
-        let wired = |from: usize| (0..20).map(move |leg| (leg >= from, false)).collect();
-        let stand = |points: &[WorldPoint], from: usize| {
-            let line = Wired {
-                points,
-                legs: wired(from),
-            };
-            masts(&line, &models, None, None)
+        let stand = |leg: &dyn Fn(usize) -> (bool, Under)| {
+            let all = masts(&wired(&straight, leg), &models, None, None);
+            all.into_iter()
+                .map(|one| {
+                    assert_eq!(one.along, [-1.0, 0.0]);
+                    let first = Rc::ptr_eq(&one.model, &models.masts.as_ref().unwrap()[1]);
+                    ((one.at[0] / PIECE - 0.5).round() as usize, first)
+                })
+                .collect::<Vec<_>>()
         };
-        let all = stand(&straight, 0);
-        assert_eq!(all.len(), 5);
-        let right = |one: &ModelInput| Rc::ptr_eq(&one.model, &models.masts.as_ref().unwrap()[1]);
-        assert!(all.iter().all(right), "on the right of a straight line");
-        let half = stand(&straight, 12);
-        assert_eq!(half.len(), 2);
-        assert!(half.iter().all(|one| one.at[0] >= 12.0 * PIECE));
-        // Round a circle, to the right and to the left as it goes.
-        let round = |way: f64| -> Vec<WorldPoint> {
-            let turn = |at: i32| way * f64::from(at) * PIECE / 300.0;
-            (0..=20)
-                .map(|at| [300.0 * turn(at).sin().abs(), way * 300.0 * turn(at).cos()])
-                .collect()
-        };
-        let [clockwise, back] = [1.0, -1.0].map(|way| stand(&round(way), 0));
-        assert!(
-            !clockwise.iter().any(right),
-            "the outer side is the left one"
+        let whole = stand(&|_| (true, Under::Ground));
+        assert_eq!(
+            whole,
+            [(0, true), (6, false), (12, false), (18, false), (19, false)]
         );
-        assert!(back.iter().all(right));
+        let later = stand(&|leg| (leg >= 7, Under::Ground));
+        assert_eq!(later, [(7, true), (12, false), (18, false), (19, false)]);
+        let under = |leg| {
+            if leg == 12 {
+                Under::Bridge
+            } else {
+                Under::Ground
+            }
+        };
+        assert_eq!(stand(&|leg| (true, under(leg))).len(), 4);
+        assert!(stand(&|_| (false, Under::Ground)).is_empty());
+    }
+
+    /// The wire hangs over the track, goes straight over a bridge, and is in no tunnel.
+    #[test]
+    fn a_wire_goes_where_the_track_is_electric() {
+        let points: Vec<WorldPoint> = (0..=6).map(|at| [f64::from(at) * PIECE, 0.0]).collect();
+        let on = [
+            Under::Ground,
+            Under::Bridge,
+            Under::Bridge,
+            Under::Ground,
+            Under::Tunnel,
+            Under::Ground,
+        ];
+        let strips = wires(&wired(&points, |leg| (leg < 5, on[leg])), None, None);
+        assert_eq!(strips.len(), 8, "two faces on each of four legs");
+        for strip in &strips {
+            assert_eq!(strip.layer, raster3d::Layer::Wire);
+            for (place, on) in strip.corners.iter().zip(strip.on) {
+                let [_, high, z] = place.map(|part| part as f64 / FIXED_PER_UNIT as f64);
+                let wire = usize::from(on[0] > 0.2);
+                assert!((high - WIRES[wire]).abs() < 0.1 && z == 0.0);
+            }
+        }
+        assert!(wires(&wired(&points, |_| (false, Under::Ground)), None, None).is_empty());
     }
 
     /// A lamp is on its building, turned as that is, and its cone goes where it says.

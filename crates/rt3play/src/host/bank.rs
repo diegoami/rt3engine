@@ -773,12 +773,14 @@ impl SessionHost {
     }
 
     /// The lines of the books by the year, for the ledger: what came in, what it cost and
-    /// what was left.
-    pub(super) fn book_rows(&self, years_ago: usize) -> Vec<(String, f64)> {
+    /// what was left. The `freight` above them is all that the trains were paid, and the books
+    /// have what the company kept of it.
+    pub(super) fn book_rows(&self, years_ago: usize, freight: f64) -> Vec<(String, f64)> {
         let Some(books) = self.session.books() else {
             return Vec::new();
         };
         let lines = [
+            (Line::MiscRevenue, "Bonuses, use of your track"),
             (Line::IndustryProfits, "Industry"),
             (Line::TrackMaintenance, "Keeping track"),
             (Line::StationMaintenance, "Keeping stations"),
@@ -800,7 +802,16 @@ impl SessionHost {
             };
             (sum.abs() >= 0.5).then(|| (name.to_string(), sum))
         };
-        let mut rows: Vec<(String, f64)> = lines.into_iter().filter_map(line).collect();
+        let kept = [Line::ExpressRevenue, Line::FreightRevenue].map(|line| {
+            let sum = books.line(line, years_ago);
+            sum.unwrap_or(0.0)
+        });
+        let given = freight - kept[0] - kept[1];
+        let mut rows: Vec<(String, f64)> = Vec::new();
+        if self.session.shares_track() && given >= 0.5 {
+            rows.push(("To others, for their track".to_string(), -given));
+        }
+        rows.extend(lines.into_iter().filter_map(line));
         if let Some(profit) = books.profit(years_ago) {
             rows.push(("Left over".to_string(), profit));
         }

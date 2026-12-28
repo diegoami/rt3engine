@@ -27,6 +27,7 @@ pub mod inventory;
 pub mod map_cmd;
 pub mod models_cmd;
 pub mod observe_cmd;
+pub mod offers;
 pub mod orders_cmd;
 pub mod pk4_cmd;
 pub mod player;

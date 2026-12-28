@@ -26,6 +26,11 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `joined-scripted-seeds-7-18` | `scripted`: 5369a82e, and b35c0793 on Track C's 2ceb902c ([bot-joined-v1.md](../bot-joined-v1.md)) | 8 and 9, 5 | shown, decides nothing: what building to look was worth |
 | `houses-starts-seeds-7-18` | b0d3e9a0, `scripted` and `objective` ([bot-houses-v1.md](../bot-houses-v1.md)) | 9, 5 | shown, decides nothing: twelve starts where houses stand in the way |
 | `houses-joined-seeds-7-10` | b0d3e9a0 with `houses-round.patch`, and the same with `RT3_BOT_JOINED` ([bot-houses-v1.md](../bot-houses-v1.md)) | 9, 5 | left out but where the map asks for it: better in 9, worse in 30 |
+| `mine-seeds-71-78` | b0d3e9a0 with `houses-round.patch`, and the same with `RT3_BOT_NO_MINE_FIRST` ([bot-rules-again-v1.md](../bot-rules-again-v1.md)) | 9, 5 | the last word: the rule stays, 52 better and 53 worse without it |
+| `rights-seeds-211-218` | b0d3e9a0, and ab494610, all three rules ([bot-rights-v1.md](../bot-rights-v1.md)) | 9, 5 | missed by one point and one game |
+| `rights-seeds-221-228` | b0d3e9a0, and 58211f84, rights for the goal's lines alone ([bot-rights-v1.md](../bot-rights-v1.md)) | 9, 5 | missed by one game |
+| `rights-seeds-231-238` | b0d3e9a0, and b557d32f, offers and the last station ([bot-rights-v1.md](../bot-rights-v1.md)) | 9, 5 | missed on *Rhodes Unfinished*, by the station |
+| `rights-seeds-251-258` | b0d3e9a0, and fbc25d94, what is offered for a line alone ([bot-rights-v1.md](../bot-rights-v1.md)) | 9, 5 | **both conditions met**, version 6 |
 
 **Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which
 were taken away as each ended. What each game gave at its end is kept in full only in the session that played it, until
