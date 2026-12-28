@@ -1077,8 +1077,10 @@ pub struct TripReceipt {
     /// Track-world units travelled.
     pub distance: f64,
     /// Revenue credited: the fare per car times the cars, or what the goods
-    /// brought.
+    /// brought, without what is for others.
     pub fare: f64,
+    /// What of it went to the companies over whose track the train ran.
+    pub others: f64,
     /// Operating cost of the elapsed ticks.
     pub tick_cost: f64,
     /// Operating cost of the distance.
@@ -1092,6 +1094,12 @@ pub struct TripReceipt {
 }
 
 impl TripReceipt {
+    /// Takes out what other companies had of it at its stops.
+    fn without(&mut self, others: f64) {
+        (self.others, self.fare) = (others, self.fare - others);
+        self.cash_before += others;
+    }
+
     /// Fare less both operating costs: the cash the trip changed.
     pub fn net(&self) -> f64 {
         self.fare - self.tick_cost - self.distance_cost
@@ -3030,27 +3038,30 @@ impl Session {
     /// How many territories the company has a station in that hangs together by track
     /// with another of its stations, wherever that is (`0x00488110`). A region without a
     /// border of its own counts as the one it is drawn as. `None` in a game without
-    /// territories.
+    /// territories. Where companies share track that other station lies in another territory,
+    /// as in the original (`0x00487b31`); before, one of the same did as well.
     pub fn territories_connected(&self) -> Option<usize> {
         let map = self.territories()?;
-        let places = self.station_places();
+        let parts = self.station_parts();
         let chains = |id: usize| -> BTreeSet<usize> {
-            let own = places.iter().filter(|place| place.station == id);
-            own.map(|place| place.chain).collect()
+            let own = parts.iter().filter(|(station, _)| *station == id);
+            own.map(|(_, part)| *part).collect()
         };
-        let stations: Vec<(usize, BTreeSet<usize>)> = self
+        let land = |station: &BuiltStation| map.at(station.at).map(|land| land.id);
+        let stations: Vec<(usize, Option<i32>, BTreeSet<usize>)> = self
             .stations
             .iter()
-            .map(|station| (station.id, chains(station.id)))
+            .map(|station| (station.id, land(station), chains(station.id)))
             .collect();
-        let joined = |id: usize, own: &BTreeSet<usize>| {
-            stations
-                .iter()
-                .any(|(other, chains)| *other != id && !own.is_disjoint(chains))
+        let joined = |id: usize, here: Option<i32>, own: &BTreeSet<usize>| {
+            stations.iter().any(|(other, there, chains)| {
+                let counts = !self.shared_track || *there != here;
+                *other != id && counts && !own.is_disjoint(chains)
+            })
         };
-        let lands = self.stations.iter().zip(&stations);
-        let lands = lands.filter(|(_, (id, own))| joined(*id, own));
-        let lands = lands.filter_map(|(station, _)| Some(map.at(station.at)?.id));
+        let lands = stations.iter();
+        let lands = lands.filter(|(id, here, own)| joined(*id, *here, own));
+        let lands = lands.filter_map(|(_, land, _)| *land);
         Some(lands.collect::<BTreeSet<i32>>().len())
     }
 
@@ -4783,6 +4794,7 @@ impl Session {
             cars: train.consist.car_count(),
             distance,
             fare: revenue + goods,
+            others: 0.0,
             tick_cost: rates[0] * ticks as f64,
             distance_cost: rates[1] * distance,
             // As if the goods were paid for here too.

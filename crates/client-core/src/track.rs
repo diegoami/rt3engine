@@ -14,7 +14,7 @@ pub use engine::track::{
     Network, Provenance, Refusal, SnapTarget, TargetKind, TrackWorld, EASY_GRADE, MAX_TURN_DEGREES,
     RED_GRADE,
 };
-use engine::track::{Laid, TrackSpot, DRAWN_BASE};
+use engine::track::{shared, Laid, TrackSpot, DRAWN_BASE};
 
 use engine::track::{path_length, validate_prefix};
 
@@ -145,7 +145,7 @@ impl TrackTool {
         /// How much farther aside each try goes, and how many there are to a side.
         const STEP: f64 = 23.0;
         const TRIES: usize = 12;
-        let line = self.course(at, end);
+        let line = self.course(at, end, world);
         let Some(draft) = self.draft.as_ref().filter(|_| self.dragged) else {
             return line;
         };
@@ -163,7 +163,7 @@ impl TrackTool {
             let past = [1.0, -1.0].map(|hand| {
                 let aside = hand * nth as f64 * STEP;
                 let via = [middle[0] + side[0] * aside, middle[1] + side[1] * aside];
-                let mut bent = self.course(via, End::Free);
+                let mut bent = self.course(via, End::Free, world);
                 bent.push(at);
                 // It meets what it ends at as the straight line does.
                 let whole = self.validate(&bent, [draft.start, end], world);
@@ -220,12 +220,21 @@ impl TrackTool {
         ))
     }
 
+    /// The directions in which track can lead out of an end, off another company's line as off
+    /// one's own.
+    fn ways_out(&self, end: End, at: WorldPoint, world: &dyn TrackWorld) -> Vec<WorldPoint> {
+        match end {
+            End::Join(Join::Another { company }) => shared::ways(world, company, at),
+            end => self.network.ways_out(end, at),
+        }
+    }
+
     /// The draft run on to `at`, whose end there is `end`. The first stretch
     /// leaves the way the track it joins runs and bends as widely as it can;
     /// one that ends at track meets it along that. Where no bend gets there
     /// it goes straight, and the validator says that it turns too sharply.
     /// Empty without a draft.
-    fn course(&self, at: WorldPoint, end: End) -> Vec<WorldPoint> {
+    fn course(&self, at: WorldPoint, end: End, world: &dyn TrackWorld) -> Vec<WorldPoint> {
         let Some(draft) = self.draft.as_ref() else {
             return Vec::new();
         };
@@ -236,14 +245,14 @@ impl TrackTool {
         }
         // Points laid by clicks are kept where they are.
         let leaving = match points.len() {
-            1 => self.network.ways_out(draft.start, last),
+            1 => self.ways_out(draft.start, last, world),
             _ => Vec::new(),
         };
         let some = |ways: Vec<WorldPoint>| match ways.is_empty() {
             true => vec![None],
             false => ways.into_iter().map(Some).collect(),
         };
-        let (leaving, meeting) = (some(leaving), some(self.network.ways_out(end, at)));
+        let (leaving, meeting) = (some(leaving), some(self.ways_out(end, at, world)));
         // At a branch the track may run along the line either way: the
         // shorter bend is meant.
         let length = |tail: &Vec<WorldPoint>| distance(last, tail[0]) + path_length(tail);
@@ -342,7 +351,7 @@ impl TrackTool {
                 Some(Refusal::InWater { .. } | Refusal::OpenWater { .. })
             )
         };
-        let line = self.course(at, end);
+        let line = self.course(at, end, world);
         if !kept(&line, end) {
             return None;
         }
@@ -355,7 +364,7 @@ impl TrackTool {
                 let point = [0, 1].map(|i| pair[1][i] + (pair[0][i] - pair[1][i]) * t);
                 let now = world.is_water(point);
                 if wet && !now && point != line[0] {
-                    let line = self.course(point, End::Free);
+                    let line = self.course(point, End::Free, world);
                     if !kept(&line, End::Free) {
                         return Some(point);
                     }
@@ -537,7 +546,8 @@ impl TrackTool {
     /// branch leaves it, or of saved track (so that a refusal can name it);
     /// failing that, the point itself, free. A contact with a
     /// station's own track counts as its nearer free end: a click anywhere
-    /// on that track means the station. A host's preview shows what a click
+    /// on that track means the station. Another company's track is joined the same way where
+    /// a game lets it be. A host's preview shows what a click
     /// at `at` would take before it is made.
     pub fn snap_at(
         &self,
@@ -566,7 +576,16 @@ impl TrackTool {
                 .min_by(|a, b| distance(at, a.0).total_cmp(&distance(at, b.0)))
                 .map(|(end, join, _)| (end, End::Join(join)))
         };
+        // Another company's line, where that is nearer than one's own, in a game where track
+        // may join it.
+        let theirs = || {
+            let own = nearest(&interior).map(|(own, _)| distance(at, own));
+            let (there, join) = shared::joint_near(world, at, radius)?;
+            own.is_none_or(|own| distance(at, there) < own)
+                .then_some((there, End::Join(join)))
+        };
         nearest(&legal)
+            .or_else(theirs)
             .or_else(|| {
                 nearest(&interior).map(|touched| {
                     let branch = || match touched.1 {

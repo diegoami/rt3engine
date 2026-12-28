@@ -37,10 +37,10 @@ impl SessionHost {
         if self.station_loads.read == Some(key) {
             return;
         }
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let chain = |id: usize| {
-            let place = places.iter().find(|place| place.station == id);
-            place.map(|place| place.chain)
+            let part = parts.iter().find(|(station, _)| *station == id);
+            part.map(|(_, part)| *part)
         };
         let loads = self.session.built_stations().iter().map(|station| {
             let id = station.id;

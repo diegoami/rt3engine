@@ -256,10 +256,10 @@ impl SessionHost {
     /// takes where they want to go, and the others.
     fn travellers_of(&self, station: &BuiltStation) -> (Vec<Travellers>, Vec<Travellers>) {
         let session = &self.session;
-        let places = session.station_places();
+        let parts = session.station_parts();
         let chain = |id: usize| {
-            let place = places.iter().find(|place| place.station == id);
-            place.map(|place| place.chain)
+            let part = parts.iter().find(|(station, _)| *station == id);
+            part.map(|(_, part)| *part)
         };
         let here = chain(station.id);
         let led =

@@ -310,3 +310,57 @@ fn war_efforts_train_is_given_all_it_needs_by_mouse() {
         .collect();
     assert_eq!(there, [("Ammunition".to_string(), 4.0)]);
 }
+
+/// Where companies share track a drag begins and ends on another's line as on one's own, and
+/// the stations that hang together over it are offered for one train. In a game without that
+/// the same drag ends beside the line, on nothing.
+#[test]
+fn a_drag_joins_another_companys_line() {
+    use engine::track::{Join, TrackWorld};
+    let theirs = Z - 400.0;
+    let shared = game().with_shared_track().expect("before any order");
+    for (session, joins) in [(shared, true), (game(), false)] {
+        let mut window = over(session);
+        window.click_control(Control::Start, 50);
+        window.read_on(60);
+        window.click_control(Control::Tool(Tool::Track), 100);
+        assert_eq!(window.host.session().track_world().shares_track(), joins);
+        let mut t_ms = 200;
+        let mut drag = |window: &mut Window, from: [f64; 2], to: [f64; 2]| {
+            window.host.look_at([from[0], (from[1] + to[1]) / 2.0]);
+            let [from, to] = [from, to].map(|at| pixel_in(window, at));
+            for (at, down) in [(from, false), (from, true), (to, true), (to, true)] {
+                window.poll(&pointer(Some(at), down, 0.0, t_ms));
+                t_ms += 40;
+            }
+            let said = window.host.track_preview().map(|one| one.end);
+            window.poll(&pointer(Some(to), false, 0.0, t_ms));
+            t_ms += 400;
+            said
+        };
+        let laid = |window: &Window| {
+            let network = window.host.session().network();
+            (network.paths().len(), network.joins().last().copied())
+        };
+        // From the west end of one's own line to the other's, a few units beside it.
+        drag(&mut window, [600.0, Z], [604.0, theirs + 6.0]);
+        let there = Join::Another { company: 2 };
+        let (count, last) = laid(&window);
+        println!("{joins}: {count} {last:?} {:?}", window.host.message());
+        if joins {
+            assert_eq!(count, 2);
+            assert_eq!(last.expect("laid")[1], Some(there));
+        } else {
+            assert!(count == 1 || last.expect("laid")[1].is_none());
+        }
+        // And from the other's line to nowhere.
+        let before = laid(&window).0;
+        drag(&mut window, [1_800.0, theirs], [2_000.0, theirs - 200.0]);
+        let (count, last) = laid(&window);
+        println!("{joins}: {count} {last:?} {:?}", window.host.message());
+        assert_eq!(count, before + usize::from(joins));
+        if joins {
+            assert_eq!(last.expect("laid")[0], Some(there));
+        }
+    }
+}

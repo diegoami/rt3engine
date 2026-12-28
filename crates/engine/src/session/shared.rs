@@ -67,6 +67,16 @@ impl Session {
         self.shared_track
     }
 
+    /// Each of the company's stations that is on track, with the number of what it is on: two
+    /// with one number are joined, where companies share track over anybody's line.
+    pub fn station_parts(&self) -> Vec<(usize, usize)> {
+        let places = self.station_places();
+        let together = self.shared_track.then(|| self.together());
+        let part = |chain: usize| together.as_ref().map_or(chain, |all| all.own[chain]);
+        let parts = places.iter().map(|one| (one.station, part(one.chain)));
+        parts.collect()
+    }
+
     /// What of all track hangs together.
     pub fn together(&self) -> Together {
         let chains = self.chains();

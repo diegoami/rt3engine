@@ -124,6 +124,14 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - **What another company built since the game began counts like what the map gave it.** Its stations and towers are at the line beside them. At first they were at none, so that nothing was connected over them and no guest took water there; found with the first bonus that should have been paid to another company.
 - **The bonus for connecting a city** goes by the same: [city-bonus-v1.md](city-bonus-v1.md).
 
+**Step 5, the window, as built, but for new games:**
+
+- **A drag begins and ends on another's line as on one's own:** within the same few pixels, where that line is nearer than one's own, and it leaves or meets it along the way it runs. A free end or a station that is near goes first. What the pointer says is *a branch off another company's track*. In a game without shared track the same drag is refused, as before.
+- **The stations that hang together over another's line** are offered as stops for one train, and count as joined for travellers, for the next step that the window names and in the lists. The route's map shows the others' lines already.
+- **The last trip** says what of it went to those whose track it used; the lists have what the company kept. What others pay the company is *misc. revenue* in the ledger.
+- **Territories joined** (*State of Germany*) go by all track as well, and the other station lies in another territory: [speeds-and-lines-v1.md](speeds-and-lines-v1.md).
+- *Not here:* the clicks of the shortcuts that lay a whole line between two stations, and the bot's, do not think of another's line. They still find ways of the company's own.
+
 **Steps 1 and 2 carry the risk.** Every company's track is a network of its own today, and the way of a train is worked out within one. Step 1 should therefore come with a run of all kept games: without the number, not one digest may move.
 
-**To look up in the original before step 4:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.
+**To look up in the original:** a goal with a rival's station at one end, which the table has from reading alone. **Before step 6:** what is loaded at another's station.

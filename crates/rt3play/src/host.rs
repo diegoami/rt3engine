@@ -2349,13 +2349,13 @@ impl SessionHost {
             .map(|city| stations.iter().any(|station| station.serves.contains(city)))
             .collect();
         // The chains that hold a station serving each town.
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let chains = |city: &String| -> Vec<usize> {
             stations
                 .iter()
                 .filter(|station| station.serves.contains(city))
-                .flat_map(|station| places.iter().filter(|place| place.station == station.id))
-                .map(|place| place.chain)
+                .flat_map(|station| parts.iter().filter(|(id, _)| *id == station.id))
+                .map(|(_, part)| *part)
                 .collect()
         };
         let [from, to] = [&goal.pair[0], &goal.pair[1]].map(chains);
@@ -2453,15 +2453,15 @@ impl SessionHost {
         if self.watched {
             return String::new();
         }
-        let places = self.session.station_places();
+        let parts = self.session.station_parts();
         let tool = self.core.tool();
         if running {
             return self.next_line(missing);
         }
-        let line = places
+        let line = parts
             .iter()
             .enumerate()
-            .any(|(index, a)| places[index + 1..].iter().any(|b| a.chain == b.chain));
+            .any(|(index, a)| parts[index + 1..].iter().any(|b| a.1 == b.1));
         match self.session.built_stations().len() {
             0 => "Next: build stations at two towns near each other.",
             1 => "Next: build a second station at a town nearby.",
@@ -2879,7 +2879,14 @@ impl SessionHost {
                         money(line.dollars)
                     )
                 });
-                format!("The last trip: {}.", paid.collect::<Vec<_>>().join(", "))
+                let paid = paid.collect::<Vec<_>>().join(", ");
+                match trip.others != 0.0 {
+                    true => format!(
+                        "The last trip: {paid}. Of that {} went to those whose track it used.",
+                        money(trip.others)
+                    ),
+                    false => format!("The last trip: {paid}."),
+                }
             }
         };
         Some(CargoSheet {

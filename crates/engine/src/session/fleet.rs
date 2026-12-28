@@ -419,6 +419,8 @@ pub(super) struct Owned {
     pub(super) operating: TrainOperating,
     /// How far it came since its last stop, and over whose line.
     over: Over,
+    /// What other companies had of what this trip has brought so far.
+    given: f64,
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
@@ -1919,6 +1921,7 @@ impl Session {
                 priority: Priority::default(),
                 loads_for: None,
                 over: Over::default(),
+                given: 0.0,
                 last: None,
                 operating: TrainOperating::default(),
                 waits: false,
@@ -2106,6 +2109,7 @@ impl Session {
             }
             train.trip = on.or_else(|| self.first_trip(&train.consist, &route));
             train.aboard = Aboard::default();
+            train.given = 0.0;
             train.stops = Some((stops.to_vec(), dwell));
             train.route = Some(route);
             // A station that is left out takes its own choice with it.
@@ -2305,6 +2309,7 @@ impl Session {
                 let theirs = over.parts().map(|(_, part)| part).fold(0.0, |a, b| a + b);
                 let [mut paid, whole] = session.work_stops(&trip, before, &train.choices, theirs);
                 owed.extend(over.parts().map(|(company, part)| (company, whole * part)));
+                train.given += whole * theirs;
                 train.operating.revenue += paid;
                 let arrived = arrives && session.guest.is_none();
                 if let Some(stop) = trip.stops.last().filter(|_| arrived) {
@@ -2316,6 +2321,10 @@ impl Session {
                 if trip.finished() {
                     let cargo = session.carriage.as_mut().map(|carriage| carriage.settle());
                     receipt = session.settle_trip(true, train.id, &trip, cargo);
+                    let given = std::mem::take(&mut train.given);
+                    if let Some(receipt) = receipt.as_mut().filter(|_| given != 0.0) {
+                        receipt.without(given);
+                    }
                 }
             });
             train.aboard = aboard;

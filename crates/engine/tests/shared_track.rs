@@ -294,6 +294,18 @@ fn guest_on((boot, mut session): (Session, Session)) -> (Session, Session) {
     (boot, session)
 }
 
+/// What a player is offered as stops for one train: the two stations are on lines of their
+/// own, and one number by the line between them.
+#[test]
+fn stations_joined_over_anothers_line_have_one_number() {
+    let (_, session) = with_stations(Vec::new());
+    let places = session.station_places();
+    assert_ne!(places[0].chain, places[1].chain);
+    let parts = session.station_parts();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].1, parts[1].1);
+}
+
 /// Where the head of the player's train is, and whether it waits for another.
 fn head(session: &Session) -> (WorldPoint, bool) {
     let train = &session.trains()[0];
@@ -438,6 +450,15 @@ fn the_owner_of_the_line_has_its_part_of_what_a_trip_brings() {
         );
     }
     assert!(paid > 0, "nothing was brought");
+    // The trip's receipt has what the company kept and what the other got.
+    let last = session.trip_receipts().iter().rev();
+    let last = last
+        .clone()
+        .find(|one| one.others > 0.0)
+        .expect("one that was paid");
+    let goods: f64 = last.cargo.iter().map(|line| line.dollars).sum();
+    assert!((last.fare + last.others - goods).abs() < 1e-6, "{last:?}");
+    assert!((last.others / goods - part).abs() < 1e-9, "{last:?}");
     replays(&boot, &session);
 }
 
