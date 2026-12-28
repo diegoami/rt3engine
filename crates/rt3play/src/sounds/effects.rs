@@ -151,6 +151,27 @@ pub fn timed(heard: &[Heard], chance: &mut dyn FnMut(usize) -> usize) -> Vec<(He
     all
 }
 
+impl Effect {
+    /// What kind of sound it is, for a film to leave some out.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Effect::Rings(_) => "ching",
+            _ => self.file(),
+        }
+    }
+}
+
+impl Heard {
+    /// The same with so many rings of money at the most.
+    pub fn with_rings(self, most: usize) -> Heard {
+        let effect = match self.effect {
+            Effect::Rings(times) => Effect::Rings(times.min(most)),
+            other => other,
+        };
+        Heard { effect, ..self }
+    }
+}
+
 /// How often the money of a train rings.
 fn rings(dollars: f64) -> usize {
     let times = (dollars / RINGS_FOR + 0.5).max(0.0) as usize;

@@ -16,6 +16,8 @@ use crate::clock::SessionClock;
 use crate::drawing::Renderer;
 use crate::launch::Play;
 use crate::skin::Skin;
+use crate::sounds::effects::Ear;
+use crate::sounds::Sounds;
 use crate::store::{host_of, Drawn};
 use crate::{watch, window, Poll, Projection, SessionHost};
 
@@ -25,6 +27,37 @@ pub const RATE: u32 = 30;
 const LAST: u32 = 9 * RATE;
 /// Ticks in a month.
 const MONTH: u64 = 30;
+
+/// Samples a second of a film's sound, for each ear.
+pub const SAMPLES: u32 = 44_100;
+/// So many times as loud as the game is a film, which else is quiet beside others.
+const LOUDER: f32 = 2.5;
+/// The sound fades at the end, in pictures.
+const FADES: u32 = 3 * RATE;
+/// The last picture stays at the most so long for words that are spoken.
+const WORDS: u32 = 60 * RATE;
+
+/// What is heard in a film.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Heard {
+    #[default]
+    All,
+    WithoutMusic,
+    None,
+}
+
+impl std::str::FromStr for Heard {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Heard, String> {
+        match text {
+            "all" => Ok(Heard::All),
+            "no-music" => Ok(Heard::WithoutMusic),
+            "none" => Ok(Heard::None),
+            _ => Err(format!("--film-sound is all, no-music or none, not {text}")),
+        }
+    }
+}
 
 /// What is filmed, and how.
 pub struct Film {
@@ -43,6 +76,7 @@ pub struct Film {
     pub renderer: Renderer,
     /// The world alone, with what is told over it, and no panels.
     pub bare: bool,
+    pub heard: Heard,
 }
 
 /// What a film shows.
@@ -54,11 +88,15 @@ pub struct Filmed {
     pub outcome: String,
 }
 
-/// Plays the pair again and gives each picture to `out`. An error if it does not come to the
+/// Takes a picture of a film, and the sound of its time.
+pub type Takes<'a> = dyn FnMut(&Frame, &[f32]) -> Result<(), String> + 'a;
+
+/// Plays the pair again and gives each picture to `out`, with the sound of its time: left and
+/// right of each moment, or nothing in a film without. An error if it does not come to the
 /// very state that was kept.
 pub fn film(
     film: Film,
-    out: &mut dyn FnMut(&Frame) -> Result<(), String>,
+    out: &mut Takes,
 ) -> Result<Filmed, String> {
     let choice = Choice {
         profile: film.profile,
@@ -85,6 +123,26 @@ pub fn film(
     let mut clock = SessionClock::new(tick_ms.max(1), false);
     let end = film.months.map(|months| months * MONTH);
     let (mut frames, mut last) = (0, None);
+    let (mut fades, mut faded) = (false, 0);
+    let map = host.story().map;
+    let seed = map
+        .bytes()
+        .fold(1, |sum, one| sum * 31 % 65_521 + u64::from(one));
+    let (mut sounds, mut mixer) = Sounds::for_film(seed);
+    if film.heard != Heard::None {
+        sounds.from(host.installation());
+        sounds.in_game(true);
+    }
+    let mut ear = Ear::default();
+    let silent = film.heard == Heard::None;
+    let mut moments = vec![
+        0.0;
+        if silent {
+            0
+        } else {
+            (SAMPLES / RATE * 2) as usize
+        }
+    ];
     loop {
         let poll = Poll {
             t_ms: u64::from(frames) * 1_000 / u64::from(RATE),
@@ -98,7 +156,24 @@ pub fn film(
         if let Some(why) = host.card_failure() {
             println!("the 3D view is drawn by the processor: {why}");
         }
-        out(&chrome.compose(&world, &state))?;
+        if !silent {
+            sounds.hear(
+                &mut ear,
+                (&chrome, &host),
+                (clock.paused(), clock.speed()),
+                poll.t_ms,
+            );
+            let music = match film.heard {
+                Heard::All => chrome.options().music,
+                _ => 0,
+            };
+            sounds.poll(poll.t_ms, music);
+            mixer.fill(&mut moments, SAMPLES, 2);
+            for moment in &mut moments {
+                *moment = (*moment * LOUDER).clamp(-1.0, 1.0);
+            }
+        }
+        out(&chrome.compose(&world, &state), &moments)?;
         frames += 1;
         let passed = end.is_some_and(|end| host.session().tick() >= end) && watch.rests();
         if passed && !watch.over() {
@@ -106,8 +181,18 @@ pub fn film(
             clock.set_paused(true, poll.t_ms);
         }
         if passed || watch.over() {
-            let until = *last.get_or_insert(frames + LAST);
-            if frames >= until {
+            let began = *last.get_or_insert(frames);
+            // Who speaks is heard to the end.
+            let speaks = sounds.speaks() && frames < began + WORDS;
+            let until = match speaks {
+                true => frames + FADES,
+                false => began + LAST,
+            };
+            if !fades && !speaks && frames + FADES >= until {
+                sounds.fade_out((FADES / RATE) as f32);
+                (fades, faded) = (true, frames + FADES);
+            }
+            if fades && frames >= faded.max(until) {
                 break;
             }
         }
