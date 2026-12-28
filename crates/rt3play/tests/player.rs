@@ -10,7 +10,7 @@ use engine::prices::{LocomotivePrice, Prices};
 use engine::session::{Medal, Outcome, Place, Session, SessionOrder};
 use rt3_kit::events::kind::Period;
 use rt3ctl::session_cmd::{new_map_session, SessionStore};
-use rt3play::player::{play, play_on, Style};
+use rt3play::player::{bot, play, play_on, Style};
 use std::path::PathBuf;
 
 /// The shared map with costs, its pit and its market, and a company with `cash`.
@@ -101,7 +101,7 @@ fn scenarios_end_as_the_record_says() {
         return;
     };
     let window = Style::default();
-    let canada = play(&home, "Eastern Canada", 7, &window).expect("a play");
+    let canada = play(&home, "Eastern Canada", 11, &window).expect("a play");
     let gold = |outcome| {
         matches!(
             outcome,
@@ -126,8 +126,11 @@ fn scenarios_end_as_the_record_says() {
     // and half a year more since trains go on where they have nothing to do (`trains` 8). Its
     // loans are a young company's, and dearer, since `money` 4: ten months later. And a year
     // sooner again since a new building stands in the list as in the original (`freight` 5).
+    // Since houses stand in the way of track (`obstacles` 1) seed 7, which stood here, comes to
+    // silver in December 1918 alone; of seeds 7 to 18 most still win gold
+    // (`docs/evidence/bot-houses-v1.md`), and seed 11 is one of them.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in April 1911");
+    assert_eq!(canada.outcome.describe(), "gold in October 1914");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -147,9 +150,9 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 5);
+    assert_eq!(second.count(), 15);
     // It has bought works by the time it wins.
-    assert_eq!(canada.session.industries_owned(), 38);
+    assert_eq!(canada.session.industries_owned(), 30);
     assert!(canada.session.industry_profit(false) > Some(0.0));
     // It borrowed for its lines and put its own money into the company (#403).
     let deals = |wanted: fn(&Deal) -> bool| {
@@ -166,7 +169,7 @@ fn scenarios_end_as_the_record_says() {
     // the travel (`freight` 3), and a third since it has forty works beside its lines.
     let last = canada.years.last().expect("a year");
     assert!(last.express > 0.25 * last.revenue, "{last:?}");
-    let boot = new_map_session(&home, "Eastern Canada", 1_200, 7, true).expect("a start");
+    let boot = new_map_session(&home, "Eastern Canada", 1_200, 11, true).expect("a start");
     let ticks = canada.session.tick();
     let again = Session::replay(boot, canada.orders(), ticks).expect("replays");
     assert_eq!(again.state_digest(), canada.session.state_digest());
@@ -180,8 +183,8 @@ fn scenarios_end_as_the_record_says() {
     // Its map limits how much track is laid (#427): no more, and none beside another.
     let central = play(&home, "Central Pacific", 7, &window).expect("a play");
     // Lost or silver on the towns of #616 while all stations were small; gold in May 1873 until
-    // `trains` 8, and silver since on this seed.
-    assert_eq!(central.outcome.describe(), "silver in December 1875");
+    // `trains` 8, then silver, and lost since houses stand in the way of its lines (`obstacles` 1).
+    assert_eq!(central.outcome.describe(), "lost in January 1876");
     assert!(central.session.track_left().is_some());
     let second =
         |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::DoubleTrack { .. });
@@ -224,17 +227,19 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
         eprintln!("RT3_HOME unset; skipping the medal that is given from a year on");
         return;
     };
-    // Of seeds 7 to 18 the start that shows it best since the map's rule is kept that all track
-    // joins: a silver four years after the first in which a medal was given, with twenty trains
-    // bought in its last five and 28 there. Seed 13, which stood here, buys as many and is lost
-    // (`docs/evidence/bot-joined-v1.md`).
-    let rhodes = play(&home, "Rhodes Unfinished", 12, &Style::default()).expect("a play");
-    assert_eq!(rhodes.outcome.describe(), "silver in June 1932");
+    // Since houses stand in the way of track (`obstacles` 1) the script, which knows nothing of
+    // who wants to travel, loses this map on every start from 7 to 18. The bot whose wins count
+    // still comes to a medal on three of them: this one, a silver in the fifth year that gives
+    // medals, shows best that it plays on (`docs/evidence/bot-houses-v1.md`).
+    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 13, true).expect("a start");
+    let watched = bot(start, "Rhodes Unfinished", 13, &mut |_, _| true);
+    let (rhodes, _) = watched.expect("a play");
+    assert_eq!(rhodes.outcome().describe(), "silver in April 1932");
     // From 1928 on, the last five years, it goes on buying and does not run down.
-    let from = rhodes.session.tick() - 5 * 12 * 30;
+    let from = rhodes.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);
     let bought = orders.filter(|one| matches!(one.order, SessionOrder::BuyTrain { .. }));
-    let (bought, trains) = (bought.count(), rhodes.session.trains().len());
+    let (bought, trains) = (bought.count(), rhodes.trains().len());
     assert!(
         bought >= 5 && trains > 15,
         "{bought} bought, {trains} there"

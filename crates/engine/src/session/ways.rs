@@ -34,12 +34,15 @@ pub enum Look {
 }
 
 impl Look {
+    /// A way found in haste costs at most about so many times as much as the cheapest.
+    pub const HASTE: f64 = 1.5;
+
     fn bounds(self) -> Option<Bounds> {
         (self == Look::Hasty).then_some(Bounds {
             margin: 60,
             states: 40_000,
             tries: 2,
-            haste: 1.5,
+            haste: Look::HASTE,
         })
     }
 }
@@ -77,12 +80,24 @@ impl Session {
         to: usize,
         laying: Laying,
     ) -> Result<BuildTrackPath, NoWay> {
+        self.way_between_by([from, to], laying, Look::Exact)
+    }
+
+    /// The same, looked for as `look` says.
+    pub fn way_between_by(
+        &self,
+        [from, to]: [usize; 2],
+        laying: Laying,
+        look: Look,
+    ) -> Result<BuildTrackPath, NoWay> {
         let places = self.station_places();
         let chain = |id: usize| places.iter().find(|p| p.station == id).map(|p| p.chain);
         if chain(from).is_some() && chain(from) == chain(to) {
             return Err(NoWay::Joined);
         }
-        self.look_for_a_way([from, to], laying, None)
+        let lines = Lines::new(std::iter::empty());
+        let within = look.bounds().map(|bounds| (bounds, &lines));
+        self.look_for_a_way([from, to], laying, within)
     }
 
     /// The path from where the track of station `from` can go on to a stretch where no station

@@ -108,7 +108,7 @@ impl Player {
     /// The places for the two ends of a line, the cheapest way first. Not every pair is looked
     /// at: the best place at the one end for the nearest at the other that has any way, and
     /// then the best at the other for that.
-    fn cheapest(&self, ends: [usize; 2]) -> Vec<[usize; 2]> {
+    fn cheapest(&self, ends: [usize; 2]) -> Vec<(f64, [usize; 2])> {
         let [first, second] = ends.map(|town| self.choices(town));
         let stations = ends.map(|town| self.towns[town].station);
         let priced = |pairs: Vec<[Choice; 2]>| prices(&self.session, stations, &pairs);
@@ -127,7 +127,7 @@ impl Player {
             found.extend(priced(pairs.collect()));
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        found.into_iter().map(|(_, pair)| pair).collect()
+        found
     }
 
     /// Joins two towns by track, with stations where there are none. What it cost, or `None`,
@@ -287,23 +287,35 @@ impl Player {
     /// Joins two towns between the places that the cheapest way leads between.
     fn lay_the_cheapest(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         let key = key_of(ends);
+        let month = self.session.month();
+        // The whole map is searched in vain once a month at most, and for the same towns once a
+        // year: that takes long.
+        let vain = |bot: &Player| {
+            let mut all = bot.searched.iter();
+            all.any(|(towns, when)| {
+                *when == month || (*towns == key && month < when + SEARCHED_AGAIN)
+            })
+        };
         let mut pairs = self.cheapest(ends);
         if pairs.is_empty() {
             // The look in haste gives up early: then the whole map is searched for a way
-            // between the nearest places. That takes long and seldom finds one, so it is done
-            // once a month and for the same towns once a year.
-            let month = self.session.month();
-            let lately = |(towns, when): (&[usize; 2], &u32)| {
-                *when == month || (*towns == key && month < when + SEARCHED_AGAIN)
-            };
-            if self.searched.iter().any(lately) {
+            // between the nearest places, which seldom finds one.
+            if vain(self) {
                 self.apart.insert(key);
                 return None;
             }
             self.searched.insert(key, month);
-            pairs.push([0, 0]);
+            pairs.push((0.0, [0, 0]));
         }
-        for pair in pairs.into_iter().take(TRIES) {
+        // One that is too dear even if the exact search finds a much cheaper way is remembered
+        // until there is as much.
+        let least = pairs[0].0 / Look::HASTE;
+        if least > most {
+            self.apart.insert(key);
+            self.dear.insert(key, least);
+            return None;
+        }
+        for (_, pair) in pairs.into_iter().take(TRIES) {
             self.place.extend(ends.into_iter().zip(pair));
             let cost = self.lay_once(ends, most);
             self.place.clear();
@@ -368,7 +380,7 @@ fn price_between(
     };
     let [from, to] = stations;
     let path = match sites {
-        [None, None] => session.way_between(from?, to?, laying),
+        [None, None] => session.way_between_by([from?, to?], laying, Look::Hasty),
         [None, Some(site)] => session.way_to_stretch(from?, stretch(site), laying, Look::Hasty),
         [Some(site), None] => session.way_to_stretch(to?, stretch(site), laying, Look::Hasty),
         [Some(a), Some(b)] => {
