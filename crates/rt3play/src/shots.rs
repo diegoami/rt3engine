@@ -301,8 +301,7 @@ pub(crate) fn add(
         }
         // It is known where it leaves from when it has its stops.
         SessionOrder::AssignSchedule { train, stops, .. } => {
-            let stations = session.built_stations();
-            let at = |id: &usize| stations.iter().find(|one| one.id == *id);
+            let at = |id: &usize| session.any_station(*id);
             let (from, to) = (at(stops.first()?)?, at(stops.last()?)?);
             let name = |label: &str| label.trim_end_matches(" Station").to_string();
             let (from_name, to_name) = (name(&from.label), name(&to.label));

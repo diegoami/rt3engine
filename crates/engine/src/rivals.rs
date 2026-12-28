@@ -40,12 +40,9 @@ pub const SERVED_VERSION: u32 = 10;
 /// A company looks for the town of a later line as the original does, which ends its search
 /// at a town that it tried before.
 pub const SEARCH_VERSION: u32 = 11;
-/// A chairman whom the map names no character for gets one of those its maker checked. No new
-/// game has it yet: it waits for the games of #554 that are played by the version before.
+/// A chairman whom the map names no character for gets one of those its maker checked.
 pub const DRAWN_VERSION: u32 = 12;
-/// The newest there is, for a game that names it.
-pub const NEWEST_VERSION: u32 = DRAWN_VERSION;
-pub const RIVALS_VERSION: u32 = SEARCH_VERSION;
+pub const RIVALS_VERSION: u32 = DRAWN_VERSION;
 
 /// A stream of its own, so that the characters say nothing of the seed's other draws.
 const CHARACTER_STREAM: u64 = 0x6368_6172_6163_7431;

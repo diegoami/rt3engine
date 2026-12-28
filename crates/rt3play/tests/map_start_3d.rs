@@ -322,7 +322,7 @@ fn go_west_3d_playthrough_builds_dispatches_and_resumes() {
     let stops = host.offered_stops();
     assert_eq!(stops.len(), 2);
     for stop in stops {
-        host.add_stop(stop.station);
+        host.add_stop(stop);
     }
     assert_eq!(host.dispatch(), Some(Ok(())), "{}", host.status());
     assert_eq!(host.orders().len(), 5);

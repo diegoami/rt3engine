@@ -154,14 +154,19 @@ A game that began before keeps its books as they were.
 
 **For it the player can say how many cars a train takes at the most,** 0 to 8 at each stop, as in the original ([least-cars-v1.md](least-cars-v1.md)). A new stop has 4 there too.
 
-**Played by orders alone it is won for gold, and just so** (`crates/rt3ctl/tests/war_effort_gold.rs`). A simple script sends each empty train to the goods that count most for the way, and with them to the nearer port. Nothing is built or bought. What it answers to the map's questions decides:
+**Played by orders alone it is won for gold with two years to spare** (`crates/rt3ctl/tests/war_effort_gold.rs`). A script sends each empty train to the goods that count most for the way, by the track, and with them to the nearer port. Nothing is built or bought. What it answers to the map's questions decides. Six starts each, with the storms of `weather` 1:
 
-| First locomotive | The second | Then | Three starts |
-|---|---|---|---|
-| steam | near *Charlottsville* | faster trains | **gold in 1948, three times:** June to August, with 48 orders |
-| steam | near *Charlottsville* | a third locomotive | gold twice, in August and September 1948; lost once |
-| electric | near *Charlottsville* | either | gold twice, from March to July 1947; lost once |
-| either | near *Pittsburgh* | a third, or faster trains | bronze with a third, lost with faster trains |
+| First locomotive | The second | Then | Medals | Gold, if any |
+|---|---|---|---|---|
+| **electric** | near *Pittsburgh* | a third locomotive | **6 gold** | July to September **1946**, 42 orders |
+| electric | near *Pittsburgh* | faster trains | 6 gold | September to December 1946 |
+| steam | near *Pittsburgh* | faster trains | 5 gold, 1 lost | September to November 1947 |
+| steam | near *Pittsburgh* | a third locomotive | 5 gold, 1 bronze | November 1947 to February 1948 |
+| steam | near *Charlottsville* | faster trains | 5 gold, 1 lost | March to August 1948 |
+| steam | near *Charlottsville* | a third locomotive | 4 gold, 1 bronze, 1 lost | July to November 1948 |
+| electric | near *Charlottsville* | either | 12 bronze | none |
+
+An earlier script that went by straight lines won just before the end, and found *Pittsburgh* the worse choice.
 
 ### A walkthrough
 

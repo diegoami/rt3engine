@@ -20,6 +20,9 @@ Made by hand in the running game of 1.05, on *Normal*, then saved. Each is one m
 | `sp` | *Southern Pacific* | the first day |
 | `weg` | *War Effort* | the first day (2026-12-28): the ten works that the map has upgraded are so in the new game, and no other |
 | `wef`, `wefg`, `wefh`, `wefp` | *War Effort* | the first day with its goods; four loads of ammunition brought to *Norfolk*; the same trip with its times; and with cars allowed at the port |
+| `wxcalm`, `wxstorm` | *Coast to Coast* | one train under way, in clear weather and in a storm |
+| `stp` | *Germantown* | the player's train to another company's station and back with goods from there |
+| `ruj` | *Germantown* | the player's train over the line of a company that is wound up |
 | `ju` | *Crossing the Alps* | a station taken down with its track left, without it, and another station then |
 
 ## Games

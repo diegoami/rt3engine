@@ -631,9 +631,8 @@ fn buttons(asked: &[Act], host: &mut SessionHost) -> bool {
                 host.dispatch();
             }
             Act::AddStop(index) => {
-                if let Some(place) = host.offered_stops().get(index) {
-                    let station = place.station;
-                    host.add_stop(station);
+                if let Some(station) = host.offered_stops().get(index) {
+                    host.add_stop(*station);
                 }
             }
             Act::Host(_) | Act::Drawer | Act::Times => {}

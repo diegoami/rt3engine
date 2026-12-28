@@ -324,7 +324,7 @@ impl Log {
 
     fn read_order(&mut self, order: &SessionOrder, session: &Session) {
         let town = |at: WorldPoint| shots::town(session, at);
-        let station = |id: usize| session.built_stations().iter().find(|one| one.id == id);
+        let station = |id: usize| session.any_station(id);
         let label = |id: usize| station(id).map(|one| one.label.trim_end_matches(" Station"));
         let paid = |sum: f64| match session.prices() {
             Some(_) => format!(" for {}", few_letters(sum)),

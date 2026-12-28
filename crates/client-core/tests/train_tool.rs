@@ -222,12 +222,8 @@ fn the_design_sequence_yields_exactly_three_orders() {
 
     // S10 offers every station on a chain, then only the first stop's
     // chain: A and B on the new chain, not 5 and 6 on the saved one.
-    let offered = |core: &ClientCore, session: &Session| -> Vec<usize> {
-        core.offered_stops(session)
-            .iter()
-            .map(|place| place.station)
-            .collect()
-    };
+    let offered =
+        |core: &ClientCore, session: &Session| -> Vec<usize> { core.offered_stops(session) };
     assert_eq!(offered(&core, &session), [5, 6, 0, 1]);
     core.add_stop(0);
     assert_eq!(offered(&core, &session), [0, 1]);
@@ -428,11 +424,7 @@ fn no_stop_is_offered_after_the_first_stops_chain_is_undone() {
     assert_eq!(core.train().stops(), [0]);
     assert!(core.offered_stops(&session).is_empty());
     core.remove_last_stop();
-    let offered: Vec<usize> = core
-        .offered_stops(&session)
-        .iter()
-        .map(|place| place.station)
-        .collect();
+    let offered: Vec<usize> = core.offered_stops(&session);
     assert_eq!(offered, [5, 6]);
 }
 

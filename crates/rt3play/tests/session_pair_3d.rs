@@ -130,7 +130,7 @@ fn a_played_session_is_kept_and_resumes_in_3d() {
     let cars = vec!["Box".to_string()];
     assert_eq!(host.buy("Mogul", &cars), Some(Ok(())));
     assert_eq!(host.message(), None);
-    let offered: Vec<usize> = host.offered_stops().iter().map(|p| p.station).collect();
+    let offered: Vec<usize> = host.offered_stops();
     assert!(
         offered.len() >= 2,
         "the save's stations are offered: {offered:?}"

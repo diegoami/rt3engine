@@ -1617,6 +1617,37 @@ fn long_lists() -> Railway {
     }
 }
 
+/// The route's map has the stations of others that a train can stop at, to be clicked like
+/// one's own; no list has them.
+#[test]
+fn the_routes_map_offers_the_stations_of_others() {
+    let view = |id: usize, x: f64| crate::railway::StationView {
+        id,
+        at: [x, 1_000.0],
+        joined: true,
+        ..Default::default()
+    };
+    let mut chrome = mapped();
+    chrome.set_tool(Tool::Train);
+    chrome.set_railway(
+        Railway {
+            stations: vec![view(7, 1_000.0)],
+            theirs: vec![view(9, 3_000.0)],
+            ..Railway::default()
+        },
+        None,
+    );
+    let marks = |chrome: &Chrome, station: usize| {
+        let controls = chrome.controls().into_iter();
+        let own = controls.filter(|(control, _)| *control == Control::AddStop(station));
+        own.count()
+    };
+    let names = [(7, "Westville".to_string()), (9, "Eastburg".to_string())];
+    chrome.set_offers(&names);
+    // A button by its name and a mark on the map.
+    assert_eq!([marks(&chrome, 7), marks(&chrome, 9)], [2, 2]);
+}
+
 /// No button and no tab of a list lies on a row of it, at either height, with the
 /// installation's layout too where there is one; and the page of the trains' choices has room for all of
 /// its rows.

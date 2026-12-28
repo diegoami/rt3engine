@@ -1,6 +1,6 @@
 # The weather: when it storms, and whom it slows (v1)
 
-2026-12-28, RT3 1.05. **Found in the program and held against 1,647 saves. Built as `weather` 1; no new game has it yet.** How the sky looks in it is in [daylight-v1.md](daylight-v1.md#weather).
+2026-12-28, RT3 1.05. **Found in the program and held against 1,647 saves. Built as `weather` 1, which every new game has.** How the sky looks in it is in [daylight-v1.md](daylight-v1.md#weather).
 
 ## The rule
 
@@ -33,7 +33,7 @@ Every save has its spell, behind the scenario's own clock (`+0x51` to `+0x61`): 
 | Days, and the parts of 28 and 72 % | all 80 as the table says |
 | **The hour of the next spell**, from the end of the one before, in two saves of one game | **25 of 25 within their hours**, reckoned with the uneven clock |
 
-Not seen in play: that a train is slower in it. The two places in the program are plain, and the original's own help says it (`RT3.lng` 2172).
+**Seen in play: a train is slower in it, by just that.** One save of a train under way (Philadelphia to New York, 21 January 1829) was played on twice, once as it was and once with its spell moved to that day at strength 255. Over the same 6.7 days the train gained 0.534 miles an hour a day in clear weather and 0.427 in the storm, **0.80** of it: it gathers speed toward what it can reach, and that is what the storm lowers. (Eight saves each, `wxcalm` and `wxstorm`.)
 
 ## As built
 
@@ -41,6 +41,6 @@ Not seen in play: that a train is slower in it. The two places in the program ar
 
 - **Its draws are a stream of their own**, so that nothing else of a game moves by them. Until the first storm a game with weather is the same as one without (tested on *Ireland*).
 - **The window shows the game's own weather** in place of the round that was declared before, unless the player holds another grade, which stays a picture. A train's pane says *the weather is bad* where that is what holds it most.
-- **A save's spell is taken over** in a game begun by `save_state` 8 (not in use yet).
+- **A save's spell is taken over** in a game begun by `save_state` 8.
 - *Declared:* what begins or ends within a tick, some 22 hours of the calendar, does so at its end.
 - *Not here:* the event that starts a storm, and lightning or thunder in the rules, of which there is none.
