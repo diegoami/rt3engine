@@ -630,6 +630,7 @@ fn read_bytes(
             economy: scenario.economy,
             density: f64::from(scenario.density),
             year: start_year - WARM_UP_YEARS as i32,
+            campaign: rt3_kit::corrections::of_the_campaign(bytes),
         },
         map: FreightMap {
             ground,

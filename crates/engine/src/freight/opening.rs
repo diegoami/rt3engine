@@ -685,7 +685,7 @@ pub(super) fn raise(
     let mut rng = Original {
         state: drawn.number,
     };
-    let sizes = original_sizes(rules, &mut rng);
+    let sizes = original_sizes(rules, drawn.version, &mut rng);
     let mut builder = Builder {
         land,
         ground,
@@ -968,6 +968,7 @@ mod tests {
             economy: 2,
             density: 1.0,
             year: 1830,
+            campaign: false,
         };
         let middle = 48 - 8..48 + 8;
         let parts = middle
