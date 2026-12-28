@@ -34,11 +34,11 @@ None of this comes from the houses in the way: the bot before bought no train in
 
 ## How it is judged
 
-*Written before any of the games compared here was played.* Version 5 against version 6, vanilla 1.05, *Normal*, seeds 211 to 218, which nothing was played on before.
+*Written before any of the games compared here was played.* Version 5 against version 6, vanilla 1.05, *Normal*, seeds 211 to 218, which nothing was played on before. `tools/bot-versions.sh` plays them, each version from its own commit, by [the list of games](bot-trials/rights-games.txt).
 
 - **On *California Island*, *State of Germany* and *Southern Pacific*,** 24 pairs: medals better in more games than worse.
 - **On ten other maps with rights to buy,** *Argentina Opens Up*, *Germany*, *Italy*, *New Beginnings*, *Orient Express*, *Pacific NW*, *Poland*, *Spanish Mainline*, *Tex-Mex* and *Third Republic*, 80 pairs: nothing worse. That is: points not fewer (gold 3, silver 2, bronze 1), medals not worse in more games than better, and no more than one company more lost.
 
 If the first holds and the second does not, rule 1 is taken out for the lines that pay for themselves, and stays for those of the goal; that is another version, and is measured again on other seeds.
 
-**Seen before this was written,** while it was made: seeds 7 to 10 of *California Island* (bronze, silver, silver, silver with the three rules), 7 to 9 of *State of Germany*, 7 to 9 of *Southern Pacific* and two of *Central Pacific*, some on forms that were left out. None of the ten other maps was played with it. Four games of the test, seeds 211 and 212 of *California Island*, were begun too early and stopped after seconds; what they had written was deleted unread.
+**Seen before this was written,** while it was made: seeds 7 to 10 of *California Island* (bronze, silver, silver, silver with the three rules), 7 to 9 of *State of Germany*, 7 to 9 of *Southern Pacific* and two of *Central Pacific*, some on forms that were left out. Of the ten other maps one game was played with it, to try the runner: *Italy* seed 8, silver with both versions. Four games of the test, seeds 211 and 212 of *California Island*, were begun too early and stopped after seconds; what they had written was deleted unread.
