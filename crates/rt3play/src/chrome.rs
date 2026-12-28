@@ -1201,9 +1201,19 @@ impl Chrome {
         if (width, height) == self.size() {
             return;
         }
-        let fresh = Chrome::new(width, height);
         (self.width, self.height) = (width, height);
-        (self.board, self.viewport) = (fresh.board, fresh.viewport);
+        self.lay_again();
+    }
+
+    /// How large everything is, in percent: what is set, or the nearest that has room.
+    pub fn panel_size(&self) -> u32 {
+        Board::nearest(self.width, self.height, self.options().size)
+    }
+
+    /// Lays all out again, for another window or another size of the panels.
+    pub(super) fn lay_again(&mut self) {
+        self.board = Board::sized(self.width, self.height, self.panel_size());
+        self.viewport.w = i64::from(self.width);
         self.lay_out();
         self.skin.forget_sizes();
         let terrain = self.terrain.clone();
@@ -1244,13 +1254,22 @@ impl Chrome {
 
     /// The button that brings them back: at first, and while the pointer is at the top.
     fn way_back(&self) -> Option<Placed> {
-        if !(self.bare && self.way_back) {
-            return None;
+        (self.bare && self.way_back).then(|| self.back_button())
+    }
+
+    /// How much of the world's upper right corner that button has while the panels are away.
+    pub fn corner_room(&self) -> i64 {
+        match self.bare {
+            true => self.viewport.right() - self.back_button().rect.x,
+            false => 0,
         }
+    }
+
+    fn back_button(&self) -> Placed {
         let label = "Show the panels".to_string();
         let pad = self.art(12.0);
         let w = self.skin.width(&self.board, Face::Body, &label) + 2 * pad;
-        Some(Placed {
+        Placed {
             control: Control::Panels,
             rect: Rect {
                 x: self.viewport.right() - pad - w,
@@ -1259,7 +1278,7 @@ impl Chrome {
                 h: self.art(40.0),
             },
             label,
-        })
+        }
     }
 
     /// Gives the world the room that the lower strip leaves it, or all of the window.

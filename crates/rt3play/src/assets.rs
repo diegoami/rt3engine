@@ -32,6 +32,7 @@ use client_core::scene::{
 use engine::world::World;
 use raster3d::{Grove, Painted, Planted};
 use rt3_kit::dds;
+use rt3_kit::emitters::{self, Emitter};
 use rt3_kit::pk4::Pk4Archive;
 use rt3_kit::tga;
 use rt3_kit::three_dp::{self, Face, Mesh};
@@ -40,7 +41,7 @@ use rt3_kit::vehicle::{self, LOCOMOTIVE_KIND, TENDER_KIND};
 use rt3_kit::woods::{self, Woods};
 
 use crate::edition;
-use crate::world::{BridgeModels, BuildingModels};
+use crate::world::{BridgeModels, BuildingModels, Chimney};
 
 /// The archive of models, and the archives of textures, under an
 /// installation's `Data/3D`.
@@ -63,6 +64,8 @@ const SURF: &str = "ShoreLine";
 const EARTH: &str = "CutEarth";
 const STREAM: &str = "RiverFlow";
 const RIPPLE: &str = "OCEAN101";
+const SMOKE: &str = "ParticlesTexture";
+const TRACK: &str = "TrackTexture";
 const BRIDGE_TEXTURE: &str = "Infrastructure";
 
 /// The station drawn for a station whose saved building type has no record
@@ -88,6 +91,8 @@ pub struct VehicleModel {
     /// this model's origin its origin stands on a straight line (the
     /// engine's rear coupler and the tender's front one meet).
     pub tender: Option<(Rc<VehicleModel>, f64)>,
+    /// Where it smokes.
+    pub chimneys: Vec<Chimney>,
 }
 
 impl VehicleModel {
@@ -179,6 +184,29 @@ impl Archives {
             archives.find_map(|(archive, index)| Some((archive, *index.get(&name)?)))?;
         let bytes = archive.read(&archive.entries()[index]).ok()?;
         three_dp::read(&bytes).ok()
+    }
+
+    /// Where a model smokes or steams, for those of `kinds` that do. What is built on later
+    /// is left out, as its walls are.
+    fn chimneys(&self, model: &str, kinds: &[Emitter]) -> Vec<Chimney> {
+        let mut found: Vec<(&str, Chimney)> = Vec::new();
+        for (archive, _) in &self.models {
+            for entry in archive.entries() {
+                let Some(kind) = emitters::kind_of(kinds, model, &entry.name) else {
+                    continue;
+                };
+                let rises = ["smoke", "steam"].contains(&kind.particle.as_str()) && kind.rise > 0.0;
+                let known = found
+                    .iter()
+                    .any(|(name, _)| name.eq_ignore_ascii_case(&entry.name));
+                let bytes = archive.read(entry).ok().filter(|_| rises && !known);
+                if let Some(place) = bytes.and_then(|bytes| emitters::place(&bytes)) {
+                    let kind = kind.clone();
+                    found.push((&entry.name, Chimney { place, kind }));
+                }
+            }
+        }
+        found.into_iter().map(|(_, chimney)| chimney).collect()
     }
 
     /// The first mesh of a model of the model archive, the one that is
@@ -309,6 +337,7 @@ pub fn ground(bytes: &[u8], terrain: &TerrainLayer) -> Option<Painted> {
 
 /// The original's models a session's 3D view draws.
 pub struct Assets {
+    pub track: Option<TrackArt>,
     /// The trees of the map ([`Assets::plant`]).
     pub grove: Option<Grove>,
     archives: Archives,
@@ -320,6 +349,8 @@ pub struct Assets {
     vehicles: RefCell<HashMap<String, Rc<VehicleModel>>>,
     /// The same by the names they were asked for by, those that no record answers to too.
     asked: RefCell<HashMap<String, Option<Rc<VehicleModel>>>>,
+    /// The original's kinds of smoke.
+    kinds: Vec<Emitter>,
     /// The models of the building types the session names, and the default
     /// station's.
     pub buildings: BuildingModels,
@@ -356,6 +387,11 @@ impl Assets {
         }
         // A family's texture is read once and shared by its types.
         let mut textures: HashMap<String, Option<Rc<Texture>>> = HashMap::new();
+        // An installation without them has no smoke.
+        let kinds = std::fs::read(root.join("Data").join("Other").join("emitters.dat")).ok();
+        let kinds = kinds.and_then(|bytes| emitters::read(&bytes));
+        let kinds = kinds.unwrap_or_default();
+        let mut chimneys = Vec::new();
         let mut model_of = |building_type: &str| {
             // A marker carries the third name of its type's record; the
             // display name stands in for a type named by that alone.
@@ -371,7 +407,12 @@ impl Assets {
                 .entry(record.names[4].to_ascii_lowercase())
                 .or_insert_with(|| archives.texture(&record.names[4]).map(Rc::new))
                 .clone()?;
-            merged(&[mesh], texture).map(Rc::new)
+            let model = merged(&[mesh], texture).map(Rc::new)?;
+            let smokes = archives.chimneys(&record.names[2], &kinds);
+            if !smokes.is_empty() {
+                chimneys.push((Rc::clone(&model), smokes));
+            }
+            Some(model)
         };
         let named: BTreeSet<String> = buildings
             .iter()
@@ -386,15 +427,18 @@ impl Assets {
             .collect();
         let station = model_of(DEFAULT_STATION);
         let bridges = bridge_models(root, &archives);
+        let track = track_art(root, &archives);
         Some(Assets {
             archives,
+            track,
             bridges,
             ground: None,
             grove: None,
             cars: cars.records.into_iter().map(|(_, record)| record).collect(),
             asked: RefCell::default(),
+            kinds,
             vehicles: RefCell::new(HashMap::new()),
-            buildings: BuildingModels::new(models, station),
+            buildings: BuildingModels::new(models, station).with_chimneys(chimneys),
             map: Vec::new(),
             root: root.to_path_buf(),
         })
@@ -415,6 +459,8 @@ impl Assets {
             surf: texture(SURF),
             stream: texture(STREAM),
             ripple: texture(RIPPLE),
+            smoke: texture(SMOKE),
+            track: self.track.as_ref().map(|track| Rc::clone(&track.sheet)),
         }
     }
 
@@ -473,6 +519,13 @@ impl Assets {
         let mut asked = self.asked.borrow_mut();
         asked.insert(name.to_string(), found.clone());
         found
+    }
+
+    /// The vehicle whose model this is, of those built so far.
+    pub fn vehicle_of(&self, model: &Rc<Model>) -> Option<Rc<VehicleModel>> {
+        let known = self.vehicles.borrow();
+        let found = known.values().find(|one| Rc::ptr_eq(&one.model, model));
+        found.cloned()
     }
 
     fn found(&self, name: &str) -> Option<Rc<VehicleModel>> {
@@ -545,7 +598,13 @@ impl Assets {
             lowest,
             couplers,
             tender: None,
+            chimneys: self.archives.chimneys(id, &self.kinds),
         };
+        // Turned about, as its vertices are.
+        for chimney in &mut own.chimneys {
+            let [across, along, up] = chimney.place;
+            chimney.place = [-across, -along, up];
+        }
         if record.flag == LOCOMOTIVE_KIND {
             let found = vehicle::tender_id(id).and_then(|wanted| {
                 self.cars.iter().find(|other| {
@@ -579,6 +638,30 @@ fn from_both_sides(mut mesh: Mesh) -> Mesh {
 
 /// The bridges' models; one that is missing is left out, and the view draws its
 /// own shape there.
+/// The original's art for its track.
+#[derive(Debug, Clone)]
+pub struct TrackArt {
+    pub sheet: Rc<Texture>,
+    /// What ends one track, and two.
+    pub stops: [Option<Rc<Model>>; 2],
+}
+
+fn track_art(root: &Path, archives: &Archives) -> Option<TrackArt> {
+    let sheet = Rc::new(archives.texture(TRACK)?);
+    let archive = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
+    // The ends have their picture from the sheet of the bridges.
+    let picture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
+    let stop = |tracks: &str| {
+        let archive = archive.as_ref()?;
+        let entry = archive.find(&format!("TrackCap{tracks}_Cap.3dp"))?;
+        let model = three_dp::read(&archive.read(entry).ok()?).ok()?;
+        let mesh = model.meshes().next()?.clone();
+        merged(&[mesh], Rc::clone(picture.as_ref()?)).map(Rc::new)
+    };
+    let stops = [stop("ST"), stop("DT")];
+    Some(TrackArt { sheet, stops })
+}
+
 fn bridge_models(root: &Path, archives: &Archives) -> BridgeModels {
     let opened = Pk4Archive::open(&root.join(WORLD_MODELS)).ok();
     let texture = archives.texture(BRIDGE_TEXTURE).map(Rc::new);
@@ -687,12 +770,14 @@ mod tests {
             lowest: 0.0,
             couplers: Some((7.0, -3.0)),
             tender: None,
+            chimneys: Vec::new(),
         };
         let engine = VehicleModel {
             model: Rc::clone(&model),
             lowest: 0.0,
             couplers: Some((6.0, -10.0)),
             tender: Some((Rc::new(tender), 17.0)),
+            chimneys: Vec::new(),
         };
         // Front coupler to the engine's origin 6, on to the tender's origin
         // 17 more, on to its rear coupler 3.
@@ -704,6 +789,7 @@ mod tests {
                 lowest: 0.0,
                 couplers: None,
                 tender: None,
+                chimneys: Vec::new(),
             }
             .length(),
             None

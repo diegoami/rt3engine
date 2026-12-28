@@ -17,7 +17,8 @@
 //! step>`, the offset in world units. Each is
 //! written to `<folder>/<name>.png` and its time is printed. For a name that
 //! begins with `fly` the view moves on for forty pictures, of which the times and
-//! a digest are printed and none is written; for one that begins with `lay` a
+//! a digest are printed and none is written; one that begins with `run` is
+//! written after the game has gone on for twelve ticks; for one that begins with `lay` a
 //! line is being drawn over ground that stands still. The pictures show
 //! the original's art: they are private and are never committed.
 
@@ -143,9 +144,19 @@ fn main() -> Result<(), String> {
             fly(host, name, centre, number(zoom)?)?;
             continue;
         }
+        // For a train under way the game goes on for a little.
+        let ran = if name.starts_with("run") { 12 } else { 0 };
+        for nth in 1..=ran {
+            host.advance(1);
+            host.poll(&Poll {
+                t_ms: 2_600 + nth * 100,
+                ..Poll::default()
+            });
+            host.frame().map_err(|e| format!("{e:?}"))?;
+        }
         // Some way on in the sea's clock, when a wave stands.
         host.poll(&Poll {
-            t_ms: 2_600,
+            t_ms: 2_600 + ran * 100,
             ..Poll::default()
         });
         let start = Instant::now();

@@ -77,6 +77,13 @@ pub const ALL: &[Shortcut] = &[
         "Closes what is open; else opens the menu and pauses",
         Everywhere,
     ),
+    // The window library keeps Alt to itself on Windows.
+    row(
+        &[],
+        "Esc, Quit",
+        "Leaves the game (on Windows Alt+F4 does not)",
+        Everywhere,
+    ),
     row(
         &[(Key::P, Act::Pause)],
         "P",

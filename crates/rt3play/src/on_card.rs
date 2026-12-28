@@ -6,7 +6,7 @@
 //! it, and again when the view has left that place, or when something is built.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use client_core::scene::{
@@ -18,7 +18,8 @@ use gpu3d::{Card, Country, Line, Still};
 use raster2d::{Frame, Rgb};
 use raster3d::{Camera3, Grove, Laid, Painted, Planted};
 
-use crate::world::{Cleared, Round, Sight};
+use crate::assets::TrackArt;
+use crate::world::{self, Cleared, Round, Sight};
 use crate::{overlay, text, SessionHost};
 
 /// Trees are drawn as far off as they are so many pixels high, and what is
@@ -89,25 +90,122 @@ impl Near {
     }
 }
 
+/// The clock that smoke goes by: it runs while the game does, at one pace whatever the
+/// game's, and stands in a pause, as the original's smoke.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Wind {
+    ms: u64,
+    /// The game's moment when it last ran.
+    moment: (u64, u64),
+}
+
+/// After a longer wait than this smoke does not leap.
+const LEAP_MS: u64 = 250;
+
+impl Wind {
+    /// So many milliseconds have passed, and the game is at this moment.
+    pub fn pass(&mut self, ms: u64, moment: (u64, u64)) {
+        if self.moment != moment {
+            self.ms += ms.min(LEAP_MS);
+            self.moment = moment;
+        }
+    }
+
+    pub fn seconds(&self) -> f64 {
+        self.ms as f64 / 1000.0
+    }
+}
+
+/// How fast the smoke's places go, by the smoke's clock, so that a puff stays where it was
+/// let out while its engine goes on.
+#[derive(Debug, Default)]
+struct Trails(HashMap<(usize, usize), Going>);
+
+#[derive(Debug, Clone, Copy)]
+struct Going {
+    at: WorldPoint,
+    when: f64,
+    speed: WorldPoint,
+}
+
+/// A trail is no longer than this, in world units, however fast the game goes; and what is
+/// farther from its last place was put there.
+const LONGEST_TRAIL: f64 = 150.0;
+const PUT_THERE: f64 = 1000.0;
+
+impl Trails {
+    fn of(&mut self, smoke: TrainSmoke, now: f64) -> Vec<gpu3d::Smoke> {
+        let mut going = HashMap::new();
+        let mut counted = HashMap::new();
+        let mut all = Vec::with_capacity(smoke.len());
+        for (id, mut one) in smoke {
+            let nth = counted.entry(id).or_insert(0);
+            let key = (id, *nth);
+            *nth += 1;
+            let at = [one.at[0], one.at[2]];
+            let mut speed = [0.0; 2];
+            let mut when = now;
+            if let Some(before) = self.0.get(&key) {
+                let by = [0, 1].map(|axis| at[axis] - before.at[axis]);
+                let passed = now - before.when;
+                if by[0].hypot(by[1]) < PUT_THERE {
+                    // It takes a quarter of a second or so to go another way.
+                    let share = (passed * 4.0).clamp(0.0, 1.0);
+                    speed = [0, 1].map(|axis| {
+                        let now = by[axis] / passed.max(1e-3);
+                        before.speed[axis] + (now - before.speed[axis]) * share
+                    });
+                }
+                if passed <= 0.0 {
+                    (speed, when) = (before.speed, before.when);
+                }
+            }
+            let long = (speed[0].hypot(speed[1]) * one.life).max(1e-9);
+            let much = one.life * (LONGEST_TRAIL / long).min(1.0);
+            one.drift = speed.map(|part| -part * much);
+            going.insert(key, Going { at, when, speed });
+            all.push(one);
+        }
+        self.0 = going;
+        all
+    }
+}
+
 /// The world as the host has it.
 pub(crate) struct World<'a> {
     pub terrain: Option<&'a TerrainLayer>,
+    pub track_art: Option<&'a TrackArt>,
     pub country: &'a dyn Fn() -> Country,
     pub ground: Option<&'a Painted>,
     pub grove: Option<&'a Grove>,
     /// Of the clock that the sea goes by.
     pub seconds: f64,
+    /// Of the clock that smoke goes by, which stands while the game does.
+    pub blown: f64,
     /// The colours of a cargo's map, and which map it is: 0 for none.
     pub colours: (&'a dyn Fn() -> Vec<Rgb>, u64),
     pub borders: &'a [[WorldPoint; 2]],
     /// What stands still, as far as a sight has it, with all that is built;
     /// and the track with its bridges, of which what is raised is kept for the trains.
-    pub still: &'a dyn Fn(Sight) -> Made<SceneInput>,
+    pub still: &'a dyn Fn(Sight) -> Made<Standing>,
     pub track: &'a dyn Fn(Sight) -> Made<Vec<PlayerPathInput>>,
-    /// The trains now, on this track and as far as a sight has them, and the moment: while it is the same, so are they.
-    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<()>,
+    /// Where the earth is worn, everywhere on the map.
+    pub worn: &'a dyn Fn() -> Vec<gpu3d::Worn>,
+    /// The trains now, on this track and as far as a sight has them, and the moment: while
+    /// it is the same, so are they.
+    /// With the smoke of each train by its number.
+    pub trains: &'a dyn Fn(&[PlayerPathInput], Sight) -> Made<TrainSmoke>,
     pub when: (u64, u64),
 }
+
+/// What there is with what stands still: all that is built, and what is about it.
+pub(crate) struct Standing {
+    pub built: SceneInput,
+    pub smoke: Vec<gpu3d::Smoke>,
+}
+
+/// Smoke, each with the number of the train it is of.
+pub(crate) type TrainSmoke = Vec<(usize, gpu3d::Smoke)>;
 
 /// What is made for the card: the scene of what no model stands for, and the models.
 pub(crate) struct Made<T> {
@@ -124,6 +222,9 @@ struct Given {
     /// The trees that stand, for all that is built.
     trees: Option<(BuiltKey, Vec<Planted>)>,
     still: Option<(BuiltKey, u64, Near)>,
+    /// Where the earth is worn, for all that is built.
+    worn: Option<(BuiltKey, Vec<gpu3d::Worn>)>,
+    trails: Trails,
     /// Which map of a cargo the ground is coloured by.
     coloured: u64,
     laid: Option<(BuiltKey, LaidKey, Near)>,
@@ -302,6 +403,8 @@ impl OnCard {
                 laid: None,
                 track: Vec::new(),
                 moved: None,
+                worn: None,
+                trails: Trails::default(),
             })),
         }
     }
@@ -382,6 +485,7 @@ impl Given {
             self.map = Some(lines(world));
             (self.still, self.laid, self.moved) = (None, None, None);
             self.coloured = 0;
+            self.worn = None;
         }
         let (colours, turn) = world.colours;
         if self.coloured != turn {
@@ -389,6 +493,14 @@ impl Given {
             self.coloured = turn;
         }
         let (built, laid) = key;
+        if self.worn.as_ref().is_none_or(|(key, _)| *key != built) {
+            let worn = (world.worn)();
+            // The month is in the key, and most months nothing is built.
+            if self.worn.as_ref().map_or(&[][..], |(_, old)| old) != worn {
+                self.card.wear(&worn)?;
+            }
+            self.worn = Some((built, worn));
+        }
         // No tree stands in the way of a map's colours.
         let now = (built, turn, near);
         if self.still != Some(now) {
@@ -399,8 +511,21 @@ impl Given {
         if self.laid.as_ref() != Some(&now) {
             let made = (world.track)(Sight::round(near.round()));
             let around = near.camera().ok_or("a view without a camera")?;
-            let solids = raster3d::solids(&made.scene, Laid::Track, world.terrain, &around);
-            self.card.lay(&made.things, &solids)?;
+            let (solids, strips) = match world.track_art {
+                Some(_) => raster3d::track_in_strips(&made.scene, world.terrain, &around),
+                None => {
+                    let what = Laid::Track;
+                    let solids = raster3d::solids(&made.scene, what, world.terrain, &around);
+                    (solids, Default::default())
+                }
+            };
+            let mut things = made.things;
+            things.extend(world.track_art.into_iter().flat_map(|art| {
+                let stop = |stop: &raster3d::Stop| world::stop(stop, art);
+                strips.stops.iter().filter_map(stop)
+            }));
+            self.card.lay(&things, &solids)?;
+            self.card.rail(&strips.faces)?;
             self.track = made.rest;
             self.moved = None;
             self.laid = Some(now);
@@ -410,8 +535,10 @@ impl Given {
             let made = (world.trains)(&self.track, Sight::round(near.round()));
             let solids = raster3d::solids(&made.scene, Laid::Boxes, world.terrain, camera);
             self.card.set_moving(&made.things, &solids)?;
+            self.card.trail(&self.trails.of(made.rest, world.blown))?;
             self.moved = Some(now);
         }
+        self.card.blow(world.blown);
         self.card.draw(camera, world.seconds)
     }
 
@@ -428,7 +555,7 @@ impl Given {
         if let Some(grove) = world.grove {
             kinds = grove.kinds();
             if self.trees.as_ref().is_none_or(|(key, _)| *key != built) {
-                let standing = standing(grove, world.ground, &Cleared::of(&made.rest));
+                let standing = standing(grove, world.ground, &Cleared::of(&made.rest.built));
                 self.trees = Some((built, standing));
             }
             // Where one in the middle is too small there are none: a few alone
@@ -445,6 +572,7 @@ impl Given {
             solids: &solids,
             kinds,
             trees: &trees,
+            smoke: &made.rest.smoke,
             lines: self.map.as_deref().unwrap_or_default(),
         })
     }
@@ -490,9 +618,10 @@ fn lines(world: &World) -> Vec<Line> {
 }
 
 /// Writes lines in the upper right corner of the world.
-pub(crate) fn write_corner(frame: &mut Frame, lines: &str) {
-    let scale = if frame.height >= 900 { 2 } else { 1 };
-    let right = i64::from(frame.width);
+pub(crate) fn write_corner(frame: &mut Frame, lines: &str, room: i64) {
+    // The width is the same with the panels and without them.
+    let scale = if frame.width >= 2400 { 2 } else { 1 };
+    let right = i64::from(frame.width) - room;
     let wide = lines.lines().map(|line| text::width(line, scale));
     let wide = wide.max().unwrap_or(0);
     let (x, y) = ((right - wide - 8 * scale).max(0), 4 * scale);
@@ -507,5 +636,59 @@ pub(crate) fn write_corner(frame: &mut Frame, lines: &str) {
     for (nth, line) in (0..).zip(lines.lines()) {
         let y = y + nth * 11 * scale;
         text::draw(frame, line, x, y, scale, [240, 240, 220], right);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smoke_stands_in_a_pause_and_does_not_leap_after_a_wait() {
+        let mut wind = Wind::default();
+        wind.pass(16, (1, 0));
+        wind.pass(16, (1, 5));
+        assert_eq!(wind.seconds(), 0.032);
+        // The game stands.
+        wind.pass(9_000, (1, 5));
+        assert_eq!(wind.seconds(), 0.032);
+        wind.pass(9_000, (2, 0));
+        assert_eq!(wind.seconds(), 0.282);
+    }
+
+    #[test]
+    fn a_puff_stays_where_its_engine_let_it_out() {
+        let one = |x: f64| gpu3d::Smoke {
+            at: [x, 20.0, 50.0],
+            tall: 20.0,
+            sizes: [1.0, 8.0],
+            colours: [[200; 3]; 2],
+            dense: 0.8,
+            steam: false,
+            life: 1.5,
+            puffs: 3,
+            drift: [0.0; 2],
+            own: 0.0,
+        };
+        let mut trails = Trails::default();
+        let mut drift = |x: f64, now: f64| trails.of(vec![(7, one(x))], now)[0].drift;
+        assert_eq!(drift(0.0, 0.0), [0.0, 0.0]);
+        // It goes 40 units in a second, for some seconds.
+        let mut last = [0.0; 2];
+        for step in 1..=60 {
+            let now = f64::from(step) / 20.0;
+            last = drift(40.0 * now, now);
+        }
+        assert!((last[0] + 60.0).abs() < 0.5 && last[1] == 0.0, "{last:?}");
+        // The game is paused: the trail is as it was.
+        assert_eq!(drift(120.0, 3.0), last);
+        // It stands: the trail goes.
+        for step in 1..=60 {
+            last = drift(120.0, 3.0 + f64::from(step) / 20.0);
+        }
+        assert!(last[0].abs() < 0.5, "{last:?}");
+        // Very fast is not longer than the longest, and put elsewhere is no trail.
+        assert_eq!(drift(1000.0, 7.0), [-LONGEST_TRAIL, 0.0]);
+        assert_eq!(drift(9000.0, 8.0), [0.0, 0.0]);
     }
 }

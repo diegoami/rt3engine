@@ -43,6 +43,9 @@ pub const TRAVELLERS_VERSION: u32 = 4;
 /// travellers choose by that list. Before, it came last, behind the buildings of all the other
 /// towns, and drew all who had passed those by.
 pub const SLOTS_VERSION: u32 = 5;
+/// How a new game has the upgrades that stand on its map, for the boot record of one whose
+/// map has any.
+pub const MAP_UPGRADES_VERSION: u32 = 1;
 /// A station's price is held to where its cargo went until the very day that ends, however
 /// often the freight is looked at.
 pub const TO_THE_DAY_VERSION: u32 = 2;
@@ -203,6 +206,8 @@ pub struct Wanted {
     pub early_rails: bool,
     /// New buildings take the places of those that are gone ([`SLOTS_VERSION`]).
     pub slots: bool,
+    /// Industries that stand upgraded on the map are so ([`MAP_UPGRADES_VERSION`]).
+    pub upgrades: bool,
 }
 
 impl Opening {
@@ -281,7 +286,7 @@ impl Opening {
                 wanted.drawn,
                 wanted.express,
                 wanted.town_loads,
-                [wanted.early_rails, wanted.slots],
+                [wanted.early_rails, wanted.slots, wanted.upgrades],
             )
             .map_err(|error| WorldError::new(map, error))?;
         Ok(Self::with_loaded(loaded, engines, freight, wanted.drawn))

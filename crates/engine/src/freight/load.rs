@@ -113,6 +113,8 @@ pub struct Loaded {
     pub draws: Vec<Draw>,
     /// The railways on it, as those who travel see them.
     pub(crate) rails: Rails,
+    /// Which of its buildings stand upgraded, by their places in `map`.
+    pub(crate) upgraded: Vec<usize>,
     /// What the map or the installation holds that the model could not use.
     pub missing: Vec<String>,
 }
@@ -121,12 +123,12 @@ impl Loaded {
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, false, false, [false; 2])
+        self.open_for_builders(seed, None, false, false, [false; 3])
     }
 
     /// [`Loaded::open`] with passengers, mail and troops.
     pub fn open_with_express(&self, seed: u64) -> Result<Freight, FreightError> {
-        self.open_for_builders(seed, None, true, false, [false; 2])
+        self.open_for_builders(seed, None, true, false, [false; 3])
     }
 
     pub(crate) fn open_for_builders(
@@ -135,7 +137,7 @@ impl Loaded {
         drawn: Option<OpeningDraws>,
         express: bool,
         record_town_loads: bool,
-        [early_rails, slots]: [bool; 2],
+        [early_rails, slots, upgrades]: [bool; 3],
     ) -> Result<Freight, FreightError> {
         let mut freight = Freight::new(self.settled(seed, drawn), seed, WARM_UP_YEARS)?;
         if express {
@@ -145,6 +147,12 @@ impl Loaded {
         freight.plan_towns(self.plan(seed, drawn));
         if slots {
             freight.let_reuse_slots(None);
+        }
+        if upgrades {
+            // They stand so in the years before the game too.
+            for building in &self.upgraded {
+                freight.upgrade(*building);
+            }
         }
         if early_rails {
             self.rails.warm_up(&mut freight);
@@ -438,6 +446,7 @@ fn read_bytes(
 
     let bodies: Vec<Arc<Body>> = types.iter().map(|kind| Arc::new(Body::of(kind))).collect();
     let mut placed = Vec::new();
+    let mut upgraded = Vec::new();
     let mut stand = Vec::new();
     for (record, marker) in standing.records.iter().zip(&standing_markers) {
         let name = text(marker.fields[0]);
@@ -468,6 +477,10 @@ fn read_bytes(
                 turn: marker.rotation[1],
             }
         }));
+        let of_industry = kinds[kind].industry;
+        if of_industry && buildings::upgrade(&record.data).is_some_and(|(is, _)| is) {
+            upgraded.push(placed.len());
+        }
         placed.push(Placed {
             kind,
             x: f64::from(marker.position[0]) / CELL_UNITS,
@@ -561,6 +574,7 @@ fn read_bytes(
     let streets = quarters::streets(bytes, &grid).unwrap_or_else(none);
     let taken = quarters::taken(bytes, &grid).unwrap_or_else(none);
     Ok(Loaded {
+        upgraded,
         rails: Rails::read(bytes),
         plot: Plot {
             heights: grid.heights,

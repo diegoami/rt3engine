@@ -14,8 +14,8 @@ use wgpu::{
 };
 
 use crate::place;
-use crate::{river, shore};
-use crate::{Country, Spent, Still, Thing, Which};
+use crate::{air, river, shore};
+use crate::{Country, Smoke, Spent, Still, Thing, Which, Worn};
 
 /// The samples of a pixel on a real card, for smooth edges; a program that
 /// acts as one takes a single sample.
@@ -100,9 +100,12 @@ struct Land {
     grain: TextureView,
     wet: TextureView,
     sky: BindGroup,
+    smoke: Option<BindGroup>,
+    track: Option<BindGroup>,
     /// How many cells there are to a row and to a column.
     cells: (u32, u32),
-    painted: bool,
+    /// The map's picture as it was given.
+    picture: Option<(usize, Vec<u8>)>,
 }
 
 /// What a picture is drawn into, of one size.
@@ -124,6 +127,8 @@ struct Pipelines {
     line: RenderPipeline,
     surf: RenderPipeline,
     stream: RenderPipeline,
+    smoke: RenderPipeline,
+    track: RenderPipeline,
     /// What throws a shadow, as the sun sees it.
     shade: RenderPipeline,
 }
@@ -159,6 +164,13 @@ pub struct Card {
     laid: Stood,
     moving: Stood,
     trees: Feet,
+    smoke: Option<(Buffer, u32)>,
+    /// The strips of the track.
+    strips: Option<(Buffer, u32)>,
+    /// The smoke of what moves.
+    trails: Option<(Buffer, u32)>,
+    /// The seconds of the smoke's clock.
+    blown: f64,
     lines: Option<(Buffer, u32)>,
     canvas: Option<Canvas>,
     /// The card's own clock, where it has one: its two times, and how many nanoseconds a
@@ -322,6 +334,10 @@ impl Card {
             moving: Stood::default(),
             trees: Feet::default(),
             lines: None,
+            smoke: None,
+            trails: None,
+            strips: None,
+            blown: 0.0,
             canvas: None,
             clock,
             spent: Spent::default(),
@@ -394,7 +410,8 @@ impl Card {
         self.land = None;
         (self.still, self.laid) = (Stood::default(), Stood::default());
         (self.moving, self.trees) = (Stood::default(), Feet::default());
-        self.lines = None;
+        (self.lines, self.smoke, self.trails) = (None, None, None);
+        self.strips = None;
         let (rows, cols) = (terrain.rows, terrain.cols);
         if rows < 2
             || cols < 2
@@ -434,6 +451,11 @@ impl Card {
             let group = self.group([&seen, &self.white, &self.white, &self.white]);
             (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count, group))
         };
+        let sheet = |sheet: &Rc<Texture>| {
+            let seen = self.texture(sheet);
+            self.group([&seen, &self.white, &self.white, &self.white])
+        };
+        let (smoke, track) = (of.smoke.as_ref().map(sheet), of.track.as_ref().map(sheet));
         let waves = laid(&of.surf, shore::waves);
         let streams = laid(&of.stream, river::ribbons);
         let cells = (cols as u32 - 1, rows as u32 - 1);
@@ -455,13 +477,32 @@ impl Card {
             sky: self.group([&clouds, &self.white, &self.white, &self.white]),
             waves,
             streams,
+            smoke,
+            track,
             ripple,
             coloured: None,
             grain,
             wet,
             cells,
-            painted: painted.is_some(),
+            picture: painted.cloned(),
         });
+        self.sound()
+    }
+
+    /// Wears the earth of the map's picture at these places alone.
+    pub fn wear(&mut self, worn: &[Worn]) -> Result<(), String> {
+        let Some(land) = &self.land else {
+            return Ok(());
+        };
+        let Some((side, rgba)) = &land.picture else {
+            return Ok(());
+        };
+        let sides = [land.cells.0, land.cells.1].map(|count| f64::from(count) * CELL_UNITS as f64);
+        let seen = self.whole(*side as u32, vec![air::wear(*side, rgba, sides, worn)]);
+        let group = self.group([&seen, &land.grain, &land.wet, &land.ripple]);
+        if let Some(land) = &mut self.land {
+            land.group = group;
+        }
         self.sound()
     }
 
@@ -582,6 +623,12 @@ impl Card {
         self.sound()
     }
 
+    /// The strips of the track from now on, drawn with the map's own sheet for them.
+    pub fn rail(&mut self, strips: &[raster3d::Strip]) -> Result<(), String> {
+        self.strips = self.kept(place::strips(strips).bytes, place::CORNER_BYTES);
+        self.sound()
+    }
+
     /// What moves from now on.
     pub fn set_moving(&mut self, things: &[Thing], solids: &[Solid]) -> Result<(), String> {
         let old = std::mem::take(&mut self.moving);
@@ -612,10 +659,27 @@ impl Card {
                 .into_iter()
                 .flat_map(move |([x, z], height)| [x, height, z, red, green, blue, share])
         });
-        let lines = floats(lines);
-        let count = (lines.len() / 28) as u32;
-        self.lines = (count > 0).then(|| (self.filled(&lines, BufferUsages::VERTEX), count));
+        let lines = self.kept(floats(lines), 28);
+        let smoke = self.kept(floats(air::smokes(still.smoke)), air::SMOKE_BYTES);
+        (self.lines, self.smoke) = (lines, smoke);
         self.sound()
+    }
+
+    fn kept(&self, bytes: Vec<u8>, each: u64) -> Option<(Buffer, u32)> {
+        let count = (bytes.len() as u64 / each) as u32;
+        (count > 0).then(|| (self.filled(&bytes, BufferUsages::VERTEX), count))
+    }
+
+    /// The smoke of what moves from now on.
+    pub fn trail(&mut self, smoke: &[Smoke]) -> Result<(), String> {
+        self.trails = self.kept(floats(air::smokes(smoke)), air::SMOKE_BYTES);
+        self.sound()
+    }
+
+    /// Lets the smoke be as it is at these seconds of any clock. It has one of its own, for
+    /// it stands still where the sea does not.
+    pub fn blow(&mut self, seconds: f64) {
+        self.blown = seconds;
     }
 
     /// The world as `camera` sees it, with what moves in it. The camera has a
@@ -639,7 +703,7 @@ impl Card {
         let (wide, high) = land.map_or((1, 1), |land| land.cells);
         let sides = [wide, high].map(|count| f64::from(count) * CELL_UNITS as f64);
         let streams = land.is_some_and(|land| land.streams.is_some() && land.coloured.is_none());
-        let painted = land.is_some_and(|land| land.painted && land.coloured.is_none());
+        let painted = land.is_some_and(|land| land.picture.is_some() && land.coloured.is_none());
         let long = SUN.iter().map(|part| part * part).sum::<f64>().sqrt();
         let axes = (0..3).flat_map(|axis| {
             let [right, up, forward] = [seen.right, seen.up, seen.forward];
@@ -649,7 +713,12 @@ impl Card {
         let away = seen.focal / camera.scale();
         let view = axes
             .chain([0.0, 0.0, 0.0, 1.0])
-            .chain([seen.eye[0], seen.eye[1], seen.eye[2], 0.0])
+            .chain([
+                seen.eye[0],
+                seen.eye[1],
+                seen.eye[2],
+                self.blown.rem_euclid(CLOCK),
+            ])
             .chain([
                 seen.focal / half(size.0),
                 seen.focal / half(size.1),
@@ -810,7 +879,8 @@ impl Card {
             pass.draw(0..land.walls.1, 0..1);
         }
         // A map of colours has neither waves nor streams.
-        if let Some(land) = self.land.as_ref().filter(|land| land.coloured.is_none()) {
+        let natural = self.land.as_ref().filter(|land| land.coloured.is_none());
+        if let Some(land) = natural {
             for (what, pipeline) in [(&land.streams, &all.stream), (&land.waves, &all.surf)] {
                 if let Some((corners, count, group)) = what {
                     pass.set_pipeline(pipeline);
@@ -819,6 +889,13 @@ impl Card {
                     pass.draw(0..*count, 0..1);
                 }
             }
+        }
+        let sheet = self.land.as_ref().and_then(|land| land.track.as_ref());
+        if let Some(((strips, count), sheet)) = self.strips.as_ref().zip(sheet) {
+            pass.set_pipeline(&all.track);
+            pass.set_bind_group(1, sheet, &[]);
+            pass.set_vertex_buffer(0, strips.slice(..));
+            pass.draw(0..*count, 0..1);
         }
         pass.set_pipeline(&all.model);
         for stood in [&self.still, &self.laid, &self.moving] {
@@ -831,6 +908,16 @@ impl Card {
             pass.set_pipeline(&all.line);
             pass.set_vertex_buffer(0, lines.slice(..));
             pass.draw(0..*count, 0..1);
+        }
+        let sheet = natural.and_then(|land| land.smoke.as_ref());
+        for ((smoke, count), sheet) in [&self.smoke, &self.trails]
+            .into_iter()
+            .filter_map(|smoke| smoke.as_ref().zip(sheet))
+        {
+            pass.set_pipeline(&all.smoke);
+            pass.set_bind_group(1, sheet, &[]);
+            pass.set_vertex_buffer(0, smoke.slice(..));
+            pass.draw(0..6 * air::PUFFS, 0..*count);
         }
     }
 
@@ -1157,6 +1244,10 @@ fn pipelines(
         rows(place::FOOT_BYTES, Step::Instance, &foot[..]),
     ];
     let lines = [rows(28, Step::Vertex, &end[..])];
+    let puff = wgpu::vertex_attr_array![
+        0 => Float32x4, 1 => Float32x4, 2 => Float32x3, 3 => Float32x3, 4 => Float32x4
+    ];
+    let puffs = [rows(air::SMOKE_BYTES, Step::Instance, &puff[..])];
     struct How<'a> {
         names: [&'a str; 2],
         rows: &'a [Option<wgpu::VertexBufferLayout<'a>>],
@@ -1262,6 +1353,16 @@ fn pipelines(
         cache: None,
     });
     Pipelines {
+        track: make(How {
+            names: ["thing", "track"],
+            rows: &things,
+            ..on_water("track")
+        }),
+        smoke: make(How {
+            names: ["puff_at", "puff"],
+            rows: &puffs,
+            ..on_water("puff")
+        }),
         shade,
         sky: make(How {
             names: ["all_over", "sky"],

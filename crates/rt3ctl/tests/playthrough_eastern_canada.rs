@@ -110,6 +110,8 @@ fn before_towns(boot: &mut serde_json::Map<String, Value>) -> Option<Value> {
     boot.remove("build_bars");
     // Its track ran through the buildings it drew.
     boot.remove("obstacles");
+    // And what stood upgraded on its map did not.
+    boot.remove("map_upgrades");
     // Its towns were drawn by the engine's own generator (#616).
     boot.remove("opening");
     // Its map's rules looked at once at what was placed (#576).

@@ -815,6 +815,7 @@ pub(crate) struct MapGame {
     pub build_bars: bool,
     /// Whether the buildings the game draws are in the way.
     pub obstacles: bool,
+    pub map_upgrades: bool,
     /// By the rules of a version.
     pub rivals: Option<u32>,
     pub computer_players: u8,
@@ -857,6 +858,7 @@ pub(crate) fn start_map_session(
         track_limit,
         build_bars,
         obstacles,
+        map_upgrades,
         rivals,
         computer_players,
         towns,
@@ -930,6 +932,7 @@ pub(crate) fn start_map_session(
                     corrected,
                     early_rails: of_freight >= engine::carriage::TRAVELLERS_VERSION,
                     slots: of_freight >= engine::carriage::SLOTS_VERSION,
+                    upgrades: map_upgrades,
                 },
             )
         })

@@ -1,7 +1,7 @@
 //! The scene as corners for the card: each in its place in the world.
 
 use client_core::scene::{Model, TerrainLayer, CELL_UNITS, FIXED_PER_UNIT, TEXTURE_FIXED_PER_UNIT};
-use raster3d::{Solid, EDGE, SKIRT_DEPTH};
+use raster3d::{Solid, Strip, EDGE, SKIRT_DEPTH};
 
 /// A corner has its place, its normal, its place on the texture and its paint:
 /// a colour and, in the last byte, the flags of the shader.
@@ -88,6 +88,21 @@ pub fn faces(solids: &[Solid]) -> Corners {
         }
     }
     plain
+}
+
+/// Strips of track, the lower layers first: the paint says which layer it is.
+pub fn strips(strips: &[Strip]) -> Corners {
+    let mut out = Corners::default();
+    let mut sorted: Vec<&Strip> = strips.iter().collect();
+    sorted.sort_by_key(|strip| strip.layer);
+    for strip in sorted {
+        let places = strip.corners.map(|corner| corner.map(unit));
+        let normal = normal(places);
+        for (place, on) in places.into_iter().zip(strip.on) {
+            out.push(place, normal, on, strip.layer as u32);
+        }
+    }
+    out
 }
 
 /// Where a model stands, which way it faces, and whether it is seen through: the six
