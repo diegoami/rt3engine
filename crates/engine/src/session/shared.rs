@@ -5,6 +5,8 @@ use std::borrow::Cow;
 
 use super::fleet::{in_order, key, Fleet, Legs, Rails, Span};
 use super::{BuiltStation, Session};
+use crate::services::Supply;
+use crate::standing::Service;
 use crate::track::{shared::is_on, ChainPoint, Join, Network, WorldPoint};
 
 /// The rules by which track joins another company's, by their number in a game's boot. No new
@@ -234,6 +236,24 @@ impl Session {
             }
         }
         held
+    }
+
+    /// The towers and sheds on the lines its joints lead to. The original's trains take what
+    /// they lack at whosever they pass (`0x004a7a30`, `0x004a7970`).
+    pub(super) fn service_places_of_hosts(&self) -> Vec<(Supply, WorldPoint)> {
+        let hosts = self.hosts();
+        let theirs = self.others().iter();
+        let buildings = theirs
+            .filter(|one| hosts.contains(&one.company))
+            .flat_map(|one| &one.buildings)
+            .filter(|one| matches!(one.service, Service::Tower | Service::Shed));
+        let supply = |service| match self.has_services() {
+            true => Supply::of(service),
+            false => Supply::ALL,
+        };
+        buildings
+            .filter_map(|one| Some((supply(one.service), one.on?.1)))
+            .collect()
     }
 
     /// Pays another company its share of what a train brought that ran over its line

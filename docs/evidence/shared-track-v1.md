@@ -106,7 +106,7 @@ One number of its own, a boot field (`shared_track` 1 is a proposal; the number 
 - **Breakdowns** are half as likely while the head of the train is on another's track.
 - **When the other company builds, or loses track,** the trains look for their ways anew. One without a way stands and waits for stops, as after track of one's own is taken down. When the company is bought, they run on.
 - *Declared:* a guest whose cars are still on the other's line gives way as well.
-- **Not looked at in the original:** whether a guest is served at the other's towers and sheds. Here it is not.
+- **Water, sand and oil: a guest takes them at the owner's towers and sheds.** Read: a train that is low looks along its way for a building of the kind (`0x004a7a30`) that is finished and near enough (`0x004a7970`), and neither asks whose it is. Not seen in play.
 
 **Step 3, as built:**
 

@@ -345,7 +345,8 @@ impl Session {
         if self.stations_serve() {
             served.extend(stations.into_iter().map(|at| (at, Supply::ALL)));
         }
-        for (supply, [x, z]) in self.service_places() {
+        let theirs = self.service_places_of_hosts();
+        for (supply, [x, z]) in self.service_places().into_iter().chain(theirs) {
             let there: &mut Supply = served.entry(key(&[x, z, 0.0])).or_default();
             *there = there.and(supply);
         }

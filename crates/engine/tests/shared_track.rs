@@ -67,7 +67,10 @@ fn refused(session: &Session, order: SessionOrder) -> TrackRefusal {
 }
 
 fn two_branches(events: Vec<ScenarioEvent>) -> (Session, Session) {
-    let boot = boot_of_joints(events);
+    branches_from(boot_of_joints(events))
+}
+
+fn branches_from(boot: Session) -> (Session, Session) {
     let mut session = boot.clone();
     lay(&mut session, branch(700.0, Some(THEIRS)));
     lay(&mut session, branch(2_200.0, Some(THEIRS)));
@@ -254,7 +257,10 @@ fn a_joint_ends_with_the_track_it_is_on() {
 
 /// The two branches with a station on each.
 fn with_stations(events: Vec<ScenarioEvent>) -> (Session, Session) {
-    let (boot, mut session) = two_branches(events);
+    stations_on(two_branches(events))
+}
+
+fn stations_on((boot, mut session): (Session, Session)) -> (Session, Session) {
     for (path, x) in [(0, 900.0), (1, 2_400.0)] {
         let station = SessionOrder::BuildStationOnTrack {
             path,
@@ -269,7 +275,10 @@ fn with_stations(events: Vec<ScenarioEvent>) -> (Session, Session) {
 
 /// A train between them, which has no way but over the other company's line.
 fn with_a_guest(events: Vec<ScenarioEvent>) -> (Session, Session) {
-    let (boot, mut session) = with_stations(events);
+    guest_on(with_stations(events))
+}
+
+fn guest_on((boot, mut session): (Session, Session)) -> (Session, Session) {
     let train = SessionOrder::BuyTrain {
         locomotive: "Quick".to_string(),
         cars: vec!["Boxcar".to_string(); 3],
@@ -429,5 +438,26 @@ fn the_owner_of_the_line_has_its_part_of_what_a_trip_brings() {
         );
     }
     assert!(paid > 0, "nothing was brought");
+    replays(&boot, &session);
+}
+
+#[test]
+fn a_guest_takes_water_at_the_owners_tower() {
+    let boot = boot_of_joints(Vec::new());
+    let boot = boot.with_services().expect("trains need towers");
+    let (boot, mut session) = guest_on(stations_on(branches_from(boot)));
+    let water = |session: &Session| session.trains()[0].haul.expect("it needs some").water;
+    let mut filled = false;
+    for _ in 0..TPM * 60 {
+        let before = water(&session);
+        session.step_ticks(1);
+        if water(&session) > before {
+            let ([x, z], _) = head(&session);
+            // Their only tower is by the line at 1,800.
+            assert!(z == Z && (x - 1_800.0).abs() < 60.0, "filled at {x} {z}");
+            filled = true;
+        }
+    }
+    assert!(filled, "it never took any");
     replays(&boot, &session);
 }
