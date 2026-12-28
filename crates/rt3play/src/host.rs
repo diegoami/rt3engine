@@ -80,7 +80,7 @@ use crate::goal::{self, Goal};
 use crate::landmarks::Style;
 use crate::level;
 use crate::on_card::{self, Near, OnCard};
-pub(crate) use bank::{cents, done};
+pub(crate) use bank::{cents, count, done};
 
 use crate::railway::{
     BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,

@@ -99,7 +99,7 @@ pub use names::{NameRefusal, LONGEST_NAME};
 pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
-pub use rivals::{CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use rivals::{ChairOutlook, CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
 pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
@@ -422,6 +422,9 @@ pub struct Session {
     /// How often the others' railways had changed when this one's trains last looked for
     /// their ways over them. It follows from the orders.
     others_seen: usize,
+    /// Which thousand thousands its company's stations have their ids from: the first, until
+    /// the player runs another company.
+    numbers: usize,
     /// Whether trains are served at towers and sheds alone ([`crate::services`]).
     serviced: bool,
     /// Whether a train leaves a stop as soon as its work is done there (`trains` 6).
@@ -1437,6 +1440,7 @@ impl SessionOrder {
                 }
                 Deal::OfferMerger { company, price } => format!("offer-merger {company} {price}"),
                 Deal::BuyRailway { company } => format!("buy-railway {company}"),
+                Deal::TakeOver { company } => format!("take-over {company}"),
             },
             SessionOrder::BuyIndustry { works } => format!("buy-industry {works}"),
             SessionOrder::SellIndustry { works } => format!("sell-industry {works}"),
@@ -1973,6 +1977,7 @@ impl Session {
             weather: None,
             first_weather: None,
             others_seen: 0,
+            numbers: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -2078,6 +2083,7 @@ impl Session {
             weather: None,
             first_weather: None,
             others_seen: 0,
+            numbers: 0,
             serviced: false,
             trains_leave: false,
             empties_go_on: false,
@@ -4443,6 +4449,11 @@ impl Session {
                     self.count_track();
                     self.go_through([self.placing()]);
                 }
+                return Ok(());
+            }
+            SessionOrder::Deal(deal @ Deal::TakeOver { .. }) => {
+                self.deal(deal).map_err(Refusal::Money)?;
+                self.log(order, false);
                 return Ok(());
             }
             SessionOrder::Deal(deal) => {

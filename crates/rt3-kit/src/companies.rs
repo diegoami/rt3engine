@@ -241,6 +241,8 @@ pub struct Finance {
     /// Player slot of the chairman, 0 for none.
     pub chairman: i32,
     pub founded_year: u16,
+    /// The year in which its chairman took the chair (`+0x43`). No part of the books' text.
+    pub chaired_since: u16,
     /// Shares outstanding.
     pub shares: i32,
     /// Dividend per share and year, paid in quarters.
@@ -440,6 +442,7 @@ impl Finance {
             active: i32_at(data, 0x3f)? != 0,
             chairman: i32_at(data, 0x3b)?,
             founded_year: u16::from_le_bytes(bytes_at(data, 0x157)?),
+            chaired_since: u16::from_le_bytes(bytes_at(data, 0x43)?),
             shares: i32_at(data, 0x47)?,
             dividend_rate: f32_at(data, 0x4b)?,
             trade_pressure: f32_at(data, 0x4f)?,

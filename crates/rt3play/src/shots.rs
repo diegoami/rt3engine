@@ -322,6 +322,14 @@ pub(crate) fn add(
                 None => Some(words),
             }
         }
+        SessionOrder::Deal(Deal::TakeOver { company }) => {
+            let vote = session.votes().iter().rfind(|vote| vote.chair);
+            let vote = vote.filter(|vote| vote.company == *company)?;
+            Some(match vote.carried {
+                true => format!("Becomes chairman of the {}.", vote.name),
+                false => format!("Asks to run the {}, in vain.", vote.name),
+            })
+        }
         SessionOrder::BuildService { serves, at, .. } => Some(format!(
             "A service {} near {}.",
             serves.name(),

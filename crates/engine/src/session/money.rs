@@ -368,6 +368,7 @@ impl Session {
                 | Deal::SellSharesOf { .. }
                 | Deal::OfferMerger { .. }
                 | Deal::BuyRailway { .. }
+                | Deal::TakeOver { .. }
         );
         if others {
             return self.quote_with_others(deal);
@@ -538,7 +539,8 @@ impl Session {
             Deal::BuySharesOf { .. }
             | Deal::SellSharesOf { .. }
             | Deal::OfferMerger { .. }
-            | Deal::BuyRailway { .. } => {}
+            | Deal::BuyRailway { .. }
+            | Deal::TakeOver { .. } => {}
         }
         Ok(quote)
     }

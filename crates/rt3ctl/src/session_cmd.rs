@@ -2232,6 +2232,7 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
                 json!({"offer-merger": {"company": company, "price": price}})
             }
             Deal::BuyRailway { company } => json!({"buy-railway": {"company": company}}),
+            Deal::TakeOver { company } => json!({"take-over": {"company": company}}),
         },
         SessionOrder::BuyAccess { territory } => {
             json!({"buy-access": {"territory": territory}})
@@ -2824,12 +2825,14 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 price: whole(price, "price")?,
             }))
         }
-        "buy-railway" => {
+        "buy-railway" | "take-over" => {
             let [company] = members(fields, &["company"], name)?[..] else {
                 unreachable!("one member")
             };
-            Ok(SessionOrder::Deal(Deal::BuyRailway {
-                company: whole(company, "company")?,
+            let company = whole(company, "company")?;
+            Ok(SessionOrder::Deal(match name.as_str() {
+                "buy-railway" => Deal::BuyRailway { company },
+                _ => Deal::TakeOver { company },
             }))
         }
         "buy-access" => {
@@ -6047,6 +6050,10 @@ mod tests {
             (
                 SessionOrder::Deal(Deal::BuyRailway { company: 4 }),
                 r#"{"buy-railway":{"company":4}}"#,
+            ),
+            (
+                SessionOrder::Deal(Deal::TakeOver { company: 5 }),
+                r#"{"take-over":{"company":5}}"#,
             ),
             (
                 SessionOrder::Deal(Deal::RepayBond(3)),

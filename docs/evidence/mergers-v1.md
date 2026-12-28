@@ -74,7 +74,7 @@ Read again on 2026-12-26 for `money` 3. All **inferred**; what the manual says o
 
 ### Control of a company
 
-- **Another vote makes a player chairman** of a company they do not run (*Attempt Takeover*, 1468): with 10 % of its shares, once a year, by more than half of all shares, for giving up their own (623 to 627, `0x0050ccc0`). It is a person's alone too, and a map can bar it (`+0x4acf`). A person can also resign.
+- **Another vote makes a player chairman** of a company they do not run (*Attempt Takeover*, 1468). It is here since 2026-12-28: [below](#a-vote-for-a-chair). A person can also resign, which is not here.
 - **Shareholders dismiss a chairman** (`0x00428ad0`), as a year ends. It takes all of this: the public has more than half of the shares; the chairman's performance was under −15 this year and −10 the last, while a share earned less than a dollar; and 1.75 times the performance in percent of the public's
   shares, with those of all players no person plays where that is over 50 %, are more than half. **The first time they warn**, and the next year they do it (299 to 301). The company runs on without a chairman.
   **Checked by a game of the original** (*Crossing the Alps*, 2026-12-27): 18,000 of 20,000 shares with the public, performance -14 in 1879 and -34 in 1880, with under $1 earned a share in both years. It warned at the end of 1880 and dismissed the player in December 1881. 1.75 × 34 % of 18,000 are 10,710 votes, just over half; the bound there is -32. The same game loaded again and played on did not dismiss them.
@@ -164,3 +164,39 @@ cargo run --release -p rt3ctl --example rivals_alone -- "$RT3_HOME" 25 7 Britain
 ```
 
 Pictures, the Windows build and the replayed journeys are private: `rt3drive:rt3engine/evidence/ui-mergers-2026-12-24-01/`.
+
+## A vote for a chair
+
+A player with a tenth of a company's shares can ask its shareholders to make them its chairman, once in twelve months after a vote that was lost (`0x0050ccc0`, `RT3.lng` 623 to 627). Nothing is bought and nothing is paid. A map can bar it (`+0x4acf`, five do).
+
+**The vote** (`0x0050c940`):
+
+- The public: 0.2, less a sixtieth of what its chairman's performance is, and an eightieth of the player's more, and by chance up to a tenth more or less. That part of its shares, from none to all, is for the player, in whole thousands.
+- A player no person plays, and who does not run the company, is for it with all their shares where a number from 0 to 100 is less than that part in per cent, moved by chance up to 20. Its chairman is always against it.
+- It takes more than half of all shares. A tie is lost.
+
+**Beside the running original**, 27 votes in *Britain*, each from a fresh start of one of eight saves. In thousands of shares, what the public gave the player:
+
+| Company, performance of its chairman and of the player | Public | In the original | By the rule |
+|---|---|---|---|
+| Birmingham, 1845: 21, 40 | 32 | 9, 10, 13 | 8 to 14 |
+| | 28 | 8, 11, 11, 12 | 7 to 12 |
+| | 21 | 7, 8, 8, 9, all four won | 5 to 9 |
+| Leeds, 1845: 35, 40 | 16 | 0, 2, 2, 3 | 0 to 3 |
+| | 14 | 0, 1, 2 | 0 to 3 |
+| | 10 | 1, 1, 2 | 0 to 2 |
+| Leeds, 1851: 4, -33 | 19 and 12 | 0, six times | 0 |
+
+None stands against it. The engine takes over the same eight saves, and its votes on them lie in the same bounds. Which way a single vote goes is its own chance and not the original's.
+
+**After a win** (`0x00428a30`, `0x00427c70`):
+
+- The player runs the company as it stands: track, stations, trains, cash, debts, industry. Their own cash and all their shares stay theirs. The trains keep the stops they had, where a computer's chairman chose the next one anew each time, so they can earn less until somebody looks at them.
+- What the scenario asks of the player's company it asks of the new one: a connection that the old one had is open again. The question before the vote says so.
+- The company they left goes on without a chairman. It pays its bonds back from its cash, as in the original's game that was looked on for a year. Its trains run on.
+- What shareholders think of the player goes along, less 7 for every year that they had the old chair under ten. The salary begins at $10,000 again, and only the years in the new chair count for a dismissal.
+- The chairman who lost it keeps cash and shares and can found another company, where the map lets them.
+
+**Declared:** whoever was dismissed or wound up cannot ask, for the scenario is lost then. A company that the player founded has no name here, and is called *Your First Line* once they left it. The names given to trains go with nobody.
+
+**The order** is `take-over`, with a company's number. It has a stream of random numbers of its own, so a game without it is what it was.

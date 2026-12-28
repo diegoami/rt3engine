@@ -242,6 +242,10 @@ pub enum Deal {
     BuyRailway {
         company: u32,
     },
+    /// The player asks the shareholders of a company to make them its chairman.
+    TakeOver {
+        company: u32,
+    },
 }
 
 /// What a deal comes to before it is made.
@@ -317,6 +321,15 @@ pub enum MoneyRefusal {
     MarginBarred(Shortfall),
     /// There is no company with this number any more, or nothing of it stands.
     NoSuchCompany,
+    /// It takes so many of its shares to ask for its chair.
+    FewShares {
+        needs: i64,
+    },
+    /// The player lost a vote for a chair less than a year ago; they can ask for one again in
+    /// so many months.
+    VotedDown {
+        months: u32,
+    },
     /// An offer was voted down less than a year ago; another can be made in so many months.
     CoolingOff {
         months: u32,
@@ -355,6 +368,8 @@ impl MoneyRefusal {
             MoneyRefusal::ShortFull => "ShortFull",
             MoneyRefusal::ShortTooCheap { .. } => "ShortTooCheap",
             MoneyRefusal::NoSuchCompany => "NoSuchCompany",
+            MoneyRefusal::FewShares { .. } => "FewShares",
+            MoneyRefusal::VotedDown { .. } => "VotedDown",
             MoneyRefusal::CoolingOff { .. } => "CoolingOff",
             MoneyRefusal::OfferOutOfRange { .. } => "OfferOutOfRange",
             MoneyRefusal::NoCompany => "NoCompany",

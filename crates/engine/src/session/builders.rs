@@ -248,7 +248,8 @@ impl Session {
         let (cash, founded) = (one.cash, plans.founded + 1);
         let (seed, number) = (plans.draws.next_u64(), known.id);
         let last = rivals.all.iter().map(|one| one.id).max().unwrap_or(0);
-        let id = last.max(map.player_company) + 1;
+        let own = rivals.own() as u32;
+        let id = last.max(map.player_company).max(own) + 1;
         let founding = Founding::of_a_rival(cash);
         let minutes = (date.year as i32 * 12 + i32::from(date.month) - 1) * MONTH_MINUTES;
         let mut books = Finance::founded(id, date.year as u16, minutes, &founding);
