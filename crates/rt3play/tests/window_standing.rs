@@ -14,7 +14,10 @@ use engine::bridge::BridgeKind;
 use engine::effects::EVENTS_VERSION;
 use engine::session::{Session, SessionOrder, BUILT_STATION_BASE};
 use engine::standing::{Carrier, Line, Railway};
+use engine::track::distance;
 use rt3play::chrome::{Camera, Control};
+use rt3play::log::Log;
+use rt3play::railway::LedgerPage;
 
 /// No key is named to a player who has a mouse.
 fn no_keys(words: &str) {
@@ -482,7 +485,7 @@ fn war_effort_is_won_by_mouse() {
 /// two of their stations brings nothing; and so it comes.
 #[test]
 fn the_train_window_says_what_another_companys_track_takes() {
-    use engine::track::{distance, BuildTrackPath, Join};
+    use engine::track::{BuildTrackPath, Join};
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping what another's track takes");
         return;
@@ -603,4 +606,95 @@ fn the_train_window_says_what_another_companys_track_takes() {
         some.iter().any(|part| (part - paid).abs() < 0.02),
         "{some:?}: {paid}"
     );
+
+    // The ledger has what went to them, and adds up.
+    let mut window = over(session);
+    window.host.read_ledger(Some(LedgerPage::Accounts));
+    let rows = window.host.railway().ledger;
+    let from = rows.iter().position(|row| row.head).expect("a year");
+    let year = rows[from + 1..].iter().take_while(|row| !row.head);
+    let year: Vec<_> = year.filter(|row| row.loads.is_empty()).collect();
+    let given = year
+        .iter()
+        .find(|row| row.name == "To others, for their track");
+    assert!(dollars(&given.expect("what they got").dollars) < 0.0);
+    let (left, others) = year.split_last().expect("what is left");
+    let others = others.iter().map(|row| dollars(&row.dollars));
+    let sum = dollars(&rows[from].dollars) + others.sum::<f64>();
+    let short = (sum - dollars(&left.dollars)).abs();
+    assert!(left.name == "Left over" && short < 4_000.0, "{year:?}");
+}
+
+/// A sum as the ledger has it: `$5,903`, `-$13K`.
+fn dollars(words: &str) -> f64 {
+    let plain: String = words.chars().filter(|c| !"$,KM".contains(*c)).collect();
+    let by = match words.chars().last() {
+        Some('K') => 1_000.0,
+        Some('M') => 1_000_000.0,
+        _ => 1.0,
+    };
+    by * plain.parse::<f64>().unwrap_or_else(|_| panic!("{words}"))
+}
+
+/// What a city offers in the installed *Britain* stands with how the game stands, and a click
+/// on it in the log leads to the city; and the log has when a storm came and went.
+#[test]
+fn the_offer_of_a_city_is_found() {
+    use engine::session::{CityNews, Voice};
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the offer of a city");
+        return;
+    };
+    let made = rt3ctl::session_cmd::new_map_session(&home, "Britain", 400, 7, true);
+    let mut session = made.expect("a new game");
+    let mut log = Log::default();
+    let (mut stormy, mut storms) = (false, 0);
+    let city = loop {
+        if let Some(event) = session.asked().map(|asked| asked.event.id) {
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).expect("an answer");
+        }
+        session.step();
+        log.read(&session);
+        let bad = session.weather().is_some_and(|weather| weather.is_bad());
+        storms += usize::from(bad && !stormy);
+        stormy = bad;
+        let offer = session.news().iter().find_map(|said| match said.voice {
+            Voice::City(CityNews::Offers { city, .. }) => Some(city),
+            _ => None,
+        });
+        if let Some(city) = offer {
+            break session.places()[city].clone();
+        }
+        assert!(session.month() < 200, "an offer");
+    };
+    let told = |words: &str| {
+        let all = log.events().iter();
+        all.filter(|event| event.words.starts_with(words)).count()
+    };
+    assert!(storms > 0 && told("A storm") == storms, "{storms}");
+    assert_eq!(told("The storm is over"), storms - usize::from(stormy));
+
+    let mut window = over(session);
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 60);
+    window.read_on(70);
+    let stands = window.host.news(true).status;
+    let offered = format!("another: {} $", city.name);
+    assert!(stands.last().is_some_and(|line| line.contains(&offered)));
+    window.click_control(Control::Log, 100);
+    settle(&mut window, 150);
+    let rows = window.chrome.controls().into_iter();
+    let row = rows.map(|(control, _)| control).find(|control| {
+        let Control::LogRow(index) = control else {
+            return false;
+        };
+        let log = window.host.log();
+        let log = log.borrow();
+        log.events()[*index].words.starts_with(&city.name)
+    });
+    window.click_control(row.expect("the offer in the log"), 200);
+    settle(&mut window, 400);
+    let away = distance(window.host.view().centre(), city.at);
+    assert!(away < 400.0, "{away}");
 }

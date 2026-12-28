@@ -4868,8 +4868,18 @@ impl SessionHost {
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
             let of_goal = |place: &&Place| goal.cities.contains(&place.name);
+            // Nor is one far to seek that pays who connects it.
+            let offers: BTreeMap<&str, i64> = self
+                .session
+                .city_offers()
+                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
+                .collect();
+            let of_offer = |place: &&Place| offers.contains_key(place.name.as_str());
             let places = self.session.places().iter();
-            let (first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
+            let (mut first, others): (Vec<&Place>, Vec<&Place>) = places.partition(of_goal);
+            let (paying, others): (Vec<&Place>, Vec<&Place>) =
+                others.into_iter().partition(of_offer);
+            first.extend(paying);
             let order = if self.in_perspective() {
                 // The objective's first, and the nearest of each.
                 let (mut first, mut others) = (first, others);
@@ -4884,11 +4894,6 @@ impl SessionHost {
             } else {
                 first
             };
-            let offers: BTreeMap<&str, i64> = self
-                .session
-                .city_offers()
-                .map(|(city, sum)| (self.session.places()[city].name.as_str(), sum))
-                .collect();
             for place in order {
                 let named = of_goal(&place);
                 // What it pays who connects it stands behind its name, as in the original.
