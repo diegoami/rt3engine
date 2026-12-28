@@ -40,8 +40,12 @@ by itself but the one that asks whether only a real one is.
 | Eye | at least 30 units over the ground | declared |
 
 The camera is `raster3d::Camera3` with a lens. Picking, dragging, zooming, names and tags ask the same calls as before, and those
-answer in perspective. So the pointer, the tools and the picture cannot disagree. Names and coins
+answer in perspective. So the pointer, the tools and the picture cannot disagree. Coins
 of what is drawn at less than 0.3 of the middle's size are left out, for on the horizon they would stand one over the other.
+
+**Town names** are as in the original's pictures: white, large near by, small farther off and from far out, and paler toward the horizon. Large from 0.75 of
+the middle's size on (the objective's from 0.3), pale below 0.3, none below 0.05, and all small where a cell is under 12 pixels: by eye. A name that has no room is left out, but for
+the objective's near ones; the original writes them one over the other. Its **stars** under a name are missing: by what they are counted is not known yet.
 
 ## What is drawn
 
