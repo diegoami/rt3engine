@@ -22,7 +22,7 @@
 ## As built
 
 - **`add-cars`** is an order: `{"add-cars": {"caboose": true, "dining": false, "station": null, "train": 3}}`, for one of the train's stations, or with `null` for all, which takes back what single ones were told. No number in a game's record: a game without the order is what it was.
-- **The most and the least** go down with them, and up again when they go.
+- **The most and the least** go down with them, and up again when they go. What a train has loaded already stays aboard, and the two are put on behind it, as the program does.
 - **What the passengers will bring** is shown with the fifth more as soon as they are aboard.
 - **A save that is taken over** keeps what its trains were told, and what they have with them (`save_state` 9). Kept games that began from a save on 8 or older go on without.
 - **The window** has the row *Takes along* with *Caboose* and *Dining car* below the numbers of cars. The words of the train's pane name them.

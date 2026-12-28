@@ -497,6 +497,14 @@ fn a_train_takes_a_caboose_and_a_dining_car_along() {
     let run = |told: &[(Option<usize>, Extras)]| {
         let mut session = boot.clone();
         let id = send(&mut session, "Strong", 8);
+        // What it loaded before it was told stays aboard: it is told on its first way.
+        let gone = |session: &Session| {
+            let one = status(session, id);
+            one.trip.is_some_and(|trip| !trip.dwelling())
+        };
+        while !gone(&session) {
+            session.step_ticks(1);
+        }
         for (station, extras) in told {
             let (station, extras) = (*station, *extras);
             let add = SessionOrder::AddCars {
@@ -520,7 +528,10 @@ fn a_train_takes_a_caboose_and_a_dining_car_along() {
             }
             stood = at;
         }
-        let again = Session::replay(boot.clone(), session.orders(), session.tick());
+        // The track was laid by orders as well: from before them all.
+        let mut fresh = session.clone();
+        fresh.reset();
+        let again = Session::replay(fresh, session.orders(), session.tick());
         let again = again.expect("it replays");
         assert_eq!(again.state_digest(), session.state_digest());
         left
