@@ -17,13 +17,18 @@ renderer and its golden pictures are as they were.
 - A driver can end the program. So `drawing-tried.txt` is there from the first call of the card to its first picture. A start that finds it takes the
   processor and says that `F8` tries the card again. A program that is closed in that moment by hand leaves it too.
 
-`F9` shows and hides the same line in the upper right of the world, for example
+`F9` shows and hides two lines in the upper right of the world, for example
 
     NVIDIA GeForce RTX 3060 (Dx12)  1920x780  world 6.1 ms  picture 11.4 ms  longest 14.0 ms
+    lay out 0.4  tell 0.3  wait 4.2 (card 2.1)  copy 0.8  names 0.4  panels 4.9  show 0.9
 
 (the figures here are made up). First who draws: the card and the way to it, or `processor`. Then the size of the world's
-picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Both are the middle one of the last 60
+picture. *World* is the 3D view with its names and tags. *Picture* is that with the window's panels. Each figure is the middle one of the last 60
 pictures, and *longest* is the longest of them. 33 ms are 30 pictures a second.
+
+The second line is where the time goes: *lay out*, the processor working out what stands and what moves; *tell*, giving it to the card; *wait*, until the
+picture can be read, with the *card*'s own work in it by its own clock (`?` where it has none); *copy*, taking the picture out; *names* and signs over it; the *panels*; and
+*show*, putting it on the screen.
 
 A program that only acts as a card (Mesa's llvmpipe, Microsoft's Basic Render Driver) is
 not taken: it is slower than the processor's own way. `--renderer software` takes it all the same, for trials. No test takes a card
@@ -79,8 +84,22 @@ far as it is 3 pixels large, and again when the view has left that place by half
 least), or when something is built or a month begins. The track with its bridges is laid out apart from the rest, so that a line being
 drawn, or one that grows before a watcher, costs only itself.
 
-Over Shanghai on the cloud machine, with other work running beside it: buildings and houses 10 ms, track 2 ms, handing over 10 ms. Which trees
-stand is worked out anew only when something is built or a month begins: 33 ms.
+The card has each model once, about its own origin, and is told where it stands, which way it faces and whether it is seen through. It turns it into its place itself.
+Trains are given anew when a train moves, and only those that would be two pixels long.
+
+### Why: the owner's first figures
+
+2026-12-28, RTX 4090 laptop, Direct3D 12, a finished game of *Italy*, 1707 x 651: *world* 27.0 ms, *picture* 31.0, *longest* 86.8. Far too slow for that card. A finished
+game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures over Rome, in ms:
+
+| | lay out | tell | wait (software) | copy | names |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| before, the game stands | 12.2 | 4.5 | 157.8 | 0.7 | 1.4 |
+| now, the game stands | 0.0 | 0.4 | 122.9 | 0.7 | 1.4 |
+| now, trains run | 1.4 | 0.3 | 123.5 | 0.7 | 1.4 |
+
+The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
+second line of *F9* will tell, *wait* and *card* above all.
 
 ## Checks
 

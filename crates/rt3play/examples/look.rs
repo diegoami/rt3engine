@@ -3,13 +3,15 @@
 //! (`docs/evidence/picture-differences-v1.md`).
 //!
 //! ```sh
-//! cargo run --release -p rt3play --example look -- [--card] <map | save.gms> <width>x<height> <folder> <view>...
+//! cargo run --release -p rt3play --example look -- [--card] <map | save.gms | recorded> <width>x<height> <folder> <view>...
 //! ```
 //!
 //! With `--card` the graphics card draws, or a program that acts as one.
 //!
 //! With `--card` the zoom may be followed by `*<n>`, for so many steps of the
 //! wheel nearer from there, or farther.
+//!
+//! What is recorded is a folder with `session.json` and `orders.jsonl`; it is only read.
 //!
 //! A view is `<name>=<town>[+<x>:<z>],<pixels a cell>,<yaw step>,<pitch
 //! step>`, the offset in world units. Each is
@@ -45,34 +47,43 @@ fn main() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&kept);
     std::fs::create_dir_all(&kept).map_err(|e| e.to_string())?;
     let (checkpoint, log) = (kept.join("session.json"), kept.join("orders.jsonl"));
-    let made = run(SessionCommand {
-        checkpoint: checkpoint.clone(),
-        log: log.clone(),
-        path: Some(home.clone()),
-        json: false,
-        action: if map.ends_with(".gms") {
-            Action::ImportSave {
-                save: PathBuf::from(map),
-                inputs: BootInputs {
+    let recorded = PathBuf::from(map);
+    let is_recorded = recorded.join("session.json").exists();
+    if is_recorded {
+        for name in ["session.json", "orders.jsonl"] {
+            std::fs::copy(recorded.join(name), kept.join(name)).map_err(|e| e.to_string())?;
+        }
+    }
+    let made = (!is_recorded).then(|| {
+        run(SessionCommand {
+            checkpoint: checkpoint.clone(),
+            log: log.clone(),
+            path: Some(home.clone()),
+            json: false,
+            action: if map.ends_with(".gms") {
+                Action::ImportSave {
+                    save: PathBuf::from(map),
+                    inputs: BootInputs {
+                        months: 12,
+                        seed: 7,
+                        stations: Vec::new(),
+                        saved_consist: false,
+                        saved_route: false,
+                        saved_position: false,
+                    },
+                }
+            } else {
+                Action::InitMap {
+                    map: map.clone(),
                     months: 12,
                     seed: 7,
-                    stations: Vec::new(),
-                    saved_consist: false,
-                    saved_route: false,
-                    saved_position: false,
-                },
-            }
-        } else {
-            Action::InitMap {
-                map: map.clone(),
-                months: 12,
-                seed: 7,
-                costs: true,
-                computer_players: 0,
-            }
-        },
+                    costs: true,
+                    computer_players: 0,
+                }
+            },
+        })
     });
-    if made != std::process::ExitCode::SUCCESS {
+    if made.is_some_and(|made| made != std::process::ExitCode::SUCCESS) {
         return Err(format!("no session of {map}"));
     }
     for view in views {
@@ -155,14 +166,23 @@ fn main() -> Result<(), String> {
 fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(), String> {
     let step = 60.0 * 92.0 / f64::from(zoom);
     let lay = name.starts_with("lay");
+    // The first picture has everything to lay out.
+    host.frame().map_err(|e| format!("{e:?}"))?;
     if lay {
         host.look_at(from);
         host.select_tool(client_core::Tool::Track);
         click(&mut host, [0.4, 0.5]);
     }
     let (mut times, mut pictures) = (Vec::new(), Vec::new());
+    let mut parts = [const { Vec::new() }; 5];
     for nth in 1..=40 {
-        if lay {
+        if name.ends_with("run") {
+            host.advance(1);
+        }
+        if name.ends_with("still") || name.ends_with("run") {
+            // A game that stands, and the sea moves.
+            point(&mut host, [0.5, 0.5], false, 1000 + 100 * nth);
+        } else if lay {
             point(
                 &mut host,
                 [0.42 + 0.003 * f64::from(nth), 0.5],
@@ -174,10 +194,24 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
         }
         let start = Instant::now();
         let frame = host.frame().map_err(|e| format!("{e:?}"))?;
-        times.push(start.elapsed().as_secs_f64() * 1000.0);
+        let took = start.elapsed();
+        times.push(took.as_secs_f64() * 1000.0);
+        let (laid, card) = host.card_parts();
+        let known = laid + card.told + card.waited + card.copied;
+        let each = [laid, card.told, card.waited, card.copied, took - known];
+        for (all, one) in parts.iter_mut().zip(each) {
+            all.push(one.as_secs_f64() * 1000.0);
+        }
         pictures.extend(rt3_kit::save::sha256(&frame.rgba));
     }
     times.sort_by(f64::total_cmp);
+    let [laid, told, waited, copied, names] = parts.map(|mut all| {
+        all.sort_by(f64::total_cmp);
+        all[20]
+    });
+    println!(
+        "{name}: lay out {laid:.1}, tell {told:.1}, wait {waited:.1}, copy {copied:.1}, names {names:.1}"
+    );
     let digest = rt3_kit::save::sha256(&pictures);
     println!(
         "{name}: middle {:.1} ms, slowest tenth {:.1} ms, pictures {:02x}{:02x}{:02x}{:02x}",

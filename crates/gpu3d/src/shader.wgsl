@@ -51,16 +51,21 @@ fn on_lens(p: vec3f, nearer: f32) -> vec4f {
   return vec4f(q.x * view.lens.x, q.y * view.lens.y, depth, q.z);
 }
 
+// A model's own place or direction, turned so that what was north goes along `way`.
+fn turned(own: vec3f, way: vec2f) -> vec3f {
+  return vec3f(own.x * way.y + own.z * way.x, own.y, own.z * way.y - own.x * way.x);
+}
+
 @vertex fn thing(
   @location(0) place: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
-  @location(3) paint: u32, @location(4) foot: vec3f,
+  @location(3) paint: u32, @location(4) foot: vec3f, @location(5) stands: vec3f,
 ) -> Seen {
   var out: Seen;
-  out.world = place + foot;
+  out.world = turned(place, stands.xy) + foot;
   out.clip = on_lens(out.world, 0.0);
-  out.normal = normal;
+  out.normal = turned(normal, stands.xy);
   out.uv = uv;
-  out.paint = paint;
+  out.paint = paint | (u32(stands.z) * SIEVE) << 24u;
   return out;
 }
 
@@ -74,9 +79,10 @@ struct Shade { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
 
 @vertex fn shade_of(
   @location(0) place: vec3f, @location(2) uv: vec2f, @location(4) foot: vec3f,
+  @location(5) stands: vec3f,
 ) -> Shade {
   var out: Shade;
-  out.clip = vec4f(in_the_sun(place + foot), 1.0);
+  out.clip = vec4f(in_the_sun(turned(place, stands.xy) + foot), 1.0);
   out.uv = uv;
   return out;
 }

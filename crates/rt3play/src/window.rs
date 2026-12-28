@@ -54,7 +54,7 @@ pub fn poll(
     let room = chrome.viewport();
     let was = ((clock.paused(), clock.speed()), host.kept().clone());
     host.poll(&routed.world);
-    if keys(host) {
+    if keys(host) && !chrome.menu_open() {
         clock.toggle(poll.t_ms);
     }
     for control in &routed.clicks {
@@ -70,7 +70,9 @@ pub fn poll(
     }
     // Say what the clock or the file menu just did.
     chrome.tick(poll.t_ms);
-    if (clock.paused(), clock.speed()) != was.0 {
+    let in_menu = |control: &Control| matches!(control, Control::Menu(_));
+    let by_menu = routed.clicks.iter().any(in_menu);
+    if (clock.paused(), clock.speed()) != was.0 && !by_menu {
         let words = if clock.paused() {
             "Paused"
         } else {
@@ -128,6 +130,7 @@ pub(crate) fn tell(
     chrome.set_findable(host.findable());
     chrome.set_tool(host.core().tool());
     chrome.set_activity(&host.tool_panel());
+    chrome.set_drafts(host.drafts());
     host.read_ledger(chrome.wants_ledger());
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));

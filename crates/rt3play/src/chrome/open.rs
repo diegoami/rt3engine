@@ -14,6 +14,7 @@ impl Chrome {
                 open.push(words.to_string());
             }
         };
+        add(self.menu_open(), "menu");
         add(self.file, "file menu");
         add(self.briefing, "briefing");
         let news = match self.news_sheet() {

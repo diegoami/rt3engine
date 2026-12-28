@@ -139,7 +139,7 @@ impl Chrome {
     }
 
     /// Whether the open sheet is a choice that waits for its answer.
-    fn asks(&self) -> bool {
+    pub(super) fn asks(&self) -> bool {
         self.news_sheet() == Some(Sheet::Card(self.desk.seen))
             && self.desk.news.asks
             && self.desk.seen + 1 == self.desk.news.cards.len()
