@@ -396,6 +396,7 @@ pub struct SessionHost {
     /// The coins on the frame that was drawn last: the industry and the pixels.
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
+    towers: RefCell<signs::Towers>,
     /// What the map says of its cells, for the ear, once it was asked for.
     land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
@@ -750,6 +751,7 @@ impl SessionHost {
             line: RefCell::default(),
             hung: RefCell::default(),
             ends: RefCell::default(),
+            towers: RefCell::default(),
             land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
@@ -5309,7 +5311,7 @@ impl SessionHost {
             worn: &worn,
             trains: &trains,
             served: &|| match plain {
-                0 => self.towers_that_serve(),
+                0 => self.towers_that_serve(built),
                 _ => Vec::new(),
             },
             when: (self.session.tick(), self.between.to_bits()),

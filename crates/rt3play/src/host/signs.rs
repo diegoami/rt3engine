@@ -4,7 +4,7 @@
 //! frame: nothing of them is in the scene, is picked or is saved, and what they name
 //! keeps its size.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use client_core::scene::{self, FootprintInput, ModelInput};
@@ -18,7 +18,7 @@ use raster2d::Frame;
 use super::{distance, world, SessionHost};
 use crate::chrome::Holdings;
 use crate::landmarks::{self, Names, Plate};
-use crate::on_card::TrainSmoke;
+use crate::on_card::{BuiltKey, TrainSmoke};
 use crate::sounds::around::{Site, Weather};
 use crate::sounds::nature::{Land, Place};
 use crate::sounds::speech::{Moment, Story};
@@ -26,6 +26,10 @@ use crate::sounds::trains::{Listener, Running, Trouble};
 
 /// Beyond the numbers of trains: of what a wrecked one lets out.
 const MISHAP: usize = 1 << 40;
+/// The place of a service tower, and its water.
+type Pouring = (WorldPoint, Vec<gpu3d::Smoke>);
+/// All of them, and as of when.
+pub(super) type Towers = (Option<BuiltKey>, Vec<Pouring>);
 /// A train is served at the tower that is so near to its head, in world units.
 const AT_A_TOWER: f64 = 200.0;
 const TOWER: &str = "ServiceTower";
@@ -212,43 +216,48 @@ impl SessionHost {
         all
     }
 
-    /// The service towers at which trains stand now.
-    fn towers_serving(&self) -> Vec<FootprintInput> {
+    /// The service towers at which trains stand now, and the water of each. What towers there
+    /// are is asked once for `built`, as the card has it.
+    pub(super) fn towers_that_serve(&self, built: BuiltKey) -> Vec<Pouring> {
         let trains = self.session.trains();
-        let served = trains
+        let is_served = |id: usize| {
+            let mut own = trains.iter().filter(|one| one.id == id);
+            own.any(|one| one.haul.is_some_and(Haul::is_served))
+        };
+        if !trains
             .iter()
-            .filter(|one| one.haul.is_some_and(Haul::is_served));
-        let served: Vec<usize> = served.map(|one| one.id).collect();
-        if served.is_empty() {
+            .any(|one| one.haul.is_some_and(Haul::is_served))
+        {
             return Vec::new();
         }
-        let ends = self.train_ends().into_iter();
-        let heads = ends.filter(|(id, _)| served.contains(id));
-        let heads: Vec<WorldPoint> = heads.map(|(_, [head, _])| head).collect();
+        let mut kept = self.towers.borrow_mut();
+        if kept.0 != Some(built) {
+            *kept = (Some(built), self.towers());
+        }
+        let towers = &kept.1;
+        let nearest = |(id, [head, _]): (usize, [WorldPoint; 2])| {
+            let away = |nth: &usize| distance(towers[*nth].0, head);
+            let near = (0..towers.len()).filter(|nth| is_served(id) && away(nth) < AT_A_TOWER);
+            near.min_by(|a, b| away(a).total_cmp(&away(b)))
+        };
+        let serving: BTreeSet<usize> = (self.train_ends().into_iter())
+            .filter_map(nearest)
+            .collect();
+        serving.into_iter().map(|nth| towers[nth].clone()).collect()
+    }
+
+    /// All service towers, each with its water.
+    fn towers(&self) -> Vec<Pouring> {
+        let Some(assets) = &self.assets else {
+            return Vec::new();
+        };
         let types = self.building_types();
+        let (models, terrain) = (&assets.buildings, self.terrain.as_ref());
         let mut towers = self.whole_input().footprints;
         towers.retain(|one| {
             let kind = types.get(&one.slot).copied().unwrap_or_default();
             kind.replace(' ', "").eq_ignore_ascii_case(TOWER)
         });
-        let nearest = |head: &WorldPoint| {
-            let away = |one: &&FootprintInput| distance(one.centre, *head);
-            let near = towers.iter().filter(|one| away(one) < AT_A_TOWER);
-            near.min_by(|a, b| away(a).total_cmp(&away(b))).cloned()
-        };
-        let mut serving: Vec<FootprintInput> = heads.iter().filter_map(nearest).collect();
-        serving.sort_by_key(|one| one.slot);
-        serving.dedup_by_key(|one| one.slot);
-        serving
-    }
-
-    /// Their places, with the water of each.
-    pub(super) fn towers_that_serve(&self) -> Vec<(WorldPoint, Vec<gpu3d::Smoke>)> {
-        let (Some(assets), serving) = (&self.assets, self.towers_serving()) else {
-            return Vec::new();
-        };
-        let types = self.building_types();
-        let (models, terrain) = (&assets.buildings, self.terrain.as_ref());
         let water = |tower: FootprintInput| {
             let at = tower.centre;
             let drawn = world::buildings(&[tower], &types, models, terrain, None);
@@ -258,7 +267,7 @@ impl SessionHost {
             };
             (at, drawn.iter().flat_map(of).collect())
         };
-        serving.into_iter().map(water).collect()
+        towers.into_iter().map(water).collect()
     }
 
     /// The trains as they are heard, those of other companies too.

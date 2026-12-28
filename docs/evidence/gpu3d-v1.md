@@ -251,6 +251,22 @@ game of *Italy* of 1,242 orders on the cloud machine, the middle of 40 pictures 
 The processor had put every corner of every vehicle of every train into its place for each picture, though nothing had moved. What the owner's PC takes now is **not known**: the
 second line of *F9* will tell, *wait* and *card* above all.
 
+**What the additions of 2026-12-28 cost** (from `c2db233e` on: masts and drafts, overviews, the law of smoke, water, coal, fires). The same game on the cloud machine, whose times
+differ by a tenth from run to run; the middle of 40 pictures, of three runs by turns, in ms:
+
+| | lay out | tell | wait (software) | copy | names | whole picture |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rome, stands: before | 0.0 | 0.4 | 78.1 | 0.5 | 1.3 | 80.3 |
+| Rome, stands: now | 0.0 | 0.4 | 77.6 | 0.5 | 1.5 | 79.9 |
+| Rome, trains run: before | 1.8 | 0.3 | 76.9 | 0.5 | 1.4 | 81.2 |
+| Rome, trains run: now | 1.9 | 0.3 | 67 to 76 | 0.6 | 1.5 | 72 to 80 |
+| close to an engine's smoke: before | | | | | | 58.9 |
+| close to an engine's smoke: now | | | | | | 65.8 |
+| close to a service tower: before | | | | | | 57.2 |
+| close to a service tower: now | | | | | | 61.5 |
+
+Close to smoke it is dearer by some 5 ms in software, for the puffs are more and lie over each other. The row *trains run, now* is of two runs. A burning wreck, the overviews and a real card were not timed.
+
 ### What a picture is made of
 
 Counted on 2026-12-28 in a storm in the sixth month over Rome, a finished game of *Italy* of 1,242 orders, 1024 x 768:
