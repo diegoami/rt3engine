@@ -328,7 +328,7 @@ impl Freight {
         if self.town_loads.is_some() {
             self.works[index].year_loads += burnt + produced;
         }
-        if !opening && kind.industry {
+        if !opening && self.keeps_accounts(self.works[index].kind) {
             self.review(index, &kind, rate, &books);
         }
     }
