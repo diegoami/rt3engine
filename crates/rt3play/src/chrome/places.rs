@@ -658,7 +658,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::Tool(Tool::Station) => (
             "Build station",
-            "Point at dry ground near a town, turn the station with the dial, and click. (F4)",
+            "Point at dry ground near a town, and click. The dial shows how it is turned. (F4)",
         ),
         Control::Tool(Tool::Train) => (
             "Add train",

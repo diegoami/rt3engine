@@ -27,7 +27,8 @@ only read.
 
 The words above the map always say what to do next, and name the towns.
 
-- **A station** (the station hammer) turns and moves to the nearest place where it fits, up to three cells away, as in the original.
+- **A station** (the station hammer) turns and moves to the nearest place where it fits, up to three cells away, as in the original,
+  and is turned toward the next town until you turn the dial yourself.
   *Locked* has it stand exactly where you point. Beside the pointer you read which town it would
   serve; it has to be near the mark under the town's name.
 - **Track** (the track hammer): drag from a station or from the end of your track, or click *Route* and
