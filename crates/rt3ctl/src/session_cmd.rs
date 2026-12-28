@@ -30,7 +30,7 @@ use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
 use engine::session::{
-    NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder,
+    Look, NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder,
     StationSize, TimedOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
@@ -4257,6 +4257,17 @@ pub fn route_order_for(
     to: usize,
     laying: Laying,
 ) -> Result<SessionOrder, String> {
+    route_order_by(session, from, to, laying, Look::Exact)
+}
+
+/// The same, looked for as `look` says.
+pub fn route_order_by(
+    session: &Session,
+    from: usize,
+    to: usize,
+    laying: Laying,
+    look: Look,
+) -> Result<SessionOrder, String> {
     if from == to {
         return Err("route: --from and --to are the same station".to_string());
     }
@@ -4273,7 +4284,8 @@ pub fn route_order_for(
             })
     };
     let (a, b) = (station(from)?.id, station(to)?.id);
-    let path = session.way_between(a, b, laying).map_err(|why| match why {
+    let path = session.way_between_by([a, b], laying, look);
+    let path = path.map_err(|why| match why {
         NoWay::Joined => format!("route: stations {from} and {to} are already joined"),
         NoWay::Taken { first } => format!(
             "route: station {} already has track at its connection point",

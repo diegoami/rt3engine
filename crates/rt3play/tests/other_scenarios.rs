@@ -28,6 +28,13 @@ fn press(launcher: &mut Launcher, target: Target) {
     }
 }
 
+/// Chooses the scenario after the one that is offered, from the list of all.
+fn another(launcher: &mut Launcher) {
+    let next = (launcher.offered() + 1) % rt3play::launch::OFFERS.len();
+    press(launcher, Target::Another);
+    press(launcher, Target::Offer(next));
+}
+
 fn start(launcher: &mut Launcher, target: Target) -> Window {
     start_with(launcher, target, false)
 }
@@ -104,7 +111,7 @@ fn no_briefing_with_costs_is_cut() {
                 assert_eq!(window.host.session().world().map_name, offer.map);
                 briefing_fits(&mut window, offer.map);
             }
-            press(&mut launcher, Target::Another);
+            another(&mut launcher);
         }
     };
     std::thread::scope(|scope| {
@@ -182,7 +189,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         shot(&mut window, &format!("briefing-{}", offer.map));
         briefing_fits(&mut window, offer.map);
         drop(window);
-        press(&mut launcher, Target::Another);
+        another(&mut launcher);
     }
     assert!(
         launcher.targets()[0].label.ends_with("Go West!"),
@@ -265,7 +272,7 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
     };
     let dir = std::env::temp_dir().join(format!("rt3play-canada-{}", std::process::id()));
     let mut launcher = launcher(&dir, &home);
-    press(&mut launcher, Target::Another);
+    another(&mut launcher);
     let mut window = start(&mut launcher, Target::Sandbox);
     let goal = window.host.goal().expect("a goal");
     assert_eq!(
@@ -349,7 +356,7 @@ fn italys_lines_are_laid_with_the_mouse_over_water() {
     let mut launcher = launcher(&dir, &home);
     let turns = OFFERS.iter().position(|offer| offer.map == "Italy");
     for _ in 0..turns.expect("Italy is offered") {
-        press(&mut launcher, Target::Another);
+        another(&mut launcher);
     }
     assert_eq!(launcher.targets()[0].label, "New Italy");
     let mut window = start(&mut launcher, Target::Sandbox);

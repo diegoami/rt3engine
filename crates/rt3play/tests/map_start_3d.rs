@@ -559,6 +559,8 @@ fn go_west_journey_through_the_visible_controls_is_saved_closed_and_reopened() {
     window.click_control(Control::Start, 50);
     assert!(!window.chrome.briefing_open());
     window.click_control(Control::Tool(Tool::Station), 100);
+    // Locked: a flexible station would find itself a place beside a refused one.
+    window.click_control(Control::Flexible(false), 150);
 
     // Boston by its button. A site the session refuses is drawn in red
     // and its click is refused: nothing is ordered and nothing is kept.

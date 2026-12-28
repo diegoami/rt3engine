@@ -229,7 +229,7 @@ impl SessionHost {
                 "Next: save {} for a {what}: train {train} lacks {wants}.",
                 money(price)
             ),
-            None => format!("Next: build a {what}: train {train} runs short of {wants}."),
+            None => format!("Next: a {what} (station hammer): train {train} needs {wants}."),
         })
     }
 

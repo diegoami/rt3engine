@@ -126,6 +126,13 @@ fn click(launcher: &mut Launcher, target: Target) {
     click_at(launcher, rect.centre());
 }
 
+/// Chooses the scenario after the one that is offered, from the list of all.
+fn another(launcher: &mut Launcher) {
+    let next = (launcher.offered() + 1) % rt3play::launch::OFFERS.len();
+    click(launcher, Target::Another);
+    click(launcher, Target::Offer(next));
+}
+
 fn placed(launcher: &Launcher, target: Target) -> rt3play::launch::Placed {
     launcher
         .targets()
@@ -345,7 +352,7 @@ fn the_notes_say_what_was_reached() {
         let room = new.rect.w as usize / 6;
         assert!(new.detail.len() <= room, "{}: {}", offer.map, new.detail);
         notes.insert(offer.map, new.detail);
-        click(&mut screen, Target::Another);
+        another(&mut screen);
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
@@ -392,7 +399,7 @@ fn the_computer_player_row_keeps_the_logo_clear_at_800_by_600() {
         if screen.rect_of(Target::MoreComputerPlayers).is_some() {
             break;
         }
-        click(&mut screen, Target::Another);
+        another(&mut screen);
     }
     let screen_with_seats = screen.draw();
     for y in 90..124 {
@@ -422,7 +429,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
             if placed(screen, Target::New).label == label {
                 return;
             }
-            click(screen, Target::Another);
+            another(screen);
         }
         panic!("the launcher does not offer {map}");
     };
@@ -489,7 +496,7 @@ fn a_new_game_is_on_the_chosen_level() {
     let temp = Temp::new("level");
     let mut screen = launcher(temp.shelf(), Ok(home));
     assert!(screen.rect_of(Target::Level).is_none(), "Go West!");
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     let begin = |screen: &mut Launcher, target| {
         let started = start(screen, target).expect("a game");
         let text = fs::read_to_string(&started.pair.checkpoint).expect("the checkpoint");
@@ -512,7 +519,7 @@ fn a_new_game_is_on_the_chosen_level() {
         assert_eq!(begin(&mut screen, Target::New), Some(number));
     }
     assert_eq!(begin(&mut screen, Target::Sandbox), None);
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     assert_eq!(placed(&screen, Target::Level).label, "Level: Easy");
     click(&mut screen, Target::Level);
     assert_eq!(placed(&screen, Target::Level).label, "Level: Normal");
@@ -828,7 +835,7 @@ fn a_game_of_the_bots_is_chosen_by_its_number_and_listed_with_it() {
     let Some(home) = home() else { return };
     let temp = Temp::new("number");
     let mut screen = launcher(temp.shelf(), Ok(home.clone()));
-    click(&mut screen, Target::Another);
+    another(&mut screen);
     assert_eq!(placed(&screen, Target::Number).label, "any");
     for figure in [4, 8, 2, 1, 7] {
         screen.type_number(Some(figure));
@@ -856,7 +863,7 @@ fn a_game_of_the_bots_is_chosen_by_its_number_and_listed_with_it() {
     assert!(screen.words().0.contains("as its game 111111"));
     if let Some(folder) = std::env::var_os("RT3_WATCH_PICTURES") {
         let mut screen = screen;
-        click(&mut screen, Target::Another);
+        another(&mut screen);
         for figure in [4, 8, 2, 1, 3] {
             screen.type_number(Some(figure));
         }

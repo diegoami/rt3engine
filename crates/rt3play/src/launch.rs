@@ -948,8 +948,10 @@ fn prepare_opened(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     New,
-    /// Offer the next scenario for a new game.
+    /// Show the list of all scenarios, and choose one for a new game, by its place among
+    /// [`OFFERS`].
     Another,
+    Offer(usize),
     /// The next level of difficulty for a new game with costs.
     Level,
     FewerComputerPlayers,
@@ -1184,6 +1186,8 @@ pub struct Launcher {
     page: Option<Page>,
     /// The recorded games beside the program, while their page is open.
     wins: Option<Wins>,
+    /// Whether the list of the scenarios is open.
+    choosing: bool,
     /// The save whose page was shown as the version was changed: it is wanted in the next
     /// one too, wherever it lies.
     wanted: Option<PathBuf>,
@@ -1234,6 +1238,10 @@ const WINS: [i64; 4] = [368, 542, 88, 44];
 const FIRST_WIN: i64 = 176;
 const EDITION: [i64; 4] = [459, 542, 119, 44];
 const MARGIN: i64 = 10;
+/// The scenarios stand in two columns of so many rows, from here on.
+const FIRST_OFFER: i64 = 172;
+const OFFER_ROW: i64 = 18;
+const OFFER_ROWS: usize = OFFERS.len().div_ceil(2);
 /// The page of a save, over the whole column, with its two buttons.
 const PAGE_OF_A_SAVE: [i64; 4] = [222, 128, 356, 408];
 const BEGIN: [i64; 4] = [232, 488, 200, 40];
@@ -1345,6 +1353,7 @@ impl Launcher {
             first_original: 0,
             page: None,
             wins: None,
+            choosing: false,
             wanted: None,
             failure: None,
             opening: None,
@@ -1496,6 +1505,9 @@ impl Launcher {
         }
         if let Some(wins) = &self.wins {
             return self.targets_of_the_wins(wins);
+        }
+        if self.choosing {
+            return self.targets_of_the_offers();
         }
         let ready = self.root.is_ok() && self.shelf.is_some();
         let placed = |target, rect, label: &str, detail: String, enabled| Placed {
@@ -1713,6 +1725,40 @@ impl Launcher {
         targets
     }
 
+    /// Which of [`OFFERS`] a new game would be.
+    pub fn offered(&self) -> usize {
+        self.offer
+    }
+
+    /// The scenarios by their names, down the one column and then the other.
+    fn targets_of_the_offers(&self) -> Vec<Placed> {
+        let placed = |target, rect, label: &str, detail: &str| Placed {
+            target,
+            rect: self.place(rect),
+            label: label.to_string(),
+            detail: detail.to_string(),
+            enabled: true,
+        };
+        let mut sorted: Vec<usize> = (0..OFFERS.len()).collect();
+        sorted.sort_by_key(|index| OFFERS[*index].map);
+        let [x, _, w, _] = PAGE_OF_A_SAVE;
+        let wide = (w - 12) / 2;
+        let rows = sorted.into_iter().enumerate().map(|(nth, index)| {
+            let (column, row) = ((nth / OFFER_ROWS) as i64, (nth % OFFER_ROWS) as i64);
+            let rect = [
+                x + 6 + column * wide,
+                FIRST_OFFER + row * OFFER_ROW,
+                wide,
+                OFFER_ROW,
+            ];
+            placed(Target::Offer(index), rect, OFFERS[index].map, "")
+        });
+        let mut targets: Vec<Placed> = rows.collect();
+        targets.push(placed(Target::Back, BACK, "Back", ""));
+        targets.push(placed(Target::Quit, QUIT, "Quit", ""));
+        targets
+    }
+
     /// The recorded games that were found, while their page is open.
     pub fn wins(&self) -> Option<&Wins> {
         self.wins.as_ref()
@@ -1828,7 +1874,10 @@ impl Launcher {
         match target {
             Target::New => self.opening = Some(Choice::New { costs: true }),
             Target::Another => {
-                self.offer = (self.offer + 1) % OFFERS.len();
+                self.choosing = true;
+            }
+            Target::Offer(index) => {
+                (self.offer, self.choosing) = (index, false);
                 self.reset_computer_players();
             }
             Target::Level => {
@@ -1874,7 +1923,7 @@ impl Launcher {
                     None => self.opening = Some(Choice::Win),
                 }
             }
-            Target::Back if self.page.is_none() => self.wins = None,
+            Target::Back if self.page.is_none() => (self.wins, self.choosing) = (None, false),
             Target::Back => (self.page, self.wanted) = (None, None),
             Target::Newer | Target::Older if self.wins.is_some() => {
                 if let Some(wins) = &mut self.wins {
@@ -2243,6 +2292,10 @@ impl Launcher {
             self.draw_wins(&mut frame, wins);
             return frame;
         }
+        if self.choosing {
+            self.draw_offers(&mut frame);
+            return frame;
+        }
         if self.computer_player_limit > 0 {
             let line = self.place(COMPUTER_PLAYERS);
             self.felt(&mut frame, line);
@@ -2286,6 +2339,21 @@ impl Launcher {
             }
         }
         frame
+    }
+
+    /// The list that a new game's scenario is chosen from.
+    fn draw_offers(&self, frame: &mut Frame) {
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        self.felt(frame, self.place(PAGE_OF_A_SAVE));
+        let title = self.place([x + MARGIN, y + 6, w - 2 * MARGIN, 34]);
+        self.centred(frame, Face::Large, "Scenarios", title, NOTE);
+        let margin = self.place([0, 0, MARGIN, 0]).w;
+        for placed in self.targets_of_the_offers() {
+            match placed.target {
+                Target::Offer(_) => self.draw_game(frame, &placed, margin),
+                _ => self.draw_button(frame, &placed),
+            }
+        }
     }
 
     /// The recorded games, what is to be known of the chosen one, and their buttons.
@@ -2492,6 +2560,7 @@ impl Launcher {
                 let wins = self.wins.as_ref();
                 (wins.is_some_and(|wins| wins.is_chosen(index)), false)
             }
+            Target::Offer(index) => (self.offer == index, false),
             _ => return,
         };
         if chosen {

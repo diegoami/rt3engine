@@ -1806,3 +1806,47 @@ fn a_trains_row_says_what_each_part_of_it_is() {
         assert!(words.starts_with("Serves Guildford."), "{words}");
     }
 }
+
+/// News that comes while the player reads of an industry waits behind it, with the clock:
+/// it once lay under the card and took its clicks.
+#[test]
+fn news_waits_for_the_card_that_is_read() {
+    let mut chrome = mapped();
+    let card = crate::railway::IndustryCard {
+        works: Some(1),
+        title: "Fruit Orchard near Dublin".to_string(),
+        deal: Some("Buy".to_string()),
+        ..Default::default()
+    };
+    let railway = Railway {
+        works: Some(card),
+        ..Railway::default()
+    };
+    chrome.set_railway(railway, None);
+    let news = |count: usize| crate::news::News {
+        kept: true,
+        cards: Rc::new(vec![
+            crate::news::Card {
+                kind: crate::news::Kind::Dialog,
+                date: "June 1840".to_string(),
+                title: None,
+                words: "A word".to_string(),
+                note: None,
+                answers: Vec::new(),
+                answered: None,
+            };
+            count
+        ]),
+        ..Default::default()
+    };
+    chrome.set_news(news(0), 0);
+    chrome.set_news(news(1), 0);
+    assert_eq!(chrome.news_sheet(), None);
+    assert!(chrome.holds_the_clock());
+    let leave = at(&chrome, Control::LeaveDeal);
+    assert_eq!(click(&mut chrome, leave).clicks, [Control::LeaveDeal]);
+    chrome.set_railway(Railway::default(), None);
+    assert_eq!(chrome.news_sheet(), Some(Sheet::Card(0)));
+    let close = at(&chrome, Control::CloseNews);
+    assert_eq!(click(&mut chrome, close).clicks, [Control::CloseNews]);
+}

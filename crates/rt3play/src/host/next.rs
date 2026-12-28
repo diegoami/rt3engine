@@ -78,6 +78,48 @@ impl SessionHost {
         Some(track + station)
     }
 
+    /// Before the first station: a town of the objective, and the one nearest to it.
+    pub(super) fn two_towns(&self) -> String {
+        let goal = self.goal();
+        let first = goal.as_ref().and_then(|goal| goal.cities.first());
+        let near = first.and_then(|first| {
+            let near = self.nearest_to(first)?;
+            short(format!(
+                "Next: build stations at {first} and at {near}, near it."
+            ))
+        });
+        near.unwrap_or_else(|| "Next: build stations at two towns near each other.".to_string())
+    }
+
+    /// With one station: the town nearest to the one it serves.
+    pub(super) fn second_town(&self) -> String {
+        let station = self.session.built_stations().first();
+        let served = station.and_then(|station| station.serves.first());
+        let near = served.and_then(|town| self.nearest_to(town));
+        near.and_then(|near| short(format!("Next: build a second station, at {near} nearby.")))
+            .unwrap_or_else(|| "Next: build a second station at a town nearby.".to_string())
+    }
+
+    /// The town nearest to another, over land or a river where there is one.
+    fn nearest_to(&self, town: &str) -> Option<String> {
+        const STEPS: i32 = 24;
+        let places = self.session.places();
+        let from = places.iter().find(|place| place.name == town)?.at;
+        let world = self.session.track_world();
+        let by_land = |to: WorldPoint| {
+            (1..STEPS).all(|step| {
+                let part = f64::from(step) / f64::from(STEPS);
+                let at = [0, 1].map(|axis| from[axis] + part * (to[axis] - from[axis]));
+                !world.is_open_water(at)
+            })
+        };
+        let others = places.iter().filter(|place| place.name != town);
+        let near = others
+            .map(|place| ((!by_land(place.at), distance(place.at, from)), place))
+            .min_by(|(a, _), (b, _)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        Some(near?.1.name.clone())
+    }
+
     /// The stations that serve a town.
     fn serving(&self, city: &str) -> Vec<&BuiltStation> {
         let stations = self.session.built_stations().iter();
@@ -145,13 +187,21 @@ impl SessionHost {
         })?;
         let stations = self.session.built_stations();
         let number = |id: usize| Some(stations.iter().position(|one| one.id == id)? + 1);
-        let order =
-            rt3ctl::session_cmd::route_order(&self.session, number(a.id)?, number(b.id)?).ok()?;
+        let (from, to) = (number(a.id)?, number(b.id)?);
+        let (laying, look) = (Default::default(), engine::session::Look::Cheapest);
+        let order = rt3ctl::session_cmd::route_order_by(&self.session, from, to, laying, look);
+        let order = order.ok()?;
         match order {
             SessionOrder::BuildTrackPath(path) => Some(path.points),
             _ => None,
         }
     }
+}
+
+/// What the bar of the smallest window holds.
+fn short(words: String) -> Option<String> {
+    const LETTERS: usize = 60;
+    (words.chars().count() <= LETTERS).then_some(words)
 }
 
 /// Whether an order can change which way a line takes.

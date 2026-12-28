@@ -408,9 +408,8 @@ fn closed_controls_and_only_choices_change_nothing() {
             Some(Tool::Station),
             vec![
                 Control::Size(StationSize::Large),
-                Control::Closed(Closed::FlexibleHeading),
                 Control::Size(StationSize::Small),
-                Control::Only(Only::LockedHeading),
+                Control::Flexible(true),
             ],
         ),
     ] {
