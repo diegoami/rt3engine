@@ -114,3 +114,12 @@ So **rule 2 alone is version 5 on every map but *California Island***, and there
 1. *California Island*, eight pairs, seeds 251 to 258: medals better in more games than worse, and at most one company more lost.
 2. One pair of each of the 35 other maps, seed 251: the same digest in each. Where one is another, the map and the offer that was taken are named, and the form waits.
 
+### What came of it
+
+86 games ([table](bot-trials/2026-12-28-rights-seeds-251-258.tsv)), rule 2 alone at fbc25d94.
+
+1. *California Island*: medals in eight games of eight, five silver and three bronze, against none of eight. Better in 8, worse in 0; no company lost on either side. **It holds.**
+2. The 35 other maps: 35 of 35 pairs end with the same digest. **It holds.**
+
+**So version 6 is version 5 and one rule more:** it lays the line for which the map has told the player of a right it lacks, or of as much money as the line costs. What it is worth is one map. *State of Germany* and *Southern Pacific* are lost as before.
+
