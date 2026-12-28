@@ -1184,16 +1184,20 @@ impl Player {
     /// list read, and the station taken back.
     fn look_round(&mut self) {
         for town in 0..self.towns.len() {
-            if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
+            let seen = !self.towns[town].goods.is_empty();
+            if self.towns[town].station.is_some() || (seen && !self.visible_objectives) {
                 continue;
             }
-            let rights = self.session.rights();
-            let lacks = rights.and_then(|rights| rights.lacking(self.towns[town].at));
-            self.towns[town].closed = lacks.map(|none| {
-                let price = none.price.map_or(f64::INFINITY, |price| price as f64);
-                (none.territory, price)
-            });
-            if self.towns[town].closed.is_some() {
+            let closed = self.right_lacking(town);
+            let was = std::mem::replace(&mut self.towns[town].closed, closed);
+            if seen && was.is_some() == closed.is_some() {
+                continue;
+            }
+            if closed.is_some() {
+                // Somebody sees the houses and the prices there with no right to build.
+                if self.visible_objectives {
+                    self.towns[town].shut = !self.look_from_afar(town);
+                }
                 continue;
             }
             if self.binds {
@@ -1486,7 +1490,7 @@ impl Player {
         Plan {
             gross: brings + costs,
             ends,
-            cost: fixed + price,
+            cost: fixed + price + self.price_of_rights(ends),
             net: brings - fixed * prices.upkeep_per_year,
             loads,
             joined,
@@ -1524,6 +1528,21 @@ impl Player {
         let new = ends.iter().filter(without);
         let stations: f64 = new.map(|town| self.station_at(*town)).sum();
         stations + self.away(ends) * self.track_per_unit(1.15)
+    }
+
+    /// The rights that a line between two towns takes, each territory once.
+    fn rights_for(&self, ends: [usize; 2]) -> Vec<(i32, f64)> {
+        let mut rights: Vec<(i32, f64)> = Vec::new();
+        for right in ends.iter().filter_map(|town| self.towns[*town].closed) {
+            if rights.iter().all(|one| one.0 != right.0) {
+                rights.push(right);
+            }
+        }
+        rights
+    }
+
+    fn price_of_rights(&self, ends: [usize; 2]) -> f64 {
+        self.rights_for(ends).iter().map(|right| right.1).sum()
     }
 
     /// Whether a locomotive can run between two towns: an electric one needs a wire.
@@ -1753,9 +1772,11 @@ impl Player {
             && !self.apart.contains(&key)
     }
 
-    /// Whether the company has the rights at both.
+    /// Whether the company has the rights at both, or can buy them with the line.
     fn allowed(&self, ends: [usize; 2]) -> bool {
-        ends.iter().all(|town| self.towns[*town].closed.is_none())
+        let able = |right: &(i32, f64)| self.visible_objectives && right.1.is_finite();
+        let mut closed = ends.iter().filter_map(|town| self.towns[*town].closed);
+        closed.all(|right| able(&right))
     }
 
     /// Every plan of a line or a train, within `most` dollars.
@@ -1806,7 +1827,8 @@ impl Player {
                 let left = self.session.track_left();
                 let short = |left| self.pieces_for([a, b]) + self.kept_back > left;
                 let lacks = !joined && (left.is_some_and(short) || self.lacks_track([a, b]));
-                let out = lacks || self.fixed([a, b], joined) > most || !will_do([a, b], joined);
+                let least = self.fixed([a, b], joined) + self.price_of_rights([a, b]);
+                let out = lacks || least > most || !will_do([a, b], joined);
                 if out && self.knows([a, b]) {
                     continue;
                 }
@@ -2113,7 +2135,10 @@ impl Player {
         let price = plan.price;
         let mut train = plan;
         if !plan.joined {
-            let most = (plan.cost - price) * 1.5;
+            let rights = self.price_of_rights(plan.ends);
+            let most = (plan.cost - price - rights) * 1.5 + rights;
+            // A right that was bought is not taken back: the line is tried with it first.
+            let before = (rights > 0.0).then(|| self.as_it_stands());
             let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
                 return false;
             };
@@ -2126,7 +2151,7 @@ impl Player {
                 .map_or(0.0, |prices| prices.upkeep_per_year);
             let seen = Plan {
                 cost: cost + seen.price,
-                net: seen.net - cost * upkeep,
+                net: seen.net - (cost - rights) * upkeep,
                 loads: plan.loads,
                 ..seen
             };
@@ -2134,6 +2159,11 @@ impl Player {
             if !worth(&seen) {
                 // The track is taken back. The stations wait for another line, where they
                 // can stand without one.
+                if let Some(before) = before {
+                    self.go_back_to(before);
+                    self.apart.insert(places::key_of(plan.ends));
+                    return false;
+                }
                 for _ in 0..self.with_line {
                     self.undo();
                 }
@@ -2270,6 +2300,14 @@ impl Player {
         }
     }
 
+    /// The territory whose right the company lacks at a town, and the price of that: without
+    /// end where it is not for sale.
+    fn right_lacking(&self, town: usize) -> Option<(i32, f64)> {
+        let none = self.session.rights()?.lacking(self.towns[town].at)?;
+        let price = none.price.map_or(f64::INFINITY, |price| price as f64);
+        Some((none.territory, price))
+    }
+
     fn buy_right(&mut self, territory: i32) {
         let order = SessionOrder::BuyAccess { territory };
         if self.order(order).is_ok() {
@@ -2380,6 +2418,12 @@ impl Player {
         let stations: f64 = new.map(|town| self.station_at(*town)).sum();
         let track = self.away(ends) * self.track_per_unit(1.2);
         track + stations + self.rights_cost(ends)
+    }
+
+    /// The same with the right at the town where it begins.
+    fn whole_cost(&self, ends: [usize; 2], chains: &[Option<usize>]) -> f64 {
+        let first = self.towns[ends[0]].closed.map_or(0.0, |right| right.1);
+        first + self.hop_cost(ends, chains)
     }
 
     /// What the hops of a line that are still to be laid cost together, with the rights at the
@@ -2536,7 +2580,7 @@ impl Player {
                 .filter(|pair| !self.lacks_track(*pair))
                 .map(|pair| {
                     let new = pair.iter().filter(|town| chains[**town].is_none()).count();
-                    (self.hop_cost(pair, &chains) / new as f64, pair)
+                    (self.whole_cost(pair, &chains) / new as f64, pair)
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let Some((each, hop)) = hop else {
@@ -2582,7 +2626,7 @@ impl Player {
                 .filter(|pair| self.allowed(*pair) && self.open(*pair))
                 .filter(|pair| pair.iter().any(|town| chains[*town].is_none()))
                 .filter(|pair| !self.lacks_track(*pair))
-                .map(|pair| (self.hop_cost(pair, &chains) / self.away(pair), pair))
+                .map(|pair| (self.whole_cost(pair, &chains) / self.away(pair), pair))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let each = match hop {
                 Some((each, _)) => each,

@@ -41,6 +41,13 @@ const HOUSES_KEPT: f64 = 0.75;
 /// A place for a station of a town, or one that stands: the number of the place, and where.
 type Choice = (usize, Option<Site>);
 
+/// What a try on a copy goes back to.
+pub(super) struct Before {
+    session: Session,
+    towns: Vec<super::Town>,
+    told: (usize, usize),
+}
+
 impl Player {
     /// Where a station serves a town, if only it can stand there: the nearest first.
     fn around(&self, town: usize) -> impl Iterator<Item = Site> {
@@ -78,6 +85,15 @@ impl Player {
             }
         }
         found
+    }
+
+    /// A place to look at a town from where the company has no right to build: the nearest that
+    /// would do if it had.
+    pub(super) fn site_to_see(&self, town: usize) -> Option<Site> {
+        self.around(town).find(|(at, heading)| {
+            let refused = self.session.check_trackside_station(*at, *heading).err();
+            self.may_stand(*at, *heading) || matches!(refused, Some(StationRefusal::NoRights(_)))
+        })
     }
 
     /// The place for a town's station: the nearest, or the one whose turn it is.
@@ -133,8 +149,66 @@ impl Player {
     /// Joins two towns by track, with stations where there are none. What it cost, or `None`,
     /// and then nothing is changed. `most` is all it may cost. Where houses stand in the way of
     /// track, the places are those that the cheapest way leads between.
+    /// The rights it takes are bought with the line and count with its cost.
     pub(super) fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         self.short_of_money = false;
+        let rights = self.rights_for(ends);
+        if rights.is_empty() || !self.visible_objectives {
+            return self.lay_between(ends, most);
+        }
+        // All on a copy of the game, as where houses go: a right is not given back.
+        let before = self.as_it_stands();
+        let price: f64 = rights.iter().map(|right| right.1).sum();
+        let bought = price <= most.min(self.spare())
+            && rights.iter().all(|(territory, _)| {
+                let territory = *territory;
+                self.order(SessionOrder::BuyAccess { territory }).is_ok()
+            });
+        for town in 0..self.towns.len() {
+            self.towns[town].closed = self.right_lacking(town);
+        }
+        let cost = bought
+            .then(|| self.lay_between(ends, most - price))
+            .flatten();
+        if cost.is_none() {
+            let short = self.short_of_money;
+            self.go_back_to(before);
+            self.short_of_money = short;
+            self.apart.insert(key_of(ends));
+            return None;
+        }
+        self.note(format!(
+            "bought the rights for it, ${:.0}K",
+            price / 1_000.0
+        ));
+        self.apart.clear();
+        self.look_round();
+        cost.map(|cost| cost + price)
+    }
+
+    /// The game and what it knows of the towns, to go back to where a line that was tried on a
+    /// copy cannot be laid.
+    pub(super) fn as_it_stands(&self) -> Before {
+        Before {
+            session: self.session.clone(),
+            towns: self.towns.clone(),
+            told: (self.decisions.len(), self.diary.len()),
+        }
+    }
+
+    pub(super) fn go_back_to(&mut self, before: Before) {
+        assert_eq!(
+            self.session.tick(),
+            before.session.tick(),
+            "no day passes on a copy"
+        );
+        (self.session, self.towns) = (before.session, before.towns);
+        self.decisions.truncate(before.told.0);
+        self.diary.truncate(before.told.1);
+        self.held = self.access();
+    }
+
+    fn lay_between(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         // An event may have taken a station away since the line was planned.
         let there = self.session.built_stations();
         let lost = |town: &usize| {
@@ -183,7 +257,7 @@ impl Player {
         full: &[usize],
         most: f64,
     ) -> Option<f64> {
-        let (kept, told) = (self.session.clone(), self.decisions.len());
+        let before = self.as_it_stands();
         let mut left = most;
         let room = full.iter().all(|town| match self.make_room(*town, left) {
             Some(cost) => {
@@ -193,10 +267,8 @@ impl Player {
             None => false,
         });
         let cost = room.then(|| self.lay_the_cheapest(ends, left)).flatten();
-        assert_eq!(self.session.tick(), kept.tick(), "no day passes on a copy");
         if cost.is_none() {
-            self.session = kept;
-            self.decisions.truncate(told);
+            self.go_back_to(before);
             if !room {
                 self.apart.insert(key_of(ends));
             }
@@ -335,7 +407,7 @@ impl Player {
 }
 
 /// Two towns as they are remembered, whichever comes first.
-fn key_of([a, b]: [usize; 2]) -> [usize; 2] {
+pub(super) fn key_of([a, b]: [usize; 2]) -> [usize; 2] {
     [a.min(b), a.max(b)]
 }
 

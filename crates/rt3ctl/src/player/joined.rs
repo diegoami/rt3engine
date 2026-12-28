@@ -71,7 +71,11 @@ impl Player {
     /// Looks at the goods and the houses of a town without building there. `false` where no
     /// station can stand.
     pub(super) fn look_from_afar(&mut self, town: usize) -> bool {
-        let Some((at, _)) = self.site(town) else {
+        let seen = match self.towns[town].closed {
+            Some(_) => self.site_to_see(town),
+            None => self.site(town),
+        };
+        let Some((at, _)) = seen else {
             return false;
         };
         let size = self.size_for(town, f64::INFINITY);
