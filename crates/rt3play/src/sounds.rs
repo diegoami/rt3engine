@@ -319,7 +319,7 @@ impl Sounds {
         if self.silenced {
             return;
         }
-        let whistles = trains.whistles.into_iter().map(|sounding| Once {
+        let whistles = trains.once.into_iter().map(|sounding| Once {
             sounding,
             after: 0.0,
             hertz: None,

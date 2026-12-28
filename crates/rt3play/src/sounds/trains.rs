@@ -39,7 +39,7 @@ const ELECTRIC: u32 = 2;
 const NEAR: f64 = 92.0;
 const FAR: f64 = 64.0 * NEAR;
 /// A chug beside a whistle at the same place, as it was measured in the running original.
-const CHUG: f64 = 0.35;
+const CHUG: f64 = 0.84;
 /// So much of it has either ear for a sound straight ahead: a whistle 219 units away had 0.175.
 pub(super) const EAR: f64 = 0.42;
 /// And of one that has no place, which the original puts at the ear itself: measured of a wood
@@ -86,6 +86,32 @@ pub struct Running {
     pub top: f64,
     /// It takes on or puts off at a stop.
     pub at_stop: bool,
+    pub trouble: Option<Trouble>,
+}
+
+/// What has gone wrong with a train.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trouble {
+    BrokenDown,
+    Crashed,
+}
+
+impl Trouble {
+    /// Its file, and how many times as far as a whistle's it carries (`0x0045d2e0`).
+    fn begins(self) -> (&'static str, f64) {
+        match self {
+            Trouble::BrokenDown => ("train_breakdown", 1.5),
+            Trouble::Crashed => ("train_crash", 2.0),
+        }
+    }
+
+    /// What sounds in place of the chug (`0x0045d1e0`).
+    fn goes_on(self) -> &'static str {
+        match self {
+            Trouble::BrokenDown => "train_breakdown_loop",
+            Trouble::Crashed => "train_burning",
+        }
+    }
 }
 
 /// Who listens: the eye of the view, and which way is right of it.
@@ -152,17 +178,19 @@ impl Sounding {
 }
 
 /// What is heard of the trains: the chug of each that is near enough, by its number, and the
-/// whistles that begin now.
+/// whistles and mishaps that begin now.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Trains {
     pub chugs: Vec<(usize, Sounding)>,
-    pub whistles: Vec<Sounding>,
+    pub once: Vec<Sounding>,
 }
 
-/// Remembers which trains stood at a stop.
+/// Remembers which trains stood at a stop, and which were in trouble.
 #[derive(Debug, Clone, Default)]
 pub struct Yard {
     stood: Vec<usize>,
+    /// `None` before the trains were seen: what was then is not heard.
+    troubled: Option<Vec<(usize, Trouble)>>,
 }
 
 impl Yard {
@@ -173,20 +201,36 @@ impl Yard {
         types: &HashMap<String, Voices>,
     ) -> Trains {
         let mut heard = Trains::default();
+        let new = |train: &Running| {
+            let trouble = train.trouble?;
+            let known = self.troubled.as_ref()?.contains(&(train.id, trouble));
+            (!known).then_some(trouble)
+        };
         for train in trains {
+            // It carries farther than a chug.
+            if let Some((file, carries)) = new(train).map(Trouble::begins) {
+                let loud = ear.hears_of(train.at, NEAR * carries, FAR * carries);
+                if loud != [0.0; 2] {
+                    heard.once.push(Sounding {
+                        file: file.into(),
+                        speed: 1.0,
+                        loud,
+                    });
+                }
+            }
             let loud = ear.hears(train.at);
             let Some(voices) = types.get(&train.locomotive).filter(|_| loud != [0.0; 2]) else {
                 continue;
             };
             let (speed, strong) = chugs(train.speed, train.top, voices.electric);
             let chug = Sounding {
-                file: voices.chug.into(),
+                file: train.trouble.map_or(voices.chug, Trouble::goes_on).into(),
                 speed,
                 loud: loud.map(|ear| ear * (CHUG * strong) as f32),
             };
             heard.chugs.push((train.id, chug));
-            if self.stood.contains(&train.id) && !train.at_stop {
-                heard.whistles.push(Sounding {
+            if self.stood.contains(&train.id) && !train.at_stop && train.trouble.is_none() {
+                heard.once.push(Sounding {
                     file: voices.whistle.into(),
                     speed: 1.0,
                     loud,
@@ -198,6 +242,8 @@ impl Yard {
         heard.chugs.truncate(HEARD);
         let stand = trains.iter().filter(|train| train.at_stop);
         self.stood = stand.map(|train| train.id).collect();
+        let troubled = trains.iter().filter_map(|one| Some((one.id, one.trouble?)));
+        self.troubled = Some(troubled.collect());
         heard
     }
 }
@@ -249,18 +295,16 @@ mod tests {
             speed: 0.0,
             top: 60.0,
             at_stop,
+            trouble: None,
         };
         let mut yard = Yard::default();
         let mut hear = |trains: &[Running]| yard.hear(trains, &EAST, &types);
-        assert!(
-            hear(&[train(false, 0.0)]).whistles.is_empty(),
-            "it only runs"
-        );
+        assert!(hear(&[train(false, 0.0)]).once.is_empty(), "it only runs");
         let stands = hear(&[train(true, 0.0)]);
-        assert_eq!((stands.chugs.len(), stands.whistles.len()), (1, 0));
+        assert_eq!((stands.chugs.len(), stands.once.len()), (1, 0));
         let leaves = hear(&[train(false, 0.0)]);
-        assert_eq!(&*leaves.whistles[0].file, "whistle_big_steam_01");
-        assert!(hear(&[train(false, 0.0)]).whistles.is_empty(), "once");
+        assert_eq!(&*leaves.once[0].file, "whistle_big_steam_01");
+        assert!(hear(&[train(false, 0.0)]).once.is_empty(), "once");
         assert_eq!(hear(&[train(false, 9_000.0)]), Trains::default());
         let many: Vec<Running> = (0..40)
             .map(|id| Running {
@@ -274,6 +318,37 @@ mod tests {
     }
 
     #[test]
+    fn a_mishap_is_heard_once_and_then_another_sound_for_the_chug() {
+        let voices = Voices {
+            chug: CHUGS[0],
+            whistle: WHISTLES[0],
+            electric: false,
+        };
+        let types = HashMap::from([("One".to_string(), voices)]);
+        let train = |trouble| Running {
+            id: 7,
+            locomotive: "One".to_string(),
+            at: [0.0, 0.0, 100.0],
+            speed: 0.0,
+            top: 60.0,
+            at_stop: false,
+            trouble,
+        };
+        let mut yard = Yard::default();
+        let broken = [train(Some(Trouble::BrokenDown))];
+        let mut hear = |trains: &[Running]| yard.hear(trains, &EAST, &types);
+        assert!(hear(&broken).once.is_empty(), "it was so before");
+        assert_eq!(&*hear(&[train(None)]).chugs[0].1.file, "chug_steam_01");
+        let begins = hear(&broken);
+        assert_eq!(&*begins.once[0].file, "train_breakdown");
+        assert_eq!(&*begins.chugs[0].1.file, "train_breakdown_loop");
+        assert!(hear(&broken).once.is_empty(), "once");
+        let crash = hear(&[train(Some(Trouble::Crashed))]);
+        assert_eq!(&*crash.once[0].file, "train_crash");
+        assert_eq!(&*crash.chugs[0].1.file, "train_burning");
+    }
+
+    #[test]
     fn every_locomotive_of_the_original_has_its_sounds() {
         let Some(home) = std::env::var_os("RT3_HOME") else {
             eprintln!("RT3_HOME unset; skipping the locomotives' sounds");
@@ -283,6 +358,11 @@ mod tests {
         let types = read(home);
         assert_eq!(types.len(), 66);
         let sounds = super::super::effects::read(&home.join("Data/Sound/RT3SoundTrains.PK4"));
+        for trouble in [Trouble::BrokenDown, Trouble::Crashed] {
+            for file in [trouble.begins().0, trouble.goes_on()] {
+                assert!(sounds.iter().any(|(one, _)| one == file), "{file}");
+            }
+        }
         for (name, voices) in &types {
             for file in [voices.chug, voices.whistle] {
                 assert!(sounds.iter().any(|(one, _)| one == file), "{name}: {file}");

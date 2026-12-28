@@ -13,14 +13,15 @@ heard it on Windows yet**, and on Linux it was held against the original by reco
 - **M** silences all and brings it back where it was. **N** has the next piece.
 - **On Linux** a program has sound that was built with `--features device`, for which the package `libasound2-dev` has to be there:
   `cargo build --release -p rt3play --features device`. On Windows it always has it.
-- **Trains** of the company chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
+- **Trains,** those of other companies too, chug, each as its locomotive does, faster with their speed, and whistle as they leave a stop. What is far from the eye is quieter,
   and what is at the right is heard there. As in the original a pause does not silence them.
 - **Buildings** near by are heard at work, each type with its own sounds, those that the original has silent not.
 - **Rain and thunder** are heard where the 3D view of a graphics card draws them.
 - **Words are spoken** for the 16 maps of the original's campaign: as a new game begins, when it is won and when it is lost. The music waits for them.
   They have a loudness of their own, and are remembered as *speech*.
 - **The country** is heard about the eye: woods, marshes, mountains, rivers and the sea, the wind high up, crickets at night, and creatures now and then.
-- **Not there yet:** trains of others, breakdowns, and the sounds of the start screen.
+- **A train that breaks down or crashes** is heard, farther than a whistle, and then its wreck or its repair in place of the chug.
+- **Not there yet:** the sounds of the start screen.
 
 ## The original's music
 
@@ -69,11 +70,15 @@ their number (`0x0045ea20`). `sounds::effects` has those of the table that we us
 | As loud as it can be up to 92 units, then as 92 / distance, and nothing beyond 5,888 | `0x0045d130`, `0x0045d2e0`, `0x0056a520` | one distance: 0.175 for either ear at 219 units |
 | It whistles as it leaves a stop, and by the key W | `0x004aed60`, `0x00441885` | twice by itself in 40 s with one stop between; the second place was not told apart |
 | Chug and whistle sound in a pause | | yes, both |
+| Every train sounds, whoever owns it | `0x004ad7a0`, `0x004ada00` | not listened to |
+| A breakdown carries 1.5 times as far as a whistle, a crash twice | `0x0045d2e0` | 0.262 and 0.348 at 219 units; ours by the rule 0.265 and 0.353 |
+| Then *Train_Breakdown_loop* or *Train_Burning* in the chug's place, by the same law of speed | `0x0045d1e0` | both, at 0.8 of the file's speed, as for a train that stands |
 
 - The distance of 219 units is from the locomotive's length in the picture: 97.8 units on 203 dots.
-- *Declared:* a chug has 0.35 of a whistle's loudness at the same place (0.054 for 0.175, of one train); how far left or right a sound is heard; at most 12
-  trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. A game without pull has no
-  speeds, and its trains chug as if they stood.
+- *Declared:* a chug has 0.84 of a whistle's loudness at the same place, measured of one train (0.128 at 41 % of its speed, and 0.120 of the two loops while it
+  stood; by the law 0.130 and 0.118). Until 2026-12-28 it had 0.35 here, from a comparison that did not line up; how far left or right a sound is heard; at most 12
+  trains at a time, the loudest. The original lets a train be heard only while its part of the map is in view; here the distance alone counts. How fast a train of others goes is told by its movement
+  and what it runs up to.
 
 ## Buildings, weather and words
 
