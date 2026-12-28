@@ -10,6 +10,8 @@ use crate::text;
 const INK: Rgb = [255, 222, 130];
 const BACKING: Rgb = [20, 25, 30];
 const WHITE: Rgb = [250, 250, 246];
+/// Measured in the original's *Thames River*.
+const YELLOW: Rgb = [254, 254, 174];
 const SHADOW: Rgb = [24, 20, 18];
 const PADDING: i64 = 4;
 
@@ -25,6 +27,8 @@ pub(crate) struct Mark<'a> {
     label: [i64; 4],
     /// The stars under it: which image of the original's they are, and their place.
     stars: Option<(usize, [i64; 4])>,
+    /// Whether it is a river's or a sea's, which has no mark.
+    of_land: bool,
 }
 
 /// How a town's name is written.
@@ -106,6 +110,12 @@ const IMAGES: usize = 150;
 const STAR_SIZE: f64 = 0.405;
 
 impl<'a> Mark<'a> {
+    /// As the name of a river, a sea or a mountain: in yellow, and with no mark.
+    pub fn of_land(mut self) -> Mark<'a> {
+        self.of_land = true;
+        self
+    }
+
     /// With so many stars under its name, in place of the mark.
     pub fn starred(mut self, stars: Option<f64>) -> Mark<'a> {
         let (Some((skin, board)), Some(stars)) = (&self.skin, stars.filter(|all| *all > 0.0))
@@ -168,6 +178,7 @@ impl<'a> Mark<'a> {
             style,
             label: [left, top, wide, high],
             stars: None,
+            of_land: false,
         })
     }
 
@@ -178,6 +189,9 @@ impl<'a> Mark<'a> {
 
     /// What it covers: the name and the mark.
     pub fn rects(&self) -> [[i64; 4]; 2] {
+        if self.of_land {
+            return [self.label; 2];
+        }
         let mark = [self.at.0 - 4, self.at.1 - 4, 9, 9];
         [self.label, self.stars.map_or(mark, |(_, stars)| stars)]
     }
@@ -224,12 +238,13 @@ impl<'a> Mark<'a> {
         let drawn = starred.is_some_and(|((image, [x, y, w, h]), (skin, board))| {
             skin.image(frame, board, (STARS, image), (x, y), Some((w, h)))
         });
-        if !drawn {
+        if !drawn && !self.of_land {
             text::rect(frame, x - 4, y - 4, 9, 9, BACKING);
             text::rect(frame, x - 2, y - 2, 5, 5, INK);
         }
         if let Some((skin, board)) = &self.skin {
-            let inks = [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, WHITE)];
+            let ink = if self.of_land { YELLOW } else { WHITE };
+            let inks = [(2, 2, SHADOW), (1, 1, SHADOW), (0, 0, ink)];
             if self.style.grown().is_some_and(|times| times > 1.02) {
                 let letters = Letters::of(skin, board, self.name, [wide, high]);
                 for (dx, dy, ink) in inks {
@@ -595,6 +610,18 @@ mod tests {
         assert!(shows.windows(2).all(|two| two[0] > two[1]), "{shows:?}");
         assert!(shows[0] == 256 && shows[3] >= 70);
         assert_eq!((at(0.05), at(0.0)), (None, None));
+    }
+
+    #[test]
+    fn a_rivers_name_has_no_mark() {
+        let ground = [0, 60, 0];
+        let mut frame = Frame::new(100, 60, ground);
+        let mark = Mark::of(&frame, None, "Thames", (50, 40), Style::flat(false));
+        let mark = mark.expect("in the frame").of_land();
+        mark.draw(&mut frame);
+        assert_eq!(frame.pixel(50, 40), ground);
+        assert_eq!(mark.rects()[0], mark.rects()[1]);
+        assert!(frame.rgba.chunks(4).any(|dot| dot[..3] == INK));
     }
 
     #[test]

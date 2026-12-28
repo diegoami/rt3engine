@@ -4568,6 +4568,39 @@ impl SessionHost {
         self.card.frame(&of, (built, laid), near, &camera)
     }
 
+    /// How the name of a place is written in perspective, where a cell in the middle is so
+    /// many pixels wide.
+    fn name_style(&self, at: WorldPoint, detail: f64, goal: bool) -> Option<Style> {
+        let near = self.nearness(at)?;
+        // So wide is a cell there, and so far off is it.
+        let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
+        let away = focal * scene::CELL_UNITS as f64 / (detail * near);
+        Style::at(near, away, goal)
+    }
+
+    /// Writes the map's names of its rivers, seas and mountains, where there is room beside
+    /// those of its towns.
+    fn draw_names_of_the_land(&self, frame: &mut Frame, taken: &mut Vec<[i64; 4]>) {
+        let detail = f64::from(self.core.view().px_per_cell()) * self.lens;
+        for label in self.assets.iter().flat_map(|all| &all.labels) {
+            let at = label.at.map(f64::from);
+            let style = self.name_style(at, detail, false);
+            let (Some(style), Some((x, y))) = (style, self.screen(at)) else {
+                continue;
+            };
+            let at = (x.round() as i64, y.round() as i64);
+            let skin = self.skin.as_deref();
+            let mark = crate::landmarks::Mark::of(frame, skin, &label.name, at, style);
+            let Some(mark) = mark.map(|mark| mark.of_land()) else {
+                continue;
+            };
+            if mark.has_room(taken) {
+                mark.draw(frame);
+                taken.extend(mark.rects());
+            }
+        }
+    }
+
     /// Draws the borders on the ground, under everything that moves.
     fn draw_borders(&self, backdrop: &mut raster3d::Backdrop, camera: &raster3d::Camera3) {
         let Some(terrain) = self.terrain.as_ref() else {
@@ -4712,14 +4745,7 @@ impl SessionHost {
                     None => place.name.clone(),
                 };
                 let style = match self.in_perspective() {
-                    true => {
-                        (self.nearness(place.at)).and_then(|near| {
-                            // So wide is a cell there, and so far off is it.
-                            let focal = raster3d::FOCAL_HEIGHTS * f64::from(self.height);
-                            let away = focal * scene::CELL_UNITS as f64 / (detail * near);
-                            Style::at(near, away, named)
-                        })
-                    }
+                    true => self.name_style(place.at, detail, named),
                     false => Some(Style::flat(named)),
                 };
                 let (Some(style), Some((x, y))) = (style, self.screen(place.at)) else {
@@ -4745,6 +4771,9 @@ impl SessionHost {
                 mark.draw(&mut frame);
                 taken.extend(mark.rects());
             }
+        }
+        if self.in_perspective() {
+            self.draw_names_of_the_land(&mut frame, &mut taken);
         }
         if !flies {
             self.draw_signs(&mut frame, taken);

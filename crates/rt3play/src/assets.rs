@@ -476,6 +476,8 @@ pub struct Assets {
     /// The map's file, and the installation, which the graphics card's ground is
     /// read from when there is one.
     pub map: Vec<u8>,
+    /// Its names of rivers, seas and mountains.
+    pub labels: Vec<rt3_kit::labels::Label>,
     root: PathBuf,
 }
 
@@ -554,6 +556,7 @@ impl Assets {
             vehicles: RefCell::new(HashMap::new()),
             buildings: BuildingModels::new(models, station).with_fittings(fittings),
             map: Vec::new(),
+            labels: Vec::new(),
             root: root.to_path_buf(),
         })
     }

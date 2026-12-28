@@ -58,6 +58,7 @@ pub mod formats;
 pub mod ground;
 pub mod imb;
 pub mod install;
+pub mod labels;
 pub mod locomotives;
 pub mod map;
 pub mod money;
