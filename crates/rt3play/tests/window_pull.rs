@@ -370,6 +370,8 @@ fn a_line_over_the_alps_says_what_its_grade_means() {
         .max_by(|a, b| climb(a).total_cmp(&climb(b)))
         .expect("a slope by the town");
     window.click_control(Control::Tool(Tool::Station), 60);
+    // Locked: a flexible station would turn along its line, and the drag begins at its end.
+    window.click_control(Control::Flexible(false), 60);
     for (index, at) in [from, to].iter().enumerate() {
         let spot = pixel_over(&mut window, *at, true);
         window.click(spot, 61 + 100 * index as u64);
