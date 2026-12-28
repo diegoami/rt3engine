@@ -398,6 +398,9 @@ fn a_train_says_what_it_carries_and_the_ledger_what_each_year_brought() {
     window.click_control(Control::Ledger, 2_400);
     settle(&mut window, 2_450);
     settle(&mut window, 2_460);
+    // It opens with the company at a glance.
+    window.click_control(Control::TurnLedger(LedgerPage::Accounts), 2_470);
+    settle(&mut window, 2_480);
     whole(window.chrome.cargo_desk_rect().expect("the ledger"));
     let rows = window.host.railway().ledger;
     assert!(rows[0].head && rows[0].name.starts_with("18"), "{rows:?}");
@@ -729,6 +732,9 @@ fn ireland_shows_its_passengers() {
     window.click_control(Control::Ledger, 2_500);
     settle(&mut window, 2_600);
     settle(&mut window, 2_700);
+    // It opens with the company at a glance.
+    window.click_control(Control::TurnLedger(LedgerPage::Accounts), 2_710);
+    settle(&mut window, 2_720);
     assert!(window
         .host
         .railway()
@@ -1189,13 +1195,15 @@ fn every_page_of_the_ledger_is_read() {
             assert_eq!(line.cells.len(), lists.heads.len(), "{page:?}");
         }
         // The headings are as wide as what stands under them.
-        let heads = (0..lists.heads.len()).map(|column| {
-            window
-                .chrome
-                .rect_of(Control::SortLedger(column))
-                .expect("a heading")
-        });
+        let heads = (0..lists.heads.len())
+            .filter_map(|column| window.chrome.rect_of(Control::SortLedger(column)));
         let heads: Vec<_> = heads.collect();
+        // The rows of a table have an order of their own, and no heading changes it.
+        let sorted = match page.is_a_table() || page == LedgerPage::Accounts {
+            true => 0,
+            false => lists.heads.len(),
+        };
+        assert_eq!(heads.len(), sorted, "{page:?}");
         for pair in heads.windows(2) {
             assert!(pair[0].right() <= pair[1].x + 12, "{page:?}: {pair:?}");
         }
@@ -1234,6 +1242,22 @@ fn every_page_of_the_ledger_is_read() {
                 // The last year stands first in the rows and last in the curves.
                 let last = lists.curves[0].1.last().copied();
                 assert_eq!(lists.lines[0].cells[1].value, last);
+            }
+            LedgerPage::Overview => {
+                assert!(lists.title.starts_with("Investors are "), "{}", lists.title);
+                assert!(lists.title.contains(" Economy: "), "{}", lists.title);
+                assert_eq!(lists.heads.len(), 4, "three years");
+            }
+            LedgerPage::Haulage => {
+                assert_eq!(lists.heads.len(), 5, "three years, and all of them");
+                // No train ran.
+                assert_eq!(lists.lines[0].cells[1].words, "0");
+            }
+            LedgerPage::Companies => {
+                assert_eq!(lists.lines[0].cells[0].words, "Your company");
+                let running = window.host.session().rivals();
+                let running = running.iter().filter(|one| one.ended.is_none());
+                assert_eq!(lists.lines.len(), running.count() + 1);
             }
             LedgerPage::Cargo => {
                 let names = window.host.railway().cargo_names.len();

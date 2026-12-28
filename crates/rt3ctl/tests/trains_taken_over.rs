@@ -230,6 +230,10 @@ fn what_was_earned_before_is_in_the_books() {
         let paid: f64 = paid.iter().filter_map(|line| books.line(*line, 0)).sum();
         let [loads, _] = books.hauled(Hauled::All, 0).expect("the year's loads");
         assert_eq!(paid > 0.0, loads > 0.0);
+        let did = session.haulage(Some(year));
+        near(did.loads.iter().sum(), loads);
+        let all = session.haulage(None);
+        assert!(all.miles[1] >= did.miles[1] && all.breakdowns >= did.breakdowns);
 
         let state = session.state_digest();
         session.step();
