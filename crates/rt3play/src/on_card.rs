@@ -448,7 +448,14 @@ impl OnCard {
     pub(crate) fn trees_near(&self, grove: &Grove, at: WorldPoint, reach: f64) -> Vec<Tree> {
         let given = self.given.borrow();
         let all = given.iter().filter_map(|given| given.trees.as_ref());
-        let near = all.flat_map(|(_, trees)| trees);
+        // They stand by rows of the terrain's cells, the south first.
+        let row = |north: f64| (north / CELL_UNITS as f64).floor();
+        let [south, north] = [-reach, reach].map(|by| row(at[1] + by));
+        let near = all.flat_map(|(_, trees)| {
+            let first = trees.partition_point(|tree| row(foot(tree)[1]) < south);
+            let last = trees.partition_point(|tree| row(foot(tree)[1]) <= north);
+            &trees[first..last]
+        });
         let near = near.filter(|tree| engine::track::distance(foot(tree), at) < reach);
         let near = near.filter_map(|tree| {
             let model = grove.kinds().get(usize::from(tree.model))?.as_ref()?;
