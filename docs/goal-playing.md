@@ -33,7 +33,7 @@ orders, answers and what the *running* game does may cross. With one machine alo
 | # | Item | State | Result |
 | --- | --- | --- | --- |
 | 1 | **The memory test:** the 28 maps left, seed 302, with and without `--anew`. Condition: all 34 the same digest | open | 6 of 6 with the mend |
-| 2 | **Version 9 judged:** parts 1 and 3 of `look-games.txt` (part 2 is on Drive, unread), then `tools/bot-judge.py` by the condition on [its page](evidence/bot-look-v1.md). It holds: merge it. It misses: leave it out and say so on the page | open | |
+| 2 | **Version 9 judged:** parts 1 and 3 of `look-games.txt` (part 2 is on Drive, unread), then `tools/bot-judge.py` by the condition on [its page](evidence/bot-look-v1.md). It holds: bring it in by `evidence/bot-trials/look-sooner.patch`, as the page says. It misses: leave it out and say so on the page | open | |
 | 3 | **The mirror's second round:** `mirrored-again-games.txt`, seeds 361 to 364, commit 8ad19a90, the same condition as the first, which missed. If it misses again, item 7 is parked and the page says that the bot's play cannot be claimed there | open | |
 | 4 | **The adapter's faults** (Lab room): a line into the middle of the own line, `build-industry`, several cargoes at a stop; then **one whole rehearsal game whose every refusal is looked at by hand.** Done when a whole game has none of ours | open | 16 of 44 joined |
 | 5 | **The Lab beside the original** on two more starts, one with a line at once, one on another map | open | one start: they part no further than the original from itself |

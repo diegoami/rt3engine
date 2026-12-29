@@ -20,8 +20,7 @@ use serde_json::{json, Value};
 /// several places for a station where houses stand in the way (`places.rs`). 6 lays the lines for which
 /// the map offers something (`offers.rs`). 7 took what a city pays for being connected off the
 /// cost of the line, and was left out. 8 is 6 with a wire over its railway where electric
-/// locomotives are worth it (`wire.rs`). 9, on the branch `claude/track-a-gameplay` alone, looks
-/// round again each quarter as long as it has no train; it was not judged yet.
+/// locomotives are worth it (`wire.rs`).
 pub(crate) const BOT_VERSION: u32 = 8;
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
