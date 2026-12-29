@@ -4,11 +4,11 @@
 use raster2d::{Frame, Rgb};
 
 use super::places::{self, Closed};
-use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
+use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region, Roll};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
 use crate::edition;
-use crate::railway::{CargoSheet, TakeCard};
+use crate::railway::{CargoSheet, TakeCard, WorksPage};
 use crate::skin::Face;
 use crate::text;
 use client_core::Tool;
@@ -404,7 +404,7 @@ impl Chrome {
                 let card = self.railway.works.as_ref();
                 card.is_some_and(|card| card.works == Some(works))
             }
-            Control::OwnWorks(own) => self.own_works == own,
+            Control::OwnWorks(page) => self.works_page == page,
             Control::Train(id) => self.railway.owned == Some(id),
             Control::MapCargo(index) => self.is_mapped(index),
             Control::Overlook(what) => self
@@ -520,22 +520,19 @@ impl Chrome {
             return;
         }
         if let Control::Works(works) = placed.control {
-            let rows = self.works_listed();
-            if let Some(one) = rows.iter().find(|one| one.works == works) {
-                self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
-                self.draw_makes(frame, r, &one.makes);
-            }
+            self.draw_works_row(frame, works, r, look);
             return;
         }
-        if let Control::OwnWorks(own) = placed.control {
-            self.draw_works_page(frame, own, r, look);
+        if let Control::OwnWorks(page) = placed.control {
+            self.draw_works_page(frame, page, r, look);
+            return;
+        }
+        if let Control::SortRows(column) = placed.control {
+            self.draw_heading(frame, column, r, look);
             return;
         }
         if let Control::Firm(company) = placed.control {
-            let mut rows = self.railway.companies.iter();
-            if let Some(one) = rows.find(|one| one.id == company) {
-                self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
-            }
+            self.draw_company_row(frame, company, r, look);
             return;
         }
         if let Control::Engine(index) = placed.control {
@@ -581,14 +578,12 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(rows)
-            | Control::NewsScroll(rows)
-            | Control::CargoScroll(rows)
-            | Control::TableScroll(rows)
-            | Control::BankScroll(rows) => {
-                let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
-                self.game_image(frame, arrow + usize::from(down), r)
-            }
+            Control::Scroll(by) => self.arrow(frame, r, Roll::Rows, by, down),
+            Control::NewsScroll(by) => self.arrow(frame, r, Roll::News, by, down),
+            Control::CargoScroll(by) => self.arrow(frame, r, Roll::Cargo, by, down),
+            Control::TableScroll(by) => self.arrow(frame, r, Roll::Table, by, down),
+            Control::BankScroll(by) => self.arrow(frame, r, Roll::Bank, by, down),
+            Control::LogScroll(by) => self.arrow(frame, r, Roll::Log, by, down),
             Control::Camera(camera) => match camera {
                 Camera::MapRight => self.game_control(frame, 2043, r, down),
                 Camera::MapLeft => self.game_control(frame, 2044, r, down),
@@ -932,63 +927,43 @@ impl Chrome {
         }
     }
 
+    fn arrow(&self, frame: &mut Frame, r: Rect, roll: Roll, by: i32, down: bool) -> bool {
+        self.draw_arrow(frame, r, roll, by > 0, down);
+        true
+    }
+
     /// The list of stations or trains, under its rows; tall, it stands over the
     /// world.
     fn draw_list(&self, frame: &mut Frame) {
         if self.tall() {
             let room = self.of_place(&places::TALL);
-            let felt = Rect {
-                h: self.pane().y - room.y + self.art(4.0),
-                ..room
-            };
-            if !self.game_image(frame, FELT_SHEET, felt) {
-                fill(frame, felt, FELT);
+            if !self.game_image(frame, FELT_SHEET, room) {
+                fill(frame, room, FELT);
             }
-            edge(frame, felt, WOOD_EDGE);
+            edge(frame, room, WOOD_EDGE);
         }
+        self.draw_bar(frame, Roll::Rows);
         if let Some(tab) = self.expand_tab() {
             self.skin
                 .image(frame, &self.board, (GAME, EXPAND_TAB), (tab.x, tab.y), None);
         }
         let words = match self.showing() {
             Pane::Industries => self.railway.no_industries.as_deref().unwrap_or_default(),
-            Pane::Market if self.own_works => "You own no industry.",
-            Pane::Market => "There is no industry for sale here.",
+            Pane::Market => self.no_works(),
             Pane::Trains => "You have no train yet. Buy one with the train hammer.",
             _ => "You have no station yet. Build one with the station hammer.",
         };
         if self.listed() == 0 {
-            let mut room = self.pane();
-            if let Some(pages) = self.works_pages().first() {
-                // Under the row of its two pages.
-                let under = pages.rect.bottom() + self.art(8.0);
-                room = Rect {
-                    y: under,
-                    h: room.bottom() - under,
-                    ..room
-                };
-            }
+            let pane = self.pane();
+            // Under the headings.
+            let over = self.over_rows();
+            let room = Rect {
+                y: pane.y + over,
+                h: pane.h - over,
+                ..pane
+            };
             self.paragraphs(frame, room, &[(words.to_string(), MUTED)]);
         }
-    }
-
-    /// One half of the first row of the list of industry: how many one owns, what they are
-    /// worth and earned, or how many are for sale.
-    fn draw_works_page(&self, frame: &mut Frame, own: bool, r: Rect, look: Look) {
-        let mine = &self.railway.own_works;
-        let words = match own {
-            true if mine.count == 0 => ["Yours: none".to_string(), String::new()],
-            true => {
-                let worth = Some(&mine.worth).filter(|worth| !worth.is_empty());
-                let worth = worth.map_or(String::new(), |worth| format!(", {worth}"));
-                [format!("Yours: {}{worth}", mine.count), mine.earned.clone()]
-            }
-            false => {
-                let count = self.railway.for_sale.len();
-                [format!("For sale: {count}"), String::new()]
-            }
-        };
-        self.draw_row(frame, r, look, words);
     }
 
     /// One type of the list of industries: its name and price, and its trade.
@@ -1532,6 +1507,7 @@ impl Chrome {
                 Control::Train(id) => self.train_told(id),
                 Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
+                Control::Works(works) => self.works_told(works),
                 _ => None,
             };
             if let Some((title, words)) = told {
@@ -1618,7 +1594,7 @@ impl Chrome {
             Pane::Industries => {
                 return line("Build industry", "Click a row, and then the place for it.")
             }
-            Pane::Market if self.own_works => return line(
+            Pane::Market if self.works_page == WorksPage::Own => return line(
                 "Your industry",
                 "Worth is what buying it would cost now; a sale brings half of what you paid. Yours have green coins. Click a row to go there.",
             ),

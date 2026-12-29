@@ -1602,6 +1602,7 @@ fn long_lists() -> Railway {
         stations: (0..40)
             .map(|id| crate::railway::StationView {
                 id,
+                loads: Some([1.0, 2.0]),
                 ..Default::default()
             })
             .collect(),
@@ -1902,4 +1903,118 @@ fn the_wheel_turns_a_long_list() {
     assert_eq!(turn(&chrome, 1.0), [Control::Scroll(-2)]);
     chrome.scroll(2);
     assert_eq!(chrome.list_rows()[0].0, 2);
+}
+
+/// The plate of a list's scrollbar goes with the pointer, from the first row to the last, and
+/// stands where the rows that show are; a click beside it goes a page on.
+#[test]
+fn a_list_is_scrolled_by_the_plate_of_its_bar() {
+    use crate::railway::WorksPage;
+    let press = |chrome: &mut Chrome, (x, y): (f64, f64), down: bool| {
+        chrome.route(&poll(Some((x as f32, y as f32)), down, 0));
+    };
+    for (width, height) in SIZES {
+        for (list, tall) in [
+            (List::Stations, false),
+            (List::Trains, false),
+            (List::Trains, true),
+            (List::Industry, false),
+            (List::Industry, true),
+            (List::Companies, true),
+        ] {
+            let mut chrome = Chrome::new(width, height);
+            chrome.set_railway(long_lists(), None);
+            chrome.list = Some(list);
+            chrome.expanded = tall;
+            let name = format!("{width} x {height}, {list:?}, tall {tall}");
+            let bar = |chrome: &Chrome| chrome.scrollbar(Roll::Rows).expect("a bar");
+            let shows = |chrome: &Chrome| {
+                let rows = chrome.list_rows();
+                (rows[0].0, rows[rows.len() - 1].0)
+            };
+            let start = bar(&chrome);
+            assert_eq!((start.first, start.all), (0, 40), "{name}");
+            assert!(start.plate().bottom() <= start.arrow(true).y, "{name}");
+            // It can be hit, however long the list is.
+            assert!(start.plate().h >= 13 && start.plate().w >= 13, "{name}");
+            let rows = chrome.list_rows();
+            assert!(
+                rows.iter().all(|row| row.1.right() <= start.place.x),
+                "{name}"
+            );
+
+            let (x, y) = start.plate().centre();
+            press(&mut chrome, (x, y), true);
+            assert_eq!(shows(&chrome).0, 0, "{name}: a press alone moves nothing");
+            // To the middle, over the end, and back beyond the start.
+            let track = start.track();
+            press(&mut chrome, (x, track.centre().1), true);
+            let middle = shows(&chrome);
+            assert!(
+                (middle.0 + middle.1).abs_diff(39) <= 3,
+                "{name}: {middle:?} is not the middle"
+            );
+            let off = (bar(&chrome).plate().centre().1 - track.centre().1).abs();
+            assert!(off <= track.h as f64 / 40.0 + 1.0, "{name}: {off}");
+            press(
+                &mut chrome,
+                (x - 300.0, track.bottom() as f64 + 400.0),
+                true,
+            );
+            assert_eq!(shows(&chrome).1, 39, "{name}: the last row");
+            assert_eq!(bar(&chrome).plate().bottom(), track.bottom(), "{name}");
+            assert!(chrome.rect_of(Control::Scroll(1)).is_none(), "{name}");
+            assert!(chrome.rect_of(Control::Scroll(-1)).is_some(), "{name}");
+            press(&mut chrome, (x, -50.0), true);
+            assert_eq!(shows(&chrome).0, 0, "{name}");
+            press(&mut chrome, (x, -50.0), false);
+            press(&mut chrome, (x, track.centre().1), false);
+            assert_eq!(shows(&chrome).0, 0, "{name}: it was let go");
+
+            // A click under the plate, and one over it.
+            let last = shows(&chrome).1;
+            let under = (x, track.bottom() as f64 - 1.0);
+            press(&mut chrome, under, true);
+            press(&mut chrome, under, false);
+            let page = last.max(1).min(39 - last);
+            assert_eq!(shows(&chrome).0, page, "{name}: a page on");
+            let over = (x, track.y as f64 + 1.0);
+            if bar(&chrome).plate().y as f64 > over.1 {
+                press(&mut chrome, over, true);
+                press(&mut chrome, over, false);
+                assert_eq!(shows(&chrome).0, 0, "{name}: a page back");
+            }
+        }
+    }
+    // Where all fits there is none.
+    let mut chrome = mapped();
+    let mut railway = long_lists();
+    railway.stations.truncate(2);
+    chrome.set_railway(railway, None);
+    chrome.list = Some(List::Stations);
+    assert_eq!(chrome.scrollbar(Roll::Rows), None);
+    assert_eq!(chrome.works_page(), WorksPage::ForSale);
+}
+
+/// A list stays where it is when rows come and go before it, and is there again when it is
+/// opened again.
+#[test]
+fn a_list_keeps_its_place() {
+    let mut chrome = mapped();
+    chrome.set_railway(long_lists(), None);
+    chrome.list = Some(List::Stations);
+    chrome.scroll(12);
+    let first = |chrome: &Chrome| {
+        let (index, _) = chrome.list_rows()[0];
+        chrome.railway.stations[index].id
+    };
+    assert_eq!(first(&chrome), 12);
+    let mut fewer = long_lists();
+    fewer.stations.drain(3..6);
+    chrome.set_railway(fewer, None);
+    assert_eq!(first(&chrome), 12, "three before it are gone");
+    chrome.set_railway(long_lists(), None);
+    assert_eq!(first(&chrome), 12, "and there again");
+    assert_eq!(chrome.place_of(List::Stations).first, 12);
+    assert_eq!(chrome.place_of(List::Trains).first, 0);
 }

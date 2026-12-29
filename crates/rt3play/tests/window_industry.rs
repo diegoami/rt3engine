@@ -14,6 +14,7 @@ use engine::session::StationSize;
 use engine::session::{Session, SessionOrder};
 use engine::track::distance;
 use rt3play::chrome::{Control, List, Rect};
+use rt3play::railway::WorksPage;
 use rt3play::{HostKey, Poll};
 
 /// The pit by Westville, the first building of the map.
@@ -447,12 +448,12 @@ fn ones_own_industries_are_listed_with_what_they_come_to() {
     // Nothing is owned: what is for sale shows, and the other page says that there is none.
     window.click_control(Control::Works(PIT), 200);
     window.click_control(Control::LeaveDeal, 250);
-    window.click_control(Control::OwnWorks(true), 300);
+    window.click_control(Control::OwnWorks(WorksPage::Own), 300);
     settle(&mut window, 350);
     assert!(!has(&window, Control::Works(PIT)));
     assert_eq!(window.host.railway().own_works.count, 0);
 
-    window.click_control(Control::OwnWorks(false), 360);
+    window.click_control(Control::OwnWorks(WorksPage::ForSale), 360);
     window.click_control(Control::Works(PIT), 370);
     window.click_control(Control::Deal, 380);
     window.click_control(Control::DealNow, 390);
@@ -483,8 +484,14 @@ fn ones_own_industries_are_listed_with_what_they_come_to() {
     assert!(mine.earned.starts_with("earned $"), "{mine:?}");
     assert!(mine.earned.ends_with(" last"), "{mine:?}");
     // The two pages stand beside each other over the rows, and the row leads there.
-    within(&window, rect_of(&window.chrome, Control::OwnWorks(true)));
-    within(&window, rect_of(&window.chrome, Control::OwnWorks(false)));
+    within(
+        &window,
+        rect_of(&window.chrome, Control::OwnWorks(WorksPage::Own)),
+    );
+    within(
+        &window,
+        rect_of(&window.chrome, Control::OwnWorks(WorksPage::ForSale)),
+    );
     assert_eq!(
         window.host.chrome_state(true).works,
         [one.at],
@@ -516,7 +523,7 @@ fn ones_own_industries_are_listed_with_what_they_come_to() {
         window.poll(&keys);
         assert!(has(&window, Control::Works(PIT)), "{other:?}, by the key");
     }
-    window.click_control(Control::OwnWorks(false), 750);
+    window.click_control(Control::OwnWorks(WorksPage::ForSale), 750);
     settle(&mut window, 800);
     assert!(!has(&window, Control::Works(PIT)), "it is not for sale");
     assert_eq!(window.host.session().state_digest(), digest);

@@ -20,6 +20,8 @@ pub(super) struct StationLoads {
     loads: BTreeMap<usize, [f64; 2]>,
     /// The goods in words, those there are most of first.
     goods: BTreeMap<usize, String>,
+    /// All that lies there by its name, what there is most of first.
+    waits: BTreeMap<usize, Vec<String>>,
 }
 
 /// So many ticks what was read holds.
@@ -45,6 +47,7 @@ impl SessionHost {
             part.map(|(_, part)| *part)
         };
         let mut words = BTreeMap::new();
+        let mut waits = BTreeMap::new();
         let loads = self.session.built_stations().iter().map(|station| {
             let id = station.id;
             let mut goods = self.session.goods(id);
@@ -55,11 +58,25 @@ impl SessionHost {
                 format!("{:.1} {name}", one.loads).replace(".0 ", " ")
             });
             words.insert(id, named.collect::<Vec<_>>().join(", "));
+            let lies = goods
+                .iter()
+                .map(|one| (one.loads, plain_name(&one.cargo).to_string()));
+            let mut lies: Vec<(f64, String)> = lies.collect();
             // The sum of nothing is written with a minus.
             let goods = goods.iter().map(|one| one.loads).sum::<f64>() + 0.0;
             let own = chain(id);
             let mut people = self.session.travellers(id);
             people.retain(|one| own.is_some() && one.stations.iter().any(|to| chain(*to) == own));
+            for one in &people {
+                let name = plain_name(&one.cargo);
+                match lies.iter_mut().find(|(_, known)| known == name) {
+                    Some((loads, _)) => *loads += one.loads,
+                    None => lies.push((one.loads, name.to_string())),
+                }
+            }
+            lies.retain(|(loads, _)| *loads >= 0.05);
+            lies.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+            waits.insert(id, lies.into_iter().map(|(_, name)| name).collect());
             let people = people.iter().map(|one| one.loads).sum::<f64>() + 0.0;
             (id, [goods, people])
         });
@@ -68,12 +85,21 @@ impl SessionHost {
             read: Some(key),
             loads,
             goods: words,
+            waits,
         };
     }
 
     /// The goods that lie at a station, in words, while it is read what lies there.
     pub(super) fn station_goods(&self, id: usize) -> Option<String> {
         self.station_loads.goods.get(&id).cloned()
+    }
+
+    pub(super) fn station_waits(&self, id: usize) -> Vec<String> {
+        self.station_loads
+            .waits
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(super) fn station_loads(&self, id: usize) -> Option<[f64; 2]> {

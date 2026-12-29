@@ -38,7 +38,7 @@ pub(super) struct Desk {
     /// What the player reads again.
     reads: Option<Sheet>,
     /// The first line or row that shows.
-    first: usize,
+    pub(super) first: usize,
     /// What a message says in the corner, and until when.
     corner: Option<(String, u64)>,
 }
@@ -273,47 +273,22 @@ impl Chrome {
         };
         let mut placed = self.answer_buttons(sheet);
         let page = self.news_page(sheet);
-        let (step, room, all) = match open {
-            Sheet::List => {
-                let rows = self.news_rows();
-                let (h, room) = self.news_room(page);
-                let gap = self.art(6.0);
-                let shown = rows.iter().skip(self.desk.first).take(room).enumerate();
-                placed.extend(shown.map(|(place, control)| Placed {
-                    control: *control,
-                    rect: Rect {
-                        y: page.y + place as i64 * h,
-                        h: h - gap,
-                        ..page
-                    },
-                    label: String::new(),
-                }));
-                (room, room, rows.len())
-            }
-            _ => {
-                let line = self.skin.line(&self.board, Face::Body);
-                let room = (page.h / line).max(1) as usize;
-                ((room - 1).max(1), room, self.news_lines(page.w).len())
-            }
-        };
-        // The arrows beside the words, where there is more of them.
-        let size = self.art(44.0);
-        let arrow = |by: usize, down: bool| Placed {
-            control: Control::NewsScroll(if down { by as i32 } else { -(by as i32) }),
-            rect: Rect {
-                x: page.right() + self.art(8.0),
-                y: if down { page.bottom() - size } else { page.y },
-                w: size,
-                h: size,
-            },
-            label: places::label(Control::Scroll(if down { 1 } else { -1 })).to_string(),
-        };
-        if self.desk.first > 0 {
-            placed.push(arrow(step, false));
+        if matches!(open, Sheet::List) {
+            let rows = self.news_rows();
+            let (h, room) = self.news_room(page);
+            let gap = self.art(6.0);
+            let shown = rows.iter().skip(self.desk.first).take(room).enumerate();
+            placed.extend(shown.map(|(place, control)| Placed {
+                control: *control,
+                rect: Rect {
+                    y: page.y + place as i64 * h,
+                    h: h - gap,
+                    ..page
+                },
+                label: String::new(),
+            }));
         }
-        if self.desk.first + room < all {
-            placed.push(arrow(step, true));
-        }
+        placed.extend(self.arrows(self.scrollbar(Roll::News), Control::NewsScroll));
         if self.asks() {
             return placed;
         }
@@ -331,19 +306,25 @@ impl Chrome {
         placed
     }
 
-    /// Scrolls the open sheet by lines or rows, no further than its end.
-    pub(super) fn scroll_news(&mut self, by: i32) {
-        let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
-            return;
-        };
+    /// The page of the open sheet, how many of its lines or rows show and how many there are.
+    pub(super) fn news_rows_of(&self, sheet: Rect) -> Option<(Rect, usize, usize)> {
         let page = self.news_page(sheet);
-        let (room, all) = match open {
+        let (room, all) = match self.news_sheet()? {
             Sheet::List => (self.news_room(page).1, self.news_rows().len()),
             _ => {
                 let line = self.skin.line(&self.board, Face::Body);
                 let room = (page.h / line).max(1) as usize;
                 (room, self.news_lines(page.w).len())
             }
+        };
+        Some((page, room, all))
+    }
+
+    /// Scrolls the open sheet by lines or rows, no further than its end.
+    pub(super) fn scroll_news(&mut self, by: i32) {
+        let rows = self.news_rect().and_then(|sheet| self.news_rows_of(sheet));
+        let Some((_, room, all)) = rows else {
+            return;
         };
         let last = all.saturating_sub(room);
         self.desk.first = (self.desk.first)
@@ -490,6 +471,7 @@ impl Chrome {
             let row = Rect { h: step, ..page };
             self.centred(frame, Face::Body, "No news yet.", row, paint::INK);
         }
+        self.draw_bar(frame, Roll::News);
         for placed in self.news_buttons() {
             self.draw_control(frame, &placed, state);
             self.write_row(frame, &placed);
