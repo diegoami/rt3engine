@@ -2,16 +2,18 @@
 # Two versions of the bot against each other, the same on every machine: games in pairs, each
 # version from its own commit (docs/evidence/bot-rights-v1.md).
 #
-#   tools/bot-versions.sh OLD NEW GAMES PART OUT
+#   tools/bot-versions.sh OLD NEW GAMES PART OUT [CONTROLLER]
 #
 # OLD and NEW are full commit hashes, GAMES a file with a line `map|seed` for each pair, PART 1, 2
 # or 3 of three (every third pair), OUT a folder outside the repository. Each commit is taken out
 # into OUT and built there; the checkout this stands in is left alone. It may be stopped and begun
-# again. RT3_BOT_JOBS games run at the same time, 4 if it is not set.
+# again. CONTROLLER is what NEW is played by, `objective` if it is not named: a version on trial
+# has one of its own, and OLD and NEW may then be the same commit. RT3_BOT_JOBS games run at the same time, 4 if it is not set.
 set -euo pipefail
 old=${1:?the old commit} new=${2:?the new commit} part=${4:?a part}
 games=$(cd "$(dirname "${3:?a list of games}")" && pwd)/$(basename "$3")
 out=$(mkdir -p "${5:?a folder}" && cd "$5" && pwd)
+controller=${6:-objective}
 cd "$(dirname "$0")/.."
 : "${RT3_HOME:?begin with . .cache/env.sh}"
 for way in old new; do
@@ -22,7 +24,7 @@ for way in old new; do
     (cd "$out/src-$way" && CARGO_TARGET_DIR="$out/target-$way" cargo build --release -p rt3ctl)
     cp "$out/target-$way/release/rt3ctl" "$out/$way"
 done
-if cmp -s "$out/old" "$out/new"; then
+if [ "$controller" = objective ] && cmp -s "$out/old" "$out/new"; then
     echo "Both programs are the same: nothing would be compared." >&2
     exit 1
 fi
@@ -30,6 +32,7 @@ fi
     for way in old new; do
         echo "$way ${!way} program $(sha256sum "$out/$way" | cut -d' ' -f1)"
     done
+    echo "new is played by $controller"
     echo "games $(sha256sum "$games" | cut -d' ' -f1)"
     rustc -V
 } | tee "$out/build-$part.txt"
@@ -38,7 +41,9 @@ play() {
     IFS='|' read -r way map seed <<<"$1"
     local name="$out/$way-${map// /_}-$seed"
     [ -s "$name.json" ] && return
-    if "$out/$way" experiment run --scenario "$map" --seed "$seed" --controller objective \
+    local by=objective
+    [ "$way" = new ] && by=$controller
+    if "$out/$way" experiment run --scenario "$map" --seed "$seed" --controller "$by" \
         --output "$name.game" >"$name.part" 2>"$name.err"; then
         mv "$name.part" "$name.json"
         rm -rf "$name.game" "$name.err"
@@ -47,7 +52,7 @@ play() {
     fi
 }
 export -f play
-export out
+export out controller
 all() { awk -v part="$part" 'NR % 3 + 1 == part { print "old|" $0; print "new|" $0 }' "$games"; }
 all | xargs -d '\n' -P "${RT3_BOT_JOBS:-4}" -I{} bash -c 'play "$1"' _ {}
 all | python3 -c '

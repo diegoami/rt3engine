@@ -135,6 +135,7 @@ impl Player {
     /// track, the places are those that the cheapest way leads between.
     pub(super) fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         self.short_of_money = false;
+        self.before_houses = None;
         if self
             .shuns
             .line(ends.map(|town| self.towns[town].name.as_str()))
@@ -206,6 +207,8 @@ impl Player {
             if !room {
                 self.apart.insert(key_of(ends));
             }
+        } else if self.leaves_nothing {
+            self.before_houses = Some((Box::new(kept), told));
         }
         cost.map(|cost| cost + most - left)
     }

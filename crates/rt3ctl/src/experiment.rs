@@ -9,7 +9,7 @@ use crate::{
 };
 use engine::{
     rules::Verdict,
-    session::{CityNews, Medal, Outcome, Session, Voice},
+    session::{CityNews, Medal, Outcome, Session, SessionOrder, StationSize, Voice},
 };
 use rt3_kit::events::{kind::Action, scenario::Target};
 use serde_json::{json, Value};
@@ -31,6 +31,7 @@ enum Strategy {
     Scripted,
     Objective,
     ObjectiveSeeing,
+    ObjectiveOnTrial,
     Freight,
     Investor,
 }
@@ -41,6 +42,7 @@ impl Strategy {
             Self::Scripted => "scripted",
             Self::Objective => "objective",
             Self::ObjectiveSeeing => "objective-1",
+            Self::ObjectiveOnTrial => "objective-10",
             Self::Freight => "freight",
             Self::Investor => "investor",
         }
@@ -114,10 +116,11 @@ impl Config {
                         "scripted" => Strategy::Scripted,
                         "objective" => Strategy::Objective,
                         "objective-1" => Strategy::ObjectiveSeeing,
+                        "objective-10" => Strategy::ObjectiveOnTrial,
                         "freight" => Strategy::Freight,
                         _ => {
                             return Err(
-                                "choose scripted, objective, objective-1, freight or investor"
+                                "choose scripted, objective, objective-1, objective-10, freight or investor"
                                     .into(),
                             )
                         }
@@ -212,6 +215,7 @@ impl Job<'_> {
         match cfg.strategy {
             Strategy::Objective => identity["bot"] = json!(player::BOT_VERSION),
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
+            Strategy::ObjectiveOnTrial => identity["bot"] = json!(player::BOT_ON_TRIAL),
             _ => {}
         }
         if cfg.anew {
@@ -269,6 +273,7 @@ impl Job<'_> {
             match cfg.strategy {
                 Strategy::Objective => player::Planning::Objective,
                 Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
+                Strategy::ObjectiveOnTrial => player::Planning::ObjectiveOnTrial,
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -398,6 +403,7 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "objectives": objectives,
         "city_bonuses": city_bonuses(s),
         "first_train": first_train(s),
+        "stations": stations(s),
         "unsupported_event_effects": s.left_out(),
     }))
 }
@@ -405,9 +411,68 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
 /// None where they bought none.
 fn first_train(s: &Session) -> Option<u64> {
     let mut orders = s.orders().iter();
-    let bought =
-        orders.find(|one| matches!(one.order, engine::session::SessionOrder::BuyTrain { .. }));
+    let bought = orders.find(|one| matches!(one.order, SessionOrder::BuyTrain { .. }));
     bought.map(|one| one.at_tick / u64::from(s.rules().ticks_per_month))
+}
+/// The stations the player built: how many stand, how many of them without a line to another
+/// station and what those cost, and how often a line was laid and taken back while a station that
+/// was built for it stayed.
+fn stations(s: &Session) -> Value {
+    let places = s.station_places();
+    let chain = |id: usize| {
+        places
+            .iter()
+            .find(|one| one.station == id)
+            .map(|one| one.chain)
+    };
+    let alone = |id: usize| {
+        let own = chain(id);
+        own.is_none()
+            || !places
+                .iter()
+                .any(|one| one.station != id && Some(one.chain) == own)
+    };
+    let built = s.built_stations();
+    let without: Vec<_> = built.iter().filter(|one| alone(one.id)).collect();
+    let price = |size: usize| {
+        let size = StationSize::ALL.get(size);
+        size.and_then(|size| s.station_price(*size)).unwrap_or(0.0)
+    };
+    json!({
+        "built": built.len(),
+        "without_a_line": without.len(),
+        "cost_without_a_line": without.iter().map(|one| price(one.size)).fold(0.0, |all, one| all + one),
+        "left_behind": left_behind(s.orders().iter().map(|one| (one.at_tick, &one.order))),
+    })
+}
+
+/// How many stations were left when the line that was laid for them on the same day was taken
+/// back.
+fn left_behind<'a>(orders: impl Iterator<Item = (u64, &'a SessionOrder)>) -> usize {
+    let (mut left, mut stands, mut day) = (0, Vec::new(), None);
+    let mut open = 0;
+    for (tick, order) in orders {
+        let station = matches!(order, SessionOrder::BuildTracksideStation { .. });
+        let track = matches!(
+            order,
+            SessionOrder::BuildTrackPath(_) | SessionOrder::LayTrack { .. }
+        );
+        let back = matches!(order, SessionOrder::RemoveLastBuild);
+        let settled = day != Some(tick) || !back;
+        if settled && open > 0 || day != Some(tick) || !(station || track || back) {
+            left += std::mem::take(&mut open);
+            stands.clear();
+        }
+        day = Some(tick);
+        if station || track {
+            stands.push(station);
+        } else if back && stands.pop() == Some(false) {
+            open = stands.iter().rev().take_while(|one| **one).count();
+        } else if back {
+            open = open.saturating_sub(1);
+        }
+    }
+    left + open
 }
 /// What cities paid the player for connecting them (`docs/evidence/city-bonus-v1.md`), and how
 /// many they offered anybody.
@@ -456,7 +521,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-10|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args
@@ -501,6 +566,42 @@ pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A station is left behind where the line goes that was laid for it on the same day, and it
+    /// does not.
+    #[test]
+    fn a_station_left_behind_is_counted() {
+        let station = || SessionOrder::BuildTracksideStation {
+            at: [0.0, 0.0],
+            heading: 0.0,
+            size: StationSize::default(),
+        };
+        let track = || {
+            SessionOrder::BuildTrackPath(engine::track::BuildTrackPath {
+                points: Vec::new(),
+                joins: [None, None],
+            })
+        };
+        let back = || SessionOrder::RemoveLastBuild;
+        let count = |orders: &[(u64, SessionOrder)]| {
+            left_behind(orders.iter().map(|(tick, order)| (*tick, order)))
+        };
+        let day = |orders: Vec<SessionOrder>| -> Vec<(u64, SessionOrder)> {
+            orders.into_iter().map(|order| (3, order)).collect()
+        };
+        assert_eq!(count(&day(vec![station(), track()])), 0);
+        assert_eq!(count(&day(vec![station(), back(), station(), track()])), 0);
+        assert_eq!(count(&day(vec![station(), track(), back()])), 1);
+        assert_eq!(count(&day(vec![station(), station(), track(), back()])), 2);
+        assert_eq!(count(&day(vec![station(), track(), back(), back()])), 0);
+        assert_eq!(count(&day(vec![track(), back()])), 0);
+        let twice = vec![station(), track(), back(), station(), track(), back()];
+        assert_eq!(count(&day(twice)), 2);
+        let mut later = day(vec![station(), track()]);
+        later.push((9, back()));
+        assert_eq!(count(&later), 0, "the line of another day");
+    }
+
     #[test]
     fn baseline_plan_counts_every_start() {
         let args = [

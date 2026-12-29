@@ -23,6 +23,11 @@ use serde_json::{json, Value};
 /// locomotives are worth it (`wire.rs`).
 pub(crate) const BOT_VERSION: u32 = 8;
 
+/// The version that is on trial, played as `objective-10` and by nothing else: 8 that takes the
+/// new stations back with a line it does not keep (`docs/evidence/bot-stations-v1.md`). 9 looks
+/// round sooner while it has no train, and waits as a patch (`docs/evidence/bot-look-v1.md`).
+pub(crate) const BOT_ON_TRIAL: u32 = 10;
+
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
 const BY_WAY: [(f64, f64); 5] = [
