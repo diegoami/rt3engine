@@ -20,9 +20,8 @@ use serde_json::{json, Value};
 /// several places for a station where houses stand in the way (`places.rs`). 6 lays the lines for which
 /// the map offers something (`offers.rs`). 7 took what a city pays for being connected off the
 /// cost of the line, and was left out. 8 is 6 with a wire over its railway where electric
-/// locomotives are worth it (`wire.rs`). 9 looks round again each quarter as long as it has no
-/// train.
-pub(crate) const BOT_VERSION: u32 = 9;
+/// locomotives are worth it (`wire.rs`).
+pub(crate) const BOT_VERSION: u32 = 8;
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.

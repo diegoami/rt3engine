@@ -1,0 +1,97 @@
+--- a/crates/rt3ctl/src/player.rs
++++ b/crates/rt3ctl/src/player.rs
+@@ -393,6 +393,9 @@
+     /// The opt-in objective player plans from the public objective pane.
+     visible_objectives: bool,
+     feed_existing_factories: bool,
++    /// It looks round again while it has no train: the bot whose wins count, and none of the
++    /// scripts, which are played as they were.
++    looks_sooner: bool,
+     preferred_answer: Option<String>,
+     decisions: Vec<Value>,
+     simulation: Duration,
+@@ -565,6 +568,7 @@
+         player.sight = Some(Sight::new(player.towns.len()));
+     }
+     player.feed_existing_factories = matches!(planning, Planning::Freight);
++    player.looks_sooner = matches!(planning, Planning::Objective);
+     player.preferred_answer = preferred_answer.map(str::to_owned);
+     let (years, steps) = match options.mirrored {
+         true => player.run_mirrored(),
+@@ -839,6 +843,7 @@
+             visible_only: false,
+             visible_objectives: false,
+             feed_existing_factories: false,
++            looks_sooner: false,
+             preferred_answer: None,
+             decisions: Vec::new(),
+             simulation: Duration::ZERO,
+@@ -924,6 +929,7 @@
+                     self.look_at_the_sea();
+                 }
+                 self.look_again(year);
++                self.look_sooner();
+             }
+             if self.year() != year
+                 || self.session.finished()
+@@ -961,6 +967,7 @@
+         again.visible_only = self.visible_only;
+         again.visible_objectives = self.visible_objectives;
+         again.feed_existing_factories = self.feed_existing_factories;
++        again.looks_sooner = self.looks_sooner;
+         again.preferred_answer = self.preferred_answer.take();
+         again.shuns = std::mem::take(&mut self.shuns);
+         again.diary = std::mem::take(&mut self.diary);
+@@ -1329,6 +1336,20 @@
+         self.stood_at = built;
+     }
+ 
++    /// As long as it has no train it looks round again each quarter. What lies at the towns on a
++    /// map's first day is little beside what comes in the months after, and a line that is worth
++    /// nothing then can be the best thing to do a little later.
++    fn look_sooner(&mut self) {
++        let due = self.month() > 0 && self.month().is_multiple_of(3);
++        if !self.looks_sooner || !due || !self.services.is_empty() {
++            return;
++        }
++        for town in self.towns.iter_mut().filter(|town| town.station.is_none()) {
++            town.goods.clear();
++        }
++        self.look_round();
++    }
++
+     /// Which towns lie on the same land. Open water parts them until the year it
+     /// can be bridged in.
+     fn look_at_the_sea(&mut self) {
+--- a/crates/rt3ctl/src/player/mirrored.rs
++++ b/crates/rt3ctl/src/player/mirrored.rs
+@@ -83,6 +83,7 @@
+             self.look_at_the_sea();
+         }
+         self.look_again(year);
++        self.look_sooner();
+         Some(())
+     }
+ 
+@@ -168,6 +169,7 @@
+     bot.trace = true;
+     bot.visible_only = true;
+     bot.visible_objectives = true;
++    bot.looks_sooner = true;
+     bot.of_a_save = true;
+     bot.sight = Some(Sight::new(bot.towns.len()));
+     match kept {
+--- a/crates/rt3ctl/src/player/sight.rs
++++ b/crates/rt3ctl/src/player/sight.rs
+@@ -20,8 +20,9 @@
+ /// several places for a station where houses stand in the way (`places.rs`). 6 lays the lines for which
+ /// the map offers something (`offers.rs`). 7 took what a city pays for being connected off the
+ /// cost of the line, and was left out. 8 is 6 with a wire over its railway where electric
+-/// locomotives are worth it (`wire.rs`).
+-pub(crate) const BOT_VERSION: u32 = 8;
++/// locomotives are worth it (`wire.rs`). 9 looks round again each quarter as long as it has no
++/// train.
++pub(crate) const BOT_VERSION: u32 = 9;
+ 
+ /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
+ /// between them: the mean of the first day of 32 maps with seeds 1 and 2.

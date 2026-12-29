@@ -11,7 +11,7 @@
 | Version 8 of the bot wins a medal in 80 of 136 games (34 maps, seeds 331 to 334, 161 points), and in 47 of 50 on the five maps for level 2 | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | measured, **in rt3engine alone**; the 136 with the openings of before `main` 9e8d0caa, the 50 with those since |
 | Its versions 5, 6 and 8 each did no harm by the guard | [bot-trials](../evidence/bot-trials/README.md) | measured, in rt3engine alone |
 | Version 7 (a city's bonus off the line's cost) is out | [bot-bonus-v1.md](../evidence/bot-bonus-v1.md) | missed its guard |
-| **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged.** It is what `claude/track-a-gameplay` plays |
+| **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged, not in use:** the branch plays version 8. Commit 331293f4, and `look-sooner.patch` |
 | Our bot can play the original by itself, through saves and orders | [mirror-ten-years-v1.md](../evidence/mirror-ten-years-v1.md) | seen: two whole games, 71 of 71 orders of the first found in its saves |
 | One month of ours from a save of the original comes to nearly its cash | the same | half of 120 months within $655; worse with a large company (single months up to $185,000 off, not looked into) |
 | The bot of the mirror plays as well as the bot without it | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | **NOT shown: missed** (14 better, 19 worse, 11 companies lost for 7). Two faults mended since, second round not played |
@@ -86,7 +86,7 @@ All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial
 ## What to do next, in this order
 
 1. **Merge what is green,** then finish **the memory test**: the 28 maps left, with seed 302. *Condition:* 34 same digests. A map that differs is a gap in `player/kept.rs`; the way to it is to compare `keep()` before with `keep()` after making the bot anew, month by month.
-2. **Judge version 9.** Its condition is on [its page](../evidence/bot-look-v1.md): games without a train in the first year fewer by a quarter; the guard; the same digest where version 8 has a train in the first three months. `tools/bot-judge.py ... --results` tells all three. If it misses, take `look_sooner` out and leave the page.
+2. **Judge version 9.** Its condition is on [its page](../evidence/bot-look-v1.md): games without a train in the first year fewer by a quarter; the guard; the same digest where version 8 has a train in the first three months. `tools/bot-judge.py ... --results` tells all three. If it holds, its page says how it comes in and which test then needs another start. If it misses, leave the page and the patch.
 3. **The mirror's second round.** The same condition as the first. *If it misses again, level 2 is not begun with this mirror.*
 4. **Level 1:** thirty starts, one list each, both games with no help. How it is judged stands in [the plan](../evidence/bot-against-lab-v1.md). It needs neither 2 nor 3, for no bot thinks in it.
 5. **Level 2,** only after 3 holds: ten games there on the five maps, beside the fifty here. Judged as the plan says.
