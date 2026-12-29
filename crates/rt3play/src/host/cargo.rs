@@ -295,7 +295,9 @@ impl SessionHost {
             let title = self.engine_title(&train.consist.locomotive);
             lists.lines.push(LedgerLine {
                 id: train.id,
-                picture: Some(train.consist.locomotive.clone()),
+                picture: Some(crate::railway::LedgerPicture::Engine(
+                    train.consist.locomotive.clone(),
+                )),
                 cells: vec![
                     LedgerCell {
                         words: title,

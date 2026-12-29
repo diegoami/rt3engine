@@ -7,7 +7,8 @@
 use engine::session::Priority;
 use raster2d::Frame;
 
-use super::paint::{self, Look, INK, MUTED, NOTE};
+use super::lists::{signed, ABOARD, CALLS, EXPRESS, FREIGHT, PROFIT, SPEED, TRAIN, TRIP, WAITS};
+use super::paint::{self, Look, INK, MUTED, NOTE, PAID, REFUSED};
 use super::{Chrome, Control, Placed, Rect};
 use crate::host::money;
 use crate::railway::{CarView, StationView, TrainView};
@@ -23,9 +24,14 @@ const STATION_ICONS: &str = "StationIcons.imb";
 /// Six kinds of station in each size, the largest first; the first kind is the one this game
 /// builds.
 const STATION_KINDS: usize = 6;
+/// The column of its name.
+const STATION: usize = 0;
 
-/// One coin stands for so many dollars, as counted in the original.
+/// One coin stands for so many dollars, as counted in the original; and for more where the
+/// richest train of the list would have more coins than these, so that they still tell one
+/// train from another. That is ours.
 const COIN_WORTH: f64 = 10_000.0;
+const MOST_COINS: f64 = 10.0;
 /// Declared: the gauge's needle lies flat at the right at this speed, in miles an hour, or at
 /// the most the locomotive makes, if that is more. In the original it stood a fifth of the way
 /// round at 14.
@@ -41,7 +47,10 @@ enum Part {
     Engine,
     Car(usize),
     Coins,
+    Trip,
+    Profit,
     Gauge,
+    Way,
 }
 
 impl Chrome {
@@ -57,7 +66,7 @@ impl Chrome {
             Some((Part::Car(nth), side))
         });
         let mut x = r.x + self.art(12.0) + self.before(train);
-        let end = self.gauge(r).x - self.art(8.0);
+        let end = self.of_train(r)[TRAIN].right() - self.art(8.0);
         let mut placed = Vec::new();
         for (part, (bag, place)) in std::iter::once((Part::Engine, engine)).chain(cars) {
             let Some((w, h)) = self.skin.size(&self.board, bag, place) else {
@@ -75,7 +84,7 @@ impl Chrome {
 
     /// How much room the priority's button takes before the words of a train's row.
     fn before(&self, train: &TrainView) -> i64 {
-        train.look.priority.map_or(0, |_| self.art(36.0))
+        train.look.priority.map_or(0, |_| self.art(40.0))
     }
 
     /// The button for a train's priority, at the left over both lines of its row; none in a
@@ -147,12 +156,14 @@ impl Chrome {
         Some((is.to_string(), format!("{does} Click to {next}.")))
     }
 
+    /// The gauge stands at the end of its column, over the figure.
     fn gauge(&self, r: Rect) -> Rect {
         let size = self.skin.size(&self.board, TRAIN_ICONS, GAUGE);
         let (w, h) = size.unwrap_or((0, 0));
+        let line = self.skin.line(&self.board, Face::Body);
         Rect {
-            x: r.right() - self.art(10.0) - w,
-            y: r.bottom() - self.art(8.0) - h,
+            x: self.of_train(r)[SPEED].right() - w,
+            y: r.y + self.art(5.0) + (line - h) / 2,
             w,
             h,
         }
@@ -161,15 +172,19 @@ impl Chrome {
     /// Where the coins of a train lie: as many as its load will bring, the last one in part,
     /// and no more than have room.
     fn coins(&self, train: &TrainView, r: Rect) -> Option<(Rect, i64)> {
-        let worth: f64 = train.look.cars.iter().map(|car| car.worth).sum();
+        let worth = aboard(train);
         let (w, h) = self.skin.size(&self.board, TRAIN_ICONS, COIN)?;
         let step = self.art(8.0).max(2);
-        let wide = (worth.max(0.0) / COIN_WORTH * step as f64).round() as i64;
-        let wide = wide.min(r.w / 4);
+        let all = self.railway.trains.iter().map(aboard);
+        let coin = (all.fold(0.0, f64::max) / MOST_COINS).max(COIN_WORTH);
+        let wide = (worth.max(0.0) / coin * step as f64).round() as i64;
+        let column = self.of_train(r)[ABOARD];
+        let wide = wide.min(column.w * 9 / 10);
+        let line = self.skin.line(&self.board, Face::Body);
         (wide > 0).then_some((
             Rect {
-                x: r.right() - self.art(12.0) - wide,
-                y: r.y + self.art(8.0),
+                x: column.right() - wide,
+                y: r.bottom() - self.art(7.0) - (line + h) / 2,
                 w: wide.max(w / 2),
                 h,
             },
@@ -191,49 +206,54 @@ impl Chrome {
         }
     }
 
-    /// One train of the list: the original's row, and beside its coins what the list is sorted
-    /// by or the last trip brought, which the original has not.
+    /// One train of the list: the original's row, with its figures in columns, which the
+    /// original has in its ledger alone.
     pub(super) fn draw_train_row(&self, frame: &mut Frame, id: usize, r: Rect, look: Look) {
         let trains = &self.railway.trains;
         let Some(train) = trains.iter().find(|train| train.id == id) else {
             return;
         };
-        let earned = if self.roster.shows_profit() {
-            train.facts.profit.map_or_else(
-                || "no profit account".to_string(),
-                |profit| format!("profit {}", money(profit)),
-            )
-        } else {
-            train.earned.clone()
+        self.draw_ground(frame, r, look);
+        let columns = self.of_train(r);
+        let line = self.skin.line(&self.board, Face::Body);
+        let first = Rect {
+            x: columns[TRAIN].x + self.before(train),
+            y: r.y + self.art(3.0),
+            w: columns[TRAIN].w - self.before(train) - self.art(8.0),
+            h: line,
         };
+        self.cell(frame, first, (0, 1), &self.train_words(train), (INK, false));
         let vehicles = self.vehicles(train, r);
         if vehicles.is_empty() {
             // Without the installation's pictures the load is told in words.
-            let load = format!("{}; {earned}", crate::host::capital(&train.load));
-            self.draw_row_after(
-                frame,
-                r,
-                look,
-                [self.train_words(train), load],
-                self.before(train),
-            );
-        } else {
-            let words = [self.train_words(train), String::new()];
-            self.draw_row_after(frame, r, look, words, self.before(train));
-            let y = r.y + self.art(3.0);
-            let wide = self.skin.width(&self.board, Face::Body, &earned);
-            let x = r.right() - r.w / 4 - self.art(24.0) - wide;
-            let taken = self
-                .skin
-                .width(&self.board, Face::Body, &self.train_words(train));
-            if r.x + self.before(train) + self.art(24.0) + taken < x {
-                let end = r.right();
-                self.skin
-                    .write(frame, &self.board, Face::Body, &earned, (x, y), MUTED, end);
-            }
-            for (_, picture, at) in vehicles {
-                self.skin
-                    .image(frame, &self.board, picture, (at.x, at.y), None);
+            let second = Rect {
+                y: first.bottom(),
+                ..first
+            };
+            let load = crate::host::capital(&train.load);
+            self.cell(frame, second, (0, 1), &load, (MUTED, false));
+        }
+        for (_, picture, at) in vehicles {
+            self.skin
+                .image(frame, &self.board, picture, (at.x, at.y), None);
+        }
+        let worth = aboard(train);
+        if train.look.cars.iter().any(|car| car.loads > 0.0) {
+            let over = Rect {
+                h: line,
+                y: first.y,
+                ..columns[ABOARD]
+            };
+            self.cell(frame, over, (0, 1), &money(worth), (INK, true));
+        }
+        let trip = train.facts.paid.map(|paid| (money(paid), INK));
+        let profit = train.facts.profit.map(|profit| {
+            let ink = if profit < 0.0 { REFUSED } else { PAID };
+            (signed(profit), ink)
+        });
+        for (column, told) in [(TRIP, trip), (PROFIT, profit)] {
+            if let Some((words, ink)) = told {
+                self.cell(frame, columns[column], (0, 1), &words, (ink, true));
             }
         }
         if let Some((at, step)) = self.coins(train, r) {
@@ -262,6 +282,13 @@ impl Chrome {
                 let share = (speed / top.max(GAUGE_ENDS)).clamp(0.0, 1.0);
                 needle(frame, gauge, share);
             }
+            let under = Rect {
+                y: r.bottom() - self.art(7.0) - line,
+                h: line,
+                ..columns[SPEED]
+            };
+            let words = format!("{speed:.0} mph");
+            self.cell(frame, under, (0, 1), &words, (MUTED, true));
         }
         if let Some(way) = train.look.way {
             let speed = train.look.speed.map_or(0.0, |[speed, _]| speed);
@@ -287,8 +314,25 @@ impl Chrome {
         let (x, y) = (f64::from(x), f64::from(y));
         let vehicles = self.vehicles(train, r).into_iter();
         let mut parts: Vec<(Part, Rect)> = vehicles.map(|(part, _, at)| (part, at)).collect();
-        parts.extend(self.coins(train, r).map(|(at, _)| (Part::Coins, at)));
-        parts.push((Part::Gauge, self.gauge(r)));
+        if train.look.way.is_some() {
+            // Under all the rest.
+            let foot = self.art(6.0).max(3);
+            let line = Rect {
+                y: r.bottom() - foot,
+                h: foot,
+                ..r
+            };
+            parts.insert(0, (Part::Way, line));
+        }
+        let columns = self.of_train(r);
+        for (part, column) in [
+            (Part::Coins, ABOARD),
+            (Part::Trip, TRIP),
+            (Part::Profit, PROFIT),
+            (Part::Gauge, SPEED),
+        ] {
+            parts.push((part, columns[column]));
+        }
         let words = self.train_words(train);
         let line = self.skin.line(&self.board, Face::Body);
         let place = Rect {
@@ -327,8 +371,26 @@ impl Chrome {
                 (cargo.clone(), words)
             }
             Some(Part::Coins) => {
-                let worth = look.cars.iter().map(|car| car.worth).sum::<f64>();
+                let worth = aboard(train);
                 (format!("Its load will bring {}", money(worth)), HERE.into())
+            }
+            Some(Part::Way) => {
+                let gone = look.way? * 100.0;
+                let to = format!("{gone:.0}% of the way to {} is behind it", look.place);
+                let words = "The line grows as it goes: red while it stands or is slow, green when it is fast.";
+                (to, words.to_string())
+            }
+            Some(Part::Trip) => {
+                let trip = match train.facts.paid {
+                    Some(paid) => format!("Its last trip was paid {}", money(paid)),
+                    None => "It has not been paid for a trip yet".to_string(),
+                };
+                (trip, HERE.to_string())
+            }
+            Some(Part::Profit) if train.facts.profit.is_some() => {
+                let profit = signed(train.facts.profit?);
+                let words = "What it was paid this year, less its fuel and upkeep.";
+                (format!("{profit} this year"), format!("{words} {HERE}"))
             }
             Some(Part::Gauge) if look.speed.is_some() => {
                 let [speed, _] = look.speed?;
@@ -370,38 +432,51 @@ impl Chrome {
             self.draw_row(frame, r, look, [name, serves(station)]);
             return;
         };
-        self.draw_row(frame, r, look, [String::new(), String::new()]);
-        let line = self.skin.line(&self.board, Face::Body);
-        let y = r.y + (r.h - line) / 2;
+        self.draw_ground(frame, r, look);
+        let at = self.of_station(r);
         let kind = (2 - station.size.min(2)) * STATION_KINDS;
         let room = self.skin.size(&self.board, STATION_ICONS, 0);
         let (room, _) = room.unwrap_or((0, 0));
         if let Some((w, h)) = self.skin.size(&self.board, STATION_ICONS, kind) {
-            let at = (r.x + self.art(8.0) + (room - w) / 2, r.y + (r.h - h) / 2);
+            let place = (at[STATION].x + (room - w) / 2, r.y + (r.h - h) / 2);
             self.skin
-                .image(frame, &self.board, (STATION_ICONS, kind), at, None);
+                .image(frame, &self.board, (STATION_ICONS, kind), place, None);
         }
-        let write = |frame: &mut Frame, words: &str, x: i64, limit: i64, ink| {
-            self.skin
-                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+        let aside = room + self.art(12.0);
+        let words = Rect {
+            x: at[STATION].x + aside,
+            w: at[STATION].w - aside - self.art(8.0),
+            ..r
         };
-        let [first, second] = [0.5, 0.75].map(|share| r.x + (r.w as f64 * share) as i64);
-        let ink = if look.active { NOTE } else { INK };
-        write(
-            frame,
-            &name,
-            r.x + self.art(20.0) + room,
-            first - self.art(8.0),
-            ink,
-        );
-        write(frame, &format!("Freight: {goods:.1}"), first, second, INK);
-        write(
-            frame,
-            &format!("Express: {people:.1}"),
-            second,
-            r.right(),
-            INK,
-        );
+        // A name that says the town already needs no second line.
+        let serves = match &station.serves[..] {
+            [town] if *town == station.name => None,
+            _ => Some(serves(station)),
+        };
+        let lines = 1 + serves.iter().len() as i64;
+        self.cell(frame, words, (0, lines), &name, (INK, false));
+        if let Some(serves) = serves {
+            self.cell(frame, words, (1, 2), &serves, (MUTED, false));
+        }
+        self.draw_cargoes(frame, at[WAITS], &station.waits);
+        for (column, loads) in [(FREIGHT, goods), (EXPRESS, people)] {
+            let ink = if loads < 0.05 { MUTED } else { INK };
+            self.cell(
+                frame,
+                at[column],
+                (0, 1),
+                &format!("{loads:.1}"),
+                (ink, true),
+            );
+        }
+        let calls = self.calls_at(id);
+        // A station where goods wait and no train comes is what one looks for.
+        let ink = if calls == 0 && goods + people >= 1.0 {
+            REFUSED
+        } else {
+            INK
+        };
+        self.cell(frame, at[CALLS], (0, 1), &calls.to_string(), (ink, true));
     }
 
     /// What the help strip says of a station's row.
@@ -414,6 +489,11 @@ impl Chrome {
         );
         Some((words, format!("{}. Click to go there.", serves(station))))
     }
+}
+
+/// What a train's load will bring.
+fn aboard(train: &TrainView) -> f64 {
+    train.look.cars.iter().map(|car| car.worth).sum()
 }
 
 fn serves(station: &StationView) -> String {

@@ -68,7 +68,7 @@ pub(super) struct CargoDesk {
     /// The first row that shows, of the names or of the ledger's lines, and of the
     /// table over the pane.
     pub(super) first: usize,
-    table: usize,
+    pub(super) table: usize,
 }
 
 impl Chrome {
@@ -252,132 +252,111 @@ impl Chrome {
         };
         let page = self.sheet_page(sheet);
         let mut placed = Vec::new();
-        let (room, rows, all) =
-            {
-                let h = self.head_height();
-                if view.places.len() > 1 {
-                    for (by, x) in [(-1, page.x), (1, page.right() - h)] {
-                        let control = Control::TurnChoice(by);
-                        placed.push(Placed {
-                            control,
-                            rect: Rect {
-                                x,
-                                y: page.y,
-                                w: h,
-                                h,
-                            },
-                            label: places::label(control).to_string(),
-                        });
-                    }
-                }
-                let gap = self.art(8.0);
-                let mut kinds = vec![Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
-                kinds.extend(view.counts.then_some(Control::CarByCar));
-                let w = (page.w + gap) / kinds.len() as i64 - gap;
-                placed.extend(kinds.into_iter().enumerate().map(|(nth, control)| Placed {
-                    control,
-                    rect: Rect {
-                        x: page.x + nth as i64 * (w + gap),
-                        y: page.y + h + self.art(8.0),
-                        w,
-                        h,
-                    },
-                    label: places::label(control).to_string(),
-                }));
-                let most = view
-                    .places
-                    .get(self.choice_place())
-                    .map_or(0, |one| one.most);
-                if view.counts {
-                    let row = self.numbers(sheet, 2);
-                    let kinds = [Control::Caboose, Control::DiningCar].into_iter();
-                    let w = (row.w - gap) / 2;
-                    placed.extend(kinds.enumerate().map(|(nth, control)| Placed {
-                        control,
-                        rect: Rect {
-                            x: row.x + nth as i64 * (w + gap),
-                            w,
-                            ..row
-                        },
-                        label: places::label(control).to_string(),
-                    }));
-                }
-                let extras =
-                    (view.places.get(self.choice_place())).map_or(0, |one| one.extras.count());
-                let rows = [(MOST_CARS - extras, true), (most, false)];
-                let rows = rows.into_iter().enumerate();
-                let cars = self.single_cars();
-                let given = cars.is_some();
-                for (nth, car) in cars.into_iter().flatten().enumerate() {
-                    let row = self.numbers(sheet, 0);
-                    let w = (row.w + gap) / MOST_CARS as i64 - gap;
-                    placed.push(Placed {
-                        control: Control::DropCar(nth),
-                        rect: Rect {
-                            x: row.x + nth as i64 * (w + gap),
-                            w,
-                            ..row
-                        },
-                        label: short(car),
-                    });
-                }
-                let rows = rows.filter(|(_, (_, takes))| view.counts && !(given && *takes));
-                for (nth, (last, takes)) in rows {
-                    let row = self.numbers(sheet, nth as i64);
-                    // One below the other, by the original's nine.
-                    let count = MOST_CARS as i64 + 1;
-                    let w = ((row.w + gap) / count - gap).min(2 * h);
-                    placed.extend((0..=last).map(|cars| Placed {
-                        control: match takes {
-                            true => Control::TakeAtMost(cars),
-                            false => Control::LeaveWith(cars),
-                        },
-                        rect: Rect {
-                            x: row.right() - (count - cars as i64) * (w + gap) + gap,
-                            w,
-                            ..row
-                        },
-                        label: cars.to_string(),
-                    }));
-                }
-                let (room, h, rows) = self.names_room(sheet);
-                let w = room.w / COLUMNS as i64;
-                let first = self.cargo.first * COLUMNS;
-                let names = view.cargo.iter().enumerate().skip(first);
-                placed.extend(names.take(rows * COLUMNS).enumerate().map(
-                    |(nth, (index, name))| Placed {
-                        control: Control::TakeNamed(index),
-                        rect: Rect {
-                            x: room.x + (nth % COLUMNS) as i64 * w,
-                            y: room.y + (nth / COLUMNS) as i64 * h,
-                            w: w - self.art(6.0),
-                            h: h - self.art(4.0),
-                        },
-                        label: plain_name(name).to_string(),
-                    },
-                ));
-                (room, rows, view.cargo.len().div_ceil(COLUMNS))
-            };
-        let size = self.art(44.0);
-        for (by, there) in [
-            (-1, self.cargo.first > 0),
-            (1, self.cargo.first + rows < all),
-        ] {
-            let y = if by < 0 { room.y } else { room.bottom() - size };
-            let control = Control::CargoScroll(by * (rows as i32 - 1).max(1));
-            if there {
+        let h = self.head_height();
+        if view.places.len() > 1 {
+            for (by, x) in [(-1, page.x), (1, page.right() - h)] {
+                let control = Control::TurnChoice(by);
                 placed.push(Placed {
                     control,
                     rect: Rect {
-                        x: page.right() + self.art(8.0),
-                        y,
-                        w: size,
-                        h: size,
+                        x,
+                        y: page.y,
+                        w: h,
+                        h,
                     },
                     label: places::label(control).to_string(),
                 });
             }
         }
+        let gap = self.art(8.0);
+        let mut kinds = vec![Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
+        kinds.extend(view.counts.then_some(Control::CarByCar));
+        let w = (page.w + gap) / kinds.len() as i64 - gap;
+        placed.extend(kinds.into_iter().enumerate().map(|(nth, control)| Placed {
+            control,
+            rect: Rect {
+                x: page.x + nth as i64 * (w + gap),
+                y: page.y + h + self.art(8.0),
+                w,
+                h,
+            },
+            label: places::label(control).to_string(),
+        }));
+        let most = view
+            .places
+            .get(self.choice_place())
+            .map_or(0, |one| one.most);
+        if view.counts {
+            let row = self.numbers(sheet, 2);
+            let kinds = [Control::Caboose, Control::DiningCar].into_iter();
+            let w = (row.w - gap) / 2;
+            placed.extend(kinds.enumerate().map(|(nth, control)| Placed {
+                control,
+                rect: Rect {
+                    x: row.x + nth as i64 * (w + gap),
+                    w,
+                    ..row
+                },
+                label: places::label(control).to_string(),
+            }));
+        }
+        let extras = (view.places.get(self.choice_place())).map_or(0, |one| one.extras.count());
+        let rows = [(MOST_CARS - extras, true), (most, false)];
+        let rows = rows.into_iter().enumerate();
+        let cars = self.single_cars();
+        let given = cars.is_some();
+        for (nth, car) in cars.into_iter().flatten().enumerate() {
+            let row = self.numbers(sheet, 0);
+            let w = (row.w + gap) / MOST_CARS as i64 - gap;
+            placed.push(Placed {
+                control: Control::DropCar(nth),
+                rect: Rect {
+                    x: row.x + nth as i64 * (w + gap),
+                    w,
+                    ..row
+                },
+                label: short(car),
+            });
+        }
+        let rows = rows.filter(|(_, (_, takes))| view.counts && !(given && *takes));
+        for (nth, (last, takes)) in rows {
+            let row = self.numbers(sheet, nth as i64);
+            // One below the other, by the original's nine.
+            let count = MOST_CARS as i64 + 1;
+            let w = ((row.w + gap) / count - gap).min(2 * h);
+            placed.extend((0..=last).map(|cars| Placed {
+                control: match takes {
+                    true => Control::TakeAtMost(cars),
+                    false => Control::LeaveWith(cars),
+                },
+                rect: Rect {
+                    x: row.right() - (count - cars as i64) * (w + gap) + gap,
+                    w,
+                    ..row
+                },
+                label: cars.to_string(),
+            }));
+        }
+        let (room, h, rows) = self.names_room(sheet);
+        let w = room.w / COLUMNS as i64;
+        let first = self.cargo.first * COLUMNS;
+        let names = view.cargo.iter().enumerate().skip(first);
+        placed.extend(
+            names
+                .take(rows * COLUMNS)
+                .enumerate()
+                .map(|(nth, (index, name))| Placed {
+                    control: Control::TakeNamed(index),
+                    rect: Rect {
+                        x: room.x + (nth % COLUMNS) as i64 * w,
+                        y: room.y + (nth / COLUMNS) as i64 * h,
+                        w: w - self.art(6.0),
+                        h: h - self.art(4.0),
+                    },
+                    label: plain_name(name).to_string(),
+                }),
+        );
+        placed.extend(self.arrows(self.scrollbar(Roll::Cargo), Control::CargoScroll));
         placed.push(self.sheet_button(sheet, Control::LeaveCargo));
         placed
     }
@@ -400,6 +379,16 @@ impl Chrome {
             CarChoice::Goods => Some(Some(crate::skin::FREIGHT)),
             CarChoice::Express => None,
         }
+    }
+
+    /// The room of what the open sheet scrolls, how many rows show and how many there are.
+    pub(super) fn desk_rows(&self) -> Option<(Rect, usize, usize)> {
+        if let Some(rows) = self.ledger_room() {
+            return Some(rows);
+        }
+        let (sheet, view) = (self.cargo_desk_rect()?, self.choice()?);
+        let (room, _, rows) = self.names_room(sheet);
+        Some((room, rows, view.cargo.len().div_ceil(COLUMNS)))
     }
 
     /// Scrolls the open sheet by rows, no further than its end.
@@ -512,6 +501,7 @@ impl Chrome {
                 self.centred(frame, Face::Body, words, row, ink);
             }
         }
+        self.draw_bar(frame, Roll::Cargo);
         for placed in self.cargo_buttons() {
             self.draw_control(frame, &placed, state);
             if self.is_waiting(placed.control) == Some(false) {
@@ -579,33 +569,6 @@ impl Chrome {
 
     /// The arrows beside the table over the pane, where it has more rows than fit.
     pub(super) fn table_buttons(&self) -> Vec<Placed> {
-        let (Some(sheet), Some(rect)) = (self.cargo_sheet(), self.cargo_rect()) else {
-            return Vec::new();
-        };
-        let rows = self.table_rows();
-        let first = self.table_first(rows);
-        let size = self.art(40.0);
-        let ways = [(-1, first > 0), (1, first + rows < sheet.rows.len())];
-        ways.into_iter()
-            .filter(|(_, there)| *there)
-            .map(|(by, _)| {
-                let control = Control::TableScroll(by * (rows as i32 - 1).max(1));
-                let pad = self.art(8.0);
-                Placed {
-                    control,
-                    rect: Rect {
-                        x: rect.right() - size - pad,
-                        y: if by < 0 {
-                            rect.y + pad
-                        } else {
-                            rect.bottom() - size - pad
-                        },
-                        w: size,
-                        h: size,
-                    },
-                    label: places::label(control).to_string(),
-                }
-            })
-            .collect()
+        self.arrows(self.scrollbar(Roll::Table), Control::TableScroll)
     }
 }
