@@ -20,7 +20,7 @@
 
 ## Where the code is
 
-Branch `claude/track-a-gameplay`. **The last commit whose whole suite was green is GREENHASH.** What the bot is made of: `crates/rt3ctl/src/player.rs` and `player/`; its version in `player/sight.rs`; the mirror in `mirror.rs`, `mirror/carry.rs`, `player/kept.rs` (all it remembers), `player/mirrored.rs` (the mirror played inside this engine).
+Branch `claude/track-a-gameplay`. **The last commit whose whole suite was green is 518611dfd69bdb0872714bfeae8c5b098958d641** (199 programs, 2,145 tests). After it came the bot's memory, the mirror's further commands, version 9, and `main` 35d78349; they have clippy, the unit tests of `rt3ctl`, fair play and the experiment tests. **Run `bash tools/full-suite.sh OUT` first,** unless a newer line stands here. What the bot is made of: `crates/rt3ctl/src/player.rs` and `player/`; its version in `player/sight.rs`; the mirror in `mirror.rs`, `mirror/carry.rs`, `player/kept.rs` (all it remembers), `player/mirrored.rs` (the mirror played inside this engine).
 
 ## The tools, as they are called
 
@@ -58,7 +58,15 @@ rt3play --bot "South East USA" --seed 301 --size 1280x720 --film-ticks 8 --film-
 
 **The adapter** that carries orders out in the original is Track E's and not in this repository:
 
-ADAPTER
+*By Track E, 2026-12-28:*
+
+1. **Where:** the fork `diegoami/openrt3`, branch `claude/track-e-walkthrough`, folder `walkthrough/`: `mirror.py` is the adapter, `HANDOVER.md` there how to set everything up, `mirror.md` what it checks and which games were discarded.
+2. **How:** two running copies of the original 1.05, each with the remote control beside it (one is played, in the other drags are tried), then `SAVES=<the game's folder of saves> python3 mirror.py <port>:<screen>:<port>:<screen> loop <folder of the run> <first turn> <turns> '<command that prints the orders, with {save} {memory} {answers}>'`. The first save must be named `<run>-001.gms`. A new start: `mirror.py <port>:<screen> start "South East USA" <chance number> <file.gms>`. One list or one turn: `mirror.py … turn <save> <orders> <answers> <next save>`.
+3. **Switches:** `MIRROR_STRICT=1`, no help at all, as level 1 wants it; the chance's number is given at `start`. It keeps one save a year and every save with a refusal, and stops below 3 GB of room.
+4. **What it cannot do:** `double-track`, `hang-wire`, `take-down-building`, `take-down-track`, `take-down-station`, `take-down-service`, `sell-shares`, `issue-shares`, `offer-merger`, `declare-bankruptcy`; **name them all in `--without`.** Several cargoes for one stop; `side` is not looked at; `build-industry` was never seen to succeed. A line into the middle of our own line often fails.
+5. **What broke it:** the disk full of saves (20 MB each); two games with the same names for their working saves; a station counted twice in the price (both mended). **A first whole game without any fault of the adapter has not been played yet.** The Lab agrees with the original in 852 of 861 of its own tests, so level 2 can be played there too.
+
+**The two repositories are kept apart:** whoever has read the fork's source writes no code here, and the other way round. Only the protocol, saves, orders and answers cross.
 
 ## Where each trial stands
 
@@ -66,10 +74,10 @@ ADAPTER
 | --- | --- | --- |
 | Mirror, first round | 4f1009c0, `mirrored-games.txt`, seeds 331 to 334 | whole and judged: **missed**. Drive `2026-12-28-mirrored/` |
 | Memory: 34 maps, seed 302, with and without `--anew` | first round with 21e55edc: 33 of 34 the same; mended since | with the mended memory: *Chicago to New York* and 5 other maps, all 6 the same. **28 maps left.** Drive `2026-12-28-memory/` |
-| **Version 9** | old 224ae8c1433167a47e1f200f23ca4d8a4d1968db, new 331293f44f4e174b87a2c46e0cccf82ea4339c0e, `look-games.txt`, seeds 351 to 354 | **not begun:** no part has a game. All three are to be played |
+| **Version 9** | old 224ae8c1433167a47e1f200f23ca4d8a4d1968db, new 331293f44f4e174b87a2c46e0cccf82ea4339c0e, `look-games.txt`, seeds 351 to 354 | part 2 is whole, 92 games, not judged: Drive `2026-12-28-look/part-2/`. **Parts 1 and 3 are not begun** |
 | Mirror, second round | 8ad19a90733a2612c9d728f918c4a35ca1703135, `mirrored-again-games.txt`, seeds 361 to 364 | not begun |
 | The fifty for level 2 | `main` 9e8d0caab21decd8fa391cb7f852a917c3489a0f, version 8, seeds 341 to 350 on *Ireland*, *South East USA*, *Louisiana*, *Third Republic*, *Argentina Opens Up* | whole: **47 medals, 44 of them gold** ([the table](../evidence/bot-against-lab-v1.md#our-side-of-it-played)). Drive `2026-12-28-level2-ours/`. Check game *South East USA* 301 on that `main`: gold, digest `24a63257…47c0`, the same on two machines |
-| Level 1 | version 8 at 224ae8c1, ten starts each of *South East USA*, *Germantown*, *Ireland* | not begun: no start was made, no list. Drive `mirror-2026-12-28/` has what the rehearsals left |
+| Level 1 | version 8 at 224ae8c1, ten starts each of *South East USA*, *Germantown*, *Ireland* | not begun: no start was made, no list. Drive `mirror-2026-12-28/` has what the rehearsals left, and in `rehearsals/` the save of *Crossing the Alps* at which the command stopped for want of a word (mended) |
 
 All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial before all of its parts are whole.
 
@@ -89,7 +97,7 @@ All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial
 
 ## Traps, each of which was walked into
 
-- **Do not work in a folder in which a test run is going on.** The run is worth nothing then. Use a second clone.
+- **Do not work in a folder in which a test run is going on.** The run is worth nothing then. Use a second clone. And stop a run whole: `full-suite.sh` leaves its `xargs` behind if only the script is killed, and two runs then write into one folder.
 - **`git add -A` in a clone whose `.cache` is a link** puts a path of your machine into history. Write `/.cache` into `.git/info/exclude` first.
 - **Two versions built into one target folder** can be the same program. `bot-versions.sh` refuses that; do not go round it.
 - **Ten seeds from one save are nearly one draw.** Little changes in the first months. A draw is another start.

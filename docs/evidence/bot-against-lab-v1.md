@@ -68,7 +68,7 @@ One game there is some 240 to 360 turns, each with a save, a taking over, orders
 | *Third Republic* | 10 / 0 / 0 / 0 | 1884, 1887, 1891 | $4.0M |
 | *South East USA* | 4 / 2 / 1 / 3 | 1846, 1849, 1850 | $1.8M |
 
-*South East USA* is no sure map: three of ten have none, and in six the first train came after seven years or later. It stays among the five, for it was named before; a game without a medal there says less than on the other four.
+*South East USA* is no sure map: three of ten have none, and in six the first train came only after seven years or more. It stays among the five, for it was named before; a game without a medal there says less than on the other four.
 
 ## 1.05 and 1.06
 
