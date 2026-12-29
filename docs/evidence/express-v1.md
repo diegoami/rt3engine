@@ -105,7 +105,7 @@ filled with whatever pays (corroborated: the save's trains are all on this setti
 any cargo, any freight, any express, or one cargo by name; the least and the most cars; a caboose and a dining car. A
 *custom consist* gives each of the eight cars such a choice of its own.
 
-**Car by car** (2026-12-28; the same function, `0x004ac7e1` to `0x004ac8f2`, read and not played):
+**Car by car** (2026-12-28; the same function, `0x004ac7e1` to `0x004ac8f2`; read, and played below):
 
 - Bit 6 of the byte at `+0x28` of a stop's order turns it on. The number of cars is the byte at `+0x00`, their choices the eight words from `+0x01`, and the least cars a byte of their own, `+0x21`. The most cars do not count then.
 - **Whatever is aboard and loaded takes its place first:** the one that names its cargo, else one for freight or express, else one for any cargo.
@@ -113,6 +113,12 @@ any cargo, any freight, any express, or one cargo by name; the least and the mos
 - So the train takes no more of a cargo than it has places for, even if another would pay more; and it never carries at a loss for being told to (in 1.06 it does, by the car).
 
 **Here:** `{"choose-cargo": {"cargo": {"cars": ["Oil", "Oil", "any", "goods", "express"]}, "station": null, "train": 2}}`, up to eight, or none for a train that runs empty. In the window it is the button *Car by car* on the cargo's sheet: each click on a name adds a car, a click on a car takes it out. No rule number: a game without the order is what it was. *Declared:* the least cars are one number for both ways of choosing, and never more than the cars chosen. A save of the original with such a stop goes on so since `save_state` 11; before that it took any cargo there, and the window said so. No map of the installation has one. Tests: `each_car_can_be_chosen_by_itself` (`crates/engine/tests/express.rs`), `a_player_chooses_each_car_by_mouse` (`crates/rt3play/tests/window_express.rs`).
+
+**Played:** a save of one line, wool from Azuaga to Badajoz and clothing back (January 1876, *Spanish Mainline*), changed in the two stops' orders alone: two cars of wool and at least 2 here, one of clothing there. The plain numbers beside them were set to *at least 8, at most 0*, which would have stopped the train for good had they counted. Written down before, from 16 games of ours: two cars of wool at each departure, in months 2, 11 and 20 or 21, one car of clothing on each way back, nothing else. Without the change the train brings 2 to 4 cars of clothing.
+
+- **The rule held in all 46 saves of two games of 24 months:** never a second car of clothing, never a departure from Azuaga with fewer than two.
+- **The second game is ours month by month,** wool within 0.1 of a load in every save.
+- **In the first the third departure did not come** by month 24: the second car of wool did not fill. That was not foreseen, and why was not looked at.
 
 ## Against the original
 

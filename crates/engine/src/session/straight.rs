@@ -24,7 +24,7 @@ const LAYING: Laying = Laying {
     double: false,
     bridge: BridgeChoice::Wood,
     tunnels: Tunnels::Average,
-    // Declared: the original's go over dry valleys at *Average*.
+    // At *Average* since `rivals` 13.
     valleys: Tunnels::Never,
     overpasses: true,
     // The original's lay a wire where nothing but electric locomotives is on sale
@@ -74,6 +74,10 @@ impl Session {
     fn rivals_laying(&self) -> Laying {
         Laying {
             rivers: self.rivers.is_some(),
+            valleys: match &self.rivals {
+                Some(rivals) if rivals.start.cross_valleys() => Tunnels::Average,
+                _ => LAYING.valleys,
+            },
             ..LAYING
         }
     }

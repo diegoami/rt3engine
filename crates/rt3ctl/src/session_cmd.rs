@@ -1827,7 +1827,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 events: named("events", engine::effects::EVENTS_VERSION, first.events)?,
                 towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
-                rivals: named("rivals", engine::rivals::RIVALS_VERSION, first.rivals)?,
+                rivals: named("rivals", engine::rivals::LATEST_VERSION, first.rivals)?,
                 bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
                 freight: named("freight", engine::carriage::FREIGHT_VERSION, first.freight)?,
                 services: versioned("services", u64::from(engine::services::SERVICES_VERSION))?,
@@ -1886,7 +1886,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 )));
             }
             let rules = versioned("rules", u64::from(engine::session::RULES_COUNTING_POWER))?;
-            let rivals = versioned("rivals", u64::from(engine::rivals::RIVALS_VERSION))?;
+            let rivals = versioned("rivals", u64::from(engine::rivals::LATEST_VERSION))?;
             let opening = versioned(OPENING, u64::from(engine::freight::OPENING_VERSION))?;
             let opening_number = match boot.get(OPENING_NUMBER) {
                 None => None,

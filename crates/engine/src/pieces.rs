@@ -354,7 +354,12 @@ fn lay_over(
 }
 
 /// What the ground asks of the rails at a distance along a path.
-fn asked_along(points: &[WorldPoint], ends: &[f64], along: f64, world: &dyn TrackWorld) -> f64 {
+pub(crate) fn asked_along(
+    points: &[WorldPoint],
+    ends: &[f64],
+    along: f64,
+    world: &dyn TrackWorld,
+) -> f64 {
     let at = point_at(points, ends, along);
     let last = points.len() - 2;
     let segment = ends[1..].partition_point(|end| *end < along).min(last);

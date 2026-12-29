@@ -43,6 +43,11 @@ pub const SEARCH_VERSION: u32 = 11;
 /// A chairman whom the map names no character for gets one of those its maker checked.
 pub const DRAWN_VERSION: u32 = 12;
 pub const RIVALS_VERSION: u32 = DRAWN_VERSION;
+/// Their lines go over dry valleys on wood, as the original's do at *Average*. No new game has
+/// it yet.
+pub const VALLEYS_VERSION: u32 = 13;
+/// The latest that a game can have.
+pub const LATEST_VERSION: u32 = VALLEYS_VERSION;
 
 /// A stream of its own, so that the characters say nothing of the seed's other draws.
 const CHARACTER_STREAM: u64 = 0x6368_6172_6163_7431;
@@ -472,6 +477,10 @@ impl Rivals {
 
     pub(crate) fn lays_straight(&self) -> bool {
         self.version >= STRAIGHT_VERSION
+    }
+
+    pub(crate) fn cross_valleys(&self) -> bool {
+        self.version >= VALLEYS_VERSION
     }
 
     pub(crate) fn are_served(&self) -> bool {

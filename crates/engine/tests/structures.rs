@@ -815,15 +815,15 @@ fn a_bridge_over_a_dry_valley_is_built_paid_for_and_replayed() {
         panic!("a deck between two ramps: {found:?}");
     };
     assert!(deck.points.iter().all(|point| point.height == 230.0));
-    // The valley is from x = 30 cells to 41, 1,012 units.
+    // The valley is from x = 30 cells to 41, 1,012 units; an odd number of pieces, by hand.
     let pieces = (deck.to() - deck.from()) / PIECE;
-    assert!((pieces - 32.0).abs() < 1e-6, "{pieces}");
+    assert!((pieces - 31.0).abs() < 1e-6, "{pieces}");
     // The path begins at 1,000.
     let bank = [30.0 * CELL - 1_000.0, 41.0 * CELL - 1_000.0];
     assert!(deck.from() <= bank[0] + 1.5 * PIECE && deck.to() >= bank[1]);
     assert_eq!([up.bridge, down.bridge], [None, None]);
     // $13,500 a piece on Easy for $1,045, and the two low ramps beside that.
-    let more = paid - plain - 32.0 * (13_500.0 - 1_045.0);
+    let more = paid - plain - 31.0 * (13_500.0 - 1_045.0);
     assert!((0.0..40_000.0).contains(&more), "{more}");
     let last = &session.orders()[0].order;
     assert!(matches!(last, SessionOrder::LayTrack { laying: said, .. } if *said == laying));

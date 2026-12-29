@@ -447,7 +447,9 @@ pub(crate) fn valleys(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Deck
     let mut found: Vec<Deck> = Vec::new();
     let mut at = PLAIN;
     while at + PIECE <= last {
-        let falls = ground.at(at) - ground.at(at + PIECE) > fall * PIECE;
+        // As steeply as the rails would lie, which ask for the highest ground across them.
+        let asked = |along: f64| crate::pieces::asked_along(points, &ground.ends, along, world);
+        let falls = asked(at) - asked(at + PIECE) > fall * PIECE;
         let deck = (falls && !ground.is_wet(at))
             .then(|| valley(&ground, at, last, year))
             .flatten();
@@ -463,30 +465,43 @@ pub(crate) fn valleys(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Deck
     found
 }
 
-/// The bridge over the valley that begins at a place of a path.
+/// The bridge over the valley that begins with the piece at a place of a path. Heights are
+/// taken in the middle of each piece, as the original takes them.
 fn valley(ground: &Ground, from: f64, last: f64, year: u32) -> Option<Deck> {
-    let low = ground.at(from);
-    let (mut highest, mut open) = (low, false);
-    let mut pieces = 0;
-    // Declared: a whole number of the bridge's models, of two pieces each.
-    let mut there = false;
-    while !there || pieces % bridge::WOOD_SPAN != 0 {
-        pieces += 1;
-        let at = from + pieces as f64 * PIECE;
+    let place = |pieces: f64| from + pieces * PIECE;
+    let low = ground.at(place(0.5));
+    let (mut highest, mut open) = (f64::MIN, false);
+    // The first dry middle that lies as high as that of the piece it begins with.
+    let mut far = 1;
+    loop {
+        let at = place(far as f64 + 0.5);
         if at > last {
             return None;
         }
-        let height = ground.at(at);
-        highest = highest.max(height).max(ground.at(at - PIECE / 2.0));
-        let wet = ground.is_wet(at);
+        let (height, wet) = (ground.at(at), ground.is_wet(at));
+        highest = highest.max(height);
         open |= wet && ground.is_open(at);
-        there |= !wet && height >= low;
+        if !wet && height >= low {
+            break;
+        }
+        far += 1;
     }
-    if pieces < LEAST_VALLEY || open && year < bridge::SUSPENSION_YEAR {
+    if far < LEAST_VALLEY || open && year < bridge::SUSPENSION_YEAR {
         return None;
     }
-    let to = from + pieces as f64 * PIECE;
     let height = highest + OVER_THE_WAY;
+    // It ends with an odd piece, before the first that comes out so near to the deck
+    // (`0x004a1f35`); a suspension bridge with an even one. Declared: level ground beyond ends
+    // it too, where the original asks for higher.
+    let hangs = open && far as f64 * PIECE > bridge::WIDEST_WOOD;
+    let mut pieces = LEAST_VALLEY;
+    while pieces % 2 == usize::from(hangs) || ground.at(place(pieces as f64 + 1.0)) < highest {
+        pieces += 1;
+        if place(pieces as f64 + 1.0) > last {
+            return None;
+        }
+    }
+    let to = place(pieces as f64);
     let feet = [
         foot(ground, from, -1.0, height)?,
         foot(ground, to, 1.0, height)?,
@@ -497,7 +512,7 @@ fn valley(ground: &Ground, from: f64, last: f64, year: u32) -> Option<Deck> {
         let steps = ((to - from) / RAMP_STEP).ceil().max(1.0) as usize;
         (0..=steps).all(|step| !ground.is_wet(from + (to - from) * step as f64 / steps as f64))
     };
-    let kind = match open && to - from > bridge::WIDEST_WOOD {
+    let kind = match hangs {
         true => BridgeKind::Suspension,
         false => ground.world.laying().bridge.kind(),
     };
