@@ -14,7 +14,7 @@ use minifb::{InputCallback, Key, KeyRepeat, MouseButton, MouseMode, Scale, Windo
 use crate::chrome::{Chrome, Typed};
 use crate::keys::{self, Act};
 use crate::sounds::Sounds;
-use crate::{PointerState, Poll};
+use crate::{HostKey, PointerState, Poll};
 
 /// From one showing to the next.
 const PACE: Duration = Duration::from_micros(16_667);
@@ -40,6 +40,8 @@ struct Input {
     fresh: Vec<Key>,
     repeats: Vec<Key>,
     ctrl: bool,
+    /// Those that are down.
+    down: Vec<Key>,
     /// The letters they wrote, by the keyboard the player has.
     text: String,
 }
@@ -76,6 +78,7 @@ impl Queue {
             Some((run, false)) if !input.fresh.iter().any(|key| run.fresh.contains(key)) => {
                 run.at = input.at;
                 run.ctrl = input.ctrl;
+                run.down.clone_from(&input.down);
                 run.wheel += input.wheel;
                 run.fresh.extend(input.fresh);
                 run.repeats.extend(input.repeats);
@@ -144,6 +147,7 @@ pub struct Screen {
     /// What was typed by the last poll.
     typed: Typed,
     fresh: Vec<Key>,
+    down: Vec<HostKey>,
     /// What the window lets be heard.
     pub sounds: Sounds,
 }
@@ -190,6 +194,7 @@ pub fn run<T: Send>(
         last: Instant::now(),
         typed: Typed::default(),
         fresh: Vec::new(),
+        down: Vec::new(),
         sounds: Sounds::open(),
     };
     std::thread::scope(|scope| {
@@ -331,6 +336,10 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
         fresh,
         text,
         repeats,
+        down: match window.is_active() {
+            true => window.get_keys(),
+            false => Vec::new(),
+        },
         ctrl: window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl),
     }
 }
@@ -383,6 +392,10 @@ impl Screen {
             text: input.text,
         };
         self.fresh = input.fresh;
+        self.down = keys::acts(&input.down, &[], input.ctrl)
+            .into_iter()
+            .filter_map(host)
+            .collect();
         Poll {
             pointer: PointerState {
                 position: input
@@ -404,6 +417,11 @@ impl Screen {
         lock(&self.link).queue.forget();
         self.fresh.clear();
         self.typed = Typed::default();
+    }
+
+    /// What the keys do that are down as of the last poll, of those that go on for as long.
+    pub fn down(&self) -> &[HostKey] {
+        &self.down
     }
 
     /// The keys that went down by the last poll.

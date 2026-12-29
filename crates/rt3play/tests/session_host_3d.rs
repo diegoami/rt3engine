@@ -679,24 +679,27 @@ fn the_camera_turns_by_keys_and_by_a_right_drag_without_touching_the_session() {
         (DEFAULT_YAW, DEFAULT_PITCH)
     );
 
+    // A press turns and raises it by 2.5 degrees, and it glides there.
+    let looks = |host: &SessionHost| (host.yaw_degrees(), host.pitch_degrees());
+    let near = |now: (f64, f64), to: (f64, f64)| {
+        assert!(
+            (now.0 - to.0).abs() < 0.01 && (now.1 - to.1).abs() < 0.01,
+            "{now:?}"
+        );
+    };
     key(&mut host, HostKey::TurnRight, 9_000);
     key(&mut host, HostKey::TiltUp, 9_100);
-    assert_eq!(
-        (host.view().yaw(), host.view().pitch()),
-        (DEFAULT_YAW + 1, DEFAULT_PITCH + 1)
-    );
+    settle(&mut host, 10_000);
+    near(looks(&host), (47.5, 32.5));
     let turned = host.frame().expect("drawable").rgba;
     assert_ne!(turned, before);
-    key(&mut host, HostKey::TurnLeft, 9_200);
-    key(&mut host, HostKey::TiltDown, 9_300);
-    assert!(
-        host.frame().expect("drawable").rgba == before,
-        "back where it was"
-    );
+    key(&mut host, HostKey::TurnLeft, 10_100);
+    key(&mut host, HostKey::TiltDown, 10_200);
+    settle(&mut host, 11_000);
+    near(looks(&host), (45.0, 30.0));
 
-    // A right drag of 50 pixels across and 26 down turns the world with the
-    // hand: two yaw steps to the left and one pitch preset up, the pixels
-    // past the whole steps carried.
+    // A right drag of 50 pixels across and 26 down turns the world with the hand, by 0.305
+    // degrees for each.
     let at = pixel(&host, [1300.0, 1250.0]);
     host.poll(&Poll {
         pointer: Poll {
@@ -705,7 +708,7 @@ fn the_camera_turns_by_keys_and_by_a_right_drag_without_touching_the_session() {
         }
         .pointer,
         keys: Vec::new(),
-        t_ms: 9_500,
+        t_ms: 11_500,
     });
     let held = |at: (f32, f32), t_ms: u64| Poll {
         pointer: PointerState {
@@ -716,19 +719,15 @@ fn the_camera_turns_by_keys_and_by_a_right_drag_without_touching_the_session() {
         keys: Vec::new(),
         t_ms,
     };
-    host.poll(&held(at, 9_600));
-    host.poll(&held((at.0 + 50.0, at.1 + 26.0), 9_700));
-    assert_eq!(
-        (host.view().yaw(), host.view().pitch()),
-        (DEFAULT_YAW - 2, DEFAULT_PITCH + 1)
-    );
-    // The rest of the drag is carried: 26 more pixels across is one more step.
-    host.poll(&held((at.0 + 76.0, at.1 + 26.0), 9_800));
-    assert_eq!(host.view().yaw(), DEFAULT_YAW - 3);
+    host.poll(&held(at, 11_600));
+    host.poll(&held((at.0 + 50.0, at.1 + 26.0), 12_700));
+    near(looks(&host), (45.0 - 15.25, 30.0 + 7.93));
+    host.poll(&held((at.0 + 76.0, at.1 + 26.0), 13_800));
+    near(looks(&host), (45.0 - 23.18, 30.0 + 7.93));
     host.poll(&Poll {
         pointer: pointer(Some((at.0 + 76.0, at.1 + 26.0)), false),
         keys: Vec::new(),
-        t_ms: 9_900,
+        t_ms: 13_900,
     });
     assert_eq!(host.session().state_digest(), digest);
     assert_eq!(logged(&host), orders);
@@ -750,9 +749,10 @@ fn the_status_line_names_the_3d_view_and_its_turn() {
     );
     key(&mut host, HostKey::TiltUp, 0);
     key(&mut host, HostKey::TurnLeft, 10);
+    settle(&mut host, 1_000);
     assert!(
         host.status()
-            .starts_with("3D view (yaw 33.75 deg, pitch 45 deg) | tick 0 month 0 | "),
+            .starts_with("3D view (yaw 43 deg, pitch 33 deg) | tick 0 month 0 | "),
         "{}",
         host.status()
     );
@@ -857,7 +857,10 @@ fn on_the_card_the_ground_stays_under_the_pointer() {
             assert!(off(before, after) < 0.5, "{before:?} became {after:?}");
         }
     }
-    // A drag, step by step.
+    // A drag, step by step, once the wheel has run out.
+    for _ in 0..60 {
+        poll(&mut host, (300.0, 200.0), 0.0, false);
+    }
     let (mut at, to) = ((300.0, 200.0), (420.0, 330.0));
     poll(&mut host, at, 0.0, true);
     let grabbed = under(&host, at);
@@ -902,7 +905,8 @@ fn on_the_card_the_wheel_has_the_originals_range() {
     };
     let mut t_ms = 0;
     let mut turn = |host: &mut SessionHost, wheel: f32| {
-        t_ms += 20;
+        // Long enough for a step to have run out.
+        t_ms += 1_000;
         host.poll(&Poll {
             pointer: PointerState {
                 position: Some((400.0, 5.0)),

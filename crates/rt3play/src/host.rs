@@ -31,6 +31,7 @@ mod bursts;
 mod clearing;
 mod in_the_way;
 mod laying;
+mod motion;
 mod news;
 mod next;
 mod overlook;
@@ -333,7 +334,7 @@ pub struct SessionHost {
     /// the view it was read for ([`SessionHost::read_outline`]).
     outline: Vec<WorldPoint>,
     outline_read: Vec<WorldPoint>,
-    outline_key: Option<(ViewState, Projection)>,
+    outline_key: Option<(ViewState, Projection, [f64; 2])>,
     /// What the scenario asks for, as it was last read.
     goal: RefCell<Option<ReadGoal>>,
     /// What the radar shows of everybody's railways, and what it was read for.
@@ -409,6 +410,8 @@ pub struct SessionHost {
     corner_room: i64,
     /// How the view leans beyond its steps ([`SessionHost::lean`]).
     lean: [f64; 2],
+    /// What it has still to go, by hand.
+    motion: motion::Motion,
     /// The buildings that can stand before what the view goes to.
     solids: RefCell<Option<clearing::Solids>>,
     /// Where the window's own words stand over the world.
@@ -764,6 +767,7 @@ impl SessionHost {
             corner_room: 0,
             captions: Vec::new(),
             lean: [0.0; 2],
+            motion: Default::default(),
             solids: RefCell::default(),
             now_ms: 0,
             wind: on_card::Wind::default(),
@@ -1108,11 +1112,9 @@ impl SessionHost {
     /// The 3D view's camera over the view state, turned as it says.
     pub fn camera(&self) -> Result<raster3d::Camera3, raster2d::CameraError> {
         let camera = raster3d::Camera3::of(self.core.view(), self.width, self.height)?;
+        let camera = camera.leaning(self.lean);
         Ok(match self.in_perspective() {
-            true => {
-                let camera = camera.leaning(self.lean);
-                camera.with_lens(self.lens, self.terrain.as_ref())
-            }
+            true => camera.with_lens(self.lens, self.terrain.as_ref()),
             false => camera,
         })
     }
@@ -1185,7 +1187,7 @@ impl SessionHost {
 
     /// The ground of the current view: how its pixels map to the world.
     pub fn ground(&self) -> Result<crate::AnyGround<'_>, ViewError> {
-        if self.in_perspective() {
+        if self.projection == Projection::ThreeD {
             let camera = self.camera().map_err(ViewError::Camera)?;
             let terrain = self.terrain.as_ref();
             return Ok(ground_through(camera, self.core.view().centre(), terrain));
@@ -1354,6 +1356,7 @@ impl SessionHost {
         self.lay(&mut rest);
         let before = self.session.orders().len();
         self.poll_core(&rest);
+        self.move_on(passed);
         self.note_built(before, poll.pointer.primary);
         self.aim_station();
         self.pressed = poll.pointer.primary;
@@ -1661,15 +1664,16 @@ impl SessionHost {
     }
 
     fn poll_core(&mut self, poll: &Poll) {
+        self.translator.turn_freely(self.moves_freely());
         // What the poll comes to, applied below in order, since each item
         // needs the session alone while the ground borrows the view.
         let mut pending = Vec::new();
         {
             // The free functions borrow only the view and the terrain, so
             // the pointer and the translator stay free to change.
-            let lens = match self.in_perspective() {
-                true => self.camera().ok(),
-                false => None,
+            let lens = match self.projection {
+                Projection::ThreeD => self.camera().ok(),
+                Projection::Planar => None,
             };
             let ground = match lens {
                 Some(camera) => {
@@ -1703,7 +1707,17 @@ impl SessionHost {
                     | HostKey::Tool(_)
                     | HostKey::ToggleView
                     | HostKey::RouteObjective
-                    | HostKey::TurnStation(_) => pending.push(Pending::Key(key)),
+                    | HostKey::TurnStation(_)
+                    | HostKey::Left
+                    | HostKey::Right
+                    | HostKey::Up
+                    | HostKey::Down
+                    | HostKey::TurnLeft
+                    | HostKey::TurnRight
+                    | HostKey::TiltUp
+                    | HostKey::TiltDown
+                    | HostKey::Plus
+                    | HostKey::Minus => pending.push(Pending::Key(key)),
                     other => {
                         if let Some(event) = key_event(other, ground) {
                             pending.push(Pending::Event(event));
@@ -1730,6 +1744,11 @@ impl SessionHost {
         {
             self.following = false;
         }
+        if let Some([across, down]) = self.translator.turned() {
+            // The world turns with the hand, and the hand pulls the view up.
+            let by = |pixels: f32| f64::from(pixels) * motion::TURN_A_PIXEL;
+            self.send_turning(-by(across), by(down));
+        }
         for item in pending {
             match item {
                 Pending::Key(HostKey::Undo) => {
@@ -1741,7 +1760,18 @@ impl SessionHost {
                     self.toggle_view();
                 }
                 Pending::Key(HostKey::TurnStation(steps)) => self.turn_station(steps),
-                Pending::Key(_) => {}
+                Pending::Key(key) => {
+                    if !self.send_by(key) {
+                        let event = self.ground().ok().and_then(|on| key_event(key, &on));
+                        event.into_iter().for_each(|event| self.input(event));
+                    }
+                }
+                Pending::Event(InputEvent::Zoom {
+                    steps,
+                    anchor_world,
+                }) if self.in_perspective() => {
+                    self.send_zoom(f64::from(steps) * raster3d::WHEEL_STEP.log2(), anchor_world);
+                }
                 Pending::Event(event) => self.input(event),
             }
         }
@@ -1765,7 +1795,9 @@ impl SessionHost {
         } = event
         {
             if self.in_perspective() {
-                self.zoom_through_lens(steps, anchor_world);
+                let by = f64::from(steps) * raster3d::WHEEL_STEP.log2();
+                let hit = self.kept_by(anchor_world).map(|(_, hit)| hit);
+                self.zoom_through_lens(by, anchor_world, hit);
                 return;
             }
         }
@@ -1774,12 +1806,15 @@ impl SessionHost {
         let _ = self.flush();
     }
 
-    /// Moves the view in perspective nearer or farther by steps of the wheel, as
-    /// far as the original's goes, and keeps the ground at `anchor` on its pixel.
-    fn zoom_through_lens(&mut self, steps: i32, anchor: WorldPoint) {
-        let kept = self.kept_by(anchor);
+    /// Moves the view in perspective nearer or farther by powers of two, as
+    /// far as the original's goes, about `anchor`, and keeps a point of the ground on its pixel.
+    fn zoom_through_lens(&mut self, by: f64, anchor: WorldPoint, hit: Option<raster3d::Hit>) {
+        let kept = hit.zip(self.camera().ok()).map(|(hit, camera)| {
+            let at = [hit.x, hit.y, hit.z].map(scene::to_fixed);
+            (camera.pixel(at), hit)
+        });
         let [most, least] = self.zoom_ends();
-        let wanted = self.zoom() + f64::from(steps) * raster3d::WHEEL_STEP.log2();
+        let wanted = self.zoom() + by;
         self.set_zoom(wanted.clamp(least, most), anchor);
         let world = self.session.track_world_for(self.laid_as);
         // The height the view turns about is another after a zoom.
@@ -3691,6 +3726,7 @@ impl SessionHost {
     /// Moves the view over a point at any zoom, in powers of two of a cell's pixels: the
     /// picture of the next zoom that shows as much is drawn larger.
     pub fn look_from(&mut self, at: WorldPoint, zoom: f64) {
+        self.stop_moving();
         if self.in_perspective() {
             let [near, far] = self.zoom_ends();
             self.set_zoom(zoom.clamp(far, near), at);
@@ -3767,6 +3803,7 @@ impl SessionHost {
 
     /// Moves the view over a point at a zoom.
     pub(crate) fn look_closely(&mut self, at: WorldPoint, zoom: ZoomLevel) {
+        self.stop_moving();
         self.bring_to(zoom, at);
         self.lens = 1.0;
         self.look_at_ground(at);
@@ -3829,38 +3866,24 @@ impl SessionHost {
             Ok(ground) => ground.centre(),
             Err(_) => return,
         };
-        let turn = |yaw, pitch| InputEvent::Turn { yaw, pitch };
-        let zoom = |steps| InputEvent::Zoom {
-            steps,
-            anchor_world: middle,
-        };
-        let pitch = self.core.view().pitch();
-        let last = client_core::view::PITCH_DEGREES.len() as u8 - 1;
-        let event = match camera {
-            Camera::MapRight => turn(-1, 0),
-            Camera::MapLeft => turn(1, 0),
-            Camera::Lower if pitch > 0 => turn(0, -1),
-            Camera::Raise if pitch < last => turn(0, 1),
-            Camera::ZoomIn => zoom(1),
-            Camera::ZoomOut => zoom(-1),
-            Camera::Lower | Camera::Raise | Camera::Reset => return,
-        };
-        // A turn is about the view's centre at height zero: on higher
-        // ground the point in the middle is another one, and is put back.
-        let turned = matches!(event, InputEvent::Turn { .. });
-        let (w, h) = (f64::from(self.width) / 2.0, f64::from(self.height) / 2.0);
-        let kept = self
-            .ground()
-            .ok()
-            .filter(|_| turned)
-            .and_then(|ground| ground.world(w, h));
-        self.input(event);
-        if let Some((x, y)) = kept.and_then(|at| self.screen(at)) {
-            let Ok(ground) = self.ground() else {
-                return;
-            };
-            let (dx_world, dz_world) = ground.drag(w - x, h - y);
-            self.input(InputEvent::Pan { dx_world, dz_world });
+        match camera {
+            Camera::MapRight => self.send_a_step(-1, 0),
+            Camera::MapLeft => self.send_a_step(1, 0),
+            Camera::Lower => self.send_a_step(0, -1),
+            Camera::Raise => self.send_a_step(0, 1),
+            Camera::ZoomIn | Camera::ZoomOut => {
+                let steps = if camera == Camera::ZoomIn { 1 } else { -1 };
+                if self.in_perspective() {
+                    self.send_zoom(f64::from(steps) * raster3d::WHEEL_STEP.log2(), middle);
+                } else {
+                    let anchor_world = middle;
+                    self.input(InputEvent::Zoom {
+                        steps,
+                        anchor_world,
+                    });
+                }
+            }
+            Camera::Reset => {}
         }
     }
 
@@ -3868,11 +3891,7 @@ impl SessionHost {
     /// the objective's, at the play zoom, the usual turn and the usual
     /// height. It says which town it went to.
     pub fn reset_view(&mut self, town: Option<usize>) -> Option<usize> {
-        let view = *self.core.view();
-        self.input(InputEvent::Turn {
-            yaw: i32::from(client_core::view::DEFAULT_YAW) - i32::from(view.yaw()),
-            pitch: i32::from(client_core::view::DEFAULT_PITCH) - i32::from(view.pitch()),
-        });
+        self.set_upright();
         let town = town.unwrap_or(0);
         self.focus_town(town).then_some(town)
     }
@@ -4712,10 +4731,10 @@ impl SessionHost {
     /// train moves along with it, and is only read again after some way.
     fn read_outline(&mut self) {
         let view = *self.core.view();
-        if self.outline_key == Some((view, self.projection)) {
+        if self.outline_key == Some((view, self.projection, self.lean)) {
             return;
         }
-        if let Some((read, projection)) =
+        if let Some((read, projection, _)) =
             self.outline_key.filter(|_| self.following || self.watched)
         {
             let turned = |view: ViewState| (view.zoom_level(), view.yaw(), view.pitch());
@@ -4732,7 +4751,7 @@ impl SessionHost {
         }
         self.outline_read = self.view_outline();
         self.outline = self.outline_read.clone();
-        self.outline_key = Some((view, self.projection));
+        self.outline_key = Some((view, self.projection, self.lean));
     }
 
     /// What the window's controls show about the session (#310, #311):
@@ -4823,8 +4842,8 @@ impl SessionHost {
             Projection::Planar => String::new(),
             Projection::ThreeD => format!(
                 "3D view (yaw {} deg, pitch {} deg) | ",
-                f64::from(self.core.view().yaw()) * 360.0 / f64::from(client_core::view::YAW_STEPS),
-                client_core::view::PITCH_DEGREES[self.core.view().pitch() as usize]
+                self.yaw_degrees().round(),
+                self.pitch_degrees().round()
             ),
         };
         let mut text = format!(

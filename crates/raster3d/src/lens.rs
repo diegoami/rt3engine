@@ -167,7 +167,7 @@ impl Camera3 {
     }
 
     /// The same view turned by so many degrees between the steps of the yaw, and looking so
-    /// many degrees steeper down: for the lens that it is given after this.
+    /// many degrees steeper down, through a lens that it is given after this too.
     pub fn leaning(self, [turn, raise]: [f64; 2]) -> Camera3 {
         if turn == 0.0 && raise == 0.0 {
             return self;
@@ -175,9 +175,15 @@ impl Camera3 {
         let part = |value: i64| value as f64 / ANGLE_UNIT;
         let yaw = part(self.sin_yaw).atan2(part(self.cos_yaw)) + turn.to_radians();
         let fixed = |value: f64| (value * ANGLE_UNIT).round() as i64;
+        // Without a lens it looks down by its own steps, no flatter and no steeper.
+        let ends = [PITCH_DEGREES[0], PITCH_DEGREES[PITCH_DEGREES.len() - 1]].map(f64::from);
+        let own = f64::from(PITCH_DEGREES[usize::from(self.pitch)]) + raise;
+        let down = own.clamp(ends[0], ends[1]).to_radians();
         Camera3 {
             sin_yaw: fixed(yaw.sin()),
             cos_yaw: fixed(yaw.cos()),
+            sin_pitch: fixed(down.sin()),
+            cos_pitch: fixed(down.cos()),
             raise,
             ..self
         }
