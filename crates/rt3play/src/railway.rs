@@ -27,6 +27,8 @@ pub struct StationView {
     pub owner: Option<String>,
     /// The goods among them in words: `6 ammunition, 4 cheese`.
     pub goods: Option<String>,
+    /// The cargoes that wait there, what there is most of first.
+    pub waits: Vec<String>,
 }
 
 /// A car of a train, with something in it.
@@ -93,6 +95,17 @@ pub struct CompanyRow {
     pub id: Option<u32>,
     pub name: String,
     pub about: String,
+    /// What it has, and what a share is worth; `None` for one that is no more.
+    pub counts: Option<CompanyCounts>,
+}
+
+/// What a company has: its trains, stations and miles of track, and the price of a share.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CompanyCounts {
+    pub trains: usize,
+    pub stations: usize,
+    pub miles: usize,
+    pub share: Option<i64>,
 }
 
 /// A larger size for a station, and what its button says.
@@ -145,21 +158,76 @@ pub struct IndustryRow {
     pub makes: Vec<String>,
 }
 
-/// An industry for sale, as the list shows it.
+/// A page of the list of industry.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum WorksPage {
+    /// For sale, and no dearer than the company can pay.
+    Payable,
+    #[default]
+    ForSale,
+    Own,
+    All,
+}
+
+impl WorksPage {
+    pub const ALL: [WorksPage; 4] = [
+        WorksPage::Own,
+        WorksPage::Payable,
+        WorksPage::ForSale,
+        WorksPage::All,
+    ];
+}
+
+/// Who has an industry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Holder {
+    #[default]
+    Nobody,
+    Player,
+    /// Another company, by its number and its name.
+    Other(u32, String),
+}
+
+/// An industry as the list shows it.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WorksRow {
     pub works: usize,
-    /// What it is, where, and what it costs.
+    /// What it is, where, and what it costs, in words.
     pub name: String,
     /// What it makes and what it earned.
     pub about: String,
-    /// The cargoes it makes.
+    /// What it is, the town it is near, and the model that is drawn for it.
+    pub label: String,
+    pub town: String,
+    pub model: String,
+    /// The cargoes that it takes in, each once, and those it makes.
+    pub takes: Vec<String>,
     pub makes: Vec<String>,
+    /// What it earned in each full year that is known, the last one at the end.
+    pub years: Vec<f64>,
+    /// What it costs, or would cost; `None` in a sandbox and for what nobody can buy.
+    pub price: Option<f64>,
+    /// Whether the company can buy it now, and whether it lacks the rights for that.
+    pub payable: bool,
+    pub barred: bool,
+    pub holder: Holder,
+}
+
+impl WorksRow {
+    pub fn last_year(&self) -> Option<f64> {
+        self.years.last().copied()
+    }
+
+    /// In how many years like the last one it brings its price; `None` where it never does.
+    pub fn earns_back(&self) -> Option<f64> {
+        let last = self.last_year().filter(|last| *last > 0.0)?;
+        Some(self.price? / last)
+    }
 }
 
 /// The company's own industries, as the list shows them: what they come to, and each, the
 /// one that earned most last year first.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct OwnWorks {
     /// How many there are, also while the list is not open.
     pub count: usize,
@@ -342,12 +410,23 @@ pub struct LedgerCell {
     pub value: Option<f64>,
 }
 
+/// A picture at the left of such a row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LedgerPicture {
+    /// The locomotive from its side, in place of the first cell's words.
+    Engine(String),
+    Cargo(String),
+    /// The emblem of a company, by its number; `None` for the player's.
+    Emblem(Option<u32>),
+    /// The painting of a building, by its model.
+    Building(String),
+}
+
 /// A row of such a list: a train or a station by its number.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LedgerLine {
     pub id: usize,
-    /// The locomotive that is drawn in place of the first cell's words.
-    pub picture: Option<String>,
+    pub picture: Option<LedgerPicture>,
     pub cells: Vec<LedgerCell>,
 }
 
@@ -509,6 +588,8 @@ pub struct Railway {
     pub market: bool,
     pub for_sale: Vec<WorksRow>,
     pub own_works: OwnWorks,
+    /// All that stand, other companies' too.
+    pub all_works: Vec<WorksRow>,
     /// The types it can build, or why there is none; the industry looked at; and
     /// the question about the place of a new one.
     pub industries: Vec<IndustryRow>,

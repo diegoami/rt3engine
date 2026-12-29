@@ -8,7 +8,7 @@ use rt3_kit::typed::plain_name;
 use super::bank::shortened;
 use super::cargo::number;
 use super::{money, SessionHost};
-use crate::railway::{LedgerCell, LedgerLine, LedgerLists};
+use crate::railway::{LedgerCell, LedgerLine, LedgerLists, LedgerPicture};
 
 fn head(above: &str, below: &str) -> [String; 2] {
     [above.to_string(), below.to_string()]
@@ -232,20 +232,22 @@ impl SessionHost {
     /// All companies there are: what came in this year, what was left, cash and track.
     pub(super) fn company_book(&self) -> LedgerLists {
         let session = &self.session;
-        let line = |id: usize, name: String, books: &Finance, miles: usize| LedgerLine {
-            id,
-            picture: None,
-            cells: vec![
-                words(name),
-                number(books.revenue(0), money),
-                number(books.profit(0), money),
-                whole(books.cash()),
-                number(Some(miles as f64), thousands),
-            ],
+        let line = |id: usize, whose: Option<u32>, name: String, books: &Finance, miles: usize| {
+            LedgerLine {
+                id,
+                picture: Some(LedgerPicture::Emblem(whose)),
+                cells: vec![
+                    words(name),
+                    number(books.revenue(0), money),
+                    number(books.profit(0), money),
+                    whole(books.cash()),
+                    number(Some(miles as f64), thousands),
+                ],
+            }
         };
         let own = session.books().map(|books| {
             let miles = session.track_count(None).pieces / 2;
-            line(0, "Your company".to_string(), &books, miles)
+            line(0, None, "Your company".to_string(), &books, miles)
         });
         let others = session.rivals().into_iter();
         let others = others.filter(|one| one.ended.is_none());
@@ -255,7 +257,7 @@ impl SessionHost {
             let mut railways = session.others().iter();
             let railway = railways.find(|railway| railway.company == one.id);
             let miles = railway.map_or(one.miles, |railway| railway.count().pieces / 2);
-            line(nth + 1, name, &one.books, miles)
+            line(nth + 1, Some(one.id), name, &one.books, miles)
         });
         LedgerLists {
             heads: vec![
@@ -380,9 +382,12 @@ impl SessionHost {
     pub(super) fn industry_book(&self) -> LedgerLists {
         let all = self.session.industries().into_iter();
         let own = all.filter(|one| one.owned.is_some());
+        let rules = self.session.industry_rules();
         let lines = own.map(|one| LedgerLine {
             id: one.works,
-            picture: None,
+            picture: rules
+                .and_then(|rules| rules.get(&one.kind))
+                .map(|kind| LedgerPicture::Building(kind.model.clone())),
             cells: vec![
                 words(one.label.clone()),
                 words(self.town_by(one.at)),
@@ -445,7 +450,7 @@ impl SessionHost {
             let hauled = self.session.hauled(Some(name.as_bytes()), period);
             Some(LedgerLine {
                 id,
-                picture: None,
+                picture: Some(LedgerPicture::Cargo(plain_name(&name).to_string())),
                 cells: vec![
                     words(plain_name(&name)),
                     number(Some(f64::from(loads)), |loads| format!("{loads:.0}")),

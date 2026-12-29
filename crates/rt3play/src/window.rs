@@ -155,7 +155,7 @@ pub(crate) fn tell(
     host.read_ledger_of(chrome.ledger_of());
     host.read_choice(chrome.wants_choice());
     host.read_market(chrome.list() == Some(List::Industry));
-    host.show_own_works(chrome.own_works());
+    host.show_works(chrome.works_page());
     host.read_stations(chrome.list() == Some(List::Stations) || chrome.tool() == Tool::Train);
     host.read_companies(chrome.list() == Some(List::Companies));
     host.read_cargo_map(chrome.mapped());
