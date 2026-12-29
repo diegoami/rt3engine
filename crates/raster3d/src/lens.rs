@@ -50,6 +50,28 @@ pub const DISTANCES: [f64; 2] = [36.0, 33_700.0];
 /// How much farther or nearer one step of the wheel takes it, about: its own
 /// steps are from 1.33 to 1.7 times.
 pub const WHEEL_STEP: f64 = 1.4;
+/// How far off the original is after every 50 pixels of a drag that lowers it, from its
+/// farthest to its nearest (measured, `docs/evidence/camera-motion-v1.md`).
+const DRAGGED: [f64; 16] = [
+    33_700.0, 25_329.9, 19_147.6, 14_520.2, 11_051.5, 8_443.6, 6_485.3, 5_010.6, 3_868.9, 2_893.3,
+    2_058.5, 1_364.5, 812.8, 403.8, 140.1, 36.0,
+];
+const DRAGGED_BY: f64 = 50.0;
+
+/// How far off a drag of so many pixels brings the camera on its path, from `away`: farther by
+/// one down the picture, nearer by one up.
+pub fn dragged(away: f64, pixels: f64) -> f64 {
+    let away = away.clamp(DISTANCES[0], DISTANCES[1]);
+    let last = DRAGGED.len() - 1;
+    let next = DRAGGED.partition_point(|far| *far > away).clamp(1, last);
+    let (from, to) = (DRAGGED[next - 1], DRAGGED[next]);
+    let at = (next - 1) as f64 + (from / away).ln() / (from / to).ln();
+    let at = (at - pixels / DRAGGED_BY).clamp(0.0, last as f64);
+    let next = (at.floor() as usize).min(last - 1);
+    let (from, to) = (DRAGGED[next], DRAGGED[next + 1]);
+    from * (to / from).powf(at - next as f64)
+}
+
 /// The flattest and the steepest with the player's own tilt.
 const TILTS: [f64; 2] = [5.7, 84.3];
 

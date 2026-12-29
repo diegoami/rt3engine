@@ -61,13 +61,23 @@ pub(super) struct Motion {
     raise: f64,
     /// Pixels of the picture's content, across and down.
     pan: [f64; 2],
-    /// Powers of two of the zoom, and the ground that stays on its pixel.
-    zoom: Option<(f64, WorldPoint, Option<raster3d::Hit>)>,
+    zoom: Option<Zooming>,
     /// The ground that a turn goes about, and the view's centre as it was left.
     about: Option<(WorldPoint, WorldPoint)>,
     held: Vec<HostKey>,
     /// Those that were down at the last poll.
     before: Vec<HostKey>,
+}
+
+/// A zoom on its way.
+#[derive(Debug, Clone, Copy)]
+struct Zooming {
+    /// Powers of two that are left.
+    left: f64,
+    /// What it goes about, and the ground there that stays on its pixel.
+    anchor: WorldPoint,
+    hit: Option<raster3d::Hit>,
+    slowness: f64,
 }
 
 impl Motion {
@@ -102,9 +112,9 @@ impl SessionHost {
         self.motion.stop();
     }
 
-    /// Whether the player moves the view, and no watcher does: then it has no steps.
-    pub(super) fn moves_freely(&self) -> bool {
-        !self.watched
+    /// All that says where the view looks now.
+    pub(crate) fn looks(&self) -> (client_core::view::ViewState, f64, [f64; 2]) {
+        (*self.view(), self.lens, self.lean)
     }
 
     /// Sends the view so many degrees on and up. The height stops at its ends.
@@ -175,12 +185,39 @@ impl SessionHost {
 
     /// Sends the zoom of the view in perspective on, about the ground at `anchor`.
     pub(super) fn send_zoom(&mut self, by: f64, anchor: WorldPoint) {
+        self.send_zoom_at(by, anchor, ZOOMS_AFTER);
+    }
+
+    /// Turns the view by a drag of so many pixels across, and moves it along the original's
+    /// path by those down, height, distance and tilt together. The picture of the processor,
+    /// whose zooms are few, it tilts.
+    pub(super) fn drag_turning(&mut self, across: f64, down: f64) {
+        // The world turns with the hand, and the hand pulls the view up.
+        let up = if self.in_perspective() { 0.0 } else { down };
+        self.send_turning(-across * TURN_A_PIXEL, up * TURN_A_PIXEL);
+        if down == 0.0 || !self.in_perspective() {
+            return;
+        }
+        let left = self.motion.zoom.map_or(0.0, |zoom| zoom.left);
+        let goal = self.zoom() + left;
+        let cell = client_core::scene::CELL_UNITS as f64;
+        let whole = raster3d::FOCAL_HEIGHTS * f64::from(self.height) * cell;
+        let away = raster3d::dragged(whole / goal.exp2(), down);
+        self.send_zoom_at((whole / away).log2() - goal, self.middle(), RUNS_AFTER);
+    }
+
+    fn send_zoom_at(&mut self, by: f64, anchor: WorldPoint, slowness: f64) {
         let [most, least] = self.zoom_ends();
         let now = self.zoom();
-        let left = self.motion.zoom.map_or(0.0, |(left, ..)| left);
+        let left = self.motion.zoom.map_or(0.0, |zoom| zoom.left);
         let to = (now + left + by).clamp(least, most);
         let hit = self.kept_by(anchor).map(|(_, hit)| hit);
-        self.motion.zoom = Some((to - now, anchor, hit));
+        self.motion.zoom = Some(Zooming {
+            left: to - now,
+            anchor,
+            hit,
+            slowness,
+        });
     }
 
     /// Whether a key moves the view, and what a press of it sends on. The repeats of one that
@@ -200,7 +237,7 @@ impl SessionHost {
         );
         // The picture of the processor has zooms of its own, by presses and their repeats.
         let zooms = matches!(key, HostKey::Plus | HostKey::Minus) && self.in_perspective();
-        if !(turns || pans || zooms) || !self.moves_freely() {
+        if !(turns || pans || zooms) {
             return false;
         }
         if self.motion.held.contains(&key) && self.motion.before.contains(&key) {
@@ -229,8 +266,7 @@ impl SessionHost {
     /// Moves the view on by so many milliseconds.
     pub(super) fn move_on(&mut self, ms: u64) {
         let ms = ms as f64;
-        let free = self.moves_freely();
-        let way = |keys| if free { self.motion.way(keys) } else { 0.0 };
+        let way = |keys| self.motion.way(keys);
         let turns = way([HostKey::TurnRight, HostKey::TurnLeft]) * TURN_A_SECOND / 1_000.0;
         let mut rises = way([HostKey::TiltUp, HostKey::TiltDown]) * RAISE_A_SECOND / 1_000.0;
         let across = self.wide() * WIDTHS_A_SECOND / 1_000.0;
@@ -265,11 +301,11 @@ impl SessionHost {
             self.name_the_steps();
             self.keep_in_the_middle(kept);
         }
-        if let Some((left, anchor, hit)) = self.motion.zoom {
-            let (left, gone) = after(left, 0.0, ms, ZOOMS_AFTER);
-            self.motion.zoom = (left != 0.0).then_some((left, anchor, hit));
+        if let Some(zoom) = self.motion.zoom {
+            let (left, gone) = after(zoom.left, 0.0, ms, zoom.slowness);
+            self.motion.zoom = (left != 0.0).then_some(Zooming { left, ..zoom });
             if self.in_perspective() {
-                self.zoom_through_lens(gone, anchor, hit);
+                self.zoom_through_lens(gone, zoom.anchor, zoom.hit);
             }
         }
     }

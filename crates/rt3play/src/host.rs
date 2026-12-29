@@ -1664,7 +1664,7 @@ impl SessionHost {
     }
 
     fn poll_core(&mut self, poll: &Poll) {
-        self.translator.turn_freely(self.moves_freely());
+        self.translator.turn_freely(true);
         // What the poll comes to, applied below in order, since each item
         // needs the session alone while the ground borrows the view.
         let mut pending = Vec::new();
@@ -1745,9 +1745,7 @@ impl SessionHost {
             self.following = false;
         }
         if let Some([across, down]) = self.translator.turned() {
-            // The world turns with the hand, and the hand pulls the view up.
-            let by = |pixels: f32| f64::from(pixels) * motion::TURN_A_PIXEL;
-            self.send_turning(-by(across), by(down));
+            self.drag_turning(f64::from(across), f64::from(down));
         }
         for item in pending {
             match item {

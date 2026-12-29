@@ -423,7 +423,7 @@ pub fn poll(
     pause: bool,
 ) -> ChromeState {
     let routed = chrome.route(poll);
-    let view = *host.view();
+    let looks = host.looks();
     let mut world = routed.world;
     world.keys.retain(|key| {
         !matches!(
@@ -462,7 +462,7 @@ pub fn poll(
     if given_back {
         host.stop_following();
         watch.take_back_the_view(host);
-    } else if *host.view() != view || host.following() {
+    } else if host.looks() != looks || host.is_moving() || host.following() {
         watch.by_hand = true;
         (watch.showing, watch.away) = (None, None);
         watch.then.clear();

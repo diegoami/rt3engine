@@ -945,6 +945,57 @@ fn on_the_card_the_wheel_has_the_originals_range() {
     assert_eq!(host.card_failure(), None);
 }
 
+/// A right drag up and down goes the original's way through a card: after each 50 pixels as far
+/// off as its camera was, with the tilt from there, and the middle stays.
+#[test]
+fn on_the_card_a_drag_goes_the_originals_path() {
+    let Some(mut host) = host_on_card(game_view()) else {
+        return;
+    };
+    let away = |host: &SessionHost| {
+        let scale = host.camera().unwrap().scale();
+        raster3d::FOCAL_HEIGHTS * f64::from(HEIGHT) / scale
+    };
+    let mut t_ms = 0;
+    let mut drag = |host: &mut SessionHost, y: f32, held: bool| {
+        t_ms += 1_000;
+        host.poll(&Poll {
+            pointer: PointerState {
+                position: Some((400.0, y)),
+                secondary: held,
+                ..PointerState::default()
+            },
+            keys: Vec::new(),
+            t_ms,
+        });
+    };
+    // Out to its end, and in by the hand's length again and again.
+    drag(&mut host, 0.0, false);
+    drag(&mut host, 0.0, true);
+    drag(&mut host, 599.0, true);
+    drag(&mut host, 599.0, false);
+    drag(&mut host, 0.0, false);
+    drag(&mut host, 0.0, true);
+    drag(&mut host, 599.0, true);
+    assert!((away(&host) - 33_700.0).abs() < 50.0, "{}", away(&host));
+    let middle = (400.0, HEIGHT as f32 / 2.0);
+    let kept = under(&host, middle);
+    for (step, seen) in [
+        25_330.0, 19_148.0, 14_520.0, 11_052.0, 8_444.0, 6_485.0, 5_011.0, 3_869.0, 2_893.0,
+        2_058.0,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        drag(&mut host, 599.0 - 50.0 * (step + 1) as f32, true);
+        let now = away(&host);
+        assert!((now / seen - 1.0).abs() < 0.02, "{now} for {seen}");
+        assert_eq!(host.pitch_degrees(), 30.0, "no tilt of its own");
+        let off = off(kept, under(&host, middle)) * host.camera().unwrap().scale();
+        assert!(off < 4.0, "{off} pixels at {seen}");
+    }
+}
+
 /// A flight may go to any zoom between the ends, whichever draws, and has the
 /// place it goes to in the middle.
 #[test]

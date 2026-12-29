@@ -15,6 +15,7 @@ Vanilla 1.05 under Wine, 1024 x 768, *Germantown*, the clock stopped. Its camera
 | **One step of the wheel** | runs out in the same way, faster: 0.62 of the way is left after 14 ms, settled after 0.2 seconds |
 | SHIFT + up held for 0.6 seconds | 2.75 times nearer, evenly, and runs out |
 | **Right drag up and down** | moves it along its one path, height, distance and tilt together, and runs out |
+| The same, 50 pixels at a time from the farthest | 33,600 off, then 25,330, 19,148, 14,520, 11,052, 8,444, 6,485, 5,011, 3,869, 2,893, 2,058, 1,364, 813, 404, 140 and the nearest, 36: some 750 pixels from end to end, with the tilt of the path from each |
 | Right arrow held for 0.8 seconds | 8,000 units at a height of 17,150, evenly, at once |
 
 *Not measured:* moving at the window's edge (nothing moved in the window under Wine), the *free* camera of *Scroll Lock*, other heights for the arrow, a faster or slower machine. An earlier drag of 200 pixels had given 47.6 degrees; this one was read picture by picture, twice, with 0.30 each time.
@@ -36,16 +37,17 @@ This machine has no card; a program stood in for one and took 180 to 210 ms a pi
 ## Here now
 
 - **The view runs after where it was sent,** by e to the minus of the time through 49 ms for turn, height and arrows and 30 ms for the zoom. That is the original's 30 % at its own pictures, and the same at any number of them: 8, 16, 32 and 80 ms a picture end at the same angle.
-- **A right drag** turns and raises by 0.305 degrees a pixel. **Q, E** turn 120 degrees a second while they are down, **R, F** raise 60; a tap does 2.5. The key's repeats do nothing.
-- **The height stops** at 20 and 70 degrees, for a drag too. It never wraps.
+- **A right drag across** turns 0.305 degrees a pixel. **Up and down** it goes the original's path through a card, height, distance and tilt together, as far for each pixel as measured (`raster3d::dragged`), and the ground in the middle stays. **Q, E** turn 120 degrees a second while they are down, **R, F** raise 60; a tap does 2.5. The key's repeats do nothing.
+- **The tilt stops** at 20 and 70 degrees, and the path at its ends. Neither wraps.
+- **While one watches** the bot or a kept game it is the same: the view is the hand's as soon as that moves it. The flights are as they were.
 - **The wheel, + and −** glide through a card, about the ground under the pointer, or in the middle for the keys. **The arrows** go half the window's width a second, as before, but evenly.
 - **The buttons** of the window go to the next step as before, and glide there. *Reset* is there at once.
 - **It turns about the ground in the middle,** without a card too, where the drag used to let it slip on high ground.
 
-**Declared, and other than the original:** a drag up or down tilts the view and does not change its distance, as before; a held key runs out for a tenth of a second where the original's stops at once; the speeds of R and F and of the arrows.
+**Declared, and other than the original:** R and F tilt the view by itself, for which the original has no key; the processor's picture, whose zooms are few, tilts at a drag up or down as well; a held key runs out for a tenth of a second where the original's stops at once; the speeds of R and F and of the arrows.
 
-**Where there are still steps:** the 2D view does not turn, and its zooms are its own. The processor's 3D picture turns and tilts freely and has six zooms, which it goes between at once. While the bot or a kept game is watched, the hand turns by whole steps, so that the flights go on as they were.
+**Where there are still steps:** the 2D view does not turn, and its zooms are its own. The processor's 3D picture turns and tilts freely and has six zooms, which it goes between at once.
 
 No part of this is in a game: no order, no digest.
 
-Tests: `crates/rt3play/tests/window_camera.rs`, and two in `motion.rs`, one of them against the original's own pictures. Changed, since a key and 24 pixels are no step any more: three in `session_host_3d.rs` (what a press and a drag come to; the wheel's range after each step has run out), one in `window_guide.rs` (it waits for the button's glide).
+Tests: `crates/rt3play/tests/window_camera.rs`; `on_the_card_a_drag_goes_the_originals_path`; a drag while one watches in `watch.rs`; and two in `motion.rs`, one of them against the original's own pictures. Changed, since a key and 24 pixels are no step any more: three in `session_host_3d.rs` (what a press and a drag come to; the wheel's range after each step has run out), one in `window_guide.rs` (it waits for the button's glide).
