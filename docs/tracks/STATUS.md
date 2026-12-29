@@ -1,5 +1,9 @@
 # Track status
 
+**2026-12-29: the playing of scenarios has left these sessions** (the owner, 2026-12-28). The bot's trials and the test of
+its claims are the queue [`../goal-playing.md`](../goal-playing.md), for a session outside; what each track left is in
+[`../handover/`](../handover/README.md). The engine, the window, graphics and sound stay here. What stands below is the record.
+
 **In work again since 2026-12-26.** Codex did the queue of [`../codex-goal.md`](../codex-goal.md) in between: the seats
 (`rivals` 4), a town by its last year's loads (5), industry bought by rivals (6), rule E (`community` 5), a session begun
 from a 9701 save, the paired cargo trip, the profiles' pairings and profit by train (#548 to #570).
