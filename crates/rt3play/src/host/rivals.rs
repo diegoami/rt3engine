@@ -87,7 +87,7 @@ impl SessionHost {
                 }
                 Some(date) => format!("Wound up in {date}"),
             },
-            counts: one.ended.is_none().then(|| CompanyCounts {
+            counts: one.ended.is_none().then_some(CompanyCounts {
                 trains: one.trains.len(),
                 stations: one.stations.len(),
                 miles: one.miles,
