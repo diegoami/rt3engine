@@ -599,12 +599,22 @@ impl Teller {
                     station: id,
                     cargo,
                 } => {
-                    use engine::carriage::CargoChoice;
+                    use engine::carriage::{CarChoice, CargoChoice};
                     let takes = match cargo {
                         CargoChoice::AsItComes => json!("any"),
                         CargoChoice::Goods => json!("goods"),
                         CargoChoice::Express => json!("express"),
                         CargoChoice::Named(names) => json!(names),
+                        // The bot gives no such order; a list that has one says it plainly.
+                        CargoChoice::Cars(cars) => {
+                            let car = |car: &CarChoice| match car {
+                                CarChoice::Any => json!("any"),
+                                CarChoice::Goods => json!("goods"),
+                                CarChoice::Express => json!("express"),
+                                CarChoice::One(name) => json!([name]),
+                            };
+                            json!({ "cars": cars.iter().map(car).collect::<Vec<_>>() })
+                        }
                     };
                     set("train", self.train(*train));
                     set("takes", takes);

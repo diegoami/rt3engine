@@ -90,7 +90,7 @@ Every order has
 | `train-takes` | `train`, `takes`, and `station` if it is for that stop alone | Say what it loads |
 | `retire-train` | `train` | Retire it |
 
-**`takes`** is `"any"` (whatever pays most, the game's own setting), `"goods"`, `"express"`, or a list of cargoes: `["Steel"]`. In `buy-train` it is a list of `{"station": {…}, "takes": …}` for the stops that are not on `any`, and is left out where all are.
+**`takes`** is `"any"` (whatever pays most, the game's own setting), `"goods"`, `"express"`, or a list of cargoes: `["Steel"]`; a list of orders that names every car has `{"cars": ["any", ["Oil"]]}`, which the bot never does. In `buy-train` it is a list of `{"station": {…}, "takes": …}` for the stops that are not on `any`, and is left out where all are.
 
 A train goes round its stops and begins again. It waits for no number of cars, and has the normal priority, unless a later version says otherwise.
 
