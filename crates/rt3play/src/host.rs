@@ -799,6 +799,9 @@ impl SessionHost {
         self.drop_lens();
         self.leave_out(Vec::new(), None);
         self.news_read();
+        // What came on sale and what broke down while one watched is no news now.
+        self.new_engines();
+        self.new_mishaps();
     }
 
     /// Keeps the session in `store` from here on.

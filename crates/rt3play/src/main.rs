@@ -29,8 +29,8 @@ use rt3play::{
     edition, film, ground,
     keys::Act,
     launch::{
-        any_seed, campaign::Mark, prepare, resize, run_of, Launcher, Pair, Play, Search, Setup,
-        Shelf, Shown, Started, Target, OFFERS,
+        any_seed, campaign::Mark, prepare, resize, run_of, Launcher, NotHanded, Pair, Play, Search,
+        Setup, Shelf, Shown, Started, Target, OFFERS,
     },
     options::Kept as KeptOptions,
     pixels,
@@ -880,6 +880,44 @@ enum Ended {
     ForCampaign,
 }
 
+/// Who has a game that is open in the window, with what each needs of it.
+enum Hand {
+    Player(Box<(Chrome, SessionHost, Option<Pair>)>),
+    /// Somebody watches: a recording, or the bot.
+    Watcher(Box<Shown>),
+}
+
+/// How a game left its loop: for good, or into the other's hands.
+enum Went {
+    Out(Ended),
+    To(Hand),
+}
+
+/// Has a game in the window until it is left, by turns in the player's hands and in the
+/// bot's, as often as the player likes. `places` is where a game that changes hands is kept,
+/// and the installation.
+fn go_on(
+    screen: &mut Screen,
+    mut hand: Hand,
+    places: Option<(Shelf, PathBuf)>,
+    options: &Options,
+) -> Result<Ended, String> {
+    let shelf = places.as_ref().map(|(shelf, _)| shelf);
+    loop {
+        let went = match hand {
+            Hand::Player(open) => {
+                let (chrome, host, pair) = *open;
+                play_in(screen, (chrome, host), pair.as_ref(), shelf, options)?
+            }
+            Hand::Watcher(shown) => watch_in(screen, *shown, places.as_ref(), options)?,
+        };
+        match went {
+            Went::Out(ended) => return Ok(ended),
+            Went::To(other) => hand = other,
+        }
+    }
+}
+
 /// Opens the launcher, and plays the game it starts in the same window, until the player
 /// leaves the program and not only a game. `--frames` counts the launcher's frames and the
 /// game's together.
@@ -989,12 +1027,15 @@ fn launch_one(screen: &mut Screen, options: &mut Options, after: Ended) -> Resul
             let started = launcher.go_on_opening(within(how, screen));
             if let Some(shown) = launcher.take_shown() {
                 options.frames = options.frames.map(|limit| limit - frames);
-                return watch_in(screen, shown, launcher.places(), options);
+                let hand = Hand::Watcher(Box::new(shown));
+                return go_on(screen, hand, launcher.places(), options);
             }
             if let Some(started) = started {
                 options.frames = options.frames.map(|limit| limit - frames);
                 let Started { chrome, host, pair } = started;
-                return play_in(screen, chrome, host, Some(&pair), options);
+                let pair = Some(pair);
+                let hand = Hand::Player(Box::new((chrome, host, pair)));
+                return go_on(screen, hand, launcher.places(), options);
             }
         }
     }
@@ -1034,7 +1075,7 @@ fn watch(options: Options, game: &Path) -> Result<(), String> {
             watch,
             pair: None,
         };
-        let ended = watch_in(screen, shown, places, &options)?;
+        let ended = go_on(screen, Hand::Watcher(Box::new(shown)), places, &options)?;
         after(screen, options, ended)
     })
 }
@@ -1065,7 +1106,8 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
         println!("the bot plays {}, --seed {}", setup.map, setup.seed);
         let shelf = shelf.of(how.profile);
         let shown = shelf.let_the_bot_play(&root, setup, skin, within(how, screen))?;
-        let ended = watch_in(screen, shown, Some((shelf, root)), &options)?;
+        let hand = Hand::Watcher(Box::new(shown));
+        let ended = go_on(screen, hand, Some((shelf, root)), &options)?;
         after(screen, options, ended)
     })
 }
@@ -1076,9 +1118,9 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
 fn watch_in(
     screen: &mut Screen,
     mut game: Shown,
-    places: Option<(Shelf, PathBuf)>,
+    places: Option<&(Shelf, PathBuf)>,
     options: &Options,
-) -> Result<Ended, String> {
+) -> Result<Went, String> {
     let edition = edition::name(options.profile.unwrap_or_default());
     let mut kept = kept_options();
     let set = kept.options();
@@ -1115,9 +1157,7 @@ fn watch_in(
         let pause = screen.asked().contains(&Act::Pause);
         let state = game.poll(&mut pace, &poll, pause);
         if game.watch.asks_for_it() {
-            let handed = places
-                .as_ref()
-                .map(|(shelf, root)| shelf.hand_over(root, &mut game));
+            let handed = places.map(|(shelf, root)| shelf.hand_over(root, &mut game));
             match handed.unwrap_or_else(|| Err("There is no folder for saved games.".into())) {
                 Ok(pair) => {
                     println!("taken over as {} {}", pair.name, held(&game.host));
@@ -1129,7 +1169,8 @@ fn watch_in(
                         ..
                     } = game;
                     drop(watch);
-                    return play_in(screen, chrome, host, Some(&pair), options);
+                    let pair = Some(pair);
+                    return Ok(Went::To(Hand::Player(Box::new((chrome, host, pair)))));
                 }
                 Err(why) => game.chrome.announce_news(&why, poll.t_ms),
             }
@@ -1195,7 +1236,7 @@ fn watch_in(
     println!("frames {shown} {}", held(&game.host));
     match game.watch.failure() {
         Some(why) => Err(why.to_string()),
-        None => Ok(ended(&game.chrome)),
+        None => Ok(Went::Out(ended(&game.chrome))),
     }
 }
 
@@ -1235,7 +1276,9 @@ fn play(options: Options) -> Result<(), String> {
         let skin = Rc::new(Skin::of(root.as_deref(), options.boxes));
         let how = within(how, screen);
         let (chrome, host) = prepare(checkpoint, log, root, skin, how)?;
-        let ended = play_in(screen, chrome, host, None, &options)?;
+        let pair = None;
+        let hand = Hand::Player(Box::new((chrome, host, pair)));
+        let ended = go_on(screen, hand, None, &options)?;
         after(screen, options, ended)
     })
 }
@@ -1244,11 +1287,11 @@ fn play(options: Options) -> Result<(), String> {
 /// saves it. A game of the launcher's has its note kept beside its `pair`.
 fn play_in(
     screen: &mut Screen,
-    mut chrome: Chrome,
-    mut host: SessionHost,
+    (mut chrome, mut host): (Chrome, SessionHost),
     pair: Option<&Pair>,
+    shelf: Option<&Shelf>,
     options: &Options,
-) -> Result<Ended, String> {
+) -> Result<Went, String> {
     println!(
         "{}",
         if host.models_loaded() {
@@ -1264,6 +1307,10 @@ fn play_in(
             eprintln!("rt3play: no note beside the saved game: {error}");
         }
     };
+    match pair {
+        Some(pair) => pair.is_played_by_you(&host),
+        None => chrome.tell_only_opened(),
+    }
     // How a game of the campaign ended stands on its page, once.
     let campaign = pair.filter(|pair| pair.is_of_the_campaign());
     let mut marked = None;
@@ -1341,6 +1388,21 @@ fn play_in(
         );
         let ended = mark(&host, false);
         chrome.tell_campaign(campaign.map(|_| ended));
+        if chrome.hands_to_the_bot() {
+            if let Some((shelf, pair)) = shelf.zip(pair) {
+                match shelf.hand_to_the_bot(chrome, host, pair.clone()) {
+                    Ok(shown) => {
+                        println!("handed to the bot as {} {}", pair.name, held(&shown.host));
+                        return Ok(Went::To(Hand::Watcher(Box::new(shown))));
+                    }
+                    Err(NotHanded(back)) => {
+                        let why;
+                        (why, chrome, host) = *back;
+                        chrome.announce_news(&why, poll.t_ms);
+                    }
+                }
+            }
+        }
         let now = (host.orders().len(), host.kept().clone());
         if now != noted {
             note(&host);
@@ -1418,7 +1480,7 @@ fn play_in(
     note(&host);
     mark(&host, chrome.leaves_for_the_campaign() == Some(true));
     println!("frames {shown} {}", held(&host));
-    Ok(ended(&chrome))
+    Ok(Went::Out(ended(&chrome)))
 }
 
 /// What the session holds, for the record of a run: a game is opened with

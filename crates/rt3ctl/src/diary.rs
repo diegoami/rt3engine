@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use engine::session::Session;
+use serde_json::{json, Value};
 
 use crate::goal::{few_letters, shorter};
 
@@ -14,6 +15,14 @@ pub const FILE: &str = "decisions.json";
 /// What an entry begins with that tells of an answer. The diary has its number alone: whoever
 /// shows the map's words can say which it was.
 pub const ANSWERS: &str = "Answers the map's question";
+
+/// What the diary says where a game that a person began goes to the bot, and where it comes back.
+pub const BOT_PLAYS: &str = "the bot plays from here";
+pub const YOU_PLAY: &str = "you play from here";
+
+fn is_a_hand(note: &str) -> bool {
+    [BOT_PLAYS, YOU_PLAY].contains(&note)
+}
 
 /// What a line of the diary is of, where one can go and look at it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +46,18 @@ pub struct Entry {
     /// Of an industry that was bought: which came next, and what part of the bought one's
     /// return on its price that would bring. `None` inside where nothing else was worth it.
     pub next: Option<Option<(usize, f64)>>,
+}
+
+impl Entry {
+    /// Where the game goes to the bot, `true`, or comes back.
+    pub fn hands_to_the_bot(&self) -> Option<bool> {
+        let is = |note: &str| self.words.trim_end_matches('.') == crate::goal::capital(note);
+        match (is(BOT_PLAYS), is(YOU_PLAY)) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        }
+    }
 }
 
 /// Why a line was laid.
@@ -118,6 +139,53 @@ impl Diary {
 
     pub fn is_empty(&self) -> bool {
         self.written.is_empty()
+    }
+
+    /// Whether a kept game has one.
+    pub fn is_beside(checkpoint: &Path) -> bool {
+        path_beside(checkpoint).is_file()
+    }
+
+    /// The diary beside a kept game, as it was written.
+    pub fn of(checkpoint: &Path) -> Diary {
+        let bytes = std::fs::read(path_beside(checkpoint)).ok();
+        let written = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        Diary {
+            written: written.unwrap_or_default(),
+        }
+    }
+
+    /// Writes down that the game goes to another's hands: [`BOT_PLAYS`] or [`YOU_PLAY`].
+    /// What was written of days that did not come is dropped: the bot plays ahead of who looks.
+    pub fn hand(&mut self, session: &Session, whose: &str) {
+        let (tick, orders) = (session.tick(), session.orders().len() as u64);
+        let number = |one: &Value, name: &str| one.get(name).and_then(Value::as_u64);
+        self.written.retain(|one| {
+            let after = number(one, "after_seq").or_else(|| number(one, "seq"));
+            number(one, "tick").is_none_or(|at| at <= tick) && after.is_none_or(|at| at <= orders)
+        });
+        self.written.push(json!({
+            "tick": session.tick(),
+            "date": session.date().map(|date| date.to_string()),
+            "after_seq": session.orders().len(),
+            "note": whose,
+        }));
+    }
+
+    /// Whether the bot began the game, and not a person who handed it over later. One that has
+    /// a diary at all was the bot's at some time, also where nothing is written in it.
+    pub fn is_of_the_bots_own(&self) -> bool {
+        let notes = self.written.iter();
+        let mut hands = notes.filter_map(|one| one.get("note")?.as_str());
+        let first = hands.find(|note| is_a_hand(note));
+        first != Some(BOT_PLAYS)
+    }
+
+    /// Whether the last who had the game was the bot.
+    pub fn is_in_the_bots_hands(&self) -> bool {
+        let notes = self.written.iter().rev();
+        let mut hands = notes.filter_map(|one| one.get("note")?.as_str());
+        hands.find(|note| is_a_hand(note)) != Some(YOU_PLAY)
     }
 
     /// Takes what is new in `written`, which begins with what is there.

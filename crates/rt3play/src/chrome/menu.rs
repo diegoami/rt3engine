@@ -2,11 +2,19 @@
 //! the ways out. The game stands while it is open, and goes on as it was.
 
 use raster2d::Frame;
+use rt3ctl::player;
 
 use super::*;
 use crate::keys;
 use crate::options::{self, Options};
 use crate::sounds::Told;
+
+/// How wide the bot's page is.
+const BOT_WIDE: f64 = 980.0;
+
+/// Why a game of files that were named at the start stays with the player.
+const ONLY_OPENED: &str = "This game was opened by its files. Open it from the start screen, and \
+                           the bot can play on there.";
 
 /// What the menu shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +25,8 @@ pub enum MenuPage {
     Shortcuts,
     /// The question whether to give up a game of the campaign.
     Resign,
+    /// The question whether the bot shall play on, or why it cannot.
+    Bot,
 }
 
 /// What its buttons do.
@@ -34,6 +44,8 @@ pub enum MenuDo {
     Leave,
     /// Gives up a game of the campaign, and goes back to its page.
     Resign,
+    /// Hands the game to the bot, which plays on from there.
+    LetTheBot,
     /// Goes back there from one that has ended.
     Campaign,
     Quit,
@@ -85,6 +97,12 @@ pub(super) struct Menu {
     campaign: Option<bool>,
     /// The player left it for the campaign, and whether they gave it up.
     left: Option<bool>,
+    /// Why the bot cannot play on, as it was when that was asked.
+    why_no_bot: Option<String>,
+    /// The game was opened in a way that it cannot be handed over in.
+    only_opened: bool,
+    /// The player hands the game to the bot.
+    hands: bool,
 }
 
 /// Everything of it that changes what is drawn.
@@ -180,6 +198,11 @@ impl Chrome {
     ) {
         match what {
             MenuDo::Show(page) => {
+                if page == MenuPage::Bot {
+                    let why = player::why_not(host.session());
+                    let only = self.menu.only_opened.then_some(ONLY_OPENED);
+                    self.menu.why_no_bot = why.or(only).map(str::to_string);
+                }
                 if self.menu.page.replace(page).is_none() {
                     self.menu.paused = clock.paused();
                     clock.set_paused(true, now_ms);
@@ -189,6 +212,10 @@ impl Chrome {
                 if self.menu.page.take().is_some() {
                     clock.set_paused(self.menu.paused, now_ms);
                 }
+            }
+            MenuDo::LetTheBot => {
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                self.menu.hands = true;
             }
             MenuDo::Save => {
                 // It is said over the world, as a save by the file menu is.
@@ -273,7 +300,8 @@ impl Chrome {
     pub(super) fn escape(&self) -> Option<Control> {
         if let Some(page) = self.menu.page {
             return Some(Control::Menu(match page {
-                MenuPage::Main => MenuDo::GoOn,
+                // The bar has a button for the bot's page too.
+                MenuPage::Main | MenuPage::Bot => MenuDo::GoOn,
                 _ => MenuDo::Show(MenuPage::Main),
             }));
         }
@@ -444,6 +472,68 @@ impl Chrome {
         }
     }
 
+    /// Whether the player hands the game to the bot, once.
+    pub fn hands_to_the_bot(&mut self) -> bool {
+        std::mem::take(&mut self.menu.hands)
+    }
+
+    /// Tells the menu that the game lies in no folder of the player's games.
+    pub fn tell_only_opened(&mut self) {
+        self.menu.only_opened = true;
+    }
+
+    /// Closes what stands open over the world, as one who presses `Esc` does.
+    pub(crate) fn close_all(&mut self, host: &mut SessionHost) {
+        let mut clock = SessionClock::new(1, false);
+        for _ in 0..12 {
+            match self.escape() {
+                None | Some(Control::Menu(_)) => return,
+                Some(close) => close.apply(host, &mut clock, self, 0),
+            }
+        }
+    }
+
+    /// What is said before the bot has the game, or why it cannot have it.
+    fn words_of_the_bot(&self) -> Vec<String> {
+        let mut words = Vec::new();
+        if let Some(why) = &self.menu.why_no_bot {
+            words.push(why.as_str());
+        } else {
+            words.push("It plays on from here with your money: it builds, buys and borrows.");
+            words.push("You watch. \"Take over\" gives the game back to you at any time.");
+            if self.menu.campaign.is_some() {
+                words.push("The campaign will not count this game any more.");
+            }
+        }
+        let room = self.art(BOT_WIDE) - 2 * self.art(40.0);
+        let lines = words.into_iter();
+        let lines = lines.flat_map(|line| self.skin.wrap(&self.board, Face::Body, line, room));
+        lines.collect()
+    }
+
+    /// The buttons under it.
+    fn answers(&self, page: MenuPage) -> Vec<(MenuDo, &'static str)> {
+        match page {
+            MenuPage::Bot if self.menu.why_no_bot.is_some() => vec![(MenuDo::GoOn, "Close")],
+            MenuPage::Bot => vec![
+                (MenuDo::LetTheBot, "Let the bot play"),
+                (MenuDo::GoOn, "Play on yourself"),
+            ],
+            _ => vec![
+                (MenuDo::Resign, "Resign"),
+                (MenuDo::Show(MenuPage::Main), "Back"),
+            ],
+        }
+    }
+
+    /// What is said on a page that asks something.
+    fn words_of(&self, page: MenuPage) -> Vec<String> {
+        match page {
+            MenuPage::Bot => self.words_of_the_bot(),
+            _ => self.words_of_resigning().map(str::to_string).to_vec(),
+        }
+    }
+
     /// What is said before a game of the campaign is given up.
     fn words_of_resigning(&self) -> [&'static str; 2] {
         [
@@ -456,8 +546,10 @@ impl Chrome {
         self.skin.line(&self.board, Face::Body) + self.art(14.0)
     }
 
-    fn menu_title(page: MenuPage) -> &'static str {
+    fn menu_title(&self, page: MenuPage) -> &'static str {
         match page {
+            MenuPage::Bot if self.menu.why_no_bot.is_some() => "The bot cannot play this game",
+            MenuPage::Bot => "Let the bot play?",
             MenuPage::Main => "The game waits",
             MenuPage::Options => "Options",
             MenuPage::Sound => "Sound",
@@ -485,6 +577,9 @@ impl Chrome {
             };
             entries.insert(entries.len() - 1, back);
         }
+        if self.watching.is_none() {
+            entries.insert(1, (MenuDo::Show(MenuPage::Bot), "Let the bot play"));
+        }
         // A game that is watched is not the watcher's to save.
         let of_player = [MenuDo::Save, MenuDo::SaveAs, MenuDo::Load];
         entries.retain(|(what, _)| self.watching.is_none() || !of_player.contains(what));
@@ -498,7 +593,8 @@ impl Chrome {
             MenuPage::Main => (560.0, self.entries().len()),
             MenuPage::Options | MenuPage::Sound => (1_080.0, self.settings_of(page).len() + 1),
             MenuPage::Shortcuts => (1_060.0, 0),
-            MenuPage::Resign => (760.0, self.words_of_resigning().len() + 1),
+            MenuPage::Resign => (760.0, self.words_of(page).len() + 1),
+            MenuPage::Bot => (BOT_WIDE, self.words_of(page).len() + 1),
         };
         let step = self.skin.line(&self.board, Face::Body);
         let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
@@ -576,13 +672,11 @@ impl Chrome {
                 }
             }
             MenuPage::Shortcuts => y = menu.bottom() - self.art(20.0) - h,
-            MenuPage::Resign => {
-                y += self.words_of_resigning().len() as i64 * (h + gap);
-                let each = (wide.w - gap) / 2;
-                let answers = [
-                    (MenuDo::Resign, "Resign"),
-                    (MenuDo::Show(MenuPage::Main), "Back"),
-                ];
+            MenuPage::Resign | MenuPage::Bot => {
+                y += self.words_of(page).len() as i64 * (h + gap);
+                let answers = self.answers(page);
+                let count = answers.len() as i64;
+                let each = (wide.w - gap * (count - 1)) / count;
                 for (place, (what, words)) in answers.into_iter().enumerate() {
                     placed.push(Placed {
                         control: Control::Menu(what),
@@ -630,7 +724,7 @@ impl Chrome {
             h: self.skin.line(&self.board, Face::Large),
             ..menu
         };
-        let words = Chrome::menu_title(page);
+        let words = self.menu_title(page);
         self.centred(frame, Face::Large, words, title, paint::NOTE);
         let (h, gap, pad) = (self.row_height(), self.art(8.0), self.art(40.0));
         let step = self.skin.line(&self.board, Face::Body);
@@ -642,9 +736,9 @@ impl Chrome {
         };
         match page {
             MenuPage::Main => {}
-            MenuPage::Resign => {
-                for words in self.words_of_resigning() {
-                    write(words, menu.x + pad, y + (h - step) / 2, paint::INK);
+            MenuPage::Resign | MenuPage::Bot => {
+                for words in self.words_of(page) {
+                    write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;
                 }
             }
