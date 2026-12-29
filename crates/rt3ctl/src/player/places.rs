@@ -165,7 +165,7 @@ impl Player {
             return self.lay_the_cheapest(ends, most);
         }
         // As with the search of the whole map: once a month, and at a town once in a while.
-        let month = self.session.month();
+        let month = self.month();
         let lately = |(town, when): (&usize, &u32)| {
             *when == month || (full.contains(town) && month < when + ROOM_AGAIN)
         };
@@ -293,7 +293,7 @@ impl Player {
     /// Joins two towns between the places that the cheapest way leads between.
     fn lay_the_cheapest(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         let key = key_of(ends);
-        let month = self.session.month();
+        let month = self.month();
         // The whole map is searched in vain once a month at most, and for the same towns once a
         // year: that takes long.
         let vain = |bot: &Player| {

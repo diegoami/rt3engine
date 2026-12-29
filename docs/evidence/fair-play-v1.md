@@ -39,6 +39,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | Call | What the bot takes from it | Where a person has it in our window | | In the original |
 | --- | --- | --- | --- | --- |
 | `all_track` | all of the company's own track, to name it in an order | the button *All* beside *Electric* | shown | the same |
+| `any_station` | where the stops of its own trains are, to know the trains again | the train's stops, and the stations on the map | shown | only for its memory |
 | `apply` | gives every order it plays by | the same orders as the window, checked by the same rules | shown |  |
 | `asked` | the question a map asks and its answers | the question itself | shown |  |
 | `assets` | what the company owns, for the yearly record and whether anything was built this year | the company page | shown |  |
@@ -49,6 +50,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `building_ground` | what kind of building it is | the same words | shown | the same |
 | `built_industries` | the works it built itself | the map and the list of works | shown |  |
 | `built_stations` | its own stations | the list of stations | shown |  |
+| `calendar_minute` | the date, to know how long ago it wrote its memory | the date in the bar | shown | only for its memory |
 | `can_judge` | whether this engine can judge a medal | the goal pane says which it cannot | shown |  |
 | `check_build_industry` | whether works can stand at a place | the preview at the pointer, tried place by place | shown |  |
 | `check_double` | what a second track over a stretch costs | the quote before a second track is laid | shown |  |
@@ -101,6 +103,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `orders` | how many orders it gave, for its trace | decides nothing | no sight |  |
 | `outcome` | won, lost or open | the goal pane | shown |  |
 | `outlook` | for an offer for a company: who is sure to vote for it and how the public may; tried for every price | the same words at the price that is set, price by price | shown |  |
+| `own_standing` | where its own towers and sheds of the railway it began with stand, to know them again in another session | they stand on the map | shown | only for its memory (`player/kept.rs`) |
 | `personal_standings` | whether there are other players | the list of players | shown |  |
 | `piece_stood` | which of its track was there at the start | the map on the first day | shown |  |
 | `pieces` | its own track in pieces | the map; the tool that takes track down | shown |  |
@@ -175,9 +178,15 @@ then the game holds the same orders as if they had been given there.
 | `first_train` | the first idea of a train; see `sensible` |
 | `goal` | the goal pane is made by the same function |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
+| `look` | its own trains: the locomotive and the stops of each, to know them again; for its memory |
 | `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |
 | `prices` | what the ways between several places for a station would cost; see `way_between_stretches` |
 | `regions` | the territories by name and place, on the map |
 | `route_order` | the way of a new line; the shortcut of the window for a route lays it by the same function |
+| `services` | its own towers and sheds by place; for its memory |
+| `stations` | its own stations by place; for its memory |
 | `taken_over` | its own stations and trains |
+| `to_the_month` | how many days the month still has |
 | `told` | the diary at the end; decides nothing |
+| `told_of_trips` | the trips of its own trains; none in a game of a save |
+| `works` | the industries by place, to know its own again; for its memory |

@@ -2,13 +2,15 @@
 
 2026-12-28, [#737](https://github.com/diegoami/rt3engine/issues/737), part of #678. **Our bot plays another game that is the truth.** That game saves; this engine takes the save over; the bot thinks here, with all its tries; what it wants done goes across in a player's words; the other game runs on and saves again.
 
+A save of 1.06 is taken over with `--profile community-106` or `community-106-full` before or after the command, and its turn is played by those rules; without it a save is one of 1.05.
+
 Written from this engine's own orders and from the original's saves alone. Whoever carries the orders out (*the adapter*) needs nothing else of ours, and we need nothing of the adapter but its answers. **What is marked *open* is not settled:** say what suits, by message.
 
 ## A turn
 
-1. The other game stands still (paused, no question open, no window) and is saved: `turn-1.gms`.
+1. The other game stands still (paused, no question open, no window) and is saved: `turn-1.gms`. The first save is of the first day, **every later one best of a month's last day** (the 28th): the bot reads its trains' accounts before a year closes them, and gives its orders for the month that begins. A day or two off does no harm.
 2. `rt3ctl mirror next --save turn-1.gms --memory bot.json [--answers turn-0.answers.jsonl] > turn-1.orders.jsonl`
-3. The adapter carries the orders out one after another, **while the game still stands**, and writes `turn-1.answers.jsonl`, one line for each.
+3. The adapter lets the game run to the `date` of the orders, which is the first of the next month where the save is of a last day, stops it, carries them out one after another **while it stands**, and writes `turn-1.answers.jsonl`, one line for each. The bot counts on what comes in as the month turns: given on the 28th, a purchase can be too dear.
 4. The game runs to the date in the first line's `until`, stands still, and is saved: `turn-2.gms`.
 5. `rt3ctl mirror check --save turn-2.gms --orders turn-1.orders.jsonl --answers turn-1.answers.jsonl` says what stands there.
 6. The next turn begins with `turn-2.gms` and the answers of this one.
@@ -23,7 +25,7 @@ Text in UTF-8, one JSON object a line. A name that is not in this page may be ad
 
 - **A place is `[x, z]` in the units of the original's save:** 92 to a cell of the map's ground. `x / 92` is the column and `z / 92` the row, with fractions; a piece of track has its corners as x, height, z in the same units. Heights are never sent.
 - **`heading`** is in radians, as the save has a building's turn. The building's long side, along which its track runs, points to `(cos h, −sin h)` in `(x, z)`, and its track lies on the side of `(sin h, cos h)`: for a small clapboard station 49.87 units from its middle.
-- **How near is near enough.** A building: the nearest spot the game accepts, with the same turn, within 92 units (a cell). Track: `points` are a guide and the game lays its own curves; within two cells of them is well, farther is no fault, **if it joins what it was to join**. `landed` says where it came to stand. What cannot be had so is `refused`.
+- **How near is near enough.** A building: the nearest spot the game accepts, with the same turn, within 184 units (two cells). The bot finds its stations again no farther off than that. Track: `points` are a guide and the game lays its own curves; within two cells of them is well, farther is no fault, **if it joins what it was to join**. `landed` says where it came to stand. What cannot be had so is `refused`.
 - **A line and the stations it needs may be done in any order.** Often it is best to have one station, to lay the line towards the other town, and to put the second station on the track's end: `build-station` is then done after `lay-track`, with the turn that the track gives it.
 
 ## What things are called
@@ -56,7 +58,7 @@ Every order has
 
 - `order`: its number, from 1, in the order they are to be done. The numbers begin again each turn;
 - `do`: what;
-- `date`: when the bot did it. It thinks at the beginning of its month, so nearly all have the date of the save. A later one may be done at once;
+- `date`: when the bot did it. It thinks at the beginning of its month, so all have one date;
 - `needs`: the numbers of the orders without which it makes no sense (a line needs its stations, a train its line). **If one of those was refused, this one is not tried** but answered `skipped`;
 - `cost`: what it cost here, in dollars. Only to compare;
 - `why`: in words, for a reader.
@@ -73,6 +75,8 @@ Every order has
 | `double-track` | `stretches`: each a list of places along track that is there | Lay a second track beside these |
 | `hang-wire` | `stretches` | Make this track electric |
 | `build-service` | `what`: `tower` (water and sand) or `shed` (oil), `on_track`, `side` | Put a service tower or a maintenance facility beside the line here |
+| `take-down-track` | `stretches`, as above | Take this track down: no train uses it |
+| `take-down-station`, `take-down-service` | `station`, or `building` with `at` and `kind` | Take this station, tower or shed down |
 | `take-down-building` | `building` | Bulldoze this house: the next order needs its ground |
 
 **An end** in `ends` is one of `"free"`, `{"station": {…}}`, `{"track": [x, z]}` for a place on the company's own line, or `{"track_of": {company}, "at": [x, z]}`. **That it joins is what matters**, more than the way between. `bridge` is the one to choose where a bridge is needed at all.
@@ -140,14 +144,14 @@ One line for each order, in the order they were done, with
 | `not-there` | what the order names was not found |
 | `not-yet` | it is not sold or allowed at that date |
 | `limit` | no more track, bonds or trains are allowed |
-| `adapter` | the game was not asked: the adapter cannot do it |
+| `adapter` | the game was not asked, for the adapter can do **no order of this kind at all**: the bot never gives one again. What it cannot do in one case only is `track`, `not-there` or `other` |
 | `other` | anything else, with `said` |
 
 What happened without an order is a line with `order` 0 and `event`: `{"order":0,"event":"question","question":"…","answered":1,"date":{…}}`. Events worth a line: a question, the end of the game, a window that had to be closed.
 
 **What is refused is not asked again.** The bot's memory keeps it: the same station, line, building or purchase is left alone for a year of the game, and what was refused for `money` for three months. A place that was refused is taken for ground where nothing can stand. A kind of order that was refused with `adapter` is never given again; and `--without double-track,hang-wire,take-down-building` says so beforehand. A train that was refused is not kept: it is asked for again if it is still wanted.
 
-**Not remembered yet:** how long the bot has watched a train, and what it hoped of it. After each save it takes the trains over as if they were new, so it does not judge one that brings too little. That does not matter in one turn, and has to be mended before a whole game.
+**All else that the bot knows is in the memory too:** its towns, its trains with their accounts, what it learned and what it tried in vain. It finds its trains again by their order, locomotive and stops. [Whether it plays so as it does without](evidence/bot-mirrored-v1.md) is tried here.
 
 ## The check
 

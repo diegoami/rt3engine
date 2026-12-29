@@ -32,6 +32,9 @@ pub(crate) fn word(order: &SessionOrder) -> Option<&'static str> {
         SessionOrder::Electrify { .. } => "hang-wire",
         SessionOrder::BuildService { .. } => "build-service",
         SessionOrder::TakeDownBuilding { .. } => "take-down-building",
+        SessionOrder::TakeDownTrack { .. } => "take-down-track",
+        SessionOrder::TakeDownStation { .. } => "take-down-station",
+        SessionOrder::TakeDownService { .. } => "take-down-service",
         SessionOrder::BuyTrain { .. } => "buy-train",
         SessionOrder::AssignSchedule { .. } => "send-train",
         SessionOrder::ChooseCargo { .. } => "train-takes",
@@ -55,6 +58,20 @@ pub(crate) fn word(order: &SessionOrder) -> Option<&'static str> {
         },
         _ => return None,
     })
+}
+
+/// What is left alone after an order was refused. `None` where that is nothing lasting: what a
+/// train is told is asked for when it is needed, and lines are told by their towns.
+pub(crate) fn after(order: &SessionOrder, session: &Session) -> Option<Shunned> {
+    match order {
+        SessionOrder::BuildTracksideStation { at, .. } | SessionOrder::BuildIndustry { at, .. } => {
+            Some(Shunned::Place(*at))
+        }
+        SessionOrder::BuyIndustry { works } | SessionOrder::SellIndustry { works } => {
+            Some(Shunned::Industry(session.industry(*works)?.at))
+        }
+        _ => None,
+    }
 }
 
 /// What was refused, all together.
@@ -98,4 +115,30 @@ impl Shuns {
             _ => false,
         }
     }
+}
+
+/// The builds that were taken back again, with what took them back.
+pub(crate) fn undone(orders: &[engine::session::TimedOrder]) -> Vec<bool> {
+    let mut stays = vec![true; orders.len()];
+    let mut standing = Vec::new();
+    for (index, one) in orders.iter().enumerate() {
+        match one.order {
+            SessionOrder::BuildTrackPath(_)
+            | SessionOrder::LayTrack { .. }
+            | SessionOrder::DoubleTrack { .. }
+            | SessionOrder::Electrify { .. }
+            | SessionOrder::BuildStation { .. }
+            | SessionOrder::BuildTracksideStation { .. }
+            | SessionOrder::BuildStationOnTrack { .. }
+            | SessionOrder::BuildService { .. } => standing.push(index),
+            SessionOrder::RemoveLastBuild => {
+                stays[index] = false;
+                if let Some(built) = standing.pop() {
+                    stays[built] = false;
+                }
+            }
+            _ => {}
+        }
+    }
+    stays
 }

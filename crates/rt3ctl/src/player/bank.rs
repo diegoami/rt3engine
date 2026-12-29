@@ -58,7 +58,7 @@ impl Player {
         let Ok(bond) = self.session.quote(Deal::IssueBond) else {
             return;
         };
-        if let Some(books) = self.session.books().filter(|_| self.session.month() >= 12) {
+        if let Some(books) = self.session.books().filter(|_| self.month() >= 12) {
             let paid = -books.line(Line::Interest, 1).unwrap_or(0.0).min(0.0);
             let earned = books.profit(1).unwrap_or(0.0) + paid;
             let due = books.debt() * books.mean_bond_rate() + f64::from(BOND) * bond.rate;
@@ -127,7 +127,7 @@ impl Player {
         let worth = goal.wants.iter().any(asks);
         let short = |want: &Want| matches!(want.what, What::Cash(_)) && !want.done;
         let saving = left < 5.0 && goal.wants.iter().any(short);
-        let month = self.session.month();
+        let month = self.month();
         let spare = self.spare() - keep;
         if idle && !books.bonds.is_empty() && spare > 3.0 * f64::from(BOND) {
             let bonds = books.bonds.iter().enumerate();

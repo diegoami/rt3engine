@@ -43,6 +43,8 @@ mod buyout;
 mod double;
 mod idle;
 mod joined;
+pub(crate) mod kept;
+pub(crate) mod mirrored;
 mod places;
 mod services;
 pub mod shunned;
@@ -116,6 +118,11 @@ pub struct Options<'a> {
     pub told: Option<Listener<'a>>,
     /// What another game refused and it leaves alone.
     pub shunned: Vec<shunned::Shunned>,
+    /// The bot is made anew each month from what it wrote down: a trial of that.
+    pub anew: bool,
+    /// It plays by the mirror: it thinks on a copy of the game as it stands on the last day of
+    /// each month, as a save would have it, and its orders are carried over (`mirrored.rs`).
+    pub mirrored: bool,
 }
 
 /// Looks on while a game is played, and changes nothing of it.
@@ -325,6 +332,10 @@ struct Rows {
 
 struct Player {
     session: Session,
+    /// What went before this session, where the game goes on from one save to the next.
+    past: kept::Past,
+    /// The session is of a save, which tells nothing of single trips.
+    of_a_save: bool,
     /// What it reckons where a person sees nothing; none for one that sees all.
     sight: Option<Sight>,
     style: Style,
@@ -348,6 +359,8 @@ struct Player {
     services: Vec<Service>,
     /// What another game refused; nothing in a game of its own.
     shuns: shunned::Shuns,
+    /// Where the stations stood that it wrote of, for those that an event took away.
+    stood: BTreeMap<usize, [f64; 2]>,
     /// Pairs of towns that no line was found for.
     apart: BTreeSet<[usize; 2]>,
     /// The month in which the whole map was searched for a way between two towns, for the look
@@ -457,6 +470,23 @@ pub fn controlled(
     controlled_with_objectives(session, map, seed, style, options, Planning::Scripted, None)
 }
 
+/// The bot's first months from where a game is: the game after them, and what it wrote.
+pub(crate) fn bot_for(session: Session, months: u32) -> Result<(Session, Vec<Value>), String> {
+    let mut left = months;
+    let mut told = |_: &Session, _: &[Value]| {
+        left = left.saturating_sub(1);
+        left > 0
+    };
+    let options = Options {
+        trace: true,
+        told: Some(&mut told),
+        ..Options::default()
+    };
+    let (style, how) = (Style::default(), Planning::Objective);
+    let play = controlled_with_objectives(session, "a save", 0, &style, options, how, None)?;
+    Ok((play.session, play.decisions))
+}
+
 /// Plays a new game as `experiment run --controller objective` does: by what a person sees in
 /// the window. `told` looks on after every month, and stops the play with a no. The game at
 /// its end, and the whole diary.
@@ -536,7 +566,10 @@ pub(crate) fn controlled_with_objectives(
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
     player.preferred_answer = preferred_answer.map(str::to_owned);
-    let (years, steps) = player.run(options);
+    let (years, steps) = match options.mirrored {
+        true => player.run_mirrored(),
+        false => player.run(options),
+    };
     Ok(Play {
         map: map.to_string(),
         seed,
@@ -745,6 +778,14 @@ fn taken_over(session: &Session, towns: &mut [Town], known: &BTreeSet<usize>) ->
     services.collect()
 }
 
+/// The trips that a session tells of; none for one of a save.
+fn told_of_trips(session: &Session, of_a_save: bool) -> &[engine::session::TripReceipt] {
+    match of_a_save {
+        true => &[],
+        false => session.trip_receipts(),
+    }
+}
+
 impl Player {
     fn new(session: Session, style: Style, start: i32) -> Player {
         let town = |name: &str, at| Town {
@@ -766,6 +807,8 @@ impl Player {
         // trains, each as if it ran between the two of its stops that lie furthest apart.
         let services = taken_over(&session, &mut towns, &BTreeSet::new());
         Player {
+            past: kept::Past::default(),
+            of_a_save: false,
             sight: None,
             binds: session.build_bars().apart,
             looks_further: session.has_obstacles(),
@@ -779,6 +822,7 @@ impl Player {
             towns,
             services,
             shuns: shunned::Shuns::default(),
+            stood: BTreeMap::new(),
             apart: BTreeSet::new(),
             searched: BTreeMap::new(),
             made_room: BTreeMap::new(),
@@ -858,6 +902,9 @@ impl Player {
                 }
             } else {
                 self.manage(options.ordinary);
+                if options.anew {
+                    self.begin_anew();
+                }
             }
             let year = self.year();
             self.wait(u64::from(self.session.rules().ticks_per_month) - 1);
@@ -877,6 +924,7 @@ impl Player {
                     self.look_at_the_sea();
                 }
                 self.look_again(year);
+                self.look_sooner();
             }
             if self.year() != year
                 || self.session.finished()
@@ -901,12 +949,33 @@ impl Player {
         (years, steps)
     }
 
+    /// Puts a bot in its place that knows what it wrote down and no more. Only what it was told
+    /// to be, and what it wrote for others, goes with it.
+    fn begin_anew(&mut self) {
+        let kept = serde_json::from_str(&self.keep().to_string()).expect("it was just written");
+        let again = Player::again(self.session.clone(), self.style.clone(), &kept, true);
+        self.become_it(again.expect("its own memory"));
+    }
+
+    fn become_it(&mut self, mut again: Player) {
+        again.trace = self.trace;
+        again.visible_only = self.visible_only;
+        again.visible_objectives = self.visible_objectives;
+        again.feed_existing_factories = self.feed_existing_factories;
+        again.preferred_answer = self.preferred_answer.take();
+        again.shuns = std::mem::take(&mut self.shuns);
+        again.diary = std::mem::take(&mut self.diary);
+        again.decisions = std::mem::take(&mut self.decisions);
+        again.simulation = self.simulation;
+        *self = again;
+    }
+
     /// Makes what a merger brought the player's own.
     fn take_over_trains(&mut self) {
         let known = self.services.iter().map(|one| one.train).collect();
         let mut new = taken_over(&self.session, &mut self.towns, &known);
         for one in &mut new {
-            one.since = self.session.tick();
+            one.since = self.now();
         }
         self.services.append(&mut new);
         self.look_at_stations();
@@ -981,6 +1050,15 @@ impl Player {
                 "answered question {event}: {answer} of {answers}{why}"
             ));
         }
+    }
+
+    /// The ticks and the months the bot has played, over all the sessions of its game.
+    fn now(&self) -> u64 {
+        self.past.ticks + self.session.tick()
+    }
+
+    fn month(&self) -> u32 {
+        self.past.months + self.session.month()
     }
 
     fn year(&self) -> i32 {
@@ -1252,6 +1330,20 @@ impl Player {
         self.stood_at = built;
     }
 
+    /// As long as it has no train it looks round again each quarter. What lies at the towns on a
+    /// map's first day is little beside what comes in the months after, and a line that is worth
+    /// nothing then can be the best thing to do a little later.
+    fn look_sooner(&mut self) {
+        let due = self.month() > 0 && self.month().is_multiple_of(3);
+        if !due || !self.services.is_empty() {
+            return;
+        }
+        for town in self.towns.iter_mut().filter(|town| town.station.is_none()) {
+            town.goods.clear();
+        }
+        self.look_round();
+    }
+
     /// Which towns lie on the same land. Open water parts them until the year it
     /// can be bridged in.
     fn look_at_the_sea(&mut self) {
@@ -1315,7 +1407,7 @@ impl Player {
     /// can take more than a year, and the money at every stop. What comes in at the tick in
     /// which a year ends is not seen.
     fn read_accounts(&mut self) {
-        let now = self.session.tick();
+        let now = self.now();
         for train in self.session.trains() {
             let service = self.services.iter_mut().find(|one| one.train == train.id);
             let (Some(service), Some(of)) = (service, train.operating) else {
@@ -1342,10 +1434,15 @@ impl Player {
         if !self.by_account() {
             return None;
         }
-        let now = self.session.tick();
+        let now = self.now();
         let year = service.account.iter().rev();
         let year = year.take_while(|(at, _, _)| at + 360 > now);
         Some(year.fold((0.0, 0.0), |sum, one| (sum.0 + one.1, sum.1 + one.2)))
+    }
+
+    /// What it is told of the trips of its trains.
+    fn receipts(&self) -> &[engine::session::TripReceipt] {
+        told_of_trips(&self.session, self.of_a_save)
     }
 
     fn read_receipts(&mut self) {
@@ -1358,7 +1455,7 @@ impl Player {
         for one in lost {
             self.note(format!("train {} crashed", one.train));
         }
-        for trip in self.session.trip_receipts() {
+        for trip in told_of_trips(&self.session, self.of_a_save) {
             if trip.trip <= self.trips_seen {
                 continue;
             }
@@ -1369,13 +1466,15 @@ impl Player {
             }
             let service = self.services.iter_mut().find(|one| one.train == trip.train);
             if let Some(service) = service {
-                service.earned.push((trip.arrived_tick, trip.net()));
+                service
+                    .earned
+                    .push((self.past.ticks + trip.arrived_tick, trip.net()));
             }
         }
         let trains = self.session.trains();
         self.seen[0] += trains.iter().filter(|train| train.waiting).count() as u64;
         self.seen[1] += trains.len() as u64;
-        let last = self.session.trip_receipts().last();
+        let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
     }
 
@@ -1384,7 +1483,7 @@ impl Player {
         if let Some((came, _)) = self.accounted(service) {
             return came;
         }
-        let now = self.session.tick();
+        let now = self.now();
         let year = service.earned.iter().rev();
         year.take_while(|(at, _)| at + 360 > now)
             .map(|(_, net)| net)
@@ -1517,7 +1616,7 @@ impl Player {
     /// station is what its trains leave behind, but for those of the last year, which have
     /// not had their part of it yet.
     fn brings(&self, ends: [usize; 2], waits: &[Vec<Lot>; 2], cars: usize, trips: f64) -> [f64; 2] {
-        let now = self.session.tick();
+        let now = self.now();
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
         let new = self.services.iter().filter(same);
         let new = new.filter(|one| one.since + 360 > now).count() as f64;
@@ -1564,7 +1663,7 @@ impl Player {
         if !self.session.has_pull() {
             return 1.0;
         }
-        let now = self.session.tick();
+        let now = self.now();
         let tried = self.services.iter();
         let tried = tried.filter(|one| one.asked.is_none() && one.since + 540 < now);
         let (mut hoped, mut brought, mut count) = (0.0, 0.0, 0.0);
@@ -1846,7 +1945,7 @@ impl Player {
     /// that is wanted `left` years from now ([`held_for`]), going by what the map gave it so
     /// far.
     fn to_keep(&self, pieces: usize, left: f64) -> usize {
-        let years = f64::from(self.session.month()) / 12.0;
+        let years = f64::from(self.month()) / 12.0;
         if self.session.track_left().is_none() || years < 1.0 {
             return 0;
         }
@@ -2023,7 +2122,7 @@ impl Player {
         self.services.push(Service {
             train,
             ends,
-            since: self.session.tick(),
+            since: self.now(),
             earned: Vec::new(),
             account: Vec::new(),
             stood: (0.0, 0.0),
@@ -2099,9 +2198,10 @@ impl Player {
         if self.order(order).is_err() {
             return false;
         }
+        let now = self.now();
         let service = &mut self.services[service];
         service.ends = ends;
-        service.since = self.session.tick();
+        service.since = now;
         service.earned.clear();
         service.account.clear();
         let number = service.train;
@@ -2207,10 +2307,10 @@ impl Player {
         let offered = self.work_on_offers();
         let saving = offered + self.work_for_the_goal(&goal, left);
         self.feed_the_works(&goal);
-        if self.session.month().is_multiple_of(3) {
+        if self.month().is_multiple_of(3) {
             self.move_poor_trains(left);
         }
-        if self.session.month() % 12 == 6 && self.session.has_pull() {
+        if self.month() % 12 == 6 && self.session.has_pull() {
             self.renew(left);
         }
         self.give_up_what_is_idle(&goal, left);
@@ -2225,7 +2325,7 @@ impl Player {
         }
         self.lay_second_tracks(left, saving);
         self.hang_the_wire(left, saving);
-        let idle = !grew && self.session.month() > 12;
+        let idle = !grew && self.month() > 12;
         self.buy_industry(&goal, left, saving, idle);
         self.buy_votes(&goal);
         self.look_after_the_money(&goal, left, saving, idle);
@@ -2244,7 +2344,7 @@ impl Player {
             last.or_else(|| self.lost_after()).or(goal.first_year)
         };
         let end = end.unwrap_or(self.start + 30) + 1;
-        let month = f64::from(self.session.month() % 12) / 12.0;
+        let month = f64::from(self.month() % 12) / 12.0;
         f64::from(end - self.year()) - month
     }
 
@@ -2339,7 +2439,7 @@ impl Player {
     fn work_for_the_goal(&mut self, goal: &Goal, left: f64) -> f64 {
         let mut keep: f64 = 0.0;
         // The railway earns first, unless there is no time for that.
-        let early = self.session.month() < 36 && left > 12.0;
+        let early = self.month() < 36 && left > 12.0;
         for (index, want) in goal.wants.iter().enumerate() {
             if want.done {
                 self.release(goal, index);
@@ -2731,7 +2831,7 @@ impl Player {
         came.push(now as f64);
         let year = came.len().saturating_sub(13);
         let last_year = now as f64 - came[year];
-        let tick = self.session.tick();
+        let tick = self.now();
         let mine = |one: &&Service| one.asked.as_ref().is_some_and(|asked| asked.0 == cargo);
         let young = self
             .services
@@ -2745,7 +2845,7 @@ impl Player {
         }
         // What comes is not enough: more of it has to be made.
         let mut keep = 0.0;
-        if self.session.month() > 24 {
+        if self.month() > 24 {
             let asked = (count - now) as f64 / (left - 1.0).max(1.0);
             keep = self.build_for_the_goal(cargo, at, asked - rate, left);
         }
@@ -2977,7 +3077,7 @@ impl Player {
     /// The train that brought least in its last year, of those that had one and
     /// are not sent for the goal, and what it brought and left.
     fn least(&self) -> Option<(usize, f64)> {
-        let now = self.session.tick();
+        let now = self.now();
         let services = self.services.iter();
         services
             .filter(|one| one.asked.is_none() && one.since + 540 < now)
@@ -2993,7 +3093,7 @@ impl Player {
     /// Sends a train that earned little in a year to where more waits, or gives
     /// it up.
     fn move_poor_trains(&mut self, left: f64) {
-        let now = self.session.tick();
+        let now = self.now();
         let trains = self.services.len().max(1) as f64;
         let mean = self
             .services

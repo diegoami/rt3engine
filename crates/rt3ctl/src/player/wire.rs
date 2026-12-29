@@ -25,7 +25,7 @@ const WORTH_HANGING: f64 = 2.0;
 
 impl Player {
     pub(super) fn hang_the_wire(&mut self, left: f64, keep: f64) {
-        let due = self.session.month() % 12 == 5 && self.session.has_pull();
+        let due = self.month() % 12 == 5 && self.session.has_pull();
         if !self.visible_objectives || !due || !self.session.wire_is_known() {
             return;
         }

@@ -4117,15 +4117,33 @@ fn map_session(
 }
 
 /// A session that goes on from a save of the original, as `init --import-state` begins one, and
-/// is written nowhere. The save is only read.
-pub fn saved_session(root: &Path, save: &Path, months: u32, seed: u64) -> Result<Session, String> {
+/// is written nowhere. The save is only read. It is played by the rules of the profile that is
+/// chosen, and of 1.05 where none is: the session, and the name of those rules.
+pub fn saved_session(
+    choice: &Choice,
+    root: Option<&Path>,
+    save: &Path,
+    months: u32,
+    seed: u64,
+) -> Result<(Session, &'static str), String> {
     let path = fs::canonicalize(save).map_err(|error| format!("{}: {error}", save.display()))?;
     let label = file_label(&path);
     let bytes = fs::read(&path).map_err(|error| format!("cannot read {label}: {error}"))?;
-    let source = Source::plain(root.to_path_buf());
+    let source = match choice.profile {
+        Some(_) => {
+            let found = choice.installation(root).map_err(|none| none.message)?;
+            checked(found).map_err(|refusal| refusal.to_string())?
+        }
+        None => {
+            let root = crate::install_root(root.map(Path::to_path_buf));
+            Source::plain(root.ok_or("no installation root: pass --path or set RT3_HOME")?)
+        }
+    };
     let rules = source.rules();
     let read = state_of(rules, &bytes).map_err(|why| format!("{label}: {why}"))?;
+    source.refuse_strange(&read, &bytes, &label)?;
     let imported = ImportedRules::newest(rules, &read, &bytes)?;
+    let named = if rules == Rules::V105 { "1.05" } else { "1.06" };
     let recorded = Recorded {
         profile: None,
         session_id: String::new(),
@@ -4146,7 +4164,8 @@ pub fn saved_session(root: &Path, save: &Path, months: u32, seed: u64) -> Result
         },
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
-    boot(&recorded, Some(source)).map_err(|refusal| refusal.to_string())
+    let session = boot(&recorded, Some(source)).map_err(|refusal| refusal.to_string())?;
+    Ok((session, named))
 }
 
 /// The same by the rules of money of a version, to hold two of them side by side.
