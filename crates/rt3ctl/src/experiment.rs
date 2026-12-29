@@ -31,7 +31,7 @@ enum Strategy {
     Scripted,
     Objective,
     ObjectiveSeeing,
-    ObjectiveOnTrial,
+    ObjectiveBefore,
     Freight,
     Investor,
 }
@@ -42,7 +42,7 @@ impl Strategy {
             Self::Scripted => "scripted",
             Self::Objective => "objective",
             Self::ObjectiveSeeing => "objective-1",
-            Self::ObjectiveOnTrial => "objective-10",
+            Self::ObjectiveBefore => "objective-8",
             Self::Freight => "freight",
             Self::Investor => "investor",
         }
@@ -110,22 +110,18 @@ impl Config {
                 }
                 "--path" => cfg.path = Some(value()?.into()),
                 "--output" => cfg.output = Some(value()?.into()),
-                "--controller" => {
-                    cfg.strategy = match value()?.as_str() {
-                        "investor" => Strategy::Investor,
-                        "scripted" => Strategy::Scripted,
-                        "objective" => Strategy::Objective,
-                        "objective-1" => Strategy::ObjectiveSeeing,
-                        "objective-10" => Strategy::ObjectiveOnTrial,
-                        "freight" => Strategy::Freight,
-                        _ => {
-                            return Err(
-                                "choose scripted, objective, objective-1, objective-10, freight or investor"
-                                    .into(),
-                            )
-                        }
-                    }
-                }
+                "--controller" => cfg.strategy = match value()?.as_str() {
+                    "investor" => Strategy::Investor,
+                    "scripted" => Strategy::Scripted,
+                    "objective" => Strategy::Objective,
+                    "objective-1" => Strategy::ObjectiveSeeing,
+                    "objective-8" => Strategy::ObjectiveBefore,
+                    "freight" => Strategy::Freight,
+                    _ => return Err(
+                        "choose scripted, objective, objective-1, objective-8, freight or investor"
+                            .into(),
+                    ),
+                },
                 "--computer-players" => cfg.computers = value()?.parse().map_err(err)?,
                 "--prefer-answer" => {
                     let answer = value()?.trim().to_lowercase();
@@ -215,7 +211,7 @@ impl Job<'_> {
         match cfg.strategy {
             Strategy::Objective => identity["bot"] = json!(player::BOT_VERSION),
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
-            Strategy::ObjectiveOnTrial => identity["bot"] = json!(player::BOT_ON_TRIAL),
+            Strategy::ObjectiveBefore => identity["bot"] = json!(player::BOT_BEFORE),
             _ => {}
         }
         if cfg.anew {
@@ -273,7 +269,7 @@ impl Job<'_> {
             match cfg.strategy {
                 Strategy::Objective => player::Planning::Objective,
                 Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
-                Strategy::ObjectiveOnTrial => player::Planning::ObjectiveOnTrial,
+                Strategy::ObjectiveBefore => player::Planning::ObjectiveBefore,
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -521,7 +517,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-10|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

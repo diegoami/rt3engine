@@ -40,8 +40,8 @@ orders, answers and what the *running* game does may cross. With one machine alo
 | 6 | **Level 1:** thirty starts, one list of orders each, both games without help, judged as the plan says | open | |
 | 7 | **Level 2:** ten whole games in the Lab on the five maps, some of them in the original from the same saves, beside the fifty that are played here. Only after 3 holds and 4 is done | open | ours: 47 medals in 50, 44 gold |
 | 8 | **The table of our claims** in `bot-against-lab-v1.md` and the first page of [rt3engine-lab](https://github.com/diegoami/rt3engine-lab) brought to what 5, 6 and 7 gave, good or bad | open | the first page says since 2026-12-28 that its wins are wins in rt3engine |
-| 9 | **A new list of games worth watching** on the main and the version that then hold: `tools/games-worth-watching.sh`; the old numbers give other games since `opening` 2. The owner was told that it comes | open | |
-| 10 | **A campaign on seeds 421 to 430** over all 41 maps with the bot that then holds, in the way of [experiments-campaign.md](experiments-campaign.md), and the wins of rt3engine-lab recorded anew from it ([#657](https://github.com/diegoami/rt3engine/issues/657)) | open | |
+| 9 | **A new list of games worth watching** on the main and the version that then hold: `tools/games-worth-watching.sh`; the old numbers give other games since `opening` 2. The owner was told that it comes | done | 2026-12-29, with version 10: seven numbers stay, three are new |
+| 10 | **A campaign on seeds 431 to 440** (421 to 424 went to the trial of version 10) over all 41 maps with the bot that then holds, in the way of [experiments-campaign.md](experiments-campaign.md), and the wins of rt3engine-lab recorded anew from it ([#657](https://github.com/diegoami/rt3engine/issues/657)) | open | |
 | 11 | **Films** of the three best games of 9, with sound, to Drive `rt3engine/films/`. The owner listens to `films/2026-12-28/south-east-usa-301.mp4` first; if no word came, make them all the same | open | one is there |
 | 12 | **The bot's next versions,** one change each, its condition written first, fresh seeds: the bar for a line (12 %), the goal it turns to too late, a locomotive replaced on its train, the dining car, every car by itself | open | |
 
@@ -51,7 +51,7 @@ orders, answers and what the *running* game does may cross. With one machine alo
 ## The loop
 
 1. `git fetch`; read this table on `origin/main`; take the first item that is `open` and not held up. Mark it `in work` with who has it.
-2. A trial: commit, list, condition and seeds stand on a page and are pushed **before** the first game. Seeds from 421 on; a seed that gave an idea never judges it.
+2. A trial: commit, list, condition and seeds stand on a page and are pushed **before** the first game. Seeds from 441 on; a seed that gave an idea never judges it.
 3. Nobody looks at a result before all parts are whole. `tools/bot-judge.py` refuses while a game is missing. The lead counts once more from the tables.
 4. A miss is a miss, by the letter. No second look at the same games with another condition.
 5. A game is left out for a fault of the adapter that its log shows, never for how it ended; each stands on `mirror.md` with its reason.

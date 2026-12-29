@@ -18,7 +18,7 @@ The report was of the old script. The bot in use has the same fault, less often.
 
 A line that is not kept takes its new stations with it on the same day, and the money is whole. Where houses were taken down for the station, which no undo brings back, all of it is a trial on a copy, as before where such a line failed at once. A station first and its line later is meant nowhere now, so nothing has to be given up within a year.
 
-It is played as `--controller objective-10` alone. `objective` is version 8 as before. What the bot remembers did not change.
+For the trial it is played as `--controller objective-10` alone, and `objective` is version 8 as before. What the bot remembers did not change.
 
 ## The trial
 
@@ -62,4 +62,4 @@ So most of the 864 did get a line later, and 218 never did: *Britain* 25, *Easte
 
 **It wins no more by it.** 7 against 6 is nothing. The money that is saved is not much beside what a railway costs, and a station that stood already did make a later line cheaper. Version 10 gives 3 % more orders, for it builds and takes back again where a station stood before.
 
-It is off by default, as it was ordered. To bring it into use is one change (`BOT_VERSION`, and what `Planning::Objective` sets), and a decision of its own: every game by its number is another one then.
+**In use since 2026-12-29:** `objective`, and with it the window's bot, plays version 10, and `objective-8` the version before it. The name `objective-10` is of the trial's commit alone. What a bot of version 8 wrote down for the mirror is not taken up by version 10: such a game goes on with the program that began it.

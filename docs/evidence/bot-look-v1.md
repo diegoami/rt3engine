@@ -1,6 +1,6 @@
 # The bot looks round again while it has no train (v1)
 
-**Built, not judged, and not in use.** The bot in use is version 8. The rule is in 331293f4, which its trial builds, and as [a patch](bot-trials/look-sooner.patch) for the day it holds.
+**Built, not judged, and not in use.** The rule is in 331293f4, which its trial builds, and as [a patch](bot-trials/look-sooner.patch) for the day it holds.
 
 2026-12-28, #554. **Version 9: one rule.** Until now the bot looked at the goods of all towns on the first day, and again at the end of a year in which it had built nothing. Now it does so at each quarter's beginning too, **as long as it has no train.**
 
@@ -24,4 +24,6 @@
 
 ## If it holds
 
-`git apply docs/evidence/bot-trials/look-sooner.patch`. The patch plays the trial's bot to the same digest (*South East USA* 401 and 405, five years each) and is narrower than 331293f4 in one thing: there the rule reached the old scripts too, whose recorded games have to stay as they were, and two tests of `crates/rt3play/tests/player.rs` found it. A third, `a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it`, holds one chosen game of the bot in use (*Rhodes Unfinished*, seed 10, silver); with version 9 that game is lost. It is one game and no verdict. Once the version is in use the test needs another start that shows the same, found and named as the last one was, and not a new expectation for this one.
+Version 10 has come into use since ([bot-stations-v1.md](bot-stations-v1.md)), and this trial is of the rule on version 8. The patch below puts it on version 10 and calls that 11. The two were never played together: they do different things at different times, and that they do not harm each other is an assumption. A trial of 11 against 10 on fresh seeds would show it.
+
+`git apply docs/evidence/bot-trials/look-sooner.patch`. On version 8 the patch played the trial's bot to the same digest (*South East USA* 401 and 405, five years each) and is narrower than 331293f4 in one thing: there the rule reached the old scripts too, whose recorded games have to stay as they were, and two tests of `crates/rt3play/tests/player.rs` found it. A third, `a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it`, holds one chosen game of the bot in use (*Rhodes Unfinished*, seed 10, silver); with version 9 that game is lost. It is one game and no verdict. Once the version is in use the test needs another start that shows the same, found and named as the last one was, and not a new expectation for this one.

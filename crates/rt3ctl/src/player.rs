@@ -77,7 +77,7 @@ use crate::offers::offers;
 use engine::schedule::Consist;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::{BOT_ON_TRIAL, BOT_VERSION};
+pub(crate) use sight::{BOT_BEFORE, BOT_VERSION};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -532,8 +532,8 @@ pub(crate) enum Planning {
     Objective,
     /// The same bot with all the session has, as it was at first; for comparison alone.
     ObjectiveSeeing,
-    /// The version that is on trial, `sight::BOT_ON_TRIAL`.
-    ObjectiveOnTrial,
+    /// The version before it, `sight::BOT_BEFORE`.
+    ObjectiveBefore,
     Freight,
 }
 
@@ -569,12 +569,12 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
-    let on_trial = matches!(planning, Planning::ObjectiveOnTrial);
-    if matches!(planning, Planning::Objective) || on_trial || player.binds {
+    let in_use = matches!(planning, Planning::Objective);
+    if in_use || matches!(planning, Planning::ObjectiveBefore) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
-    player.leaves_nothing = on_trial;
+    player.leaves_nothing = in_use;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
