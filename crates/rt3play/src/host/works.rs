@@ -14,11 +14,14 @@ use raster2d::Frame;
 use super::{money, spoken, ActionError, SessionHost};
 use crate::chrome::Activity;
 use crate::landmarks::Coin;
-use crate::railway::{IndustryCard, IndustryRow, OwnWorks, WorksRow};
+use crate::railway::{Holder, IndustryCard, IndustryRow, OwnWorks, WorksPage, WorksRow};
 use crate::{overlay, words, Ground};
 use client_core::view::ZoomLevel;
+use engine::freight::IndustryOwner;
+use rt3_kit::buildings::YEARS_KEPT;
 use rt3_kit::typed::plain_name;
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// How far from the middle of the view an industry of the list stands, as a share of
 /// the view's width: its sheet takes the middle half.
@@ -53,8 +56,8 @@ pub(super) struct Dealing {
     houses_for: Option<usize>,
     /// Whether the list of what is for sale is open in the window.
     listing: bool,
-    /// Whether its page of the company's own is the one that shows.
-    own: bool,
+    /// The page of it that shows.
+    page: WorksPage,
     /// The industries the company can buy or has bought, as they were last read.
     trade: RefCell<Shelf>,
 }
@@ -70,6 +73,8 @@ struct Shelf {
     owned: OwnWorks,
     /// For sale: what can be paid first, then what earned most for its price.
     works: Vec<Offered>,
+    /// All that stand, by their names.
+    all: Vec<(WorldPoint, WorksRow)>,
 }
 
 #[derive(Debug)]
@@ -395,9 +400,9 @@ impl SessionHost {
         self.dealing.listing = open;
     }
 
-    /// Tells the host which page of it shows: the company's own, or what is for sale.
-    pub fn show_own_works(&mut self, own: bool) {
-        self.dealing.own = own;
+    /// Tells the host which page of it shows.
+    pub fn show_works(&mut self, page: WorksPage) {
+        self.dealing.page = page;
     }
 
     /// The industry for sale that made most for its price last year, for so much at the most, as
@@ -447,6 +452,7 @@ impl SessionHost {
         let mut owned: Vec<IndustryView> = Vec::new();
         let sells = self.sells_industry();
         for one in self.session.industries() {
+            shelf.all.push((one.at, self.works_row(&one, year)));
             if one.owned.is_some() {
                 shelf.own.push((one.works, one.at));
                 owned.push(one);
@@ -472,8 +478,6 @@ impl SessionHost {
                 _ => "",
             };
             let row = WorksRow {
-                works: one.works,
-                makes: one.trade.makes.clone(),
                 name: match paid {
                     true => {
                         let price = money(price as f64);
@@ -482,6 +486,10 @@ impl SessionHost {
                     false => format!("{}{}{more}", one.label, self.near(one.at)),
                 },
                 about: format!("{}; {earned}", self.does(&one.kind, &one.trade)),
+                price: paid.then_some(price as f64),
+                payable,
+                barred,
+                ..self.works_row(&one, year)
             };
             let offered = Offered {
                 works: one.works,
@@ -500,6 +508,63 @@ impl SessionHost {
         });
         shelf.works = sold.into_iter().map(|(_, offered)| offered).collect();
         shelf.owned = self.owned_rows(owned, year);
+        // What was found out of those that can be bought or are owned is told of all.
+        let mut known: HashMap<usize, WorksRow> = HashMap::new();
+        for row in (shelf.works.iter().map(|one| &one.row)).chain(&shelf.owned.rows) {
+            known.insert(row.works, row.clone());
+        }
+        for (_, row) in &mut shelf.all {
+            if let Some(told) = known.remove(&row.works) {
+                *row = told;
+            }
+        }
+        (shelf.all).sort_by(|(_, a), (_, b)| (&a.label, &a.town).cmp(&(&b.label, &b.town)));
+    }
+
+    /// What is to be said of an industry, whoever has it.
+    fn works_row(&self, one: &IndustryView, year: i32) -> WorksRow {
+        let rules = self.session.industry_rules();
+        let kind = rules.and_then(|rules| rules.get(&one.kind));
+        let mut takes: Vec<String> = Vec::new();
+        for cargo in one.trade.ways.iter().flatten() {
+            if !takes.contains(cargo) {
+                takes.push(cargo.clone());
+            }
+        }
+        let full = usize::try_from(year - one.books.built).unwrap_or(0);
+        let years = (1..=full.min(YEARS_KEPT - 1)).rev();
+        WorksRow {
+            works: one.works,
+            name: format!("{}{}", one.label, self.near(one.at)),
+            about: self.does(&one.kind, &one.trade),
+            label: one.label.clone(),
+            town: self.town_near(one.at).unwrap_or_default().to_string(),
+            model: kind.map_or(String::new(), |kind| kind.model.clone()),
+            takes,
+            makes: one.trade.makes.clone(),
+            years: years.map(|ago| one.books.profit(ago)).collect(),
+            holder: match one.owner {
+                _ if one.owned.is_some() => Holder::Player,
+                IndustryOwner::Unowned => Holder::Nobody,
+                IndustryOwner::Player => Holder::Player,
+                IndustryOwner::Rival(id) => {
+                    let mut others = self.session.others().iter();
+                    let name = others.find(|one| one.company == id).map(|one| &one.name);
+                    Holder::Other(id, name.map_or("another company", |name| name).to_string())
+                }
+            },
+            ..WorksRow::default()
+        }
+    }
+
+    /// All industries that stand, while the list of them is open.
+    pub(super) fn all_works(&self) -> Vec<WorksRow> {
+        if !self.dealing.listing {
+            return Vec::new();
+        }
+        self.read_shelf();
+        let shelf = self.dealing.trade.borrow();
+        shelf.all.iter().map(|(_, row)| row.clone()).collect()
     }
 
     /// What the company's own industries are, are worth and earned, the one that earned most
@@ -518,8 +583,6 @@ impl SessionHost {
         };
         let paid = self.session.prices().is_some();
         let row = |one: &IndustryView| WorksRow {
-            works: one.works,
-            makes: one.trade.makes.clone(),
             name: match worth(one).filter(|_| paid) {
                 Some(worth) => {
                     let place = self.near(one.at);
@@ -532,6 +595,8 @@ impl SessionHost {
             } else {
                 format!("New: {} this year", result(one.books.profit(0)))
             },
+            price: worth(one).filter(|_| paid),
+            ..self.works_row(one, year)
         };
         let sum = |of: &dyn Fn(&IndustryView) -> f64| owned.iter().map(of).sum::<f64>();
         OwnWorks {
@@ -578,9 +643,12 @@ impl SessionHost {
         }
         self.read_shelf();
         let shelf = self.dealing.trade.borrow();
-        match self.dealing.own {
-            true => shelf.own.iter().map(|(_, at)| *at).collect(),
-            false => shelf.works.iter().map(|one| one.at).collect(),
+        let sold = shelf.works.iter();
+        match self.dealing.page {
+            WorksPage::Own => shelf.own.iter().map(|(_, at)| *at).collect(),
+            WorksPage::ForSale => sold.map(|one| one.at).collect(),
+            WorksPage::Payable => sold.filter(|one| one.payable).map(|one| one.at).collect(),
+            WorksPage::All => shelf.all.iter().map(|(at, _)| *at).collect(),
         }
     }
 
@@ -778,12 +846,15 @@ impl SessionHost {
 
     /// Where an industry stands, in words.
     fn near(&self, at: WorldPoint) -> String {
+        let town = self.town_near(at);
+        town.map_or(String::new(), |town| format!(" near {town}"))
+    }
+
+    fn town_near(&self, at: WorldPoint) -> Option<&str> {
         let away = |town: &&engine::session::Place| distance(town.at, at);
         let towns = self.session.places().iter();
-        match towns.min_by(|a, b| away(a).total_cmp(&away(b))) {
-            Some(town) => format!(" near {}", town.name),
-            None => String::new(),
-        }
+        let town = towns.min_by(|a, b| away(a).total_cmp(&away(b)))?;
+        Some(&town.name)
     }
 
     /// The industry looked at, as the window's sheet shows it.

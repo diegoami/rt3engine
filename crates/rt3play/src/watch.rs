@@ -567,6 +567,7 @@ fn only_looks(control: Control) -> bool {
             | Control::EveryTrain
             | Control::Works(_)
             | Control::OwnWorks(_)
+            | Control::SortRows(_)
             | Control::LeaveDeal
             | Control::Ledger
             | Control::LeaveCargo

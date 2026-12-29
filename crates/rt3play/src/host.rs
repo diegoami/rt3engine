@@ -3494,6 +3494,7 @@ impl SessionHost {
             market: self.lists_industry(),
             for_sale: self.works_rows(),
             own_works: self.own_works(),
+            all_works: self.all_works(),
             no_industries: self.no_industries(),
             works: self.industry_card(),
             site: self.industry_question(),

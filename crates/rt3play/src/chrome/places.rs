@@ -14,7 +14,7 @@ use engine::session::StationSize;
 
 use super::{Control, List, MapMove, Viewing};
 use crate::clock::Speed;
-use crate::railway::{BankPage, LedgerPage};
+use crate::railway::{BankPage, LedgerPage, WorksPage};
 use crate::Projection;
 
 /// An operation of the original this version does not have. Its control is
@@ -546,6 +546,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
+        | Control::SortRows(_)
         | Control::Firm(_)
         | Control::Deal
         | Control::DealNow
@@ -1089,13 +1090,25 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Look at this",
             "Go to it, and see what it makes, earns and costs. Nothing is bought or sold yet.",
         ),
-        Control::OwnWorks(true) => (
+        Control::OwnWorks(WorksPage::Own) => (
             "Your industry",
             "List what your company owns, what each is worth and what it earned.",
         ),
-        Control::OwnWorks(false) => (
+        Control::OwnWorks(WorksPage::Payable) => (
+            "Industry you can pay",
+            "List what is for sale and costs no more than your company has.",
+        ),
+        Control::OwnWorks(WorksPage::ForSale) => (
             "Industry for sale",
             "List what your company can buy: farms, mines and factories, and what they earn.",
+        ),
+        Control::OwnWorks(WorksPage::All) => (
+            "All industry",
+            "List every industry on the map, whoever has it.",
+        ),
+        Control::SortRows(_) => (
+            "Sort by this",
+            "The largest first, and names from A on. Click it again to turn that round.",
         ),
         Control::Station(_) => (
             "Go to this station",

@@ -33,6 +33,7 @@ mod bank;
 mod cargo;
 mod cargomap;
 mod ledger;
+mod lists;
 mod log;
 mod menu;
 mod naming;
@@ -60,7 +61,7 @@ use rt3_kit::profile::Profile;
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
-use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView};
+use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 use engine::session::StationSize;
@@ -337,8 +338,10 @@ pub enum Control {
     LeaveRights,
     /// Goes to an industry of the list, by its number, and opens its sheet.
     Works(usize),
-    /// Shows the company's own industries in the list, or those for sale.
-    OwnWorks(bool),
+    /// Turns the list of industry to a page of it: the company's own, or what is for sale.
+    OwnWorks(WorksPage),
+    /// Sorts the open list by one of its headings, or turns that round.
+    SortRows(usize),
     /// Lists the industries that can be built: the station pane's last button.
     OtherBuildings,
     /// Places the nth of them, or stations again.
@@ -733,14 +736,19 @@ impl Control {
                 chrome.one_train = false;
                 chrome.roster.close();
                 // One's own first, where there are any.
-                chrome.own_works = chrome.railway.own_works.count > 0;
+                chrome.works_page = match chrome.railway.own_works.count {
+                    0 => WorksPage::ForSale,
+                    _ => WorksPage::Own,
+                };
+                chrome.order = None;
                 (chrome.expanded, chrome.scrolled) = (false, 0);
             }
             Control::Station(id) => {
                 host.inspect_station(id);
             }
             Control::Works(works) => host.show_industry(works),
-            Control::OwnWorks(own) => (chrome.own_works, chrome.scrolled) = (own, 0),
+            Control::OwnWorks(page) => (chrome.works_page, chrome.scrolled) = (page, 0),
+            Control::SortRows(column) => chrome.sort_rows(column),
             Control::Priority(id) => {
                 // A refusal says itself why.
                 let _ = host.next_priority(id);
@@ -1228,6 +1236,7 @@ pub struct Shown {
     banner: Option<String>,
     tool: Tool,
     list: (Option<List>, bool, usize),
+    sorted: (WorksPage, Option<lists::Order>),
     naming: Option<Naming>,
     train: (bool, Option<OfTrain>),
     roster: roster::Roster,
@@ -1328,8 +1337,10 @@ pub struct Chrome {
     retiring: Option<OfTrain>,
     /// The box that asks for a name, while it is open.
     naming: Option<Naming>,
-    /// Whether the list of industry shows the company's own, and not what is for sale.
-    own_works: bool,
+    /// The page of the list of industry, and how the open list is sorted, if not as it
+    /// comes.
+    works_page: WorksPage,
+    order: Option<lists::Order>,
     /// Which trains the list shows, and in which order.
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
@@ -1563,7 +1574,8 @@ impl Chrome {
             expanded: false,
             scrolled: 0,
             one_train: false,
-            own_works: false,
+            works_page: WorksPage::default(),
+            order: None,
             retiring: None,
             naming: None,
             roster: roster::Roster::default(),
@@ -2066,6 +2078,16 @@ impl Chrome {
         }
     }
 
+    /// The pane's close button. At a list's full height it stands over the list's top, across
+    /// from the one that reduces it.
+    fn close_button(&self) -> Option<Placed> {
+        let mut button = self.bound(Control::Tool(Tool::Select), (0, 0))?;
+        if self.tall() {
+            button.rect.y = self.bound(Control::Expand(false), (0, 0))?.rect.y;
+        }
+        Some(button)
+    }
+
     /// The tab of the pane's close button, over the world's lower edge.
     fn close_tab(&self) -> Option<Rect> {
         let pane = self.showing();
@@ -2073,7 +2095,7 @@ impl Chrome {
         if matches!(pane, Pane::Objective | Pane::Draft) && !folds {
             return None;
         }
-        let button = self.bound(Control::Tool(Tool::Select), (0, 0))?.rect;
+        let button = self.close_button()?.rect;
         let edge = self.art(18.0);
         Some(Rect {
             x: button.x - edge,
@@ -2170,43 +2192,9 @@ impl Chrome {
         self.list.filter(|_| self.tool == Tool::Select)
     }
 
-    /// Whether the list of industry shows the company's own.
-    pub fn own_works(&self) -> bool {
-        self.own_works
-    }
-
-    /// The industries of the page of that list which shows.
-    fn works_listed(&self) -> &[crate::railway::WorksRow] {
-        match self.own_works {
-            true => &self.railway.own_works.rows,
-            false => &self.railway.for_sale,
-        }
-    }
-
-    /// The two halves of the first row of the list of industry, which stays where it is: what
-    /// one owns and comes to, and what is for sale.
-    fn works_pages(&self) -> Vec<Placed> {
-        let first = self.row_places().first().copied();
-        let first = first.filter(|_| self.showing() == Pane::Market);
-        let half = |own: bool| {
-            let row = first?;
-            // The sentence of what they earned is the longer one.
-            let w = row.w * 3 / 5;
-            let rect = match own {
-                true => Rect { w, ..row },
-                false => Rect {
-                    x: row.x + w,
-                    w: row.w - w,
-                    ..row
-                },
-            };
-            Some(Placed {
-                control: Control::OwnWorks(own),
-                rect,
-                label: String::new(),
-            })
-        };
-        [true, false].into_iter().filter_map(half).collect()
+    /// The page of the list of industry.
+    pub fn works_page(&self) -> WorksPage {
+        self.works_page
     }
 
     /// How many rows the list in the pane has.
@@ -2220,11 +2208,9 @@ impl Chrome {
         }
     }
 
-    /// Where a list has room for rows, from the top. At its full height the close button's
-    /// tab stands over the felt: the rows go on under it, where the pane begins.
+    /// Where a list has room for rows, from the top, under its headings.
     fn row_places(&self) -> Vec<Rect> {
         let pane = self.pane();
-        let tab = self.close_tab().filter(|_| self.tall());
         let room = if self.tall() {
             self.of_place(&places::TALL)
         } else {
@@ -2236,19 +2222,20 @@ impl Chrome {
             // The page that sorts them is whole at the full height, without scrolling.
             h = 2 * line;
         }
+        let trains = self.showing() == Pane::Trains && self.tall() && !self.sorting();
+        if self.showing() == Pane::Market || trains {
+            h += self.art(10.0);
+        }
+        // The felt has a frame of its own there.
+        let frame = self.art(if self.tall() { 12.0 } else { 0.0 });
         let mut rect = Rect {
-            x: room.x + gap,
-            y: room.y + gap,
-            w: room.w - self.art(60.0),
+            x: room.x + gap + frame,
+            y: room.y + gap + self.over_rows(),
+            w: room.w - self.art(60.0) - frame,
             h,
         };
         let mut rows = Vec::new();
         while rows.is_empty() || rect.bottom() <= room.bottom() {
-            let under = tab.filter(|tab| rect.y < pane.y && rect.bottom() > tab.y);
-            if under.is_some() {
-                rect.y = pane.y + gap;
-                continue;
-            }
             rows.push(rect);
             rect.y += h + gap;
         }
@@ -2258,11 +2245,7 @@ impl Chrome {
     /// The rows of the list in the pane: where each stands, for those that fit from the
     /// first one shown.
     fn list_rows(&self) -> Vec<(usize, Rect)> {
-        let mut places = self.row_places();
-        if self.showing() == Pane::Market && places.len() > 1 {
-            // The row of its two pages.
-            places.remove(0);
-        }
+        let places = self.row_places();
         let last = self.listed().saturating_sub(places.len());
         let first = self.scrolled.min(last);
         (first..self.listed()).zip(places).collect()
@@ -2354,6 +2337,7 @@ impl Chrome {
             banner: self.banner().map(str::to_string),
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
+            sorted: (self.works_page, self.order),
             train: (self.one_train, self.retiring),
             naming: self.naming.clone(),
             roster: self.roster.clone(),
@@ -3051,11 +3035,15 @@ impl Chrome {
             | Pane::Industries
             | Pane::Market
             | Pane::Companies) => {
-                let mut placed =
-                    bound(&[Control::Tool(Tool::Select), Control::Expand(!self.expanded)]);
+                let mut placed = bound(&[Control::Expand(!self.expanded)]);
+                placed.extend(self.close_button());
                 let rows = self.list_rows();
                 let trains = match list {
                     Pane::Trains => self.train_row_controls(),
+                    _ => Vec::new(),
+                };
+                let works: Vec<usize> = match list {
+                    Pane::Market => self.works_listed().iter().map(|one| one.works).collect(),
                     _ => Vec::new(),
                 };
                 let (first, last) = (rows.first().copied(), rows.last().copied());
@@ -3063,7 +3051,7 @@ impl Chrome {
                     control: match list {
                         Pane::Trains => trains[*index],
                         Pane::Industries => Control::PickIndustry(*index),
-                        Pane::Market => Control::Works(self.works_listed()[*index].works),
+                        Pane::Market => Control::Works(works[*index]),
                         Pane::Companies => Control::Firm(self.railway.companies[*index].id),
                         _ => Control::Station(self.railway.stations[*index].id),
                     },
@@ -3093,7 +3081,7 @@ impl Chrome {
                     }
                 }
                 placed.extend(self.sort_button());
-                placed.extend(self.works_pages());
+                placed.extend(self.over_the_rows());
                 placed
             }
             Pane::Station => {

@@ -6,7 +6,7 @@ use client_core::roster::{Field, Filter, Power, Sort, Status, Train, Value, NUMB
 use raster2d::Frame;
 
 use super::paint::{Look, DARK};
-use super::{Chrome, Control, Pane, Placed, Rect};
+use super::{places, Chrome, Control, Pane, Placed, Rect};
 use crate::text;
 
 /// What the trains' list shows in place of the trains.
@@ -28,14 +28,6 @@ pub(super) struct Roster {
 }
 
 impl Roster {
-    pub(super) fn shows_profit(&self) -> bool {
-        self.filter.chosen(Field::Profit).is_some()
-            || matches!(
-                self.filter.chosen(Field::Sort),
-                Some(Value::By(Sort::MostProfit | Sort::LeastProfit))
-            )
-    }
-
     /// Back to the trains; what is chosen stays.
     pub fn close(&mut self) {
         self.page = None;
@@ -82,9 +74,16 @@ impl Chrome {
         let narrowed = !self.roster.filter.is_empty();
         let reset = narrowed.then_some(Row::Reset);
         match &self.roster.page {
-            None if !narrowed => (0..self.railway.trains.len()).map(Row::Train).collect(),
+            None if !narrowed => {
+                let all = (0..self.railway.trains.len()).collect();
+                self.trains_by_heading(all)
+                    .into_iter()
+                    .map(Row::Train)
+                    .collect()
+            }
             None => {
-                let trains = self.picked().into_iter().map(Row::Train);
+                let trains = self.trains_by_heading(self.picked());
+                let trains = trains.into_iter().map(Row::Train);
                 reset.into_iter().chain(trains).collect()
             }
             Some(Page::Fields) => {
@@ -117,7 +116,10 @@ impl Chrome {
         if self.showing() != Pane::Trains || self.railway.trains.is_empty() {
             return None;
         }
-        let pane = self.pane();
+        let pane = match self.tall() {
+            true => self.of_place(&places::TALL),
+            false => self.pane(),
+        };
         let (w, h) = (self.art(40.0), self.art(48.0));
         let control = Control::SortTrains(self.roster.page.is_none());
         Some(Placed {

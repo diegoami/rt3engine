@@ -1,0 +1,635 @@
+//! The grammar of the window's lists (`docs/evidence/original-lists-v1.md`): a picture at the
+//! left, two lines of words at the most, figures that end below each other at the right, one
+//! look for the row under the pointer and one for the chosen, and headings that sort. The list
+//! of industry speaks it whole.
+
+use std::cmp::Ordering;
+
+use raster2d::{Frame, Rgb};
+
+use super::paint::{self, Look, CHOSEN_EDGE, INK, MUTED, NOTE, PAID, REFUSED, WOOD, WOOD_EDGE};
+use super::{Chrome, Control, Pane, Placed, Rect};
+use crate::host::money;
+use crate::railway::{Holder, WorksPage, WorksRow};
+use crate::skin::Face;
+use crate::text;
+
+const EMBLEMS: &str = "CompanyLogo.imb";
+/// So many emblems there are, each in two pictures.
+const KINDS: u32 = 18;
+/// The original's paintings of buildings are so wide for their height.
+const PAINTING: f64 = 393.0 / 171.0;
+/// So many years show as bars.
+const BARS: usize = 9;
+
+/// How a list is sorted: by a column, and whether that is turned round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Order {
+    pub column: usize,
+    pub turned: bool,
+}
+
+/// A column of a list: its heading, its width in the art's pixels, its share of what room is
+/// left, and whether its words end at its right.
+pub(super) struct Column {
+    head: &'static str,
+    wide: f64,
+    grows: f64,
+    right: bool,
+}
+
+const fn column(head: &'static str, wide: f64, grows: f64, right: bool) -> Column {
+    Column {
+        head,
+        wide,
+        grows,
+        right,
+    }
+}
+
+const NAME: usize = 0;
+const TAKES: usize = 1;
+const MAKES: usize = 2;
+const EARNED: usize = 3;
+const PRICE: usize = 4;
+const BACK: usize = 5;
+const OWNER: usize = 6;
+
+const WORKS: [Column; 7] = [
+    column("Industry", 304.0, 1.0, false),
+    column("Takes in", 96.0, 0.6, false),
+    column("Makes", 76.0, 0.3, false),
+    column("Last year", 156.0, 0.4, true),
+    column(PRICES, 82.0, 0.3, true),
+    column("Earns back", 98.0, 0.3, true),
+    column("Owner", 66.0, 0.3, true),
+];
+/// The heading of what is for sale; one's own have what they are worth there.
+const PRICES: &str = "Price";
+const WORTH: &str = "Worth";
+
+pub(super) const TRAIN: usize = 0;
+pub(super) const ABOARD: usize = 1;
+pub(super) const TRIP: usize = 2;
+pub(super) const PROFIT: usize = 3;
+pub(super) const SPEED: usize = 4;
+
+const TRAINS: [Column; 5] = [
+    column("Train", 484.0, 1.0, false),
+    column("On board", 94.0, 0.1, true),
+    column("Last trip", 86.0, 0.1, true),
+    column("This year", 94.0, 0.1, true),
+    column("Speed", 98.0, 0.0, true),
+];
+
+/// What a list is sorted by: a number, the largest first, or words, from A on. What is not
+/// known stands last either way.
+#[derive(Debug, PartialEq)]
+enum Key {
+    Number(f64),
+    Words(String),
+    Unknown,
+}
+
+fn compare(a: &Key, b: &Key, turned: bool) -> Ordering {
+    let by = match (a, b) {
+        (Key::Unknown, Key::Unknown) => return Ordering::Equal,
+        (Key::Unknown, _) => return Ordering::Greater,
+        (_, Key::Unknown) => return Ordering::Less,
+        (Key::Number(a), Key::Number(b)) => b.total_cmp(a),
+        (Key::Words(a), Key::Words(b)) => a.cmp(b),
+        (Key::Number(_), Key::Words(_)) => Ordering::Less,
+        (Key::Words(_), Key::Number(_)) => Ordering::Greater,
+    };
+    if turned {
+        by.reverse()
+    } else {
+        by
+    }
+}
+
+fn key(row: &WorksRow, column: usize) -> Key {
+    let number = |value: Option<f64>| value.map_or(Key::Unknown, Key::Number);
+    let first = |cargoes: &[String]| cargoes.first().cloned().map_or(Key::Unknown, Key::Words);
+    match column {
+        NAME => Key::Words(format!("{} {}", row.label, row.town)),
+        TAKES => first(&row.takes),
+        MAKES => first(&row.makes),
+        EARNED => number(row.last_year()),
+        PRICE => number(row.price),
+        // The soonest first.
+        BACK => number(row.earns_back().map(|years| -years)),
+        _ => match &row.holder {
+            Holder::Player => Key::Words(String::new()),
+            Holder::Other(_, name) => Key::Words(name.clone()),
+            Holder::Nobody => Key::Unknown,
+        },
+    }
+}
+
+/// The picture of a company's emblem. Declared: the player has the original's first, and the
+/// others go by their numbers.
+fn emblem(holder: &Holder) -> Option<usize> {
+    let nth = match holder {
+        Holder::Nobody => return None,
+        Holder::Player => 0,
+        Holder::Other(id, _) => 1 + id % (KINDS - 1),
+    };
+    Some(2 * nth as usize)
+}
+
+impl Chrome {
+    /// The industries of the page that shows, in their order.
+    pub(super) fn works_listed(&self) -> Vec<&WorksRow> {
+        let all = self.works_of(self.works_page);
+        let Some(order) = self.order else {
+            return all;
+        };
+        let mut keyed: Vec<(Key, &WorksRow)> =
+            (all.into_iter().map(|row| (key(row, order.column), row))).collect();
+        keyed.sort_by(|(a, _), (b, _)| compare(a, b, order.turned));
+        keyed.into_iter().map(|(_, row)| row).collect()
+    }
+
+    fn works_of(&self, page: WorksPage) -> Vec<&WorksRow> {
+        let sold = self.railway.for_sale.iter();
+        match page {
+            WorksPage::Own => self.railway.own_works.rows.iter().collect(),
+            WorksPage::Payable => sold.filter(|one| one.payable).collect(),
+            WorksPage::ForSale => sold.collect(),
+            WorksPage::All => self.railway.all_works.iter().collect(),
+        }
+    }
+
+    /// What stands in place of rows where there are none, and what to do about it.
+    pub(super) fn no_works(&self) -> &'static str {
+        match self.works_page {
+            WorksPage::Own if self.railway.for_sale.is_empty() => {
+                "You own no industry, and there is none for sale."
+            }
+            WorksPage::Own => {
+                "You own no industry yet. Look under For sale, and click one to see what it earns."
+            }
+            WorksPage::Payable if !self.railway.for_sale.is_empty() => {
+                "Nothing for sale is within your cash. For sale shows what you could save for."
+            }
+            WorksPage::Payable | WorksPage::ForSale => "There is no industry for sale here.",
+            WorksPage::All => "There is no industry on this map.",
+        }
+    }
+
+    /// The columns of the list that is open; none where its rows are sentences.
+    fn heads(&self) -> &'static [Column] {
+        match self.showing() {
+            // Who has it is told where that is not the same for all.
+            Pane::Market if self.works_page != WorksPage::All => &WORKS[..OWNER],
+            Pane::Market => &WORKS,
+            Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => &TRAINS,
+            _ => &[],
+        }
+    }
+
+    /// How deep the pages' tabs and the headings are over the rows of the open list.
+    pub(super) fn over_rows(&self) -> i64 {
+        let tabs = match self.showing() {
+            Pane::Market => self.tabs_high(),
+            _ => 0,
+        };
+        let heads = match self.heads() {
+            [] => 0,
+            _ => self.heads_high(),
+        };
+        tabs + heads
+    }
+
+    fn tabs_high(&self) -> i64 {
+        self.skin.line(&self.board, Face::Body) + self.art(12.0)
+    }
+
+    fn heads_high(&self) -> i64 {
+        self.skin.line(&self.board, Face::Small) + self.art(6.0)
+    }
+
+    /// The columns of a list over a row's width.
+    pub(super) fn across_row(&self, columns: &[Column], row: Rect) -> Vec<Rect> {
+        if columns.is_empty() {
+            return Vec::new();
+        }
+        let pad = self.art(8.0);
+        let wide: i64 = columns.iter().map(|one| self.art(one.wide)).sum();
+        let left = (row.w - 2 * pad - wide) as f64;
+        let shares: f64 = columns.iter().map(|one| one.grows).sum();
+        let mut x = row.x + pad;
+        let place = |one: &Column| {
+            // Where there is not enough room all give the same share of theirs.
+            let w = match left >= 0.0 {
+                true => self.art(one.wide) + (left * one.grows / shares) as i64,
+                false => self.art(one.wide) * (row.w - 2 * pad) / wide,
+            };
+            let rect = Rect { x, w, ..row };
+            x += w;
+            rect
+        };
+        columns.iter().map(place).collect()
+    }
+
+    /// The tabs of the list's pages and its headings, over its rows.
+    pub(super) fn over_the_rows(&self) -> Vec<Placed> {
+        let Some(row) = self.row_places().first().copied() else {
+            return Vec::new();
+        };
+        let mut placed = Vec::new();
+        let mut x = row.x;
+        let y = row.y - self.over_rows();
+        let pages = WorksPage::ALL.into_iter();
+        for page in pages.filter(|_| self.showing() == Pane::Market) {
+            let label = self.tab_words(page);
+            let w = self.skin.width(&self.board, Face::Body, &label) + self.art(28.0);
+            let h = self.tabs_high() - self.art(4.0);
+            let rect = Rect { x, y, w, h };
+            placed.push(Placed {
+                control: Control::OwnWorks(page),
+                rect,
+                label,
+            });
+            x += w + self.art(4.0);
+        }
+        let heads = Rect {
+            y: row.y - self.heads_high(),
+            h: self.heads_high(),
+            ..row
+        };
+        let columns = self.across_row(self.heads(), heads).into_iter();
+        placed.extend(columns.enumerate().map(|(column, rect)| Placed {
+            control: Control::SortRows(column),
+            rect,
+            label: self.heads()[column].head.to_string(),
+        }));
+        placed
+    }
+
+    fn tab_words(&self, page: WorksPage) -> String {
+        let name = match page {
+            WorksPage::Own => "Yours",
+            WorksPage::Payable => "Within your cash",
+            WorksPage::ForSale => "For sale",
+            WorksPage::All => "All",
+        };
+        format!("{name}  {}", self.works_of(page).len())
+    }
+
+    /// Sorts by a heading; the same again turns it round.
+    pub(super) fn sort_rows(&mut self, column: usize) {
+        let again = self.order.filter(|order| order.column == column);
+        self.order = Some(Order {
+            column,
+            turned: again.is_some_and(|order| !order.turned),
+        });
+        self.scrolled = 0;
+    }
+
+    pub(super) fn draw_works_page(&self, frame: &mut Frame, page: WorksPage, r: Rect, look: Look) {
+        let (ink, under) = match (look.active, look.hovered) {
+            (true, _) => (NOTE, 3.0),
+            (_, true) => (INK, 1.0),
+            _ => (MUTED, 0.0),
+        };
+        if look.active {
+            paint::wash(frame, r, CHOSEN_EDGE, 36);
+        }
+        self.centred(frame, Face::Body, &self.tab_words(page), r, ink);
+        let thick = self.art(under);
+        text::rect(frame, r.x, r.bottom() - thick, r.w, thick, NOTE);
+        // At the right of the tabs, once, what the page comes to.
+        if page != WorksPage::All || self.works_page != WorksPage::Own {
+            return;
+        }
+        let mine = &self.railway.own_works;
+        if mine.count == 0 {
+            return;
+        }
+        let all: Vec<&str> = [&mine.worth, &mine.earned]
+            .into_iter()
+            .map(String::as_str)
+            .filter(|words| !words.is_empty())
+            .collect();
+        let words = all.join(", ");
+        let words = format!("Together {words}");
+        let end = self.row_places().first().map_or(r.right(), Rect::right);
+        let x = end - self.skin.width(&self.board, Face::Body, &words);
+        if x > r.right() + self.art(16.0) {
+            let line = self.skin.line(&self.board, Face::Body);
+            let y = r.y + (r.h - line) / 2;
+            self.skin
+                .write(frame, &self.board, Face::Body, &words, (x, y), MUTED, end);
+        }
+    }
+
+    /// A heading: underlined under the pointer, and with an arrow where the list goes by it.
+    pub(super) fn draw_heading(&self, frame: &mut Frame, column: usize, r: Rect, look: Look) {
+        let Some(own) = self.heads().get(column) else {
+            return;
+        };
+        let head = match own.head {
+            PRICES if self.works_page == WorksPage::Own => WORTH,
+            head => head,
+        };
+        let by = self.order.filter(|order| order.column == column);
+        let ink = match (by, look.hovered) {
+            (Some(_), _) => NOTE,
+            (_, true) => INK,
+            _ => MUTED,
+        };
+        let w = self.skin.width(&self.board, Face::Small, head);
+        let line = self.skin.line(&self.board, Face::Small);
+        let side = self.art(8.0).max(4);
+        let x = match own.right {
+            true => r.right() - w,
+            false => r.x,
+        };
+        let y = r.y + self.art(2.0);
+        self.skin.write(
+            frame,
+            &self.board,
+            Face::Small,
+            head,
+            (x, y),
+            ink,
+            r.right() + 1,
+        );
+        if look.hovered {
+            text::rect(frame, x, y + line - 1, w, 1, ink);
+        }
+        if let Some(order) = by {
+            // Down where the largest, or A, is at the top.
+            let x = if own.right {
+                x - 2 * side
+            } else {
+                x + w + side
+            };
+            for step in 0..side {
+                let wide = if order.turned { step } else { side - 1 - step };
+                let y = y + (line - side) / 2 + step;
+                text::rect(frame, x + (side - wide) / 2, y, wide.max(1), 1, ink);
+            }
+        }
+        if column + 1 == self.heads().len() {
+            let row = self.row_places().first().copied().unwrap_or(r);
+            text::rect(frame, row.x, r.bottom() - 1, row.w, 1, WOOD_EDGE);
+        }
+    }
+
+    /// Where the parts of a train's row are.
+    pub(super) fn of_train(&self, r: Rect) -> Vec<Rect> {
+        self.across_row(&TRAINS, r)
+    }
+
+    /// The trains at these places of the company's list, by the heading that is chosen.
+    pub(super) fn trains_by_heading(&self, mut places: Vec<usize>) -> Vec<usize> {
+        let Some(order) = self.order else {
+            return places;
+        };
+        let number = |value: Option<f64>| value.map_or(Key::Unknown, Key::Number);
+        let key = |place: usize| {
+            let Some(train) = self.railway.trains.get(place) else {
+                return Key::Unknown;
+            };
+            match order.column {
+                ABOARD => Key::Number(train.look.cars.iter().map(|car| car.worth).sum()),
+                TRIP => number(train.facts.paid),
+                PROFIT => number(train.facts.profit),
+                SPEED => number(train.look.speed.map(|[speed, _]| speed)),
+                // The first of them first.
+                _ => Key::Number(-(train.id as f64)),
+            }
+        };
+        places.sort_by(|a, b| compare(&key(*a), &key(*b), order.turned));
+        places
+    }
+
+    /// The ground of a row in any list: what shows that it is chosen, or under the pointer.
+    pub(super) fn draw_ground(&self, frame: &mut Frame, r: Rect, look: Look) {
+        if look.active {
+            paint::wash(frame, r, CHOSEN_EDGE, 50);
+            paint::edge(frame, r, CHOSEN_EDGE);
+        } else {
+            text::rect(frame, r.x, r.bottom(), r.w, 1, WOOD);
+        }
+        if look.hovered {
+            paint::wash(frame, r, [255, 250, 220], 30);
+        }
+    }
+
+    /// Words in a column, in the middle of a row's height or in one of its two lines.
+    pub(super) fn cell(
+        &self,
+        frame: &mut Frame,
+        at: Rect,
+        (line, lines): (i64, i64),
+        words: &str,
+        (ink, right): (Rgb, bool),
+    ) {
+        let high = self.skin.line(&self.board, Face::Body);
+        let y = at.y + (at.h - lines * high) / 2 + line * high;
+        let x = match right {
+            true => at.right() - self.skin.width(&self.board, Face::Body, words),
+            false => at.x,
+        };
+        let limit = at.right() + i64::from(right);
+        self.skin
+            .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+    }
+
+    pub(super) fn draw_works_row(&self, frame: &mut Frame, works: usize, r: Rect, look: Look) {
+        let listed = self.works_listed();
+        let Some(one) = listed.iter().find(|one| one.works == works) else {
+            return;
+        };
+        self.draw_ground(frame, r, look);
+        let at = self.across_row(self.heads(), r);
+        let gap = self.art(10.0);
+
+        let mut name = at[NAME];
+        if let Some(painting) = self.skin.building(&one.model) {
+            let h = r.h - self.art(6.0);
+            let w = (h as f64 * PAINTING).round() as i64;
+            let place = Rect {
+                x: name.x,
+                y: r.y + (r.h - h) / 2,
+                w,
+                h,
+            };
+            let size = Some((w, h));
+            self.skin
+                .image(frame, &self.board, (&painting, 0), (place.x, place.y), size);
+            paint::edge(frame, place, WOOD_EDGE);
+            name.x += w + gap;
+            name.w -= w + gap;
+        }
+        name.w -= self.art(6.0);
+        self.cell(frame, name, (0, 2), &one.label, (INK, false));
+        self.cell(frame, name, (1, 2), &one.town, (MUTED, false));
+
+        for (column, cargoes) in [(TAKES, &one.takes), (MAKES, &one.makes)] {
+            self.draw_cargoes(frame, at[column], cargoes);
+        }
+
+        let mut earned = at[EARNED];
+        match one.last_year() {
+            Some(last) => {
+                let ink = if last < 0.0 { REFUSED } else { PAID };
+                self.cell(frame, earned, (0, 1), &signed(last), (ink, true));
+                // Before the figures, which are never wider than this.
+                earned.w -= self.skin.width(&self.board, Face::Body, "-$8,888K");
+                self.draw_years(frame, earned, &one.years);
+            }
+            None => self.cell(frame, earned, (0, 1), "new", (MUTED, true)),
+        }
+        if let Some(price) = one.price {
+            let own = one.holder == Holder::Player;
+            let ink = match own || one.payable {
+                true => INK,
+                false => MUTED,
+            };
+            let lines = if one.barred { 2 } else { 1 };
+            self.cell(frame, at[PRICE], (0, lines), &money(price), (ink, true));
+            if one.barred {
+                self.cell(frame, at[PRICE], (1, 2), "no rights", (REFUSED, true));
+            }
+            let back = match one.earns_back() {
+                Some(years) if years < 100.0 => format!("{years:.0} years"),
+                _ => "never".to_string(),
+            };
+            let ink = if back == "never" { MUTED } else { INK };
+            if one.last_year().is_some() {
+                self.cell(frame, at[BACK], (0, 1), &back, (ink, true));
+            }
+        }
+        if let Some(picture) = emblem(&one.holder).filter(|_| at.len() > OWNER) {
+            let h = r.h - self.art(22.0);
+            let place = (at[OWNER].right() - h, r.y + (r.h - h) / 2);
+            let shown =
+                (self.skin).image(frame, &self.board, (EMBLEMS, picture), place, Some((h, h)));
+            if !shown {
+                let words = if picture == 0 { "yours" } else { "taken" };
+                self.cell(frame, at[OWNER], (0, 1), words, (NOTE, true));
+            }
+        }
+    }
+
+    /// The pictures of cargoes beside each other, as many as have room; words without the art.
+    fn draw_cargoes(&self, frame: &mut Frame, at: Rect, cargoes: &[String]) {
+        let mut x = at.x;
+        let gap = self.art(5.0);
+        for cargo in cargoes {
+            let wide = self.skin.cargo_width(&self.board, Some(cargo));
+            if wide == 0 {
+                let words = cargoes.join(", ").to_lowercase();
+                self.cell(frame, at, (0, 1), &words, (MUTED, false));
+                return;
+            }
+            if x + wide > at.right() {
+                return;
+            }
+            self.skin
+                .cargo(frame, &self.board, Some(cargo), (x, at.y), at.h);
+            x += wide + gap;
+        }
+    }
+
+    /// The years' results as bars over and under a line, the last one at the right.
+    fn draw_years(&self, frame: &mut Frame, at: Rect, years: &[f64]) {
+        let (wide, step) = (self.art(6.0).max(2), self.art(8.0).max(3));
+        let years = &years[years.len().saturating_sub(BARS)..];
+        let most = years.iter().fold(1.0_f64, |most, one| most.max(one.abs()));
+        let loses = years.iter().any(|one| *one < 0.0);
+        let earns = years.iter().any(|one| *one > 0.0);
+        let room = at.h - self.art(20.0);
+        let high = match loses && earns {
+            true => room / 2,
+            false => room,
+        };
+        let foot = match (earns, loses) {
+            (true, false) => at.y + (at.h + room) / 2,
+            (false, true) => at.y + (at.h - room) / 2,
+            _ => at.y + at.h / 2,
+        };
+        let mut x = at.right() - self.art(8.0) - step * years.len() as i64;
+        text::rect(
+            frame,
+            x,
+            foot,
+            step * years.len() as i64 - (step - wide),
+            1,
+            MUTED,
+        );
+        for year in years {
+            let h = ((year.abs() / most * high as f64).round() as i64).max(1);
+            let (y, ink) = match *year < 0.0 {
+                true => (foot + 1, REFUSED),
+                false => (foot - h, PAID),
+            };
+            if x >= at.x {
+                text::rect(frame, x, y, wide, h, ink);
+            }
+            x += step;
+        }
+    }
+
+    /// What the help strip says of an industry's row.
+    pub(super) fn works_told(&self, works: usize) -> Option<(String, String)> {
+        let listed = self.works_listed();
+        let one = listed.iter().find(|one| one.works == works)?;
+        let whose = match &one.holder {
+            Holder::Other(_, name) => format!("; {name} owns it"),
+            _ => String::new(),
+        };
+        let words = format!(
+            "{}{whose}. Click to go there.",
+            crate::host::capital(&one.about)
+        );
+        Some((one.name.clone(), words))
+    }
+}
+
+pub(super) fn signed(dollars: f64) -> String {
+    match dollars < 0.0 {
+        true => format!("-{}", money(-dollars)),
+        false => money(dollars),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(works: usize, years: &[f64], price: Option<f64>) -> WorksRow {
+        WorksRow {
+            works,
+            label: format!("Mill {works}"),
+            years: years.to_vec(),
+            price,
+            ..WorksRow::default()
+        }
+    }
+
+    #[test]
+    fn a_list_goes_by_its_headings_and_what_is_not_known_stands_last() {
+        let rows = [
+            row(1, &[5.0, -3.0], Some(10.0)),
+            row(2, &[], None),
+            row(3, &[1.0, 2.0], Some(4.0)),
+            row(4, &[1.0, 8.0], Some(80.0)),
+        ];
+        let by = |column: usize, turned: bool| {
+            let mut all: Vec<&WorksRow> = rows.iter().collect();
+            all.sort_by(|a, b| compare(&key(a, column), &key(b, column), turned));
+            all.iter().map(|one| one.works).collect::<Vec<_>>()
+        };
+        assert_eq!(by(NAME, false), [1, 2, 3, 4]);
+        assert_eq!(by(EARNED, false), [4, 3, 1, 2]);
+        assert_eq!(by(EARNED, true), [1, 3, 4, 2]);
+        // Two years and ten; the one that lost money never does.
+        assert_eq!(by(BACK, false)[..2], [3, 4]);
+    }
+}

@@ -704,6 +704,14 @@ impl Skin {
         self.has_image(bag, *place).then_some((bag, *place))
     }
 
+    /// The original's painting of a building, by the name of its model; `None` without one.
+    pub fn building(&self, model: &str) -> Option<String> {
+        let bags = &self.art.as_ref()?.bags;
+        let known = |bag: &String| bags.contains_key(&bag.to_ascii_lowercase());
+        let own = Some(format!("2D{model}.imb")).filter(known);
+        own.or_else(|| Some("2DDefaultBuilding.imb".to_string()).filter(known))
+    }
+
     /// How wide the picture of a cargo stands on a board; 0 where there is none.
     pub fn cargo_width(&self, board: &Board, cargo: Option<&str>) -> i64 {
         let picture = self.cargo_picture(cargo);
