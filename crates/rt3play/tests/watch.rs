@@ -245,9 +245,29 @@ fn the_view_goes_along_until_it_is_taken_and_again_when_it_is_given_back() {
 
     seat.poll(PointerState::default(), vec![HostKey::Left; 5]);
     assert!(seat.watch.by_hand());
+    // It runs out after the hand.
+    seat.wait(60);
     let mine = seat.host.view().centre();
     seat.wait(100);
     assert_eq!(seat.host.view().centre(), mine, "it stays where it was put");
+    // A drag turns it with each pixel, as in a game of one's own.
+    let mut last = seat.host.yaw_degrees();
+    let before = last;
+    let v = seat.chrome.viewport();
+    let (x, y) = ((v.x + v.w / 3) as f32, (v.y + v.h / 2) as f32);
+    for step in 0..60 {
+        let held = PointerState {
+            position: Some((x + step as f32, y)),
+            secondary: step > 0,
+            ..PointerState::default()
+        };
+        seat.poll(held, Vec::new());
+        let now = seat.host.yaw_degrees();
+        assert!((0.0..0.4).contains(&(last - now)), "{last} to {now}");
+        last = now;
+    }
+    assert!(before - last > 10.0, "{before} to {last}");
+    seat.wait(60);
     seat.click(Control::Watch(Viewing::Along));
     assert!(!seat.watch.by_hand());
     assert_ne!(seat.host.view().centre(), mine);
