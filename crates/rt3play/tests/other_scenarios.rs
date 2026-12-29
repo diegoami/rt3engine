@@ -133,7 +133,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
     let mut launcher = launcher(&dir, &home);
     for offer in OFFERS {
         let label = launcher.targets()[0].label.clone();
-        assert_eq!(label, format!("New {}", offer.map));
+        assert_eq!(label, format!("Play {}", offer.map));
         let mut window = start(&mut launcher, Target::Sandbox);
         let session = window.host.session();
         assert_eq!(session.outcome(), Outcome::Pending, "{}", offer.map);
@@ -369,7 +369,7 @@ fn italys_lines_are_laid_with_the_mouse_over_water() {
     for _ in 0..turns.expect("Italy is offered") {
         another(&mut launcher);
     }
-    assert_eq!(launcher.targets()[0].label, "New Italy");
+    assert_eq!(launcher.targets()[0].label, "Play Italy");
     let mut window = start(&mut launcher, Target::Sandbox);
     let steps = window.host.goal().expect("a goal").steps;
     let lines: Vec<&str> = steps[..3].iter().map(|(words, _)| words.as_str()).collect();

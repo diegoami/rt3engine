@@ -64,7 +64,7 @@ Usage:
            [--screenshot <output.png>] [--frames <n>]
 
   With none of --demo, --scenario and --checkpoint, the launcher opens:
-  New Go West! starts a new game, Continue opens the saved game chosen in
+  Play Go West! starts a new game, Continue opens the saved game chosen in
   the list (the newest at first), and Quit ends the program. All three are
   worked with the mouse. The installation is --path, else RT3_HOME, else
   the folder remembered in installation.txt beside the saved games; --path

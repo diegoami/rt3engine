@@ -1413,7 +1413,9 @@ const EDITION: [i64; 4] = [459, 542, 119, 44];
 const MARGIN: i64 = 10;
 /// The scenarios stand in two columns of so many rows, from here on.
 const FIRST_OFFER: i64 = 172;
-const OFFER_ROW: i64 = 18;
+const OFFER_ROW: i64 = 17;
+/// Their way back stands below the board, beside Quit: the rows take all of it.
+const BACK_FROM_OFFERS: [i64; 4] = [438, 542, 140, 44];
 const OFFER_ROWS: usize = OFFERS.len().div_ceil(2);
 /// The page of a save, over the whole column, with its two buttons.
 const PAGE_OF_A_SAVE: [i64; 4] = [222, 128, 356, 408];
@@ -1726,7 +1728,7 @@ impl Launcher {
             placed(
                 Target::New,
                 setup(NEW),
-                &format!("New {}", offer.map),
+                &format!("Play {}", offer.map),
                 offer.words(self.profile),
                 ready,
             ),
@@ -1740,7 +1742,7 @@ impl Launcher {
             placed(
                 Target::Sandbox,
                 setup(SANDBOX),
-                "New sandbox",
+                "Play sandbox",
                 "Building is free".to_string(),
                 ready,
             ),
@@ -1751,7 +1753,7 @@ impl Launcher {
                 match offer.map {
                     // Its one train and its own fares are not what the bot knows.
                     SCENARIO | BY_ORDERS => "in another scenario".to_string(),
-                    _ => "play this scenario".to_string(),
+                    _ => "the bot plays it".to_string(),
                 },
                 ready && !matches!(offer.map, SCENARIO | BY_ORDERS),
             ),
@@ -1964,7 +1966,7 @@ impl Launcher {
             placed(Target::Offer(index), rect, OFFERS[index].map, "")
         });
         let mut targets: Vec<Placed> = rows.collect();
-        targets.push(placed(Target::Back, BACK, "Back", ""));
+        targets.push(placed(Target::Back, BACK_FROM_OFFERS, "Back", ""));
         targets.push(placed(Target::Quit, QUIT, "Quit", ""));
         targets
     }

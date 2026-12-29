@@ -158,6 +158,8 @@ impl Showing {
 pub struct Watch {
     /// Who plays, as the window names it.
     name: String,
+    /// It is the bot that plays, now: that is said whenever there is nothing else to say.
+    bot: bool,
     /// The bot, while it still plays.
     feed: Option<Feed>,
     /// What it wrote, and the game it is kept beside.
@@ -343,7 +345,9 @@ fn why_not(refusal: &str) -> String {
 /// as it goes on. `checkpoint` is the game's own.
 pub(crate) fn live(host: &mut SessionHost, map: &str, seed: u64, checkpoint: PathBuf) -> Watch {
     Watch {
-        name: format!("The bot, game {seed}"),
+        name: format!("The bot plays, game {seed}"),
+        bot: true,
+        line: "The bot plays this game, and you watch.".to_string(),
         feed: Some(Feed::of(host.session().clone(), map, seed)),
         kept: Some(checkpoint),
         ..Watch::from(host)
@@ -358,6 +362,7 @@ impl Watch {
         host.set_watched(true);
         Watch {
             name: String::new(),
+            bot: false,
             feed: None,
             written: Diary::default(),
             kept: None,
@@ -691,7 +696,13 @@ impl Watch {
         if self.said.is_some_and(old) {
             self.line.clear();
         }
-        self.failure.clone().unwrap_or_else(|| self.line.clone())
+        // Months can go by in which it only saves: nobody has to ask then who plays.
+        let idle = self.line.is_empty() && self.bot && !self.over && !self.film;
+        let line = match idle {
+            true => "The bot plays. Nothing to build now: Next goes to its next move.",
+            false => &self.line,
+        };
+        self.failure.clone().unwrap_or_else(|| line.to_string())
     }
 
     /// Tells the picture what is not laid yet for who looks: a line grows as the view goes
