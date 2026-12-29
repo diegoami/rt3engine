@@ -102,7 +102,12 @@ fn a_kept_game_goes_on_by_each_of_its_rules() {
         let refused = kept.run("resume", &["--json"]).expect_err("another game");
         assert!(refused.contains("CheckpointCorrupt"), "{rule}: {refused}");
         assert!(refused.contains("state_sha256"), "{rule}: {refused}");
-        other["boot"][rule] = json!(version + 1);
+        // The rivals' next number is known already, though no new game has it.
+        let known = match rule {
+            "rivals" => engine::rivals::LATEST_VERSION,
+            _ => version,
+        };
+        other["boot"][rule] = json!(known + 1);
         kept.write(&other);
         let refused = kept
             .run("resume", &["--json"])
