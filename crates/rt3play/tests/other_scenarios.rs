@@ -133,7 +133,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
     let mut launcher = launcher(&dir, &home);
     for offer in OFFERS {
         let label = launcher.targets()[0].label.clone();
-        assert_eq!(label, format!("New {}", offer.map));
+        assert_eq!(label, format!("Play {}", offer.map));
         let mut window = start(&mut launcher, Target::Sandbox);
         let session = window.host.session();
         assert_eq!(session.outcome(), Outcome::Pending, "{}", offer.map);

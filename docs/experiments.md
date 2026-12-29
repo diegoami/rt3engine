@@ -183,7 +183,7 @@ shown.
 
 ### The bot at play
 
-In the launcher, *Watch the bot* beside *New sandbox* starts a new game of the scenario, level
+In the launcher, *Watch the bot* beside *Play sandbox* starts a new game of the scenario, level
 and computer players that are chosen there, and the bot plays it while you watch. It plays as
 `--controller objective` does. *Go West!* has rules of its own and is not for it. From the
 command line:

@@ -1726,7 +1726,7 @@ impl Launcher {
             placed(
                 Target::New,
                 setup(NEW),
-                &format!("New {}", offer.map),
+                &format!("Play {}", offer.map),
                 offer.words(self.profile),
                 ready,
             ),
@@ -1740,7 +1740,7 @@ impl Launcher {
             placed(
                 Target::Sandbox,
                 setup(SANDBOX),
-                "New sandbox",
+                "Play sandbox",
                 "Building is free".to_string(),
                 ready,
             ),
@@ -1751,7 +1751,7 @@ impl Launcher {
                 match offer.map {
                     // Its one train and its own fares are not what the bot knows.
                     SCENARIO | BY_ORDERS => "in another scenario".to_string(),
-                    _ => "play this scenario".to_string(),
+                    _ => "the bot plays it".to_string(),
                 },
                 ready && !matches!(offer.map, SCENARIO | BY_ORDERS),
             ),

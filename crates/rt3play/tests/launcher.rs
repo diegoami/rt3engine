@@ -200,9 +200,9 @@ fn the_first_start_shows_new_continue_and_quit() {
     assert_eq!(
         shown,
         [
-            (Target::New, "New Go West!", true),
+            (Target::New, "Play Go West!", true),
             (Target::Another, "Other", true),
-            (Target::Sandbox, "New sandbox", true),
+            (Target::Sandbox, "Play sandbox", true),
             (Target::Bot, "Watch the bot", false),
             (Target::Number, "any", false),
             (Target::Continue, "Continue", false),
@@ -371,7 +371,7 @@ fn the_notes_say_what_was_reached() {
     let mut notes = BTreeMap::new();
     for offer in rt3play::launch::OFFERS {
         let new = placed(&screen, Target::New);
-        assert_eq!(new.label, format!("New {}", offer.map));
+        assert_eq!(new.label, format!("Play {}", offer.map));
         // The body's letters are some 6 pixels wide.
         let room = new.rect.w as usize / 6;
         assert!(new.detail.len() <= room, "{}: {}", offer.map, new.detail);
@@ -448,7 +448,7 @@ fn the_computer_player_choice_follows_the_map_and_is_kept_in_the_game() {
     let temp = Temp::new("computer-players");
     let mut screen = launcher(temp.shelf(), Ok(home));
     let choose = |screen: &mut Launcher, map: &str| {
-        let label = format!("New {map}");
+        let label = format!("Play {map}");
         for _ in OFFERS {
             if placed(screen, Target::New).label == label {
                 return;
@@ -554,7 +554,7 @@ fn a_new_game_is_on_the_chosen_level() {
         ..rt3play::launch::Search::default()
     };
     let screen = Launcher::start((WIDTH, HEIGHT), Some(temp.shelf()), search, true);
-    assert_eq!(placed(&screen, Target::New).label, "New Eastern Canada");
+    assert_eq!(placed(&screen, Target::New).label, "Play Eastern Canada");
 }
 
 /// The seed-7 notes agree with the recorded result for each scenario.
@@ -1270,4 +1270,40 @@ fn a_game_of_the_campaign_leaves_its_mark() {
     let own = start(&mut screen, Target::New).expect("a game of the list's");
     assert!(!own.pair.is_of_the_campaign());
     assert_eq!(note(&own.pair, Mark::Gold), Some(Mark::Silver));
+}
+
+/// The list of the scenarios stands whole on its board, however many there are and however
+/// large the window is: no button lies over a name, and each can be hit.
+#[test]
+fn every_scenario_stands_clear_of_the_buttons() {
+    let temp = Temp::new("offers");
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from);
+    for size in [(800, 600), (1024, 768), (1707, 960), (2560, 1440)] {
+        let search = rt3play::launch::Search {
+            path: home.clone(),
+            ..rt3play::launch::Search::default()
+        };
+        let mut screen = Launcher::start(size, Some(temp.shelf()), search, true);
+        click(&mut screen, Target::Another);
+        let targets = screen.targets();
+        let names = targets
+            .iter()
+            .filter(|one| matches!(one.target, Target::Offer(_)));
+        assert_eq!(names.count(), OFFERS.len());
+        for (index, a) in targets.iter().enumerate() {
+            let r = a.rect;
+            assert!(r.x >= 0 && r.right() <= size.0 as i64 && r.bottom() <= size.1 as i64);
+            for b in &targets[index + 1..] {
+                let clear = r.right() <= b.rect.x
+                    || b.rect.right() <= r.x
+                    || r.bottom() <= b.rect.y
+                    || b.rect.bottom() <= r.y;
+                assert!(clear, "{size:?}: {} and {} overlap", a.label, b.label);
+            }
+        }
+        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS").filter(|_| home.is_some()) {
+            let path = PathBuf::from(dir).join(format!("offers-{}.png", size.0));
+            fs::write(path, raster2d::png(&screen.draw())).expect("written");
+        }
+    }
 }

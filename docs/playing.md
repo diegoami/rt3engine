@@ -22,7 +22,10 @@ only read.
 4. **Or let the bot play a new game**: choose a scenario with *Other*, then *Watch the bot*. This
    game is kept, and *Watch* beside *Continue* shows it again. With a number typed beside it the bot
    plays one certain game: [ten that are worth watching](games-worth-watching.md).
-5. **Or play yourself**: *New* and the scenario's name. *Take over* goes on with a game that you watch.
+5. **Or play yourself**: *Play* and the scenario's name. *Take over* goes on with a game that you watch.
+
+**Who is playing?** While the bot plays, the bar has *Pause*, *Next*, *+1 year* and *Take over*, and says *The bot plays*.
+Without these it is your turn. The bot cannot go on with a game that you began: choose *Watch the bot* on the start screen.
 
 ## Your first line
 
@@ -51,7 +54,7 @@ Where they are underlined, a click on them goes to the town they name.
 *Campaign* on the start screen has the original's sixteen maps in its four rooms. All are open from
 the start; the one that is next is only proposed. The level is *Easy*, *Normal* or *Hard*. Beside a
 map stands the best you reached on it: a medal, or a black ribbon after a loss. Only games that you
-begin on this page count, and games that go on from a state of one. A game of *New*, of the bot or
+begin on this page count, and games that go on from a state of one. A game of *Play*, of the bot or
 of a sandbox does not.
 
 *Resign this scenario* in the menu (`Esc`) goes back there and counts as a loss, until you do better;
