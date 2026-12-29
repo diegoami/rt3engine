@@ -498,7 +498,8 @@ fn gone_by(age: f32, turns: f32, gathers: f32) -> vec2f {
   at += vec3f(lean.x + lets.goes.x * age, 0.0, lean.y + lets.goes.y * age);
   let half = mix(lets.how.x, lets.how.y, age);
   // A puff has its own turn on its middle.
-  let turn = chance.x * 6.283;
+  let money = lets.piece.z < 0.1;
+  let turn = select(chance.x * 6.283, 0.0, money);
   let spun = vec2f(
     corner.x * cos(turn) - corner.y * sin(turn), corner.x * sin(turn) + corner.y * cos(turn));
   var out: Puff;
@@ -506,7 +507,13 @@ fn gone_by(age: f32, turns: f32, gathers: f32) -> vec2f {
   out.clip += vec4f(spun * half * view.lens.xy, 0.0, 0.0);
   // No more than there are.
   if (nth >= puffs) { out.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
-  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * lets.piece.z + lets.piece.xy;
+  var piece = lets.piece.xy;
+  if (money) {
+    // Its sixty-four pictures lie eight in a row, thirty-five in a second.
+    let shown = floor(fract(view.eye.w * 35.0 / 64.0 + chance.x) * 64.0);
+    piece += vec2f(shown % 8.0, floor(shown / 8.0)) * lets.piece.z;
+  }
+  out.uv = (corner * vec2f(0.5, -0.5) + 0.5) * lets.piece.z + piece;
   var shows = clamp((1.0 - age) / max(lets.how.w, 0.01), 0.0, 1.0);
   if (lets.how.w == -1.0) { shows = age; }
   if (lets.how.w == -2.0) { shows = 1.0 - abs(2.0 * age - 1.0); }

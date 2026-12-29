@@ -27,6 +27,7 @@ mod cargo;
 mod cargomap;
 pub(crate) use cargomap::colour as on_scale;
 mod book;
+mod bursts;
 mod clearing;
 mod in_the_way;
 mod laying;
@@ -397,6 +398,7 @@ pub struct SessionHost {
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
     towers: RefCell<signs::Towers>,
+    bursts: RefCell<bursts::Bursts>,
     /// What the map says of its cells, for the ear, once it was asked for.
     land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
@@ -755,6 +757,7 @@ impl SessionHost {
             hung: RefCell::default(),
             ends: RefCell::default(),
             towers: RefCell::default(),
+            bursts: RefCell::default(),
             land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
@@ -5276,6 +5279,7 @@ impl SessionHost {
             });
             let mut smoke: on_card::TrainSmoke = smoke.flatten().collect();
             smoke.extend(self.smoke_of_mishaps(&models, &mishaps));
+            smoke.extend(self.bursts(built));
             let lamps = models.iter().filter_map(|one| {
                 let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
                 Some(world::lamps_on(one, &vehicle.lamps))

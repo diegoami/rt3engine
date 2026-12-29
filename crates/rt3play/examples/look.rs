@@ -22,7 +22,7 @@
 //! being drawn over ground that stands still. For one that begins with `drag` a line is laid
 //! from the lower middle up to the left, electric with an `e` after that and double with a
 //! `d`: `<name>.png` has it drawn, and `<name>-laid.png` laid. One that begins with `run` is written
-//! after the game has gone on for twelve ticks, and `m<two digits>` after so many
+//! after the game has gone on for twelve ticks, or `run<n>` for so many, a tenth of a second each, and `m<two digits>` after so many
 //! months, for their light. One that begins with `grade`, `traffic`, `holdings` or `profit` has
 //! that overview open. The pictures show
 //! the original's art: they are private and are never committed.
@@ -194,7 +194,10 @@ fn main() -> Result<(), String> {
             host.advance(months * u64::from(host.session().rules().ticks_per_month));
         }
         // For a train under way the game goes on for a little.
-        let ran = if name.starts_with("run") { 12 } else { 0 };
+        let ran = name.strip_prefix("run").map_or(0, |ticks| {
+            let ticks = ticks.trim_end_matches(|one: char| !one.is_ascii_digit());
+            ticks.parse().unwrap_or(12)
+        });
         for nth in 1..=ran {
             host.advance(1);
             host.poll(&Poll {
