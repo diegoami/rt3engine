@@ -34,7 +34,7 @@ pub struct Planted {
 }
 
 /// What a tree's picture is good for: a zoom, a turn and a tilt.
-type Seen = (i64, u8, u8);
+type Seen = (i64, [i64; 3]);
 
 /// The pictures of the models drawn so far, none for one that has no model.
 type Stamps = HashMap<u16, Option<Stamp>>;
@@ -204,7 +204,8 @@ pub(crate) fn draw(
         return;
     }
     let mut kept = grove.stamps.borrow_mut();
-    let seen = Some((camera.px_per_cell(), camera.yaw(), camera.pitch()));
+    let angles = [camera.sin_yaw, camera.cos_yaw, camera.sin_pitch];
+    let seen = Some((camera.px_per_cell(), angles));
     if kept.0 != seen {
         *kept = (seen, HashMap::new());
     }

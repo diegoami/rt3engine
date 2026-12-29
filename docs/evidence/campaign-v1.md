@@ -18,7 +18,7 @@ What the original's campaign is, seen in the running 1.05 on 2026-12-28 (picture
 **Declared:**
 
 - A better result is never lost to a worse one. What the original does then was not seen.
-- A game counts when it was begun on the page. A file `<game>.campaign` beside it says so, its states carry it on, and neither the checkpoint nor the log knows of it. The results are lines like `gold Go West!` in `campaign.txt` beside the saved games of each version of the game.
+- A game counts when it was begun on the page. One that is handed to the bot, if only for a while, is not counted from then on; the question before it says that (declared). A file `<game>.campaign` beside it says so, its states carry it on, and neither the checkpoint nor the log knows of it. The results are lines like `gold Go West!` in `campaign.txt` beside the saved games of each version of the game.
 
 **Not here:** the museum as a picture, the films, the saves the original writes after each map, and the film after the whole campaign.
 

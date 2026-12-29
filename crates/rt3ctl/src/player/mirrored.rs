@@ -33,7 +33,7 @@ pub(crate) fn run_on(game: &mut Session, ticks: u64) {
 }
 
 /// The ticks until the month turns, as the session counts them.
-fn to_the_month(session: &Session) -> u64 {
+pub(super) fn to_the_month(session: &Session) -> u64 {
     let mut probe = session.clone();
     let month = probe.month();
     let mut ticks = 0;

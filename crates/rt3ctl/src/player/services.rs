@@ -12,6 +12,11 @@ use super::Player;
 impl Player {
     /// The month's look at what the trains lack.
     pub(super) fn serve_the_trains(&mut self) {
+        self.serve_them_within(Player::spare);
+    }
+
+    /// The same with what it may spend on that.
+    pub(super) fn serve_them_within(&mut self, most: impl Fn(&Player) -> f64) {
         if !self.session.has_services() {
             return;
         }
@@ -27,7 +32,7 @@ impl Player {
                         at: spot.at,
                         flipped,
                     };
-                    if price > self.spare() || self.order(order).is_err() {
+                    if price > most(self) || self.order(order).is_err() {
                         break;
                     }
                     self.note(format!("built a {}", serves.title().to_lowercase()));

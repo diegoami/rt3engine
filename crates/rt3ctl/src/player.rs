@@ -41,6 +41,7 @@
 mod bank;
 mod buyout;
 mod double;
+mod handed;
 mod idle;
 mod joined;
 pub(crate) mod kept;
@@ -75,6 +76,7 @@ use crate::diary::Diary;
 use crate::goal::{goal, Goal, Want, What};
 use crate::offers::offers;
 use engine::schedule::Consist;
+pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
 pub(crate) use sight::{BOT_BEFORE, BOT_VERSION};
@@ -123,6 +125,8 @@ pub struct Options<'a> {
     /// It plays by the mirror: it thinks on a copy of the game as it stands on the last day of
     /// each month, as a save would have it, and its orders are carried over (`mirrored.rs`).
     pub mirrored: bool,
+    /// It goes on with a railway that a person built, from any day of a month (`handed.rs`).
+    pub handed: bool,
 }
 
 /// Looks on while a game is played, and changes nothing of it.
@@ -268,6 +272,9 @@ struct Service {
     asked: Option<(String, f64)>,
 }
 
+/// The land of a place that lies in open water, in [`Player::lands`].
+const SEA: usize = usize::MAX;
+
 /// Something to build or buy.
 #[derive(Debug, Clone, Copy)]
 struct Plan {
@@ -349,6 +356,8 @@ struct Player {
     place: BTreeMap<usize, usize>,
     /// Whether something was refused for its price since the last try of a line began.
     short_of_money: bool,
+    /// It looks for trains for lines that a person laid, which may be of any length.
+    finishes: bool,
     /// How many builds the line laid last was, to take it back.
     with_line: usize,
     /// Whether a line that is not kept takes its new stations with it: version 10
@@ -494,14 +503,15 @@ pub(crate) fn bot_for(session: Session, months: u32) -> Result<(Session, Vec<Val
 }
 
 /// Plays a new game as `experiment run --controller objective` does: by what a person sees in
-/// the window. `told` looks on after every month, and stops the play with a no. The game at
-/// its end, and the whole diary.
+/// the window. A game that has begun already it goes on with. `told` looks on after every
+/// month, and stops the play with a no. The game at its end, and the whole diary.
 pub fn bot(
     session: Session,
     map: &str,
     seed: u64,
     told: &mut dyn FnMut(&Session, &Diary) -> bool,
 ) -> Result<(Session, Diary), String> {
+    let handed = !session.orders().is_empty() || session.tick() > 0;
     let mut diary = Diary::default();
     let mut listen = |session: &Session, written: &[Value]| {
         diary.go_on(written);
@@ -510,6 +520,7 @@ pub fn bot(
     let options = Options {
         trace: true,
         told: Some(&mut listen),
+        handed,
         ..Options::default()
     };
     let style = Style::default();
@@ -824,6 +835,7 @@ impl Player {
             looks_further: session.has_obstacles(),
             place: BTreeMap::new(),
             short_of_money: false,
+            finishes: false,
             with_line: 1,
             leaves_nothing: false,
             before_houses: None,
@@ -877,8 +889,19 @@ impl Player {
         self.answer();
         let scripted = options.controller.is_none();
         if scripted {
+            if options.handed {
+                self.know_its_stations();
+            }
             self.look_round();
             self.look_at_the_sea();
+        }
+        // One that is handed over begins on any day, and its months turn with the game's.
+        let whole = u64::from(self.session.rules().ticks_per_month);
+        let mut left = whole;
+        let mut finished = BTreeSet::new();
+        if options.handed {
+            self.take_it_over();
+            left = mirrored::to_the_month(&self.session);
         }
         let mut years: Vec<Year> = Vec::new();
         let mut at = self.sums();
@@ -913,13 +936,21 @@ impl Player {
                     }
                 }
             } else {
+                if options.handed {
+                    self.look_at_engines();
+                    self.look_at_stations();
+                    self.know_its_land();
+                    self.send_who_stands();
+                    self.finish_the_lines(&mut finished);
+                }
                 self.manage(options.ordinary);
                 if options.anew {
                     self.begin_anew();
                 }
             }
             let year = self.year();
-            self.wait(u64::from(self.session.rules().ticks_per_month) - 1);
+            self.wait(left.saturating_sub(1));
+            left = whole;
             if let Some(goal) = goal(&self.session) {
                 steps = goal.steps;
             }
@@ -1368,7 +1399,6 @@ impl Player {
             let at = middle(cell);
             world.inside_map(at) && !world.is_open_water(at)
         };
-        const SEA: usize = usize::MAX;
         let mut lands = vec![SEA; cols * rows];
         for first in 0..lands.len() {
             if lands[first] != SEA || !dry(first) {
@@ -1902,7 +1932,8 @@ impl Player {
         };
         let count = self.towns.len();
         // What the goal asks for is fetched from anywhere.
-        let farthest = if asked.is_some() { 60_000.0 } else { 15_000.0 };
+        let anywhere = asked.is_some() || self.finishes;
+        let farthest = if anywhere { 60_000.0 } else { 15_000.0 };
         let mut plans = Vec::new();
         for a in 0..count {
             for b in a + 1..count {

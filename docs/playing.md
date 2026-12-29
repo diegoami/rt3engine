@@ -24,8 +24,10 @@ only read.
    plays one certain game: [ten that are worth watching](games-worth-watching.md).
 5. **Or play yourself**: *Play* and the scenario's name. *Take over* goes on with a game that you watch.
 
-**Who is playing?** While the bot plays, the bar has *Pause*, *Next*, *+1 year* and *Take over*, and says *The bot plays*.
-Without these it is your turn. The bot cannot go on with a game that you began: choose *Watch the bot* on the start screen.
+**Who is playing?** While the bot plays, the bar says *The bot plays* and has the keys of a recorder: slower, pause or go on (`P`), faster,
+to the next thing, and a year on, with the speed beside them. *Take over* stands where your own game has *Let the bot play*.
+Without these it is your turn. That button, also in the menu (`Esc`), hands your game to the bot from where it stands. It plays on with
+your money, and *Take over* gives the game back to you, as often as you like. A few maps the bot cannot play; the button says why.
 
 ## Your first line
 

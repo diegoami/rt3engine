@@ -333,6 +333,8 @@ fn turned(window: &mut Window, control: Control, at: [f64; 2]) -> f64 {
     };
     let before = angle(window);
     window.click_control(control, 1_000);
+    // It glides there.
+    settle(window, 2_000);
     let turn = angle(window) - before;
     turn.sin().atan2(turn.cos())
 }
@@ -376,6 +378,7 @@ fn the_turn_buttons_turn_the_map_the_way_they_say_about_the_middle() {
         .chain([Camera::MapLeft; 3])
     {
         window.click_control(Control::Camera(camera), 3_000);
+        settle(&mut window, 4_000);
         let now = middle(&window);
         let off = distance(now, kept) / window.host.view().world_per_px();
         assert!(off < 3.0, "{camera:?}: {off} pixels off");
