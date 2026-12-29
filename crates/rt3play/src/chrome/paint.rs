@@ -578,12 +578,12 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(by) => self.arrow(frame, r, Roll::Rows, by, down),
-            Control::NewsScroll(by) => self.arrow(frame, r, Roll::News, by, down),
-            Control::CargoScroll(by) => self.arrow(frame, r, Roll::Cargo, by, down),
-            Control::TableScroll(by) => self.arrow(frame, r, Roll::Table, by, down),
-            Control::BankScroll(by) => self.arrow(frame, r, Roll::Bank, by, down),
-            Control::LogScroll(by) => self.arrow(frame, r, Roll::Log, by, down),
+            Control::Scroll(by) => self.arrow(frame, Roll::Rows, by, down),
+            Control::NewsScroll(by) => self.arrow(frame, Roll::News, by, down),
+            Control::CargoScroll(by) => self.arrow(frame, Roll::Cargo, by, down),
+            Control::TableScroll(by) => self.arrow(frame, Roll::Table, by, down),
+            Control::BankScroll(by) => self.arrow(frame, Roll::Bank, by, down),
+            Control::LogScroll(by) => self.arrow(frame, Roll::Log, by, down),
             Control::Camera(camera) => match camera {
                 Camera::MapRight => self.game_control(frame, 2043, r, down),
                 Camera::MapLeft => self.game_control(frame, 2044, r, down),
@@ -927,8 +927,8 @@ impl Chrome {
         }
     }
 
-    fn arrow(&self, frame: &mut Frame, r: Rect, roll: Roll, by: i32, down: bool) -> bool {
-        self.draw_arrow(frame, r, roll, by > 0, down);
+    fn arrow(&self, frame: &mut Frame, roll: Roll, by: i32, down: bool) -> bool {
+        self.draw_arrow(frame, roll, by > 0, down);
         true
     }
 

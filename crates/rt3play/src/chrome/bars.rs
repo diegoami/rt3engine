@@ -9,6 +9,7 @@ use raster2d::{Frame, Rgb};
 use super::news::Sheet;
 use super::paint::{self, BRASS, GLASS, WOOD, WOOD_EDGE};
 use super::{Chrome, Control, List, Placed, Rect};
+use crate::skin::{Board, Skin};
 
 const GAME: &str = "GameWindow.imb";
 
@@ -39,6 +40,25 @@ const SMALL: Art = Art {
     arrow: (24.0, 20.0),
 };
 
+fn art_of(roll: Roll) -> &'static Art {
+    match roll {
+        Roll::Rows => &LARGE,
+        _ => &SMALL,
+    }
+}
+
+/// The part of a bar's place that its brass takes: the shaft inside the wood.
+fn within(r: Rect, art: &Art, board: &Board) -> Rect {
+    let w = ((art.arrow.1 * board.scale()).round() as i64)
+        .max(8)
+        .min(r.w);
+    Rect {
+        x: r.x + (r.w - w) / 2,
+        w,
+        ..r
+    }
+}
+
 /// What a bar scrolls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Roll {
@@ -51,6 +71,8 @@ pub enum Roll {
     Bank,
     News,
     Log,
+    /// The games of the start screen, which has no chrome.
+    Games,
 }
 
 /// The lowest first: one that lies over another is drawn, and answers, before it.
@@ -72,11 +94,121 @@ pub struct Bar {
     pub first: usize,
     pub shown: usize,
     pub all: usize,
-    /// How deep each arrow is, and the least the plate can be, that it can be hit.
+    /// How deep each arrow is, and the least the plate can be, so that it can be hit.
     arrow: i64,
 }
 
 impl Bar {
+    /// A bar for a list of which so many of all rows show from the first on; none where all
+    /// fit.
+    pub fn new(
+        roll: Roll,
+        board: &Board,
+        place: Rect,
+        [first, shown, all]: [usize; 3],
+    ) -> Option<Bar> {
+        let deep = (art_of(roll).arrow.0 * board.scale()).round() as i64;
+        let arrow = deep.max(13).min(place.h / 3);
+        (shown < all).then_some(Bar {
+            roll,
+            place,
+            first,
+            shown,
+            all,
+            arrow,
+        })
+    }
+
+    /// Whether one of its arrows leads somewhere.
+    pub fn leads(&self, down: bool) -> bool {
+        match down {
+            true => self.first < self.last(),
+            false => self.first > 0,
+        }
+    }
+
+    /// Where a press on its track leads: to the first row a page towards the pointer, or
+    /// nowhere yet, with how far under the plate's top it was taken.
+    pub fn press(&self, y: f64) -> Result<usize, f64> {
+        let plate = self.plate();
+        let page = (self.shown - 1).max(1);
+        if y < plate.y as f64 {
+            Ok(self.first.saturating_sub(page))
+        } else if y >= plate.bottom() as f64 {
+            Ok((self.first + page).min(self.last()))
+        } else {
+            Err(y - plate.y as f64)
+        }
+    }
+
+    /// Draws it under its arrows that lead somewhere: the shaft, the plate, and dim the arrow
+    /// at an end. `held` while the pointer has the plate.
+    pub fn draw(&self, frame: &mut Frame, skin: &Skin, board: &Board, held: bool) {
+        let art = art_of(self.roll);
+        let place = self.place;
+        let size = skin.size(board, GAME, art.shaft);
+        match size.filter(|(w, h)| *w > 0 && *h > 0) {
+            Some((_, deep)) => {
+                // Piece after piece, as deep as it was painted.
+                let mut y = place.y;
+                while y < place.bottom() {
+                    let h = deep.min(place.bottom() - y);
+                    let size = Some((place.w, h));
+                    skin.image(frame, board, (GAME, art.shaft), (place.x, y), size);
+                    y += h;
+                }
+            }
+            None => {
+                paint::fill(frame, place, WOOD);
+                let inner = Rect {
+                    x: place.x + place.w / 5,
+                    w: place.w * 3 / 5,
+                    ..place
+                };
+                paint::fill(frame, inner, GLASS);
+            }
+        }
+        paint::edge(frame, place, WOOD_EDGE);
+        for down in [false, true].into_iter().filter(|down| !self.leads(*down)) {
+            self.draw_arrow(frame, skin, board, down, false);
+            paint::wash(frame, within(self.arrow(down), art, board), GLASS, 150);
+        }
+        let plate = within(self.plate(), art, board);
+        let size = Some((plate.w, plate.h));
+        if !skin.image(frame, board, (GAME, art.plate), (plate.x, plate.y), size) {
+            paint::fill(frame, plate, BRASS);
+            paint::edge(frame, plate, WOOD_EDGE);
+        }
+        if held {
+            const LIT: Rgb = [255, 250, 220];
+            paint::wash(frame, plate, LIT, 60);
+        }
+    }
+
+    pub fn draw_arrow(
+        &self,
+        frame: &mut Frame,
+        skin: &Skin,
+        board: &Board,
+        down: bool,
+        pressed: bool,
+    ) {
+        let art = art_of(self.roll);
+        let at = within(self.arrow(down), art, board);
+        let nth = art.up + 2 * usize::from(down) + usize::from(pressed);
+        if !skin.image(frame, board, (GAME, nth), (at.x, at.y), Some((at.w, at.h))) {
+            paint::fill(frame, at, BRASS);
+            paint::edge(frame, at, WOOD_EDGE);
+            let half = at.w / 4;
+            for step in 0..half {
+                let wide = 2 * if down { half - 1 - step } else { step } + 1;
+                let y = at.y + (at.h - half) / 2 + step;
+                let x = at.x + (at.w - wide) / 2;
+                crate::text::rect(frame, x, y, wide, 1, paint::DARK);
+            }
+        }
+    }
+
     /// The first row at the end of the list.
     fn last(&self) -> usize {
         self.all.saturating_sub(self.shown)
@@ -189,6 +321,7 @@ impl Chrome {
                 let (panel, top) = self.log_rect().zip(self.log_top())?;
                 return self.log_bar(panel, top);
             }
+            Roll::Games => return None,
         };
         self.bar_of(roll, place, [first, shown, all])
     }
@@ -199,16 +332,7 @@ impl Chrome {
         place: Rect,
         [first, shown, all]: [usize; 3],
     ) -> Option<Bar> {
-        let art = if roll == Roll::Rows { &LARGE } else { &SMALL };
-        let arrow = self.art(art.arrow.0).max(13).min(place.h / 3);
-        (shown < all).then_some(Bar {
-            roll,
-            place,
-            first,
-            shown,
-            all,
-            arrow,
-        })
+        Bar::new(roll, &self.board, place, [first, shown, all])
     }
 
     /// The place of a sheet's bar, at the right of its page.
@@ -231,9 +355,8 @@ impl Chrome {
             Roll::News if matches!(self.news_sheet(), Some(Sheet::List)) => bar.shown,
             _ => (bar.shown - 1).max(1),
         } as i32;
-        let ways = [(false, bar.first > 0), (true, bar.first < bar.last())];
-        let ways = ways.into_iter().filter(|(_, there)| *there);
-        ways.map(|(down, _)| {
+        let ways = [false, true].into_iter().filter(|down| bar.leads(*down));
+        ways.map(|down| {
             let control = control(if down { step } else { -step });
             Placed {
                 control,
@@ -265,14 +388,9 @@ impl Chrome {
 
     /// A press on a bar: it takes the plate, or goes a page towards the pointer.
     pub(super) fn press_bar(&mut self, bar: Bar, y: f64) {
-        let plate = bar.plate();
-        let page = (bar.shown - 1).max(1);
-        if y < plate.y as f64 {
-            self.roll_to(bar.roll, bar.first.saturating_sub(page));
-        } else if y >= plate.bottom() as f64 {
-            self.roll_to(bar.roll, (bar.first + page).min(bar.last()));
-        } else {
-            self.rolling = Some((bar.roll, y - plate.y as f64));
+        match bar.press(y) {
+            Ok(first) => self.roll_to(bar.roll, first),
+            Err(under) => self.rolling = Some((bar.roll, under)),
         }
     }
 
@@ -293,6 +411,7 @@ impl Chrome {
             Roll::Bank => self.bank.first = first,
             Roll::News => self.desk.first = first,
             Roll::Log => self.book.first = first,
+            Roll::Games => {}
         }
         self.keep_place();
     }
@@ -313,96 +432,17 @@ impl Chrome {
         self.kept.get(&list).copied().unwrap_or_default()
     }
 
-    /// Draws a bar under its arrows that lead somewhere: the shaft, both arrows and the plate.
     pub(super) fn draw_bar(&self, frame: &mut Frame, roll: Roll) {
-        let Some(bar) = self.scrollbar(roll) else {
-            return;
-        };
-        let art = if roll == Roll::Rows { &LARGE } else { &SMALL };
-        let place = bar.place;
-        let size = self.skin.size(&self.board, GAME, art.shaft);
-        match size.filter(|(w, h)| *w > 0 && *h > 0) {
-            Some((_, h)) => {
-                // Piece after piece, as deep as it was painted.
-                let mut y = place.y;
-                while y < place.bottom() {
-                    let h = h.min(place.bottom() - y);
-                    let picture = (GAME, art.shaft);
-                    let size = Some((place.w, h));
-                    self.skin
-                        .image(frame, &self.board, picture, (place.x, y), size);
-                    y += h;
-                }
-            }
-            None => {
-                paint::fill(frame, place, WOOD);
-                let inner = Rect {
-                    x: place.x + place.w / 5,
-                    w: place.w * 3 / 5,
-                    ..place
-                };
-                paint::fill(frame, inner, GLASS);
-            }
-        }
-        paint::edge(frame, place, WOOD_EDGE);
-        for down in [false, true] {
-            let there = if down {
-                bar.first < bar.last()
-            } else {
-                bar.first > 0
-            };
-            if !there {
-                self.draw_arrow(frame, bar.arrow(down), roll, down, false);
-                paint::wash(frame, self.within(bar.arrow(down), art), GLASS, 150);
-            }
-        }
-        let plate = self.within(bar.plate(), art);
-        let held = self.rolling.is_some_and(|(one, _)| one == roll);
-        let picture = (GAME, art.plate);
-        let size = Some((plate.w, plate.h));
-        if !(self.skin).image(frame, &self.board, picture, (plate.x, plate.y), size) {
-            paint::fill(frame, plate, BRASS);
-            paint::edge(frame, plate, WOOD_EDGE);
-        }
-        if held {
-            const LIT: Rgb = [255, 250, 220];
-            paint::wash(frame, plate, LIT, 60);
+        if let Some(bar) = self.scrollbar(roll) {
+            let held = self.rolling.is_some_and(|(one, _)| one == roll);
+            bar.draw(frame, &self.skin, &self.board, held);
         }
     }
 
-    /// The part of a bar's place that its brass takes: the shaft inside the wood.
-    fn within(&self, r: Rect, art: &Art) -> Rect {
-        let w = self.art(art.arrow.1).max(8).min(r.w);
-        Rect {
-            x: r.x + (r.w - w) / 2,
-            w,
-            ..r
-        }
-    }
-
-    /// An arrow of a bar.
-    pub(super) fn draw_arrow(
-        &self,
-        frame: &mut Frame,
-        r: Rect,
-        roll: Roll,
-        down: bool,
-        pressed: bool,
-    ) {
-        let art = if roll == Roll::Rows { &LARGE } else { &SMALL };
-        let at = self.within(r, art);
-        let nth = art.up + 2 * usize::from(down) + usize::from(pressed);
-        let size = Some((at.w, at.h));
-        if !(self.skin).image(frame, &self.board, (GAME, nth), (at.x, at.y), size) {
-            paint::fill(frame, at, BRASS);
-            paint::edge(frame, at, WOOD_EDGE);
-            let half = at.w / 4;
-            for step in 0..half {
-                let wide = 2 * if down { half - 1 - step } else { step } + 1;
-                let y = at.y + (at.h - half) / 2 + step;
-                let x = at.x + (at.w - wide) / 2;
-                crate::text::rect(frame, x, y, wide, 1, paint::DARK);
-            }
+    /// An arrow of a bar that leads somewhere.
+    pub(super) fn draw_arrow(&self, frame: &mut Frame, roll: Roll, down: bool, pressed: bool) {
+        if let Some(bar) = self.scrollbar(roll) {
+            bar.draw_arrow(frame, &self.skin, &self.board, down, pressed);
         }
     }
 }
