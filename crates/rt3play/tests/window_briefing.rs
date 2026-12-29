@@ -61,7 +61,8 @@ fn the_paused_opening_shows_the_briefing_and_the_towns() {
     }
 
     // The briefing is drawn on its sheet, and nowhere else but for the
-    // help strip, which says what the pointer is over.
+    // help strip, which says what the pointer is over, and the line under the words over the
+    // map: they lead to the town they name once no sheet is open.
     let open = window.frame();
     let start = window.chrome.rect_of(Control::Start).expect("Start");
     let on_sheet = (start.right() as f32 + 60.0, start.y as f32 + 10.0);
@@ -72,10 +73,14 @@ fn the_paused_opening_shows_the_briefing_and_the_towns() {
     let moved = changed(&open, &closed);
     assert!(!moved.is_empty());
     let sheet = window.chrome.briefing_rect();
+    let words = window.chrome.rect_of(Control::FindNext);
+    let words = words.expect("they name a town");
+    let sheets = |x: usize, y: usize| {
+        let own = [sheet, words];
+        own.iter().any(|one| one.contains(x as f64, y as f64)) || y >= 566
+    };
     assert!(
-        moved
-            .iter()
-            .all(|(x, y)| sheet.contains(*x as f64, *y as f64) || *y >= 566),
+        moved.iter().all(|(x, y)| sheets(*x as usize, *y as usize)),
         "the sheet and nothing else"
     );
     assert!(window.clock.paused(), "Start does not run the clock");

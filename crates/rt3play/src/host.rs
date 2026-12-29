@@ -27,6 +27,7 @@ mod cargo;
 mod cargomap;
 pub(crate) use cargomap::colour as on_scale;
 mod book;
+mod bursts;
 mod clearing;
 mod in_the_way;
 mod laying;
@@ -397,6 +398,7 @@ pub struct SessionHost {
     hung: RefCell<Vec<(usize, [i64; 4])>>,
     ends: RefCell<signs::Ends>,
     towers: RefCell<signs::Towers>,
+    bursts: RefCell<bursts::Bursts>,
     /// What the map says of its cells, for the ear, once it was asked for.
     land: std::cell::OnceCell<Land>,
     /// The graphics card, where the 3D view is drawn on it.
@@ -755,6 +757,7 @@ impl SessionHost {
             hung: RefCell::default(),
             ends: RefCell::default(),
             towers: RefCell::default(),
+            bursts: RefCell::default(),
             land: std::cell::OnceCell::new(),
             card: OnCard::default(),
             corner: None,
@@ -1944,9 +1947,10 @@ impl SessionHost {
 
     fn lay_route(&mut self, from: usize, to: usize) {
         // The shortcut's way keeps to the ground: what it finds would be no cheaper through
-        // a hill or over a line.
+        // a hill, over a valley or over a line.
         let laying = engine::laying::Laying {
             tunnels: engine::laying::Tunnels::Never,
+            valleys: engine::laying::Tunnels::Never,
             overpasses: false,
             ..self.laid_as
         };
@@ -2880,6 +2884,7 @@ impl SessionHost {
             // One is at work and another waits for its stops.
             let Guide { served, joined, .. } = self.guide_to(train, running);
             return Guide {
+                town: None,
                 served,
                 joined,
                 train,
@@ -3024,6 +3029,7 @@ impl SessionHost {
             (None, _) => "Your line is open. Run the clock and follow your train.".to_string(),
         };
         Guide {
+            town: None,
             served,
             joined,
             train,
@@ -3897,20 +3903,16 @@ impl SessionHost {
     /// becomes the town, at the play zoom. `false`, and nothing changes,
     /// when the session has no such town. Nothing but the view changes.
     pub fn focus_town(&mut self, index: usize) -> bool {
-        let Some(goal) = self.goal() else {
-            return false;
-        };
-        let Some(at) = goal
-            .pair
-            .get(index)
-            .and_then(|name| {
-                self.session
-                    .places()
-                    .iter()
-                    .find(|place| &place.name == name)
-            })
-            .map(|place| place.at)
-        else {
+        let goal = self.goal();
+        let name = goal.as_ref().and_then(|goal| goal.pair.get(index));
+        name.is_some_and(|name| self.find_town(name))
+    }
+
+    /// Moves the view to a town by its name; `false` where there is none.
+    pub fn find_town(&mut self, name: &str) -> bool {
+        let mut places = self.session.places().iter();
+        let place = places.find(|place| place.name == name);
+        let Some(at) = place.map(|place| place.at) else {
             return false;
         };
         self.following = false;
@@ -4753,6 +4755,7 @@ impl SessionHost {
         {
             guide.next = "Next: start the clock (the yellow lamp).".to_string();
         }
+        guide.town = self.town_named_in(&guide.next);
         ChromeState {
             tool: self.core.tool(),
             projection: self.projection,
@@ -5276,6 +5279,7 @@ impl SessionHost {
             });
             let mut smoke: on_card::TrainSmoke = smoke.flatten().collect();
             smoke.extend(self.smoke_of_mishaps(&models, &mishaps));
+            smoke.extend(self.bursts(built));
             let lamps = models.iter().filter_map(|one| {
                 let vehicle = self.assets.as_ref()?.vehicle_of(&one.model)?;
                 Some(world::lamps_on(one, &vehicle.lamps))

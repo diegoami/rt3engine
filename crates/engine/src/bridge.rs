@@ -259,6 +259,14 @@ pub fn bridges(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Bridge> {
     if let Some(&end) = points.last() {
         close(wet.take(), walked, end);
     }
+    if !found.is_empty() {
+        // Water in a valley lies under the bridge over that.
+        let valleys = world.valleys(points);
+        found.retain(|one| {
+            let middle = (one.from + one.to) / 2.0;
+            !(valleys.iter()).any(|deck| (deck.from..=deck.to).contains(&middle))
+        });
+    }
     found
 }
 
@@ -281,7 +289,9 @@ pub fn check(points: &[WorldPoint], world: &dyn TrackWorld) -> Result<(), Refusa
     }
     let early = world.laying().bridge.since().filter(|since| year < *since);
     match early {
-        Some(since) if !found.is_empty() => Err(Refusal::BridgeNotYet { since }),
+        Some(since) if !found.is_empty() || !world.valleys(points).is_empty() => {
+            Err(Refusal::BridgeNotYet { since })
+        }
         _ => Ok(()),
     }
 }

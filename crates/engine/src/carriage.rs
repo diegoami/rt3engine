@@ -92,6 +92,40 @@ pub enum CargoChoice {
     Express,
     /// These cargoes alone, by their names.
     Named(Vec<String>),
+    /// Each car by itself, eight at the most (the original's *Custom Consist*, bit 6 of the
+    /// byte at `+0x28` of a stop's order). None at all is a train that runs empty.
+    Cars(Vec<CarChoice>),
+}
+
+/// What one car takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CarChoice {
+    Any,
+    Goods,
+    Express,
+    One(String),
+}
+
+impl CarChoice {
+    /// The same for a train of nothing else.
+    pub fn for_all(&self) -> CargoChoice {
+        match self {
+            CarChoice::Any => CargoChoice::AsItComes,
+            CarChoice::Goods => CargoChoice::Goods,
+            CarChoice::Express => CargoChoice::Express,
+            CarChoice::One(name) => CargoChoice::Named(vec![name.clone()]),
+        }
+    }
+
+    /// How closely it says what it takes: a car that has something stands in the place that
+    /// says so most closely (`0x004ac857`).
+    fn closeness(&self) -> u8 {
+        match self {
+            CarChoice::Any => 10,
+            CarChoice::Goods | CarChoice::Express => 20,
+            CarChoice::One(_) => 30,
+        }
+    }
 }
 
 impl CargoChoice {
@@ -101,6 +135,7 @@ impl CargoChoice {
             CargoChoice::Goods => !cargo.express,
             CargoChoice::Express => cargo.express,
             CargoChoice::Named(names) => names.contains(&cargo.name),
+            CargoChoice::Cars(cars) => cars.iter().any(|car| car.for_all().admits(cargo)),
         }
     }
 
@@ -194,7 +229,15 @@ impl CargoChoices {
     /// eight with those that carry nothing (`0x004bbed0`).
     pub fn cars_at(&self, station: usize, own: usize) -> usize {
         let room = MOST_CARS - self.extra.at(station).count();
-        self.most.at(station, own).min(room)
+        self.told_at(station, own).min(room)
+    }
+
+    /// How many it is told to take there: those that are chosen one by one, or a number.
+    pub(crate) fn told_at(&self, station: usize, own: usize) -> usize {
+        match self.at(station) {
+            CargoChoice::Cars(cars) => cars.len(),
+            _ => self.most.at(station, own),
+        }
     }
 }
 
@@ -1077,6 +1120,18 @@ impl Carriage {
     /// A choice with the names of its cargoes as the map has them, or the first it
     /// does not trade.
     pub fn know_choice(&self, tick: u64, choice: &CargoChoice) -> Result<CargoChoice, String> {
+        if let CargoChoice::Cars(cars) = choice {
+            let known = |car: &CarChoice| -> Result<CarChoice, String> {
+                Ok(match (car, self.know_choice(tick, &car.for_all())?) {
+                    (CarChoice::One(_), CargoChoice::Named(mut names)) => {
+                        CarChoice::One(names.remove(0))
+                    }
+                    (other, _) => other.clone(),
+                })
+            };
+            let cars = cars.iter().map(known).collect::<Result<_, _>>()?;
+            return Ok(CargoChoice::Cars(cars));
+        }
         let CargoChoice::Named(names) = choice else {
             return Ok(choice.clone());
         };
@@ -1445,12 +1500,27 @@ impl Carriage {
         let terms = self.terms(from, to, year);
         let looks = self.opening.looks.get(leg.locomotive);
         let looks = looks.map_or(1.0, |looks| COMFORT[*looks.min(&3) as usize]);
-        let admits = self.admits(leg.choice);
-        let floor = if self.takes_at_a_loss(leg.choice) {
-            f32::NEG_INFINITY
-        } else {
-            LEAST_GAIN
+        let wants = |choice: &CargoChoice| {
+            let floor = if self.takes_at_a_loss(choice) {
+                f32::NEG_INFINITY
+            } else {
+                LEAST_GAIN
+            };
+            (self.admits(choice), floor)
         };
+        // The places of a train whose cars are chosen one by one.
+        let places: Option<Vec<Place>> = match leg.choice {
+            CargoChoice::Cars(cars) => Some(
+                (cars.iter())
+                    .map(|car| Place {
+                        closeness: car.closeness(),
+                        wants: wants(&car.for_all()),
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let whole = wants(leg.choice);
         let mut aboard = std::mem::take(&mut self.aboard.cars);
         let mut parties = std::mem::take(&mut self.aboard.parties);
         let mut freight = self.freight(tick);
@@ -1476,7 +1546,17 @@ impl Carriage {
             fill(&mut freight, car);
         }
         while aboard.len() < leg.cars.min(MOST_CARS) {
-            let Some(cargo) = choose(&freight, (from, to), admits, floor) else {
+            let cargo = match &places {
+                None => choose(&freight, (from, to), whole.0, whole.1),
+                // Of those still empty the first that finds something.
+                Some(places) => {
+                    let free = free_places(places, &aboard).into_iter();
+                    let mut found = free
+                        .filter_map(|(admits, floor)| choose(&freight, (from, to), admits, floor));
+                    found.next()
+                }
+            };
+            let Some(cargo) = cargo else {
                 break;
             };
             let mut car = Car {
@@ -1959,6 +2039,37 @@ fn choose(freight: &Freight, (from, to): (usize, usize), admits: u64, floor: f32
         }
     }
     best
+}
+
+/// A place of a train whose cars are chosen one by one.
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    /// How closely it says what it takes ([`CarChoice::closeness`]).
+    closeness: u8,
+    /// The cargoes it takes, and what one of them has to gain.
+    wants: (u64, f32),
+}
+
+/// What the places want that no car stands in, in their order (`0x004ac7e1`). Each car that
+/// has something stands in the one that says most closely what it carries, the first of such.
+fn free_places(places: &[Place], aboard: &[Car]) -> Vec<(u64, f32)> {
+    let mut free: Vec<Option<Place>> = places.iter().copied().map(Some).collect();
+    for car in aboard {
+        let mut best: Option<(u8, usize)> = None;
+        for (nth, place) in free.iter().enumerate() {
+            let fits = place.filter(|place| place.wants.0 >> car.cargo & 1 != 0);
+            if let Some(place) = fits.filter(|one| best.is_none_or(|best| one.closeness > best.0)) {
+                best = Some((place.closeness, nth));
+            }
+        }
+        if let Some((_, nth)) = best {
+            free[nth] = None;
+        }
+    }
+    free.into_iter()
+        .flatten()
+        .map(|place| place.wants)
+        .collect()
 }
 
 /// Fills a car as far as the station has goods, and adds what they gain to its

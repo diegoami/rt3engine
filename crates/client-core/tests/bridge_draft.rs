@@ -139,6 +139,7 @@ fn a_double_draft_is_what_the_session_lays() {
         double: true,
         bridge: BridgeChoice::Steel,
         tunnels: Tunnels::Average,
+        valleys: Tunnels::Average,
         overpasses: true,
         electric: false,
         rivers: false,

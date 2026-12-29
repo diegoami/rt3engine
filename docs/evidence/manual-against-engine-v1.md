@@ -62,7 +62,7 @@
 |---|---|---|
 | Laying by dragging, obstacles, connections, double track, wood, stone and steel, tunnels, overpasses, long bridges over water from 1895, undo of several | here | |
 | **Electric track** | here since 2026-12-28 ([electric-track-v1.md](electric-track-v1.md)) | |
-| A bridge over a dry valley, and how often | not here: only over water. In mountains track goes round, or by a tunnel | B |
+| A bridge over a dry valley, and how often | here since 2026-12-28, with the original's four settings ([building-structures-v1.md](building-structures-v1.md)) | B |
 | Branches from a bridge, a ramp or a tunnel | not here | C |
 | Joining another company's line | here since today ([shared-track-v1.md](shared-track-v1.md)) | |
 | Bulldozing track and buildings | here | |
@@ -82,7 +82,7 @@
 |---|---|---|
 | Choosing a locomotive by its figures, a route on the map or from the list, another's stations | here | |
 | What a train takes: anything, express, freight, single cargoes; the least and the most cars at each stop | here | |
-| **Every car by itself** (*Custom Consist*: say 3 of oil, 2 of coal) | not here: kinds of cargo can be named, not how many cars of each | B |
+| **Every car by itself** (*Custom Consist*: say 3 of oil, 2 of coal) | here since 2026-12-28 ([express-v1.md](express-v1.md#what-a-train-takes)) | B |
 | A stop at a tower or at maintenance as part of the route | not here; trains go there when they are low, as the original's do | C |
 | **Caboose, dining car** | here since 2026-12-28 ([caboose-v1.md](caboose-v1.md)) | |
 | **Replacing the locomotive, copying the train** | here since 2026-12-28 ([several-trains-v1.md](several-trains-v1.md)) | |

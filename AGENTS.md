@@ -7,12 +7,12 @@ slot and the gates table in [`CLAUDE.md`](CLAUDE.md), and
 [`PRINCIPLES.md`](PRINCIPLES.md). The model named below is OpenCode's. The owner
 wants it to **work without being watched**:
 
-- **Before anything else ask the owner what is yours.** Since 2026-12-26 the Claude sessions do all
-  tasks ([`docs/tracks/STATUS.md`](docs/tracks/STATUS.md)); [`docs/work-split.md`](docs/work-split.md) is closed.
+- **Your work is [`docs/goal-playing.md`](docs/goal-playing.md)** (the owner, 2026-12-28): the bot's trials and the test of
+  our claims in the original and in OpenRT3_Lab, by a lead and three sub-sessions. It says what is yours, in what order,
+  and what to do when something is in the way. What each earlier session left: [`docs/handover/`](docs/handover/README.md).
+- The engine's rules, the window, graphics and sound are not in it: file an issue there and go on.
 - The earlier queue, [`docs/codex-goal.md`](docs/codex-goal.md), is closed. Take nothing from it.
-- Do not end a turn to report progress, to ask whether to go on, or to offer
-  choices. *When something is in the way* in that file still says what to do instead.
-- Set-up and state: [`docs/handoff-2026-12-25.md`](docs/handoff-2026-12-25.md).
+- Do not end a turn to report progress, to ask whether to go on, or to offer choices.
 
 # The OpenCode mode
 

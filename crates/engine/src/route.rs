@@ -433,6 +433,9 @@ impl TrackWorld for Open<'_> {
     fn decks(&self, points: &[WorldPoint]) -> Vec<Deck> {
         self.0.decks(points)
     }
+    fn valleys(&self, points: &[WorldPoint]) -> Vec<Deck> {
+        self.0.valleys(points)
+    }
     fn crossings(&self, points: &[WorldPoint]) -> Vec<Crossing> {
         self.0.crossings(points)
     }

@@ -34,9 +34,10 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `new-rules-seeds-301-304` | version 6 at de99c08d without the rules of December 2026, and at 635caa11 with them ([bot-bonus-v1.md](../bot-bonus-v1.md)) | 9, 5 | a measurement: 171 and 168 points |
 | `bonus-seeds-311-318` | 16465c76, and 301dfb6f, what a city pays off a line's cost ([bot-bonus-v1.md](../bot-bonus-v1.md)) | 9, 5 | **missed**: more from the cities, but better in 7 and worse in 12 |
 | `wire-seeds-321-328` | 1b3ac934, and 28a63774, a wire over the bot's railway ([bot-wire-v1.md](../bot-wire-v1.md)) | 9, 5 | **holds**: better in 2 and worse in 1, but only 7 of 144 games change |
+| `mirrored-seeds-331-334` | 4f1009c0, played straight and by the mirror ([bot-mirrored-v1.md](../bot-mirrored-v1.md)) | 9, 5 | **missed**: better in 14, worse in 19, four companies more lost |
 
-**The lists of games** that `tools/bot-versions.sh` plays, a map and a seed in a line: `rights-games.txt`, `new-rules-games.txt`, `bonus-games.txt`
-and `wire-games.txt`. `worth-watching.tsv` is no trial: the games of [games-worth-watching.md](../../games-worth-watching.md), which
+**The lists of games** that `tools/bot-versions.sh` plays, a map and a seed in a line: `rights-games.txt`, `new-rules-games.txt`, `bonus-games.txt`,
+`wire-games.txt`, `look-games.txt`, `mirrored-games.txt` and `mirrored-again-games.txt`. `worth-watching.tsv` is no trial: the games of [games-worth-watching.md](../../games-worth-watching.md), which
 `tools/games-worth-watching.sh` plays again.
 
 **Not kept:** the programs with a switch, of which the page describes the forms; the yearly records of the games, which

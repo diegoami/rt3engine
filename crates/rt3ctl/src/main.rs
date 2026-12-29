@@ -525,7 +525,7 @@ fn main() -> ExitCode {
         Command::SimCompany(c) => company_cmd::run(c, &choice),
         Command::SimSession(s) => run_session(s, choice),
         Command::Observe(o) => observe_cmd::run(o, &choice),
-        Command::Mirror(m) => match mirror::run(&m) {
+        Command::Mirror(m) => match mirror::run(&m, &choice) {
             Ok((text, right)) => {
                 print!("{text}");
                 ExitCode::from(u8::from(!right))

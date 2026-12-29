@@ -400,7 +400,7 @@ and could then not pay $180,000 for the locomotive on sale in 1893. The script n
 **A rival's line counts as track that was placed** (trigger 6 of a map's events, `0x00404564`), as [scenario-rules-v1.md](scenario-rules-v1.md#when-a-build-is-judged) has it: at once, since nothing takes it back. Declared before it was run: a game in which the player places nothing sees such an event with `rivals` 8 and not with 7. It does
 (`a_rivals_line_counts_as_track_that_was_placed`).
 
-**Not as in the original:** bridges over a gorge, for which the engine's track lies on the ground; a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
+**Not as in the original:** bridges over a gorge, for which the track of the other companies lies on the ground here (the player's goes over since 2026-12-28); a line bends around nothing that stands in its way, and is given up; a stub at the old railway of a later line is not laid.
 
 ### What is left in *Germantown* after `rivals` 8
 

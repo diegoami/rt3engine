@@ -166,6 +166,8 @@ struct Country {
     cliff: Option<usize>,
     /// A river above sea level in these columns, which only the map's own table shows.
     brook: Option<std::ops::Range<usize>>,
+    /// A dry valley in these columns, 85 deep, with sides one cell wide.
+    gorge: Option<std::ops::Range<usize>>,
     /// Closed land from this column on.
     closed: Option<usize>,
     events: Vec<ScenarioEvent>,
@@ -188,7 +190,10 @@ fn begun(rivals: kit::Rivals, country: Country) -> Session {
                 .map(|cell| match cell % COLS {
                     col if wet(col) => 0.0,
                     col if country.cliff.is_some_and(|cliff| col >= cliff) => 400.0,
-                    _ => 10.0,
+                    col => match &country.gorge {
+                        Some(gorge) if !gorge.contains(&col) => 95.0,
+                        _ => 10.0,
+                    },
                 })
                 .collect(),
             nan_cells: 0,
@@ -930,6 +935,33 @@ fn a_rivals_line_goes_by_the_rivers_of_the_map() {
     // Where the first town's stub ends: three lines are not to be had without that town.
     assert!(!with(8, 26..27).rivals().is_empty());
     assert!(with(9, 26..27).rivals().is_empty());
+}
+
+/// Since the thirteenth version a line goes over a dry valley on wood, as the original's at
+/// *Average*, and pays for it. Before that it goes down into it.
+#[test]
+fn a_rivals_line_goes_over_a_dry_valley() {
+    let with = |version| {
+        let country = Country {
+            version: Some(version),
+            // No water anywhere, in a game that has bridges.
+            brook: Some(0..0),
+            gorge: Some(31..36),
+            ..Country::default()
+        };
+        let mut session = begun(jay(), country);
+        session.step_ticks(2 * YEAR);
+        session
+    };
+    let decks = |session: &Session| -> Vec<BridgeKind> {
+        let lines = &session.others()[0].lines;
+        let raised = lines.iter().flat_map(|line| line.raised());
+        raised.filter_map(|one| one.bridge).collect()
+    };
+    let (before, now) = (with(12), with(engine::rivals::VALLEYS_VERSION));
+    assert_eq!(decks(&before), []);
+    assert_eq!(decks(&now), [BridgeKind::Wood]);
+    assert_eq!(engine::rivals::RIVALS_VERSION, 12, "no new game has it yet");
 }
 
 /// The same line by the version that is charged by its parts and by the one before.

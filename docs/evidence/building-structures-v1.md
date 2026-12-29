@@ -72,7 +72,47 @@ A railway of a game that was begun before there were bridges has the bridge butt
 - The limit holds in games with costs. In a sandbox it does not, as the map's other bans.
 - Portals and overpasses are the engine's own plain shapes.
 
-**Not built:** bridges over dry valleys, which the original has a setting for, and over rivers above sea level; a branch from a bridge, a ramp or a tunnel; the suspension bridge as a choice, as in the original.
+**Bridges over dry valleys** (2026-12-28), by the original's code at `0x004a3810`, `0x004a2640`, `0x004a1bd0` and `0x004a1df0`, and **played**, [below](#over-a-valley-in-the-original):
+
+- **Where one begins:** where the track falls over a piece of track by more than the setting takes: *Rare* 1 rad, *Average* 0.7, *Common* 0.4 (156, 84 and 42 %; `0x005f33f4`). It begins with *Average*, as in the original.
+- **Where it ends:** the first dry point ahead that lies as high as the start decides whether there is a bridge, and how high; it has to come before the end of the drag. The bridge then ends with an odd piece, five at least, before the first that comes out within 10 of the deck. Heights are those in the middle of a piece. No depth and no length is too great: the only bound found is the end of the drag.
+- **Its deck** is level, 10 units over the highest ground on its way, on the kind of bridge that was picked, at that kind's price. Water at the bottom lies under the same bridge; over open water by the years and widths as ever.
+- **It makes ways that were refused:** plain track lies on no ground steeper than 103 %.
+- **Declared:** level ground on the far side ends a bridge too, where the original asks for higher; both ramps must reach dry ground, or there is no bridge; and the other companies lay none yet: they do at *Average* by `rivals` 13, which no new game has.
+- **The button** *Bridges over valleys* stands over *Route*. Four settings, one down with each click. *Route* plans no such bridge, as it plans no tunnel. `lay-track` says `valleys` only where a path uses it, so older orders read and come out as they did.
+
+**How often it comes,** straight lines from each town to its five nearest, a count within this engine:
+
+| Map | Lines | *Rare* | *Average* | *Common* |
+|---|---:|---:|---:|---:|
+| *Britain* | 101 | 1 | 2 | 14 |
+| *Germantown* | 169 | 0 | 9 | 48 |
+| *Italy* | 101 | 4 | 19 | 55 |
+| *Crossing the Alps* | 57 | 11 | 25 | 31 |
+| *Rhodes Unfinished* | 168 | 11 | 24 | 52 |
+
+**They can be far longer than those on the original's maps,** which have up to 39 pieces and stand up to 269 over a valley: 155 pieces in *Germantown*, and 1,241 over the ground on *Rhodes*. A person drags shorter lines, and sees the price first. Tests: four in `crates/engine/tests/structures.rs`, and by mouse in `window_structures.rs`.
+
+### Over a valley in the original
+
+2026-12-28, vanilla 1.05, *Germantown* from a start of January 1850, *Normal*, the clock stopped. Two drags over one dry valley, each at all four settings and taken back after each. What the settings would do was written down before; where the drags would lie was not known to the piece.
+
+| | Line a, 33 pieces | Line b, 32 pieces |
+|---|---|---|
+| *Average* and *Common* | one wooden bridge, pieces 7 to 22, deck at 515 | one wooden bridge, pieces 6 to 21, deck at 538 |
+| *Never* | track up to the valley's edge | the same |
+| *Rare* | up to the edge, as said | **up to the edge; a bridge was said** |
+| Paid | $179,201 | $217,775 |
+| **Here, on the same lines** | the same pieces, 515, $175,529 | the same pieces, 538, $212,798 |
+
+- **The first draft was wrong and was mended by this.** It took the ground at the ends of the pieces and gave 16 pieces and a deck 3 to 13 too high. Read again, the program takes the middles and ends with an odd piece; no number was fitted.
+- **The wrong word on *Rare*** came of the same: the slope is that of the rails, which ask for the highest ground across them, and not that of the ground.
+- **The price is 2 % lower here,** in the earthworks at the bridge's ends. A bridge piece costs the same.
+- *Not the same here:* a drag that cannot cross lays nothing and says why, where the original lays the track up to the edge.
+
+**The original's own companies** have no bridge over dry land among some 1,370 pieces that they laid in our saves (*Germantown*, *Southern Pacific*, *Poland*). With `rivals` 13 they have none here either, in 8 games each of *Germantown*, *Southern Pacific*, *Orient Express* and *Third Republic*; those games come out as without it.
+
+**Not built:** a branch from a bridge, a ramp or a tunnel; the suspension bridge as a choice, as in the original.
 
 ## The scripted player
 

@@ -56,7 +56,8 @@ impl BridgeChoice {
     }
 }
 
-/// How soon track goes through a hill: at which climb over a piece (`0x005f3404`).
+/// How soon track goes through a hill: at which climb over a piece (`0x005f3404`). And how
+/// soon it goes over a dry valley: at which fall (`0x005f33f4`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Tunnels {
     #[default]
@@ -84,6 +85,16 @@ impl Tunnels {
         }
     }
 
+    /// The fall a unit that a bridge over a dry valley takes: the tangents of 1, 0.7 and 0.4.
+    fn fall(self) -> Option<f64> {
+        match self {
+            Tunnels::Never => None,
+            Tunnels::Rare => Some(1.557_407_724_654_902_3),
+            Tunnels::Average => Some(0.842_288_380_463_079_4),
+            Tunnels::Common => Some(0.422_793_218_738_161_8),
+        }
+    }
+
     /// Its name in an order.
     pub fn name(self) -> &'static str {
         match self {
@@ -101,6 +112,8 @@ pub struct Laying {
     pub double: bool,
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
+    /// How soon it goes over a dry valley on the chosen kind of bridge.
+    pub valleys: Tunnels,
     pub overpasses: bool,
     /// Whether a wire hangs over all of it, for electric locomotives.
     pub electric: bool,
@@ -122,6 +135,7 @@ impl Laying {
         let own = As::new(world, self);
         let carried = bridge::raised(points, &own);
         let has = |kind: BridgeKind| carried.iter().any(|one| one.bridge == Some(kind));
+        let over_a_valley = !own.valleys(points).is_empty();
         Laying {
             double: self.double,
             bridge: if has(self.bridge.kind()) {
@@ -131,6 +145,11 @@ impl Laying {
             },
             tunnels: if has(BridgeKind::Tunnel) {
                 self.tunnels
+            } else {
+                Tunnels::Never
+            },
+            valleys: if over_a_valley {
+                self.valleys
             } else {
                 Tunnels::Never
             },
@@ -146,16 +165,20 @@ impl Laying {
         let over = if self.overpasses { "over" } else { "level" };
         let rivers = if self.rivers { " rivers" } else { "" };
         let wire = if self.electric { " wire" } else { "" };
+        let valleys = match self.valleys {
+            Tunnels::Never => String::new(),
+            often => format!(" valleys {}", often.name()),
+        };
         format!(
-            "{double} {} {} {over}{rivers}{wire}",
+            "{double} {} {} {over}{rivers}{wire}{valleys}",
             self.bridge.name(),
             self.tunnels.name()
         )
     }
 }
 
-/// A tunnel or an overpass of a path: where along it, how high its rails lie at either
-/// end, as the ground does elsewhere, and where the ramps of an overpass meet the ground.
+/// A tunnel, an overpass or a bridge over a dry valley of a path: where along it, how high its rails lie at either
+/// end, as the ground does elsewhere, and where its ramps, if it has any, meet the ground.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Deck {
     pub kind: BridgeKind,
@@ -283,6 +306,16 @@ impl TrackWorld for As<'_> {
             None => decks(points, self),
         }
     }
+    fn valleys(&self, points: &[WorldPoint]) -> Vec<Deck> {
+        match self.decks {
+            Some(decks) => {
+                let over =
+                    |deck: &&Deck| !matches!(deck.kind, BridgeKind::Tunnel | BridgeKind::Overpass);
+                decks.iter().filter(over).copied().collect()
+            }
+            None => valleys(points, self),
+        }
+    }
     fn track_left(&self) -> Option<usize> {
         self.world.track_left()
     }
@@ -350,6 +383,11 @@ impl Ground<'_> {
         let at = point_at(self.points, &self.ends, along);
         self.world.is_water(at)
     }
+
+    fn is_open(&self, along: f64) -> bool {
+        let at = point_at(self.points, &self.ends, along);
+        self.world.is_open_water(at)
+    }
 }
 
 /// Whether two stretches of a path share any of it.
@@ -357,11 +395,164 @@ fn meet(a: [f64; 2], b: [f64; 2]) -> bool {
     a[0] < b[1] && b[0] < a[1]
 }
 
-/// The tunnels and overpasses of a path that is laid as the world says. None in a world
+/// A bridge over a dry valley is at least so long (`0x005d0028`), lies so far over the highest
+/// ground on its way, and over so much open water it is a suspension bridge.
+const LEAST_VALLEY: usize = 4;
+const OVER_THE_WAY: f64 = 10.0;
+
+/// The bridges over dry valleys of a path that is laid as the world says (`0x004a3810`,
+/// `0x004a2640`): where the ground falls more steeply over a piece than the setting takes, up
+/// to the first dry point ahead that lies as high as where it falls. There may be water in the
+/// valley. Without such a point there is none, and the ground is what it was.
+pub(crate) fn valleys(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Deck> {
+    let laying = world.laying();
+    let (Some(fall), Some(year)) = (laying.valleys.fall(), world.bridge_year()) else {
+        return Vec::new();
+    };
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    let ground = Ground {
+        points,
+        ends: vertex_distances(points),
+        world,
+    };
+    let last = ground.length() - PLAIN;
+    if !last.is_finite() || last <= PLAIN {
+        return Vec::new();
+    }
+    // The bridges that water alone would take, each with its ramps. One that lies in a valley
+    // is part of the bridge over that; next to any other there is none.
+    let dry = Laying {
+        valleys: Tunnels::Never,
+        ..laying
+    };
+    let mut wet: Vec<([f64; 2], Vec<f64>)> = Vec::new();
+    for one in bridge::over_water(points, &As::new(world, dry)) {
+        let decks = one.bridge.map(|_| (one.from() + one.to()) / 2.0);
+        match wet.last_mut() {
+            Some((span, all)) if one.from() <= span[1] => {
+                span[1] = one.to();
+                all.extend(decks);
+            }
+            _ => wet.push(([one.from(), one.to()], decks.into_iter().collect())),
+        }
+    }
+    let fits = |deck: &Deck| {
+        wet.iter().all(|(span, decks)| {
+            let within = |at: &f64| (deck.from..=deck.to).contains(at);
+            !meet(*span, deck.whole()) || decks.iter().all(within)
+        })
+    };
+    let mut found: Vec<Deck> = Vec::new();
+    let mut at = PLAIN;
+    while at + PIECE <= last {
+        // As steeply as the rails would lie, which ask for the highest ground across them.
+        let asked = |along: f64| crate::pieces::asked_along(points, &ground.ends, along, world);
+        let falls = asked(at) - asked(at + PIECE) > fall * PIECE;
+        let deck = (falls && !ground.is_wet(at))
+            .then(|| valley(&ground, at, last, year))
+            .flatten();
+        let after = found.last().map_or(0.0, |deck| deck.whole()[1]);
+        match deck.filter(|deck| fits(deck) && deck.whole()[0] >= after) {
+            Some(deck) => {
+                at = deck.whole()[1].max(deck.to + PLAIN);
+                found.push(deck);
+            }
+            None => at += PIECE,
+        }
+    }
+    found
+}
+
+/// The bridge over the valley that begins with the piece at a place of a path. Heights are
+/// taken in the middle of each piece, as the original takes them.
+fn valley(ground: &Ground, from: f64, last: f64, year: u32) -> Option<Deck> {
+    let place = |pieces: f64| from + pieces * PIECE;
+    let low = ground.at(place(0.5));
+    let (mut highest, mut open) = (f64::MIN, false);
+    // The first dry middle that lies as high as that of the piece it begins with.
+    let mut far = 1;
+    loop {
+        let at = place(far as f64 + 0.5);
+        if at > last {
+            return None;
+        }
+        let (height, wet) = (ground.at(at), ground.is_wet(at));
+        highest = highest.max(height);
+        open |= wet && ground.is_open(at);
+        if !wet && height >= low {
+            break;
+        }
+        far += 1;
+    }
+    if far < LEAST_VALLEY || open && year < bridge::SUSPENSION_YEAR {
+        return None;
+    }
+    let height = highest + OVER_THE_WAY;
+    // It ends with an odd piece, before the first that comes out so near to the deck
+    // (`0x004a1f35`); a suspension bridge with an even one. Declared: level ground beyond ends
+    // it too, where the original asks for higher.
+    let hangs = open && far as f64 * PIECE > bridge::WIDEST_WOOD;
+    let mut pieces = LEAST_VALLEY;
+    while pieces % 2 == usize::from(hangs) || ground.at(place(pieces as f64 + 1.0)) < highest {
+        pieces += 1;
+        if place(pieces as f64 + 1.0) > last {
+            return None;
+        }
+    }
+    let to = place(pieces as f64);
+    let feet = [
+        foot(ground, from, -1.0, height)?,
+        foot(ground, to, 1.0, height)?,
+    ];
+    // Its ramps stand on the ground.
+    let ramps = [[feet[0], from], [to, feet[1]]];
+    let dry = |[from, to]: [f64; 2]| {
+        let steps = ((to - from) / RAMP_STEP).ceil().max(1.0) as usize;
+        (0..=steps).all(|step| !ground.is_wet(from + (to - from) * step as f64 / steps as f64))
+    };
+    let kind = match hangs {
+        true => BridgeKind::Suspension,
+        false => ground.world.laying().bridge.kind(),
+    };
+    ramps.into_iter().all(dry).then_some(Deck {
+        kind,
+        from,
+        to,
+        heights: [height; 2],
+        feet: Some(feet),
+    })
+}
+
+/// Where a ramp down from a deck of some height reaches the ground, going one way.
+fn foot(ground: &Ground, start: f64, way: f64, height: f64) -> Option<f64> {
+    RAMPS.iter().enumerate().find_map(|(index, fall)| {
+        let mut out = 0.0;
+        loop {
+            out += RAMP_STEP;
+            let at = start + way * out;
+            if at <= 0.0 || at >= ground.length() {
+                return None;
+            }
+            if ground.at(at) >= height - fall / PIECE * out {
+                return Some(at);
+            }
+            // The last is taken however long it is.
+            if out >= LONG_RAMP && index + 1 < RAMPS.len() {
+                return None;
+            }
+        }
+    })
+}
+
+/// The tunnels and overpasses of a path that is laid as the world says, and its bridges over
+/// dry valleys. None in a world
 /// without bridges.
 pub(crate) fn decks(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Deck> {
     let laying = world.laying();
-    let wanted = laying.tunnels != Tunnels::Never || laying.overpasses;
+    let wanted =
+        laying.tunnels != Tunnels::Never || laying.valleys != Tunnels::Never || laying.overpasses;
     if !wanted || world.bridge_year().is_none() || points.len() < 2 {
         return Vec::new();
     }
@@ -377,10 +568,11 @@ pub(crate) fn decks(points: &[WorldPoint], world: &dyn TrackWorld) -> Vec<Deck> 
         .iter()
         .map(|one| [one.from(), one.to()])
         .collect();
-    let mut found = match laying.tunnels.climb() {
-        Some(climb) => tunnels(&ground, climb, &taken),
-        None => Vec::new(),
-    };
+    let mut found = world.valleys(points);
+    taken.extend(found.iter().map(Deck::whole));
+    if let Some(climb) = laying.tunnels.climb() {
+        found.extend(tunnels(&ground, climb, &taken));
+    }
     if laying.overpasses {
         taken.extend(found.iter().map(Deck::whole));
         found.extend(overpasses(&ground, &world.crossings(points), &taken));
@@ -497,26 +689,10 @@ fn overpasses(ground: &Ground, crossings: &[Crossing], taken: &[[f64; 2]]) -> Ve
         let steps = ((to - from) / RAMP_STEP).ceil();
         let under = (0..=steps as usize).map(|step| from + (to - from) * step as f64 / steps);
         let height = under.map(|at| ground.at(at)).fold(height, f64::max);
-        let foot = |start: f64, way: f64| {
-            RAMPS.iter().enumerate().find_map(|(index, fall)| {
-                let mut out = 0.0;
-                loop {
-                    out += RAMP_STEP;
-                    let at = start + way * out;
-                    if at <= 0.0 || at >= ground.length() {
-                        return None;
-                    }
-                    if ground.at(at) >= height - fall / PIECE * out {
-                        return Some(at);
-                    }
-                    // The last is taken however long it is.
-                    if out >= LONG_RAMP && index + 1 < RAMPS.len() {
-                        return None;
-                    }
-                }
-            })
-        };
-        let (Some(first), Some(last)) = (foot(from, -1.0), foot(to, 1.0)) else {
+        let (Some(first), Some(last)) = (
+            foot(ground, from, -1.0, height),
+            foot(ground, to, 1.0, height),
+        ) else {
             continue;
         };
         let deck = Deck {

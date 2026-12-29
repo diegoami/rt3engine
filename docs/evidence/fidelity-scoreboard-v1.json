@@ -706,7 +706,7 @@
     "crates/engine/src/laying.rs::Laying",
     "crates/engine/src/bridge.rs::Bridge"
    ],
-   "gap": "electric track cannot be built; no bridge over a dry valley, no branch from a structure",
+   "gap": "no branch from a structure",
    "evidence": "static",
    "refs": [
     "docs/evidence/track-structures-v1.md#the-record",

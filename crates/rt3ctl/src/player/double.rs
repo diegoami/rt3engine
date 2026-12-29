@@ -27,7 +27,7 @@ const MONTHS: u32 = 12;
 impl Player {
     /// The month's look at the trains that wait.
     pub(super) fn note_who_waits(&mut self) {
-        let month = self.session.month();
+        let month = self.month();
         let trains = self.session.trains();
         let waiting = trains.iter().filter(|train| train.waiting);
         let places = waiting.filter_map(|train| {
@@ -42,7 +42,7 @@ impl Player {
     /// Lays a second track where it is worth it. `keep` is money for the goal.
     pub(super) fn lay_second_tracks(&mut self, left: f64, keep: f64) {
         let limited = self.session.track_left().is_some();
-        if limited || self.session.month() < MONTHS || !self.session.month().is_multiple_of(6) {
+        if limited || self.month() < MONTHS || !self.month().is_multiple_of(6) {
             return;
         }
         for _ in 0..4 {

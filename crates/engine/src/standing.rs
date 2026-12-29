@@ -11,7 +11,7 @@ use rt3_kit::rail::{self, TrackLayout, TrackStructure};
 use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
-use crate::carriage::Extras;
+use crate::carriage::{CarChoice, Extras};
 use crate::track::{distance, nearest_on_segment, WorldPoint};
 
 /// The version of these rules a new game is started with.
@@ -487,6 +487,8 @@ pub enum Cargo {
     Goods,
     Express,
     Named(String),
+    /// Each car by itself.
+    Cars(Vec<CarChoice>),
 }
 
 /// A company's railway.
@@ -700,6 +702,24 @@ pub trait Catalogue {
     fn cargo(&self, number: i32) -> Option<String>;
 }
 
+impl Railways {
+    /// Leaves it open whether stops where each car is chosen by itself stay so. Without that
+    /// they take any cargo, and are counted among what is left out.
+    pub fn choose_by_car(&mut self, keeps: bool) {
+        if keeps {
+            self.left_out.remove(&LeftOut::ChoiceByCar);
+            return;
+        }
+        let all = self.own.iter_mut().chain(&mut self.others);
+        let stops = all.flat_map(|railway| &mut railway.trains);
+        for cargo in stops.flat_map(|train| &mut train.cargo) {
+            if matches!(cargo, Cargo::Cars(_)) {
+                *cargo = Cargo::Any;
+            }
+        }
+    }
+}
+
 /// Reads what stands on a map. `values` are what the player's company has of track,
 /// stations and trains in its books. `None` where the map's railways do not read.
 pub fn read(bytes: &[u8], catalogue: &dyn Catalogue) -> Option<Railways> {
@@ -900,9 +920,17 @@ fn taken_over(
             kit::Choice::Freight => Cargo::Goods,
             kit::Choice::Express => Cargo::Express,
             kit::Choice::One(number) => catalogue.cargo(number).map_or(Cargo::Any, Cargo::Named),
-            kit::Choice::ByCar => {
+            kit::Choice::ByCar(..) => {
                 laid.note(LeftOut::ChoiceByCar);
-                Cargo::Any
+                let car = |car: kit::Choice| match car {
+                    kit::Choice::Any | kit::Choice::ByCar(..) => CarChoice::Any,
+                    kit::Choice::Freight => CarChoice::Goods,
+                    kit::Choice::Express => CarChoice::Express,
+                    kit::Choice::One(number) => {
+                        (catalogue.cargo(number)).map_or(CarChoice::Any, CarChoice::One)
+                    }
+                };
+                Cargo::Cars(stop.cargo.cars().into_iter().map(car).collect())
             }
         });
     }

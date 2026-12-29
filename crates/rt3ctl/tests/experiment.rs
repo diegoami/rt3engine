@@ -244,6 +244,8 @@ fn controllers_cannot_change_the_horizon_or_bypass_refusals() {
             trace: true,
             told: None,
             shunned: Vec::new(),
+            anew: false,
+            mirrored: false,
         },
     )
     .unwrap();

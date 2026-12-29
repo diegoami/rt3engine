@@ -1,7 +1,7 @@
 //! What the line that is still wanted costs (#416): the guide names the sum instead of
 //! asking the player to save up for something.
 
-use client_core::WorldPoint;
+use client_core::{Tool, WorldPoint};
 use engine::bridge::SUSPENSION_YEAR;
 use engine::session::{BuiltStation, SessionOrder};
 use engine::track::{distance, StationRefusal, TrackWorld, STATION_CATCHMENT};
@@ -29,6 +29,7 @@ impl SessionHost {
     /// a site near the town, and is given as a rough one, since the player chooses the
     /// site.
     pub(super) fn next_line(&self, missing: Option<&str>) -> String {
+        let laying = self.core.tool() == Tool::Track;
         let cost = self.line_cost(missing);
         // The player's own way is seldom the shortest: a tenth to spare before it says build.
         let safe = cost.map(|cost| cost * SPARE);
@@ -43,9 +44,10 @@ impl SessionHost {
                 format!("Next: save about {cost} for a station at {city} and its line.")
             }
             (Some(city), None) => format!("Next: save up, then build toward {city}."),
-            (None, Some(cost)) if able => {
-                format!("Next: join the two towns with track, for about {cost}.")
-            }
+            (None, Some(cost)) if able => match laying {
+                true => format!("Next: click Route to join the two towns, for about {cost}."),
+                false => format!("Next: join the two towns (the track hammer), for about {cost}."),
+            },
             (None, Some(cost)) => format!("Next: save about {cost} for track to join the towns."),
             (None, None) => "Next: save up, then join the two towns with track.".to_string(),
         }
@@ -112,6 +114,24 @@ impl SessionHost {
         let near = served.and_then(|town| self.nearest_to(town));
         near.and_then(|near| short(format!("Next: build a second station, at {near} nearby.")))
             .unwrap_or_else(|| "Next: build a second station at a town nearby.".to_string())
+    }
+
+    /// The town that some words name last.
+    pub(super) fn town_named_in(&self, words: &str) -> Option<String> {
+        let places = self.session.places().iter();
+        let whole = |at: usize, name: &str| {
+            let ends = |one: Option<char>| one.is_none_or(|one| !one.is_alphanumeric());
+            ends(words[..at].chars().next_back()) && ends(words[at + name.len()..].chars().next())
+        };
+        let named = places
+            .filter(|place| !place.name.is_empty())
+            .filter_map(|place| {
+                let mut found = words.rmatch_indices(place.name.as_str());
+                let (at, name) = found.find(|(at, name)| whole(*at, name))?;
+                // Of two that end together the longer one is meant.
+                Some((at + name.len(), name.len(), &place.name))
+            });
+        named.max().map(|(_, _, name)| name.clone())
     }
 
     /// The town nearest to another, over land or a river where there is one.

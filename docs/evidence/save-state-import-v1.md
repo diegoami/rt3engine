@@ -171,3 +171,7 @@ With the two other seeds it earned $7 and $10, by one train of livestock that wa
 They were refused as "not a supported version-9701 save", for two reasons. The map's list of building types is shorter than that of others, so the map's name does not stand at the usual place, and it is written with its folder, `..\maps\Italy.gmp`. Both are read since 2026-12-28. A save whose list is longer than 1.05's is still refused.
 
 Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on with for five years with three seeds each: $832,000 of revenue on average, from 673 to 1,066. The original took $642,000, $895,000 and $892,000.
+
+## A stop where each car is chosen by itself
+
+Since `save_state` 11 (2026-12-28). The cars that a stop's order names one by one, and their own least number, are taken over ([express-v1.md](express-v1.md#what-a-train-takes)). A game kept with an earlier version goes on with any cargo at such stops, as it did. Test: `a_saves_choice_for_each_car_is_taken_over`, on a save of the original in which two stops were changed.

@@ -187,6 +187,7 @@ fn double_track_costs_the_tables_part_more_and_counts_twice() {
         double: false,
         bridge: BridgeChoice::Stone,
         tunnels: Tunnels::Common,
+        valleys: Tunnels::Common,
         overpasses: true,
         electric: false,
         rivers: false,
@@ -750,4 +751,123 @@ fn a_wire_comes_in_1904_and_a_bridge_gets_it_as_a_whole() {
     let said = session.check_wire(&stretch(0, at, at)).expect("free to");
     assert_eq!(said.cost, said.pieces as f64 * 810.0);
     assert!((11..=12).contains(&said.pieces), "{}", said.pieces);
+}
+
+fn valleys(often: Tunnels) -> Laying {
+    Laying {
+        valleys: often,
+        ..Laying::default()
+    }
+}
+
+/// A plain with a dry valley of ten cells across it, `deep` under the plain, whose sides are
+/// one cell wide.
+fn gorge(deep: f32) -> Session {
+    map(1870, move |col, _| match col {
+        31..=40 => 220.0 - deep,
+        _ => 220.0,
+    })
+}
+
+/// The settings by the falls the original compares with (`0x005f33f4`): 0.4, 0.7 and 1 rad,
+/// which are 38.9, 77.5 and 143.3 units over a cell of 92.
+#[test]
+fn a_dry_valley_is_bridged_by_how_steep_its_side_is() {
+    for (deep, bridged) in [
+        (36.0, [false, false, false]),
+        (42.0, [false, false, true]),
+        (74.0, [false, false, true]),
+        (81.0, [false, true, true]),
+        (139.0, [false, true, true]),
+        (150.0, [true, true, true]),
+    ] {
+        let boot = gorge(deep);
+        let laid = |often| {
+            let world = boot.track_world_for(valleys(often));
+            let raised = raised(&straight().points, &world);
+            raised
+                .iter()
+                .any(|one| one.bridge == Some(BridgeKind::Wood))
+        };
+        assert!(!laid(Tunnels::Never));
+        let found = [Tunnels::Rare, Tunnels::Average, Tunnels::Common].map(laid);
+        assert_eq!(found, bridged, "{deep}");
+    }
+}
+
+/// The deck is level, ten over the highest ground on its way, from where the ground falls to
+/// where it is as high again, and is paid as any bridge of its kind.
+#[test]
+fn a_bridge_over_a_dry_valley_is_built_paid_for_and_replayed() {
+    let boot = gorge(100.0);
+    let mut session = boot.clone();
+    let laying = Laying {
+        bridge: BridgeChoice::Stone,
+        ..valleys(Tunnels::Average)
+    };
+    // As much track on the level: 121 pieces.
+    let plain = 121.0 * 1_045.0;
+    let paid = lay(&mut session, straight(), laying);
+    assert_eq!(kinds(&session, 0), [BridgeKind::Stone]);
+    let world = session.track_world();
+    let found = session.network().raised(0, &world);
+    let [up, deck, down] = &found[..] else {
+        panic!("a deck between two ramps: {found:?}");
+    };
+    assert!(deck.points.iter().all(|point| point.height == 230.0));
+    // The valley is from x = 30 cells to 41, 1,012 units; an odd number of pieces, by hand.
+    let pieces = (deck.to() - deck.from()) / PIECE;
+    assert!((pieces - 31.0).abs() < 1e-6, "{pieces}");
+    // The path begins at 1,000.
+    let bank = [30.0 * CELL - 1_000.0, 41.0 * CELL - 1_000.0];
+    assert!(deck.from() <= bank[0] + 1.5 * PIECE && deck.to() >= bank[1]);
+    assert_eq!([up.bridge, down.bridge], [None, None]);
+    // $13,500 a piece on Easy for $1,045, and the two low ramps beside that.
+    let more = paid - plain - 31.0 * (13_500.0 - 1_045.0);
+    assert!((0.0..40_000.0).contains(&more), "{more}");
+    let last = &session.orders()[0].order;
+    assert!(matches!(last, SessionOrder::LayTrack { laying: said, .. } if *said == laying));
+    replays(&session, boot.clone());
+    order(&mut session, SessionOrder::RemoveLastBuild);
+    assert_eq!(session.assets(), boot.assets());
+}
+
+/// No far side as high as the near one, no bridge: a step down stays one. And ground too steep
+/// for a plain piece can be crossed by a bridge alone.
+#[test]
+fn a_step_down_is_no_valley_and_a_steep_one_is_crossed_by_a_bridge_alone() {
+    let step = map(1870, |col, _| if col < 31 { 220.0 } else { 120.0 });
+    let world = step.track_world_for(valleys(Tunnels::Common));
+    assert!(raised(&straight().points, &world).is_empty());
+
+    let table = Rivers::new(vec![[false; 2]; ROWS * COLS], COLS).expect("a table");
+    let steep = gorge(110.0).with_water_by_table(table);
+    let steep = steep.and_then(Session::with_steep_ground).expect("a game");
+    let lay = |often| {
+        let order = steep.order_for(straight(), valleys(often));
+        steep.clone().apply(order)
+    };
+    assert!(matches!(
+        lay(Tunnels::Never),
+        Err(Refusal::Track(Track::TooSteep { .. }))
+    ));
+    assert_eq!(lay(Tunnels::Average), Ok(()));
+}
+
+/// A river at the bottom of the valley lies under the same bridge.
+#[test]
+fn a_river_in_a_valley_lies_under_the_one_bridge() {
+    let boot = map(1870, |col, _| match col {
+        31..=33 | 38..=40 => 110.0,
+        34..=37 => 0.0,
+        _ => 220.0,
+    });
+    let mut session = boot.clone();
+    lay(&mut session, straight(), valleys(Tunnels::Average));
+    assert_eq!(kinds(&session, 0), [BridgeKind::Wood]);
+    let world = session.track_world();
+    let found = session.network().raised(0, &world);
+    let deck = found.iter().find(|one| one.bridge.is_some());
+    assert_eq!(deck.expect("one").points[0].height, 230.0);
+    replays(&session, boot);
 }

@@ -211,6 +211,8 @@ pub struct LayingView {
     pub steel: bool,
     pub bridge: BridgeChoice,
     pub tunnels: Tunnels,
+    /// How soon a dry valley is bridged.
+    pub valleys: Tunnels,
     pub overpasses: bool,
     /// Whether electric track has come, and whether it is laid.
     pub wire: bool,

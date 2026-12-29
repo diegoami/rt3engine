@@ -57,7 +57,7 @@ its light at noon, trees 0.34, a river 0.30, and two buildings 0.55 and 0.72. So
   kind has two angles and a place that it shines at: a cone. The angles are taken for the bright and the whole width in degrees, and the cone drawn as wide as their mean; how large and bright a glow is, is by eye.
   Lamps light nothing about them here; whether they do in the original was not looked at.
 - **When:** in the original they burned in the 16th month and not in the 14th. Here they come up from the ground's 0.46 to its 0.34. That is declared.
-- The lamps of what is built on to a building later are left out, as its walls are.
+- What is built on to a building later has its own lamps, as it has its own walls ([`gpu3d-v1.md`](gpu3d-v1.md#what-is-built-on-later)).
 
 ## The settings
 

@@ -203,7 +203,7 @@ pub fn train_routes(collection: &FixedBlobCollection) -> Option<Vec<TrainRoute>>
 
 /// What a train is told to take on at each of its stops, in the order of [`train_routes`]:
 /// the least and the most cars, and which cargo. An entry holds eight choices for single cars at `+0x01`,
-/// used where bit 6 of `+0x28` is set and then with the least cars of `+0x21`, the least and the most cars at `+0x22` and `+0x23`,
+/// as many as the byte at `+0x00` says, used where bit 6 of `+0x28` is set and then with the least cars of `+0x21`, the least and the most cars at `+0x22` and `+0x23`,
 /// and the one choice for all of them at `+0x24` (`0x004ac6d0`). Bits 5 and 4 of `+0x28` say
 /// whether it leaves with a caboose and with a dining car (`0x004acaf0`).
 #[allow(clippy::type_complexity)]
@@ -220,14 +220,17 @@ pub fn train_stop_settings(
         trailer = trailer.get(8 + bytes..)?;
         let stops = entries.as_chunks::<TRAIN_DESTINATION_BYTES>().0;
         let stop = |entry: &[u8; TRAIN_DESTINATION_BYTES]| {
-            let cargo = match slot_word(entry, 0x24)? as i32 {
-                _ if entry[0x28] & 0x40 != 0 => Choice::ByCar,
-                900 => Choice::Any,
-                0x385 => Choice::Freight,
-                0x386 => Choice::Express,
-                one => Choice::One(one),
+            let by_car = entry[0x28] & 0x40 != 0;
+            let cargo = if by_car {
+                let mut cars = [0; 8];
+                for (nth, car) in cars.iter_mut().enumerate() {
+                    *car = slot_word(entry, 1 + 4 * nth)? as i32;
+                }
+                Choice::ByCar(entry[0].min(8), cars)
+            } else {
+                Choice::of_number(slot_word(entry, 0x24)? as i32)
             };
-            let least = entry[if cargo == Choice::ByCar { 0x21 } else { 0x22 }];
+            let least = entry[if by_car { 0x21 } else { 0x22 }];
             let extras = [0x20, 0x10].map(|bit| entry[0x28] & bit != 0);
             Some((least, entry[0x23], cargo, extras))
         };

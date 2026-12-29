@@ -1,7 +1,7 @@
 //! What the window says of passengers, mail and troops, of what a train takes on, and
 //! of what the cargo brought by the year (#399).
 
-use engine::carriage::{CargoChoice, CargoLine, Takings, Travellers, MOST_CARS};
+use engine::carriage::{CarChoice, CargoChoice, CargoLine, Takings, Travellers, MOST_CARS};
 use engine::session::BuiltStation;
 use rt3_kit::typed::plain_name;
 
@@ -30,6 +30,28 @@ fn taken(choice: &CargoChoice) -> String {
         CargoChoice::Named(names) => {
             let names: Vec<&str> = names.iter().map(|name| plain_name(name)).collect();
             names.join(", ").to_lowercase()
+        }
+        CargoChoice::Cars(cars) if cars.is_empty() => "nothing".to_string(),
+        CargoChoice::Cars(all) => {
+            // So many of each, in the order they stand.
+            let mut counted: Vec<(String, usize)> = Vec::new();
+            for car in all {
+                let name = match car {
+                    CarChoice::Any => "any cargo".to_string(),
+                    CarChoice::Goods => "any freight".to_string(),
+                    CarChoice::Express => "any express".to_string(),
+                    CarChoice::One(name) => plain_name(name).to_lowercase(),
+                };
+                match counted.iter_mut().find(|one| one.0 == name) {
+                    Some(one) => one.1 += 1,
+                    None => counted.push((name, 1)),
+                }
+            }
+            let each = counted.iter();
+            let each: Vec<String> = each
+                .map(|(name, count)| format!("{count} {name}"))
+                .collect();
+            each.join(", ")
         }
     }
 }
@@ -97,7 +119,11 @@ impl SessionHost {
             waits: waits(&all),
             loses: loses(&choices.all, &|from| !choices.at.contains_key(&from)),
             least: train.least.map_or(0, |least| least.all),
-            most: (choices.most.all.unwrap_or(own)).min(MOST_CARS - choices.extra.all.count()),
+            most: match &choices.all {
+                CargoChoice::Cars(cars) => cars.len(),
+                _ => choices.most.all.unwrap_or(own),
+            }
+            .min(MOST_CARS - choices.extra.all.count()),
             extras: choices.extra.all,
         }];
         for stop in stops.unwrap_or_default() {

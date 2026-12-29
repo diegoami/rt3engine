@@ -411,7 +411,7 @@ pub(super) fn label(control: Control) -> &'static str {
             BridgeChoice::Steel => "Steel",
         },
         // Their settings stand on them.
-        Control::Tunnels | Control::Overpasses | Control::Electric => "",
+        Control::Tunnels | Control::Valleys | Control::Overpasses | Control::Electric => "",
         Control::WireAll => "All",
         Control::WireNow => "Hang it",
         Control::SecondNow => "Lay it",
@@ -537,6 +537,7 @@ pub(super) fn label(control: Control) -> &'static str {
         },
         // Their names are the session's.
         Control::Focus(_)
+        | Control::FindNext
         | Control::FindGoal(_)
         | Control::AddStop(_)
         | Control::Station(_)
@@ -593,11 +594,15 @@ pub(super) fn label(control: Control) -> &'static str {
             }
         }
         Control::TakeAny => "Any cargo",
+        Control::CarByCar => "Car by car",
         Control::TakeGoods => "Any freight",
         Control::TakeExpress => "Any express",
         Control::Caboose => "Caboose",
         Control::DiningCar => "Dining car",
-        Control::TakeNamed(_) | Control::LeaveWith(_) | Control::TakeAtMost(_) => "",
+        Control::TakeNamed(_)
+        | Control::DropCar(_)
+        | Control::LeaveWith(_)
+        | Control::TakeAtMost(_) => "",
         Control::LeaveCargo => "Exit",
         Control::TurnLedger(LedgerPage::Overview) => "Overview",
         Control::TurnLedger(LedgerPage::Accounts) => "Accounts",
@@ -741,6 +746,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Tunnels",
             "How soon track goes through a high, steep hill: never, or from which climb on. The price is shown first.",
         ),
+        Control::Valleys => (
+            "Bridges over valleys",
+            "How soon track goes over a dry valley on the chosen bridge: never, or from which fall on. It needs a far side as high as the near one.",
+        ),
         Control::Overpasses => (
             "Overpasses",
             "On: new track goes over a line it crosses, where ramps have room. Off: they cross on the level.",
@@ -843,7 +852,9 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Start",
             "Close the briefing. The clock stays paused until you run it.",
         ),
-        Control::Focus(_) => ("Find this town", "Move the view to it. Nothing is built."),
+        Control::Focus(_) | Control::FindNext => {
+            ("Find this town", "Move the view to it. Nothing is built.")
+        }
         Control::FindGoal(_) => (
             "Find this",
             "Move the view to a place this is about. Click again for the next one.",
@@ -1121,6 +1132,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         ),
         Control::TurnChoice(_) => ("Another stop", "All stops together come first."),
         Control::TakeAny => ("Any cargo", "It takes what gains most, whatever that is."),
+        Control::CarByCar => (
+            "Car by car",
+            "Choose what each car takes, eight at the most. Off: the train takes any cargo again.",
+        ),
+        Control::DropCar(_) => ("One of its cars", "Click to take it out."),
         Control::TakeGoods => ("Any freight", "No passengers, mail or troops."),
         Control::TakeExpress => (
             "Any express",

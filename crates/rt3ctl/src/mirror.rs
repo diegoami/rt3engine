@@ -7,16 +7,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use engine::money::Deal;
-use engine::session::{Session, SessionOrder, StationSize};
+use engine::session::{Session, SessionOrder, StationSize, TimedOrder};
 use engine::track::{distance, station_track, Join, WorldPoint};
 use rt3_kit::calendar::{self, Date};
+use rt3_kit::companies::{Finance, Hauled, Line, LEDGER_YEARS};
 use rt3_kit::rail::{TrackLayout, TrackState};
 use rt3_kit::standing::Standing;
 use serde_json::{json, Map, Value};
 
 use crate::diary;
-use crate::player::shunned::{word, Shunned};
-use crate::player::{self, Listener, Options, Planning, Style};
+
+mod carry;
+use crate::player::shunned::{undone, word, Shunned};
+use crate::player::{self, mirrored};
+use crate::profile::Choice;
 
 /// The version of the protocol.
 const VERSION: u32 = 1;
@@ -38,7 +42,6 @@ const AT_STATION: f64 = 1.0;
 pub struct Next {
     pub path: Option<PathBuf>,
     pub save: PathBuf,
-    pub months: u32,
     pub memory: Option<PathBuf>,
     pub answers: Option<PathBuf>,
     /// Kinds of order that the other side cannot do, by their words.
@@ -53,68 +56,150 @@ pub struct Check {
     pub answers: Option<PathBuf>,
 }
 
+/// `rt3ctl mirror list`: what the bot does in the first months from a save, as one list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct List {
+    pub path: Option<PathBuf>,
+    pub save: PathBuf,
+    pub months: u32,
+    pub seed: u64,
+}
+
+/// `rt3ctl mirror play`: carries such a list out here, and tells the years.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Carry {
+    pub path: Option<PathBuf>,
+    pub save: PathBuf,
+    pub orders: PathBuf,
+    pub years: u32,
+    pub seed: u64,
+    /// Where the answers go.
+    pub answers: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     Next(Next),
     Check(Check),
+    List(List),
+    Play(Carry),
+    /// The years of a save's own company.
+    Table(PathBuf),
 }
 
 pub fn parse<'a>(args: impl Iterator<Item = &'a String>) -> Result<Command, String> {
-    const HOW: &str = "mirror next --save FILE [--months N] [--memory FILE] [--answers FILE] \
-                       [--without KIND,KIND] [--path DIR] | mirror check --save FILE --orders FILE [--answers FILE]";
+    const HOW: &str = "mirror next --save FILE [--memory FILE] [--answers FILE] \
+                       [--without KIND,KIND] [--path DIR] | mirror check --save FILE \
+                       --orders FILE [--answers FILE] | mirror list --save FILE --months N \
+                       [--seed N] [--path DIR] | mirror play --save FILE --orders FILE --years N \
+                       [--seed N] [--answers FILE] [--path DIR] | mirror table --save FILE";
     let mut args = args;
-    let which = args.next().map(String::as_str);
-    let mut named: BTreeMap<&str, &String> = BTreeMap::new();
-    while let Some(name) = args.next() {
-        let known = [
+    let which = args.next().map_or("", String::as_str);
+    let known: &[&str] = match which {
+        "next" => &["--save", "--memory", "--answers", "--without", "--path"],
+        "check" => &["--save", "--orders", "--answers"],
+        "list" => &["--save", "--months", "--seed", "--path"],
+        "play" => &[
             "--save",
-            "--months",
-            "--memory",
+            "--orders",
+            "--years",
+            "--seed",
             "--answers",
             "--path",
-            "--orders",
-            "--without",
-        ];
-        let name = known.into_iter().find(|one| one == name);
+        ],
+        "table" => &["--save"],
+        _ => return Err(HOW.to_string()),
+    };
+    let mut named: BTreeMap<&str, &String> = BTreeMap::new();
+    while let Some(name) = args.next() {
+        let name = known.iter().find(|one| **one == name.as_str());
         let name = name.ok_or_else(|| HOW.to_string())?;
         let value = args.next().filter(|value| !value.starts_with("--"));
-        let value = value.ok_or_else(|| format!("mirror: {name} needs a value"))?;
+        let value = value.ok_or_else(|| format!("mirror {which}: {name} needs a value"))?;
         if named.insert(name, value).is_some() {
-            return Err(format!("mirror: {name} is given twice"));
+            return Err(format!("mirror {which}: {name} is given twice"));
         }
     }
     let file = |name: &str| named.get(name).map(PathBuf::from);
-    let save = file("--save").ok_or_else(|| HOW.to_string())?;
-    match which {
-        Some("next") if !named.contains_key("--orders") => Ok(Command::Next(Next {
+    let asked = |name: &str| file(name).ok_or_else(|| HOW.to_string());
+    let number = |name: &str, none: u64, most: u64| match named.get(name) {
+        None => Ok(none),
+        Some(text) => (text.parse().ok())
+            .filter(|number| *number <= most)
+            .ok_or_else(|| format!("mirror {which}: {name} is a number, {most} at the most")),
+    };
+    let save = asked("--save")?;
+    Ok(match which {
+        "next" => Command::Next(Next {
             path: file("--path"),
             save,
-            months: match named.get("--months") {
-                None => 1,
-                Some(months) => (months.parse().ok())
-                    .filter(|months| (1..=12).contains(months))
-                    .ok_or("mirror next: --months is 1 to 12")?,
-            },
             memory: file("--memory"),
             answers: file("--answers"),
             without: match named.get("--without") {
                 None => Vec::new(),
                 Some(kinds) => kinds.split(',').map(str::to_string).collect(),
             },
-        })),
-        Some("check")
-            if !["--months", "--memory", "--without", "--path"]
-                .iter()
-                .any(|one| named.contains_key(one)) =>
-        {
-            Ok(Command::Check(Check {
-                save,
-                orders: file("--orders").ok_or_else(|| HOW.to_string())?,
-                answers: file("--answers"),
-            }))
+        }),
+        "check" => Command::Check(Check {
+            save,
+            orders: asked("--orders")?,
+            answers: file("--answers"),
+        }),
+        "list" => Command::List(List {
+            path: file("--path"),
+            save,
+            months: number("--months", 36, 1_200)? as u32,
+            seed: number("--seed", SEED, u64::MAX)?,
+        }),
+        "play" => Command::Play(Carry {
+            path: file("--path"),
+            save,
+            orders: asked("--orders")?,
+            years: number("--years", 5, 10)? as u32,
+            seed: number("--seed", SEED, u64::MAX)?,
+            answers: file("--answers"),
+        }),
+        _ => Command::Table(save),
+    })
+}
+
+/// The years of a company that are in its books, one line each, the first first: what it took,
+/// what it paid, what it hauled and what it was worth. The running year is the last.
+fn years(books: &Finance, year: i32, since: i32) -> String {
+    let mut text = String::new();
+    for ago in (0..LEDGER_YEARS).rev() {
+        let of = year - ago as i32;
+        if of < since {
+            continue;
         }
-        _ => Err(HOW.to_string()),
+        let line = |line: Line| books.line(line, ago).unwrap_or(0.0).round() as i64;
+        let hauled = |what: Hauled| {
+            let [loads, _] = books.hauled(what, ago).unwrap_or_default();
+            (loads * 10.0).round() / 10.0
+        };
+        let whole = |sum: Option<f64>| sum.unwrap_or(0.0).round() as i64;
+        let told = json!({
+            "year": of,
+            "express": line(Line::ExpressRevenue),
+            "freight": line(Line::FreightRevenue),
+            "industry": line(Line::IndustryProfits),
+            "other": line(Line::MiscRevenue),
+            "track_kept": line(Line::TrackMaintenance),
+            "stations_kept": line(Line::StationMaintenance),
+            "trains_kept": line(Line::TrainMaintenance),
+            "fuel": line(Line::Fuel),
+            "interest": line(Line::Interest),
+            "overhead": line(Line::Overhead),
+            "salaries": line(Line::Salaries),
+            "other_costs": line(Line::MiscCosts),
+            "loads": hauled(Hauled::All),
+            "travellers": hauled(Hauled::Express),
+            "cash": line(Line::Cash),
+            "book_value": whole(books.book_value(ago)),
+        });
+        text.push_str(&format!("{told}\n"));
     }
+    text
 }
 
 fn date_json(date: Date) -> Value {
@@ -148,6 +233,8 @@ fn months_of(date: &Value) -> Option<u32> {
 struct Memory {
     refused: Vec<(Shunned, Option<u32>)>,
     orders: Vec<Value>,
+    /// All the bot knows (`player/kept.rs`), and the turn it is of.
+    bot: Option<Value>,
 }
 
 impl Memory {
@@ -172,6 +259,7 @@ impl Memory {
         Ok(Memory {
             refused: refused.collect::<Option<_>>().ok_or_else(broken)?,
             orders: kept["orders"].as_array().ok_or_else(broken)?.clone(),
+            bot: Some(kept["bot"].clone()).filter(|bot| !bot.is_null()),
         })
     }
 
@@ -190,8 +278,9 @@ impl Memory {
             "mirror_memory": VERSION,
             "refused": refused.collect::<Vec<_>>(),
             "orders": self.orders,
+            "bot": self.bot,
         });
-        let text = format!("{kept:#}\n");
+        let text = format!("{kept}\n");
         std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
@@ -450,7 +539,9 @@ impl Teller {
                         }
                     }
                 }
-                SessionOrder::DoubleTrack { stretches } | SessionOrder::Electrify { stretches } => {
+                SessionOrder::DoubleTrack { stretches }
+                | SessionOrder::Electrify { stretches }
+                | SessionOrder::TakeDownTrack { stretches } => {
                     let pieces = self.session.pieces();
                     let along = stretches.iter().map(|one| places(&pieces.line(*one)));
                     set("stretches", along.collect());
@@ -508,12 +599,22 @@ impl Teller {
                     station: id,
                     cargo,
                 } => {
-                    use engine::carriage::CargoChoice;
+                    use engine::carriage::{CarChoice, CargoChoice};
                     let takes = match cargo {
                         CargoChoice::AsItComes => json!("any"),
                         CargoChoice::Goods => json!("goods"),
                         CargoChoice::Express => json!("express"),
                         CargoChoice::Named(names) => json!(names),
+                        // The bot gives no such order; a list that has one says it plainly.
+                        CargoChoice::Cars(cars) => {
+                            let car = |car: &CarChoice| match car {
+                                CarChoice::Any => json!("any"),
+                                CarChoice::Goods => json!("goods"),
+                                CarChoice::Express => json!("express"),
+                                CarChoice::One(name) => json!([name]),
+                            };
+                            json!({ "cars": cars.iter().map(car).collect::<Vec<_>>() })
+                        }
                     };
                     set("train", self.train(*train));
                     set("takes", takes);
@@ -523,6 +624,17 @@ impl Teller {
                     needs.extend(self.trains.get(train));
                 }
                 SessionOrder::RetireTrain { train } => set("train", self.train(*train)),
+                SessionOrder::TakeDownStation { station: id } => {
+                    if let Some(named) = station(&self.session, *id) {
+                        set("station", named);
+                    }
+                }
+                SessionOrder::TakeDownService { building } => {
+                    let own = self.session.own_standing();
+                    if let Some(one) = own.and_then(|own| own.buildings.get(*building)) {
+                        set("building", json!({"at": place(one.at), "kind": one.name}));
+                    }
+                }
                 SessionOrder::BuyIndustry { works } | SessionOrder::SellIndustry { works } => {
                     set("industry", self.industry(*works));
                     needs.extend(self.works.get(works));
@@ -666,40 +778,16 @@ fn sorted(mut needs: Vec<usize>) -> Vec<usize> {
     needs
 }
 
-/// The builds that were taken back again, with what took them back.
-fn undone(orders: &[engine::session::TimedOrder]) -> Vec<bool> {
-    let mut stays = vec![true; orders.len()];
-    let mut standing = Vec::new();
-    for (index, one) in orders.iter().enumerate() {
-        match one.order {
-            SessionOrder::BuildTrackPath(_)
-            | SessionOrder::LayTrack { .. }
-            | SessionOrder::DoubleTrack { .. }
-            | SessionOrder::Electrify { .. }
-            | SessionOrder::BuildStation { .. }
-            | SessionOrder::BuildTracksideStation { .. }
-            | SessionOrder::BuildStationOnTrack { .. }
-            | SessionOrder::BuildService { .. } => standing.push(index),
-            SessionOrder::RemoveLastBuild => {
-                stays[index] = false;
-                if let Some(built) = standing.pop() {
-                    stays[built] = false;
-                }
-            }
-            _ => {}
-        }
-    }
-    stays
-}
-
 /// The text of the orders of the next months, and what the bot remembers after them.
-fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, String> {
+fn think(command: &Next, choice: &Choice, memory: &mut Memory) -> Result<String, String> {
     let bytes = std::fs::read(&command.save)
         .map_err(|error| format!("{}: {error}", command.save.display()))?;
     let heading = rt3_kit::save::heading(&bytes).ok_or("the save's heading does not read")?;
     let map = heading.source_map.trim_end_matches(".gmp").to_string();
     let now = calendar::read(&bytes).ok_or("the save's date does not read")?;
-    let start = crate::session_cmd::saved_session(root, &command.save, LONG, SEED)?;
+    let path = command.path.as_deref();
+    let saved = crate::session_cmd::saved_session(choice, path, &command.save, LONG, SEED);
+    let (start, rules) = saved?;
     if start.outcome() != engine::session::Outcome::Pending {
         return Err("the game is over in this save".to_string());
     }
@@ -709,28 +797,20 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
     let without = command.without.iter().cloned().map(Shunned::Kind);
     let refused = memory.refused.iter().map(|(one, _)| one.clone());
     let shunned = refused.chain(without).collect();
-    let mut left = command.months;
-    let mut told = |_: &Session, _: &[Value]| {
-        left -= 1;
-        left > 0
-    };
-    let told: Listener = &mut told;
-    let options = Options {
-        trace: true,
-        told: Some(told),
-        shunned,
-        ..Options::default()
-    };
-    let played = player::controlled_with_objectives(
-        start.clone(),
-        &map,
-        SEED,
-        &Style::default(),
-        options,
-        Planning::Objective,
-        None,
-    )?;
+    // The game goes on to the last day of a month: of this one, or of the next where it is
+    // nearly over.
+    let day = u64::from(now.minutes) % MONTH / DAY;
+    let months = if day < 14 { 1 } else { 2 };
+    let until = (u64::from(now.minutes) / MONTH + months) * MONTH - DAY;
+    let played = mirrored::turn(start.clone(), memory.bot.as_ref(), shunned);
+    let mut played = played.ok_or("the memory is of another game, or of another bot")?;
     let cash = start.player().cash.round() as i64;
+    let known = start.orders().len();
+    let given = played.session.orders()[known..].to_vec();
+    let copy = &mut played.session;
+    let minute = copy.calendar_minute().unwrap_or(until);
+    let ticks = u64::from(copy.rules().ticks_per_month);
+    mirrored::run_on(copy, until.saturating_sub(minute) * ticks / MONTH);
     let copy = &played.session;
     let expects = json!({
         "cash": copy.player().cash.round() as i64,
@@ -738,28 +818,27 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
         "trains": copy.trains().len(),
         "industries": copy.industries_owned(),
     });
-    let told = translate(start, copy, &played.decisions, u64::from(now.minutes))?;
+    let told = translate(start, &given, &played.decisions, u64::from(now.minutes))?;
     let company = rt3_kit::standing::read(&bytes).and_then(|standing| {
         let id = standing.player?;
         let own = standing.companies.iter().find(|one| one.id == id)?;
         Some(json!({"id": id, "name": own.name}))
     });
-    let until = now.current.checked_add_months(command.months);
-    let until = until.ok_or("the date is past the calendar's end")?;
     let first = json!({
         "mirror": VERSION,
         "map": map,
-        "rules": "1.05",
+        "rules": rules,
         "save_sha256": hex(&rt3_kit::save::sha256(&bytes)),
         "bot": player::BOT_VERSION,
         "company": company,
         "date": date_json(now.current),
-        "until": date_json(until),
+        "until": date_of(until),
         "cash": cash,
         "orders": told.len(),
         "expects": expects,
     });
     memory.orders = told;
+    memory.bot = Some(played.kept);
     let all = std::iter::once(&first).chain(&memory.orders);
     Ok(all.map(|line| format!("{line}\n")).collect())
 }
@@ -767,12 +846,11 @@ fn think(command: &Next, root: &Path, memory: &mut Memory) -> Result<String, Str
 /// The orders of a game that went on from `start` in the protocol's words, as far as they stand.
 fn translate(
     start: Session,
-    played: &Session,
+    orders: &[TimedOrder],
     decisions: &[Value],
     began: u64,
 ) -> Result<Vec<Value>, String> {
     let known = start.orders().len();
-    let orders = &played.orders()[known..];
     let written = diary::entries(decisions);
     let stays = undone(orders);
     let mut teller = Teller {
@@ -1047,11 +1125,9 @@ enum Found {
 }
 
 /// Runs a command: its text, and whether all is as it should be.
-pub fn run(command: &Command) -> Result<(String, bool), String> {
+pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String> {
     match command {
         Command::Next(next) => {
-            let root = crate::install_root(next.path.clone());
-            let root = root.ok_or("no installation root: pass --path or set RT3_HOME")?;
             let mut memory = match &next.memory {
                 Some(path) => Memory::read(path)?,
                 None => Memory::default(),
@@ -1059,7 +1135,7 @@ pub fn run(command: &Command) -> Result<(String, bool), String> {
             if let Some(answers) = &next.answers {
                 memory.learn(&lines(answers)?);
             }
-            let text = think(next, &root, &mut memory)?;
+            let text = think(next, choice, &mut memory)?;
             if let Some(path) = &next.memory {
                 memory.write(path)?;
             }
@@ -1075,12 +1151,53 @@ pub fn run(command: &Command) -> Result<(String, bool), String> {
             };
             Ok(after.compare(&lines(&check.orders)?, &answers))
         }
+        Command::List(list) => {
+            let path = list.path.as_deref();
+            let saved =
+                crate::session_cmd::saved_session(choice, path, &list.save, LONG, list.seed);
+            let (start, _) = saved?;
+            let began = start.calendar_minute().unwrap_or(0);
+            let played = player::bot_for(start.clone(), list.months)?;
+            let told = translate(start, played.0.orders(), &played.1, began)?;
+            let (then, how) = (played.0.date(), played.0.outcome().describe());
+            let then = then.map_or(String::new(), |date| date.to_string());
+            eprintln!("rt3ctl: the bot's game stands in {then}: {how}");
+            Ok((told.iter().map(|line| format!("{line}\n")).collect(), true))
+        }
+        Command::Play(play) => {
+            let path = play.path.as_deref();
+            let saved =
+                crate::session_cmd::saved_session(choice, path, &play.save, LONG, play.seed);
+            let (mut game, _) = saved?;
+            let first = game.calendar_minute().unwrap_or(0) / MONTH / 12;
+            // To the last day of the last year: with the next the books begin a new one.
+            let until = (first + u64::from(play.years)) * 12 * MONTH - DAY;
+            let answers = carry::Carrier::default().play(&mut game, &lines(&play.orders)?, until);
+            if let Some(path) = &play.answers {
+                let text: String = answers.iter().map(|line| format!("{line}\n")).collect();
+                std::fs::write(path, text)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+            }
+            let books = game.books().ok_or("the game has no books")?;
+            let last = game.date().map_or(0, |date| date.year as i32);
+            Ok((years(&books, last, first as i32), true))
+        }
+        Command::Table(save) => {
+            let bytes =
+                std::fs::read(save).map_err(|error| format!("{}: {error}", save.display()))?;
+            let now = calendar::read(&bytes).ok_or("the save's date does not read")?;
+            let company = rt3_kit::money::read(&bytes).and_then(|start| start.company);
+            let (books, _) = company.ok_or("the player has no company in this save")?;
+            let since = i32::from(books.founded_year);
+            Ok((years(&books, i32::from(now.current.year), since), true))
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rt3_kit::profile::Profile;
 
     fn root() -> Option<PathBuf> {
         let root = std::env::var_os("RT3_HOME").map(PathBuf::from);
@@ -1099,23 +1216,9 @@ mod tests {
         };
         let map = "South East USA";
         let start = crate::session_cmd::new_map_session(&root, map, 1_200, 301, true).unwrap();
-        let mut months = 2;
-        let mut told = |_: &Session, _: &[Value]| {
-            months -= 1;
-            months > 0
-        };
-        let options = Options {
-            trace: true,
-            told: Some(&mut told),
-            ..Options::default()
-        };
-        let style = Style::default();
-        let how = Planning::Objective;
-        let play = |options| {
-            player::controlled_with_objectives(start.clone(), map, 301, &style, options, how, None)
-        };
-        let played = play(options).unwrap();
-        let orders = translate(start.clone(), &played.session, &played.decisions, 0).unwrap();
+        let played = mirrored::turn(start.clone(), None, Vec::new()).unwrap();
+        let orders =
+            translate(start.clone(), played.session.orders(), &played.decisions, 0).unwrap();
         let first = |what: &str| orders.iter().find(|one| one["do"] == what).unwrap();
         let (station, line, train) = (
             first("build-station"),
@@ -1137,6 +1240,15 @@ mod tests {
         assert_eq!(count("build-station"), now.built_stations().len());
         assert_eq!(count("buy-train"), now.trains().len());
         assert_eq!(count("buy-industry"), now.industries_owned());
+        // The next turn knows its trains, and nothing of another map.
+        let kept = &played.kept;
+        let mut later = now.clone();
+        mirrored::run_on(&mut later, 29);
+        let next = mirrored::turn(later, Some(kept), Vec::new()).unwrap();
+        assert_eq!(next.kept["trains"][0]["since"], kept["trains"][0]["since"]);
+        assert_eq!(next.kept["months"], 1);
+        let other = crate::session_cmd::new_map_session(&root, "Ireland", 1_200, 7, true);
+        assert!(mirrored::turn(other.unwrap(), Some(kept), Vec::new()).is_none());
         let spent: i64 = orders.iter().map(|one| one["cost"].as_i64().unwrap()).sum();
         assert!(spent > 0);
     }
@@ -1187,28 +1299,28 @@ mod tests {
     /// save itself has its own station and train where they are.
     #[test]
     fn a_save_gives_orders_and_can_be_looked_at() {
-        let (Some(root), Some(save)) = (root(), crate::fixture_path("RT3_TRACK_SAVE")) else {
+        let (Some(_), Some(save)) = (root(), crate::fixture_path("RT3_TRACK_SAVE")) else {
             eprintln!("RT3_TRACK_SAVE unset; skipping");
             return;
         };
         let next = |without: &str| Next {
             path: None,
             save: save.clone(),
-            months: 1,
             memory: None,
             answers: None,
             without: vec![without.to_string()],
         };
+        let plain = Choice::default();
         let mut memory = Memory::default();
-        let text = think(&next(""), &root, &mut memory).unwrap();
+        let text = think(&next(""), &plain, &mut memory).unwrap();
         assert_eq!(
             text,
-            think(&next(""), &root, &mut Memory::default()).unwrap()
+            think(&next(""), &plain, &mut Memory::default()).unwrap()
         );
         assert_eq!(text.lines().count(), memory.orders.len() + 1);
         let bought = |text: &str| text.contains("\"do\":\"buy-industry\"");
         assert!(bought(&text), "{text}");
-        let without = think(&next("buy-industry"), &root, &mut Memory::default()).unwrap();
+        let without = think(&next("buy-industry"), &plain, &mut Memory::default()).unwrap();
         assert!(!bought(&without), "{without}");
         // One that is refused is not asked for in the next turn, another may be.
         let industry = |memory: &Memory| {
@@ -1218,7 +1330,7 @@ mod tests {
         };
         let (number, at) = industry(&memory).unwrap();
         memory.learn(&[json!({"order": number, "answer": "refused", "why": "other"})]);
-        think(&next(""), &root, &mut memory).unwrap();
+        think(&next(""), &plain, &mut memory).unwrap();
         assert_ne!(industry(&memory).map(|(_, at)| at), Some(at));
 
         let bytes = std::fs::read(&save).unwrap();
@@ -1246,5 +1358,100 @@ mod tests {
         let refused = json!({"order": 1, "answer": "refused", "why": "water"});
         let (text, right) = after.compare(&[wrong], &[refused]);
         assert!(right && text.contains("not-asked"), "{text}");
+    }
+
+    /// A save of 1.06 is played on by its own rules, and not by those of 1.05.
+    #[test]
+    fn a_save_of_106_gives_orders_under_its_profile() {
+        let saves = ["RT3_CONTROL_SAVE_106", "RT3_CONTROL_SAVE_106_FULL"].map(crate::fixture_path);
+        let profiles = [Profile::Community106, Profile::Community106Full];
+        for (save, profile) in saves.into_iter().zip(profiles) {
+            let root = std::env::var_os(profile.root_variable());
+            let (Some(save), Some(_)) = (save, root) else {
+                eprintln!("a save of 1.06 or its installation is not there; skipping");
+                continue;
+            };
+            let next = Next {
+                path: None,
+                save,
+                memory: None,
+                answers: None,
+                without: Vec::new(),
+            };
+            let of = |choice: &Choice| think(&next, choice, &mut Memory::default());
+            let text = of(&Choice::of(profile)).unwrap();
+            let first = order(text.lines().next().unwrap());
+            assert_eq!(first["rules"], "1.06", "{text}");
+            assert!(first["orders"].as_u64() > Some(0), "{text}");
+            assert!(of(&Choice::default()).is_err());
+        }
+    }
+
+    /// The bot's first year on a map, told in the protocol's words and carried out by them from
+    /// the same start: the same railway stands, for the same money.
+    #[test]
+    fn a_list_of_orders_builds_the_same_railway_again() {
+        let Some(root) = root() else {
+            return;
+        };
+        let map = "South East USA";
+        let start = crate::session_cmd::new_map_session(&root, map, 1_200, 301, true).unwrap();
+        let began = start.calendar_minute().unwrap();
+        let (played, written) = player::bot_for(start.clone(), 12).unwrap();
+        let orders = translate(start.clone(), played.orders(), &written, began).unwrap();
+        let mut again = start;
+        let until = played.calendar_minute().unwrap();
+        let answers = carry::Carrier::default().play(&mut again, &orders, until);
+        let not_done: Vec<&Value> = answers
+            .iter()
+            .filter(|one| one["answer"] != "done" && one["why"] != "adapter")
+            .collect();
+        assert!(not_done.is_empty(), "{not_done:?}");
+        assert!(orders.iter().any(|one| one["do"] == "lay-track"));
+        let railway = |game: &Session| {
+            // The protocol tells places to a hundredth of a unit.
+            let near = |at: WorldPoint| at.map(|part| part.round() as i64);
+            let stations = game.built_stations().iter().map(|one| near(one.at));
+            (
+                stations.collect::<Vec<_>>(),
+                game.trains().len(),
+                game.industries_owned(),
+            )
+        };
+        assert_eq!(railway(&again), railway(&played));
+        let track = |game: &Session| game.track_pieces(None) as f64;
+        assert!((track(&again) / track(&played) - 1.0).abs() < 0.02);
+        let worth = |game: &Session| game.books().unwrap().book_value(0).unwrap();
+        assert!((worth(&again) / worth(&played) - 1.0).abs() < 0.05);
+        let told = years(&again.books().unwrap(), 1836, 1835);
+        assert_eq!(told.lines().count(), 2, "{told}");
+    }
+
+    /// What the bot gives up of a railway has its words too, and can be left out by them.
+    #[test]
+    fn what_is_taken_down_has_a_word() {
+        let stretches = vec![engine::track::Stretch {
+            path: 0,
+            from: 0,
+            to: 1,
+        }];
+        let orders = [
+            (SessionOrder::TakeDownTrack { stretches }, "take-down-track"),
+            (
+                SessionOrder::TakeDownStation { station: 1 },
+                "take-down-station",
+            ),
+            (
+                SessionOrder::TakeDownService { building: 1 },
+                "take-down-service",
+            ),
+            (
+                SessionOrder::TakeDownBuilding { building: 1 },
+                "take-down-building",
+            ),
+        ];
+        for (order, kind) in orders {
+            assert_eq!(word(&order), Some(kind));
+        }
     }
 }

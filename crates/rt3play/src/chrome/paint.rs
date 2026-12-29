@@ -392,6 +392,7 @@ impl Chrome {
             | Control::TakeGoods
             | Control::TakeExpress
             | Control::TakeNamed(_)
+            | Control::CarByCar
             | Control::LeaveWith(_)
             | Control::TakeAtMost(_)
             | Control::Caboose
@@ -507,6 +508,25 @@ impl Chrome {
         }
         if let Control::Engine(index) = placed.control {
             self.draw_engine_row(frame, index, r, look);
+            return;
+        }
+        if let Control::DropCar(nth) = placed.control {
+            let blank = Placed {
+                label: String::new(),
+                ..placed.clone()
+            };
+            // Its cargo by its picture, and the words where there is none.
+            if let Some(cargo) = self.picture_of_car(nth) {
+                let wide = self.skin.cargo_width(&self.board, cargo);
+                if wide > 0 {
+                    self.button(frame, &blank, look);
+                    let at = (r.x + (r.w - wide) / 2, r.y);
+                    self.skin.cargo(frame, &self.board, cargo, at, r.h);
+                    return;
+                }
+            }
+            self.button(frame, &blank, look);
+            self.centred(frame, Face::Small, &placed.label, r, DARK);
             return;
         }
         if let Control::Focus(index) = placed.control {
@@ -720,24 +740,7 @@ impl Chrome {
     /// What to do next, in the guide bar between the towns and the
     /// camera's buttons.
     fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
-        let bar = self.bar();
-        let own = |placed: &&Placed| matches!(placed.control, Control::Focus(_));
-        let watching = self.watch_buttons();
-        let left = bar
-            .iter()
-            .filter(own)
-            .chain(&watching)
-            .map(|placed| placed.rect.right())
-            .max()
-            .unwrap_or(0)
-            + self.art(20.0);
-        let right = bar
-            .iter()
-            .filter(|placed| !matches!(placed.control, Control::Focus(_)))
-            .map(|placed| placed.rect.x)
-            .min()
-            .unwrap_or(left)
-            - self.art(12.0);
+        let [left, right] = self.room_for_next();
         let line = self.skin.line(&self.board, Face::Body);
         // What to do meanwhile is said where there is room for all of it.
         let next = &state.guide.next;
@@ -755,6 +758,16 @@ impl Chrome {
             NOTE,
             right,
         );
+        if let Some(placed) = self.next_words() {
+            // They can be clicked, and say so as a link does.
+            let lit = self.hover == Some(Control::FindNext);
+            let under = Rect {
+                y: (self.viewport.y + line) / 2 - self.art(1.0),
+                h: self.art(if lit { 3.0 } else { 1.0 }).max(1),
+                ..placed.rect
+            };
+            fill(frame, under, NOTE);
+        }
     }
 
     /// The pane: the objective, or the selected tool's.
@@ -1507,6 +1520,9 @@ impl Chrome {
                 if let Some(town) = self.towns.get(index) {
                     return line(&format!("Find {}", town.name), words);
                 }
+            }
+            if let (Control::FindNext, Some(town)) = (control, &self.next_town) {
+                return line(&format!("Find {town}"), words);
             }
             // The original's own name for what is the original's.
             // Its train window has one button for Buy, and none for what it is here once

@@ -120,7 +120,7 @@ impl Player {
             return;
         };
         // An industry's worth shows once a year.
-        if rules.bars_buying || !self.session.month().is_multiple_of(3) || left < 1.5 {
+        if rules.bars_buying || !self.month().is_multiple_of(3) || left < 1.5 {
             return;
         }
         let wants = |test: fn(&What) -> bool| goal.wants.iter().find(|want| test(&want.what));
@@ -132,7 +132,7 @@ impl Player {
             LEAST_YIELD
         };
         // The railway earns first.
-        if !idle && self.session.month() < 24 {
+        if !idle && self.month() < 24 {
             return;
         }
         let share = if idle || counted { 1.0 } else { 0.4 };
@@ -158,7 +158,7 @@ impl Player {
     /// elsewhere. Not where industry profit is asked for: a sale is a loss of it.
     pub(super) fn sell_bad_industry(&mut self, goal: &Goal) {
         let counted = |what: &What| matches!(what, What::IndustryProfit(_));
-        let month = self.session.month() % 12;
+        let month = self.month() % 12;
         if month != 1 || goal.wants.iter().any(|want| counted(&want.what)) {
             return;
         }
@@ -201,7 +201,7 @@ impl Player {
             return 0.0;
         }
         // While there is time, what earns comes between two works for the goal.
-        let tick = self.session.tick();
+        let tick = self.now();
         if left > 12.0 && self.works.iter().any(|(_, _, since)| since + 180 > tick) {
             return 0.0;
         }
@@ -267,7 +267,7 @@ impl Player {
         };
         if cost > self.spare() {
             let long = self.works.iter().all(|(_, _, since)| since + 540 < tick);
-            let time = self.session.month() > 48 && long;
+            let time = self.month() > 48 && long;
             return if left < 14.0 || time { cost } else { 0.0 };
         }
         let Some((at, heading)) = self.works_site(town, &kind) else {
@@ -339,7 +339,7 @@ impl Player {
     /// little of it left: one at a time, in the place of the train that brings
     /// least.
     pub(super) fn feed_the_works(&mut self, goal: &Goal) {
-        if !self.session.month().is_multiple_of(3) {
+        if !self.month().is_multiple_of(3) {
             return;
         }
         let mut factories: Vec<_> = self.works.iter().map(|(works, _, _)| *works).collect();

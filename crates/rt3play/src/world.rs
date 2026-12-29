@@ -1052,7 +1052,7 @@ pub fn buildings(
 
 /// By how much worn earth goes beyond a building, in world units: measured in a game that
 /// the original saved, to the ten units or so that its picture can tell.
-const WORN: f64 = 10.0;
+pub(crate) const WORN: f64 = 10.0;
 /// The seconds from one spark of an engine to the next, while it drives: 0.4 to 0.5 in the
 /// original.
 const SPARK_EACH: f64 = 0.45;
@@ -1245,6 +1245,7 @@ fn let_out(
         "coal" => gpu3d::Puff::Coal,
         "iron" => gpu3d::Puff::Iron,
         "bauxite" => gpu3d::Puff::Bauxite,
+        "money" => gpu3d::Puff::Money,
         _ => gpu3d::Puff::Smoke,
     };
     // It goes across, along and up there; and here the height is second.
@@ -1298,6 +1299,11 @@ fn let_out(
         },
         _ => smoke,
     }
+}
+
+/// What a kind lets out at a place of the map, whose ways are the map's.
+pub fn let_out_at(kind: &Emitter, at: [f64; 3], large: f64) -> gpu3d::Smoke {
+    let_out(kind, at, &|across, on| [across, on], large, 0.0)
 }
 
 /// The smoke over the chimneys that a model has, and what falls or spouts there.

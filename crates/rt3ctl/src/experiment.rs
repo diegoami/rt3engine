@@ -68,6 +68,10 @@ struct Config {
     repeats: usize,
     record: bool,
     keep: Option<usize>,
+    /// The bot is made anew each month from what it wrote down.
+    anew: bool,
+    /// It plays by the mirror, a month at a time from the last day of the month before.
+    mirrored: bool,
 }
 fn positive<T: std::str::FromStr + Default + PartialEq>(s: &str) -> Result<T, String> {
     s.parse()
@@ -141,6 +145,8 @@ impl Config {
                 "--keep" if mode == "batch" => cfg.keep = Some(positive(value()?)?),
                 "--repeat" if mode == "bench" => cfg.repeats = positive(value()?)?,
                 "--record" => cfg.record = true,
+                "--anew" => cfg.anew = true,
+                "--mirrored" => cfg.mirrored = true,
                 _ => return Err(format!("unknown experiment option {k}")),
             }
         }
@@ -208,6 +214,12 @@ impl Job<'_> {
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
             _ => {}
         }
+        if cfg.anew {
+            identity["anew"] = json!(true);
+        }
+        if cfg.mirrored {
+            identity["mirrored"] = json!(true);
+        }
         Ok(identity)
     }
     fn play(&self, map: &str, seed: u64, trace: bool) -> Result<(Play, Value), String> {
@@ -243,6 +255,8 @@ impl Job<'_> {
                 None
             },
             shunned: Vec::new(),
+            anew: cfg.anew,
+            mirrored: cfg.mirrored,
             told: None,
         };
         let clock = Instant::now();
@@ -383,8 +397,17 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "company_lost_on": s.company_lost_on().map(|d| d.to_string()),
         "objectives": objectives,
         "city_bonuses": city_bonuses(s),
+        "first_train": first_train(s),
         "unsupported_event_effects": s.left_out(),
     }))
+}
+/// The month in which the player bought a first train, the first month of the game being 0.
+/// None where they bought none.
+fn first_train(s: &Session) -> Option<u64> {
+    let mut orders = s.orders().iter();
+    let bought =
+        orders.find(|one| matches!(one.order, engine::session::SessionOrder::BuyTrain { .. }));
+    bought.map(|one| one.at_tick / u64::from(s.rules().ticks_per_month))
 }
 /// What cities paid the player for connecting them (`docs/evidence/city-bonus-v1.md`), and how
 /// many they offered anybody.

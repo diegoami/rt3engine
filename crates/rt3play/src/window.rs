@@ -165,6 +165,7 @@ pub(crate) fn tell(
     chrome.set_railway(host.railway(), host.inspected());
     let mut state = host.chrome_state(clock.paused());
     state.speed = clock.speed();
+    chrome.set_next(&state.guide.next, state.guide.town.as_deref());
     chrome.set_outcome(state.outcome_title.as_deref(), state.outcome.as_deref());
     if host.core().tool() == Tool::Train {
         chrome.set_offers(&host.offers());
