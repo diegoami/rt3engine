@@ -7,7 +7,7 @@
 use engine::session::Priority;
 use raster2d::Frame;
 
-use super::lists::{signed, ABOARD, PROFIT, SPEED, TRAIN, TRIP};
+use super::lists::{signed, ABOARD, CALLS, EXPRESS, FREIGHT, PROFIT, SPEED, TRAIN, TRIP, WAITS};
 use super::paint::{self, Look, INK, MUTED, NOTE, PAID, REFUSED};
 use super::{Chrome, Control, Placed, Rect};
 use crate::host::money;
@@ -24,6 +24,8 @@ const STATION_ICONS: &str = "StationIcons.imb";
 /// Six kinds of station in each size, the largest first; the first kind is the one this game
 /// builds.
 const STATION_KINDS: usize = 6;
+/// The column of its name.
+const STATION: usize = 0;
 
 /// One coin stands for so many dollars, as counted in the original; and for more where the
 /// richest train of the list would have more coins than these, so that they still tell one
@@ -430,38 +432,51 @@ impl Chrome {
             self.draw_row(frame, r, look, [name, serves(station)]);
             return;
         };
-        self.draw_row(frame, r, look, [String::new(), String::new()]);
-        let line = self.skin.line(&self.board, Face::Body);
-        let y = r.y + (r.h - line) / 2;
+        self.draw_ground(frame, r, look);
+        let at = self.of_station(r);
         let kind = (2 - station.size.min(2)) * STATION_KINDS;
         let room = self.skin.size(&self.board, STATION_ICONS, 0);
         let (room, _) = room.unwrap_or((0, 0));
         if let Some((w, h)) = self.skin.size(&self.board, STATION_ICONS, kind) {
-            let at = (r.x + self.art(8.0) + (room - w) / 2, r.y + (r.h - h) / 2);
+            let place = (at[STATION].x + (room - w) / 2, r.y + (r.h - h) / 2);
             self.skin
-                .image(frame, &self.board, (STATION_ICONS, kind), at, None);
+                .image(frame, &self.board, (STATION_ICONS, kind), place, None);
         }
-        let write = |frame: &mut Frame, words: &str, x: i64, limit: i64, ink| {
-            self.skin
-                .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+        let aside = room + self.art(12.0);
+        let words = Rect {
+            x: at[STATION].x + aside,
+            w: at[STATION].w - aside - self.art(8.0),
+            ..r
         };
-        let [first, second] = [0.5, 0.75].map(|share| r.x + (r.w as f64 * share) as i64);
-        let ink = if look.active { NOTE } else { INK };
-        write(
-            frame,
-            &name,
-            r.x + self.art(20.0) + room,
-            first - self.art(8.0),
-            ink,
-        );
-        write(frame, &format!("Freight: {goods:.1}"), first, second, INK);
-        write(
-            frame,
-            &format!("Express: {people:.1}"),
-            second,
-            r.right(),
-            INK,
-        );
+        // A name that says the town already needs no second line.
+        let serves = match &station.serves[..] {
+            [town] if *town == station.name => None,
+            _ => Some(serves(station)),
+        };
+        let lines = 1 + serves.iter().len() as i64;
+        self.cell(frame, words, (0, lines), &name, (INK, false));
+        if let Some(serves) = serves {
+            self.cell(frame, words, (1, 2), &serves, (MUTED, false));
+        }
+        self.draw_cargoes(frame, at[WAITS], &station.waits);
+        for (column, loads) in [(FREIGHT, goods), (EXPRESS, people)] {
+            let ink = if loads < 0.05 { MUTED } else { INK };
+            self.cell(
+                frame,
+                at[column],
+                (0, 1),
+                &format!("{loads:.1}"),
+                (ink, true),
+            );
+        }
+        let calls = self.calls_at(id);
+        // A station where goods wait and no train comes is what one looks for.
+        let ink = if calls == 0 && goods + people >= 1.0 {
+            REFUSED
+        } else {
+            INK
+        };
+        self.cell(frame, at[CALLS], (0, 1), &calls.to_string(), (ink, true));
     }
 
     /// What the help strip says of a station's row.

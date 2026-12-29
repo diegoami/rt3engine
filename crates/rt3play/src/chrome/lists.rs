@@ -11,7 +11,7 @@ use raster2d::{Frame, Rgb};
 use super::paint::{self, Look, CHOSEN_EDGE, INK, MUTED, NOTE, PAID, REFUSED, WOOD, WOOD_EDGE};
 use super::{Chrome, Control, Pane, Placed, Rect};
 use crate::host::money;
-use crate::railway::{Holder, WorksPage, WorksRow};
+use crate::railway::{CompanyCounts, CompanyRow, Holder, StationView, WorksPage, WorksRow};
 use crate::skin::Face;
 use crate::text;
 
@@ -90,6 +90,32 @@ const TRAINS: [Column; 5] = [
     column("Last trip", 86.0, 0.1, true, "$888K"),
     column("This year", 94.0, 0.1, true, "-$8,888"),
     column("Speed", 98.0, 0.0, true, "888 mph"),
+];
+
+pub(super) const WAITS: usize = 1;
+pub(super) const FREIGHT: usize = 2;
+pub(super) const EXPRESS: usize = 3;
+pub(super) const CALLS: usize = 4;
+
+const STATIONS: [Column; 5] = [
+    column("Station", 330.0, 1.0, false, ""),
+    column("Waiting", 230.0, 0.6, false, ""),
+    column("Freight", 90.0, 0.2, true, "888.8"),
+    column("Express", 90.0, 0.2, true, "888.8"),
+    column("Trains", 80.0, 0.1, true, "888"),
+];
+
+const HAS_TRAINS: usize = 1;
+const HAS_STATIONS: usize = 2;
+const MILES: usize = 3;
+const SHARE: usize = 4;
+
+const COMPANIES: [Column; 5] = [
+    column("Company", 430.0, 1.0, false, ""),
+    column("Trains", 90.0, 0.2, true, "888"),
+    column("Stations", 100.0, 0.2, true, "888"),
+    column("Miles", 90.0, 0.2, true, "88,888"),
+    column("A share", 100.0, 0.2, true, "$888"),
 ];
 
 /// What a list is sorted by: a number, the largest first, or words, from A on. What is not
@@ -194,6 +220,10 @@ impl Chrome {
             // Who has it is told where that is not the same for all.
             Pane::Market if self.works_page != WorksPage::All => &WORKS[..OWNER],
             Pane::Market => &WORKS,
+            Pane::Stations if self.railway.stations.iter().any(|one| one.loads.is_some()) => {
+                &STATIONS
+            }
+            Pane::Companies => &COMPANIES,
             Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => &TRAINS,
             _ => &[],
         }
@@ -418,6 +448,109 @@ impl Chrome {
         self.across_row(&TRAINS, r)
     }
 
+    pub(super) fn of_station(&self, r: Rect) -> Vec<Rect> {
+        self.across_row(&STATIONS, r)
+    }
+
+    /// How many of the company's trains stop at a station.
+    pub(super) fn calls_at(&self, station: usize) -> usize {
+        let trains = self.railway.trains.iter();
+        let calls = trains.filter(|train| {
+            let mut stops = train.facts.stops.iter();
+            stops.any(|(stop, _)| *stop == station)
+        });
+        calls.count()
+    }
+
+    /// The stations by their numbers, in the order of the list.
+    pub(super) fn stations_listed(&self) -> Vec<usize> {
+        let mut all: Vec<&StationView> = self.railway.stations.iter().collect();
+        if let Some(order) = self.order {
+            let key = |one: &StationView| {
+                let loads = |nth: usize| one.loads.map(|loads| loads[nth]);
+                match order.column {
+                    WAITS => Key::Number(one.waits.len() as f64),
+                    FREIGHT => loads(0).map_or(Key::Unknown, Key::Number),
+                    EXPRESS => loads(1).map_or(Key::Unknown, Key::Number),
+                    CALLS => Key::Number(self.calls_at(one.id) as f64),
+                    _ => Key::Words(one.name.clone()),
+                }
+            };
+            all.sort_by(|a, b| compare(&key(a), &key(b), order.turned));
+        }
+        all.into_iter().map(|one| one.id).collect()
+    }
+
+    /// The companies by their numbers, in the order of the list.
+    pub(super) fn companies_listed(&self) -> Vec<Option<u32>> {
+        let mut all: Vec<&CompanyRow> = self.railway.companies.iter().collect();
+        if let Some(order) = self.order {
+            let key = |one: &CompanyRow| {
+                let number = |of: fn(&CompanyCounts) -> Option<f64>| {
+                    let value = one.counts.as_ref().and_then(of);
+                    value.map_or(Key::Unknown, Key::Number)
+                };
+                match order.column {
+                    HAS_TRAINS => number(|has| Some(has.trains as f64)),
+                    HAS_STATIONS => number(|has| Some(has.stations as f64)),
+                    MILES => number(|has| Some(has.miles as f64)),
+                    SHARE => number(|has| Some(has.share? as f64)),
+                    _ => Key::Words(one.name.clone()),
+                }
+            };
+            all.sort_by(|a, b| compare(&key(a), &key(b), order.turned));
+        }
+        all.into_iter().map(|one| one.id).collect()
+    }
+
+    /// A company of the list: its emblem, its name, what is to be said of it, and what it has.
+    pub(super) fn draw_company_row(
+        &self,
+        frame: &mut Frame,
+        company: Option<u32>,
+        r: Rect,
+        look: Look,
+    ) {
+        let mut rows = self.railway.companies.iter();
+        let Some(one) = rows.find(|one| one.id == company) else {
+            return;
+        };
+        self.draw_ground(frame, r, look);
+        let at = self.across_row(&COMPANIES, r);
+        let holder = match company {
+            None => Holder::Player,
+            Some(id) => Holder::Other(id, String::new()),
+        };
+        let mut name = at[NAME];
+        if let Some(picture) = emblem(&holder).filter(|_| self.skin.installed()) {
+            let h = r.h - self.art(12.0);
+            let size = Some((h, h));
+            let place = (name.x, r.y + (r.h - h) / 2);
+            self.skin
+                .image(frame, &self.board, (EMBLEMS, picture), place, size);
+            name.x += h + self.art(12.0);
+            name.w -= h + self.art(12.0);
+        }
+        name.w -= self.art(8.0);
+        let Some(has) = one.counts else {
+            self.cell(frame, name, (0, 2), &one.name, (MUTED, false));
+            self.cell(frame, name, (1, 2), &one.about, (MUTED, false));
+            return;
+        };
+        self.cell(frame, name, (0, 1), &one.name, (INK, false));
+        let counts = [
+            (HAS_TRAINS, has.trains),
+            (HAS_STATIONS, has.stations),
+            (MILES, has.miles),
+        ];
+        for (column, count) in counts {
+            self.cell(frame, at[column], (0, 1), &count.to_string(), (INK, true));
+        }
+        if let Some(share) = has.share {
+            self.cell(frame, at[SHARE], (0, 1), &money(share as f64), (INK, true));
+        }
+    }
+
     /// The trains at these places of the company's list, by the heading that is chosen.
     pub(super) fn trains_by_heading(&self, mut places: Vec<usize>) -> Vec<usize> {
         let Some(order) = self.order else {
@@ -570,7 +703,7 @@ impl Chrome {
     }
 
     /// The pictures of cargoes beside each other, as many as have room; words without the art.
-    fn draw_cargoes(&self, frame: &mut Frame, at: Rect, cargoes: &[String]) {
+    pub(super) fn draw_cargoes(&self, frame: &mut Frame, at: Rect, cargoes: &[String]) {
         let mut x = at.x;
         let gap = self.art(5.0);
         for cargo in cargoes {

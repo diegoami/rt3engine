@@ -2308,12 +2308,12 @@ impl Chrome {
                 works.map(|one| Control::Works(one.works)).collect()
             }
             Pane::Companies => {
-                let companies = railway.companies.iter();
-                companies.map(|one| Control::Firm(one.id)).collect()
+                let companies = self.companies_listed().into_iter();
+                companies.map(Control::Firm).collect()
             }
             _ => {
-                let stations = railway.stations.iter();
-                stations.map(|one| Control::Station(one.id)).collect()
+                let stations = self.stations_listed().into_iter();
+                stations.map(Control::Station).collect()
             }
         }
     }

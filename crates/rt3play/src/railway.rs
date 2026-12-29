@@ -27,6 +27,8 @@ pub struct StationView {
     pub owner: Option<String>,
     /// The goods among them in words: `6 ammunition, 4 cheese`.
     pub goods: Option<String>,
+    /// The cargoes that wait there, what there is most of first.
+    pub waits: Vec<String>,
 }
 
 /// A car of a train, with something in it.
@@ -93,6 +95,17 @@ pub struct CompanyRow {
     pub id: Option<u32>,
     pub name: String,
     pub about: String,
+    /// What it has, and what a share is worth; `None` for one that is no more.
+    pub counts: Option<CompanyCounts>,
+}
+
+/// What a company has: its trains, stations and miles of track, and the price of a share.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CompanyCounts {
+    pub trains: usize,
+    pub stations: usize,
+    pub miles: usize,
+    pub share: Option<i64>,
 }
 
 /// A larger size for a station, and what its button says.

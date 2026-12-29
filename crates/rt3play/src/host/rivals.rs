@@ -12,23 +12,29 @@ use rt3_kit::typed::plain_name;
 
 use super::standing::of;
 use super::{capital, money, train_state, SessionHost};
-use crate::railway::{BankPage, BankView, CompanyRow, Step};
+use crate::railway::{BankPage, BankView, CompanyCounts, CompanyRow, Step};
 
 /// How near a train the pointer has to be, in pixels and at least in world units.
 const NEAR: (f64, f64) = (10.0, 30.0);
 
 /// What a company has, in a row.
-fn about(trains: usize, stations: usize, miles: usize, price: Option<i64>) -> String {
-    let mut has = format!(
+fn about(has: CompanyCounts) -> String {
+    let CompanyCounts {
+        trains,
+        stations,
+        miles,
+        share,
+    } = has;
+    let mut words = format!(
         "{}, {}, {}",
         of(trains, "train"),
         of(stations, "station"),
         of(miles, "mile")
     );
-    if let Some(price) = price {
-        has.push_str(&format!("; ${price} a share"));
+    if let Some(price) = share {
+        words.push_str(&format!("; ${price} a share"));
     }
-    has
+    words
 }
 
 /// The name in the map of a chairman whom the game is to draw.
@@ -62,30 +68,37 @@ impl SessionHost {
                 Some(own) => format!("{}, yours", own.name),
                 None => "Your company".to_string(),
             },
-            about: about(
-                session.trains().len(),
-                session.built_stations().len(),
-                session.track_count(None).pieces.div_ceil(2),
-                session.share_price(),
-            ),
+            about: String::new(),
+            counts: Some(CompanyCounts {
+                trains: session.trains().len(),
+                stations: session.built_stations().len(),
+                miles: session.track_count(None).pieces.div_ceil(2),
+                share: session.share_price(),
+            }),
         }];
         rows.extend(session.rivals().into_iter().map(|one| CompanyRow {
             id: Some(one.id),
             name: one.name.to_string(),
             about: match one.ended {
-                None => about(
-                    one.trains.len(),
-                    one.stations.len(),
-                    one.miles,
-                    Some(one.share_price),
-                ),
+                None => String::new(),
                 Some(date) if one.bought => format!("Bought by you in {date}"),
                 Some(date) if one.miles > 0 => {
                     format!("Wound up in {date}; its track stands idle")
                 }
                 Some(date) => format!("Wound up in {date}"),
             },
+            counts: one.ended.is_none().then(|| CompanyCounts {
+                trains: one.trains.len(),
+                stations: one.stations.len(),
+                miles: one.miles,
+                share: Some(one.share_price),
+            }),
         }));
+        for row in &mut rows {
+            if let Some(counts) = row.counts {
+                row.about = about(counts);
+            }
+        }
         rows
     }
 

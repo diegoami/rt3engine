@@ -3334,6 +3334,7 @@ impl SessionHost {
                 owner: None,
                 loads: self.station_loads(station.id),
                 goods: self.station_goods(station.id),
+                waits: self.station_waits(station.id),
             })
             .collect();
         // A saved station stands where its track does.

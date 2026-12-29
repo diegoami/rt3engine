@@ -500,10 +500,7 @@ impl Chrome {
             return;
         }
         if let Control::Firm(company) = placed.control {
-            let mut rows = self.railway.companies.iter();
-            if let Some(one) = rows.find(|one| one.id == company) {
-                self.draw_row(frame, r, look, [one.name.clone(), one.about.clone()]);
-            }
+            self.draw_company_row(frame, company, r, look);
             return;
         }
         if let Control::Engine(index) = placed.control {
