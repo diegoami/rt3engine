@@ -37,3 +37,29 @@ tools/bot-judge.py part-1.tsv part-2.tsv part-3.tsv --games docs/evidence/bot-tr
 **Told beside it, and not judged:** the stations without a line at the end, and what they cost, before and after (some lose their line otherwise: by an event, or as idle track is given up); the pairs that end in the same digest. A pair in which version 8 left no station behind and that still ends differently is looked into before the verdict is written.
 
 It is a mend and not a search for wins. If it misses the guard it stays out, and that is told.
+
+## What came out: it holds
+
+2026-12-29, 272 games at 11ce940d on one machine ([table](bot-trials/2026-12-29-stations-seeds-421-424.tsv)).
+
+| 136 pairs | Version 8 | Version 10 | Condition |
+| --- | ---: | ---: | --- |
+| Stations left behind when a line was taken back | 864 | **0** | none: **holds** |
+| Medals better / worse | – | 7 / 6 | two more worse are allowed: **holds** |
+| Points | 168 | 169 | 3 % fewer are allowed: **holds** |
+| Companies lost | 10 | 9 | one more is allowed: **holds** |
+
+Not judged:
+
+| | Version 8 | Version 10 |
+| --- | ---: | ---: |
+| Stations without a line at the end | 218 of 2,891, in 59 games | **0 of 2,487** |
+| They cost, at the price of that day | $25.4M | $0 |
+| Games with a medal | 84 | 84 |
+| Orders | 194,269 | 200,504 |
+
+So most of the 864 did get a line later, and 218 never did: *Britain* 25, *Eastern China* and *Russia* 24 each, *Pacific NW* 21, *Germany* 19. 57 pairs end in the same digest, and in every one of the other 79 version 8 had left a station behind: nothing else changed.
+
+**It wins no more by it.** 7 against 6 is nothing. The money that is saved is not much beside what a railway costs, and a station that stood already did make a later line cheaper. Version 10 gives 3 % more orders, for it builds and takes back again where a station stood before.
+
+It is off by default, as it was ordered. To bring it into use is one change (`BOT_VERSION`, and what `Planning::Objective` sets), and a decision of its own: every game by its number is another one then.
