@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use engine::session::{Priority, Session, SessionOrder};
 use engine::track::distance;
 
-use super::{Plan, Player, Service, Town, SEA};
+use super::{Plan, Player, Service, SEA};
 use crate::goal::goal;
 
 /// Why the bot cannot go on with a game; `None` where it can.
@@ -48,18 +48,26 @@ impl Player {
         self.stood_at = built.stations + built.track;
     }
 
-    /// Knows the stations too that stand beside a town and serve none, as where no site is
-    /// nearer: each is the station of the nearest town that has no other, and its trains run
-    /// from there.
+    /// Knows the stations too that stand beside a town and serve none: each is the station of
+    /// the nearest town that has no other, and its trains run from there. A town that a medal
+    /// names is to get one that serves it, where there is a site.
     pub(super) fn know_its_stations(&mut self) {
         const BESIDE: f64 = 1_000.0;
+        let goal = goal(&self.session).unwrap_or_default();
+        let named = |town: usize| goal.cities.contains(&self.towns[town].name);
+        let wants_own: Vec<bool> = (0..self.towns.len())
+            .map(|town| named(town) && self.site(town).is_some())
+            .collect();
         for station in self.session.built_stations() {
-            let away = |town: &Town| distance(town.at, station.at);
-            let near = self.towns.iter_mut();
-            let near = near.filter(|town| town.station.is_none() && away(town) < BESIDE);
-            let nearest = near.min_by(|a, b| away(a).total_cmp(&away(b)));
-            if let Some(town) = nearest.filter(|_| station.serves.is_empty()) {
-                town.station = Some(station.id);
+            if !station.serves.is_empty() {
+                continue;
+            }
+            let away = |town: &usize| distance(self.towns[*town].at, station.at);
+            let near = 0..self.towns.len();
+            let near = near.filter(|town| self.towns[*town].station.is_none());
+            let near = near.filter(|town| away(town) < BESIDE && !wants_own[*town]);
+            if let Some(town) = near.min_by(|a, b| away(a).total_cmp(&away(b))) {
+                self.towns[town].station = Some(station.id);
             }
         }
         self.take_over_trains();
@@ -159,5 +167,47 @@ impl Player {
             let runs = |one: &&Service| one.ends == [*a, *b] || one.ends == [*b, *a];
             self.services.iter().filter(runs).count()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::Style;
+    use crate::session_cmd::new_map_session;
+
+    /// A station beside a town that it does not serve is taken for that town's, as by Dublin in
+    /// *Ireland*, but not by London in *Britain*, which the medal asks to be served.
+    #[test]
+    fn a_station_beside_a_town_is_its_own_unless_a_medal_names_the_town() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        for (map, name, known) in [("Ireland", "Dublin", true), ("Britain", "London", false)] {
+            let mut session = new_map_session(&root, map, 12, 7, true).unwrap();
+            let mut places = session.places().iter();
+            let town = places.find(|place| place.name == name).unwrap().at;
+            let sites = (0..600).map(|nth| {
+                let far = 300.0 + f64::from(nth / 12) * 20.0;
+                let way = f64::from(nth % 12) * std::f64::consts::FRAC_PI_6;
+                [town[0] + far * way.cos(), town[1] + far * way.sin()]
+            });
+            let built = sites.into_iter().find_map(|at| {
+                let mut tried = session.clone();
+                let order = SessionOrder::BuildTracksideStation {
+                    at,
+                    heading: 0.0,
+                    size: Default::default(),
+                };
+                tried.apply(order).ok()?;
+                let last = tried.built_stations().last()?;
+                last.serves.is_empty().then(|| tried.clone())
+            });
+            session = built.expect("a station that serves none");
+            let mut player = Player::new(session, Style::default(), 1840);
+            player.know_its_stations();
+            let town = player.town(name).unwrap();
+            assert_eq!(player.towns[town].station.is_some(), known, "{name}");
+        }
     }
 }

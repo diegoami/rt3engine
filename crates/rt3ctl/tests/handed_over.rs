@@ -225,7 +225,7 @@ fn it_goes_on_with_a_company_in_debt() {
 #[test]
 fn a_line_that_waits_for_its_train_gets_one() {
     let Some(home) = home() else { return };
-    // By Dublin no site is near enough to serve it, and its middle lies in the water.
+    // By Dublin the station serves no town, and the middle of Dublin lies in the water.
     for ends in [["Limerick", "Ennis"], ["Dublin", "Dundalk"]] {
         let map = "Ireland";
         let mut session = begun(&home, map);
