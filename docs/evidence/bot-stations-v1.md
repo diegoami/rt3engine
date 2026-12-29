@@ -63,3 +63,5 @@ So most of the 864 did get a line later, and 218 never did: *Britain* 25, *Easte
 **It wins no more by it.** 7 against 6 is nothing. The money that is saved is not much beside what a railway costs, and a station that stood already did make a later line cheaper. Version 10 gives 3 % more orders, for it builds and takes back again where a station stood before.
 
 **In use since 2026-12-29:** `objective`, and with it the window's bot, plays version 10, and `objective-8` the version before it. The name `objective-10` is of the trial's commit alone. What a bot of version 8 wrote down for the mirror is not taken up by version 10: such a game goes on with the program that began it.
+
+A game that a person hands to the bot is played by the same version. Tested on *Russia*, number 422, handed over on the 18th day of its first month with two stations of the person's own that have no line: in its six years version 8 leaves stations behind and version 10 none, and the person's two stay. They are the person's: the bot takes back only what it built itself.

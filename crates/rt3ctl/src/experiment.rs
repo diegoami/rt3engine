@@ -445,7 +445,7 @@ fn stations(s: &Session) -> Value {
 
 /// How many stations were left when the line that was laid for them on the same day was taken
 /// back.
-fn left_behind<'a>(orders: impl Iterator<Item = (u64, &'a SessionOrder)>) -> usize {
+pub(crate) fn left_behind<'a>(orders: impl Iterator<Item = (u64, &'a SessionOrder)>) -> usize {
     let (mut left, mut stands, mut day) = (0, Vec::new(), None);
     let mut open = 0;
     for (tick, order) in orders {
