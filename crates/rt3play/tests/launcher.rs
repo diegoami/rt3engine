@@ -1220,7 +1220,7 @@ fn the_campaign_shows_its_maps_and_what_was_reached() {
         }
         let level = |name: &str| format!("Level: {name}");
         assert_eq!(levels, ["Normal", "Hard", "Easy", "Normal"].map(level));
-        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS").filter(|_| home.is_some()) {
+        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
             click(&mut screen, Target::Stage(3));
             let path = PathBuf::from(dir).join("campaign.png");
             fs::write(path, raster2d::png(&screen.draw())).expect("written");
@@ -1277,10 +1277,13 @@ fn a_game_of_the_campaign_leaves_its_mark() {
 #[test]
 fn every_scenario_stands_clear_of_the_buttons() {
     let temp = Temp::new("offers");
-    let home = std::env::var_os("RT3_HOME").map(PathBuf::from);
+    // The list opens for an installation alone.
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        return;
+    };
     for size in [(800, 600), (1024, 768), (1707, 960), (2560, 1440)] {
         let search = rt3play::launch::Search {
-            path: home.clone(),
+            path: Some(home.clone()),
             ..rt3play::launch::Search::default()
         };
         let mut screen = Launcher::start(size, Some(temp.shelf()), search, true);
@@ -1301,7 +1304,7 @@ fn every_scenario_stands_clear_of_the_buttons() {
                 assert!(clear, "{size:?}: {} and {} overlap", a.label, b.label);
             }
         }
-        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS").filter(|_| home.is_some()) {
+        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
             let path = PathBuf::from(dir).join(format!("offers-{}.png", size.0));
             fs::write(path, raster2d::png(&screen.draw())).expect("written");
         }

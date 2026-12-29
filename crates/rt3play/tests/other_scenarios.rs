@@ -369,7 +369,7 @@ fn italys_lines_are_laid_with_the_mouse_over_water() {
     for _ in 0..turns.expect("Italy is offered") {
         another(&mut launcher);
     }
-    assert_eq!(launcher.targets()[0].label, "New Italy");
+    assert_eq!(launcher.targets()[0].label, "Play Italy");
     let mut window = start(&mut launcher, Target::Sandbox);
     let steps = window.host.goal().expect("a goal").steps;
     let lines: Vec<&str> = steps[..3].iter().map(|(words, _)| words.as_str()).collect();
