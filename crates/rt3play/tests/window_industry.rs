@@ -741,7 +741,7 @@ fn germantown_sells_an_industry_and_takes_a_new_one() {
     let rows = window.host.railway().industries;
     let mill = rows.iter().position(|row| row.kind == "Textile Mill");
     let mill = mill.expect("the guide's mill");
-    assert_eq!(rows[mill].price.as_deref(), Some("$1,200K"));
+    assert_eq!(rows[mill].price, Some(1_200_000.0));
     assert!(
         !rows.iter().any(|row| row.kind == "Steel Mill"),
         "from 1856"

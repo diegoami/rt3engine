@@ -131,6 +131,17 @@ fn accounts([now, last]: [f64; 2]) -> String {
     }
 }
 
+/// All that an industry can take in, whichever way it works, each cargo once.
+fn taken_in(trade: &Trade) -> Vec<String> {
+    let mut takes: Vec<String> = Vec::new();
+    for cargo in trade.ways.iter().flatten() {
+        if !takes.contains(cargo) {
+            takes.push(cargo.clone());
+        }
+    }
+    takes
+}
+
 impl SessionHost {
     /// Reads where the industries stand again when one was built or is gone.
     pub(super) fn read_industries(&mut self) {
@@ -525,12 +536,7 @@ impl SessionHost {
     fn works_row(&self, one: &IndustryView, year: i32) -> WorksRow {
         let rules = self.session.industry_rules();
         let kind = rules.and_then(|rules| rules.get(&one.kind));
-        let mut takes: Vec<String> = Vec::new();
-        for cargo in one.trade.ways.iter().flatten() {
-            if !takes.contains(cargo) {
-                takes.push(cargo.clone());
-            }
-        }
+        let takes = taken_in(&one.trade);
         let full = usize::try_from(year - one.books.built).unwrap_or(0);
         let years = (1..=full.min(YEARS_KEPT - 1)).rev();
         WorksRow {
@@ -697,13 +703,19 @@ impl SessionHost {
         let houses = self.session.houses_to_build().into_iter();
         houses
             .chain(self.session.industries_to_build())
-            .map(|one| IndustryRow {
-                kind: one.name.clone(),
-                label: one.label.clone(),
-                price: paid.then(|| money(self.session.industry_cost(one) as f64)),
-                payable: !paid || self.session.industry_cost(one) as f64 <= cash,
-                trade: self.does(&one.name, &self.session.recipe_of(&one.name)),
-                makes: self.session.recipe_of(&one.name).makes,
+            .map(|one| {
+                let trade = self.session.recipe_of(&one.name);
+                let cost = self.session.industry_cost(one) as f64;
+                IndustryRow {
+                    kind: one.name.clone(),
+                    label: one.label.clone(),
+                    model: one.model.clone(),
+                    price: paid.then_some(cost),
+                    payable: !paid || cost <= cash,
+                    trade: self.does(&one.name, &trade),
+                    takes: taken_in(&trade),
+                    makes: trade.makes,
+                }
             })
             .collect()
     }

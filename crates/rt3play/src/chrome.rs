@@ -509,7 +509,10 @@ impl Control {
         let listed = std::mem::take(&mut chrome.rights);
         let asks = std::mem::take(&mut chrome.dealing);
         chrome.upgrading = false;
-        if !matches!(self, Control::Scroll(_) | Control::Expand(_)) {
+        if !matches!(
+            self,
+            Control::Scroll(_) | Control::Expand(_) | Control::SortRows(_)
+        ) {
             chrome.types = false;
         }
         if matches!(
@@ -2317,12 +2320,12 @@ impl Chrome {
 
     /// What each row of the open list is, from its first to its last.
     fn row_controls(&self) -> Vec<Control> {
-        let railway = &self.railway;
         match self.showing() {
             Pane::Trains => self.train_row_controls(),
-            Pane::Industries => (0..railway.industries.len())
-                .map(Control::PickIndustry)
-                .collect(),
+            Pane::Industries => {
+                let types = self.types_listed().into_iter();
+                types.map(Control::PickIndustry).collect()
+            }
             Pane::Market => {
                 let works = self.works_listed().into_iter();
                 works.map(|one| Control::Works(one.works)).collect()
