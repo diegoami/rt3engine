@@ -1106,6 +1106,11 @@ fn watch_in(
         let size = screen.size();
         game.resize(size.0, size.1);
         let poll = screen.poll(&clock, size);
+        game.host.hold(if game.chrome.menu_open() {
+            &[]
+        } else {
+            screen.down()
+        });
         edge.look(
             &game.chrome,
             &mut game.host,
@@ -1321,6 +1326,13 @@ fn play_in(
         let (typed, timer) = (screen.typed(), &mut session_clock);
         if window::type_in(&mut chrome, &mut host, timer, &mut poll, typed) {
             asked.clear();
+            host.hold(&[]);
+        } else {
+            host.hold(if chrome.menu_open() {
+                &[]
+            } else {
+                screen.down()
+            });
         }
         // One poll of the window, as the window tests and the journey test
         // drive it: the controls take their clicks, the world sees what is

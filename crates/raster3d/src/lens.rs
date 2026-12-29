@@ -50,6 +50,28 @@ pub const DISTANCES: [f64; 2] = [36.0, 33_700.0];
 /// How much farther or nearer one step of the wheel takes it, about: its own
 /// steps are from 1.33 to 1.7 times.
 pub const WHEEL_STEP: f64 = 1.4;
+/// How far off the original is after every 50 pixels of a drag that lowers it, from its
+/// farthest to its nearest (measured, `docs/evidence/camera-motion-v1.md`).
+const DRAGGED: [f64; 16] = [
+    33_700.0, 25_329.9, 19_147.6, 14_520.2, 11_051.5, 8_443.6, 6_485.3, 5_010.6, 3_868.9, 2_893.3,
+    2_058.5, 1_364.5, 812.8, 403.8, 140.1, 36.0,
+];
+const DRAGGED_BY: f64 = 50.0;
+
+/// How far off a drag of so many pixels brings the camera on its path, from `away`: farther by
+/// one down the picture, nearer by one up.
+pub fn dragged(away: f64, pixels: f64) -> f64 {
+    let away = away.clamp(DISTANCES[0], DISTANCES[1]);
+    let last = DRAGGED.len() - 1;
+    let next = DRAGGED.partition_point(|far| *far > away).clamp(1, last);
+    let (from, to) = (DRAGGED[next - 1], DRAGGED[next]);
+    let at = (next - 1) as f64 + (from / away).ln() / (from / to).ln();
+    let at = (at - pixels / DRAGGED_BY).clamp(0.0, last as f64);
+    let next = (at.floor() as usize).min(last - 1);
+    let (from, to) = (DRAGGED[next], DRAGGED[next + 1]);
+    from * (to / from).powf(at - next as f64)
+}
+
 /// The flattest and the steepest with the player's own tilt.
 const TILTS: [f64; 2] = [5.7, 84.3];
 
@@ -167,7 +189,7 @@ impl Camera3 {
     }
 
     /// The same view turned by so many degrees between the steps of the yaw, and looking so
-    /// many degrees steeper down: for the lens that it is given after this.
+    /// many degrees steeper down, through a lens that it is given after this too.
     pub fn leaning(self, [turn, raise]: [f64; 2]) -> Camera3 {
         if turn == 0.0 && raise == 0.0 {
             return self;
@@ -175,9 +197,15 @@ impl Camera3 {
         let part = |value: i64| value as f64 / ANGLE_UNIT;
         let yaw = part(self.sin_yaw).atan2(part(self.cos_yaw)) + turn.to_radians();
         let fixed = |value: f64| (value * ANGLE_UNIT).round() as i64;
+        // Without a lens it looks down by its own steps, no flatter and no steeper.
+        let ends = [PITCH_DEGREES[0], PITCH_DEGREES[PITCH_DEGREES.len() - 1]].map(f64::from);
+        let own = f64::from(PITCH_DEGREES[usize::from(self.pitch)]) + raise;
+        let down = own.clamp(ends[0], ends[1]).to_radians();
         Camera3 {
             sin_yaw: fixed(yaw.sin()),
             cos_yaw: fixed(yaw.cos()),
+            sin_pitch: fixed(down.sin()),
+            cos_pitch: fixed(down.cos()),
             raise,
             ..self
         }

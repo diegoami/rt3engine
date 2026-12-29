@@ -500,11 +500,25 @@ pub struct Translator {
     /// flight was reported: a release is reported only then, so a press
     /// over no world leaves nothing to release.
     reported: [bool; 3],
+    /// Whether a drag turns by its pixels, which [`Translator::turned`] tells, and not by steps.
+    freely: bool,
+    turned: [f32; 2],
 }
 
 impl Translator {
     pub fn new() -> Translator {
         Translator::default()
+    }
+
+    /// Lets a turning drag be told by its pixels from now on, or by steps.
+    pub fn turn_freely(&mut self, freely: bool) {
+        self.freely = freely;
+    }
+
+    /// How far a turning drag went since this was asked last, across and down.
+    pub fn turned(&mut self) -> Option<[f32; 2]> {
+        let turned = std::mem::take(&mut self.turned);
+        (turned != [0.0; 2]).then_some(turned)
     }
 
     /// The events of one poll of the 2D view (see [`Translator::poll_on`]).
@@ -581,7 +595,10 @@ impl Translator {
                     let (dx_world, dz_world) = ground.drag_to(to, dx, dy);
                     events.push(InputEvent::Pan { dx_world, dz_world });
                 }
-                if before.secondary && now.secondary {
+                if before.secondary && now.secondary && self.freely {
+                    self.turned[0] += position.0 - last.0;
+                    self.turned[1] += position.1 - last.1;
+                } else if before.secondary && now.secondary {
                     // The world turns with the hand, as a pan moves it
                     // with the hand: the pointer going right turns the
                     // camera left, and going down raises it.

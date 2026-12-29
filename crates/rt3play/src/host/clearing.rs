@@ -121,6 +121,7 @@ impl SessionHost {
     }
 
     pub fn set_lean(&mut self, lean: [f64; 2]) {
+        self.stop_moving();
         self.lean = lean;
     }
 
