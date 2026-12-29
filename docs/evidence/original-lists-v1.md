@@ -61,7 +61,7 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
   coins; gauge; the line of the way. The pointer says on each part what the original says there, as far as this game knows it.
 - **The list of stations:** picture by its size, name, freight and express. What lies there is read anew every ten ticks while the list is open. The pointer adds the towns it serves.
 - *Declared:* a coin is $10,000, as counted. The needle lies flat at 60 miles an hour, or at the locomotive's top speed if that is more; in the original it stood about a fifth round at 14. The line is red at 0, yellow at 14 and green from 28 on, by the colours seen up to 14.
-- **More than the original has, and kept:** what the last trip brought, or the profit when the list is sorted by it, beside the coins; our button to narrow and sort the list.
+- **More than the original has, and kept:** figures in columns under headings that sort, and our button to find and sort trains (next section).
 
 - **The ledger** (`chrome/ledger.rs`), since 2026-12-28 on the original's own book (`Ledger_Inside.imb`, its ribbon from `Ledger_Extra.imb`): the accounts by the year as before, **the list of trains and that of stations with the original's columns.**
   A click on a heading sorts by it, the largest first, and another turns that round. A click on a row goes to the train or station, and the book stays open beside it.
@@ -72,3 +72,22 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 **Since 2026-12-28** ([train-priority-v1.md](train-priority-v1.md)): the button for the priority, and with it a train that the player stops; *Unloading* and *Loading* as states of their own; orders that name trains and stations.
 **Missing:** the famous trains and their star.
 **Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger has no list of industries and none of cargoes: what they tell is in the list of industries for sale and one's own, and on the map of a cargo.
+
+## One way for all lists
+
+2026-12-29, on the owner's wish that the lists be less dull, the list of industry first. Code: `chrome/lists.rs`, `chrome/bars.rs`, `chrome/rows.rs`, `chrome/ledger.rs`.
+
+- **On felt in the bar, on paper in the ledger,** as in the original. A picture at the left, two lines of words at the most, figures that end below each other at the right, one look for the row under the pointer and one for the chosen. Colour means something: green for what was earned, red for a loss or for what stands in the way.
+- **Every heading sorts,** the largest first and names from A on; another click turns that round; what is not known stands last. The original does so in its ledger alone.
+- **Industry,** which the original has in its ledger alone: its own painting of each building (`2D<model>.imb`, 393 x 171), name and town, what it takes in and makes as cargo pictures, up to nine full years as bars, the last year's figure, price or worth, and in how many years like the last it earns that back.
+  Four pages: one's own, what one can pay, what is for sale, and all with their owners. Where there is little room the painting is cut at its sides, and the years are fewer.
+- **Trains:** the original's row; its load, last trip, this year and speed in columns. *Declared:* a coin is $10,000 until the richest train of the list would have more than ten; then it is a tenth of that one's load.
+- **Stations:** what waits there as pictures, what there is most of first; the loads; and how many of the company's trains stop there, in red where a load or more waits and none comes.
+- **Companies:** emblem, trains, stations, miles and the price of a share.
+- **The ledger** has the cargoes' pictures as the original, and besides those the paintings and the emblems. A loss is red. The original has portraits on its list of players; ours has none, for which one a chairman has was not looked for.
+- *Declared:* **which emblem is whose.** The player has the first of `CompanyLogo.imb`, and the others go by their numbers.
+
+**The scrollbar** is the original's art (`GameWindow.imb`: arrows 50 to 53, plate 54, shaft 67; the smaller one 110 to 114 and 122). The plate can be dragged, a click beside it goes a page on, and at an end the arrow there is dim and cannot be clicked. Where all fits there is none. *Declared:* the original's plate has one length;
+ours says by its length how much shows. A list is where it was when it is opened again, and keeps its first row while others come and go. The saved and recorded games of the start screen still turn by pages.
+
+To look at any of it without a screen: `cargo run --release -p rt3play --example window -- <recorded> 1707x960 <folder> list="List(Industry),Expand(true)"`.

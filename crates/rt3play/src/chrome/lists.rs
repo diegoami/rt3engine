@@ -19,7 +19,7 @@ const EMBLEMS: &str = "CompanyLogo.imb";
 /// So many emblems there are, each in two pictures.
 const KINDS: u32 = 18;
 /// The original's paintings of buildings are so wide for their height.
-const PAINTING: f64 = 393.0 / 171.0;
+pub(super) const PAINTING: f64 = 393.0 / 171.0;
 /// So many years show as bars.
 const BARS: usize = 9;
 
@@ -172,6 +172,15 @@ fn emblem(holder: &Holder) -> Option<usize> {
         Holder::Other(id, _) => 1 + id % (KINDS - 1),
     };
     Some(2 * nth as usize)
+}
+
+/// The emblem of a company by its number; that of the player's for `None`.
+pub(super) fn emblem_of(company: Option<u32>) -> (&'static str, usize) {
+    let holder = match company {
+        None => Holder::Player,
+        Some(id) => Holder::Other(id, String::new()),
+    };
+    (EMBLEMS, emblem(&holder).unwrap_or(0))
 }
 
 impl Chrome {
@@ -517,17 +526,13 @@ impl Chrome {
         };
         self.draw_ground(frame, r, look);
         let at = self.across_row(&COMPANIES, r);
-        let holder = match company {
-            None => Holder::Player,
-            Some(id) => Holder::Other(id, String::new()),
-        };
         let mut name = at[NAME];
-        if let Some(picture) = emblem(&holder).filter(|_| self.skin.installed()) {
+        if self.skin.installed() {
             let h = r.h - self.art(12.0);
             let size = Some((h, h));
             let place = (name.x, r.y + (r.h - h) / 2);
             self.skin
-                .image(frame, &self.board, (EMBLEMS, picture), place, size);
+                .image(frame, &self.board, emblem_of(company), place, size);
             name.x += h + self.art(12.0);
             name.w -= h + self.art(12.0);
         }

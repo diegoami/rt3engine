@@ -410,12 +410,23 @@ pub struct LedgerCell {
     pub value: Option<f64>,
 }
 
+/// A picture at the left of such a row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LedgerPicture {
+    /// The locomotive from its side, in place of the first cell's words.
+    Engine(String),
+    Cargo(String),
+    /// The emblem of a company, by its number; `None` for the player's.
+    Emblem(Option<u32>),
+    /// The painting of a building, by its model.
+    Building(String),
+}
+
 /// A row of such a list: a train or a station by its number.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LedgerLine {
     pub id: usize,
-    /// The locomotive that is drawn in place of the first cell's words.
-    pub picture: Option<String>,
+    pub picture: Option<LedgerPicture>,
     pub cells: Vec<LedgerCell>,
 }
 

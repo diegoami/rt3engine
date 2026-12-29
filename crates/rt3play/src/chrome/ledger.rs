@@ -8,9 +8,10 @@ use std::cmp::Ordering;
 
 use raster2d::Frame;
 
+use super::lists::{emblem_of, PAINTING};
 use super::paint::{self, DARK};
 use super::*;
-use crate::railway::{LedgerLine, LedgerPage};
+use crate::railway::{LedgerLine, LedgerPage, LedgerPicture};
 
 /// The original's book, and its ribbon.
 const BOOK: &str = "Ledger_Inside.imb";
@@ -23,6 +24,7 @@ const PAPER: Rgb = [208, 200, 184];
 /// Lines on the page, and what is under the pointer.
 const RULE: Rgb = [150, 138, 118];
 const HEAD: Rgb = [122, 62, 22];
+const LOSS: Rgb = [170, 28, 20];
 
 /// A picture of a bag.
 type Picture<'a> = (&'a str, usize);
@@ -199,11 +201,62 @@ impl Chrome {
         Some((self.rows_room(page), fit, all))
     }
 
-    /// The picture in a row's first cell.
-    fn side_of(&self, line: &LedgerLine) -> Option<(Picture<'_>, (i64, i64))> {
-        let side = self.skin.engine_side(line.picture.as_deref()?)?;
-        let size = self.skin.size(&self.board, side.0, side.1)?;
-        Some((side, size))
+    /// How large the picture at the left of a row is, where there is one.
+    fn picture_size(&self, line: &LedgerLine) -> Option<(i64, i64)> {
+        let high = self.ledger_row() - self.art(4.0);
+        let sized = |(bag, place): Picture| self.skin.size(&self.board, bag, place);
+        let size = match line.picture.as_ref()? {
+            LedgerPicture::Engine(name) => sized(self.skin.engine_side(name)?)?,
+            LedgerPicture::Cargo(name) => {
+                let wide = self.skin.cargo_width(&self.board, Some(name));
+                (wide, self.line_height())
+            }
+            LedgerPicture::Emblem(company) => {
+                sized(emblem_of(*company))?;
+                (high, high)
+            }
+            LedgerPicture::Building(model) => {
+                self.skin.building(model)?;
+                ((high as f64 * PAINTING).round() as i64, high)
+            }
+        };
+        (size.0 > 0).then_some(size)
+    }
+
+    fn draw_picture(&self, frame: &mut Frame, line: &LedgerLine, row: Rect, end: i64) {
+        let (Some((w, h)), Some(picture)) = (self.picture_size(line), &line.picture) else {
+            return;
+        };
+        let y = row.y + (row.h - h) / 2;
+        match picture {
+            LedgerPicture::Engine(name) => {
+                if let Some(side) = self.skin.engine_side(name) {
+                    let at = (end - w, y);
+                    self.skin.image(frame, &self.board, side, at, None);
+                }
+            }
+            LedgerPicture::Cargo(name) => {
+                let at = (row.x, y);
+                self.skin.cargo(frame, &self.board, Some(name), at, h);
+            }
+            LedgerPicture::Emblem(company) => {
+                let (at, size) = ((row.x, y), Some((h, h)));
+                let emblem = emblem_of(*company);
+                self.skin.image(frame, &self.board, emblem, at, size);
+            }
+            LedgerPicture::Building(model) => {
+                if let Some(painting) = self.skin.building(model) {
+                    let room = [row.x, y, w, h];
+                    self.skin.middle_of(frame, (&painting, 0), room, PAINTING);
+                }
+            }
+        }
+    }
+
+    /// Whether a row's picture says what its first cell would.
+    fn is_an_engine(&self, line: &LedgerLine) -> bool {
+        let engine = matches!(line.picture, Some(LedgerPicture::Engine(_)));
+        engine && self.picture_size(line).is_some()
     }
 
     /// Where each column of the list ends, and how wide it is. They are as wide as what stands
@@ -215,9 +268,12 @@ impl Chrome {
         let widths = lists.heads.iter().enumerate().map(|(column, head)| {
             let head = head.iter().map(|words| wide(words)).max().unwrap_or(0);
             let cells = lists.lines.iter().filter_map(|line| {
-                let picture = self.side_of(line).filter(|_| column == 0);
-                let words = || Some(wide(&line.cells.get(column)?.words));
-                picture.map(|(_, (w, _))| w).or_else(words)
+                let picture = self.picture_size(line).filter(|_| column == 0);
+                if let Some((w, _)) = picture.filter(|_| self.is_an_engine(line)) {
+                    return Some(w);
+                }
+                let beside = picture.map_or(0, |(w, _)| w + self.art(12.0));
+                Some(beside + wide(&line.cells.get(column)?.words))
             });
             cells.fold(head, i64::max)
         });
@@ -512,13 +568,19 @@ impl Chrome {
             }
             let y = row.y + (h - line) / 2;
             for (column, (cell, (end, _))) in one.cells.iter().zip(&columns).enumerate() {
-                match self.side_of(one).filter(|_| column == 0) {
-                    Some((side, (w, tall))) => {
-                        let at = (end - w, row.y + (h - tall) / 2);
-                        self.skin.image(frame, &self.board, side, at, None);
+                if column == 0 {
+                    self.draw_picture(frame, one, row, *end);
+                    if self.is_an_engine(one) {
+                        continue;
                     }
-                    None => write(frame, &cell.words, (*end, y), DARK),
                 }
+                // A loss is red, and nothing else is.
+                let ink = if cell.words.starts_with("-$") {
+                    LOSS
+                } else {
+                    DARK
+                };
+                write(frame, &cell.words, (*end, y), ink);
             }
             let under = Rect {
                 y: row.bottom() - 1,
