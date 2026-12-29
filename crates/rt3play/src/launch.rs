@@ -36,13 +36,15 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
+use client_core::Tool;
 use engine::level::Level;
 use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
 use rt3_kit::save::sha256;
 use rt3ctl::boot_cmd::BootInputs;
-use rt3ctl::diary::{self, path_beside, Entry};
+use rt3ctl::diary::{self, path_beside, Diary, Entry};
+use rt3ctl::player;
 use rt3ctl::session_cmd::{
     map_computer_player_limit, run_as, seed_of, Action, Choice as Run, Opened, Progress, Refusal,
     SessionCommand, SessionStore, WorkedOut,
@@ -358,7 +360,16 @@ impl Pair {
     fn take_away(&self) {
         self.forget_its_sign();
         let save = self.checkpoint.with_extension("gms");
-        for file in [&self.title, &self.note, &self.checkpoint, &self.log, &save] {
+        let diary = path_beside(&self.checkpoint);
+        let files = [
+            &self.title,
+            &self.note,
+            &self.checkpoint,
+            &self.log,
+            &save,
+            &diary,
+        ];
+        for file in files {
             let _ = fs::remove_file(file);
         }
     }
@@ -562,6 +573,7 @@ impl Shelf {
             return Err(error.to_string());
         }
         let _ = pair.sign_as(&kept.checkpoint);
+        pair.write_as(&kept.checkpoint, session);
         let _ = pair.note(session);
         for (_, old) in older.iter().filter(|(known, _)| known == title) {
             old.take_away();
@@ -587,6 +599,7 @@ impl Shelf {
         );
         host.keep_in(store.map_err(|refusal| refusal.to_string())?);
         pair.sign_as(&state.checkpoint)?;
+        pair.write_as(&state.checkpoint, host.session());
         Ok(pair)
     }
 
@@ -635,10 +648,10 @@ impl Shelf {
             .map(|(_, state, pair)| Game {
                 state,
                 about: pair.about(root, self.profile),
-                bot: path_beside(&pair.checkpoint)
-                    .is_file()
-                    .then(|| seed_of(&pair.checkpoint))
-                    .flatten(),
+                bot: (Diary::is_beside(&pair.checkpoint)
+                    && Diary::of(&pair.checkpoint).is_of_the_bots_own())
+                .then(|| seed_of(&pair.checkpoint))
+                .flatten(),
                 pair,
             })
             .collect()
@@ -761,6 +774,47 @@ impl Shelf {
         })
     }
 
+    /// Hands a player's own game to the bot, which plays on from where it stands: the other way
+    /// round of [`Shelf::hand_over`], as often as one likes. The game stays the same pair. The
+    /// campaign does not count it from then on, which the question before it says.
+    pub fn hand_to_the_bot(
+        &self,
+        mut chrome: Chrome,
+        mut host: SessionHost,
+        pair: Pair,
+    ) -> Result<Shown, NotHanded> {
+        let refused = |why: String, chrome, host| NotHanded(Box::new((why, chrome, host)));
+        if let Some(why) = player::why_not(host.session()) {
+            return Err(refused(why.to_string(), chrome, host));
+        }
+        // What was half drawn is no order, and is let go of.
+        host.cancel();
+        host.select_tool(Tool::Select);
+        if let Err(why) = host.save() {
+            return Err(refused(
+                format!("The game cannot be kept: {why}"),
+                chrome,
+                host,
+            ));
+        }
+        if let Err(why) = pair.leave_the_campaign() {
+            return Err(refused(why, chrome, host));
+        }
+        chrome.close_all(&mut host);
+        let written = Diary::of(&pair.checkpoint);
+        let mut watch = watch::go_on(&mut host, pair.checkpoint.clone(), written);
+        if let Err(why) = watch.keep(&mut host) {
+            host.hand_over(None);
+            return Err(refused(why, chrome, host));
+        }
+        Ok(Shown {
+            chrome,
+            host,
+            watch,
+            pair: Some(pair),
+        })
+    }
+
     /// Hands a watched game to the watcher, as far as it was shown. A game of the bot's goes
     /// on as it is, without the bot; from a recording a new game is made, and the recording
     /// stays as it was. Where that fails the game can still be watched.
@@ -768,6 +822,7 @@ impl Shelf {
         let host = &mut shown.host;
         let pair = match (&shown.pair, shown.watch.recording()) {
             (Some(pair), _) => {
+                shown.watch.hand_back(host);
                 shown.watch.keep(host)?;
                 host.hand_over(None);
                 pair.clone()
@@ -1218,6 +1273,9 @@ impl Shown {
         watch::poll(chrome, host, clock, &mut self.watch, poll, pause)
     }
 }
+
+/// A game that the bot could not have, with the reason: it is the player's as it was.
+pub struct NotHanded(pub Box<(String, Chrome, SessionHost)>);
 
 /// Draws a game in a window of another size from now on.
 pub fn resize(chrome: &mut Chrome, host: &mut SessionHost, (width, height): (u32, u32)) {

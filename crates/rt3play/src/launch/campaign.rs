@@ -178,6 +178,34 @@ impl Pair {
         fs::write(sign(&self.checkpoint), "of the campaign\n").map_err(|error| error.to_string())
     }
 
+    /// The campaign does not count a game that the bot plays a part of.
+    pub(super) fn leave_the_campaign(&self) -> Result<(), String> {
+        match self.is_of_the_campaign() {
+            true => fs::remove_file(sign(&self.checkpoint)).map_err(|error| error.to_string()),
+            false => Ok(()),
+        }
+    }
+
+    /// Has what is written of a game that this one is made from.
+    pub(super) fn write_as(&self, other: &Path, session: &Session) {
+        let written = Diary::of(other);
+        if Diary::is_beside(other) {
+            let _ = written.save(&self.checkpoint, session.orders().len());
+        }
+    }
+
+    /// Writes down that a person plays from here, where the bot had the game last.
+    pub fn is_played_by_you(&self, host: &SessionHost) {
+        let mut written = Diary::of(&self.checkpoint);
+        if Diary::is_beside(&self.checkpoint) && written.is_in_the_bots_hands() {
+            written.hand(host.session(), diary::YOU_PLAY);
+            let _ = written.save(&self.checkpoint, host.orders().len());
+            if let Some(entry) = written.entries().last() {
+                host.explain(entry);
+            }
+        }
+    }
+
     /// The same as a game that it is made from.
     pub(super) fn sign_as(&self, other: &Path) -> Result<(), String> {
         match sign(other).is_file() {

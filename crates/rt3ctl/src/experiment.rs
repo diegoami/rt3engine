@@ -258,6 +258,7 @@ impl Job<'_> {
             anew: cfg.anew,
             mirrored: cfg.mirrored,
             told: None,
+            handed: false,
         };
         let clock = Instant::now();
         let play = player::controlled_with_objectives(
