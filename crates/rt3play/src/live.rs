@@ -33,13 +33,13 @@ impl std::fmt::Debug for Feed {
 }
 
 impl Feed {
-    /// Lets the bot begin with a session, which is a game's first moment.
+    /// Lets the bot go on with a session. What was ordered in it before is not told.
     pub fn of(session: Session, map: &str, seed: u64) -> Feed {
         let (into, from) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let (map, stopped) = (map.to_string(), Arc::clone(&stop));
         std::thread::spawn(move || {
-            let (mut orders, mut lines) = (0, 0);
+            let (mut orders, mut lines) = (session.orders().len(), 0);
             let mut tell = |session: &Session, diary: &Diary, end| {
                 let told = Told {
                     orders: session.orders()[orders..].to_vec(),

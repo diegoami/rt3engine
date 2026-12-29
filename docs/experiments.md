@@ -204,6 +204,13 @@ in a `.diary` file, and can be watched again or continued.
 or it is a recording. A game of the bot's then goes on without the bot. From a recording a new
 kept game is made, and the recording stays as it was.
 
+*Let the bot play*, in a game of your own, is the other way round. The bot goes on with the railway
+as it is: it runs your trains, sends those that stand, and buys a train for a line that has none
+where that should pay. It stays one kept game. Its log says *The bot plays from here* and *You play
+from here*, and the `.diary` file has the same with the number of orders given until then. Neither is
+part of the game's state. The bot does not play a sandbox, *Go West!*, a map played by orders, or a
+game that is decided.
+
 ### As a film
 
 A game of the bot's can be made into a film by its scenario and its number, in one command:
