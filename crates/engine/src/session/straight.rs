@@ -24,6 +24,8 @@ const LAYING: Laying = Laying {
     double: false,
     bridge: BridgeChoice::Wood,
     tunnels: Tunnels::Average,
+    // Declared: the original's go over dry valleys at *Average*.
+    valleys: Tunnels::Never,
     overpasses: true,
     // The original's lay a wire where nothing but electric locomotives is on sale
     // (`0x00402d5f`), which no map has.

@@ -392,6 +392,7 @@ impl Chrome {
             | Control::TakeGoods
             | Control::TakeExpress
             | Control::TakeNamed(_)
+            | Control::CarByCar
             | Control::LeaveWith(_)
             | Control::TakeAtMost(_)
             | Control::Caboose
@@ -507,6 +508,25 @@ impl Chrome {
         }
         if let Control::Engine(index) = placed.control {
             self.draw_engine_row(frame, index, r, look);
+            return;
+        }
+        if let Control::DropCar(nth) = placed.control {
+            let blank = Placed {
+                label: String::new(),
+                ..placed.clone()
+            };
+            // Its cargo by its picture, and the words where there is none.
+            if let Some(cargo) = self.picture_of_car(nth) {
+                let wide = self.skin.cargo_width(&self.board, cargo);
+                if wide > 0 {
+                    self.button(frame, &blank, look);
+                    let at = (r.x + (r.w - wide) / 2, r.y);
+                    self.skin.cargo(frame, &self.board, cargo, at, r.h);
+                    return;
+                }
+            }
+            self.button(frame, &blank, look);
+            self.centred(frame, Face::Small, &placed.label, r, DARK);
             return;
         }
         if let Control::Focus(index) = placed.control {

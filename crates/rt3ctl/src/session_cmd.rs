@@ -25,7 +25,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use engine::carriage::{CargoChoice, Extras};
+use engine::carriage::{CarChoice, CargoChoice, Extras};
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
@@ -1122,7 +1122,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = WARNED_SINCE;
+const STATE_VERSION: u32 = CARS_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1144,6 +1144,8 @@ pub(crate) const EXTRAS_SINCE: u32 = 9;
 /// Since this one a warning that the shareholders gave stands, so that they dismiss in the year
 /// after it.
 pub(crate) const WARNED_SINCE: u32 = 10;
+/// Since this one a stop where each car is chosen by itself stays so.
+pub(crate) const CARS_SINCE: u32 = 11;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -2119,7 +2121,10 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
                 "points": points,
                 "tunnels": laying.tunnels.name(),
             }});
-            // Said of electric track alone, as before there was any.
+            // Each said only where it is so, as before there was any.
+            if laying.valleys != Tunnels::Never {
+                order["lay-track"]["valleys"] = json!(laying.valleys.name());
+            }
             if laying.electric {
                 order["lay-track"]["electric"] = json!(true);
             }
@@ -2190,6 +2195,15 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
                 CargoChoice::Goods => json!("goods"),
                 CargoChoice::Express => json!("express"),
                 CargoChoice::Named(names) => json!(names),
+                CargoChoice::Cars(cars) => {
+                    let cars = cars.iter().map(|car| match car {
+                        CarChoice::Any => "any",
+                        CarChoice::Goods => "goods",
+                        CarChoice::Express => "express",
+                        CarChoice::One(name) => name,
+                    });
+                    json!({"cars": cars.collect::<Vec<_>>()})
+                }
             };
             json!({"choose-cargo": {"cargo": cargo, "station": station, "train": train}})
         }
@@ -2539,6 +2553,15 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     return Err("lay-track electric is true, or is not said".into());
                 }
             }
+            let valleys = plain.as_object_mut().and_then(|all| all.remove("valleys"));
+            let valleys = match valleys {
+                None => Tunnels::Never,
+                Some(said) => {
+                    let mut often = Tunnels::ALL.into_iter().skip(1);
+                    let often = often.find(|one| Some(one.name()) == said.as_str());
+                    often.ok_or("lay-track valleys is rare, average or common, or is not said")?
+                }
+            };
             let [bridge, double, joins, overpasses, points, tunnels] =
                 members(&plain, &names, name)?[..]
             else {
@@ -2560,6 +2583,7 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 tunnels: often.ok_or_else(|| {
                     format!("bad lay-track tunnels {tunnels} (never, rare, average or common)")
                 })?,
+                valleys,
                 overpasses: flag(overpasses, "overpasses")?,
                 electric: wired,
                 rivers: false,
@@ -2723,6 +2747,18 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                         return Err(format!(
                             "bad cargo {other:?}: any, goods, express or a list of names"
                         ))
+                    }
+                    None if cargo.is_object() => {
+                        let [cars] = members(cargo, &["cars"], "cargo")?[..] else {
+                            unreachable!("one member")
+                        };
+                        let car = |name: String| match name.as_str() {
+                            "any" => CarChoice::Any,
+                            "goods" => CarChoice::Goods,
+                            "express" => CarChoice::Express,
+                            _ => CarChoice::One(name),
+                        };
+                        CargoChoice::Cars(strings(cars, "cars")?.into_iter().map(car).collect())
                     }
                     None => CargoChoice::Named(strings(cargo, "cargo")?),
                 },
@@ -5840,6 +5876,7 @@ mod tests {
         for text in [
             // Laid in no way of its own, and on a bridge nobody chooses.
             r#"{"lay-track":{"bridge":"wood","double":false,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
+            r#"{"lay-track":{"bridge":"wood","double":false,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never","valleys":"never"}}"#,
             r#"{"lay-track":{"bridge":"suspension","double":true,"joins":[null,null],"overpasses":false,"points":[[1.0,2.0],[3.0,4.0]],"tunnels":"never"}}"#,
             // An integer coordinate: the log writes 1.0.
             r#"{"build-track-path":{"joins":[null,null],"points":[[1,2.0],[3.0,4.0]]}}"#,
@@ -5980,6 +6017,23 @@ mod tests {
                         joins: [None, None],
                     },
                     laying: Laying {
+                        valleys: Tunnels::Common,
+                        ..Laying::default()
+                    },
+                },
+                concat!(
+                    r#"{"lay-track":{"bridge":"wood","double":false,"#,
+                    r#""joins":[null,null],"overpasses":false,"#,
+                    r#""points":[[1.5,-2.0],[3.0,4.25]],"tunnels":"never","valleys":"common"}}"#
+                ),
+            ),
+            (
+                SessionOrder::LayTrack {
+                    path: BuildTrackPath {
+                        points: vec![[1.5, -2.0], [3.0, 4.25]],
+                        joins: [None, None],
+                    },
+                    laying: Laying {
                         electric: true,
                         ..Laying::default()
                     },
@@ -6000,6 +6054,7 @@ mod tests {
                         double: true,
                         bridge: BridgeChoice::Steel,
                         tunnels: Tunnels::Average,
+                        valleys: Tunnels::Never,
                         overpasses: true,
                         electric: false,
                         rivers: false,
@@ -6033,6 +6088,22 @@ mod tests {
                     cargo: CargoChoice::Named(vec!["Meat".to_string()]),
                 },
                 r#"{"choose-cargo":{"cargo":["Meat"],"station":1000000,"train":2}}"#,
+            ),
+            (
+                SessionOrder::ChooseCargo {
+                    train: 2,
+                    station: Some(1_000_000),
+                    cargo: CargoChoice::Cars(vec![
+                        CarChoice::One("Oil".to_string()),
+                        CarChoice::Any,
+                        CarChoice::Goods,
+                        CarChoice::Express,
+                    ]),
+                },
+                concat!(
+                    r#"{"choose-cargo":{"cargo":{"cars":["Oil","any","goods","express"]},"#,
+                    r#""station":1000000,"train":2}}"#
+                ),
             ),
             (
                 SessionOrder::ChooseCargo {

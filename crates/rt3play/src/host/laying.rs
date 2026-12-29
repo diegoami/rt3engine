@@ -20,17 +20,24 @@ use crate::words;
 /// longer than this times the straight line, and so many units more (declared).
 const ALONG: (f64, f64) = (1.25, 300.0);
 
-/// What the pane begins with, as the original's (`0x00484590`): one track, wood, tunnels on
-/// *Average* and overpasses.
+/// What the pane begins with, as the original's (`0x00484590`): one track, wood, tunnels and
+/// bridges over valleys on *Average*, and overpasses.
 pub(super) fn first() -> Laying {
     Laying {
         double: false,
         bridge: BridgeChoice::Wood,
         tunnels: Tunnels::Average,
+        valleys: Tunnels::Average,
         overpasses: true,
         electric: false,
         rivers: false,
     }
+}
+
+fn one_down(setting: Tunnels) -> Tunnels {
+    let all = Tunnels::ALL;
+    let at = all.iter().position(|one| *one == setting);
+    all[(at.unwrap_or(0) + all.len() - 1) % all.len()]
 }
 
 impl SessionHost {
@@ -72,9 +79,13 @@ impl SessionHost {
     /// The next of the original's four settings, as its button goes through them: down, and
     /// from *Never* to *Common*.
     pub fn turn_tunnels(&mut self) {
-        let all = Tunnels::ALL;
-        let at = all.iter().position(|one| *one == self.laid_as.tunnels);
-        self.laid_as.tunnels = all[(at.unwrap_or(0) + all.len() - 1) % all.len()];
+        self.laid_as.tunnels = one_down(self.laid_as.tunnels);
+        self.start_afresh();
+    }
+
+    /// The same of bridges over dry valleys.
+    pub fn turn_valleys(&mut self) {
+        self.laid_as.valleys = one_down(self.laid_as.valleys);
         self.start_afresh();
     }
 
@@ -115,6 +126,7 @@ impl SessionHost {
             bridges: !bridges.is_empty(),
             bridge: self.laid_as.bridge,
             tunnels: self.laid_as.tunnels,
+            valleys: self.laid_as.valleys,
             overpasses: self.laid_as.overpasses,
             wire: self.session.wire_is_known(),
             electric: self.laid_as.electric,

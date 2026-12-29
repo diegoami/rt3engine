@@ -85,6 +85,8 @@ pub enum CargoRefusal {
     },
     /// The list of cargoes is empty.
     NothingNamed,
+    /// More cars are chosen than a train has places for.
+    TooManyCars,
     /// The map does not trade a cargo now.
     NotTraded {
         cargo: String,
@@ -120,6 +122,7 @@ impl CargoRefusal {
             CargoRefusal::UnknownTrain { .. } => "UnknownTrain",
             CargoRefusal::NoStop { .. } => "NoStop",
             CargoRefusal::NothingNamed => "NothingNamed",
+            CargoRefusal::TooManyCars => "TooManyCars",
             CargoRefusal::NotTraded { .. } => "NotTraded",
             CargoRefusal::NoWaiting => "NoWaiting",
             CargoRefusal::TooFewCars { .. } => "TooFewCars",
@@ -1816,6 +1819,9 @@ impl Session {
         if matches!(cargo, CargoChoice::Named(names) if names.is_empty()) {
             return Err(CargoRefusal::NothingNamed);
         }
+        if matches!(cargo, CargoChoice::Cars(cars) if cars.len() > MOST_CARS) {
+            return Err(CargoRefusal::TooManyCars);
+        }
         let known = carriage.know_choice(self.tick, cargo);
         known.map_err(|cargo| CargoRefusal::NotTraded { cargo })
     }
@@ -1839,12 +1845,17 @@ impl Session {
                 return Err(CargoRefusal::NoStop { station });
             }
         }
-        let (own, most) = (owned.consist.car_count(), &owned.choices.most);
+        let (own, choices) = (owned.consist.car_count(), &owned.choices);
+        let most = &choices.most;
         let room = match station {
-            Some(station) => most.at(station, own),
+            Some(station) => choices.told_at(station, own),
             None => {
-                let single = most.at.values().copied().max();
-                let all = most.all.unwrap_or(own).min(MOST_CARS);
+                let single = most.at.keys().chain(choices.at.keys());
+                let single = single.map(|station| choices.told_at(*station, own)).max();
+                let all = match &choices.all {
+                    CargoChoice::Cars(cars) => cars.len(),
+                    _ => most.all.unwrap_or(own).min(MOST_CARS),
+                };
                 single.map_or(all, |single| single.max(all))
             }
         };
@@ -2189,6 +2200,7 @@ impl Session {
                     Cargo::Goods => CargoChoice::Goods,
                     Cargo::Express => CargoChoice::Express,
                     Cargo::Named(name) => CargoChoice::Named(vec![name.clone()]),
+                    Cargo::Cars(cars) => CargoChoice::Cars(cars.clone()),
                 };
                 let carriage = self.carriage.as_ref().filter(|_| self.has_express());
                 let known = carriage.and_then(|one| one.know_choice(self.tick, &choice).ok());
