@@ -1602,6 +1602,7 @@ fn long_lists() -> Railway {
         stations: (0..40)
             .map(|id| crate::railway::StationView {
                 id,
+                loads: Some([1.0, 2.0]),
                 ..Default::default()
             })
             .collect(),

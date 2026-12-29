@@ -368,13 +368,18 @@ fn the_rows_and_the_button_stand_clear_of_each_other() {
     window.click_control(Control::List(List::Trains), 19_000);
     settle(&mut window, 19_050);
     let sort = rect_of(&window.chrome, Control::SortTrains(true));
-    for control in [Control::Train(1), Control::Scroll(-1), Control::Scroll(1)] {
-        let other = rect_of(&window.chrome, control);
+    // The list is at its first row, so that nothing leads up from there.
+    assert!(window.chrome.rect_of(Control::Scroll(-1)).is_none());
+    let first = [Control::Train(1), Control::Scroll(1)].map(|one| rect_of(&window.chrome, one));
+    window.click_control(Control::Scroll(1), 20_000);
+    settle(&mut window, 20_050);
+    let up = rect_of(&window.chrome, Control::Scroll(-1));
+    for other in first.into_iter().chain([up]) {
         let apart = other.right() <= sort.x
             || sort.right() <= other.x
             || other.bottom() <= sort.y
             || sort.bottom() <= other.y;
-        assert!(apart, "{control:?} {other:?} {sort:?}");
+        assert!(apart, "{other:?} {sort:?}");
     }
     assert!(sort.right() <= i64::from(WIDTH) && sort.bottom() <= i64::from(HEIGHT));
     // The page stands at the full height, and the list is as low as it was after it.
