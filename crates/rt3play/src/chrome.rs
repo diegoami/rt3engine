@@ -250,6 +250,8 @@ pub enum Control {
     /// Focuses the nth town of the objective: the view's centre, at the
     /// play zoom.
     Focus(usize),
+    /// The town that the words over the map name.
+    FindNext,
     /// Shows a place the nth condition of the goal is about, and the next one
     /// at the next click.
     FindGoal(usize),
@@ -894,6 +896,11 @@ impl Control {
                     chrome.select(index);
                 }
             }
+            Control::FindNext => {
+                if let Some(town) = &chrome.next_town {
+                    host.find_town(town);
+                }
+            }
             Control::FindGoal(index) => {
                 if let Some(words) = host.find_for_goal(index) {
                     chrome.announce(&words, now_ms);
@@ -1015,6 +1022,8 @@ pub struct Guide {
     pub running: bool,
     /// What to do next.
     pub next: String,
+    /// The town that this names last, by its name.
+    pub town: Option<String>,
     /// What to do while one saves for that, at length and in short: the first the bar has room for
     /// is said behind it.
     pub meanwhile: Vec<String>,
@@ -1259,6 +1268,9 @@ pub struct Chrome {
     quit: bool,
     unsaved: bool,
     /// The town the player focused last, of the objective's towns.
+    /// What to do next, and the town it names.
+    next: String,
+    next_town: Option<String>,
     selected: Option<usize>,
     /// The selected tool, which chooses the pane. The window keeps it in
     /// step with the host's tool.
@@ -1509,6 +1521,8 @@ impl Chrome {
             quit: false,
             unsaved: false,
             selected: None,
+            next: String::new(),
+            next_town: None,
             tool: Tool::Select,
             offers: Vec::new(),
             activity: Activity::default(),
@@ -1777,6 +1791,39 @@ impl Chrome {
         placed
     }
 
+    /// The room between the towns and the camera's buttons, from side to side.
+    fn room_for_next(&self) -> [i64; 2] {
+        let bar = self.bar();
+        let town = |placed: &&Placed| matches!(placed.control, Control::Focus(_));
+        let own = bar.iter().filter(town);
+        let watching = self.watch_buttons();
+        let left = own.chain(&watching).map(|placed| placed.rect.right());
+        let left = left.max().unwrap_or(0) + self.art(20.0);
+        let others = bar.iter().filter(|placed| !town(placed));
+        let right = others.map(|placed| placed.rect.x).min().unwrap_or(left);
+        [left, right - self.art(12.0)]
+    }
+
+    /// The words that say what to do next, where they name a town to go to.
+    fn next_words(&self) -> Option<Placed> {
+        self.next_town
+            .as_ref()
+            .filter(|_| self.watching.is_none())?;
+        let [left, right] = self.room_for_next();
+        let y = self.art(6.0);
+        let w = self.skin.width(&self.board, Face::Body, &self.next);
+        Some(Placed {
+            control: Control::FindNext,
+            rect: Rect {
+                x: left,
+                y,
+                w: w.min(right - left).max(0),
+                h: self.viewport.y - 2 * y,
+            },
+            label: String::new(),
+        })
+    }
+
     /// Every control as laid out now, those of a sheet over the others
     /// first.
     fn placed(&self) -> Vec<Placed> {
@@ -1813,6 +1860,7 @@ impl Chrome {
         placed.extend(self.enlarge_buttons());
         placed.extend(self.train_controls());
         placed.extend(self.bar());
+        placed.extend(self.next_words());
         placed.extend(self.strip());
         placed.extend(self.activity_controls());
         placed.extend(self.industry_button());
@@ -2392,6 +2440,14 @@ impl Chrome {
         }
         self.outcome_title = title.map(str::to_string);
         self.outcome_words = words.map(str::to_string);
+    }
+
+    /// What to do next, and the town it names: a click on the words leads there.
+    pub fn set_next(&mut self, words: &str, town: Option<&str>) {
+        if self.next != words {
+            self.next = words.to_string();
+        }
+        self.next_town = town.map(str::to_string);
     }
 
     /// Hides the outcome's sheet; the outcome stays in the objective's

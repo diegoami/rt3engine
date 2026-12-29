@@ -27,6 +27,7 @@ only read.
 ## Your first line
 
 The words above the map always say what to do next, and name the towns.
+Where they are underlined, a click on them goes to the town they name.
 
 - **A station** (the station hammer) turns and moves to the nearest place where it fits, up to three cells away, as in the original,
   and is turned toward the next town until you turn the dial yourself.

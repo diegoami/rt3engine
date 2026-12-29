@@ -543,6 +543,7 @@ fn only_looks(control: Control) -> bool {
             | Control::Briefing
             | Control::Start
             | Control::Focus(_)
+            | Control::FindNext
             | Control::FindGoal(_)
             | Control::Continue
             | Control::FocusTrain

@@ -1311,3 +1311,36 @@ fn every_page_of_the_ledger_is_read() {
     }
     assert_eq!(window.host.session().state_digest(), digest);
 }
+
+/// The words over the map name a town, and a click on them leads there; words that name none
+/// are no button.
+#[test]
+fn a_click_on_what_to_do_next_leads_to_the_town_it_names() {
+    let mut window = game(0);
+    window.click_control(Control::Start, 50);
+    settle(&mut window, 100);
+    let state = window.host.chrome_state(true);
+    let town = state.guide.town.clone().expect("a town is named");
+    assert!(state.guide.next.contains(&town), "{}", state.guide.next);
+    let places = window.host.session().places();
+    let at = places.iter().find(|one| one.name == town).unwrap().at;
+    window.host.look_at([at[0] + 2_000.0, at[1] + 2_000.0]);
+    let rect = window.chrome.rect_of(Control::FindNext).expect("a button");
+    for (control, other) in window.chrome.controls() {
+        let apart = rect.right() <= other.x || other.right() <= rect.x || rect.bottom() <= other.y;
+        assert!(control == Control::FindNext || apart, "{control:?}");
+    }
+    window.click_control(Control::FindNext, 200);
+    settle(&mut window, 250);
+    let centre = window.host.view().centre();
+    assert!(
+        engine::track::distance(centre, at) < 400.0,
+        "{centre:?} {at:?}"
+    );
+    assert!(window.host.orders().is_empty());
+    // Words that name no town are no button.
+    window
+        .chrome
+        .set_next("Next: buy a train (the train hammer).", None);
+    assert!(!has(&window, Control::FindNext));
+}
