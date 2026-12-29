@@ -12,7 +12,7 @@ use engine::services::Serves;
 use engine::session::Overlook;
 use engine::session::StationSize;
 
-use super::{Control, List, MapMove, Viewing};
+use super::{Control, List, MapMove, MenuDo, MenuPage, Viewing};
 use crate::clock::Speed;
 use crate::railway::{BankPage, LedgerPage, WorksPage};
 use crate::Projection;
@@ -564,6 +564,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::CloseBank => "Close",
         Control::Log => "Log",
         Control::Panels => "Hide",
+        Control::Menu(MenuDo::Show(MenuPage::Bot)) => "Let the bot play",
         Control::Menu(_) => "Menu",
         // The panel writes them itself.
         Control::LogTopic(_) | Control::LogRow(_) | Control::LogScroll(_) => "",
@@ -649,6 +650,9 @@ pub(super) fn is_picture(control: Control) -> bool {
             | Control::Bank(BankPage::Company | BankPage::Exchange)
             | Control::File
             | Control::Ledger
+            | Control::Watch(
+                Viewing::Pause | Viewing::Slower | Viewing::Faster | Viewing::Next | Viewing::Year
+            )
             | Control::Clock { .. }
             | Control::Speed(_)
             | Control::Camera(_)
@@ -1015,6 +1019,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::Panels => (
             "Put the panels away",
             "The world alone shows. The same brings them back. (Tab)",
+        ),
+        Control::Menu(MenuDo::Show(MenuPage::Bot)) => (
+            "Let the bot play",
+            "The bot plays on from here, and you watch. You can take the game back at any time.",
         ),
         Control::Menu(_) => (
             "The menu",

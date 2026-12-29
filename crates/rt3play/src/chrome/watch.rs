@@ -6,6 +6,7 @@ use raster2d::Frame;
 use super::paint::{self, NOTE};
 use super::places;
 use super::{Chrome, ChromeState, Control, Placed, Rect};
+use crate::clock::Speed;
 use crate::news::News;
 use crate::skin::Face;
 
@@ -31,10 +32,43 @@ pub struct Watching {
     /// What was done last, and why.
     pub line: String,
     pub paused: bool,
+    pub speed: Speed,
     /// The player has the view in hand.
     pub by_hand: bool,
     /// A film, which has no buttons.
     pub film: bool,
+}
+
+/// What stands on the key that goes on by a year, beside its symbol.
+const A_YEAR: &str = "1 y";
+
+/// The speeds, as many times the normal one as the clock runs.
+const SPEEDS: [(Speed, &str); 5] = [
+    (Speed::VerySlow, "1/4x"),
+    (Speed::Slow, "1/2x"),
+    (Speed::Normal, "1x"),
+    (Speed::Fast, "4x"),
+    (Speed::VeryFast, "16x"),
+];
+
+/// The symbol of a recorder's key, of shapes with four corners about its middle, as parts of
+/// its height. A triangle has one of them twice.
+fn symbol(viewing: Viewing, paused: bool) -> Vec<[[f64; 2]; 4]> {
+    // A triangle that points to the right, or by a `way` of -1 to the left, from its back.
+    let points = |back: f64, way: f64| {
+        let tip = [back + way * 0.8, 0.0];
+        [[back, -0.5], tip, tip, [back, 0.5]]
+    };
+    let bar = |x: f64, w: f64| [[x, -0.5], [x + w, -0.5], [x + w, 0.5], [x, 0.5]];
+    match viewing {
+        Viewing::Slower => vec![points(0.0, -1.0), points(0.8, -1.0)],
+        Viewing::Faster => vec![points(-0.8, 1.0), points(0.0, 1.0)],
+        Viewing::Pause if paused => vec![points(-0.35, 1.0)],
+        Viewing::Pause => vec![bar(-0.4, 0.28), bar(0.12, 0.28)],
+        Viewing::Next => vec![points(-0.5, 1.0), bar(0.3, 0.2)],
+        Viewing::Year => vec![points(-0.9, 1.0), points(-0.1, 1.0), bar(0.7, 0.2)],
+        Viewing::TakeOver | Viewing::Along => Vec::new(),
+    }
 }
 
 /// The most lines the words have.
@@ -121,7 +155,8 @@ impl Chrome {
         all.map(|r| [r.x - v.x, r.y - v.y, r.w, r.h]).collect()
     }
 
-    /// The watcher's buttons, at the left of the bar.
+    /// The watcher's buttons, at the left of the bar: the keys of a recorder, side by side as
+    /// one block, and the speed in force at their end.
     pub(super) fn watch_buttons(&self) -> Vec<Placed> {
         let Some(watching) = self
             .watching
@@ -131,37 +166,108 @@ impl Chrome {
             return Vec::new();
         };
         let (pad, y) = (self.art(12.0), self.art(6.0));
+        let h = self.viewport.y - 2 * y;
         let mut x = pad;
-        let mut place = |control, label: &str| {
-            let w = self.skin.width(&self.board, Face::Body, label) + 2 * pad;
-            let h = self.viewport.y - 2 * y;
+        let mut place = |control, w: i64, label: &str| {
             let rect = Rect { x, y, w, h };
-            x += w + self.art(6.0);
+            x += w;
             Placed {
                 control: Control::Watch(control),
                 rect,
                 label: label.to_string(),
             }
         };
-        let pause = if watching.paused { "Go on" } else { "Pause" };
-        let mut placed = vec![
-            place(Viewing::Pause, pause),
-            place(Viewing::Slower, "Slower"),
-            place(Viewing::Faster, "Faster"),
-            place(Viewing::Next, "Next"),
-            place(Viewing::Year, "+1 year"),
-            place(Viewing::TakeOver, "Take over"),
-        ];
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let key = h * 4 / 3;
+        let year = key + wide(A_YEAR) + self.art(10.0);
+        let mut placed: Vec<Placed> = [
+            Viewing::Slower,
+            Viewing::Pause,
+            Viewing::Faster,
+            Viewing::Next,
+        ]
+        .into_iter()
+        .map(|control| place(control, key, ""))
+        .collect();
+        placed.push(place(Viewing::Year, year, ""));
         if watching.by_hand {
-            placed.push(place(Viewing::Along, "Go along again"));
+            let label = "Go along again";
+            let mut along = place(Viewing::Along, wide(label) + pad, label);
+            along.rect.x += self.speed_wide() + self.art(6.0);
+            placed.push(along);
         }
         placed
+    }
+
+    /// How wide the place of the speed in force is.
+    fn speed_wide(&self) -> i64 {
+        let widest = SPEEDS.iter().map(|(_, words)| words);
+        let widest = widest.map(|words| self.skin.width(&self.board, Face::Body, words));
+        widest.max().unwrap_or(0) + self.art(16.0)
+    }
+
+    /// Where the speed in force stands: right of the recorder's keys.
+    pub fn speed_rect(&self) -> Option<Rect> {
+        let year = Control::Watch(Viewing::Year);
+        let keys = self.watch_buttons();
+        let last = keys.iter().find(|placed| placed.control == year)?.rect;
+        let w = self.speed_wide();
+        Some(Rect {
+            x: last.right(),
+            w,
+            ..last
+        })
+    }
+
+    /// Draws a key of the recorder: its symbol on the button's own frame.
+    pub(super) fn draw_key(&self, frame: &mut Frame, placed: &Placed, viewing: Viewing) {
+        let paused = self.watching.as_ref().is_some_and(|one| one.paused);
+        let r = placed.rect;
+        // The symbol's height, and the middle of the key, or of its part without words.
+        let tall = (r.h as f64 * 0.42).max(6.0);
+        let words = match viewing {
+            Viewing::Year => self.skin.width(&self.board, Face::Body, A_YEAR) + self.art(8.0),
+            _ => 0,
+        };
+        let middle = [
+            r.x as f64 + (r.w - words) as f64 / 2.0,
+            r.y as f64 + r.h as f64 / 2.0,
+        ];
+        for shape in symbol(viewing, paused) {
+            let at = |[x, y]: [f64; 2]| [middle[0] + x * tall, middle[1] + y * tall];
+            paint::shape(frame, &shape.map(at), paint::DARK);
+        }
+        if words > 0 {
+            let own = Rect {
+                x: r.right() - words - self.art(4.0),
+                w: words,
+                ..r
+            };
+            self.centred(frame, Face::Body, A_YEAR, own, paint::DARK);
+        }
+    }
+
+    fn draw_speed(&self, frame: &mut Frame) {
+        let Some((rect, watching)) = self.speed_rect().zip(self.watching.as_ref()) else {
+            return;
+        };
+        paint::fill(frame, rect, paint::WOOD_EDGE);
+        let words = SPEEDS.iter().find(|(speed, _)| *speed == watching.speed);
+        let ink = if watching.paused {
+            paint::MUTED
+        } else {
+            paint::NOTE
+        };
+        if let Some((_, words)) = words {
+            self.centred(frame, Face::Body, words, rect, ink);
+        }
     }
 
     pub(super) fn draw_watching(&self, frame: &mut Frame, state: &ChromeState) {
         for placed in self.watch_buttons() {
             self.draw_control(frame, &placed, state);
         }
+        self.draw_speed(frame);
         let Some((words, rect)) = self.just_done() else {
             return;
         };

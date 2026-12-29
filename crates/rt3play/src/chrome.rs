@@ -76,10 +76,14 @@ pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
 pub use watch::{Viewing, Watching};
 
+/// The two that hand a game from one to the other.
+const LET_THE_BOT: Control = Control::Menu(MenuDo::Show(MenuPage::Bot));
+const TAKE_OVER: Control = Control::Watch(Viewing::TakeOver);
+
 /// The guide bar's height as a share of the board's width: 28 pixels at
 /// the baseline size.
 const BAR_SHARE: f64 = 28.0 / 800.0;
-/// How wide a window is whose bar has room for the menu's button.
+/// How wide a window is whose bar has room for the buttons of the menu and of the bot.
 const WIDE_ENOUGH: u32 = 1_000;
 /// Where the world's view ends, as a share of the board's height: under
 /// the top edge of the activity pane, so that nothing shows between them.
@@ -1803,6 +1807,11 @@ impl Chrome {
             x += w + gap;
         }
         let mut x = v.right() - pad;
+        // Who plays now can hand the game to the other.
+        let whose = match self.watching {
+            Some(_) => TAKE_OVER,
+            None => LET_THE_BOT,
+        };
         for control in [
             Control::View(Projection::ThreeD),
             Control::View(Projection::Planar),
@@ -1816,18 +1825,29 @@ impl Chrome {
             Control::Log,
             Control::Panels,
             Control::Menu(MenuDo::Show(MenuPage::Main)),
+            whose,
         ] {
-            // What to do next has to have its room; `Esc` opens the menu all the same.
+            // What to do next has to have its room; `Esc` opens the menu all the same, which has
+            // the bot's too.
             if matches!(control, Control::Menu(_)) && self.width < WIDE_ENOUGH {
                 continue;
             }
+            // A film has no buttons of its own.
+            if control == whose && self.watching.as_ref().is_some_and(|one| one.film) {
+                continue;
+            }
             let label = places::label(control);
+            let wide = |label| self.skin.width(&self.board, Face::Body, label) + pad;
             let w = match control {
+                // The two are as wide as each other, and stand in one place.
+                control if control == whose => {
+                    wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER))) + pad / 2
+                }
                 Control::Camera(Camera::Reset)
                 | Control::View(_)
                 | Control::Log
                 | Control::Panels
-                | Control::Menu(_) => self.skin.width(&self.board, Face::Body, label) + pad,
+                | Control::Menu(_) => wide(label),
                 _ => h,
             };
             x -= w;
@@ -1848,6 +1868,7 @@ impl Chrome {
         let own = bar.iter().filter(town);
         let watching = self.watch_buttons();
         let left = own.chain(&watching).map(|placed| placed.rect.right());
+        let left = left.chain(self.speed_rect().map(|rect| rect.right()));
         let left = left.max().unwrap_or(0) + self.art(20.0);
         let others = bar.iter().filter(|placed| !town(placed));
         let right = others.map(|placed| placed.rect.x).min().unwrap_or(left);

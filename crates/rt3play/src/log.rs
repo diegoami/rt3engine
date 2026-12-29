@@ -580,8 +580,33 @@ impl Log {
         }
     }
 
+    /// Says who gave the orders from there on.
+    fn tell_whose(&mut self, entry: &Entry, session: &Session) {
+        let at = (entry.tick, entry.after);
+        let index = self
+            .events
+            .partition_point(|event| (event.tick, event.after) <= at);
+        let event = Event {
+            tick: entry.tick,
+            date: date_of(session, entry.tick),
+            topic: Topic::News,
+            words: entry.words.trim_end_matches('.').to_string(),
+            why: String::new(),
+            at: None,
+            quiet: false,
+            after: entry.after,
+            of: Of::Other,
+        };
+        self.events.insert(index, event);
+        self.changes += 1;
+    }
+
     /// Gives an event the reason that the bot wrote down for it.
     pub fn explain(&mut self, entry: &Entry, session: &Session) {
+        if entry.hands_to_the_bot().is_some() {
+            self.tell_whose(entry, session);
+            return;
+        }
         let bond = entry.words.starts_with("Borrows ");
         // Another train on a line that is there.
         let train = entry.about.is_none() && entry.ends.is_some();

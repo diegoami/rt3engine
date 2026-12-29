@@ -13,7 +13,7 @@ use engine::track::{distance, WorldPoint};
 use rt3_kit::profile::Profile;
 use rt3ctl::diary::{self, About, Diary, Entry};
 use rt3ctl::goal::shorter;
-use rt3ctl::session_cmd::Recording;
+use rt3ctl::session_cmd::{seed_of, Recording};
 use rt3ctl::share::{self, Shared, Unpacked};
 
 use crate::chrome::{Chrome, ChromeState, Control, Viewing, Watching};
@@ -169,6 +169,10 @@ pub struct Watch {
     _files: Option<Unpacked>,
     /// The recording that is shown, its checkpoint and its log.
     shown: Option<[PathBuf; 2]>,
+    /// A person's game that the bot goes on with, and whether what is shown now is of a
+    /// person, of whose orders no diary tells.
+    handed: bool,
+    by_a_person: bool,
     /// The watcher wants to play it now.
     wants_it: bool,
     orders: Vec<TimedOrder>,
@@ -263,6 +267,7 @@ pub(crate) fn begin(
     let (chrome, mut host) = stage(kept.start, drawn, skin, size, play.projection)?;
     let watch = Watch {
         name: "A kept game".to_string(),
+        by_a_person: diary.is_empty() || of_a_person(&diary),
         tries: taken_back(&kept.orders),
         orders: kept.orders,
         diary,
@@ -354,15 +359,66 @@ pub(crate) fn live(host: &mut SessionHost, map: &str, seed: u64, checkpoint: Pat
     }
 }
 
+/// The same of a game that a person has begun, from where it stands, as they see it.
+/// `written` is what was written of it before.
+pub(crate) fn go_on(host: &mut SessionHost, checkpoint: PathBuf, mut written: Diary) -> Watch {
+    host.stop_following();
+    let eye = Eye {
+        at: host.middle(),
+        zoom: host.zoom(),
+        lean: host.lean(),
+    };
+    host.leave_out(Vec::new(), None);
+    let session = host.session().clone();
+    let map = session
+        .world()
+        .map_name
+        .trim_end_matches(".gmp")
+        .to_string();
+    let seed = seed_of(&checkpoint).unwrap_or(0);
+    written.hand(&session, diary::BOT_PLAYS);
+    if let Some(entry) = written.entries().last() {
+        host.explain(entry);
+    }
+    let orders = session.orders().to_vec();
+    let given = orders.len();
+    Watch {
+        name: "The bot plays your game".to_string(),
+        bot: true,
+        handed: true,
+        line: "The bot plays on from here, and you watch.".to_string(),
+        known: session.tick(),
+        tries: taken_back(&orders),
+        orders,
+        next: given,
+        told_to: given,
+        before: given,
+        feed: Some(Feed::of(session, &map, seed)),
+        kept: Some(checkpoint),
+        written,
+        // It is no new game to look round in.
+        time: OPENING_MS,
+        ..Watch::seen_from(eye, host)
+    }
+}
+
 impl Watch {
     /// Nothing is played yet, and the view shows what is around it from afar.
     fn from(host: &mut SessionHost) -> Watch {
         let (at, zoom) = (host.view().centre(), shots::FAR);
         host.look_from(at, zoom);
+        let lean = [0.0; 2];
+        Watch::seen_from(Eye { at, zoom, lean }, host)
+    }
+
+    /// The same with the view left as it is, which is from there.
+    fn seen_from(eye: Eye, host: &mut SessionHost) -> Watch {
         host.set_watched(true);
         Watch {
             name: String::new(),
             bot: false,
+            handed: false,
+            by_a_person: false,
             feed: None,
             written: Diary::default(),
             kept: None,
@@ -398,11 +454,7 @@ impl Watch {
             lines: 0,
             ridden: None,
             ahead: None,
-            eye: Eye {
-                at,
-                zoom,
-                lean: [0.0; 2],
-            },
+            eye,
             away: None,
             by_hand: false,
             film: false,
@@ -490,6 +542,7 @@ pub fn poll(
     chrome.set_watching(Some(Watching {
         line: watch.words(),
         paused: clock.paused(),
+        speed: clock.speed(),
         by_hand: watch.by_hand,
         film: watch.film,
     }));
@@ -677,6 +730,14 @@ impl Watch {
     /// The recording that is shown, for a game of its own from there.
     pub(crate) fn recording(&self) -> Option<&[PathBuf; 2]> {
         self.shown.as_ref()
+    }
+
+    /// Writes down that the watcher plays from here.
+    pub(crate) fn hand_back(&mut self, host: &SessionHost) {
+        self.written.hand(host.session(), diary::YOU_PLAY);
+        if let Some(entry) = self.written.entries().last() {
+            host.explain(entry);
+        }
     }
 
     /// Keeps a game of the bot's as far as it was shown, with what the bot wrote of it. A
@@ -942,7 +1003,7 @@ impl Watch {
         self.next += 1;
         if shown {
             let words = shots::add(day, &order, host.session(), self.next);
-            if let Some(words) = words.filter(|_| self.diary.is_empty()) {
+            if let Some(words) = words.filter(|_| self.by_a_person) {
                 self.say(words, false);
             }
         }
@@ -977,6 +1038,11 @@ impl Watch {
             let next = entry.next;
             host.explain(entry);
             self.told += 1;
+            if let Some(bot) = entry.hands_to_the_bot() {
+                self.by_a_person = !bot;
+                others.push((words, true));
+                continue;
+            }
             if let Some((index, shot)) = of {
                 if matches!(shot.kind, Kind::Line | Kind::Train) {
                     shot.words = words;
@@ -1100,6 +1166,12 @@ impl Watch {
             count => format!("{count} {one}s"),
         };
         let session = host.session();
+        if self.handed {
+            // What was built before was not counted here.
+            let stations = some(session.built_stations().len(), "station");
+            let trains = some(session.trains().len(), "train");
+            return format!("The railway has {stations} and {trains}.");
+        }
         let years = (session.month() / 12).max(1) as usize;
         format!(
             "In {}: {}, {}, {} at work and {} bought.",
@@ -1427,6 +1499,12 @@ fn with_reason(reasons: &mut BTreeMap<String, usize>, words: String) -> String {
         true => format!("{what}."),
         false => words,
     }
+}
+
+/// Whether a person played first, by what is written of a game.
+fn of_a_person(diary: &[Entry]) -> bool {
+    let mut hands = diary.iter().filter_map(Entry::hands_to_the_bot);
+    hands.next() == Some(true)
 }
 
 /// Whether a train is under way.

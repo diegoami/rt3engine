@@ -169,6 +169,38 @@ pub(super) fn fill(frame: &mut Frame, r: Rect, colour: Rgb) {
     text::rect(frame, r.x, r.y, r.w, r.h, colour);
 }
 
+/// Fills a shape with corners in turn, none of them inward, with soft edges.
+pub(super) fn shape(frame: &mut Frame, corners: &[[f64; 2]; 4], colour: Rgb) {
+    const PARTS: i64 = 4;
+    let ends = |axis: usize| {
+        let all = corners.iter().map(|corner| corner[axis]);
+        let least = all.clone().fold(f64::INFINITY, f64::min).floor() as i64;
+        (least, all.fold(f64::NEG_INFINITY, f64::max).ceil() as i64)
+    };
+    let inside = |x: f64, y: f64| {
+        (0..4).all(|nth| {
+            let ([ax, ay], [bx, by]) = (corners[nth], corners[(nth + 1) % 4]);
+            (bx - ax) * (y - ay) >= (by - ay) * (x - ax)
+        }) || (0..4).all(|nth| {
+            let ([ax, ay], [bx, by]) = (corners[nth], corners[(nth + 1) % 4]);
+            (bx - ax) * (y - ay) <= (by - ay) * (x - ax)
+        })
+    };
+    let ((left, right), (top, bottom)) = (ends(0), ends(1));
+    for y in top..bottom {
+        for x in left..right {
+            let part = |nth: i64| (nth as f64 + 0.5) / PARTS as f64;
+            let all = (0..PARTS * PARTS).map(|nth| (nth % PARTS, nth / PARTS));
+            let hit = all.filter(|(a, b)| inside(x as f64 + part(*a), y as f64 + part(*b)));
+            let share = hit.count() as i64 * 256 / (PARTS * PARTS);
+            if share > 0 {
+                let one = Rect { x, y, w: 1, h: 1 };
+                wash(frame, one, colour, share as u32);
+            }
+        }
+    }
+}
+
 /// A rectangle's edge, one pixel wide.
 pub(super) fn edge(frame: &mut Frame, r: Rect, colour: Rgb) {
     text::rect(frame, r.x, r.y, r.w, 1, colour);
@@ -524,6 +556,14 @@ impl Chrome {
             }
             self.button(frame, &blank, look);
             self.centred(frame, Face::Small, &placed.label, r, DARK);
+            return;
+        }
+        if let Control::Watch(viewing) = placed.control {
+            // The key of a game that stands is down, as on a recorder.
+            let paused = self.watching.as_ref().is_some_and(|one| one.paused);
+            let active = paused && viewing == super::Viewing::Pause;
+            self.button(frame, placed, Look { active, ..look });
+            self.draw_key(frame, placed, viewing);
             return;
         }
         if let Control::Focus(index) = placed.control {
