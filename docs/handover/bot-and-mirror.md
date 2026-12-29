@@ -20,7 +20,7 @@
 
 ## Where the code is
 
-Branch `claude/track-a-gameplay`. **The last commit whose whole suite was green is 518611dfd69bdb0872714bfeae8c5b098958d641** (199 programs, 2,145 tests). After it came the bot's memory, the mirror's further commands, version 9, and `main` 35d78349; they have clippy, the unit tests of `rt3ctl`, fair play and the experiment tests. **Run `bash tools/full-suite.sh OUT` first,** unless a newer line stands here. What the bot is made of: `crates/rt3ctl/src/player.rs` and `player/`; its version in `player/sight.rs`; the mirror in `mirror.rs`, `mirror/carry.rs`, `player/kept.rs` (all it remembers), `player/mirrored.rs` (the mirror played inside this engine).
+**`main` has all of it but version 9:** there the bot is version 8, without `look_sooner`. Version 9 plays on the branch `claude/track-a-gameplay` (331293f4 and its tip) until it is judged. **The last commit whose whole suite was green is 518611dfd69bdb0872714bfeae8c5b098958d641** (199 programs, 2,145 tests). After it came the bot's memory, the mirror's further commands, version 9, and `main` 35d78349; they have clippy, the unit tests of `rt3ctl`, fair play and the experiment tests. **Run `bash tools/full-suite.sh OUT` first,** unless a newer line stands here. What the bot is made of: `crates/rt3ctl/src/player.rs` and `player/`; its version in `player/sight.rs`; the mirror in `mirror.rs`, `mirror/carry.rs`, `player/kept.rs` (all it remembers), `player/mirrored.rs` (the mirror played inside this engine).
 
 ## The tools, as they are called
 

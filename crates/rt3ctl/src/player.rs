@@ -924,7 +924,6 @@ impl Player {
                     self.look_at_the_sea();
                 }
                 self.look_again(year);
-                self.look_sooner();
             }
             if self.year() != year
                 || self.session.finished()
@@ -1328,20 +1327,6 @@ impl Player {
             self.look_round();
         }
         self.stood_at = built;
-    }
-
-    /// As long as it has no train it looks round again each quarter. What lies at the towns on a
-    /// map's first day is little beside what comes in the months after, and a line that is worth
-    /// nothing then can be the best thing to do a little later.
-    fn look_sooner(&mut self) {
-        let due = self.month() > 0 && self.month().is_multiple_of(3);
-        if !due || !self.services.is_empty() {
-            return;
-        }
-        for town in self.towns.iter_mut().filter(|town| town.station.is_none()) {
-            town.goods.clear();
-        }
-        self.look_round();
     }
 
     /// Which towns lie on the same land. Open water parts them until the year it
