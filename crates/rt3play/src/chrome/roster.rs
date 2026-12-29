@@ -7,6 +7,7 @@ use raster2d::Frame;
 
 use super::paint::{Look, DARK};
 use super::{places, Chrome, Control, Pane, Placed, Rect};
+use crate::skin::Face;
 use crate::text;
 
 /// What the trains' list shows in place of the trains.
@@ -111,26 +112,28 @@ impl Chrome {
         rows.map(|row| row.control(self)).collect()
     }
 
-    /// The button that opens the page, between the list's two arrows; none without a train.
+    /// The button that opens the page, over the list; none without a train.
     pub(super) fn sort_button(&self) -> Option<Placed> {
         if self.showing() != Pane::Trains || self.railway.trains.is_empty() {
             return None;
         }
-        let pane = match self.tall() {
-            true => self.of_place(&places::TALL),
-            false => self.pane(),
-        };
-        let (w, h) = (self.art(40.0), self.art(48.0));
+        // Beside the close button's tab, and the list of industry's button there: it is no part
+        // of the scrollbar.
         let control = Control::SortTrains(self.roster.page.is_none());
+        let label = places::label(control).to_string();
+        let aside = self.industry_button().map(|button| button.rect);
+        let tab = self.close_tab()?;
+        let x = aside.map_or(tab.right(), |rect| rect.right()) + self.art(8.0);
+        let mark = self.art(30.0);
         Some(Placed {
             control,
             rect: Rect {
-                x: pane.x + self.art(4.0) + pane.w - self.art(60.0) + self.art(8.0),
-                y: pane.y + (pane.h - h) / 2,
-                w,
-                h,
+                x,
+                y: tab.y + self.art(2.0),
+                w: self.skin.width(&self.board, Face::Body, &label) + self.art(44.0) + mark,
+                h: self.art(38.0),
             },
-            label: String::new(),
+            label,
         })
     }
 
@@ -275,14 +278,25 @@ impl Chrome {
     /// down while a page is open or a choice holds.
     pub(super) fn draw_sort_button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
         let active = self.roster.page.is_some() || !self.roster.filter.is_empty();
-        self.button(frame, placed, Look { active, ..look });
+        let bare = Placed {
+            label: String::new(),
+            ..placed.clone()
+        };
+        self.button(frame, &bare, Look { active, ..look });
         let r = placed.rect;
-        let thick = self.art(4.0).max(1);
+        let (mark, thick) = (self.art(22.0), self.art(4.0).max(1));
+        let x = r.x + self.art(12.0);
         for line in 0..3 {
-            let w = r.w * (6 - 2 * line) / 10;
+            let w = mark * (6 - 2 * line) / 6;
             let y = r.y + r.h * (3 + 2 * line) / 10 - thick / 2;
-            text::rect(frame, r.x + (r.w - w) / 2, y, w, thick, DARK);
+            text::rect(frame, x + (mark - w) / 2, y, w, thick, DARK);
         }
+        let words = Rect {
+            x: x + mark,
+            w: r.right() - x - mark - self.art(4.0),
+            ..r
+        };
+        self.centred(frame, Face::Body, &placed.label, words, DARK);
     }
 }
 

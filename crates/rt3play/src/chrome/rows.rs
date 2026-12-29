@@ -25,8 +25,11 @@ const STATION_ICONS: &str = "StationIcons.imb";
 /// builds.
 const STATION_KINDS: usize = 6;
 
-/// One coin stands for so many dollars, as counted in the original.
+/// One coin stands for so many dollars, as counted in the original; and for more where the
+/// richest train of the list would have more coins than these, so that they still tell one
+/// train from another. That is ours.
 const COIN_WORTH: f64 = 10_000.0;
+const MOST_COINS: f64 = 10.0;
 /// Declared: the gauge's needle lies flat at the right at this speed, in miles an hour, or at
 /// the most the locomotive makes, if that is more. In the original it stood a fifth of the way
 /// round at 14.
@@ -45,6 +48,7 @@ enum Part {
     Trip,
     Profit,
     Gauge,
+    Way,
 }
 
 impl Chrome {
@@ -169,7 +173,9 @@ impl Chrome {
         let worth = aboard(train);
         let (w, h) = self.skin.size(&self.board, TRAIN_ICONS, COIN)?;
         let step = self.art(8.0).max(2);
-        let wide = (worth.max(0.0) / COIN_WORTH * step as f64).round() as i64;
+        let all = self.railway.trains.iter().map(aboard);
+        let coin = (all.fold(0.0, f64::max) / MOST_COINS).max(COIN_WORTH);
+        let wide = (worth.max(0.0) / coin * step as f64).round() as i64;
         let column = self.of_train(r)[ABOARD];
         let wide = wide.min(column.w * 9 / 10);
         let line = self.skin.line(&self.board, Face::Body);
@@ -306,6 +312,16 @@ impl Chrome {
         let (x, y) = (f64::from(x), f64::from(y));
         let vehicles = self.vehicles(train, r).into_iter();
         let mut parts: Vec<(Part, Rect)> = vehicles.map(|(part, _, at)| (part, at)).collect();
+        if train.look.way.is_some() {
+            // Under all the rest.
+            let foot = self.art(6.0).max(3);
+            let line = Rect {
+                y: r.bottom() - foot,
+                h: foot,
+                ..r
+            };
+            parts.insert(0, (Part::Way, line));
+        }
         let columns = self.of_train(r);
         for (part, column) in [
             (Part::Coins, ABOARD),
@@ -355,6 +371,12 @@ impl Chrome {
             Some(Part::Coins) => {
                 let worth = aboard(train);
                 (format!("Its load will bring {}", money(worth)), HERE.into())
+            }
+            Some(Part::Way) => {
+                let gone = look.way? * 100.0;
+                let to = format!("{gone:.0}% of the way to {} is behind it", look.place);
+                let words = "The line grows as it goes: red while it stands or is slow, green when it is fast.";
+                (to, words.to_string())
             }
             Some(Part::Trip) => {
                 let trip = match train.facts.paid {

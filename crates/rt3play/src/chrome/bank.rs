@@ -22,7 +22,7 @@ pub(super) struct BankDesk {
     page: Option<BankPage>,
     asked: Option<Deal>,
     /// The first row of buttons that shows.
-    first: usize,
+    pub(super) first: usize,
 }
 
 impl Chrome {
@@ -176,23 +176,24 @@ impl Chrome {
             },
             label: label.clone(),
         }));
-        let size = self.art(44.0);
-        for (by, there) in [(-1, first > 0), (1, first + shown < rows)] {
-            let control = Control::BankScroll(by);
-            if there {
-                placed.push(Placed {
-                    control,
-                    rect: Rect {
-                        x: page.right() + self.art(8.0),
-                        y: if by < 0 { top } else { page.bottom() - size },
-                        w: size,
-                        h: size,
-                    },
-                    label: places::label(control).to_string(),
-                });
-            }
-        }
+        placed.extend(self.arrows(self.scrollbar(Roll::Bank), Control::BankScroll));
         placed
+    }
+
+    /// The room of the page's buttons, the first row that shows, how many show and how many
+    /// there are.
+    pub(super) fn steps_room(&self) -> Option<(Rect, usize, usize, usize)> {
+        let sheet = self.bank_rect().filter(|_| self.bank.asked.is_none())?;
+        self.railway.bank.as_ref()?;
+        let page = self.sheet_page(sheet);
+        let top = self.steps_top(page);
+        let (rows, shown) = self.step_rows();
+        let room = Rect {
+            y: top,
+            h: page.bottom() - top,
+            ..page
+        };
+        Some((room, self.bank.first.min(rows - shown), shown, rows))
     }
 
     /// Scrolls the buttons of the page by rows, no further than its end.
@@ -245,6 +246,7 @@ impl Chrome {
             let words: Vec<(String, Rgb)> = words.collect();
             self.page(frame, room, &words);
         }
+        self.draw_bar(frame, Roll::Bank);
         for placed in self.bank_buttons() {
             self.draw_control(frame, &placed, state);
         }

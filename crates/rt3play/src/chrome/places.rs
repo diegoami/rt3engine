@@ -501,11 +501,11 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::AllTrains => "All trains",
         // The cargo's name stands on it.
         Control::MapCargo(_) | Control::Overlook(_) => "",
-        Control::SortTrains(_)
-        | Control::ShowTrains
-        | Control::SortBy(_)
-        | Control::SortValue(_)
-        | Control::EveryTrain => "",
+        Control::SortTrains(true) => "Find and sort",
+        Control::SortTrains(false) => "Back to trains",
+        Control::ShowTrains | Control::SortBy(_) | Control::SortValue(_) | Control::EveryTrain => {
+            ""
+        }
         Control::LeaveTrain => "Cancel",
         Control::List(List::Stations) => "Depots",
         Control::List(List::Trains) => "Trains",

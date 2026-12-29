@@ -192,6 +192,13 @@ impl Chrome {
             .min(all.saturating_sub(fit));
     }
 
+    /// The room of the page's rows, how many show and how many there are.
+    pub(super) fn ledger_room(&self) -> Option<(Rect, usize, usize)> {
+        let page = self.ledger_page(self.ledger_rect()?);
+        let (fit, all) = self.ledger_rows(page);
+        Some((self.rows_room(page), fit, all))
+    }
+
     /// The picture in a row's first cell.
     fn side_of(&self, line: &LedgerLine) -> Option<(Picture<'_>, (i64, i64))> {
         let side = self.skin.engine_side(line.picture.as_deref()?)?;
@@ -250,7 +257,7 @@ impl Chrome {
             placed.push(place(Control::TurnLedger(one), rect));
         }
         let room = self.rows_room(page);
-        let (fit, all) = self.ledger_rows(page);
+        let (fit, _) = self.ledger_rows(page);
         if self.cargo.page != LedgerPage::Accounts {
             let half = self.art(6.0);
             let sorted = !self.cargo.page.is_a_table();
@@ -275,25 +282,8 @@ impl Chrome {
                 placed.push(place(Control::LedgerRow(one.id), rect));
             }
         }
-        // The arrows stand beside the page, on the cover, and leave the rows alone.
-        let size = self.art(44.0);
-        let first = self.cargo.first;
-        for (by, there) in [(-1, first > 0), (1, first + fit < all)] {
-            if there {
-                let y = if by < 0 { room.y } else { room.bottom() - size };
-                let control = Control::CargoScroll(by * (fit as i32 - 1).max(1));
-                let x = page.right() + self.art(8.0);
-                placed.push(place(
-                    control,
-                    Rect {
-                        x,
-                        y,
-                        w: size,
-                        h: size,
-                    },
-                ));
-            }
-        }
+        // They stand beside the page, on the cover, and leave the rows alone.
+        placed.extend(self.arrows(self.scrollbar(Roll::Cargo), Control::CargoScroll));
         let ribbon = self.skin.size(&self.board, EXTRA, RIBBON);
         let (w, h) = ribbon.unwrap_or((self.art(104.0), self.art(120.0)));
         let rect = Rect {
@@ -328,6 +318,7 @@ impl Chrome {
             LedgerPage::Accounts => self.draw_accounts(frame, page),
             _ => self.draw_book_list(frame, page),
         }
+        self.draw_bar(frame, Roll::Cargo);
         for placed in self.ledger_buttons() {
             let hover = self.hover == Some(placed.control);
             match placed.control {

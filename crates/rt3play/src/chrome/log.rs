@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use raster2d::Frame;
 
 use super::*;
-use crate::log::{Log, Topic};
+use crate::log::{Event, Log, Topic};
 use crate::options::Lines;
 
 /// How many of the latest stand in the corner, for how long, and how long they fade.
@@ -28,7 +28,7 @@ pub(super) struct Book {
     open: bool,
     hidden: Vec<Topic>,
     /// How many of the events that are not hidden were scrolled past, from the newest.
-    first: usize,
+    pub(super) first: usize,
     /// How many events there were when it was looked at last.
     seen: Option<usize>,
     /// The latest, by their places, and when each came.
@@ -246,45 +246,64 @@ impl Chrome {
             x += w + gap;
         }
         let rows = self.log_rows(panel, y + h + gap);
-        let all = self.book.log.borrow();
-        let oldest = all.events().iter();
-        let oldest = oldest
-            .enumerate()
-            .find(|(_, one)| self.shows_topic(one.topic));
-        let oldest = oldest.map(|(index, _)| index);
-        let more = rows.last().is_some_and(|row| Some(row.index) != oldest);
-        let size = self.art(40.0);
-        let x = panel.right() - self.art(6.0) - size;
-        if self.book.first > 0 {
-            placed.push(Placed {
-                control: Control::LogScroll(-8),
-                rect: Rect {
-                    x,
-                    y: y + h + gap,
-                    w: size,
-                    h: size,
-                },
-                label: "^".to_string(),
-            });
-        }
-        if more {
-            placed.push(Placed {
-                control: Control::LogScroll(8),
-                rect: Rect {
-                    x,
-                    y: panel.bottom() - pad / 2 - size,
-                    w: size,
-                    h: size,
-                },
-                label: "v".to_string(),
-            });
-        }
+        let bar = self.log_bar(panel, y + h + gap);
+        placed.extend(self.arrows(bar, Control::LogScroll));
         placed.extend(rows.into_iter().filter(|row| row.leads).map(|row| Placed {
             control: Control::LogRow(row.index),
             rect: row.rect,
             label: String::new(),
         }));
         placed
+    }
+
+    /// The lines of an event, as wide as there is room.
+    fn lines_of(&self, event: &Event, room: i64) -> Vec<(String, Rgb)> {
+        let mut lines = Vec::new();
+        for (words, ink) in [(&event.words, paint::INK), (&event.why, paint::MUTED)] {
+            let mut broken = self.skin.wrap(&self.board, Face::Body, words, room);
+            if broken.len() > MOST_LINES {
+                broken.truncate(MOST_LINES);
+                if let Some(last) = broken.last_mut() {
+                    last.push_str(" ...");
+                }
+            }
+            lines.extend(broken.into_iter().map(|line| (line, ink)));
+        }
+        lines
+    }
+
+    /// The panel's bar, for rows from `top` down. They are not all of one height: how many
+    /// show is counted from the oldest on.
+    pub(super) fn log_bar(&self, panel: Rect, top: i64) -> Option<Bar> {
+        let (pad, step) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
+        let room = self.words_room(panel);
+        let place = Rect {
+            x: panel.right() - self.art(48.0),
+            y: top,
+            w: self.art(43.0),
+            h: panel.bottom() - pad / 2 - top,
+        };
+        let log = self.book.log.borrow();
+        let events = log.events().iter();
+        let events: Vec<&Event> = events.filter(|one| self.shows_topic(one.topic)).collect();
+        let (mut high, mut shown) = (0, 0);
+        for event in &events {
+            high += self.lines_of(event, room).len().max(1) as i64 * step;
+            if high > place.h {
+                break;
+            }
+            high += self.art(10.0);
+            shown += 1;
+        }
+        let shown = shown.max(1);
+        let first = self.book.first.min(events.len().saturating_sub(shown));
+        self.bar_of(Roll::Log, place, [first, shown, events.len()])
+    }
+
+    /// How wide the words of the panel are, beside their dates and the bar.
+    fn words_room(&self, panel: Rect) -> i64 {
+        let dates = self.skin.width(&self.board, Face::Body, "Mar 0000 ") + self.art(8.0);
+        panel.w - 2 * self.art(14.0) - dates - self.art(40.0)
     }
 
     /// The events that show, the newest first, from `top` down.
@@ -299,17 +318,7 @@ impl Chrome {
         let events = events.filter(|(_, one)| self.shows_topic(one.topic));
         let (mut rows, mut y) = (Vec::new(), top);
         for (index, event) in events.skip(self.book.first) {
-            let mut lines = Vec::new();
-            for (words, ink) in [(&event.words, paint::INK), (&event.why, paint::MUTED)] {
-                let mut broken = self.skin.wrap(&self.board, Face::Body, words, room);
-                if broken.len() > MOST_LINES {
-                    broken.truncate(MOST_LINES);
-                    if let Some(last) = broken.last_mut() {
-                        last.push_str(" ...");
-                    }
-                }
-                lines.extend(broken.into_iter().map(|line| (line, ink)));
-            }
+            let lines = self.lines_of(event, room);
             let h = lines.len().max(1) as i64 * step;
             if y + h > bottom {
                 break;
@@ -344,7 +353,7 @@ impl Chrome {
     }
 
     /// Where the rows of the panel begin.
-    fn log_top(&self) -> Option<i64> {
+    pub(super) fn log_top(&self) -> Option<i64> {
         let buttons = self.log_buttons().into_iter();
         let topics = buttons.filter(|one| matches!(one.control, Control::LogTopic(_)));
         let last = topics.map(|one| one.rect.bottom()).max()?;
@@ -467,6 +476,7 @@ impl Chrome {
                 write(words, r.x + pad / 2 + dates, y, *ink);
             }
         }
+        self.draw_bar(frame, Roll::Log);
         for placed in self.log_buttons() {
             if !matches!(placed.control, Control::LogRow(_)) {
                 self.draw_control(frame, &placed, state);

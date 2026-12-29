@@ -30,6 +30,7 @@
 //! layout is drawn plainly.
 
 mod bank;
+mod bars;
 mod cargo;
 mod cargomap;
 mod ledger;
@@ -46,6 +47,7 @@ mod routes;
 mod rows;
 mod watch;
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::roster::Field;
@@ -64,6 +66,7 @@ use crate::log::Topic;
 use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
+pub use bars::{Bar, Roll};
 use engine::session::StationSize;
 pub use log::BookShown;
 pub use menu::{MenuDo, MenuPage, MenuShown, Wish};
@@ -740,14 +743,21 @@ impl Control {
                     0 => WorksPage::ForSale,
                     _ => WorksPage::Own,
                 };
-                chrome.order = None;
-                (chrome.expanded, chrome.scrolled) = (false, 0);
+                // It is where it was left.
+                let kept = chrome.place_of(list);
+                chrome.order = kept.order;
+                let there = list != List::Industry || kept.page == chrome.works_page;
+                chrome.scrolled = if there { kept.first } else { 0 };
+                chrome.expanded = false;
             }
             Control::Station(id) => {
                 host.inspect_station(id);
             }
             Control::Works(works) => host.show_industry(works),
-            Control::OwnWorks(page) => (chrome.works_page, chrome.scrolled) = (page, 0),
+            Control::OwnWorks(page) => {
+                (chrome.works_page, chrome.scrolled) = (page, 0);
+                chrome.keep_place();
+            }
             Control::SortRows(column) => chrome.sort_rows(column),
             Control::Priority(id) => {
                 // A refusal says itself why.
@@ -868,7 +878,7 @@ impl Control {
                 }
             }
             Control::Expand(tall) => {
-                (chrome.expanded, chrome.scrolled) = (tall, 0);
+                chrome.expanded = tall;
             }
             Control::Scroll(rows) => chrome.scroll(rows),
             Control::Map(by) => chrome.move_map(by),
@@ -1207,6 +1217,8 @@ enum Region {
     Control(Control),
     /// The radar's map.
     Overview,
+    /// The track of a scrollbar, with its plate.
+    Bar(Roll),
     /// Anything else of the window's own: a sheet, the bar, the strip.
     Solid,
 }
@@ -1237,6 +1249,7 @@ pub struct Shown {
     tool: Tool,
     list: (Option<List>, bool, usize),
     sorted: (WorksPage, Option<lists::Order>),
+    rolling: Option<Roll>,
     naming: Option<Naming>,
     train: (bool, Option<OfTrain>),
     roster: roster::Roster,
@@ -1341,6 +1354,10 @@ pub struct Chrome {
     /// comes.
     works_page: WorksPage,
     order: Option<lists::Order>,
+    /// Where each list was when it was last looked at, and the scrollbar's plate that the
+    /// pointer holds, with how far under its top.
+    kept: HashMap<List, bars::Kept>,
+    rolling: Option<(Roll, f64)>,
     /// Which trains the list shows, and in which order.
     roster: roster::Roster,
     /// The cargo the map of one is about, by its name; none for all.
@@ -1576,6 +1593,8 @@ impl Chrome {
             one_train: false,
             works_page: WorksPage::default(),
             order: None,
+            kept: HashMap::new(),
+            rolling: None,
             retiring: None,
             naming: None,
             roster: roster::Roster::default(),
@@ -2043,6 +2062,20 @@ impl Chrome {
         if let Some(placed) = hit {
             return Some(Region::Control(placed.control));
         }
+        let asked = [
+            self.briefing.then(|| self.briefing_rect()),
+            self.result_rect(),
+            self.retire_rect(),
+            self.name_rect(),
+            self.rights_rect(),
+            self.industry_rect(),
+            self.take_rect(),
+            self.train_rect().filter(|_| !self.bare),
+        ];
+        let covered = self.file || asked.iter().flatten().any(|rect| rect.contains(x, y));
+        if let Some(bar) = self.bar_at(x, y).filter(|_| !covered) {
+            return Some(Region::Bar(bar.roll));
+        }
         if sheet.is_some() {
             return Some(Region::Solid);
         }
@@ -2183,7 +2216,18 @@ impl Chrome {
     /// Tells the chrome what the railway is, and which station is
     /// inspected.
     pub fn set_railway(&mut self, railway: Railway, inspected: Option<usize>) {
+        // While rows come and go the first that shows stays, and not its number. In a list
+        // that only changes its order one stays where one is.
+        let lists = self.list().is_some() && self.scrolled > 0;
+        let before = lists.then(|| (self.listed(), self.first_row()));
         self.railway = railway;
+        if let Some((count, Some(first))) = before {
+            if self.listed() != count {
+                let rows = self.row_controls();
+                let place = rows.iter().position(|row| *row == first);
+                self.scrolled = place.unwrap_or(self.scrolled);
+            }
+        }
         self.inspected = inspected;
     }
 
@@ -2251,11 +2295,39 @@ impl Chrome {
         (first..self.listed()).zip(places).collect()
     }
 
+    /// What each row of the open list is, from its first to its last.
+    fn row_controls(&self) -> Vec<Control> {
+        let railway = &self.railway;
+        match self.showing() {
+            Pane::Trains => self.train_row_controls(),
+            Pane::Industries => (0..railway.industries.len())
+                .map(Control::PickIndustry)
+                .collect(),
+            Pane::Market => {
+                let works = self.works_listed().into_iter();
+                works.map(|one| Control::Works(one.works)).collect()
+            }
+            Pane::Companies => {
+                let companies = railway.companies.iter();
+                companies.map(|one| Control::Firm(one.id)).collect()
+            }
+            _ => {
+                let stations = railway.stations.iter();
+                stations.map(|one| Control::Station(one.id)).collect()
+            }
+        }
+    }
+
+    fn first_row(&self) -> Option<Control> {
+        self.row_controls().get(self.scrolled).copied()
+    }
+
     fn scroll(&mut self, rows: i32) {
         let shown = self.list_rows();
         let last = self.listed().saturating_sub(shown.len());
         let first = shown.first().map_or(0, |(index, _)| *index);
         self.scrolled = first.saturating_add_signed(rows as isize).min(last);
+        self.keep_place();
     }
 
     /// The rows of the open list, from the first to the last that is shown.
@@ -2338,6 +2410,7 @@ impl Chrome {
             tool: self.tool,
             list: (self.list, self.expanded, self.scrolled),
             sorted: (self.works_page, self.order),
+            rolling: self.rolling.map(|(roll, _)| roll),
             train: (self.one_train, self.retiring),
             naming: self.naming.clone(),
             roster: self.roster.clone(),
@@ -3030,56 +3103,27 @@ impl Chrome {
                 .chain(folds)
                 .collect()
             }
-            list @ (Pane::Stations
-            | Pane::Trains
-            | Pane::Industries
-            | Pane::Market
-            | Pane::Companies) => {
+            Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market | Pane::Companies => {
                 let mut placed = bound(&[Control::Expand(!self.expanded)]);
                 placed.extend(self.close_button());
                 let rows = self.list_rows();
-                let trains = match list {
-                    Pane::Trains => self.train_row_controls(),
-                    _ => Vec::new(),
-                };
-                let works: Vec<usize> = match list {
-                    Pane::Market => self.works_listed().iter().map(|one| one.works).collect(),
-                    _ => Vec::new(),
-                };
-                let (first, last) = (rows.first().copied(), rows.last().copied());
-                placed.extend(rows.iter().map(|(index, rect)| Placed {
-                    control: match list {
-                        Pane::Trains => trains[*index],
-                        Pane::Industries => Control::PickIndustry(*index),
-                        Pane::Market => Control::Works(works[*index]),
-                        Pane::Companies => Control::Firm(self.railway.companies[*index].id),
-                        _ => Control::Station(self.railway.stations[*index].id),
-                    },
-                    rect: *rect,
-                    label: String::new(),
+                let controls = self.row_controls();
+                placed.extend(rows.iter().filter_map(|(index, rect)| {
+                    Some(Placed {
+                        control: *controls.get(*index)?,
+                        rect: *rect,
+                        label: String::new(),
+                    })
                 }));
                 // Over the rows, so they come after them.
                 let own = rows
                     .iter()
-                    .filter_map(|(index, rect)| match trains.get(*index) {
+                    .filter_map(|(index, rect)| match controls.get(*index) {
                         Some(Control::Train(id)) => self.priority_button(*id, *rect),
                         _ => None,
                     });
                 placed.extend(own);
-                if rows.len() < self.listed() {
-                    if let (Some((_, first)), Some((_, last))) = (first, last) {
-                        let (w, h) = (self.art(40.0), self.art(48.0));
-                        let x = first.right() + self.art(8.0);
-                        for (rows, y) in [(-1, first.y), (1, last.bottom() - h)] {
-                            let control = Control::Scroll(rows);
-                            placed.push(Placed {
-                                control,
-                                rect: Rect { x, y, w, h },
-                                label: places::label(control).to_string(),
-                            });
-                        }
-                    }
-                }
+                placed.extend(self.arrows(self.scrollbar(Roll::Rows), Control::Scroll));
                 placed.extend(self.sort_button());
                 placed.extend(self.over_the_rows());
                 placed
@@ -3430,6 +3474,12 @@ impl Chrome {
                     town: None,
                 });
         }
+        if let (Some(Region::Bar(roll)), Some((_, y))) = (self.pressed, position) {
+            match self.scrollbar(roll).filter(|_| began) {
+                Some(bar) => self.press_bar(bar, y),
+                None => self.drag_bar(y),
+            }
+        }
         if !now.primary && before.primary && self.captured {
             // The press ends: a click only over the control it began on.
             if let (Some(Region::Control(pressed)), Some(Region::Control(over))) =
@@ -3486,6 +3536,7 @@ impl Chrome {
         if !held {
             self.captured = false;
             self.pressed = None;
+            self.rolling = None;
             self.on_town = false;
         }
         let over_control = match over {

@@ -3,6 +3,7 @@
 //! look for the row under the pointer and one for the chosen, and headings that sort. The list
 //! of industry speaks it whole.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use raster2d::{Frame, Rgb};
@@ -30,20 +31,29 @@ pub(crate) struct Order {
 }
 
 /// A column of a list: its heading, its width in the art's pixels, its share of what room is
-/// left, and whether its words end at its right.
+/// left, whether its words end at its right, and the longest that stands in it. Where there is
+/// little room the first column gives way.
 pub(super) struct Column {
     head: &'static str,
     wide: f64,
     grows: f64,
     right: bool,
+    longest: &'static str,
 }
 
-const fn column(head: &'static str, wide: f64, grows: f64, right: bool) -> Column {
+const fn column(
+    head: &'static str,
+    wide: f64,
+    grows: f64,
+    right: bool,
+    longest: &'static str,
+) -> Column {
     Column {
         head,
         wide,
         grows,
         right,
+        longest,
     }
 }
 
@@ -56,13 +66,13 @@ const BACK: usize = 5;
 const OWNER: usize = 6;
 
 const WORKS: [Column; 7] = [
-    column("Industry", 304.0, 1.0, false),
-    column("Takes in", 96.0, 0.6, false),
-    column("Makes", 76.0, 0.3, false),
-    column("Last year", 156.0, 0.4, true),
-    column(PRICES, 82.0, 0.3, true),
-    column("Earns back", 98.0, 0.3, true),
-    column("Owner", 66.0, 0.3, true),
+    column("Industry", 304.0, 1.0, false, ""),
+    column("Takes in", 96.0, 0.6, false, ""),
+    column("Makes", 76.0, 0.3, false, ""),
+    column("Last year", 156.0, 0.4, true, "-$8,888K"),
+    column(PRICES, 82.0, 0.3, true, "$88,888K"),
+    column("Earns back", 98.0, 0.3, true, "88 years"),
+    column("Owner", 66.0, 0.3, true, ""),
 ];
 /// The heading of what is for sale; one's own have what they are worth there.
 const PRICES: &str = "Price";
@@ -75,11 +85,11 @@ pub(super) const PROFIT: usize = 3;
 pub(super) const SPEED: usize = 4;
 
 const TRAINS: [Column; 5] = [
-    column("Train", 484.0, 1.0, false),
-    column("On board", 94.0, 0.1, true),
-    column("Last trip", 86.0, 0.1, true),
-    column("This year", 94.0, 0.1, true),
-    column("Speed", 98.0, 0.0, true),
+    column("Train", 484.0, 1.0, false, ""),
+    column("On board", 94.0, 0.1, true, "$888K"),
+    column("Last trip", 86.0, 0.1, true, "$888K"),
+    column("This year", 94.0, 0.1, true, "-$8,888"),
+    column("Speed", 98.0, 0.0, true, "888 mph"),
 ];
 
 /// What a list is sorted by: a number, the largest first, or words, from A on. What is not
@@ -216,21 +226,46 @@ impl Chrome {
             return Vec::new();
         }
         let pad = self.art(8.0);
-        let wide: i64 = columns.iter().map(|one| self.art(one.wide)).sum();
-        let left = (row.w - 2 * pad - wide) as f64;
-        let shares: f64 = columns.iter().map(|one| one.grows).sum();
-        let mut x = row.x + pad;
-        let place = |one: &Column| {
-            // Where there is not enough room all give the same share of theirs.
-            let w = match left >= 0.0 {
-                true => self.art(one.wide) + (left * one.grows / shares) as i64,
-                false => self.art(one.wide) * (row.w - 2 * pad) / wide,
+        let bars = columns
+            .iter()
+            .position(|one| one.head == WORKS[EARNED].head);
+        let needs = |nth: usize, one: &Column| {
+            let words = self.skin.width(&self.board, Face::Body, one.longest);
+            // Where the years stand as bars beside the last one's figure.
+            let beside = match bars == Some(nth) {
+                true => self.art(8.0) + BARS as i64 * self.art(8.0).max(3),
+                false => 0,
             };
+            // Its arrow stands beside the heading.
+            let head = self.skin.width(&self.board, Face::Small, one.head) + self.art(18.0);
+            (words + beside + self.art(14.0)).max(head)
+        };
+        let widths = columns.iter().enumerate();
+        let mut widths: Vec<i64> = widths
+            .map(|(nth, one)| self.art(one.wide).max(needs(nth, one)))
+            .collect();
+        let mut left = row.w - 2 * pad - widths.iter().sum::<i64>();
+        if let Some(bars) = bars.filter(|_| left < 0) {
+            // Fewer years are enough then.
+            let less = (self.art(8.0).max(3) * 4).min(-left);
+            widths[bars] -= less;
+            left += less;
+        }
+        if left < 0 {
+            widths[0] = (widths[0] + left).max(self.art(60.0));
+        } else {
+            let shares: f64 = columns.iter().map(|one| one.grows).sum();
+            for (w, one) in widths.iter_mut().zip(columns) {
+                *w += (left as f64 * one.grows / shares) as i64;
+            }
+        }
+        let mut x = row.x + pad;
+        let place = |w: i64| {
             let rect = Rect { x, w, ..row };
             x += w;
             rect
         };
-        columns.iter().map(place).collect()
+        widths.into_iter().map(place).collect()
     }
 
     /// The tabs of the list's pages and its headings, over its rows.
@@ -286,6 +321,7 @@ impl Chrome {
             turned: again.is_some_and(|order| !order.turned),
         });
         self.scrolled = 0;
+        self.keep_place();
     }
 
     pub(super) fn draw_works_page(&self, frame: &mut Frame, page: WorksPage, r: Rect, look: Look) {
@@ -343,8 +379,10 @@ impl Chrome {
         let w = self.skin.width(&self.board, Face::Small, head);
         let line = self.skin.line(&self.board, Face::Small);
         let side = self.art(8.0).max(4);
+        // The arrow has the end of the heading, so that it cannot be taken for a neighbour's.
+        let arrow = if by.is_some() { side + 3 } else { 0 };
         let x = match own.right {
-            true => r.right() - w,
+            true => r.right() - w - arrow,
             false => r.x,
         };
         let y = r.y + self.art(2.0);
@@ -362,11 +400,7 @@ impl Chrome {
         }
         if let Some(order) = by {
             // Down where the largest, or A, is at the top.
-            let x = if own.right {
-                x - 2 * side
-            } else {
-                x + w + side
-            };
+            let x = x + w + 3;
             for step in 0..side {
                 let wide = if order.turned { step } else { side - 1 - step };
                 let y = y + (line - side) / 2 + step;
@@ -436,8 +470,21 @@ impl Chrome {
             false => at.x,
         };
         let limit = at.right() + i64::from(right);
+        let words = self.cut_short(words, limit - x);
         self.skin
-            .write(frame, &self.board, Face::Body, words, (x, y), ink, limit);
+            .write(frame, &self.board, Face::Body, &words, (x, y), ink, limit);
+    }
+
+    /// Words that end in dots where there is no room for all of them.
+    fn cut_short<'a>(&self, words: &'a str, room: i64) -> Cow<'a, str> {
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        if wide(words) <= room {
+            return Cow::Borrowed(words);
+        }
+        let ends = words.char_indices().rev().map(|(end, _)| end);
+        let short = |end: usize| format!("{}...", words[..end].trim_end_matches([' ', '(']));
+        let fits = ends.map(short).find(|words| wide(words) <= room);
+        Cow::Owned(fits.unwrap_or_default())
     }
 
     pub(super) fn draw_works_row(&self, frame: &mut Frame, works: usize, r: Rect, look: Look) {
@@ -450,18 +497,21 @@ impl Chrome {
         let gap = self.art(10.0);
 
         let mut name = at[NAME];
-        if let Some(painting) = self.skin.building(&one.model) {
-            let h = r.h - self.art(6.0);
-            let w = (h as f64 * PAINTING).round() as i64;
+        // The painting leaves room for the words, and is not there where it would be a stamp.
+        let words = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let room = name.w - gap - self.art(8.0) - words("Furniture Factory");
+        let high = r.h - self.art(6.0);
+        let w = ((high as f64 * PAINTING).round() as i64).min(room);
+        let painting = self.skin.building(&one.model);
+        if let Some(painting) = painting.filter(|_| w >= high * 3 / 4) {
             let place = Rect {
                 x: name.x,
-                y: r.y + (r.h - h) / 2,
+                y: r.y + (r.h - high) / 2,
                 w,
-                h,
+                h: high,
             };
-            let size = Some((w, h));
-            self.skin
-                .image(frame, &self.board, (&painting, 0), (place.x, place.y), size);
+            let room = [place.x, place.y, place.w, place.h];
+            self.skin.middle_of(frame, (&painting, 0), room, PAINTING);
             paint::edge(frame, place, WOOD_EDGE);
             name.x += w + gap;
             name.w -= w + gap;
@@ -480,7 +530,9 @@ impl Chrome {
                 let ink = if last < 0.0 { REFUSED } else { PAID };
                 self.cell(frame, earned, (0, 1), &signed(last), (ink, true));
                 // Before the figures, which are never wider than this.
-                earned.w -= self.skin.width(&self.board, Face::Body, "-$8,888K");
+                earned.w -= self
+                    .skin
+                    .width(&self.board, Face::Body, WORKS[EARNED].longest);
                 self.draw_years(frame, earned, &one.years);
             }
             None => self.cell(frame, earned, (0, 1), "new", (MUTED, true)),
@@ -540,7 +592,8 @@ impl Chrome {
     /// The years' results as bars over and under a line, the last one at the right.
     fn draw_years(&self, frame: &mut Frame, at: Rect, years: &[f64]) {
         let (wide, step) = (self.art(6.0).max(2), self.art(8.0).max(3));
-        let years = &years[years.len().saturating_sub(BARS)..];
+        let fit = ((at.w - self.art(8.0)) / step).max(0) as usize;
+        let years = &years[years.len().saturating_sub(BARS.min(fit))..];
         let most = years.iter().fold(1.0_f64, |most, one| most.max(one.abs()));
         let loses = years.iter().any(|one| *one < 0.0);
         let earns = years.iter().any(|one| *one > 0.0);
@@ -569,9 +622,7 @@ impl Chrome {
                 true => (foot + 1, REFUSED),
                 false => (foot - h, PAID),
             };
-            if x >= at.x {
-                text::rect(frame, x, y, wide, h, ink);
-            }
+            text::rect(frame, x, y, wide, h, ink);
             x += step;
         }
     }

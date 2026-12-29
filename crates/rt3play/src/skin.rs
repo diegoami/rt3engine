@@ -712,6 +712,37 @@ impl Skin {
         own.or_else(|| Some("2DDefaultBuilding.imb".to_string()).filter(known))
     }
 
+    /// Draws an image as high as a place, so wide as it then is, and of that the middle that
+    /// the place has room for. `false` as [`Skin::image`].
+    pub fn middle_of(
+        &self,
+        frame: &mut Frame,
+        (bag, index): (&str, usize),
+        [x, y, w, h]: [i64; 4],
+        ratio: f64,
+    ) -> bool {
+        let whole = ((h as f64 * ratio).round() as i64).max(w);
+        let (Ok(wide), Ok(high)) = (u32::try_from(whole), u32::try_from(h)) else {
+            return false;
+        };
+        if w <= 0 || h <= 0 {
+            return false;
+        }
+        let Some(picture) = self.picture(bag, index, wide, high) else {
+            return false;
+        };
+        let part = Picture {
+            w: w as u32,
+            h: high,
+            rgba: (picture.rgba.chunks_exact(whole as usize * 4))
+                .flat_map(|row| &row[(whole - w) as usize / 2 * 4..][..w as usize * 4])
+                .copied()
+                .collect(),
+        };
+        part.over(frame, x, y, None);
+        true
+    }
+
     /// How wide the picture of a cargo stands on a board; 0 where there is none.
     pub fn cargo_width(&self, board: &Board, cargo: Option<&str>) -> i64 {
         let picture = self.cargo_picture(cargo);

@@ -4,7 +4,7 @@
 use raster2d::{Frame, Rgb};
 
 use super::places::{self, Closed};
-use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region};
+use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region, Roll};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
 use crate::edition;
@@ -541,14 +541,12 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(rows)
-            | Control::NewsScroll(rows)
-            | Control::CargoScroll(rows)
-            | Control::TableScroll(rows)
-            | Control::BankScroll(rows) => {
-                let arrow = if rows < 0 { ARROW_UP } else { ARROW_DOWN };
-                self.game_image(frame, arrow + usize::from(down), r)
-            }
+            Control::Scroll(by) => self.arrow(frame, r, Roll::Rows, by, down),
+            Control::NewsScroll(by) => self.arrow(frame, r, Roll::News, by, down),
+            Control::CargoScroll(by) => self.arrow(frame, r, Roll::Cargo, by, down),
+            Control::TableScroll(by) => self.arrow(frame, r, Roll::Table, by, down),
+            Control::BankScroll(by) => self.arrow(frame, r, Roll::Bank, by, down),
+            Control::LogScroll(by) => self.arrow(frame, r, Roll::Log, by, down),
             Control::Camera(camera) => match camera {
                 Camera::MapRight => self.game_control(frame, 2043, r, down),
                 Camera::MapLeft => self.game_control(frame, 2044, r, down),
@@ -892,6 +890,11 @@ impl Chrome {
         }
     }
 
+    fn arrow(&self, frame: &mut Frame, r: Rect, roll: Roll, by: i32, down: bool) -> bool {
+        self.draw_arrow(frame, r, roll, by > 0, down);
+        true
+    }
+
     /// The list of stations or trains, under its rows; tall, it stands over the
     /// world.
     fn draw_list(&self, frame: &mut Frame) {
@@ -902,6 +905,7 @@ impl Chrome {
             }
             edge(frame, room, WOOD_EDGE);
         }
+        self.draw_bar(frame, Roll::Rows);
         if let Some(tab) = self.expand_tab() {
             self.skin
                 .image(frame, &self.board, (GAME, EXPAND_TAB), (tab.x, tab.y), None);
