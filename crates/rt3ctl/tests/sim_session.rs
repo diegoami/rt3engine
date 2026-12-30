@@ -187,6 +187,8 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     kept["boot"]["rivals"] = json!(11);
     assert_eq!(kept["boot"]["money"], 5);
     kept["boot"]["money"] = json!(4);
+    assert_eq!(kept["boot"]["trains"], 10);
+    kept["boot"]["trains"] = json!(9);
     kept["state_sha256"] = json!(first);
     let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";
     assert!(clears(&pair), "a new one has them in the way");

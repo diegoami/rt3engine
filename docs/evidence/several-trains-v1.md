@@ -113,8 +113,11 @@ would have to turn on the spot is sent anew, as by new stops: it loses its goods
 > dbd84e91, train 16, tick 4,320). An undo now looks over all points of a place. Kept games replay as
 > before: an undo that was refused is in no log, and one that went finds the same ways.
 >
-> **Open:** a *build* while a train is on such a place loses its way too, and sets it on its first stop.
-> Kept logs have that in them, so to mend it takes a new version of the rules for trains.
+> **Since version 10 of `trains`** a build finds the way in the same manner. Before, whoever laid track
+> while a train was on such a place saw it jump back to its first stop: kept games have that in them
+> and keep the number they began with. Taking down track, a merger and a train that is sent elsewhere
+> look the way up in the same place of the code and are mended with it. What draws a train or its way,
+> and what is served or wired along it, goes by the ground itself and was never wrong.
 
 **Money.** Every train has its price in the books, its upkeep and its receipts, which now
 name the train. Trip costs are each train's own. The loads hauled are counted for the
