@@ -38,6 +38,7 @@ lost, the digest of the last state. A blank in a map's name is written `_`.
 | `stations-seeds-421-424` | 11ce940d, version 8 against `objective-10`, which takes a line's new stations back with it ([bot-stations-v1.md](../bot-stations-v1.md)) | 8, 10 | **holds**: better in 7, worse in 6, one company fewer lost; stations without a line 218 and 0 |
 | `branch-seeds-443-446` | dbd84e91, version 10 against `objective-11`, whose lines leave its own track where that is worth it ([bot-branch-v1.md](../bot-branch-v1.md)) | 10, 11 | **missed** by one company: better in 19, worse in 9, points 171 and 189, companies lost 13 and 15 |
 | `branch-seeds-453-456` | 6a2ad630, the second round, with a mend: what cannot be taken back is no longer left | 10, 11 | **holds**: better in 27, worse in 7, points 166 and 197, companies lost 7 and 7 |
+| `stops-seeds-447-450` | 38dc2c40, version 11 against `objective-12`, which puts stations at industry by its own track ([bot-stops-v1.md](../bot-stops-v1.md)) | 11, 12 | **holds**, narrowly: better in 7, worse in 8, points 187 and 182, companies lost 13 and 14; 3.7 such stations a game |
 
 **The lists of games** that `tools/bot-versions.sh` plays, a map and a seed in a line: `rights-games.txt`, `new-rules-games.txt`, `bonus-games.txt`,
 `wire-games.txt`, `look-games.txt`, `mirrored-games.txt` and `mirrored-again-games.txt`. `worth-watching.tsv` is no trial: the games of [games-worth-watching.md](../../games-worth-watching.md), which

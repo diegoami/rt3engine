@@ -14,6 +14,7 @@
 | **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged, not in use.** Commit 331293f4, and `look-sooner.patch` |
 | **Version 10** (a line that is not kept takes its new stations with it) | [bot-stations-v1.md](../evidence/bot-stations-v1.md) | its trial **holds**, `--controller objective-10` |
 | **Version 11** (a new line leaves its own track where that is worth it) | [bot-branch-v1.md](../evidence/bot-branch-v1.md) | missed its first trial by one lost company, **holds** in the second with 27 better and 7 worse; in use |
+| **Version 12** (stations at industry by its own track) | [bot-stops-v1.md](../evidence/bot-stops-v1.md) | its trial **holds**, narrowly; off until v0.12.0 is tagged, `--controller objective-12` |
 | Our bot can play the original by itself, through saves and orders | [mirror-ten-years-v1.md](../evidence/mirror-ten-years-v1.md) | seen: two whole games, 71 of 71 orders of the first found in its saves |
 | One month of ours from a save of the original comes to nearly its cash | the same | half of 120 months within $655; worse with a large company (single months up to $185,000 off, not looked into) |
 | The bot of the mirror plays as well as the bot without it | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | **NOT shown: missed** (14 better, 19 worse, 11 companies lost for 7). Two faults mended since, second round not played |
