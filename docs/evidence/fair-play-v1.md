@@ -191,3 +191,5 @@ then the game holds the same orders as if they had been given there.
 | `told` | the diary at the end; decides nothing |
 | `told_of_trips` | the trips of its own trains; none in a game of a save |
 | `works` | the industries by place, to know its own again; for its memory |
+| `reaches` | whether a station of a size would reach an industry; see `station_reach` |
+| `replace` | puts the copy of the game on which a station is tried in the place of the game, and back; nothing is read by it |

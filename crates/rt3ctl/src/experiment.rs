@@ -36,6 +36,7 @@ enum Strategy {
     ObjectiveSeeing,
     ObjectiveBefore,
     ObjectiveOnTrial,
+    ObjectiveWithStops,
     Freight,
     Investor,
 }
@@ -48,6 +49,7 @@ impl Strategy {
             Self::ObjectiveSeeing => "objective-1",
             Self::ObjectiveBefore => "objective-8",
             Self::ObjectiveOnTrial => "objective-11",
+            Self::ObjectiveWithStops => "objective-12",
             Self::Freight => "freight",
             Self::Investor => "investor",
         }
@@ -122,9 +124,10 @@ impl Config {
                     "objective-1" => Strategy::ObjectiveSeeing,
                     "objective-8" => Strategy::ObjectiveBefore,
                     "objective-11" => Strategy::ObjectiveOnTrial,
+                    "objective-12" => Strategy::ObjectiveWithStops,
                     "freight" => Strategy::Freight,
                     _ => return Err(
-                        "choose scripted, objective, objective-1, objective-8, objective-11, freight or investor"
+                        "choose scripted, objective, objective-1, objective-8, objective-11, objective-12, freight or investor"
                             .into(),
                     ),
                 },
@@ -219,6 +222,7 @@ impl Job<'_> {
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
             Strategy::ObjectiveBefore => identity["bot"] = json!(player::BOT_BEFORE),
             Strategy::ObjectiveOnTrial => identity["bot"] = json!(player::BOT_ON_TRIAL),
+            Strategy::ObjectiveWithStops => identity["bot"] = json!(player::BOT_WITH_STOPS),
             _ => {}
         }
         if cfg.anew {
@@ -279,6 +283,7 @@ impl Job<'_> {
                 Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
                 Strategy::ObjectiveBefore => player::Planning::ObjectiveBefore,
                 Strategy::ObjectiveOnTrial => player::Planning::ObjectiveOnTrial,
+                Strategy::ObjectiveWithStops => player::Planning::ObjectiveWithStops,
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -288,6 +293,7 @@ impl Job<'_> {
         let mut result = json!({"schema":1,"boot":boot,"opening":opening,"finish":finish(&play.session,cfg.ordinary)?,"verified":false,
           "timing_s":{"loading":loading.as_secs_f64(),"simulation":play.simulation.as_secs_f64(),
           "strategy":elapsed.saturating_sub(play.simulation).as_secs_f64(),"persistence":0.0,"verification":0.0}});
+        result["works"] = play.stops.clone();
         result["years"]=Value::Array(play.years.iter().map(|y|json!({"year":y.year,"cash":y.cash,"revenue":y.revenue,"costs":y.costs,"debt":y.debt,"net_worth":y.net_worth,"trains":y.trains,"industry":y.industry})).collect());
         Ok((play, result))
     }
@@ -527,7 +533,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-11|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-11|objective-12|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

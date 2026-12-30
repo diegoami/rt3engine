@@ -143,6 +143,9 @@ impl Player {
                 "number": town.station,
                 "shut": town.shut,
                 "closed": town.closed.map(|(id, price)| json!([id, exact(price)])),
+                // A stop at an industry stands after the towns of the map.
+                "works": town.works.map(|_| at(town.at)),
+                "industry": town.works.and_then(|id| there(&works, id)),
             })
         });
         let looks = look(&self.session);
@@ -244,6 +247,22 @@ impl Player {
         let start = i32::try_from(kept["start"].as_i64()?).ok()?;
         let mut bot = Player::new(session, style, start);
         let towns = kept["towns"].as_array()?;
+        let industry = works(&bot.session);
+        for kept in towns.iter().skip(bot.towns.len()) {
+            let own = maybe(&kept["industry"], place)?;
+            let own = own.and_then(|at| nearest(industry.iter().copied(), at));
+            bot.towns.push(Town {
+                name: kept["name"].as_str()?.to_string(),
+                at: place(&kept["works"])?,
+                goods: Vec::new(),
+                travellers: Vec::new(),
+                station: None,
+                shut: false,
+                closed: None,
+                // One that is closed has no number that any has.
+                works: Some(own.unwrap_or(usize::MAX)),
+            });
+        }
         let named = |(town, kept): (&Town, &Value)| kept["name"] == town.name.as_str();
         if towns.len() != bot.towns.len() || !bot.towns.iter().zip(towns).all(named) {
             return None;

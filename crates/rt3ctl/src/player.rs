@@ -51,6 +51,7 @@ mod places;
 mod services;
 pub mod shunned;
 mod sight;
+mod stops;
 mod wire;
 mod works;
 
@@ -80,7 +81,7 @@ use engine::schedule::Consist;
 pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::{BOT_BEFORE, BOT_ON_TRIAL, BOT_VERSION};
+pub(crate) use sight::{BOT_BEFORE, BOT_ON_TRIAL, BOT_VERSION, BOT_WITH_STOPS};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -215,6 +216,8 @@ pub struct Play {
     /// What it did, for a reader.
     pub diary: Vec<String>,
     pub decisions: Vec<Value>,
+    /// The stations it put at industry, and what its trains hauled for some.
+    pub stops: Value,
     pub simulation: Duration,
     pub session: Session,
 }
@@ -249,6 +252,8 @@ struct Town {
     shut: bool,
     /// The territory whose rights it takes, and their price.
     closed: Option<(i32, f64)>,
+    /// It is no town but a station at an industry by the bot's own track (`stops.rs`): which.
+    works: Option<usize>,
 }
 
 /// A train and where it was sent.
@@ -366,6 +371,13 @@ struct Player {
     leaves_nothing: bool,
     /// Whether a new line may leave its own track anywhere (`branch.rs`): version 11, on trial.
     branches_off: bool,
+    /// Whether it puts stations at industry by its own track (`stops.rs`): version 12.
+    stops_at_works: bool,
+    /// Those it could build, and the month it looked in.
+    stops: (Option<u32>, Vec<stops::Stop>),
+    /// What those that it built brought, and what its trains haul for industry: for the record.
+    told_stops: Vec<stops::Told>,
+    haul: stops::Haul,
     /// The game, and how many decisions were told, before houses were taken down for the last
     /// line, where that may have to be taken back.
     before_houses: Option<(Box<Session>, usize)>,
@@ -552,6 +564,8 @@ pub(crate) enum Planning {
     ObjectiveBefore,
     /// The version that is on trial, `sight::BOT_ON_TRIAL`.
     ObjectiveOnTrial,
+    /// The one with stations at industry, `sight::BOT_WITH_STOPS`.
+    ObjectiveWithStops,
     Freight,
 }
 
@@ -588,18 +602,22 @@ pub(crate) fn controlled_with_objectives(
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
     let in_use = matches!(planning, Planning::Objective);
-    let on_trial = matches!(planning, Planning::ObjectiveOnTrial);
+    let branches = matches!(planning, Planning::ObjectiveOnTrial);
+    let stops = matches!(planning, Planning::ObjectiveWithStops);
+    let on_trial = branches || stops;
     if in_use || on_trial || matches!(planning, Planning::ObjectiveBefore) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
     player.leaves_nothing = in_use || on_trial;
-    player.branches_off = on_trial;
+    player.branches_off = branches;
+    player.stops_at_works = stops;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
         false => player.run(options),
     };
+    let stops = player.record_of_stops();
     Ok(Play {
         map: map.to_string(),
         seed,
@@ -609,6 +627,7 @@ pub(crate) fn controlled_with_objectives(
         steps,
         goods: player.goods,
         waiting: player.seen[0] as f64 / player.seen[1].max(1) as f64,
+        stops,
         diary: player.diary,
         decisions: player.decisions,
         simulation: player.simulation,
@@ -826,6 +845,7 @@ impl Player {
             station: None,
             shut: false,
             closed: None,
+            works: None,
         };
         let places = session.places().iter();
         let mut towns: Vec<Town> = places.map(|place| town(&place.name, place.at)).collect();
@@ -848,6 +868,10 @@ impl Player {
             with_line: 1,
             leaves_nothing: false,
             branches_off: false,
+            stops_at_works: false,
+            stops: (None, Vec::new()),
+            told_stops: Vec::new(),
+            haul: stops::Haul::default(),
             before_houses: None,
             before_trial: None,
             offers: Vec::new(),
@@ -1017,6 +1041,10 @@ impl Player {
         again.feed_existing_factories = self.feed_existing_factories;
         again.leaves_nothing = self.leaves_nothing;
         again.branches_off = self.branches_off;
+        again.stops_at_works = self.stops_at_works;
+        again.stops = std::mem::take(&mut self.stops);
+        again.told_stops = std::mem::take(&mut self.told_stops);
+        again.haul = std::mem::take(&mut self.haul);
         again.preferred_answer = self.preferred_answer.take();
         again.shuns = std::mem::take(&mut self.shuns);
         again.diary = std::mem::take(&mut self.diary);
@@ -1359,7 +1387,8 @@ impl Player {
     fn look_round(&mut self) {
         self.try_from_here();
         for town in 0..self.towns.len() {
-            if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
+            let known = &self.towns[town];
+            if known.station.is_some() || !known.goods.is_empty() || known.works.is_some() {
                 continue;
             }
             let rights = self.session.rights();
@@ -1474,6 +1503,7 @@ impl Player {
     /// which a year ends is not seen.
     fn read_accounts(&mut self) {
         let now = self.now();
+        let mut brought = Vec::new();
         for train in self.session.trains() {
             let service = self.services.iter_mut().find(|one| one.train == train.id);
             let (Some(service), Some(of)) = (service, train.operating) else {
@@ -1485,7 +1515,11 @@ impl Player {
             let from = if anew { (0.0, 0.0) } else { service.stood };
             let line = (now, stands.0 - from.0, stands.1 - from.1);
             service.account.push(line);
+            brought.push((service.ends, line.1 - line.2));
             service.stood = stands;
+        }
+        for (ends, sum) in brought {
+            self.tell_of_stops(ends, sum);
         }
     }
 
@@ -1521,11 +1555,18 @@ impl Player {
         for one in lost {
             self.note(format!("train {} crashed", one.train));
         }
+        let mut hauled = Vec::new();
         for trip in told_of_trips(&self.session, self.of_a_save) {
             if trip.trip <= self.trips_seen {
                 continue;
             }
             for line in &trip.cargo {
+                hauled.push((
+                    trip.from.clone(),
+                    trip.to.clone(),
+                    line.cargo.clone(),
+                    line.loads,
+                ));
                 let sum = self.goods.entry(line.cargo.clone()).or_default();
                 sum.0 += line.loads;
                 sum.1 += line.dollars;
@@ -1542,6 +1583,9 @@ impl Player {
         self.seen[1] += trains.len() as u64;
         let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
+        for (from, to, cargo, loads) in hauled {
+            self.count_works_loads([&from, &to], &cargo, loads);
+        }
     }
 
     /// What a train brought in the last year.
@@ -1954,7 +1998,10 @@ impl Player {
 
     /// Whether the company has the rights at both.
     fn allowed(&self, ends: [usize; 2]) -> bool {
-        ends.iter().all(|town| self.towns[*town].closed.is_none())
+        // A stop at an industry whose station was taken away is no place any more.
+        let there = |town: &Town| town.works.is_none() || town.station.is_some();
+        ends.iter()
+            .all(|town| self.towns[*town].closed.is_none() && there(&self.towns[*town]))
     }
 
     /// Every plan of a line or a train, within `most` dollars.
@@ -3143,6 +3190,12 @@ impl Player {
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
         let line = best.as_ref().map_or(0.0, Plan::return_per_dollar);
+        if self.stop_at_works(line, most, left, full.then_some(least_brought)) {
+            if let Some((train, _)) = least {
+                self.retire(train);
+            }
+            return true;
+        }
         if self.buy_what_beats(line, goal, left, most) {
             return true;
         }

@@ -33,6 +33,10 @@ pub(crate) const BOT_BEFORE: u32 = 8;
 /// `docs/evidence/bot-branch-v1.md`).
 pub(crate) const BOT_ON_TRIAL: u32 = 11;
 
+/// The version that puts stations at industry by its own track, played as `objective-12`
+/// (`stops.rs`, `docs/evidence/bot-stops-v1.md`).
+pub(crate) const BOT_WITH_STOPS: u32 = 12;
+
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
 const BY_WAY: [(f64, f64); 5] = [
