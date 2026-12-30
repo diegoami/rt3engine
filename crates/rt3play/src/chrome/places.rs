@@ -499,6 +499,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Size(StationSize::Large) => "Large",
         Control::Enlarge(..) => "Enlarge",
         Control::AllTrains => "All trains",
+        Control::TurnTrain(by) => match by < 0 {
+            true => "<",
+            false => ">",
+        },
         // The cargo's name stands on it.
         Control::MapCargo(_) | Control::Overlook(_) => "",
         Control::SortTrains(true) => "Find and sort",
@@ -1113,6 +1117,13 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::OwnWorks(WorksPage::All) => (
             "All industry",
             "List every industry on the map, whoever has it.",
+        ),
+        Control::TurnTrain(by) => (
+            match by < 0 {
+                true => "The train before",
+                false => "The train after",
+            },
+            "Look at your trains one after another, by their numbers.",
         ),
         Control::SortRows(_) => (
             "Sort by this",

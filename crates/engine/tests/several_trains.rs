@@ -305,9 +305,8 @@ fn crooked(version: u32) -> Session {
     session
 }
 
-#[test]
-fn a_new_way_is_taken_from_the_next_stop_and_undone_only_under_no_train() {
-    // A detour: the first line goes round, the second is straight.
+/// Two stations and a line between them that goes round.
+fn roundabout() -> (Session, [WorldPoint; 2]) {
     let mut session = boot();
     for at in [MINE_AT, TOWN_AT] {
         order(
@@ -335,6 +334,54 @@ fn a_new_way_is_taken_from_the_next_stop_and_undone_only_under_no_train() {
         joins: [join(MINE, 1), join(TOWN, 0)],
     };
     order(&mut session, SessionOrder::BuildTrackPath(path));
+    (session, [ahead, behind])
+}
+
+/// A train on the first half of a new way whose second half is taken back has track under it,
+/// but has to turn: it is sent anew. On the second half it keeps it there.
+#[test]
+fn a_train_that_has_to_turn_does_not_keep_an_undo_back() {
+    let (mut session, [ahead, behind]) = roundabout();
+    let middle = [(ahead[0] + behind[0]) / 2.0, ahead[1]];
+    let from_the_line = |x: f64| ([x, ahead[1]], Some(Join::Branch { path: 0 }));
+    let (start, join) = from_the_line(ahead[0] + 200.0);
+    let first = BuildTrackPath {
+        points: vec![start, middle],
+        joins: [join, None],
+    };
+    order(&mut session, SessionOrder::BuildTrackPath(first));
+    let (end, join) = from_the_line(behind[0] - 200.0);
+    let second = BuildTrackPath {
+        points: vec![middle, end],
+        joins: [Some(Join::CommittedEnd { path: 1, end: 1 }), join],
+    };
+    order(&mut session, SessionOrder::BuildTrackPath(second));
+    let id = buy(&mut session, "Quick", 1);
+    send(&mut session, id, &[MINE, TOWN], 2);
+    let until = |session: &mut Session, x: f64| {
+        while at(session, id)[0] < x {
+            session.step();
+        }
+        assert_eq!(at(session, id)[1], ahead[1], "on the straight line");
+    };
+    until(&mut session, middle[0] - 100.0);
+    assert!(at(&session, id)[0] < middle[0]);
+    let mut undone = session.clone();
+    let place = at(&undone, id);
+    order(&mut undone, SessionOrder::RemoveLastBuild);
+    assert!(away(at(&undone, id), place) < 1e-9);
+    undone.step_ticks(TPM * 10);
+    assert!(undone.player().trips > 0);
+    let again = Session::replay(boot(), undone.orders(), undone.tick()).expect("it replays");
+    assert_eq!(again.state_digest(), undone.state_digest());
+    until(&mut session, middle[0] + 1.0);
+    let refused = Err(UndoRefusal::TrainOnTrack { train: id });
+    assert_eq!(session.check_undo(), refused);
+}
+
+#[test]
+fn a_new_way_is_taken_from_the_next_stop_and_undone_only_under_no_train() {
+    let (mut session, [ahead, behind]) = roundabout();
     let id = buy(&mut session, "Quick", 1);
     send(&mut session, id, &[MINE, TOWN], 2);
     session.step_ticks(9);
@@ -376,6 +423,69 @@ fn a_new_way_is_taken_from_the_next_stop_and_undone_only_under_no_train() {
     let refused = session.apply(SessionOrder::RemoveLastBuild);
     assert!(matches!(refused, Err(Refusal::Undo(_))));
     assert_eq!(state(&session), before);
+}
+
+/// Two branches leave the line over the same first piece, so that two points of the track lie
+/// on one place, and a train runs over the second.
+fn over_twins() -> (Session, usize) {
+    let mut session = laid();
+    let (at, join, way) = session.branch_toward(MINE, [1700.0, 2100.0])[0];
+    let off = |along: f64, aside: f64| [at[0] + way[0] * along, at[1] + aside];
+    let branch = |side: f64| BuildTrackPath {
+        points: vec![
+            at,
+            off(46.0, 0.0),
+            off(146.0, 30.0 * side),
+            off(246.0, 100.0 * side),
+            off(346.0, 200.0 * side),
+        ],
+        joins: [Some(join), None],
+    };
+    order(&mut session, SessionOrder::BuildTrackPath(branch(-1.0)));
+    let (_, join, _) = session.branch_toward(MINE, [1700.0, 2100.0])[0];
+    let second = BuildTrackPath {
+        joins: [Some(join), None],
+        ..branch(1.0)
+    };
+    order(&mut session, SessionOrder::BuildTrackPath(second));
+    let stands = SessionOrder::BuildStationOnTrack {
+        path: 2,
+        at: off(296.0, 150.0),
+        flipped: false,
+        size: Default::default(),
+    };
+    order(&mut session, stands);
+    let there = session.built_stations().last().expect("it").id;
+    let id = buy(&mut session, "Quick", 1);
+    send(&mut session, id, &[MINE, there], 2);
+    (session, id)
+}
+
+/// A train on a way over such a place was taken for one without track, and as long as it was
+/// there nothing at all could be taken back, not even a station that no track leads to.
+#[test]
+fn a_station_apart_is_taken_back_wherever_the_trains_are() {
+    let (mut session, id) = over_twins();
+    let aside = SessionOrder::BuildTracksideStation {
+        at: [2400.0, 700.0],
+        heading: 0.0,
+        size: Default::default(),
+    };
+    let mut plain = session.clone();
+    for tick in 0..TPM * 20 {
+        session.step();
+        plain.step();
+        let mut tried = session.clone();
+        order(&mut tried, aside.clone());
+        assert_eq!(tried.check_undo(), Ok(()), "tick {tick}");
+        let (place, aboard) = (at(&tried, id), tried.aboard_train(id));
+        order(&mut tried, SessionOrder::RemoveLastBuild);
+        assert!(away(at(&tried, id), place) < 1e-9, "tick {tick}");
+        assert_eq!(tried.aboard_train(id), aboard, "tick {tick}");
+        let again = Session::replay(boot(), tried.orders(), tried.tick()).expect("it replays");
+        assert_eq!(again.state_digest(), tried.state_digest());
+    }
+    assert!(plain.player().trips > 1);
 }
 
 #[test]

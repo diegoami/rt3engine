@@ -40,6 +40,53 @@ pub struct CarView {
     pub worth: f64,
 }
 
+/// What a train's speed does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Going {
+    Gathers,
+    Holds,
+    Loses,
+}
+
+/// What a train has along, each of 1. Only steam needs water.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stores {
+    pub oil: f64,
+    pub water: Option<f64>,
+    pub sand: f64,
+}
+
+impl Stores {
+    /// Under so much it looks for a tower or a shed (`docs/evidence/service-buildings-v1.md`).
+    pub const LOW: f64 = 0.6;
+
+    /// Each that it needs, by its name.
+    pub fn each(&self) -> impl Iterator<Item = (&'static str, f64)> {
+        let water = self.water.map(|water| ("Water", water));
+        let all = [Some(("Oil", self.oil)), water, Some(("Sand", self.sand))];
+        all.into_iter().flatten()
+    }
+
+    /// What there is least of.
+    pub fn least(&self) -> f64 {
+        self.each().map(|(_, part)| part).fold(1.0, f64::min)
+    }
+}
+
+/// What a train came to, as the original's window about one has it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrainRecord {
+    pub age: Option<i32>,
+    pub stores: Option<Stores>,
+    /// The names of the columns: this year, the last and all of which the accounts are kept.
+    pub years: [String; 3],
+    /// What it was paid, its upkeep, its fuel and its profit, in each of them; none in a game
+    /// without costs, and none for a year in which it did not run.
+    pub sums: Option<[[Option<f64>; 3]; 4]>,
+    /// Its profit in all its years, where those are more than the accounts are kept of.
+    pub ever: Option<f64>,
+}
+
 /// What a train's row draws, as the original's list has it (#693).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainLook {
@@ -60,6 +107,10 @@ pub struct TrainLook {
     pub cars: Vec<CarView>,
     /// Miles an hour, now and at the most.
     pub speed: Option<[f64; 2]>,
+    /// What its speed does; `None` while it stands.
+    pub going: Option<Going>,
+    /// What it has along, in a game where trains take that on.
+    pub stores: Option<Stores>,
     /// How much of the way to its stop it has behind it, of 1.
     pub way: Option<f64>,
     pub year: i32,
@@ -117,7 +168,7 @@ pub struct Larger {
 }
 
 /// A table of cargo over the world: a station's goods or a train's.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CargoSheet {
     pub title: String,
     /// The cargo, how much of it there is, what a load is worth here, and what
@@ -129,6 +180,8 @@ pub struct CargoSheet {
     pub larger: Vec<Larger>,
     /// The station of the player's that it is about, which can be given a name.
     pub station: Option<usize>,
+    /// What stands beside the goods of a train.
+    pub record: Option<TrainRecord>,
 }
 
 /// A territory the company has no rights in, and can buy them.
@@ -554,6 +607,8 @@ pub struct Railway {
     /// a game with freight.
     pub goods: Option<CargoSheet>,
     pub aboard: Option<CargoSheet>,
+    /// The way of the train looked at, from its first stop and back to it.
+    pub way: Vec<WorldPoint>,
     /// Whether passengers, mail and troops travel in this game; what the train the
     /// window is on can be told to take on, and what it takes, where it was told; and
     /// what each year's cargo brought, while the ledger is open.

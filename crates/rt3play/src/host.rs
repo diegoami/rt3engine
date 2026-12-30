@@ -3509,6 +3509,7 @@ impl SessionHost {
             earnings: self.earnings(),
             goods: self.inspected.and_then(|id| self.goods_sheet(id)),
             aboard: self.aboard_sheet(),
+            way: self.way_of_train(),
             express: session.has_express(),
             choice: self.choice_view(),
             takes: self.takes(),
@@ -3612,7 +3613,15 @@ impl SessionHost {
                 let gone = format!("It has none of these, but pays for them: {gone}.");
                 format!("{others} {gone}").trim_start().to_string()
             },
+            record: None,
         })
+    }
+
+    /// The way of the train looked at, for the small map.
+    fn way_of_train(&self) -> Vec<WorldPoint> {
+        let route = self.train().and_then(|train| train.route);
+        let points = route.map_or(&[][..], |(path, _)| &path.points);
+        points.iter().map(|[x, z, _]| [*x, *z]).collect()
     }
 
     /// What the player's train carries and what its last trip was paid for.
@@ -3682,6 +3691,7 @@ impl SessionHost {
             foot,
             larger: Vec::new(),
             station: None,
+            record: Some(self.record_of(&train)),
         })
     }
 

@@ -103,7 +103,18 @@ Trains keep their goods.
 
 **Undo** asks each train for its way without the last thing built. A train on it, or one
 that needs it to reach a stop, refuses the undo with `TrainOnTrack` and its number, and
-nothing changes. Otherwise all run on over what is left.
+nothing changes. Otherwise all run on over what is left. One that has track under it but
+would have to turn on the spot is sent anew, as by new stops: it loses its goods.
+
+> Mended 2026-12-30: two branches may leave a line over the same first piece, and then two points of
+> the track lie on one place. A train's way was looked up by the place alone, which gave the other
+> branch's point, and the train was taken for one without track. While it was there **no undo at all
+> went**, not even of a station that no track leads to (*British Isles*, seed 446, by `objective-11` at
+> dbd84e91, train 16, tick 4,320). An undo now looks over all points of a place. Kept games replay as
+> before: an undo that was refused is in no log, and one that went finds the same ways.
+>
+> **Open:** a *build* while a train is on such a place loses its way too, and sets it on its first stop.
+> Kept logs have that in them, so to mend it takes a new version of the rules for trains.
 
 **Money.** Every train has its price in the books, its upkeep and its receipts, which now
 name the train. Trip costs are each train's own. The loads hauled are counted for the

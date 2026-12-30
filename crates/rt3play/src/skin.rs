@@ -18,7 +18,7 @@
 //! window that is much larger half as large again or twice as large.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -31,6 +31,8 @@ use rt3_kit::win::{self, Widget, WidgetImages};
 
 use crate::edition;
 use crate::text;
+
+pub mod brass;
 
 /// The layouts the window draws from, without their `.win`.
 const WINDOWS: [&str; 11] = [
@@ -207,15 +209,26 @@ pub enum Face {
     Body,
     /// Headlines and the names of towns.
     Large,
+    /// The capitals on a brass button, smaller ones where there is less room, and larger ones
+    /// on the start screen.
+    Plate,
+    PlateSmall,
+    PlateLarge,
+    /// The letters that stand out of the start screen's largest buttons.
+    Raised,
 }
 
 impl Face {
-    /// The face's size in the installation's font names.
-    fn size(self) -> u32 {
+    /// The face's name and size in the installation's font names.
+    fn font(self) -> &'static str {
         match self {
-            Face::Small => 22,
-            Face::Body => 26,
-            Face::Large => 53,
+            Face::Small => "arial_22",
+            Face::Body => "arial_26",
+            Face::Large => "arial_53",
+            Face::Plate => "copp_25",
+            Face::PlateSmall => "copp_20",
+            Face::PlateLarge => "copp_30",
+            Face::Raised => "arial3d_44",
         }
     }
 
@@ -223,8 +236,8 @@ impl Face {
     fn dots(self, w: f64) -> i64 {
         let unit = ((w / 800.0).floor() as i64).max(1);
         match self {
-            Face::Small | Face::Body => unit,
-            Face::Large => 2 * unit,
+            Face::Large | Face::Raised | Face::PlateLarge => 2 * unit,
+            _ => unit,
         }
     }
 }
@@ -457,6 +470,8 @@ type Widened = (Drawn, i64, [i64; 2]);
 #[derive(Default)]
 pub struct Skin {
     art: Option<Art>,
+    /// The words that had no room on their buttons.
+    cramped: RefCell<BTreeSet<String>>,
 }
 
 impl std::fmt::Debug for Skin {
@@ -554,6 +569,7 @@ impl Skin {
                 fonts: RefCell::default(),
                 widened: RefCell::default(),
             }),
+            cramped: RefCell::default(),
         })
     }
 
@@ -900,7 +916,7 @@ impl Skin {
         }
         let font = art
             .bags
-            .get(&format!("arial_{}_{wide}.imb", face.size()))
+            .get(&format!("{}_{wide}.imb", face.font()))
             .filter(|bag| {
                 bag.images.len() == 256
                     && bag

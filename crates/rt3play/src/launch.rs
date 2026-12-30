@@ -55,6 +55,7 @@ use crate::clock::SessionClock;
 use crate::drawing::{Remembered, Renderer};
 use crate::log::Log;
 use crate::originals::{self, Look, Original};
+use crate::skin::brass::{Way, START_PLATE};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
 use crate::wins::{self, Wins};
@@ -1497,21 +1498,16 @@ fn page_of(chosen: Option<usize>, count: usize) -> usize {
 const INK: Rgb = [238, 236, 214];
 const NOTE: Rgb = [255, 222, 130];
 const REFUSED: Rgb = [255, 132, 116];
-const DARK: Rgb = [38, 28, 12];
 const WOOD: Rgb = [64, 38, 26];
 const WOOD_EDGE: Rgb = [28, 16, 10];
 const FELT: Rgb = [24, 78, 48];
 const FELT_DARK: Rgb = [14, 52, 32];
 const FELT_PALE: Rgb = [40, 104, 66];
 const BRASS: Rgb = [214, 192, 112];
-const BRASS_DOWN: Rgb = [170, 146, 74];
 
 /// The original's menu wood with its two windows, and its blank buttons:
 /// the pressed one, and two at rest.
 const BACKGROUND: (&str, usize) = ("Setup_Background.imb", 0);
-const BUTTONS: &str = "Setup_Buttons.imb";
-const BUTTON_DOWN: usize = 1;
-const BUTTON_UP: usize = 3;
 
 impl Launcher {
     /// The screen as a started program shows it: the games and the installation
@@ -3024,52 +3020,43 @@ impl Launcher {
             _ => false,
         };
         let held = self.pressed == Some(Some(placed.target));
-        let down = shown || held && self.hover == Some(placed.target);
-        let index = if down { BUTTON_DOWN } else { BUTTON_UP };
-        let size = Some((r.w, r.h));
-        if !self
-            .skin
-            .image(frame, &self.board, (BUTTONS, index), (r.x, r.y), size)
-        {
-            fill(frame, r, if down { BRASS_DOWN } else { BRASS });
-            edge(frame, r, WOOD_EDGE);
-        }
-        let face = match placed.target {
-            Target::Newer
-            | Target::Older
-            | Target::Games
-            | Target::Originals
-            | Target::Level
-            | Target::Campaign
-            | Target::Number
-            | Target::FewerComputerPlayers
-            | Target::MoreComputerPlayers => Face::Body,
-            _ => Face::Large,
+        let down = held && self.hover == Some(placed.target);
+        let way = Way {
+            down,
+            chosen: shown,
+            hovered: self.hover == Some(placed.target),
+            closed: !placed.enabled,
+        };
+        self.skin.plate(frame, START_PLATE, r.array(), way);
+        // The letters stand out where the button is as large as the original's, which is 256 of
+        // these 800 pixels wide; on smaller ones they would be hard to read.
+        let least = self.place([0, 0, 256, 40]);
+        let large = r.h >= least.h;
+        let faces: &[Face] = match (r.w >= least.w && large, large && placed.detail.is_empty()) {
+            (true, _) => &[
+                Face::Raised,
+                Face::PlateLarge,
+                Face::Plate,
+                Face::PlateSmall,
+            ],
+            (_, true) => &[Face::PlateLarge, Face::Plate, Face::PlateSmall],
+            _ => &[Face::Plate, Face::PlateSmall],
+        };
+        let write = |frame: &mut Frame, words: &str, room: Rect, faces: &[Face]| {
+            self.skin
+                .on_brass(frame, &self.board, words, room.array(), faces);
         };
         if placed.detail.is_empty() {
-            self.centred(frame, face, &placed.label, r, DARK);
+            write(frame, &placed.label, r, faces);
         } else {
             let upper = r.h * 3 / 5;
-            self.centred(frame, face, &placed.label, Rect { h: upper, ..r }, DARK);
+            write(frame, &placed.label, Rect { h: upper, ..r }, faces);
             let lower = Rect {
                 y: r.y + upper - r.h / 10,
                 h: r.h - upper,
                 ..r
             };
-            self.centred(frame, Face::Body, &placed.detail, lower, DARK);
-        }
-        if !placed.enabled {
-            wash(frame, r, WOOD, 150);
-        } else if self.hover == Some(placed.target) && !down {
-            // Inside the picture's rim and its shadow.
-            let inset = r.h / 10;
-            let lit = Rect {
-                x: r.x + inset / 2,
-                y: r.y + inset / 2,
-                w: r.w - 2 * inset,
-                h: r.h - 2 * inset,
-            };
-            wash(frame, lit, [255, 255, 255], 20);
+            write(frame, &placed.detail, lower, &[Face::Body, Face::Small]);
         }
     }
 
@@ -3129,19 +3116,4 @@ fn edge(frame: &mut Frame, r: Rect, colour: Rgb) {
     text::rect(frame, r.x, r.bottom() - 1, r.w, 1, colour);
     text::rect(frame, r.x, r.y, 1, r.h, colour);
     text::rect(frame, r.right() - 1, r.y, 1, r.h, colour);
-}
-
-/// Mixes a rectangle of the frame toward a colour, by `share` of 256.
-fn wash(frame: &mut Frame, r: Rect, colour: Rgb, share: u32) {
-    let (width, height) = (i64::from(frame.width), i64::from(frame.height));
-    for y in r.y.max(0)..r.bottom().min(height) {
-        for x in r.x.max(0)..r.right().min(width) {
-            let at = ((y * width + x) * 4) as usize;
-            for (channel, over) in colour.into_iter().enumerate() {
-                let under = u32::from(frame.rgba[at + channel]);
-                frame.rgba[at + channel] =
-                    ((under * (256 - share) + u32::from(over) * share) >> 8) as u8;
-            }
-        }
-    }
 }

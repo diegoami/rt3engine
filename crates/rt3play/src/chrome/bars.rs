@@ -296,11 +296,15 @@ impl Chrome {
                 let (sheet, rect) = (self.cargo_sheet()?, self.cargo_rect()?);
                 let rows = self.table_rows();
                 let (pad, w) = (self.art(6.0), self.art(SMALL.wide));
+                let foot = self.enlarge_buttons();
+                let foot = foot.iter().map(|placed| placed.rect.y).min();
+                let foot = foot.unwrap_or(rect.bottom());
                 let place = Rect {
-                    x: rect.right() - w - pad,
+                    x: self.goods_part(sheet, rect).right() - w - pad,
                     y: rect.y + pad,
                     w,
-                    h: rect.h - 2 * pad,
+                    // Over the sheet's own buttons.
+                    h: foot - rect.y - 2 * pad,
                 };
                 (place, self.table_first(rows), rows, sheet.rows.len())
             }

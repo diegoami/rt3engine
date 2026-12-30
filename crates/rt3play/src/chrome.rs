@@ -145,7 +145,7 @@ impl Rect {
         Rect { x, y, w, h }
     }
 
-    fn array(&self) -> [i64; 4] {
+    pub fn array(&self) -> [i64; 4] {
         [self.x, self.y, self.w, self.h]
     }
 }
@@ -349,6 +349,8 @@ pub enum Control {
     OwnWorks(WorksPage),
     /// Sorts the open list by one of its headings, or turns that round.
     SortRows(usize),
+    /// Looks at the train before the one looked at, or after it.
+    TurnTrain(i32),
     /// Lists the industries that can be built: the station pane's last button.
     OtherBuildings,
     /// Places the nth of them, or stations again.
@@ -772,6 +774,11 @@ impl Control {
             }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
+            }
+            Control::TurnTrain(by) => {
+                if let Some(id) = chrome.train_beside(by) {
+                    chrome.one_train = host.choose_train(id);
+                }
             }
             Control::MapCargo(index) => chrome.map_cargo(index),
             Control::Overlook(what) => {
@@ -1510,14 +1517,15 @@ impl Chrome {
     fn back_button(&self) -> Placed {
         let label = "Show the panels".to_string();
         let pad = self.art(12.0);
-        let w = self.skin.width(&self.board, Face::Body, &label) + 2 * pad;
+        let h = self.art(40.0);
+        let w = self.brass_width(&label, h);
         Placed {
             control: Control::Panels,
             rect: Rect {
                 x: self.viewport.right() - pad - w,
                 y: self.art(6.0),
                 w,
-                h: self.art(40.0),
+                h,
             },
             label,
         }
@@ -1801,7 +1809,7 @@ impl Chrome {
         let towns = self.towns.iter().filter(|_| self.watching.is_none());
         for (index, town) in towns.enumerate() {
             // The mark of a served town stands before the name.
-            let w = self.skin.width(&self.board, Face::Body, &town.name) + h + pad;
+            let w = self.brass_width(&town.name, h) + h * 3 / 4;
             placed.push(Placed {
                 control: Control::Focus(index),
                 rect: Rect { x, y, w, h },
@@ -1840,11 +1848,11 @@ impl Chrome {
                 continue;
             }
             let label = places::label(control);
-            let wide = |label| self.skin.width(&self.board, Face::Body, label) + pad;
+            let wide = |label| self.brass_width(label, h);
             let w = match control {
                 // The two are as wide as each other, and stand in one place.
                 control if control == whose => {
-                    wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER))) + pad / 2
+                    wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER)))
                 }
                 Control::Camera(Camera::Reset)
                 | Control::View(_)
@@ -1885,7 +1893,10 @@ impl Chrome {
             .filter(|_| self.watching.is_none())?;
         let [left, right] = self.room_for_next();
         let y = self.art(6.0);
-        let w = self.skin.width(&self.board, Face::Body, &self.next);
+        let (face, lines) = self.next_lines(&self.next);
+        let widths = lines.iter();
+        let widths = widths.map(|words| self.skin.width(&self.board, face, words));
+        let w = widths.max().unwrap_or(0);
         Some(Placed {
             control: Control::FindNext,
             rect: Rect {
@@ -2920,6 +2931,36 @@ impl Chrome {
 
     /// The room for the selected tool's words in its pane.
     /// Where the pane of a train tells of it: beside its buttons.
+    /// The train so many after the one looked at, by their numbers; after the last comes the
+    /// first.
+    fn train_beside(&self, by: i32) -> Option<usize> {
+        let trains = &self.railway.trains;
+        let own = self.railway.owned?;
+        let at = trains.iter().position(|train| train.id == own)? as i64;
+        let next = (at + i64::from(by)).rem_euclid(trains.len() as i64);
+        (trains.len() > 1).then(|| trains[next as usize].id)
+    }
+
+    /// The arrows to those beside it, under the button for its priority, as the original's
+    /// window about a train has them.
+    fn turn_train_buttons(&self, room: Rect) -> Vec<Placed> {
+        if self.train_beside(1).is_none() {
+            return Vec::new();
+        }
+        let side = self.art(28.0);
+        let place = |by: i32, y: f64| Placed {
+            control: Control::TurnTrain(by),
+            rect: Rect {
+                x: room.x + self.art(4.0),
+                y: room.y + self.art(y),
+                w: side,
+                h: side,
+            },
+            label: places::label(Control::TurnTrain(by)).to_string(),
+        };
+        vec![place(-1, 48.0), place(1, 84.0)]
+    }
+
     fn service_room(&self) -> Rect {
         let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
         Rect {
@@ -3225,6 +3266,8 @@ impl Chrome {
                 let pane = self.pane();
                 let (h, gap) = (self.art(48.0), self.art(8.0));
                 let [x, _, w, _] = self.board.place([0.71, 0.0, 0.275, 0.0]);
+                // Wider where the window is, for the pictures beside the words.
+                let w = w + self.beyond().min(self.art(160.0));
                 let row = |nth: i64| Rect {
                     x,
                     y: pane.y + self.art(12.0) + nth * (h + gap),
@@ -3238,6 +3281,7 @@ impl Chrome {
                     let room = self.service_room();
                     let owned = self.railway.owned;
                     placed.extend(owned.and_then(|id| self.priority_button(id, room)));
+                    placed.extend(self.turn_train_buttons(room));
                     let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
                     let own = own.into_iter().chain([Control::PickTrain]);
                     let own = own.chain(self.railway.retirable.then_some(Control::Retire));
@@ -3337,13 +3381,13 @@ impl Chrome {
     /// tool offers as the next stop, in rows that fit between `left` and
     /// `limit`, each button whole.
     fn offer_rows(&self, left: i64, limit: i64) -> Vec<Vec<Placed>> {
-        let (pad, gap) = (self.art(20.0), self.art(8.0));
+        let gap = self.art(8.0);
         let mut rows: Vec<Vec<Placed>> = Vec::new();
         let mut row: Vec<Placed> = Vec::new();
         let mut x = left;
         for (station, label) in &self.offers {
             let words = format!("+ {label}");
-            let w = (self.skin.width(&self.board, Face::Body, &words) + 2 * pad).min(limit - left);
+            let w = self.brass_width(&words, self.art(44.0)).min(limit - left);
             if x > left && x + w > limit {
                 rows.push(std::mem::take(&mut row));
                 x = left;

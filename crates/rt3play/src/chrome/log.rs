@@ -221,7 +221,7 @@ impl Chrome {
         let (pad, gap) = (self.art(14.0), self.art(6.0));
         let line = self.skin.line(&self.board, Face::Body);
         let h = line + self.art(10.0);
-        let wide = |label: &str| self.skin.width(&self.board, Face::Body, label) + 2 * pad;
+        let wide = |label: &str| self.brass_width(label, h);
         let mut placed = vec![Placed {
             control: Control::Log,
             rect: Rect {
