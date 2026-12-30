@@ -358,8 +358,8 @@ fn closed(date: String, works: usize, session: &Session) -> Card {
     }
 }
 
-/// What a city offers to who connects it, and who got it: in the original's own words, where
-/// they are at hand.
+/// What a city offers to who connects it, and who got it: in the words of the installation,
+/// or in ours where it has none.
 fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>) -> Card {
     let named = |city: usize| session.places()[city].name.clone();
     let sum = |sum: i64| crate::host::money(sum as f64);
@@ -381,7 +381,7 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
             Kind::Message,
             own(
                 264,
-                "%1 has offered a %2 bonus to the first railroad to connect to it!",
+                "%1 promises %2 to whoever joins it by rail first.",
                 &[named(city), sum(offered)],
             ),
         ),
@@ -397,7 +397,7 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
                 Kind::Message,
                 own(
                     340,
-                    "%1 has collected a %2 bonus for connecting to %3!",
+                    "%1 joined %3 first and was paid %2 for it.",
                     &[who, sum(paid), named(city)],
                 ),
             )
@@ -406,8 +406,8 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
             Kind::Message,
             own(
                 2921,
-                "%1 has put a station in %2, but to win the %3 connection bonus, this station \
-                 must be connected to ANOTHER city.",
+                "%1 stands in %2 now. The %3 come once track leads from there to a station in \
+                 a second city.",
                 &[mine, named(city), sum(offered)],
             ),
         ),

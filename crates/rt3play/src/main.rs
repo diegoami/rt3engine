@@ -19,6 +19,7 @@ use client_core::scene;
 use client_core::Tool;
 use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
+use rt3ctl::durable::refuse_file_in_an_installation;
 use rt3play::edge::Edge;
 use rt3play::{
     apply_to_view,
@@ -415,6 +416,9 @@ fn parse(args: &[String]) -> Result<Option<Options>, String> {
 
 /// Opens what the arguments ask for: a pair, a scenario, or the launcher.
 fn run(options: Options) -> Result<(), String> {
+    if let Some(path) = &options.screenshot {
+        refuse_file_in_an_installation(options.path.as_deref(), path)?;
+    }
     if let Some(output) = options.film.clone() {
         film(options, &output)
     } else if let Some(map) = options.bot.clone() {
@@ -432,6 +436,7 @@ fn run(options: Options) -> Result<(), String> {
 
 /// Films a pair, or a new game of the bot's, with ffmpeg. A file that is there is not written over.
 fn film(options: Options, output: &Path) -> Result<(), String> {
+    refuse_file_in_an_installation(options.path.as_deref(), output)?;
     let profile = options.profile.unwrap_or_default();
     let (game, path) = match (&options.bot, &options.checkpoint, &options.log) {
         (Some(map), ..) => {

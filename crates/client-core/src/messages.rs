@@ -121,7 +121,7 @@ pub const TABLE: &[Message] = &[
     same(
         "TrainOnTrack",
         423,
-        "the original's refusal to bulldoze track with a train on it",
+        "what the original says where a train is on track that shall go",
     ),
     own("UnknownTrain", "That train is not in this game"),
     near(

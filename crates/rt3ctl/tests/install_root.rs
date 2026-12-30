@@ -273,6 +273,74 @@ fn a_pair_outside_the_installation_is_not_refused_for_it() {
     }
 }
 
+/// The commands that write another file than a pair: what a run did, a picture, a packed
+/// game, what the mirror remembers. They wrote it wherever they were told to.
+#[test]
+fn no_command_writes_a_file_of_another_kind_into_the_installation() {
+    let temp = Temp::new("files");
+    let root = temp.path.join("RT3");
+    fs::create_dir_all(root.join("saves")).unwrap();
+    let game = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/fixtures/session-bridges-1/checkpoint.json"
+    );
+    let inside = |name: &str| root.join("saves").join(name).display().to_string();
+    let home = root.display().to_string();
+    let args = |words: &[&str]| {
+        words
+            .iter()
+            .map(|word| word.to_string())
+            .collect::<Vec<_>>()
+    };
+    let dump = inside("dump.txt");
+    let png = inside("picture.png");
+    let packed = inside("game.rt3game");
+    let memory = inside("memory.json");
+    let answers = inside("answers.jsonl");
+    let named = [
+        args(&["sim", "run", "Ireland", "--months", "1", "--dump", &dump]),
+        args(&["render", "--png", &png]),
+        args(&["experiment", "pack", game, &packed]),
+        args(&["mirror", "next", "--save", game, "--memory", &memory]),
+        args(&[
+            "mirror",
+            "play",
+            "--save",
+            game,
+            "--orders",
+            game,
+            "--answers",
+            &answers,
+        ]),
+    ];
+    for args in &named {
+        let output = run(args, Some(&root));
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            stderr(&output).contains(REFUSAL),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(tree(&root), ["saves"], "{args:?}");
+    }
+    // The root of the command line counts as the one of the environment does.
+    let given = [&named[0][..], &args(&["--path", &home])[..]].concat();
+    let output = run(&given, None);
+    assert!(stderr(&output).contains(REFUSAL), "{}", stderr(&output));
+    assert_eq!(tree(&root), ["saves"]);
+    // Beside it a picture is written.
+    let png = temp.path.join("picture.png");
+    let output = run(
+        &args(&["render", "--png", png.to_str().unwrap()]),
+        Some(&root),
+    );
+    assert!(
+        output.status.success() && png.is_file(),
+        "{}",
+        stderr(&output)
+    );
+}
+
 #[test]
 fn with_no_installation_nothing_is_refused() {
     let temp = Temp::new("no-root");

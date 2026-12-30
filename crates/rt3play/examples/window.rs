@@ -5,6 +5,8 @@
 //! cargo run --release -p rt3play --example window -- <recorded> <width>x<height> <folder> <name>=<step>,<step>...
 //! ```
 //!
+//! `RT3_PROFILE` names the profile of a game that is not of 1.05 (`community-106`).
+//!
 //! What is recorded is a folder with `session.json` and `orders.jsonl`; it is only read. A step
 //! is a control as the program names it (`List(Industry)`, `ExpandList`, `Ledger`: any that is
 //! shown and prints so), `at:<x>:<y>` for a click there, `over:<x>:<y>` for the pointer
@@ -20,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use rt3_kit::profile::Profile;
 use rt3play::chrome::Chrome;
 use rt3play::clock::SessionClock;
 use rt3play::skin::Skin;
@@ -50,14 +53,11 @@ fn main() -> Result<(), String> {
     let v = chrome.viewport();
     let (checkpoint, log) = (kept.join("session.json"), kept.join("orders.jsonl"));
     let (wide, high) = (v.w as u32, v.h as u32);
-    let host = store::open(
-        checkpoint,
-        log,
-        Some(home),
-        window::opening_view,
-        wide,
-        high,
-    );
+    let mut kept = store::Opening::new(checkpoint, log, Some(home));
+    let named = std::env::var("RT3_PROFILE").ok();
+    let mut all = Profile::ALL.into_iter();
+    kept.choice.profile = all.find(|one| Some(one.id()) == named.as_deref());
+    let host = store::open_as(kept, window::opening_view, wide, high);
     let mut host = (host.map_err(|e| format!("{e:?}"))?)
         .with_projection(Projection::ThreeD)
         .with_skin(Rc::clone(&skin));
@@ -112,9 +112,21 @@ fn main() -> Result<(), String> {
                 "wander" => {
                     let world = host.frame().map_err(|e| format!("{e:?}"))?;
                     let mut known = BTreeMap::new();
+                    let mut seen = 0;
                     let mut found = BTreeSet::new();
                     for _ in 0..place(1)? as usize {
                         found.extend(wander::on_each_other(&chrome));
+                        let sheets = wander::sheets(&chrome);
+                        if sheets.len() > 1 {
+                            found.insert(format!(
+                                "sheets on each other: {}",
+                                sheets
+                                    .iter()
+                                    .map(|one| one.0)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ));
+                        }
                         let least = wander::least_known(&chrome, &mut known);
                         let Some((x, y)) = least else {
                             escape.set(true);
@@ -125,7 +137,14 @@ fn main() -> Result<(), String> {
                         for down in [false, true, false, false] {
                             state = poll(&mut chrome, &mut host, at, down, 0.0);
                         }
-                        chrome.compose(&world, &state);
+                        let picture = chrome.compose(&world, &state);
+                        let new = known.values().sum::<usize>() > 0 && known.len() > seen;
+                        if new && std::env::var_os("SHOTS").is_some() {
+                            seen = known.len();
+                            let file = folder.join(format!("{name}-{seen:03}.png"));
+                            std::fs::write(&file, raster2d::png(&picture))
+                                .map_err(|e| e.to_string())?;
+                        }
                     }
                     println!("{} kinds of control", known.len());
                     found.iter().for_each(|words| println!("{words}"));
@@ -155,6 +174,9 @@ fn main() -> Result<(), String> {
     }
     for words in skin.cramped() {
         println!("no room: {words}");
+    }
+    for words in skin.cut() {
+        println!("cut: {words}");
     }
     Ok(())
 }

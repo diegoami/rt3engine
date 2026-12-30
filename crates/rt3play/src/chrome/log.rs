@@ -195,7 +195,8 @@ impl Chrome {
 
     /// The panel, while it is open: the right part of the world, over the pane.
     pub fn log_rect(&self) -> Option<Rect> {
-        if !self.book.open || self.tall() {
+        // The train window has the middle of the view for itself.
+        if !self.book.open || self.tall() || self.train_rect().is_some() {
             return None;
         }
         let v = self.viewport;
@@ -264,7 +265,10 @@ impl Chrome {
             if broken.len() > MOST_LINES {
                 broken.truncate(MOST_LINES);
                 if let Some(last) = broken.last_mut() {
-                    last.push_str(" ...");
+                    let more = format!("{last} ...");
+                    *last = (self.skin)
+                        .cut_short(&self.board, Face::Body, &more, room)
+                        .into_owned();
                 }
             }
             lines.extend(broken.into_iter().map(|line| (line, ink)));

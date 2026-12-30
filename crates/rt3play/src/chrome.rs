@@ -83,6 +83,9 @@ const TAKE_OVER: Control = Control::Watch(Viewing::TakeOver);
 /// The guide bar's height as a share of the board's width: 28 pixels at
 /// the baseline size.
 const BAR_SHARE: f64 = 28.0 / 800.0;
+/// What the hint in the bar has room for at the least, in pixels of the art, beside the bot's
+/// button; the menu has that too.
+const HINT: f64 = 330.0;
 /// How wide a window is whose bar has room for the buttons of the menu and of the bot.
 const WIDE_ENOUGH: u32 = 1_000;
 /// Where the world's view ends, as a share of the board's height: under
@@ -253,6 +256,10 @@ pub enum Control {
     Quit,
     /// Shows or hides the scenario briefing.
     Briefing,
+    /// Opens the menu from the folder's sheet, for those who have no key for it.
+    Settings,
+    /// Asks from the same sheet whether to give up a game of the campaign.
+    Resign,
     /// Dismisses the briefing.
     Start,
     /// Focuses the nth town of the objective: the view's centre, at the
@@ -501,6 +508,18 @@ impl Control {
         chrome: &mut Chrome,
         now_ms: u64,
     ) {
+        let before = chrome.own_sheets();
+        self.act(host, clock, chrome, now_ms);
+        chrome.keep_the_newest(before);
+    }
+
+    fn act(
+        self,
+        host: &mut SessionHost,
+        clock: &mut SessionClock,
+        chrome: &mut Chrome,
+        now_ms: u64,
+    ) {
         // Leaving without the railway takes two clicks on Quit in a row.
         if self != Control::Quit {
             chrome.unsaved = false;
@@ -552,6 +571,7 @@ impl Control {
                 if let Some(deal) = chrome.sure_deal() {
                     if host.make_deal(deal).is_ok() {
                         chrome.announce(crate::host::done(deal), now_ms);
+                        chrome.await_answer(host.news(false).cards.len());
                     }
                 }
                 chrome.ask_deal(None);
@@ -927,6 +947,14 @@ impl Control {
             Control::Briefing => {
                 chrome.file = false;
                 chrome.toggle_briefing();
+            }
+            Control::Settings => {
+                chrome.file = false;
+                chrome.do_in_menu(MenuDo::Show(MenuPage::Main), host, clock, now_ms);
+            }
+            Control::Resign => {
+                chrome.file = false;
+                chrome.do_in_menu(MenuDo::Show(MenuPage::Resign), host, clock, now_ms);
             }
             Control::Start => chrome.close_briefing(),
             Control::Focus(index) => {
@@ -1817,6 +1845,7 @@ impl Chrome {
             });
             x += w + gap;
         }
+        let hint_from = x;
         let mut x = v.right() - pad;
         // Who plays now can hand the game to the other.
         let whose = match self.watching {
@@ -1861,6 +1890,11 @@ impl Chrome {
                 | Control::Menu(_) => wide(label),
                 _ => h,
             };
+            // What to do next leads a player: its words come before that button.
+            let tight = x - w - hint_from < self.art(HINT);
+            if tight && control == LET_THE_BOT {
+                continue;
+            }
             x -= w;
             placed.push(Placed {
                 control,
@@ -1920,7 +1954,7 @@ impl Chrome {
             // The menu's rectangles start at its own corner.
             let corner = (menu.x - self.board.x as i64, menu.y - self.board.y as i64);
             placed.extend(
-                places::FILE
+                self.file_controls()
                     .into_iter()
                     .filter_map(|control| self.bound(control, corner)),
             );
@@ -2025,7 +2059,7 @@ impl Chrome {
         }
         // A sheet covers what is under it: only its own buttons answer.
         let sheet = if self.file {
-            Some(places::FILE.to_vec())
+            Some(self.file_controls().to_vec())
         } else if self.briefing && self.briefing_rect().contains(x, y) {
             Some(vec![Control::Start])
         } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
@@ -2254,7 +2288,15 @@ impl Chrome {
         // that only changes its order one stays where one is.
         let lists = self.list().is_some() && self.scrolled > 0;
         let before = lists.then(|| (self.listed(), self.first_row()));
+        let card = |railway: &Railway| {
+            railway.works.is_some() || railway.site.is_some() || railway.take.is_some()
+        };
+        let asks = card(&railway) && !card(&self.railway);
         self.railway = railway;
+        if asks {
+            // What is looked at now takes the place of the sheet that was open.
+            self.close_sheets(None);
+        }
         if let Some((count, Some(first))) = before {
             if self.listed() != count {
                 let rows = self.row_controls();
@@ -2572,9 +2614,57 @@ impl Chrome {
         self.result_rect().is_some()
     }
 
+    /// The sheets that the player opens, and whether each is open.
+    fn own_sheets(&self) -> [bool; 6] {
+        [
+            self.briefing,
+            self.bank_rect().is_some(),
+            self.cargo_desk_rect().is_some(),
+            self.retiring.is_some() || self.naming.is_some(),
+            self.rights || self.asking.is_some(),
+            self.reads_news(),
+        ]
+    }
+
+    /// Closes what was open before another sheet was opened: two of them would lie on each
+    /// other, with their buttons.
+    fn keep_the_newest(&mut self, before: [bool; 6]) {
+        let now = self.own_sheets();
+        let opened = (0..now.len()).find(|sheet| now[*sheet] && !before[*sheet]);
+        if let Some(opened) = opened {
+            self.close_sheets(Some(opened));
+            self.result = false;
+        }
+    }
+
+    /// Closes the player's sheets but one, by its place among them.
+    fn close_sheets(&mut self, but: Option<usize>) {
+        let closes = |sheet: usize| but != Some(sheet);
+        if closes(0) {
+            self.briefing = false;
+        }
+        if closes(1) {
+            self.open_bank(None);
+        }
+        if closes(2) {
+            self.open_cargo(None);
+        }
+        if closes(3) {
+            (self.retiring, self.naming) = (None, None);
+        }
+        if closes(4) {
+            (self.rights, self.asking) = (false, None);
+        }
+        if closes(5) && self.reads_news() {
+            self.read_news(None);
+        }
+    }
+
     /// The outcome's sheet, while it is shown: after the news that came with it are read.
     pub fn result_rect(&self) -> Option<Rect> {
         let shown = self.result && self.outcome_title.is_some() && self.news_sheet().is_none();
+        // What the player has open comes first.
+        let shown = shown && !self.briefing && !self.is_asked();
         // One who watched is told what the railway came to.
         let middle = if self.watching.is_some() { 170.0 } else { 90.0 };
         shown.then(|| self.sheet(middle))
@@ -2931,6 +3021,16 @@ impl Chrome {
 
     /// The room for the selected tool's words in its pane.
     /// Where the pane of a train tells of it: beside its buttons.
+    /// The buttons of the folder's sheet: a game of the campaign can be given up there while it
+    /// goes on, as in the menu.
+    fn file_controls(&self) -> [Control; 7] {
+        let resigns = self.can_resign();
+        places::FILE.map(|control| match control {
+            Control::Closed(Closed::Resign) if resigns => Control::Resign,
+            control => control,
+        })
+    }
+
     /// The train so many after the one looked at, by their numbers; after the last comes the
     /// first.
     fn train_beside(&self, by: i32) -> Option<usize> {
