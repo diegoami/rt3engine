@@ -3025,7 +3025,9 @@ impl Session {
             let Some(fleet) = &mut self.fleet else {
                 return;
             };
-            debug_assert!(fleet.version < 2, "train {lost} lost its way to a build");
+            // Before the tenth rules it could, where two points of the track lie on one place, and
+            // a game that is kept under those does.
+            debug_assert!(fleet.version < 10, "train {lost} lost its way to a build");
             let index = fleet.position(lost).expect("a train of the company");
             fleet.trains[index].trip = None;
             let Some((stops, dwell)) = fleet.trains[index].stops.clone() else {
