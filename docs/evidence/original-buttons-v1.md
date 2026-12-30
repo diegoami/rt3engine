@@ -28,7 +28,9 @@ A button under the pointer is a little lighter, a pressed one is the sunk plate,
 
 ## How it is held
 
-`tests/window_buttons.rs` clicks through the game at 640 x 480, 800 x 600, 1024 x 768, 1707 x 960 and 2560 x 1440, what was clicked least first, with the original's letters and without, and fails where a word has no room on its button or a button lies on another. `tests/launcher.rs` does the same for the start screen with the names of all scenarios.
+**2026-12-30, a fault that all of this passed over.** For some hours of that day every sheet of the game had parts of the train window's art in place of its wooden frame, by a constant that was renamed all through a file. The tests measured words and places, and none looked at a picture. Since then the clicking test compares each sheet's frame with the installation's own picture, holds that one sheet stands at a time and that no words are cut anywhere, and `nothing_shows_through_a_sheet` looks through the felt. **It still cannot see that something looks wrong:** whoever changes what is drawn has to look at it.
+
+`tests/window_buttons.rs` clicks through the game at 640 x 480, 800 x 600, 1024 x 768, 1366 x 768, 1707 x 960 and 2560 x 1440, what was clicked least first, with the original's letters and without, and fails where a word has no room on its button or a button lies on another. `tests/launcher.rs` does the same for the start screen with the names of all scenarios.
 Every other test of the window that draws it fails on such a word too (`Skin::cramped`). *Known:* without an installation, in a window 640 wide, the second line of some buttons of the start screen ends in dots, and a square button that would have a picture shows as much of its word as it has room for.
 That clicking found a crash of the game, too: *All*, for a wire over all track, in a game that has no track yet. It now says that there is none.
 

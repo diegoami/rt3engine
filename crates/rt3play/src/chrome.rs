@@ -567,6 +567,7 @@ impl Control {
                 if let Some(deal) = chrome.sure_deal() {
                     if host.make_deal(deal).is_ok() {
                         chrome.announce(crate::host::done(deal), now_ms);
+                        chrome.await_answer(host.news(false).cards.len());
                     }
                 }
                 chrome.ask_deal(None);
