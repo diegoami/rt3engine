@@ -9,7 +9,7 @@ under a train (423); everything below is the engine's **declared** model.
 
 > Since 2026-12-23 ([#383](https://github.com/diegoami/rt3engine/issues/383)) a new game of
 > a map judged by its own rules has several trains: an undo brings no route
-> back, and is refused if any of them needs what was built last.
+> back, and is refused if any of them stands on what was built last or needs it to reach a stop.
 > See [several-trains-v1.md](several-trains-v1.md). *Go West!* and older games do as below.
 
 > Since 2026-12-24 ([#425](https://github.com/diegoami/rt3engine/issues/425)) track and stations can be
