@@ -131,8 +131,8 @@ under separate scope after M10, independently of the cargo investigation.
 **Milestone 10 no longer waits for the owner's play**: by the owner's decision of 2026-12-23
 C9 is an [automated proof](docs/evidence/m10-play-acceptance.md#automated-proof-2026-12-23).
 Its milestone review ended in AGREE and it is released as `v0.11.0`. The steps below were
-taken by owner direction of 2026-12-23, to continue toward the milestones. They are proposed
-for 10b, which the owner has not opened, and **no release claim is made for them**. *Go
+taken by owner direction of 2026-12-23, to continue toward the milestones. The owner
+opened 10b on 2026-12-30: its claims are in [docs/milestones.md](docs/milestones.md). The table is of 2026-12-23 and shows the way there, not the state now. *Go
 West!* has the bridges and, by the owner's decision of 2026-12-23 (#388), its own rule for
 the medals; it has none of the others. The steps are those of the
 [capability matrix](docs/scenario-capability-matrix.md).

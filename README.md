@@ -6,9 +6,9 @@
 An open, native **stand-in engine for Railroad Tycoon 3** (PopTop, 2003). The
 goal is to play the original game from your own installation. The project
 includes a command-line toolkit, a headless simulation that continues one
-of your saves, and a browser *observer*. The native client supports 2D and
-has a 3D *Go West!* play loop in development. Its hands-on acceptance is
-open. There is no MCP server yet. Structured after the
+of your saves, and a browser *observer*. The native client
+offers 41 of the original's scenarios in 3D, with money, freight, industry,
+shares, rivals and sound, and a bot that plays them. There is no MCP server yet. Structured after the
 sibling project [totengine](https://github.com/diegoami/totengine).
 
 Everything reads your original installation behind `RT3_HOME`; you need your
@@ -46,7 +46,8 @@ from visible controls through construction, train operation, and save/load.
 | Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
 | 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | released in `v0.10.0` ([milestone 9](docs/milestones.md)). Track laying uses the engine's declared model. |
 | Native 3D window | Start and play *Go West!* from the map to its medal (`rt3play`) | released in `v0.11.0` ([milestone 10](docs/milestones.md)). Verified by automated play on Linux and under Wine; not yet run on native Windows. The interface is still being developed: see the [UI target](docs/ui/README.md). |
-| Wider campaigns, MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
+| 41 scenarios and the bot | Play or watch with money, freight, industry, shares and rivals; hand a game to the bot and take it back (`rt3play`, [how](docs/playing.md)) | on `main`, proposed as `v0.12.0` ([milestone 10b](docs/milestones.md)); wins of the bot: [rt3engine-lab](https://github.com/diegoami/rt3engine-lab) |
+| MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
 [Headless AI experiments and verified walkthroughs](docs/experiments.md) · `rt3ctl experiment --help`
 
