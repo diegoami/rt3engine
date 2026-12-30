@@ -253,10 +253,7 @@ impl SessionHost {
         let others = others.filter(|one| one.ended.is_none());
         let others = others.enumerate().map(|(nth, one)| {
             let name = shortened(one.name);
-            // Cut as the original does, where others count half a mile as one.
-            let mut railways = session.others().iter();
-            let railway = railways.find(|railway| railway.company == one.id);
-            let miles = railway.map_or(one.miles, |railway| railway.count().pieces / 2);
+            let miles = self.miles_of(&one);
             line(nth + 1, Some(one.id), name, &one.books, miles)
         });
         LedgerLists {

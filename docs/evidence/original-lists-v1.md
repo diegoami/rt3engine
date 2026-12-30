@@ -83,6 +83,7 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
   Four pages: one's own, what one can pay, what is for sale, and all with their owners. Where there is little room the painting is cut at its sides, and the years are fewer.
 - **Trains:** the original's row; its load, last trip, this year and speed in columns. *Declared:* a coin is $10,000 until the richest train of the list would have more than ten; then it is a tenth of that one's load.
 - **Stations:** what waits there as pictures, what there is most of first; the loads; and how many of the company's trains stop there, in red where a load or more waits and none comes.
+- **What can be built** (the station pane's *other buildings*): painting, name and what it does, its cargoes and its price, grey where it is more than the company has.
 - **Companies:** emblem, trains, stations, miles and the price of a share.
 - **The ledger** has the cargoes' pictures as the original, and besides those the paintings and the emblems. A loss is red. The original has portraits on its list of players; ours has none, for which one a chairman has was not looked for.
 - *Declared:* **which emblem is whose.** The player has the first of `CompanyLogo.imb`, and the others go by their numbers.

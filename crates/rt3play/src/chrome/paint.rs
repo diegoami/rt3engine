@@ -512,7 +512,7 @@ impl Chrome {
             return;
         }
         if let Control::PickIndustry(index) = placed.control {
-            self.draw_industry_row(frame, index, r, look);
+            self.draw_type_row(frame, index, r, look);
             return;
         }
         if let Control::MapCargo(_) | Control::Overlook(_) = placed.control {
@@ -966,20 +966,6 @@ impl Chrome {
         }
     }
 
-    /// One type of the list of industries: its name and price, and its trade.
-    fn draw_industry_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
-        let Some(one) = self.railway.industries.get(index) else {
-            return;
-        };
-        let name = match &one.price {
-            Some(price) if one.payable => format!("{}: {price}", one.label),
-            Some(price) => format!("{}: {price}, more than you have", one.label),
-            None => one.label.clone(),
-        };
-        self.draw_row(frame, r, look, [name, one.trade.clone()]);
-        self.draw_makes(frame, r, &one.makes);
-    }
-
     /// One locomotive on sale: its name and its price, the chosen one marked.
     fn draw_engine_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
         let Some(engine) = self.railway.engines.get(index) else {
@@ -1035,18 +1021,6 @@ impl Chrome {
             let at = (x, r.y + self.art(3.0) + index as i64 * line);
             self.skin
                 .write(frame, &self.board, Face::Body, &words, at, ink, r.right());
-        }
-    }
-
-    /// The pictures of what an industry makes, at the end of its row's first line.
-    fn draw_makes(&self, frame: &mut Frame, r: Rect, makes: &[String]) {
-        let line = self.skin.line(&self.board, Face::Body);
-        let mut end = r.right() - self.art(8.0);
-        for cargo in makes.iter().rev() {
-            end -= self.skin.cargo_width(&self.board, Some(cargo));
-            let at = (end, r.y + self.art(3.0));
-            self.skin.cargo(frame, &self.board, Some(cargo), at, line);
-            end -= self.art(6.0);
         }
     }
 
@@ -1508,6 +1482,7 @@ impl Chrome {
                 Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
                 Control::Works(works) => self.works_told(works),
+                Control::PickIndustry(index) => self.type_told(index),
                 _ => None,
             };
             if let Some((title, words)) = told {
