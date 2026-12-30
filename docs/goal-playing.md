@@ -51,7 +51,7 @@ orders, answers and what the *running* game does may cross. With one machine alo
 ## The loop
 
 1. `git fetch`; read this table on `origin/main`; take the first item that is `open` and not held up. Mark it `in work` with who has it.
-2. A trial: commit, list, condition and seeds stand on a page and are pushed **before** the first game. Seeds from 441 on; a seed that gave an idea never judges it.
+2. A trial: commit, list, condition and seeds stand on a page and are pushed **before** the first game. Seeds from 453 on (441 to 446 are for version 11, 447 to 452 for the version after it); a seed that gave an idea never judges it.
 3. Nobody looks at a result before all parts are whole. `tools/bot-judge.py` refuses while a game is missing. The lead counts once more from the tables.
 4. A miss is a miss, by the letter. No second look at the same games with another condition.
 5. A game is left out for a fault of the adapter that its log shows, never for how it ended; each stands on `mirror.md` with its reason.

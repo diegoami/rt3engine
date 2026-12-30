@@ -39,6 +39,7 @@
 //! and a line could not pay for itself in time.
 
 mod bank;
+mod branch;
 mod buyout;
 mod double;
 mod handed;
@@ -79,7 +80,7 @@ use engine::schedule::Consist;
 pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::{BOT_BEFORE, BOT_VERSION};
+pub(crate) use sight::{BOT_BEFORE, BOT_ON_TRIAL, BOT_VERSION};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -363,6 +364,8 @@ struct Player {
     /// Whether a line that is not kept takes its new stations with it: version 10
     /// (`docs/evidence/bot-stations-v1.md`).
     leaves_nothing: bool,
+    /// Whether a new line may leave its own track anywhere (`branch.rs`): version 11, on trial.
+    branches_off: bool,
     /// The game, and how many decisions were told, before houses were taken down for the last
     /// line, where that may have to be taken back.
     before_houses: Option<(Box<Session>, usize)>,
@@ -545,6 +548,8 @@ pub(crate) enum Planning {
     ObjectiveSeeing,
     /// The version before it, `sight::BOT_BEFORE`.
     ObjectiveBefore,
+    /// The version that is on trial, `sight::BOT_ON_TRIAL`.
+    ObjectiveOnTrial,
     Freight,
 }
 
@@ -581,11 +586,13 @@ pub(crate) fn controlled_with_objectives(
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
     let in_use = matches!(planning, Planning::Objective);
-    if in_use || matches!(planning, Planning::ObjectiveBefore) || player.binds {
+    let on_trial = matches!(planning, Planning::ObjectiveOnTrial);
+    if in_use || on_trial || matches!(planning, Planning::ObjectiveBefore) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
-    player.leaves_nothing = in_use;
+    player.leaves_nothing = in_use || on_trial;
+    player.branches_off = on_trial;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
@@ -838,6 +845,7 @@ impl Player {
             finishes: false,
             with_line: 1,
             leaves_nothing: false,
+            branches_off: false,
             before_houses: None,
             offers: Vec::new(),
             laid: [0.0; 2],
@@ -1005,6 +1013,7 @@ impl Player {
         again.visible_objectives = self.visible_objectives;
         again.feed_existing_factories = self.feed_existing_factories;
         again.leaves_nothing = self.leaves_nothing;
+        again.branches_off = self.branches_off;
         again.preferred_answer = self.preferred_answer.take();
         again.shuns = std::mem::take(&mut self.shuns);
         again.diary = std::mem::take(&mut self.diary);
@@ -1567,6 +1576,12 @@ impl Player {
         self.plan_with(ends, chains, asked, self.true_part())
     }
 
+    /// The same for a way of a length that is known.
+    fn plan_over(&self, ends: [usize; 2], chains: &[Option<usize>], length: f64) -> Plan {
+        self.look_at_rows();
+        self.plan_by(ends, chains, None, self.true_part(), Some(length))
+    }
+
     /// The same where it is known what part of its plans came true, for a look at many.
     fn plan_with(
         &self,
@@ -1574,6 +1589,17 @@ impl Player {
         chains: &[Option<usize>],
         asked: Option<&str>,
         true_part: f64,
+    ) -> Plan {
+        self.plan_by(ends, chains, asked, true_part, None)
+    }
+
+    fn plan_by(
+        &self,
+        ends: [usize; 2],
+        chains: &[Option<usize>],
+        asked: Option<&str>,
+        true_part: f64,
+        length: Option<f64>,
     ) -> Plan {
         let [a, b] = ends.map(|town| &self.towns[town]);
         // What waits at each end is the same for every train.
@@ -1588,7 +1614,8 @@ impl Player {
             }
         }
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
-        let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
+        let usual = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
+        let length = length.unwrap_or(usual);
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
         let beside = self.services.iter().filter(same).count() as i32;
         let lasting = 0.5 * 0.6_f64.powi(beside);
@@ -2079,7 +2106,11 @@ impl Player {
                 }
                 return None;
             };
-            if let Ok(order) = route_order(&self.session, from, to) {
+            let order = match self.branches_off {
+                true => self.order_between(ends),
+                false => route_order(&self.session, from, to).ok(),
+            };
+            if let Some(order) = order {
                 let asked = self.stands_for();
                 let laid = self.order(order);
                 wanting = matches!(

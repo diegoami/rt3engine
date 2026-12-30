@@ -7,6 +7,9 @@ use crate::{
     profile::{Choice, Source},
     session_cmd,
 };
+mod beside;
+pub(crate) use beside::track_laid;
+
 use engine::{
     rules::Verdict,
     session::{CityNews, Medal, Outcome, Session, SessionOrder, StationSize, Voice},
@@ -32,6 +35,7 @@ enum Strategy {
     Objective,
     ObjectiveSeeing,
     ObjectiveBefore,
+    ObjectiveOnTrial,
     Freight,
     Investor,
 }
@@ -43,6 +47,7 @@ impl Strategy {
             Self::Objective => "objective",
             Self::ObjectiveSeeing => "objective-1",
             Self::ObjectiveBefore => "objective-8",
+            Self::ObjectiveOnTrial => "objective-11",
             Self::Freight => "freight",
             Self::Investor => "investor",
         }
@@ -116,9 +121,10 @@ impl Config {
                     "objective" => Strategy::Objective,
                     "objective-1" => Strategy::ObjectiveSeeing,
                     "objective-8" => Strategy::ObjectiveBefore,
+                    "objective-11" => Strategy::ObjectiveOnTrial,
                     "freight" => Strategy::Freight,
                     _ => return Err(
-                        "choose scripted, objective, objective-1, objective-8, freight or investor"
+                        "choose scripted, objective, objective-1, objective-8, objective-11, freight or investor"
                             .into(),
                     ),
                 },
@@ -212,6 +218,7 @@ impl Job<'_> {
             Strategy::Objective => identity["bot"] = json!(player::BOT_VERSION),
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
             Strategy::ObjectiveBefore => identity["bot"] = json!(player::BOT_BEFORE),
+            Strategy::ObjectiveOnTrial => identity["bot"] = json!(player::BOT_ON_TRIAL),
             _ => {}
         }
         if cfg.anew {
@@ -271,6 +278,7 @@ impl Job<'_> {
                 Strategy::Objective => player::Planning::Objective,
                 Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
                 Strategy::ObjectiveBefore => player::Planning::ObjectiveBefore,
+                Strategy::ObjectiveOnTrial => player::Planning::ObjectiveOnTrial,
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -401,6 +409,7 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
         "city_bonuses": city_bonuses(s),
         "first_train": first_train(s),
         "stations": stations(s),
+        "track": track_laid(s),
         "unsupported_event_effects": s.left_out(),
     }))
 }
@@ -518,7 +527,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-11|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

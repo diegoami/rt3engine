@@ -82,7 +82,7 @@ rt3play --bot "South East USA" --seed 301 --size 1280x720 --film-ticks 8 --film-
 
 All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial before all of its parts are whole.
 
-**Seeds that something was played or looked at with:** 1 to 78, 101 to 138, 141 to 156, 211 to 258, 301 to 364, 401 to 412 (*South East USA* alone), and 421 to 424. 431 to 440 are kept for the campaign. **Begin new trials at 441.** A seed that gave an idea never judges it.
+**Seeds that something was played or looked at with:** 1 to 78, 101 to 138, 141 to 156, 211 to 258, 301 to 364, 401 to 412 (*South East USA* alone), and 421 to 424. 431 to 440 are kept for the campaign. 441 to 452 are taken for versions 11 and 12. **Begin new trials at 453.** A seed that gave an idea never judges it.
 
 ## What to do next, in this order
 

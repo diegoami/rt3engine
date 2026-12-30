@@ -28,6 +28,11 @@ pub(crate) const BOT_VERSION: u32 = 10;
 /// The version before it, played as `objective-8`, for comparison.
 pub(crate) const BOT_BEFORE: u32 = 8;
 
+/// The version that is on trial, played as `objective-11` and by nothing else: 10 whose new
+/// lines leave its own track where that is worth it (`branch.rs`,
+/// `docs/evidence/bot-branch-v1.md`).
+pub(crate) const BOT_ON_TRIAL: u32 = 11;
+
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
 const BY_WAY: [(f64, f64); 5] = [

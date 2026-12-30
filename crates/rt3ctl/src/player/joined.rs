@@ -4,7 +4,7 @@
 //! preview of a station and the map of cargo, for none can be built to look and taken back.
 
 use engine::laying::Laying;
-use engine::session::{Look, SessionOrder, StationSize};
+use engine::session::{Look, Onto, SessionOrder, StationSize};
 use engine::track::{distance, station_track, StationRefusal};
 
 use super::places::Site;
@@ -115,11 +115,17 @@ impl Player {
         let asked = self.stands_for();
         let laid = match (self.number(from), self.number(to), site) {
             (Some(from), Some(to), _) => {
-                let order = route_order(&self.session, from, to).ok();
+                let order = match self.branches_off {
+                    true => self.order_between(ends),
+                    false => route_order(&self.session, from, to).ok(),
+                };
                 order.map(|order| self.order(order))
             }
             (Some(from), None, Some(site)) => {
-                let order = self.towards(from, site);
+                let order = match self.branches_off {
+                    true => self.order_towards(ends, from, site),
+                    false => self.towards(from, site),
+                };
                 order.map(|order| self.order(order))
             }
             _ => None,
@@ -230,6 +236,19 @@ impl Player {
             Err(StationRefusal::MustJoin | StationRefusal::TooExpensive(_)) => self.binds,
             Err(_) => false,
         }
+    }
+
+    /// [`Player::towards`] for the line between two towns, from wherever on its own track that is
+    /// worth most.
+    fn order_towards(
+        &self,
+        ends: [usize; 2],
+        from: usize,
+        (at, heading): Site,
+    ) -> Option<SessionOrder> {
+        let [start, _, end] = station_track(at, heading);
+        let from = self.session.built_stations().get(from.checked_sub(1)?)?.id;
+        self.order_over_own(ends, from, Onto::Stretch([start, end]))
     }
 
     /// The line from a station, by its number, to a place for the next: over the whole

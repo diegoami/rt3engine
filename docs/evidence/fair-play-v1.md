@@ -150,6 +150,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `usual_cars` | what a car of goods weighs on the average | behind the table of speeds of a locomotive, not named there | partly |  |
 | `way_between_by` | the way between two stations of its own | the preview of track from one to the other | shown | the preview of track |
 | `way_between_stretches` | the way between the places of two stations that are not there yet | a station is put down as a preview and track drawn from its end; both at once has no preview, so somebody builds one and takes it back | partly | the same |
+| `way_over_own` | the way of a line that leaves its own track at any place, its price, and how far a train then goes | the preview of track, drawn from a place on its own line; how far it is, on the map | shown | the preview of track |
 | `way_to_stretch` | the way of a line from its own track to the place of a station that is not there yet | the preview of track from its own end to the pointer | shown | the preview of track |
 | `wire_is_known` | whether electric track can be laid yet | the switch *Electric* is there from 1904 on | shown | the same |
 | `with_prices` | for research, another price of track; refused in games with the prices of the original | not used by `objective` | no sight |  |
