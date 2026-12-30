@@ -6,10 +6,10 @@ mod ore;
 use engine::prices::{LocomotivePrice, Prices};
 use engine::rules::Verdict;
 use engine::session::{
-    DispatchRefusal, Refusal, RetireRefusal, Session, SessionOrder, TrainStatus, UndoRefusal,
-    TRAINS_VERSION, VEHICLE_SPACE,
+    DispatchRefusal, Refusal, RetireRefusal, Session, SessionOrder, TakeDown, TrainStatus,
+    UndoRefusal, TRAINS_VERSION, VEHICLE_SPACE,
 };
-use engine::track::{station_points, BuildTrackPath, Join, WorldPoint};
+use engine::track::{station_points, BuildTrackPath, Join, Stretch, WorldPoint};
 use ore::*;
 
 const ROOM: f64 = VEHICLE_SPACE * 2.0;
@@ -428,7 +428,12 @@ fn a_new_way_is_taken_from_the_next_stop_and_undone_only_under_no_train() {
 /// Two branches leave the line over the same first piece, so that two points of the track lie
 /// on one place, and a train runs over the second.
 fn over_twins() -> (Session, usize) {
-    let mut session = laid();
+    over_twins_by(TRAINS_VERSION)
+}
+
+fn over_twins_by(version: u32) -> (Session, usize) {
+    let mut session = boot_of(version);
+    railway(&mut session);
     let (at, join, way) = session.branch_toward(MINE, [1700.0, 2100.0])[0];
     let off = |along: f64, aside: f64| [at[0] + way[0] * along, at[1] + aside];
     let branch = |side: f64| BuildTrackPath {
@@ -486,6 +491,52 @@ fn a_station_apart_is_taken_back_wherever_the_trains_are() {
         assert_eq!(again.state_digest(), tried.state_digest());
     }
     assert!(plain.player().trips > 1);
+}
+
+/// Nor does a build set the train back to its first stop, as it did before version 10, or a
+/// piece that is taken down elsewhere.
+#[test]
+fn a_build_leaves_a_train_where_it_is_over_any_track() {
+    let jumps = |version: u32| {
+        let (mut session, id) = over_twins_by(version);
+        let mut jumps = 0;
+        for _ in 0..TPM * 6 {
+            session.step();
+            let mut tried = session.clone();
+            let (from, join, way) = session.branch_toward(MINE, [1400.0, 900.0])[0];
+            let off = |along: f64, aside: f64| [from[0] + way[0] * along, from[1] + aside];
+            let branch = BuildTrackPath {
+                points: vec![from, off(100.0, -30.0), off(200.0, -100.0)],
+                joins: [Some(join), None],
+            };
+            let as_before = |tried: &Session| {
+                away(at(tried, id), at(&session, id)) < 1e-9
+                    && tried.aboard_train(id) == session.aboard_train(id)
+            };
+            order(&mut tried, SessionOrder::BuildTrackPath(branch));
+            if !as_before(&tried) {
+                jumps += 1;
+                continue;
+            }
+            // And its end again by the bulldozer.
+            let path = tried.network().paths().len() - 1;
+            let last = Stretch {
+                path,
+                from: 3,
+                to: 3,
+            };
+            order(&mut tried, TakeDown::Track(vec![last]).order());
+            jumps += usize::from(!as_before(&tried));
+        }
+        let again = Session::replay(boot_of(version), session.orders(), session.tick());
+        assert_eq!(
+            again.expect("it replays").state_digest(),
+            session.state_digest()
+        );
+        jumps
+    };
+    assert_eq!(jumps(TRAINS_VERSION), 0);
+    assert_eq!(jumps(9), 30, "a kept game has the jump in it");
 }
 
 #[test]
