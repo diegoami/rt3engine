@@ -93,15 +93,21 @@ pub(super) const SPEED: usize = 4;
 
 pub(super) const STORES: usize = 5;
 
-const TRAINS: [Column; 6] = [
-    column("Train", 484.0, 1.0, false, ""),
-    column("On board", 94.0, 0.1, true, "$888K"),
-    column("Last trip", 86.0, 0.1, true, "$888K"),
-    column("This year", 94.0, 0.1, true, "-$8,888"),
-    column("Speed", 98.0, 0.0, true, "888 mph"),
-    // Oil, water and sand; only where trains take those on.
-    column("Stores", 84.0, 0.0, true, ""),
-];
+const fn trains(stores: Column) -> [Column; 6] {
+    [
+        column("Train", 484.0, 1.0, false, ""),
+        column("On board", 94.0, 0.1, true, "$888K"),
+        column("Last trip", 86.0, 0.1, true, "$888K"),
+        column("This year", 94.0, 0.1, true, "-$8,888"),
+        column("Speed", 98.0, 0.0, true, "888 mph"),
+        stores,
+    ]
+}
+
+/// What a train has along; only where trains take that on.
+const TRAINS: [Column; 6] = trains(column("Stores", 84.0, 0.0, true, ""));
+/// The same where the window is wide enough to say what that is.
+const WIDE_TRAINS: [Column; 6] = trains(column("Oil, water, sand", 150.0, 0.0, true, ""));
 
 pub(super) const WAITS: usize = 1;
 pub(super) const FREIGHT: usize = 2;
@@ -248,6 +254,7 @@ impl Chrome {
             Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => {
                 let mut trains = self.railway.trains.iter();
                 match trains.any(|train| train.look.stores.is_some()) {
+                    true if self.beyond() > self.art(150.0) => &WIDE_TRAINS,
                     true => &TRAINS,
                     false => &TRAINS[..STORES],
                 }

@@ -398,3 +398,31 @@ fn the_rows_and_the_button_stand_clear_of_each_other() {
     settle(&mut window, 24_050);
     assert!(window.chrome.rect_of(Control::SortTrains(true)).is_none());
 }
+
+/// The arrows in a train's pane go from one train to the next, and from the last to the first;
+/// the small map gets the way of the one that is looked at.
+#[test]
+fn the_arrows_look_at_one_train_after_another() {
+    let (mut window, _) = five_trains();
+    window.click_control(Control::Train(1), 20_000);
+    settle(&mut window, 20_050);
+    let mut now = 20_100;
+    let mut turn = |window: &mut Window, by: i32| {
+        window.click_control(Control::TurnTrain(by), now);
+        settle(window, now + 50);
+        now += 100;
+        window.host.railway().owned
+    };
+    assert_eq!(turn(&mut window, 1), Some(2));
+    let way = window.host.railway().way;
+    let stations = window.host.railway().stations;
+    let near = |at: [f64; 2]| {
+        let away = way.iter().map(|on| (on[0] - at[0]).hypot(on[1] - at[1]));
+        away.fold(f64::INFINITY, f64::min)
+    };
+    assert!(stations.iter().all(|one| near(one.at) < 100.0), "{way:?}");
+    assert_eq!(turn(&mut window, -1), Some(1));
+    assert_eq!(turn(&mut window, -1), Some(5));
+    assert!(window.host.railway().way.is_empty(), "it has no stops");
+    assert_eq!(turn(&mut window, 1), Some(1));
+}

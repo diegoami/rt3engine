@@ -607,6 +607,8 @@ pub struct Railway {
     /// a game with freight.
     pub goods: Option<CargoSheet>,
     pub aboard: Option<CargoSheet>,
+    /// The way of the train looked at, from its first stop and back to it.
+    pub way: Vec<WorldPoint>,
     /// Whether passengers, mail and troops travel in this game; what the train the
     /// window is on can be told to take on, and what it takes, where it was told; and
     /// what each year's cargo brought, while the ledger is open.

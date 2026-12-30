@@ -81,6 +81,11 @@ const STATION_PICTURES: [&str; 3] = [
 /// opening of the pane's art.
 const PANE_CORNER: [f64; 4] = [0.3994, 0.6967, 0.0, 0.0];
 
+/// The bag of the original's own window about a train.
+const TRAIN_DETAIL: &str = "TrainDetail.imb";
+/// The way of the train looked at, on the small map.
+const WAY: Rgb = [255, 226, 96];
+
 /// How a control is drawn beside its picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Look {
@@ -594,6 +599,12 @@ impl Chrome {
             Control::TableScroll(by) => self.arrow(frame, Roll::Table, by, down),
             Control::BankScroll(by) => self.arrow(frame, Roll::Bank, by, down),
             Control::LogScroll(by) => self.arrow(frame, Roll::Log, by, down),
+            Control::TurnTrain(by) => {
+                let place = if by < 0 { 143 } else { 145 } + usize::from(down);
+                let (at, size) = ((r.x, r.y), Some((r.w, r.h * 3 / 4)));
+                self.skin
+                    .image(frame, &self.board, (TRAIN_DETAIL, place), at, size)
+            }
             Control::Camera(camera) => match camera {
                 Camera::MapRight => self.game_control(frame, 2043, r, down),
                 Camera::MapLeft => self.game_control(frame, 2044, r, down),
@@ -762,15 +773,13 @@ impl Chrome {
     /// The original's picture for a button of the train's panel, where there is room for it
     /// beside the words.
     pub(super) fn symbol_beside(&self, placed: &Placed) -> Option<(Symbol, [i64; 2])> {
-        /// The bag of the original's own window about a train.
-        const BAG: &str = "TrainDetail.imb";
         let symbol = match placed.control {
-            Control::FocusTrain => (BAG, 121),
-            Control::Follow => (BAG, 123),
-            Control::Retire => (BAG, 125),
-            Control::Replace => (BAG, 127),
-            Control::Copy => (BAG, 118),
-            Control::TakesOn => (BAG, 18),
+            Control::FocusTrain => (TRAIN_DETAIL, 121),
+            Control::Follow => (TRAIN_DETAIL, 123),
+            Control::Retire => (TRAIN_DETAIL, 125),
+            Control::Replace => (TRAIN_DETAIL, 127),
+            Control::Copy => (TRAIN_DETAIL, 118),
+            Control::TakesOn => (TRAIN_DETAIL, 18),
             _ => return None,
         };
         let r = placed.rect;
@@ -1598,6 +1607,11 @@ impl Chrome {
                 let name = self.sale(id).map_or(title, |one| &one.name);
                 return line(&format!("Rights in {name}"), words);
             }
+            if control == Control::SortRows(super::lists::STORES) && self.showing() == Pane::Trains
+            {
+                let words = "Click to see first who lacks most. The gauges are in this order.";
+                return line("Oil, water and sand of each train", words);
+            }
             if let Some((title, words)) = self.sort_help(control) {
                 return line(title, words);
             }
@@ -2040,7 +2054,7 @@ impl Chrome {
             self.skin.image(
                 frame,
                 &self.board,
-                (BAG, 1),
+                (TRAIN_DETAIL, 1),
                 (sheet.x, sheet.y + top),
                 Some((w, middle)),
             )
@@ -2053,8 +2067,13 @@ impl Chrome {
             return;
         }
         for (index, y) in [(2, sheet.bottom() - bottom), (0, sheet.y)] {
-            self.skin
-                .image(frame, &self.board, (BAG, index), (sheet.x, y), None);
+            self.skin.image(
+                frame,
+                &self.board,
+                (TRAIN_DETAIL, index),
+                (sheet.x, y),
+                None,
+            );
         }
     }
 
@@ -2229,6 +2248,17 @@ impl Chrome {
                 };
                 for (dx, dy) in (0..thick).flat_map(|dx| (0..thick).map(move |dy| (dx, dy))) {
                     line(frame, r, (x0 + dx, y0 + dy), (x1 + dx, y1 + dy), ink);
+                }
+            }
+        }
+        if self.showing() == Pane::Service {
+            // As the original's small map in the window about a train.
+            for pair in self.railway.way.windows(2) {
+                let ends = [pair[0], pair[1]].map(|at| self.overview_pixel(at));
+                if let [Some((x0, y0)), Some((x1, y1))] = ends {
+                    for (dx, dy) in (0..thick).flat_map(|dx| (0..thick).map(move |dy| (dx, dy))) {
+                        line(frame, r, (x0 + dx, y0 + dy), (x1 + dx, y1 + dy), WAY);
+                    }
                 }
             }
         }
