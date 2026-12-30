@@ -78,6 +78,14 @@ const WORKS: [Column; 7] = [
 const PRICES: &str = "Price";
 const WORTH: &str = "Worth";
 
+const COSTS: usize = 3;
+const TYPES: [Column; 4] = [
+    column("Building", 400.0, 1.0, false, ""),
+    column("Takes in", 130.0, 0.4, false, ""),
+    column("Makes", 90.0, 0.2, false, ""),
+    column("Costs", 100.0, 0.1, true, "$8,888K"),
+];
+
 pub(super) const TRAIN: usize = 0;
 pub(super) const ABOARD: usize = 1;
 pub(super) const TRIP: usize = 2;
@@ -233,6 +241,7 @@ impl Chrome {
                 &STATIONS
             }
             Pane::Companies => &COMPANIES,
+            Pane::Industries if !self.railway.industries.is_empty() => &TYPES,
             Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => &TRAINS,
             _ => &[],
         }
@@ -632,29 +641,7 @@ impl Chrome {
         };
         self.draw_ground(frame, r, look);
         let at = self.across_row(self.heads(), r);
-        let gap = self.art(10.0);
-
-        let mut name = at[NAME];
-        // The painting leaves room for the words, and is not there where it would be a stamp.
-        let words = |words: &str| self.skin.width(&self.board, Face::Body, words);
-        let room = name.w - gap - self.art(8.0) - words("Furniture Factory");
-        let high = r.h - self.art(6.0);
-        let w = ((high as f64 * PAINTING).round() as i64).min(room);
-        let painting = self.skin.building(&one.model);
-        if let Some(painting) = painting.filter(|_| w >= high * 3 / 4) {
-            let place = Rect {
-                x: name.x,
-                y: r.y + (r.h - high) / 2,
-                w,
-                h: high,
-            };
-            let room = [place.x, place.y, place.w, place.h];
-            self.skin.middle_of(frame, (&painting, 0), room, PAINTING);
-            paint::edge(frame, place, WOOD_EDGE);
-            name.x += w + gap;
-            name.w -= w + gap;
-        }
-        name.w -= self.art(6.0);
+        let name = self.draw_painting(frame, at[NAME], r, &one.model);
         self.cell(frame, name, (0, 2), &one.label, (INK, false));
         self.cell(frame, name, (1, 2), &one.town, (MUTED, false));
 
@@ -705,6 +692,84 @@ impl Chrome {
                 self.cell(frame, at[OWNER], (0, 1), words, (NOTE, true));
             }
         }
+    }
+
+    /// The painting of a building at the left of its row, and the room it leaves its name.
+    fn draw_painting(&self, frame: &mut Frame, mut name: Rect, r: Rect, model: &str) -> Rect {
+        let gap = self.art(10.0);
+        // The painting leaves room for the words, and is not there where it would be a stamp.
+        let words = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let room = name.w - gap - self.art(8.0) - words("Furniture Factory");
+        let high = r.h - self.art(6.0);
+        let w = ((high as f64 * PAINTING).round() as i64).min(room);
+        let painting = self.skin.building(model);
+        if let Some(painting) = painting.filter(|_| w >= high * 3 / 4) {
+            let place = Rect {
+                x: name.x,
+                y: r.y + (r.h - high) / 2,
+                w,
+                h: high,
+            };
+            let room = [place.x, place.y, place.w, place.h];
+            self.skin.middle_of(frame, (&painting, 0), room, PAINTING);
+            paint::edge(frame, place, WOOD_EDGE);
+            name.x += w + gap;
+            name.w -= w + gap;
+        }
+        name.w -= self.art(6.0);
+        name
+    }
+
+    /// The types to build by their places, in the order of the list.
+    pub(super) fn types_listed(&self) -> Vec<usize> {
+        let types = &self.railway.industries;
+        let mut all: Vec<usize> = (0..types.len()).collect();
+        if let Some(order) = self.order {
+            let key = |at: &usize| {
+                let one = &types[*at];
+                let first = |cargoes: &[String]| {
+                    let first = cargoes.first().cloned();
+                    first.map_or(Key::Unknown, Key::Words)
+                };
+                match order.column {
+                    TAKES => first(&one.takes),
+                    MAKES => first(&one.makes),
+                    COSTS => one.price.map_or(Key::Unknown, Key::Number),
+                    _ => Key::Words(one.label.clone()),
+                }
+            };
+            all.sort_by(|a, b| compare(&key(a), &key(b), order.turned));
+        }
+        all
+    }
+
+    /// A type that can be built: its painting, what it does, its cargoes and its price.
+    pub(super) fn draw_type_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
+        let Some(one) = self.railway.industries.get(index) else {
+            return;
+        };
+        self.draw_ground(frame, r, look);
+        let at = self.across_row(self.heads(), r);
+        let name = self.draw_painting(frame, at[NAME], r, &one.model);
+        self.cell(frame, name, (0, 2), &one.label, (INK, false));
+        self.cell(frame, name, (1, 2), &one.trade, (MUTED, false));
+        for (column, cargoes) in [(TAKES, &one.takes), (MAKES, &one.makes)] {
+            self.draw_cargoes(frame, at[column], cargoes);
+        }
+        if let Some(price) = one.price {
+            let ink = if one.payable { INK } else { MUTED };
+            self.cell(frame, at[COSTS], (0, 1), &money(price), (ink, true));
+        }
+    }
+
+    /// What the help strip says of such a row.
+    pub(super) fn type_told(&self, index: usize) -> Option<(String, String)> {
+        let one = self.railway.industries.get(index)?;
+        let words = match one.price {
+            Some(_) if !one.payable => "It costs more than you have.",
+            _ => "Click it, and then the place for it.",
+        };
+        Some((format!("{}: {}", one.label, one.trade), words.to_string()))
     }
 
     /// The pictures of cargoes beside each other, as many as have room; words without the art.

@@ -144,16 +144,19 @@ pub struct RightsView {
 }
 
 /// A type of industry the company can build now.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct IndustryRow {
     /// The type's name in an order, and as people see it.
     pub kind: String,
     pub label: String,
-    /// What it costs, in the window's words; `None` in a sandbox.
-    pub price: Option<String>,
+    /// The building's model, for its painting.
+    pub model: String,
+    /// What it costs; `None` in a sandbox.
+    pub price: Option<f64>,
     pub payable: bool,
     /// What it makes and takes in.
     pub trade: String,
+    pub takes: Vec<String>,
     /// The cargoes it makes.
     pub makes: Vec<String>,
 }

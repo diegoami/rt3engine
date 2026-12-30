@@ -83,11 +83,12 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
   Four pages: one's own, what one can pay, what is for sale, and all with their owners. Where there is little room the painting is cut at its sides, and the years are fewer.
 - **Trains:** the original's row; its load, last trip, this year and speed in columns. *Declared:* a coin is $10,000 until the richest train of the list would have more than ten; then it is a tenth of that one's load.
 - **Stations:** what waits there as pictures, what there is most of first; the loads; and how many of the company's trains stop there, in red where a load or more waits and none comes.
+- **What can be built** (the station pane's *other buildings*): painting, name and what it does, its cargoes and its price, grey where it is more than the company has.
 - **Companies:** emblem, trains, stations, miles and the price of a share.
 - **The ledger** has the cargoes' pictures as the original, and besides those the paintings and the emblems. A loss is red. The original has portraits on its list of players; ours has none, for which one a chairman has was not looked for.
 - *Declared:* **which emblem is whose.** The player has the first of `CompanyLogo.imb`, and the others go by their numbers.
 
 **The scrollbar** is the original's art (`GameWindow.imb`: arrows 50 to 53, plate 54, shaft 67; the smaller one 110 to 114 and 122). The plate can be dragged, a click beside it goes a page on, and at an end the arrow there is dim and cannot be clicked. Where all fits there is none. *Declared:* the original's plate has one length;
-ours says by its length how much shows. A list is where it was when it is opened again, and keeps its first row while others come and go. The saved and recorded games of the start screen still turn by pages.
+ours says by its length how much shows. A list is where it was when it is opened again, and keeps its first row while others come and go. The saved and recorded games of the start screen have the same bar.
 
 To look at any of it without a screen: `cargo run --release -p rt3play --example window -- <recorded> 1707x960 <folder> list="List(Industry),Expand(true)"`.

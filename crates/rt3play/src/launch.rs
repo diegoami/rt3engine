@@ -50,14 +50,14 @@ use rt3ctl::session_cmd::{
     SessionCommand, SessionStore, WorkedOut,
 };
 
-use crate::chrome::{Chrome, ChromeState, Rect};
+use crate::chrome::{Bar, Chrome, ChromeState, Rect, Roll};
 use crate::clock::SessionClock;
 use crate::drawing::{Remembered, Renderer};
 use crate::log::Log;
 use crate::originals::{self, Look, Original};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
-use crate::wins::Wins;
+use crate::wins::{self, Wins};
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
 
 pub mod campaign;
@@ -1434,10 +1434,14 @@ pub struct Launcher {
     hover: Option<Target>,
     /// What the held press began on; the outer `Some` is a held press.
     pressed: Option<Option<Target>>,
+    /// While the bar is pressed: how far under the top of its plate, or beside the plate.
+    rolling: Option<Option<f64>>,
 }
 
 /// The games on a page of the list.
 const PAGE: usize = 5;
+/// How wide a list's scrollbar is.
+const BAR: i64 = 22;
 /// The layout, in pixels of the 800 × 600 window: `[x, y, w, h]`. The
 /// column stands between the two windows of the original's menu.
 const CAMPAIGN: [i64; 4] = [222, 128, 356, 24];
@@ -1483,6 +1487,12 @@ const BACK: [i64; 4] = [438, 488, 130, 40];
 const OPENING: [i64; 4] = [222, 230, 356, 128];
 const WAY: [i64; 4] = [242, 366, 316, 14];
 const BACK_FROM_OPENING: [i64; 4] = [325, 396, 150, 40];
+
+/// The first game of the page that has the chosen one, no further than the list's end.
+fn page_of(chosen: Option<usize>, count: usize) -> usize {
+    let page = chosen.map_or(0, |index| index / PAGE * PAGE);
+    page.min(count.saturating_sub(PAGE))
+}
 
 const INK: Rgb = [238, 236, 214];
 const NOTE: Rgb = [255, 222, 130];
@@ -1599,6 +1609,7 @@ impl Launcher {
             quitting: false,
             hover: None,
             pressed: None,
+            rolling: None,
         };
         launcher.reset_computer_players();
         launcher.list();
@@ -1642,7 +1653,7 @@ impl Launcher {
             .position(|game| game.about.is_ok() && game.state.is_none())
             .or(self.games.iter().position(|game| game.about.is_ok()))
             .or((!self.games.is_empty()).then_some(0));
-        self.first = self.chosen.map_or(0, |index| index / PAGE * PAGE);
+        self.first = page_of(self.chosen, self.games.len());
         self.list_originals();
     }
 
@@ -1668,7 +1679,7 @@ impl Launcher {
         self.chosen_original = all
             .position(|one| one.about.is_ok())
             .or((!self.originals.is_empty()).then_some(0));
-        self.first_original = self.chosen_original.map_or(0, |index| index / PAGE * PAGE);
+        self.first_original = page_of(self.chosen_original, self.originals.len());
     }
 
     pub fn originals(&self) -> &[Original] {
@@ -1886,6 +1897,8 @@ impl Launcher {
         }
         let [x, y, w, _] = self.saved_panel();
         let (first, count) = self.listed();
+        let bar = self.scrollbar();
+        let row_wide = w - 8 - if bar.is_some() { BAR + 4 } else { 0 };
         if self.of_the_original {
             for (row, index) in (first..count).take(PAGE).enumerate() {
                 let one = &self.originals[index];
@@ -1893,7 +1906,7 @@ impl Launcher {
                     Ok(about) => about.clone(),
                     Err(why) => why.clone(),
                 };
-                let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, w - 8, ROW];
+                let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, row_wide, ROW];
                 targets.push(placed(
                     Target::Original(index),
                     rect,
@@ -1941,28 +1954,10 @@ impl Launcher {
                 ),
                 Err(_) => (game.pair.name.clone(), "cannot be opened".to_string()),
             };
-            let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, w - 8, ROW];
+            let rect = [x + 4, y + ROWS_INSET + row as i64 * ROW, row_wide, ROW];
             targets.push(placed(Target::Game(index), rect, &label, detail, true));
         }
-        let turn = |right: i64| [x + w - right, y + 4, 62, 22];
-        if first > 0 {
-            targets.push(placed(
-                Target::Newer,
-                turn(134),
-                "Newer",
-                String::new(),
-                true,
-            ));
-        }
-        if first + PAGE < count {
-            targets.push(placed(
-                Target::Older,
-                turn(68),
-                "Older",
-                String::new(),
-                true,
-            ));
-        }
+        targets.extend(self.arrows(bar));
         targets.push(placed(
             Target::Drawing,
             DRAWING,
@@ -2042,22 +2037,17 @@ impl Launcher {
             detail: detail.to_string(),
             enabled: true,
         };
-        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        let [x, _, w, _] = PAGE_OF_A_SAVE;
+        let bar = self.scrollbar();
+        let row_wide = w - 12 - if bar.is_some() { BAR + 4 } else { 0 };
         let mut targets: Vec<Placed> = (wins.shown().enumerate())
             .map(|(row, (index, one))| {
                 let [label, detail] = crate::wins::row(one);
-                let rect = [x + 6, FIRST_WIN + row as i64 * ROW, w - 12, ROW];
+                let rect = [x + 6, FIRST_WIN + row as i64 * ROW, row_wide, ROW];
                 placed(Target::Win(index), rect, &label, &detail)
             })
             .collect();
-        let [before, after] = wins.more();
-        if before {
-            targets.push(placed(Target::Newer, [x + 6, y + 8, 62, 22], "Before", ""));
-        }
-        if after {
-            let rect = [x + w - 68, y + 8, 62, 22];
-            targets.push(placed(Target::Older, rect, "More", ""));
-        }
+        targets.extend(self.arrows(bar));
         if wins.chosen().is_some() {
             targets.push(placed(Target::WatchWin, BEGIN, "Watch", ""));
         }
@@ -2077,6 +2067,59 @@ impl Launcher {
         match self.renderer {
             Some(Renderer::Cpu) => "processor",
             _ => "automatic",
+        }
+    }
+
+    /// The bar of the list that is open, where it has more games than show.
+    pub fn scrollbar(&self) -> Option<Bar> {
+        if let Some(wins) = &self.wins {
+            let [x, _, w, _] = PAGE_OF_A_SAVE;
+            let high = wins::ROWS as i64 * ROW;
+            let place = self.place([x + w - 6 - BAR, FIRST_WIN, BAR, high]);
+            return Bar::new(Roll::Games, &self.board, place, wins.rows());
+        }
+        let other = self.page.is_some() || self.campaign.is_some() || self.choosing;
+        if other || self.opening.is_some() {
+            return None;
+        }
+        let [x, y, w, _] = self.saved_panel();
+        let (first, count) = self.listed();
+        let place = [x + w - 4 - BAR, y + ROWS_INSET, BAR, PAGE as i64 * ROW];
+        let place = self.place(place);
+        Bar::new(Roll::Games, &self.board, place, [first, PAGE, count])
+    }
+
+    /// Its arrows that lead somewhere.
+    fn arrows(&self, bar: Option<Bar>) -> Vec<Placed> {
+        let Some(bar) = bar else {
+            return Vec::new();
+        };
+        let ways = [
+            (false, Target::Newer, "Newer"),
+            (true, Target::Older, "Older"),
+        ];
+        let ways = ways.into_iter().filter(|(down, ..)| bar.leads(*down));
+        // Their words are for the log: what is drawn is the arrow.
+        ways.map(|(down, target, label)| Placed {
+            target,
+            rect: bar.arrow(down),
+            label: label.to_string(),
+            detail: String::new(),
+            enabled: true,
+        })
+        .collect()
+    }
+
+    /// Shows the open list from one of its games on, no further than its end.
+    fn show_from(&mut self, first: usize) {
+        if let Some(wins) = &mut self.wins {
+            let [_, shown, all] = wins.rows();
+            return wins.show_from(first.min(all.saturating_sub(shown)));
+        }
+        let first = first.min(self.listed().1.saturating_sub(PAGE));
+        match self.of_the_original {
+            true => self.first_original = first,
+            false => self.first = first,
         }
     }
 
@@ -2120,9 +2163,50 @@ impl Launcher {
         self.pressed.flatten()
     }
 
+    /// The wheel, and what the pointer does to the bar's plate and beside it. Whether it is
+    /// the bar's alone.
+    fn roll(&mut self, poll: &Poll) -> bool {
+        let Some(bar) = self.scrollbar() else {
+            self.rolling = None;
+            return false;
+        };
+        let at = poll.pointer.position;
+        let at = at.map(|(x, y)| (f64::from(x), f64::from(y)));
+        if poll.pointer.wheel != 0.0 {
+            self.show_from(match poll.pointer.wheel > 0.0 {
+                true => bar.first.saturating_sub(1),
+                false => bar.first + 1,
+            });
+        }
+        let (true, Some((x, y))) = (poll.pointer.primary, at) else {
+            return self.rolling.take().is_some();
+        };
+        if let Some(under) = self.rolling {
+            if let Some(under) = under {
+                self.show_from(bar.first_at(y - under));
+            }
+            return true;
+        }
+        if self.pressed.is_some() || !bar.track().contains(x, y) {
+            return false;
+        }
+        self.hover = None;
+        self.rolling = Some(match bar.press(y) {
+            Ok(first) => {
+                self.show_from(first);
+                None
+            }
+            Err(under) => Some(under),
+        });
+        true
+    }
+
     /// Answers a poll of the window: a click is a press and a release over
     /// the same target. While a game is being opened nothing is clicked but the way back.
     pub fn route(&mut self, poll: &Poll) {
+        if self.roll(poll) {
+            return;
+        }
         let targets = self.targets();
         let over = poll.pointer.position.and_then(|(x, y)| {
             targets
@@ -2211,20 +2295,13 @@ impl Launcher {
                 (self.wins, self.campaign, self.choosing) = (None, None, false);
             }
             Target::Back => (self.page, self.wanted) = (None, None),
-            Target::Newer | Target::Older if self.wins.is_some() => {
-                if let Some(wins) = &mut self.wins {
-                    wins.turn(target == Target::Older);
-                }
-            }
             Target::Newer | Target::Older => {
-                let first = match self.of_the_original {
-                    true => &mut self.first_original,
-                    false => &mut self.first,
-                };
-                *first = match target {
-                    Target::Newer => first.saturating_sub(PAGE),
-                    _ => *first + PAGE,
-                };
+                if let Some(bar) = self.scrollbar() {
+                    self.show_from(match target {
+                        Target::Newer => bar.first.saturating_sub(1),
+                        _ => bar.first + 1,
+                    });
+                }
             }
             Target::Edition => self.opening = Some(Choice::Edition(edition::next(self.profile))),
             Target::Drawing => {
@@ -2637,10 +2714,7 @@ impl Launcher {
             (true, _) => "Saved games, newest first",
         };
         let margin = self.place([0, 0, MARGIN, 0]).w;
-        let mut at = self.place([x + MARGIN, y + 6, w - 2 * MARGIN, ROW]);
-        if count > PAGE {
-            at.w -= self.place([0, 0, 134, 0]).w;
-        }
+        let at = self.place([x + MARGIN, y + 6, w - 2 * MARGIN, ROW]);
         self.left(&mut frame, Face::Body, heading, at, NOTE);
         let (words, ink) = self.words();
         let rows = (count - first).min(PAGE) as i64;
@@ -2660,10 +2734,26 @@ impl Launcher {
                 Target::Game(_) | Target::Original(_) => {
                     self.draw_game(&mut frame, &placed, margin)
                 }
+                Target::Newer | Target::Older => {}
                 _ => self.draw_button(&mut frame, &placed),
             }
         }
+        self.draw_bar(&mut frame);
         frame
+    }
+
+    /// The bar of the open list, with its arrows.
+    fn draw_bar(&self, frame: &mut Frame) {
+        let Some(bar) = self.scrollbar() else {
+            return;
+        };
+        bar.draw(frame, &self.skin, &self.board, self.rolling.is_some());
+        for (down, target) in [(false, Target::Newer), (true, Target::Older)] {
+            if bar.leads(down) {
+                let held = self.pressed == Some(Some(target));
+                bar.draw_arrow(frame, &self.skin, &self.board, down, held);
+            }
+        }
     }
 
     /// The list that a new game's scenario is chosen from.
@@ -2703,9 +2793,11 @@ impl Launcher {
         for placed in self.targets_of_the_wins(wins) {
             match placed.target {
                 Target::Win(_) => self.draw_game(frame, &placed, margin),
+                Target::Newer | Target::Older => {}
                 _ => self.draw_button(frame, &placed),
             }
         }
+        self.draw_bar(frame);
     }
 
     /// What a game begun from a save is and is not, so that nobody finds out later.

@@ -512,7 +512,7 @@ impl Chrome {
             return;
         }
         if let Control::PickIndustry(index) = placed.control {
-            self.draw_industry_row(frame, index, r, look);
+            self.draw_type_row(frame, index, r, look);
             return;
         }
         if let Control::MapCargo(_) | Control::Overlook(_) = placed.control {
@@ -578,12 +578,12 @@ impl Chrome {
         let down = look.pressed
             || (look.active && matches!(placed.control, Control::Clock { .. } | Control::Speed(_)));
         let art = match placed.control {
-            Control::Scroll(by) => self.arrow(frame, r, Roll::Rows, by, down),
-            Control::NewsScroll(by) => self.arrow(frame, r, Roll::News, by, down),
-            Control::CargoScroll(by) => self.arrow(frame, r, Roll::Cargo, by, down),
-            Control::TableScroll(by) => self.arrow(frame, r, Roll::Table, by, down),
-            Control::BankScroll(by) => self.arrow(frame, r, Roll::Bank, by, down),
-            Control::LogScroll(by) => self.arrow(frame, r, Roll::Log, by, down),
+            Control::Scroll(by) => self.arrow(frame, Roll::Rows, by, down),
+            Control::NewsScroll(by) => self.arrow(frame, Roll::News, by, down),
+            Control::CargoScroll(by) => self.arrow(frame, Roll::Cargo, by, down),
+            Control::TableScroll(by) => self.arrow(frame, Roll::Table, by, down),
+            Control::BankScroll(by) => self.arrow(frame, Roll::Bank, by, down),
+            Control::LogScroll(by) => self.arrow(frame, Roll::Log, by, down),
             Control::Camera(camera) => match camera {
                 Camera::MapRight => self.game_control(frame, 2043, r, down),
                 Camera::MapLeft => self.game_control(frame, 2044, r, down),
@@ -927,8 +927,8 @@ impl Chrome {
         }
     }
 
-    fn arrow(&self, frame: &mut Frame, r: Rect, roll: Roll, by: i32, down: bool) -> bool {
-        self.draw_arrow(frame, r, roll, by > 0, down);
+    fn arrow(&self, frame: &mut Frame, roll: Roll, by: i32, down: bool) -> bool {
+        self.draw_arrow(frame, roll, by > 0, down);
         true
     }
 
@@ -964,20 +964,6 @@ impl Chrome {
             };
             self.paragraphs(frame, room, &[(words.to_string(), MUTED)]);
         }
-    }
-
-    /// One type of the list of industries: its name and price, and its trade.
-    fn draw_industry_row(&self, frame: &mut Frame, index: usize, r: Rect, look: Look) {
-        let Some(one) = self.railway.industries.get(index) else {
-            return;
-        };
-        let name = match &one.price {
-            Some(price) if one.payable => format!("{}: {price}", one.label),
-            Some(price) => format!("{}: {price}, more than you have", one.label),
-            None => one.label.clone(),
-        };
-        self.draw_row(frame, r, look, [name, one.trade.clone()]);
-        self.draw_makes(frame, r, &one.makes);
     }
 
     /// One locomotive on sale: its name and its price, the chosen one marked.
@@ -1035,18 +1021,6 @@ impl Chrome {
             let at = (x, r.y + self.art(3.0) + index as i64 * line);
             self.skin
                 .write(frame, &self.board, Face::Body, &words, at, ink, r.right());
-        }
-    }
-
-    /// The pictures of what an industry makes, at the end of its row's first line.
-    fn draw_makes(&self, frame: &mut Frame, r: Rect, makes: &[String]) {
-        let line = self.skin.line(&self.board, Face::Body);
-        let mut end = r.right() - self.art(8.0);
-        for cargo in makes.iter().rev() {
-            end -= self.skin.cargo_width(&self.board, Some(cargo));
-            let at = (end, r.y + self.art(3.0));
-            self.skin.cargo(frame, &self.board, Some(cargo), at, line);
-            end -= self.art(6.0);
         }
     }
 
@@ -1508,6 +1482,7 @@ impl Chrome {
                 Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
                 Control::Works(works) => self.works_told(works),
+                Control::PickIndustry(index) => self.type_told(index),
                 _ => None,
             };
             if let Some((title, words)) = told {

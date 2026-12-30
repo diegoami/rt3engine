@@ -72,7 +72,7 @@ impl SessionHost {
             counts: Some(CompanyCounts {
                 trains: session.trains().len(),
                 stations: session.built_stations().len(),
-                miles: session.track_count(None).pieces.div_ceil(2),
+                miles: session.track_count(None).pieces / 2,
                 share: session.share_price(),
             }),
         }];
@@ -90,7 +90,7 @@ impl SessionHost {
             counts: one.ended.is_none().then_some(CompanyCounts {
                 trains: one.trains.len(),
                 stations: one.stations.len(),
-                miles: one.miles,
+                miles: self.miles_of(&one),
                 share: Some(one.share_price),
             }),
         }));
@@ -100,6 +100,14 @@ impl SessionHost {
             }
         }
         rows
+    }
+
+    /// The miles of track another company has, cut as the original does, where the engine
+    /// counts half a mile as one.
+    pub(super) fn miles_of(&self, one: &RivalView) -> usize {
+        let mut railways = self.session.others().iter();
+        let railway = railways.find(|railway| railway.company == one.id);
+        railway.map_or(one.miles, |railway| railway.count().pieces / 2)
     }
 
     pub(super) fn rival(&self, company: u32) -> Option<RivalView<'_>> {
@@ -201,7 +209,7 @@ impl SessionHost {
                     "{}, {}, {}",
                     one.trains.len(),
                     one.stations.len(),
-                    one.miles
+                    self.miles_of(&one)
                 ),
             ),
             row("Loads hauled this year", format!("{:.0}", one.loads)),
