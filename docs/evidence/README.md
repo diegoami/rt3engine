@@ -78,6 +78,9 @@ Checks self-skip without `RT3_HOME` (CI).
 | `bot-renewal-v1.md` | Renewing locomotives, dining cars and cabooses for the bot: thoughts in writing, nothing tried | the page names the commits, the lists and the tables |
 | `bot-first-line-v1.md` | What it would cost the bot to have a train in its first year: counted from games that were played, nothing tried | the page names the commits, the lists and the tables |
 | `bot-look-v1.md` | Version 9 of the bot looks round again each quarter while it has no train: its condition, written before its games; built, not judged (#554) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
+| `bot-stations-v1.md` | Version 10 of the bot takes the stations of a line back with it: its condition, written before its games, and 136 pairs judged by it (2026-12-29) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
+| `bot-mirrored-v1.md` | The bot in a mirrored game: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
+| `bot-houses-v1.md` | The bot takes houses down for a line: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
 | `mirror-ten-years-v1.md` | Our bot plays ten years of the original 1.05 by itself, through saves and orders: what stands there, and what one month of ours foretells (#737) | the page names the commands; saves are private |
 | `bot-wire-v1.md` | The bot's version 8 hangs a wire where electric locomotives are worth it: when, how it was judged, and what 158 pairs of games showed (#554) | `tools/bot-versions.sh` with the two commits and the list that the page names |
 | `first-line-v1.md` | What a new player's first line brings in three years, by the size of its stations, against a factory and against doing nothing, on the maps of the start screen; measured in this engine | the page names it; the runs are private |

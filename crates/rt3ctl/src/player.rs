@@ -79,7 +79,7 @@ use engine::schedule::Consist;
 pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::BOT_VERSION;
+pub(crate) use sight::{BOT_BEFORE, BOT_VERSION};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -360,6 +360,12 @@ struct Player {
     finishes: bool,
     /// How many builds the line laid last was, to take it back.
     with_line: usize,
+    /// Whether a line that is not kept takes its new stations with it: version 10
+    /// (`docs/evidence/bot-stations-v1.md`).
+    leaves_nothing: bool,
+    /// The game, and how many decisions were told, before houses were taken down for the last
+    /// line, where that may have to be taken back.
+    before_houses: Option<(Box<Session>, usize)>,
     /// What is on sale this month.
     offers: Vec<Offer>,
     /// What track has cost, and the straight distance it was laid over.
@@ -537,6 +543,8 @@ pub(crate) enum Planning {
     Objective,
     /// The same bot with all the session has, as it was at first; for comparison alone.
     ObjectiveSeeing,
+    /// The version before it, `sight::BOT_BEFORE`.
+    ObjectiveBefore,
     Freight,
 }
 
@@ -572,10 +580,12 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
-    if matches!(planning, Planning::Objective) || player.binds {
+    let in_use = matches!(planning, Planning::Objective);
+    if in_use || matches!(planning, Planning::ObjectiveBefore) || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
+    player.leaves_nothing = in_use;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
@@ -827,6 +837,8 @@ impl Player {
             short_of_money: false,
             finishes: false,
             with_line: 1,
+            leaves_nothing: false,
+            before_houses: None,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -992,6 +1004,7 @@ impl Player {
         again.visible_only = self.visible_only;
         again.visible_objectives = self.visible_objectives;
         again.feed_existing_factories = self.feed_existing_factories;
+        again.leaves_nothing = self.leaves_nothing;
         again.preferred_answer = self.preferred_answer.take();
         again.shuns = std::mem::take(&mut self.shuns);
         again.diary = std::mem::take(&mut self.diary);
@@ -1296,12 +1309,17 @@ impl Player {
     /// Takes back the last thing built.
     fn undo(&mut self) -> bool {
         let done = self.order(SessionOrder::RemoveLastBuild).is_ok();
+        self.forget_lost_stations();
+        done
+    }
+
+    /// Forgets the stations of towns that do not stand any more.
+    fn forget_lost_stations(&mut self) {
         let stations = self.session.built_stations();
         for town in &mut self.towns {
             let there = |id: usize| stations.iter().any(|station| station.id == id);
             town.station = town.station.filter(|id| there(*id));
         }
-        done
     }
 
     /// Looks at the goods of every town that is open: a station is built, its
@@ -2074,6 +2092,9 @@ impl Player {
                     self.laid[0] += now - asked;
                     self.laid[1] += away;
                     if now - before <= most {
+                        if self.leaves_nothing {
+                            self.with_line = built + 1;
+                        }
                         return Some(now - before);
                     }
                     dear = Some(now - before);
@@ -2088,6 +2109,26 @@ impl Player {
         }
         self.not_laid(ends, wanting, dear);
         None
+    }
+
+    /// Takes back what was built with the last line that was laid.
+    fn take_line_back(&mut self) {
+        // Houses that were taken down for it do not come back: then all of it was a trial on a
+        // copy (`places.rs`).
+        if let Some((before, told)) = self.before_houses.take() {
+            assert_eq!(
+                self.session.tick(),
+                before.tick(),
+                "no day passes on a copy"
+            );
+            self.session = *before;
+            self.decisions.truncate(told);
+            self.forget_lost_stations();
+            return;
+        }
+        for _ in 0..self.with_line {
+            self.undo();
+        }
     }
 
     /// Remembers that no line could be laid between two towns: that the map let it lay too
@@ -2264,11 +2305,9 @@ impl Player {
             };
             train = seen;
             if !worth(&seen) {
-                // The track is taken back. The stations wait for another line, where they
-                // can stand without one.
-                for _ in 0..self.with_line {
-                    self.undo();
-                }
+                // Up to version 8 the track alone is taken back, and the stations wait for
+                // another line, where they can stand without one.
+                self.take_line_back();
                 return false;
             }
             self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
@@ -3454,6 +3493,103 @@ mod tests {
         assert_eq!(player.session.track_pieces(None), 0);
     }
 
+    /// Whatever keeps a line from being laid, version 10 leaves nothing of it: no station, no
+    /// track, and the money is all there again. The bot before it kept the stations of a line
+    /// that was not worth it once the goods of both were seen.
+    #[test]
+    fn a_line_that_is_not_kept_leaves_nothing_behind() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let mut tried = 0;
+        for map in ["Japan Trembles", "Crossing the Alps", "Louisiana"] {
+            let start = |leaves_nothing: bool| {
+                let session = new_map_session(&root, map, 24, 7, true).unwrap();
+                let year = session.date().map_or(0, |date| date.year as i32);
+                let mut player = Player::new(session, Style::default(), year);
+                player.visible_objectives = true;
+                player.leaves_nothing = leaves_nothing;
+                player.look_at_engines();
+                player.look_round();
+                player.look_at_the_sea();
+                player
+            };
+            let mut player = start(true);
+            let binds = player.binds;
+            let count = player.towns.len();
+            let pairs = (0..count).flat_map(|a| (a + 1..count).map(move |b| [a, b]));
+            let mut pairs: Vec<[usize; 2]> = pairs
+                .filter(|pair| player.open(*pair) && player.allowed(*pair))
+                .collect();
+            pairs.sort_by(|a, b| player.away(*a).total_cmp(&player.away(*b)));
+            let stands = |player: &Player| {
+                let session = &player.session;
+                let own = player.towns.iter().map(|town| town.station);
+                (
+                    session.built_stations().to_vec(),
+                    session.track_pieces(None),
+                    own.collect::<Vec<_>>(),
+                    [player.cash(), player.stands_for()].map(|sum| (sum * 100.0).round() as i64),
+                )
+            };
+            // The first line of all, with a new station or two, and then one from a station that
+            // stands: once it is there, it is not worth it.
+            let refused = |player: &mut Player, ends: [usize; 2]| {
+                let plan = player.plan(ends, &player.chains(), None);
+                // Two stations on one line already: there a train alone would be bought.
+                !plan.joined && player.carry_out(plan, None, |_| false)
+            };
+            let was = stands(&player);
+            let first = pairs.iter().find(|pair| {
+                let orders = player.session.orders().len();
+                assert!(!refused(&mut player, **pair));
+                assert_eq!(stands(&player), was, "{map}: {pair:?}");
+                player.session.orders().len() > orders + 3
+            });
+            let first = *first.expect("a line that was laid and taken back");
+            let mut before = start(false);
+            let new = first.iter().filter(|town| was.2[**town].is_none()).count();
+            assert!(!refused(&mut before, first));
+            let kept = before.session.built_stations().len() - was.0.len();
+            assert!(new > 0);
+            assert_eq!(kept, if binds { 0 } else { new }, "{map}: version 8");
+
+            let cost = player.lay(first, player.cash()).expect("it can be laid");
+            assert!(cost > 0.0);
+            let was = stands(&player);
+            let next = pairs.iter().filter(|pair| {
+                pair.iter().filter(|town| first.contains(town)).count() == 1 && player.open(**pair)
+            });
+            let next: Vec<[usize; 2]> = next.copied().take(12).collect();
+            for pair in next {
+                assert!(!refused(&mut player, pair));
+                assert_eq!(stands(&player), was, "{map}: {pair:?} is not worth it");
+                // Too dear, by a dollar and by all of it.
+                player.apart.clear();
+                player.dear.clear();
+                if let Some(cost) = player.lay(pair, f64::INFINITY) {
+                    tried += 1;
+                    player.take_line_back();
+                    assert_eq!(stands(&player), was, "{map}: {pair:?} is taken back");
+                    for most in [cost - 1.0, 1.0] {
+                        player.apart.clear();
+                        // For a little less there may be a smaller station.
+                        if let Some(cost) = player.lay(pair, most) {
+                            assert!(cost <= most && most > 1.0);
+                            player.take_line_back();
+                        }
+                        assert_eq!(stands(&player), was, "{map}: {pair:?} for ${most}");
+                    }
+                }
+                player.apart.clear();
+                player.dear.clear();
+            }
+        }
+        // Not on every map is there money left for a second line.
+        assert!(tried > 3, "{tried} lines from a station that stands");
+    }
+
     /// Where houses stand in the way of track, the places of the stations are those with the
     /// cheapest way between them: no line is lost by that and some are won, and all together
     /// cost less.
@@ -3555,6 +3691,24 @@ mod tests {
         assert!((1..=4).contains(&houses), "{houses} houses");
         assert_eq!(orders.iter().filter(|one| gone(one)).count(), houses);
         assert_eq!(player.session.built_stations().len(), 2);
+
+        // Houses do not come back by an undo: version 10, which takes all of a line back that
+        // it does not keep, has the game again as it was.
+        player.take_line_back();
+        assert_eq!(player.session.built_stations().len(), 2, "version 8");
+        let session = new_map_session(&root, "Louisiana", 18, 7, true).unwrap();
+        let mut player = Player::new(session, Style::default(), 1850);
+        player.visible_objectives = true;
+        player.leaves_nothing = true;
+        player.look_round();
+        assert_eq!(player.session.state_digest(), start);
+        let laid = player.lay_where_houses_go(ends, &ends[..1], cash);
+        assert_eq!(laid, cost);
+        player.take_line_back();
+        assert_eq!(player.session.state_digest(), start);
+        assert!(ends
+            .iter()
+            .all(|town| player.towns[*town].station.is_none()));
     }
 
     /// *California Island* opens two towns and tells the player that their line opens the rest,

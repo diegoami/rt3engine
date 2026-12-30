@@ -4,7 +4,7 @@
 #
 #   tools/games-worth-watching.sh OUT     OUT is a folder outside the repository
 #
-# A game that is there is not played twice. RT3_BOT_JOBS games run at the same time, 4 if it is
+# A game that this same program played there already is not played twice. RT3_BOT_JOBS games run at the same time, 4 if it is
 # not set. The numbers and digests are in docs/evidence/bot-trials/worth-watching.tsv.
 set -euo pipefail
 out=$(mkdir -p "${1:?a folder}" && cd "$1" && pwd)
@@ -16,7 +16,8 @@ cp "${CARGO_TARGET_DIR:-target}/release/rt3ctl" "$out/rt3ctl"
 play() {
     IFS=$'\t' read -r map seed _ <<<"$1"
     local name="$out/${map// /_}-$seed"
-    [ -s "$name.json" ] && return
+    grep -qs "$program" "$name.json" && return
+    rm -f "$name.json"
     if "$out/rt3ctl" experiment run --scenario "$map" --seed "$seed" --controller objective \
         --output "$name.game" >"$name.part" 2>"$name.err"; then
         mv "$name.part" "$name.json"
@@ -26,7 +27,8 @@ play() {
     fi
 }
 export -f play
-export out
+program=$(sha256sum "$out/rt3ctl" | cut -d' ' -f1)
+export out program
 tail -n +2 "$list" | xargs -d '\n' -P "${RT3_BOT_JOBS:-4}" -I{} bash -c 'play "$1"' _ {}
 python3 - "$list" "$out" <<'P'
 import csv, json, sys

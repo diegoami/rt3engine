@@ -1,6 +1,6 @@
 --- a/crates/rt3ctl/src/player.rs
 +++ b/crates/rt3ctl/src/player.rs
-@@ -393,6 +393,9 @@
+@@ -399,6 +399,9 @@
      /// The opt-in objective player plans from the public objective pane.
      visible_objectives: bool,
      feed_existing_factories: bool,
@@ -10,15 +10,15 @@
      preferred_answer: Option<String>,
      decisions: Vec<Value>,
      simulation: Duration,
-@@ -565,6 +568,7 @@
-         player.sight = Some(Sight::new(player.towns.len()));
+@@ -575,6 +578,7 @@
      }
      player.feed_existing_factories = matches!(planning, Planning::Freight);
-+    player.looks_sooner = matches!(planning, Planning::Objective);
+     player.leaves_nothing = in_use;
++    player.looks_sooner = in_use;
      player.preferred_answer = preferred_answer.map(str::to_owned);
      let (years, steps) = match options.mirrored {
          true => player.run_mirrored(),
-@@ -839,6 +843,7 @@
+@@ -851,6 +855,7 @@
              visible_only: false,
              visible_objectives: false,
              feed_existing_factories: false,
@@ -26,7 +26,7 @@
              preferred_answer: None,
              decisions: Vec::new(),
              simulation: Duration::ZERO,
-@@ -924,6 +929,7 @@
+@@ -936,6 +941,7 @@
                      self.look_at_the_sea();
                  }
                  self.look_again(year);
@@ -34,15 +34,15 @@
              }
              if self.year() != year
                  || self.session.finished()
-@@ -961,6 +967,7 @@
-         again.visible_only = self.visible_only;
+@@ -974,6 +980,7 @@
          again.visible_objectives = self.visible_objectives;
          again.feed_existing_factories = self.feed_existing_factories;
+         again.leaves_nothing = self.leaves_nothing;
 +        again.looks_sooner = self.looks_sooner;
          again.preferred_answer = self.preferred_answer.take();
          again.shuns = std::mem::take(&mut self.shuns);
          again.diary = std::mem::take(&mut self.diary);
-@@ -1329,6 +1336,20 @@
+@@ -1347,6 +1354,20 @@
          self.stood_at = built;
      }
  
@@ -83,15 +83,13 @@
      match kept {
 --- a/crates/rt3ctl/src/player/sight.rs
 +++ b/crates/rt3ctl/src/player/sight.rs
-@@ -20,8 +20,9 @@
- /// several places for a station where houses stand in the way (`places.rs`). 6 lays the lines for which
- /// the map offers something (`offers.rs`). 7 took what a city pays for being connected off the
- /// cost of the line, and was left out. 8 is 6 with a wire over its railway where electric
--/// locomotives are worth it (`wire.rs`).
--pub(crate) const BOT_VERSION: u32 = 8;
-+/// locomotives are worth it (`wire.rs`). 9 looks round again each quarter as long as it has no
-+/// train.
-+pub(crate) const BOT_VERSION: u32 = 9;
+@@ -23,7 +23,8 @@
+ /// locomotives are worth it (`wire.rs`). 9 looks round sooner while it has no train, and waits
+ /// for its trial as a patch (`docs/evidence/bot-look-v1.md`). 10 is 8 that takes the new
+ /// stations back with a line it does not keep (`docs/evidence/bot-stations-v1.md`).
+-pub(crate) const BOT_VERSION: u32 = 10;
++/// 11 is 10 with the rule of 9.
++pub(crate) const BOT_VERSION: u32 = 11;
  
- /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
- /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
+ /// The version before it, played as `objective-8`, for comparison.
+ pub(crate) const BOT_BEFORE: u32 = 8;

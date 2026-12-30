@@ -173,7 +173,7 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::player::Style;
+    use crate::player::{controlled_with_objectives, Options, Planning, Style};
     use crate::session_cmd::new_map_session;
 
     /// A station beside a town that it does not serve is taken for that town's, as by Dublin in
@@ -209,5 +209,51 @@ mod tests {
             let town = player.town(name).unwrap();
             assert_eq!(player.towns[town].station.is_some(), known, "{name}");
         }
+    }
+
+    /// The bot that goes on with a person's game leaves no station behind either, where the
+    /// version before it did, and what the person built stays: here two stations without a line.
+    #[test]
+    fn a_game_that_is_handed_over_is_left_without_idle_stations() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let mut session = new_map_session(&root, "Russia", 72, 422, true).unwrap();
+        while let Some(asked) = session.asked() {
+            let event = asked.event.id;
+            let order = SessionOrder::AnswerChoice { event, answer: 1 };
+            session.apply(order).unwrap();
+        }
+        let places = Player::new(session.clone(), Style::default(), 1858);
+        for town in 0..places.towns.len() {
+            if session.built_stations().len() == 2 {
+                break;
+            }
+            if let Some((at, heading)) = places.site(town) {
+                let size = Default::default();
+                let order = SessionOrder::BuildTracksideStation { at, heading, size };
+                let _ = session.apply(order);
+            }
+        }
+        session.step_ticks(17);
+        let own: Vec<usize> = session.built_stations().iter().map(|one| one.id).collect();
+        assert_eq!(own.len(), 2);
+        let known = session.orders().len();
+        let left = [Planning::ObjectiveBefore, Planning::Objective].map(|how| {
+            let options = Options {
+                handed: true,
+                ..Options::default()
+            };
+            let (start, style) = (session.clone(), Style::default());
+            let play = controlled_with_objectives(start, "Russia", 422, &style, options, how, None);
+            let game = play.unwrap().session;
+            let there = |id: &usize| game.built_stations().iter().any(|one| one.id == *id);
+            assert!(own.iter().all(there), "the person's own stations");
+            let since = game.orders()[known..].iter();
+            assert!(since.len() > 100, "it plays on");
+            crate::experiment::left_behind(since.map(|one| (one.at_tick, &one.order)))
+        });
+        assert!(left[0] > 0, "version 8 left some");
+        assert_eq!(left[1], 0);
     }
 }

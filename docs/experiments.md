@@ -44,8 +44,9 @@ one's year counts, for the scenario is decided then. The session determines when
 Since version 2 of the bot, `objective` knows of travellers, time and fuel no more than the
 original shows a person ([bot-blinkers-v1.md](evidence/bot-blinkers-v1.md)). `objective-1` is
 the bot before that, which read them from the session: for comparison, and its wins do not
-count. A result says in `configuration.bot` which of the two played; one without the member
-is of version 1.
+count. `objective` plays version 10 since 2026-12-29, and `objective-8` the version before it
+([bot-stations-v1.md](evidence/bot-stations-v1.md)). A result says in `configuration.bot` which
+version played; one without the member is of version 1.
 
 | Observation | Player equivalent |
 | --- | --- |

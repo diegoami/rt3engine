@@ -11,7 +11,8 @@
 | Version 8 of the bot wins a medal in 80 of 136 games (34 maps, seeds 331 to 334, 161 points), and in 47 of 50 on the five maps for level 2 | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | measured, **in rt3engine alone**; the 136 with the openings of before `main` 9e8d0caa, the 50 with those since |
 | Its versions 5, 6 and 8 each did no harm by the guard | [bot-trials](../evidence/bot-trials/README.md) | measured, in rt3engine alone |
 | Version 7 (a city's bonus off the line's cost) is out | [bot-bonus-v1.md](../evidence/bot-bonus-v1.md) | missed its guard |
-| **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged, not in use:** the branch plays version 8. Commit 331293f4, and `look-sooner.patch` |
+| **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged, not in use.** Commit 331293f4, and `look-sooner.patch` |
+| **Version 10** (a line that is not kept takes its new stations with it) | [bot-stations-v1.md](../evidence/bot-stations-v1.md) | its trial **holds**, and it is in use: `--controller objective`. Version 8 is `objective-8` |
 | Our bot can play the original by itself, through saves and orders | [mirror-ten-years-v1.md](../evidence/mirror-ten-years-v1.md) | seen: two whole games, 71 of 71 orders of the first found in its saves |
 | One month of ours from a save of the original comes to nearly its cash | the same | half of 120 months within $655; worse with a large company (single months up to $185,000 off, not looked into) |
 | The bot of the mirror plays as well as the bot without it | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | **NOT shown: missed** (14 better, 19 worse, 11 companies lost for 7). Two faults mended since, second round not played |
@@ -81,7 +82,7 @@ rt3play --bot "South East USA" --seed 301 --size 1280x720 --film-ticks 8 --film-
 
 All folders are under `rt3drive:rt3engine/experiments/trials/`. Look at no trial before all of its parts are whole.
 
-**Seeds that something was played or looked at with:** 1 to 78, 101 to 138, 141 to 156, 211 to 258, 301 to 364, and 401 to 412 (*South East USA* alone). **Begin new trials at 421.** A seed that gave an idea never judges it.
+**Seeds that something was played or looked at with:** 1 to 78, 101 to 138, 141 to 156, 211 to 258, 301 to 364, 401 to 412 (*South East USA* alone), and 421 to 424. 431 to 440 are kept for the campaign. **Begin new trials at 441.** A seed that gave an idea never judges it.
 
 ## What to do next, in this order
 
