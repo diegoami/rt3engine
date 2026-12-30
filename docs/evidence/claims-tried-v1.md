@@ -44,7 +44,8 @@
 
 ## C1 and C2
 
-- 41 scenarios start. Date, cash, worth, shares and their price equal those of the original's own first saves on the eight maps of which we have one.
+- 41 scenarios start, as a sandbox and with costs ([scenario-starts-v1.md](scenario-starts-v1.md)). Date, level, the company's cash, and the player's purse, worth, shares and their price equal those of the original's own first saves on the eight maps of which we have one.
+- The goal of *Alternate USA* is told too shortly: loads count for each year anew. Open.
 - *Go West!* keeps the rules of v0.11.0: no freight, industry, shares, rivals or level.
 - **Mended:** ten maps never said in which year they are lost.
 - All 53 medals of the lab lie in the years that their maps' events name, read from the map files.

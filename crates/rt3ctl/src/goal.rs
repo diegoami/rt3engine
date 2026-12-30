@@ -661,7 +661,14 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
     let (target, now) = (i64::from(target), one.value.unwrap_or(0));
     let money = |what: &str, wanted: What| Sum {
         asked: format!("{what} {}", dollars(target)),
-        order: format!("Reach a {what} of {}", dollars(target)),
+        order: {
+            let article = if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!("Reach {article} {what} of {}", dollars(target))
+        },
         step: format!("{} {} of {}", capital(what), dollars(now), dollars(target)),
         done,
         territory: None,
