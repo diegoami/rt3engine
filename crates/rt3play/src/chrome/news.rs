@@ -108,8 +108,10 @@ impl Chrome {
     }
 
     /// Whether a sheet of the player's own is open that is drawn over the news.
-    fn is_asked(&self) -> bool {
+    pub(super) fn is_asked(&self) -> bool {
         [
+            self.bank_rect(),
+            self.cargo_desk_rect(),
             self.retire_rect(),
             self.name_rect(),
             self.rights_rect(),
@@ -171,6 +173,11 @@ impl Chrome {
     /// The sheet over the world.
     pub fn news_rect(&self) -> Option<Rect> {
         self.news_sheet().map(|_| self.sheet(310.0))
+    }
+
+    /// Whether the player reads news again that was shown.
+    pub(super) fn reads_news(&self) -> bool {
+        self.desk.reads.is_some()
     }
 
     /// Opens the list, or a row of it.

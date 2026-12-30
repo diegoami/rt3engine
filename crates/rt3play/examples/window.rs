@@ -112,9 +112,21 @@ fn main() -> Result<(), String> {
                 "wander" => {
                     let world = host.frame().map_err(|e| format!("{e:?}"))?;
                     let mut known = BTreeMap::new();
+                    let mut seen = 0;
                     let mut found = BTreeSet::new();
                     for _ in 0..place(1)? as usize {
                         found.extend(wander::on_each_other(&chrome));
+                        let sheets = wander::sheets(&chrome);
+                        if sheets.len() > 1 {
+                            found.insert(format!(
+                                "sheets on each other: {}",
+                                sheets
+                                    .iter()
+                                    .map(|one| one.0)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ));
+                        }
                         let least = wander::least_known(&chrome, &mut known);
                         let Some((x, y)) = least else {
                             escape.set(true);
@@ -125,7 +137,14 @@ fn main() -> Result<(), String> {
                         for down in [false, true, false, false] {
                             state = poll(&mut chrome, &mut host, at, down, 0.0);
                         }
-                        chrome.compose(&world, &state);
+                        let picture = chrome.compose(&world, &state);
+                        let new = known.values().sum::<usize>() > 0 && known.len() > seen;
+                        if new && std::env::var_os("SHOTS").is_some() {
+                            seen = known.len();
+                            let file = folder.join(format!("{name}-{seen:03}.png"));
+                            std::fs::write(&file, raster2d::png(&picture))
+                                .map_err(|e| e.to_string())?;
+                        }
                     }
                     println!("{} kinds of control", known.len());
                     found.iter().for_each(|words| println!("{words}"));
@@ -155,6 +174,9 @@ fn main() -> Result<(), String> {
     }
     for words in skin.cramped() {
         println!("no room: {words}");
+    }
+    for words in skin.cut() {
+        println!("cut: {words}");
     }
     Ok(())
 }

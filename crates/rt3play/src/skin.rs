@@ -472,6 +472,8 @@ pub struct Skin {
     art: Option<Art>,
     /// The words that had no room on their buttons.
     cramped: RefCell<BTreeSet<String>>,
+    /// The words that were cut off at the end of their room.
+    cut: RefCell<BTreeSet<String>>,
 }
 
 impl std::fmt::Debug for Skin {
@@ -570,6 +572,7 @@ impl Skin {
                 widened: RefCell::default(),
             }),
             cramped: RefCell::default(),
+            cut: RefCell::default(),
         })
     }
 
@@ -978,6 +981,7 @@ impl Skin {
         for letter in words.chars() {
             let advance = font.advance(letter);
             if (pen + advance).round() as i64 > limit {
+                self.cut.borrow_mut().insert(words.to_string());
                 break;
             }
             if letter != ' ' {

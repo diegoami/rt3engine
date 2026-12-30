@@ -136,10 +136,7 @@ impl SessionHost {
         let words = if bars.bonds {
             "This scenario lets no company borrow.".to_string()
         } else {
-            format!(
-                "A bond is a loan. Lenders want credit of {LEAST_RATING} or better: earn well, \
-                 owe little, and grow."
-            )
+            format!("A bond is a loan. Lenders want credit of {LEAST_RATING} or better.")
         };
         let mut steps = Vec::new();
         if !bars.bonds {

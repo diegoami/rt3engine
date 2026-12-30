@@ -62,3 +62,24 @@ pub fn on_each_other(chrome: &Chrome) -> Vec<String> {
     }
     found
 }
+
+/// The sheets that are open now, by their names, and where: one at a time is meant to be.
+pub fn sheets(chrome: &Chrome) -> Vec<(&'static str, Rect)> {
+    let all = [
+        (
+            "briefing",
+            chrome.briefing_open().then(|| chrome.briefing_rect()),
+        ),
+        ("outcome", chrome.result_rect()),
+        ("bank", chrome.bank_rect()),
+        ("cargo or ledger", chrome.cargo_desk_rect()),
+        ("industry", chrome.industry_rect()),
+        ("rights", chrome.rights_rect()),
+        ("train's question", chrome.retire_rect()),
+        ("name", chrome.name_rect()),
+        ("news", chrome.news_rect()),
+    ];
+    let open = all.into_iter();
+    open.filter_map(|(name, rect)| Some((name, rect?)))
+        .collect()
+}

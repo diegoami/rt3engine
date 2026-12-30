@@ -128,7 +128,11 @@ impl Chrome {
         if cargo {
             self.skin.cargo(frame, &self.board, name, (end, y), line);
         }
-        let words = self.skin.width(&self.board, Face::Body, &placed.label);
+        // A long name stands in smaller letters.
+        let room = r.w - self.art(12.0) - picture;
+        let fits = self.skin.width(&self.board, Face::Body, &placed.label) <= room;
+        let face = if fits { Face::Body } else { Face::Small };
+        let words = self.skin.width(&self.board, face, &placed.label);
         let end = end - self.art(4.0);
         let at = ((end - words).max(r.x + self.art(2.0)), y);
         let ink = if look.hovered {
@@ -137,6 +141,6 @@ impl Chrome {
             paint::INK
         };
         self.skin
-            .write(frame, &self.board, Face::Body, &placed.label, at, ink, end);
+            .write(frame, &self.board, face, &placed.label, at, ink, end);
     }
 }
