@@ -256,6 +256,8 @@ pub enum Control {
     Quit,
     /// Shows or hides the scenario briefing.
     Briefing,
+    /// Opens the menu from the folder's sheet, for those who have no key for it.
+    Settings,
     /// Dismisses the briefing.
     Start,
     /// Focuses the nth town of the objective: the view's centre, at the
@@ -943,6 +945,10 @@ impl Control {
             Control::Briefing => {
                 chrome.file = false;
                 chrome.toggle_briefing();
+            }
+            Control::Settings => {
+                chrome.file = false;
+                chrome.do_in_menu(MenuDo::Show(MenuPage::Main), host, clock, now_ms);
             }
             Control::Start => chrome.close_briefing(),
             Control::Focus(index) => {

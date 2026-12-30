@@ -324,7 +324,17 @@ impl Chrome {
         self.draw_wanted(frame, state);
         self.draw_next(frame, state);
         self.draw_help(frame, state);
+        // The window's crest is higher than its room where the panels are large: it goes behind
+        // the bar.
+        let bar = Rect {
+            x: 0,
+            y: 0,
+            w: i64::from(self.width),
+            h: self.viewport.y,
+        };
+        let under = keep(frame, bar);
         self.draw_train_window(frame);
+        put_back(frame, bar, &under);
         for placed in self.train_controls() {
             // A marker is drawn on the map itself.
             if placed.label.is_empty() {

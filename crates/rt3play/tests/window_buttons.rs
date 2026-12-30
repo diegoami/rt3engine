@@ -58,11 +58,16 @@ fn has_its_frame(window: &Window, shown: &Frame, sheet: Rect, name: &str) {
 }
 
 /// Clicks so often on what was clicked least, and draws the controls after each.
-fn wander_through(window: &mut Window, clicks: usize, size: (u32, u32)) -> usize {
+fn wander_through(
+    window: &mut Window,
+    clicks: usize,
+    size: (u32, u32),
+    framed: &mut BTreeSet<&'static str>,
+) -> usize {
     let mut known = BTreeMap::new();
     let world = window.host.frame().expect("drawable");
-    let mut framed = BTreeSet::new();
     let mut now = 1_000;
+    let mut seen = BTreeSet::new();
     for click in 0..clicks {
         let least = wander::least_known(&window.chrome, &mut known);
         // The menu has no button of its own in a small window.
@@ -97,8 +102,9 @@ fn wander_through(window: &mut Window, clicks: usize, size: (u32, u32)) -> usize
             let book = book
                 .iter()
                 .any(|(control, _)| matches!(control, Control::TurnLedger(_)));
-            if !book && framed.insert(sheet) {
+            if !book && seen.insert(sheet) {
                 has_its_frame(window, &frame, rect, sheet);
+                framed.insert(sheet);
             }
         }
         let on = wander::on_each_other(&window.chrome);
@@ -114,7 +120,7 @@ fn every_word_has_room_without_an_installation() {
         let session = session_with(900_000.0).with_prices(prices);
         let mut window = over(session.expect("a game with costs"));
         rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
-        let kinds = wander_through(&mut window, 150, size);
+        let kinds = wander_through(&mut window, 150, size, &mut BTreeSet::new());
         assert!(kinds > 40, "{size:?}: {kinds} kinds of control");
     }
 }
@@ -122,6 +128,7 @@ fn every_word_has_room_without_an_installation() {
 #[test]
 fn every_word_has_room_in_the_originals_letters() {
     let dir = std::env::temp_dir().join(format!("rt3play-buttons-{}", std::process::id()));
+    let mut framed = BTreeSet::new();
     for (index, size) in SIZES.into_iter().enumerate() {
         let map = ["Mississippi Valley", "France", "War Effort"][index % 3];
         std::fs::create_dir_all(&dir).expect("a directory");
@@ -129,10 +136,21 @@ fn every_word_has_room_in_the_originals_letters() {
             eprintln!("RT3_HOME unset; skipping the original's letters");
             return;
         };
-        let kinds = wander_through(&mut window, 170, size);
+        let kinds = wander_through(&mut window, 170, size, &mut framed);
         assert!(kinds > 60, "{size:?}: {kinds} kinds of control");
         drop(window);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    // The kinds of sheet whose frame was held against the installation's.
+    for sheet in [
+        "briefing",
+        "bank",
+        "cargo or ledger",
+        "industry",
+        "news",
+        "rights",
+    ] {
+        assert!(framed.contains(sheet), "{sheet} never opened: {framed:?}");
     }
 }
 
@@ -158,4 +176,30 @@ fn a_wire_over_all_track_is_refused_where_there_is_none() {
         "{card:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// In a small window the bar has no button for the menu: the folder's sheet leads to it, so
+/// that the options and the start screen are reached with the mouse alone.
+#[test]
+fn the_folder_leads_to_the_menu_at_every_size() {
+    use rt3play::chrome::{MenuDo, MenuPage};
+    for size in SIZES {
+        let mut window = over(session_with(900_000.0));
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        window.click_control(Control::Start, 100);
+        window.click_control(Control::File, 200);
+        settle(&mut window, 250);
+        window.click_control(Control::Settings, 300);
+        settle(&mut window, 350);
+        assert!(window.chrome.file_rect().is_none(), "{size:?}");
+        let options = Control::Menu(MenuDo::Show(MenuPage::Options));
+        window.click_control(options, 400);
+        settle(&mut window, 450);
+        let back = Control::Menu(MenuDo::Show(MenuPage::Main));
+        assert!(window.chrome.rect_of(back).is_some(), "{size:?}");
+        window.click_control(back, 500);
+        settle(&mut window, 550);
+        let leave = Control::Menu(MenuDo::Leave);
+        assert!(window.chrome.rect_of(leave).is_some(), "{size:?}");
+    }
 }

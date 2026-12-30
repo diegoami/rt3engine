@@ -5,6 +5,8 @@
 //! cargo run --release -p rt3play --example window -- <recorded> <width>x<height> <folder> <name>=<step>,<step>...
 //! ```
 //!
+//! `RT3_PROFILE` names the profile of a game that is not of 1.05 (`community-106`).
+//!
 //! What is recorded is a folder with `session.json` and `orders.jsonl`; it is only read. A step
 //! is a control as the program names it (`List(Industry)`, `ExpandList`, `Ledger`: any that is
 //! shown and prints so), `at:<x>:<y>` for a click there, `over:<x>:<y>` for the pointer
@@ -20,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use rt3_kit::profile::Profile;
 use rt3play::chrome::Chrome;
 use rt3play::clock::SessionClock;
 use rt3play::skin::Skin;
@@ -50,14 +53,11 @@ fn main() -> Result<(), String> {
     let v = chrome.viewport();
     let (checkpoint, log) = (kept.join("session.json"), kept.join("orders.jsonl"));
     let (wide, high) = (v.w as u32, v.h as u32);
-    let host = store::open(
-        checkpoint,
-        log,
-        Some(home),
-        window::opening_view,
-        wide,
-        high,
-    );
+    let mut kept = store::Opening::new(checkpoint, log, Some(home));
+    let named = std::env::var("RT3_PROFILE").ok();
+    let mut all = Profile::ALL.into_iter();
+    kept.choice.profile = all.find(|one| Some(one.id()) == named.as_deref());
+    let host = store::open_as(kept, window::opening_view, wide, high);
     let mut host = (host.map_err(|e| format!("{e:?}"))?)
         .with_projection(Projection::ThreeD)
         .with_skin(Rc::clone(&skin));
