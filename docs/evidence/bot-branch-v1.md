@@ -10,7 +10,7 @@ The search for a way does let a line leave the company's own track, but it looks
 
 ## Version 11
 
-Played as `--controller objective-11` alone; `objective` is version 10 as before. The rule is in `crates/rt3ctl/src/player/branch.rs`, and the search in `Session::way_over_own`, which plans and changes no rule.
+In its trial it was played as `--controller objective-11`, and `objective` was version 10. The rule is in `crates/rt3ctl/src/player/branch.rs`, and the search in `Session::way_over_own`, which plans and changes no rule.
 
 - **Every place** where track can leave the lines that the ends are on is weighed, by the straight line. The best six are looked at in haste, the best two of these exactly. The way that version 10 would take is always among them.
 - **What a way is worth in a year:** what the trains of the line should bring over it, for a longer way means fewer trips, less 12 % of the price of what is laid, which is what a new line has to bring, and its upkeep. It reckons with as many trains as the bot's lines have on the mean.
@@ -56,3 +56,20 @@ Not judged: lines with a stretch beside its own 75 and 45; games with a medal 80
 ## The second round
 
 *Written before any of its games was played.* Version 11 with that mend, the same commit for both sides, the same 34 maps, seeds 453 to 456, which nothing was played with ([the list](bot-trials/branch-again-games.txt)), and **the same condition word for word.** It counts alone, and is not added to the first. **There is no third round:** if it misses, version 11 stays out as it is.
+
+## What came out of the second round: it holds
+
+2026-12-30, 272 games at 6a2ad630 ([table](bot-trials/2026-12-30-branch-seeds-453-456.tsv)).
+
+| 136 pairs | Version 10 | Version 11 | Condition |
+| --- | ---: | ---: | --- |
+| Miles beside its own, of those laid | 5,029 of 201,736: 2.49 % | 2,062 of 221,131: **0.93 %** | half at least: falls by 63 %, **holds** |
+| Medals better / worse | – | **27 / 7** | two more worse are allowed: **holds** |
+| Points | 166 | **197** | 3 % fewer are allowed: **holds** |
+| Companies lost | 7 | 7 | one more is allowed: **holds** |
+
+Not judged: no station was left behind, and one stood without a line at the end where ten did; games with a medal 82 and 90; 21 pairs end in the same digest. The bot thinks 47 % longer in all, 81 and 119 seconds a game, with much else on the machine, and 23 % in the middle game.
+
+27 to 7 comes by chance in less than one trial of a thousand. The first round says the same (19 to 9, 171 and 189 points) but for its two companies. **So the money that no longer goes into a second line beside its own wins medals.**
+
+**In use since 2026-12-30:** `objective`, the window's bot and a game that is handed over play version 11, `objective-10` and `objective-8` those before it. One recorded game of the bot in use changed its meaning by it: *Rhodes Unfinished* 10 in `crates/rt3play/tests/player.rs` wins 20 months earlier, on the first day that gives a medal, and so shows no more that the bot plays on after it. Of the starts 7 to 18, which it was chosen from, seed 8 shows that now.

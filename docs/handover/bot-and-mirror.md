@@ -12,7 +12,8 @@
 | Its versions 5, 6 and 8 each did no harm by the guard | [bot-trials](../evidence/bot-trials/README.md) | measured, in rt3engine alone |
 | Version 7 (a city's bonus off the line's cost) is out | [bot-bonus-v1.md](../evidence/bot-bonus-v1.md) | missed its guard |
 | **Version 9** (looks round again each quarter while it has no train) | [bot-look-v1.md](../evidence/bot-look-v1.md) | **built, NOT judged, not in use.** Commit 331293f4, and `look-sooner.patch` |
-| **Version 10** (a line that is not kept takes its new stations with it) | [bot-stations-v1.md](../evidence/bot-stations-v1.md) | its trial **holds**, and it is in use: `--controller objective`. Version 8 is `objective-8` |
+| **Version 10** (a line that is not kept takes its new stations with it) | [bot-stations-v1.md](../evidence/bot-stations-v1.md) | its trial **holds**, `--controller objective-10` |
+| **Version 11** (a new line leaves its own track where that is worth it) | [bot-branch-v1.md](../evidence/bot-branch-v1.md) | missed its first trial by one lost company, **holds** in the second with 27 better and 7 worse; in use |
 | Our bot can play the original by itself, through saves and orders | [mirror-ten-years-v1.md](../evidence/mirror-ten-years-v1.md) | seen: two whole games, 71 of 71 orders of the first found in its saves |
 | One month of ours from a save of the original comes to nearly its cash | the same | half of 120 months within $655; worse with a large company (single months up to $185,000 off, not looked into) |
 | The bot of the mirror plays as well as the bot without it | [bot-mirrored-v1.md](../evidence/bot-mirrored-v1.md) | **NOT shown: missed** (14 better, 19 worse, 11 companies lost for 7). Two faults mended since, second round not played |
