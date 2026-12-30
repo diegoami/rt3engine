@@ -136,6 +136,7 @@ impl Player {
     pub(super) fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         self.short_of_money = false;
         self.before_houses = None;
+        self.try_from_here();
         if self
             .shuns
             .line(ends.map(|town| self.towns[town].name.as_str()))

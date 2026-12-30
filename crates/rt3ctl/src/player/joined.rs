@@ -204,6 +204,7 @@ impl Player {
         if !self.may_stand(at, 0.0) {
             return false;
         }
+        self.try_from_here();
         let before = self.stands_for();
         let laid = self.towards(from, site).map(|order| self.order(order));
         if !matches!(laid, Some(Ok(()))) {
@@ -219,7 +220,9 @@ impl Player {
             return true;
         }
         for _ in 0..1 + usize::from(stands) {
-            self.undo();
+            if !self.undo() {
+                break;
+            }
         }
         false
     }

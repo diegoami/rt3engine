@@ -369,6 +369,8 @@ struct Player {
     /// The game, and how many decisions were told, before houses were taken down for the last
     /// line, where that may have to be taken back.
     before_houses: Option<(Box<Session>, usize)>,
+    /// The same before whatever is tried now, where an undo may be refused.
+    before_trial: Option<(Box<Session>, usize)>,
     /// What is on sale this month.
     offers: Vec<Offer>,
     /// What track has cost, and the straight distance it was laid over.
@@ -847,6 +849,7 @@ impl Player {
             leaves_nothing: false,
             branches_off: false,
             before_houses: None,
+            before_trial: None,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -1315,11 +1318,31 @@ impl Player {
         self.towns[town].travellers = headings;
     }
 
-    /// Takes back the last thing built.
+    /// Takes back the last thing built. `false` where that is refused, and then nothing more is to
+    /// be taken back: while a train is still on a way that a new line made the longer one, no
+    /// build at all can be. Then all since [`Player::try_from_here`] was a trial on a copy, and
+    /// the game is as it was.
     fn undo(&mut self) -> bool {
         let done = self.order(SessionOrder::RemoveLastBuild).is_ok();
+        if !done {
+            if let Some((before, told)) = &self.before_trial {
+                assert_eq!(
+                    self.session.tick(),
+                    before.tick(),
+                    "no day passes on a copy"
+                );
+                self.session = before.as_ref().clone();
+                self.decisions.truncate(*told);
+            }
+        }
         self.forget_lost_stations();
         done
+    }
+
+    /// Something is tried now that may have to be taken back.
+    fn try_from_here(&mut self) {
+        let trial = || (Box::new(self.session.clone()), self.decisions.len());
+        self.before_trial = self.branches_off.then(trial);
     }
 
     /// Forgets the stations of towns that do not stand any more.
@@ -1334,6 +1357,7 @@ impl Player {
     /// Looks at the goods of every town that is open: a station is built, its
     /// list read, and the station taken back.
     fn look_round(&mut self) {
+        self.try_from_here();
         for town in 0..self.towns.len() {
             if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
                 continue;
@@ -2096,7 +2120,9 @@ impl Player {
             let [Some(from), Some(to)] = ends.map(number) else {
                 // An event took a station away since it was built (#619).
                 for _ in 0..built {
-                    self.undo();
+                    if !self.undo() {
+                        break;
+                    }
                 }
                 let there = self.session.built_stations().iter();
                 let there: BTreeSet<usize> = there.map(|one| one.id).collect();
@@ -2158,7 +2184,9 @@ impl Player {
             return;
         }
         for _ in 0..self.with_line {
-            self.undo();
+            if !self.undo() {
+                break;
+            }
         }
     }
 
@@ -2874,6 +2902,7 @@ impl Player {
                 }
                 continue;
             }
+            self.try_from_here();
             let before = self.stands_for();
             let order = SessionOrder::BuildTracksideStation {
                 at,
@@ -2896,7 +2925,9 @@ impl Player {
                 return true;
             }
             for _ in 0..1 + usize::from(done) {
-                self.undo();
+                if !self.undo() {
+                    break;
+                }
             }
         }
         false

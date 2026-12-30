@@ -97,10 +97,46 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Player, Style};
+    use super::super::{controlled_with_objectives, Options, Planning, Player, Style};
     use crate::session_cmd::{new_map_session, route_order};
     use engine::money::Deal;
-    use engine::session::{SessionOrder, StationSize};
+    use engine::session::{Session, SessionOrder, StationSize};
+
+    /// *British Isles* 446: from 1841 on a train is on a way that a branch made the longer one,
+    /// and the game refuses to take anything back. Stations that were built to look stayed.
+    #[test]
+    fn nothing_stays_where_an_undo_is_refused() {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return;
+        };
+        let start = new_map_session(&root, "British Isles", 1_200, 446, true).unwrap();
+        let mut months = 0;
+        let mut told = |_: &Session, _: &[serde_json::Value]| {
+            months += 1;
+            months < 150
+        };
+        let options = Options {
+            told: Some(&mut told),
+            ..Options::default()
+        };
+        let (style, how) = (Style::default(), Planning::ObjectiveOnTrial);
+        let play =
+            controlled_with_objectives(start, "British Isles", 446, &style, options, how, None);
+        let game = play.unwrap().session;
+        assert!(game.built_stations().len() > 3);
+        let orders = game.orders().iter().map(|one| (one.at_tick, &one.order));
+        assert_eq!(crate::experiment::left_behind(orders), 0);
+        let places = game.station_places();
+        for station in game.built_stations() {
+            let own = places.iter().find(|one| one.station == station.id).unwrap();
+            let joined = |one: &&_| -> bool {
+                let one: &engine::session::StationPlace = one;
+                one.station != station.id && one.chain == own.chain
+            };
+            assert!(places.iter().any(|one| joined(&one)), "{}", station.label);
+        }
+    }
 
     /// The bot's own line from *Pskov* to *Daugavpils* in *Russia*, and then one from *Novgorod*,
     /// which lies beyond *Pskov*: version 10 lays it all the way beside the first, and version 11
