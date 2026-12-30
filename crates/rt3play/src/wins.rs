@@ -56,16 +56,13 @@ impl Wins {
         self.found.iter().enumerate().skip(self.first).take(ROWS)
     }
 
-    /// Whether there are games before those that show, and after.
-    pub(crate) fn more(&self) -> [bool; 2] {
-        [self.first > 0, self.first + ROWS < self.found.len()]
+    /// The first game that shows, how many show at once and how many there are.
+    pub(crate) fn rows(&self) -> [usize; 3] {
+        [self.first, ROWS, self.found.len()]
     }
 
-    pub(crate) fn turn(&mut self, on: bool) {
-        self.first = match on {
-            true => self.first + ROWS,
-            false => self.first.saturating_sub(ROWS),
-        };
+    pub(crate) fn show_from(&mut self, first: usize) {
+        self.first = first;
     }
 
     /// Why the chosen one cannot be watched with this version's installation, if so.

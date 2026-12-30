@@ -24,7 +24,7 @@ use rt3play::launch::{
 };
 use rt3play::skin::Skin;
 use rt3play::sounds::effects::{Button, Effect, StartEar};
-use rt3play::Projection;
+use rt3play::{PointerState, Poll, Projection};
 
 const PLAY: Play = Play {
     width: WIDTH,
@@ -309,17 +309,74 @@ fn the_games_are_listed_newest_first_and_a_row_chooses_what_continue_opens() {
         (row.label.as_str(), row.detail.as_str()),
         ("synthetic sandbox, January 1840", "medal pending")
     );
-    assert!(screen.rect_of(Target::Game(5)).is_none(), "five to a page");
+    assert!(screen.rect_of(Target::Game(5)).is_none(), "five show");
     assert!(screen.rect_of(Target::Newer).is_none());
+    click(&mut screen, Target::Older);
     click(&mut screen, Target::Older);
     click(&mut screen, Target::Game(5));
     assert_eq!(screen.chosen().unwrap().pair.name, "go-west-006");
     assert!(screen.words().0.contains("go-west-006"));
-    assert!(screen.rect_of(Target::Older).is_none(), "the last page");
+    assert!(
+        screen.rect_of(Target::Older).is_none(),
+        "the last game shows"
+    );
+    click(&mut screen, Target::Newer);
     click(&mut screen, Target::Newer);
     assert!(screen.rect_of(Target::Game(0)).is_some());
     click(&mut screen, Target::Continue);
     assert_eq!(screen.opening(), Some(Choice::Continue(5)));
+}
+
+/// The list's bar says where one is, and its plate can be dragged to the last game and back.
+#[test]
+fn the_saved_games_have_a_bar_that_is_dragged() {
+    let temp = Temp::new("bar");
+    for number in 1..=17 {
+        temp.noted(&format!("go-west-{number:03}"), 100 * number);
+    }
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    let bar = |screen: &Launcher| screen.scrollbar().expect("a bar");
+    let start = bar(&screen);
+    assert_eq!((start.first, start.shown, start.all), (0, 5, 17));
+    let row = screen.rect_of(Target::Game(0)).expect("a row");
+    assert!(row.right() <= start.place.x, "it lies on no row");
+    let press = |screen: &mut Launcher, (x, y): (f64, f64), down: bool, wheel: f32| {
+        let pointer = PointerState {
+            position: Some((x as f32, y as f32)),
+            primary: down,
+            wheel,
+            ..PointerState::default()
+        };
+        screen.route(&Poll {
+            pointer,
+            ..Poll::default()
+        });
+    };
+    let (x, y) = start.plate().centre();
+    let track = start.track();
+    press(&mut screen, (x, y), true, 0.0);
+    assert_eq!(bar(&screen).first, 0);
+    press(&mut screen, (x, track.centre().1), true, 0.0);
+    assert_eq!(bar(&screen).first, 6);
+    press(&mut screen, (x - 200.0, 5_000.0), true, 0.0);
+    assert_eq!(bar(&screen).first, 12);
+    assert!(screen.rect_of(Target::Game(16)).is_some(), "the last game");
+    assert_eq!(bar(&screen).plate().bottom(), track.bottom());
+    press(&mut screen, (x - 200.0, 5_000.0), false, 0.0);
+    assert_eq!(
+        screen.chosen().unwrap().pair.name,
+        "go-west-001",
+        "nothing was chosen"
+    );
+    // Beside the plate a page back, and the wheel a game on.
+    let over = (x, track.y as f64 + 1.0);
+    press(&mut screen, over, true, 0.0);
+    press(&mut screen, over, false, 0.0);
+    assert_eq!(bar(&screen).first, 8);
+    press(&mut screen, over, false, -1.0);
+    assert_eq!(bar(&screen).first, 9);
+    click(&mut screen, Target::Newer);
+    assert_eq!(bar(&screen).first, 8);
 }
 
 #[test]
