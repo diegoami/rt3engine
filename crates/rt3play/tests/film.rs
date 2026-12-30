@@ -135,3 +135,35 @@ fn a_game_of_the_bots_is_filmed_by_its_number() {
     });
     assert!(lengths[1] < lengths[0], "{lengths:?}");
 }
+
+/// Neither a film nor a picture of the window is written into an installation, which is read
+/// alone.
+#[test]
+fn no_film_and_no_picture_is_written_into_an_installation() {
+    let root = std::env::temp_dir().join(format!("rt3play-read-alone-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("a folder");
+    let film = root.join("film.mp4");
+    let picture = root.join("picture.png");
+    for asked in [
+        [["--bot", "Ireland"], ["--film", film.to_str().unwrap()]],
+        [
+            ["--frames", "1"],
+            ["--screenshot", picture.to_str().unwrap()],
+        ],
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rt3play"))
+            .args(asked.concat())
+            .env("RT3_HOME", &root)
+            .output()
+            .expect("it runs");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{asked:?}");
+        assert!(said.contains("inside the installation root"), "{said}");
+        assert_eq!(
+            std::fs::read_dir(&root).expect("it").count(),
+            0,
+            "{asked:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

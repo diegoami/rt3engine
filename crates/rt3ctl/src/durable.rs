@@ -181,6 +181,26 @@ pub(crate) fn refuse_inside_installation(
     Ok(())
 }
 
+/// Refuses to write any other file inside an installation: the one given (`--path`) and those
+/// the environment names, of every profile. They are read alone.
+pub fn refuse_file_in_an_installation(given: Option<&Path>, file: &Path) -> Result<(), String> {
+    let named = rt3_kit::profile::Profile::ALL
+        .into_iter()
+        .filter_map(|profile| std::env::var_os(profile.root_variable()).map(PathBuf::from));
+    for root in given.map(Path::to_path_buf).into_iter().chain(named) {
+        let Ok(root) = fs::canonicalize(root) else {
+            continue;
+        };
+        if resolved_place(file).is_some_and(|place| place.starts_with(&root)) {
+            return Err(format!(
+                "{}: inside the installation root, which is read-only; write it elsewhere",
+                file.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Syncs a directory so renames in it are durable (Unix; a no-op elsewhere,
 /// where the standard library offers no directory flush).
 pub(crate) fn sync_directory(directory: &Path) -> std::io::Result<()> {
