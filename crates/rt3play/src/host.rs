@@ -3612,6 +3612,7 @@ impl SessionHost {
                 let gone = format!("It has none of these, but pays for them: {gone}.");
                 format!("{others} {gone}").trim_start().to_string()
             },
+            record: None,
         })
     }
 
@@ -3682,6 +3683,7 @@ impl SessionHost {
             foot,
             larger: Vec::new(),
             station: None,
+            record: Some(self.record_of(&train)),
         })
     }
 

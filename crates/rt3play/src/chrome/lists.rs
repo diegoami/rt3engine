@@ -3,7 +3,6 @@
 //! look for the row under the pointer and one for the chosen, and headings that sort. The list
 //! of industry speaks it whole.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use raster2d::{Frame, Rgb};
@@ -92,12 +91,16 @@ pub(super) const TRIP: usize = 2;
 pub(super) const PROFIT: usize = 3;
 pub(super) const SPEED: usize = 4;
 
-const TRAINS: [Column; 5] = [
+pub(super) const STORES: usize = 5;
+
+const TRAINS: [Column; 6] = [
     column("Train", 484.0, 1.0, false, ""),
     column("On board", 94.0, 0.1, true, "$888K"),
     column("Last trip", 86.0, 0.1, true, "$888K"),
     column("This year", 94.0, 0.1, true, "-$8,888"),
     column("Speed", 98.0, 0.0, true, "888 mph"),
+    // Oil, water and sand; only where trains take those on.
+    column("Stores", 84.0, 0.0, true, ""),
 ];
 
 pub(super) const WAITS: usize = 1;
@@ -242,7 +245,13 @@ impl Chrome {
             }
             Pane::Companies => &COMPANIES,
             Pane::Industries if !self.railway.industries.is_empty() => &TYPES,
-            Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => &TRAINS,
+            Pane::Trains if !self.sorting() && !self.railway.trains.is_empty() => {
+                let mut trains = self.railway.trains.iter();
+                match trains.any(|train| train.look.stores.is_some()) {
+                    true => &TRAINS,
+                    false => &TRAINS[..STORES],
+                }
+            }
             _ => &[],
         }
     }
@@ -463,7 +472,10 @@ impl Chrome {
 
     /// Where the parts of a train's row are.
     pub(super) fn of_train(&self, r: Rect) -> Vec<Rect> {
-        self.across_row(&TRAINS, r)
+        match self.heads() {
+            [] => self.across_row(&TRAINS[..STORES], r),
+            heads => self.across_row(heads, r),
+        }
     }
 
     pub(super) fn of_station(&self, r: Rect) -> Vec<Rect> {
@@ -580,6 +592,8 @@ impl Chrome {
                 TRIP => number(train.facts.paid),
                 PROFIT => number(train.facts.profit),
                 SPEED => number(train.look.speed.map(|[speed, _]| speed)),
+                // The one that lacks most first.
+                STORES => number(train.look.stores.map(|stores| -stores.least())),
                 // The first of them first.
                 _ => Key::Number(-(train.id as f64)),
             }
@@ -617,21 +631,11 @@ impl Chrome {
             false => at.x,
         };
         let limit = at.right() + i64::from(right);
-        let words = self.cut_short(words, limit - x);
+        let words = self
+            .skin
+            .cut_short(&self.board, Face::Body, words, limit - x);
         self.skin
             .write(frame, &self.board, Face::Body, &words, (x, y), ink, limit);
-    }
-
-    /// Words that end in dots where there is no room for all of them.
-    fn cut_short<'a>(&self, words: &'a str, room: i64) -> Cow<'a, str> {
-        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
-        if wide(words) <= room {
-            return Cow::Borrowed(words);
-        }
-        let ends = words.char_indices().rev().map(|(end, _)| end);
-        let short = |end: usize| format!("{}...", words[..end].trim_end_matches([' ', '(']));
-        let fits = ends.map(short).find(|words| wide(words) <= room);
-        Cow::Owned(fits.unwrap_or_default())
     }
 
     pub(super) fn draw_works_row(&self, frame: &mut Frame, works: usize, r: Rect, look: Look) {

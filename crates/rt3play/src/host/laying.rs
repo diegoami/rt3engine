@@ -311,10 +311,14 @@ impl SessionHost {
 
     /// The question before a wire is hung.
     fn wire_card(&self, chosen: &Chosen, pieces: &BTreeSet<usize>, from: usize) -> TakeCard {
-        let line = self.known().pieces.line_through(from, |_| false);
+        // Of all there is no whole line is asked, and there may be no track at all.
+        let more = || {
+            let line = self.known().pieces.line_through(from, |_| false);
+            !line.is_subset(pieces)
+        };
         let card = TakeCard {
             wire: true,
-            line: !self.taking.all && !line.is_subset(pieces),
+            line: !self.taking.all && more(),
             left: self.card_goes_left(chosen),
             ..TakeCard::default()
         };

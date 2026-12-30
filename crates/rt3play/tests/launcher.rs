@@ -1331,6 +1331,57 @@ fn a_game_of_the_campaign_leaves_its_mark() {
 
 /// The list of the scenarios stands whole on its board, however many there are and however
 /// large the window is: no button lies over a name, and each can be hit.
+/// The page of each scenario, and those of the campaign and of the recorded games, have room
+/// for their words on their buttons.
+#[test]
+fn every_word_has_room_on_the_start_screens_buttons() {
+    let temp = Temp::new("words");
+    temp.noted("go-west-001", 100);
+    let home = home();
+    let skins = [
+        Some(Skin::plain()),
+        home.as_ref().and_then(|home| Skin::load(home).ok()),
+    ];
+    for skin in skins.into_iter().flatten().map(Rc::new) {
+        for size in [
+            (640, 480),
+            (800, 600),
+            (1024, 768),
+            (1707, 960),
+            (2560, 1440),
+        ] {
+            // The plain letters are not made smaller than a dot a pixel: in so small a window the
+            // second line of a button ends in dots.
+            if size.0 < 800 && !skin.installed() {
+                continue;
+            }
+            let root = Ok(home.clone().unwrap_or_else(|| temp.stub()));
+            let mut screen = Launcher::new(size, Rc::clone(&skin), Some(temp.shelf()), root);
+            screen.draw();
+            // At one size all of them, and those with the longest names at each.
+            let long = ["Chicago to New York", "Mississippi Valley", "Italy"];
+            let offers = OFFERS.iter().enumerate();
+            let offers = offers.filter(|(_, one)| size.0 == 1024 || long.contains(&one.map));
+            for (offer, _) in offers {
+                click(&mut screen, Target::Another);
+                click(&mut screen, Target::Offer(offer));
+                screen.draw();
+            }
+            for page in [
+                Target::Drawing,
+                Target::Campaign,
+                Target::Back,
+                Target::Wins,
+            ] {
+                click(&mut screen, page);
+                screen.draw();
+            }
+            let cramped = skin.cramped();
+            assert!(cramped.is_empty(), "{size:?}: no room: {cramped:?}");
+        }
+    }
+}
+
 #[test]
 fn every_scenario_stands_clear_of_the_buttons() {
     let temp = Temp::new("offers");

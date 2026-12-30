@@ -5,13 +5,15 @@
 //! say on each part.
 
 use engine::session::Priority;
-use raster2d::Frame;
+use raster2d::{Frame, Rgb};
 
-use super::lists::{signed, ABOARD, CALLS, EXPRESS, FREIGHT, PROFIT, SPEED, TRAIN, TRIP, WAITS};
+use super::lists::{
+    signed, ABOARD, CALLS, EXPRESS, FREIGHT, PROFIT, SPEED, STORES, TRAIN, TRIP, WAITS,
+};
 use super::paint::{self, Look, INK, MUTED, NOTE, PAID, REFUSED};
 use super::{Chrome, Control, Placed, Rect};
 use crate::host::money;
-use crate::railway::{CarView, StationView, TrainView};
+use crate::railway::{CarView, Going, StationView, Stores, TrainRecord, TrainView};
 use crate::skin::Face;
 use crate::text;
 
@@ -40,6 +42,17 @@ const GAUGE_ENDS: f64 = 60.0;
 /// this speed and green at twice that.
 const YELLOW: f64 = 14.0;
 
+/// Oil, water and sand in the colours of the original's gauges, and the ground of those.
+const OIL: Rgb = [12, 10, 10];
+const WATER: Rgb = [44, 104, 255];
+const SAND: Rgb = [246, 202, 20];
+const TUBE: Rgb = [146, 118, 92];
+/// Under so much of any of them its gauge has a red rim: it is about to lack it.
+const SCARCE: f64 = 0.2;
+
+/// How small a train is drawn at the least, of its size in the original's row.
+const LEAST_SCALE: f64 = 0.4;
+
 /// What of a train's row the pointer is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
@@ -50,7 +63,23 @@ enum Part {
     Trip,
     Profit,
     Gauge,
+    Stores,
     Way,
+}
+
+fn colour_of(store: &str) -> Rgb {
+    match store {
+        "Oil" => OIL,
+        "Water" => WATER,
+        _ => SAND,
+    }
+}
+
+/// A bar that is filled from the left.
+fn level(frame: &mut Frame, bar: Rect, part: f64, ink: Rgb, ground: Rgb) {
+    paint::fill(frame, bar, ground);
+    let w = (bar.w as f64 * part.clamp(0.0, 1.0)).round() as i64;
+    paint::fill(frame, Rect { w, ..bar }, ink);
 }
 
 impl Chrome {
@@ -67,15 +96,24 @@ impl Chrome {
         });
         let mut x = r.x + self.art(12.0) + self.before(train);
         let end = self.of_train(r)[TRAIN].right() - self.art(8.0);
+        let all = std::iter::once((Part::Engine, engine)).chain(cars);
+        let all = all.filter_map(|(part, (bag, place))| {
+            let size = self.skin.size(&self.board, bag, place)?;
+            Some((part, (bag, place), size))
+        });
+        let all: Vec<_> = all.collect();
+        // A long train is drawn smaller, so that each of its cars shows how full it is.
+        let long: i64 = all.iter().map(|(_, _, (w, _))| w).sum();
+        let scale = ((end - x) as f64 / long.max(1) as f64).clamp(LEAST_SCALE, 1.0);
         let mut placed = Vec::new();
-        for (part, (bag, place)) in std::iter::once((Part::Engine, engine)).chain(cars) {
-            let Some((w, h)) = self.skin.size(&self.board, bag, place) else {
-                continue;
-            };
+        for (part, (bag, place), size) in all {
+            let sized = |size: i64| ((size as f64 * scale).floor() as i64).max(1);
+            let (w, h) = (sized(size.0), sized(size.1));
             if x + w > end {
                 break;
             }
-            let y = r.bottom() - self.art(6.0) - h;
+            // Over the bars that say how full the cars are, and the line under all.
+            let y = r.bottom() - self.art(11.0) - h;
             placed.push((part, (bag, place), Rect { x, y, w, h }));
             x += w;
         }
@@ -233,9 +271,24 @@ impl Chrome {
             let load = crate::host::capital(&train.load);
             self.cell(frame, second, (0, 1), &load, (MUTED, false));
         }
-        for (_, picture, at) in vehicles {
-            self.skin
-                .image(frame, &self.board, picture, (at.x, at.y), None);
+        for (part, picture, at) in vehicles {
+            self.skin.image(
+                frame,
+                &self.board,
+                picture,
+                (at.x, at.y),
+                Some((at.w, at.h)),
+            );
+            if let Part::Car(nth) = part {
+                let full = train.look.cars.get(nth).map_or(0.0, |car| car.loads);
+                let bar = Rect {
+                    x: at.x + self.art(2.0),
+                    y: at.bottom() + self.art(1.0).max(1),
+                    w: at.w - self.art(4.0),
+                    h: self.art(4.0).max(2),
+                };
+                level(frame, bar, full, PAID, paint::GLASS);
+            }
         }
         let worth = aboard(train);
         if train.look.cars.iter().any(|car| car.loads > 0.0) {
@@ -289,6 +342,13 @@ impl Chrome {
             };
             let words = format!("{speed:.0} mph");
             self.cell(frame, under, (0, 1), &words, (MUTED, true));
+            let wide = self.skin.width(&self.board, Face::Body, &words);
+            let end = under.right() - wide - self.art(8.0);
+            let middle = under.y + line / 2;
+            self.draw_going(frame, train.look.going, (end, middle));
+        }
+        if let (Some(stores), Some(at)) = (train.look.stores, columns.get(STORES)) {
+            self.draw_tubes(frame, stores, *at);
         }
         if let Some(way) = train.look.way {
             let speed = train.look.speed.map_or(0.0, |[speed, _]| speed);
@@ -305,6 +365,136 @@ impl Chrome {
         }
     }
 
+    /// A mark for what a train's speed does, with its right end at a place: up while it
+    /// gathers speed, down while it loses it, and none while it holds it.
+    fn draw_going(&self, frame: &mut Frame, going: Option<Going>, (end, middle): (i64, i64)) {
+        let (up, ink) = match going {
+            Some(Going::Gathers) => (true, PAID),
+            Some(Going::Loses) => (false, REFUSED),
+            Some(Going::Holds) | None => return,
+        };
+        let half = self.art(6.0).max(2);
+        for row in 0..=half {
+            let wide = if up { row } else { half - row };
+            let (x, y) = (end - half - wide, middle - half / 2 + row);
+            text::rect(frame, x, y, 2 * wide + 1, 1, ink);
+        }
+    }
+
+    /// Three small gauges beside each other, as those of the original's window about a train:
+    /// oil, water and sand.
+    fn draw_tubes(&self, frame: &mut Frame, stores: Stores, at: Rect) {
+        let (wide, gap) = (self.art(14.0).max(5), self.art(8.0));
+        let all: Vec<(&str, f64)> = stores.each().collect();
+        let x = at.right() - 3 * wide - 2 * gap;
+        for (what, part) in all {
+            // Each has its place, also where there is no water between them.
+            let place = ["Oil", "Water", "Sand"].iter().position(|one| *one == what);
+            let tube = Rect {
+                x: x + place.unwrap_or(0) as i64 * (wide + gap),
+                y: at.y + self.art(8.0),
+                w: wide,
+                h: at.h - self.art(18.0),
+            };
+            paint::fill(frame, tube, TUBE);
+            let high = (tube.h as f64 * part.clamp(0.0, 1.0)).round() as i64;
+            let full = Rect {
+                y: tube.bottom() - high,
+                h: high,
+                ..tube
+            };
+            paint::fill(frame, full, colour_of(what));
+            let rim = if part < SCARCE {
+                REFUSED
+            } else {
+                paint::WOOD_EDGE
+            };
+            paint::edge(frame, tube, rim);
+        }
+    }
+
+    /// What a train came to, in the right part of its sheet: its age, what it has along, and
+    /// its accounts, all of the original's window about a train.
+    pub(super) fn draw_record(&self, frame: &mut Frame, record: &TrainRecord, room: Rect) {
+        let line = self.skin.line(&self.board, Face::Body);
+        let write = |frame: &mut Frame, words: &str, (x, y): (i64, i64), ink| {
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                words,
+                (x, y),
+                ink,
+                room.right(),
+            );
+        };
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let mut y = room.y;
+        let age = match record.age {
+            Some(0) => "Bought this year".to_string(),
+            Some(1) => "1 year old".to_string(),
+            Some(age) => format!("{age} years old"),
+            None => String::new(),
+        };
+        write(frame, &age, (room.x, y), NOTE);
+        y += line;
+        if let Some(stores) = &record.stores {
+            let each = room.w / 3;
+            for (nth, (what, part)) in stores.each().enumerate() {
+                let x = room.x + nth as i64 * each;
+                write(frame, what, (x, y), INK);
+                let from = x + wide(what) + self.art(8.0);
+                let bar = Rect {
+                    x: from,
+                    y: y + line / 5,
+                    w: x + each - from - self.art(14.0),
+                    h: line * 3 / 5,
+                };
+                level(frame, bar, part, colour_of(what), TUBE);
+                let rim = if part < SCARCE {
+                    REFUSED
+                } else {
+                    paint::WOOD_EDGE
+                };
+                paint::edge(frame, bar, rim);
+            }
+        }
+        y += line;
+        let Some(sums) = &record.sums else {
+            return;
+        };
+        // The figures end below each other.
+        let ends = [0.50, 0.74, 1.0].map(|end| room.x + (room.w as f64 * end) as i64);
+        for (year, end) in record.years.iter().zip(ends) {
+            write(frame, year, (end - wide(year), y), MUTED);
+        }
+        y += line;
+        for (name, sums) in ["Revenue", "Upkeep", "Fuel", "Profit"].iter().zip(sums) {
+            let profit = *name == "Profit";
+            if profit {
+                paint::fill(frame, Rect { y, h: 1, ..room }, MUTED);
+            }
+            write(frame, name, (room.x, y), INK);
+            for (sum, end) in sums.iter().zip(ends) {
+                let words = sum.map_or("-".to_string(), signed);
+                let ink = match sum {
+                    Some(sum) if profit && *sum < 0.0 => REFUSED,
+                    Some(_) if profit => PAID,
+                    Some(_) => INK,
+                    None => MUTED,
+                };
+                write(frame, &words, (end - wide(&words), y), ink);
+            }
+            y += line;
+        }
+        if let Some(ever) = record.ever {
+            write(frame, "Profit of all its years", (room.x, y), INK);
+            let words = signed(ever);
+            let ink = if ever < 0.0 { REFUSED } else { PAID };
+            write(frame, &words, (room.right() - wide(&words), y), ink);
+        }
+    }
+
     /// What the help strip says of the part of a train's row that the pointer is on.
     pub(super) fn train_told(&self, id: usize) -> Option<(String, String)> {
         const HERE: &str = "Click to look at this train.";
@@ -313,7 +503,14 @@ impl Chrome {
         let (x, y) = self.previous.position?;
         let (x, y) = (f64::from(x), f64::from(y));
         let vehicles = self.vehicles(train, r).into_iter();
-        let mut parts: Vec<(Part, Rect)> = vehicles.map(|(part, _, at)| (part, at)).collect();
+        // With the bar under it.
+        let bar = self.art(5.0);
+        let whole = |at: Rect| Rect {
+            h: at.h + bar,
+            ..at
+        };
+        let mut parts: Vec<(Part, Rect)> =
+            vehicles.map(|(part, _, at)| (part, whole(at))).collect();
         if train.look.way.is_some() {
             // Under all the rest.
             let foot = self.art(6.0).max(3);
@@ -330,8 +527,9 @@ impl Chrome {
             (Part::Trip, TRIP),
             (Part::Profit, PROFIT),
             (Part::Gauge, SPEED),
+            (Part::Stores, STORES),
         ] {
-            parts.push((part, columns[column]));
+            parts.extend(columns.get(column).map(|at| (part, *at)));
         }
         let words = self.train_words(train);
         let line = self.skin.line(&self.board, Face::Body);
@@ -398,7 +596,23 @@ impl Chrome {
                     1 => "1 mile".to_string(),
                     miles => format!("{miles} miles"),
                 };
-                (format!("{miles} an hour now"), HERE.to_string())
+                let does = match look.going {
+                    Some(Going::Gathers) => ", and it gathers speed",
+                    Some(Going::Holds) => ", and it holds its speed",
+                    Some(Going::Loses) => ", and it slows down",
+                    None => "",
+                };
+                (format!("{miles} an hour now{does}"), HERE.to_string())
+            }
+            Some(Part::Stores) if look.stores.is_some() => {
+                let all = look.stores?;
+                let all = all.each();
+                let all: Vec<String> = all
+                    .map(|(what, part)| format!("{what} {:.0}%", (part * 100.0).floor()))
+                    .collect();
+                let low = Stores::LOW * 100.0;
+                let words = format!("Under {low:.0}% it stops at a tower or a shed on its way.");
+                (all.join(", "), words)
             }
             Some(Part::Place) if look.stops > 0 => {
                 let stops = match look.stops {

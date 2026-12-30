@@ -271,16 +271,18 @@ impl Chrome {
         let gap = self.art(8.0);
         let mut kinds = vec![Control::TakeAny, Control::TakeGoods, Control::TakeExpress];
         kinds.extend(view.counts.then_some(Control::CarByCar));
-        let w = (page.w + gap) / kinds.len() as i64 - gap;
-        placed.extend(kinds.into_iter().enumerate().map(|(nth, control)| Placed {
+        let row = Rect {
+            y: page.y + h + self.art(8.0),
+            h,
+            ..page
+        };
+        let words: Vec<&str> = kinds.iter().map(|kind| places::label(*kind)).collect();
+        let rects = self.shared_row(row, &words);
+        let kinds = kinds.into_iter().zip(words).zip(rects);
+        placed.extend(kinds.map(|((control, words), rect)| Placed {
             control,
-            rect: Rect {
-                x: page.x + nth as i64 * (w + gap),
-                y: page.y + h + self.art(8.0),
-                w,
-                h,
-            },
-            label: places::label(control).to_string(),
+            rect,
+            label: words.to_string(),
         }));
         let most = view
             .places
