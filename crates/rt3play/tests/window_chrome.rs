@@ -536,3 +536,50 @@ fn the_installations_layout_is_hit_tested_as_it_is_drawn() {
         }
     }
 }
+
+/// A sheet has its frame and its felt from the installation: nothing of the world shows through
+/// it. Every sheet of the game lost them once, by a wrong bag, and no test saw it.
+#[test]
+fn nothing_shows_through_a_sheet() {
+    let Some(home) = std::env::var_os("RT3_HOME") else {
+        eprintln!("RT3_HOME unset; the sheets' frame is not checked");
+        return;
+    };
+    let skin = Skin::load(std::path::Path::new(&home)).expect("the installation's art");
+    let skin = std::rc::Rc::new(skin);
+    for (width, height) in [
+        (640, 480),
+        (800, 600),
+        (1024, 768),
+        (1366, 768),
+        (1707, 960),
+        (2560, 1440),
+    ] {
+        let mut chrome = Chrome::new(width, height).with_skin(std::rc::Rc::clone(&skin));
+        chrome.set_asked(true);
+        chrome.open_briefing();
+        let v = chrome.viewport();
+        let over = |colour| {
+            let world = raster2d::Frame::new(v.w as u32, v.h as u32, colour);
+            chrome.compose(&world, &Default::default())
+        };
+        let (red, blue) = (over([255, 0, 0]), over([0, 0, 255]));
+        let sheet = chrome.briefing_rect();
+        // The page and the posts beside it: above and below the frame is carved.
+        let within = |from: i64, size: i64, parts: [i64; 2]| {
+            (from + size * parts[0] / 100)..(from + size * parts[1] / 100)
+        };
+        for y in within(sheet.y, sheet.h, [18, 78]) {
+            for x in within(sheet.x, sheet.w, [10, 90]) {
+                let at = (x as u32, y as u32);
+                let [red, blue] = [&red, &blue].map(|frame| frame.pixel(at.0, at.1));
+                // An edge may be soft.
+                let same = red.iter().zip(blue).all(|(a, b)| a.abs_diff(b) < 24);
+                assert!(
+                    same,
+                    "{width} x {height}: the world shows at {at:?} of {sheet:?}: {red:?}, {blue:?}"
+                );
+            }
+        }
+    }
+}
