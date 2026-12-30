@@ -3020,7 +3020,7 @@ impl Launcher {
             _ => false,
         };
         let held = self.pressed == Some(Some(placed.target));
-        let down = shown || held && self.hover == Some(placed.target);
+        let down = held && self.hover == Some(placed.target);
         let way = Way {
             down,
             chosen: shown,

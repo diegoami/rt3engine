@@ -26,7 +26,7 @@ const SHADOW: Rgb = [28, 16, 10];
 /// How a button is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Way {
-    /// Held down, or chosen: it lies deeper.
+    /// Held down. It lies deeper then, and so does one that is chosen.
     pub down: bool,
     pub chosen: bool,
     /// Under the pointer.
@@ -36,11 +36,15 @@ pub struct Way {
 }
 
 impl Way {
+    fn sunk(self) -> bool {
+        self.down || self.chosen
+    }
+
     /// The colour its brass is mixed with, and how much of it, of 256.
     fn light(self) -> Option<(Rgb, u32)> {
         match self {
             Way { closed: true, .. } => Some((SHADOW, 120)),
-            Way { hovered: true, .. } => Some((LIGHT, if self.down { 30 } else { 60 })),
+            Way { hovered: true, .. } => Some((LIGHT, if self.down { 20 } else { 60 })),
             Way { chosen: true, .. } => Some((CHOSEN, 70)),
             _ => None,
         }
@@ -148,7 +152,7 @@ impl Skin {
             return true;
         }
         let whole = ((h as f64 * plate.ratio).round() as i64).max(8);
-        let index = if way.down { plate.down } else { plate.up };
+        let index = if way.sunk() { plate.down } else { plate.up };
         let picture = self.picture(plate.bag, index, whole as u32, h as u32);
         let Some(picture) = picture else {
             return false;
@@ -294,26 +298,22 @@ fn plain_plate(frame: &mut Frame, [x, y, w, h]: [i64; 4], way: Way) {
         let round = (round - inside as f64).max(0.0);
         inside + (round - (round * round - up * up).max(0.0).sqrt()).round() as i64
     };
-    let brass = |row: i64| {
-        let mut colour = match way.down {
-            true => BRASS_DOWN,
-            false => BRASS,
-        };
-        // The light falls on its upper half, or on the lower one of a plate that is down.
-        if (row < h / 6) != way.down {
-            mixed(&mut colour, (LIGHT, 40));
-        }
-        if let Some(light) = way.light() {
-            mixed(&mut colour, light);
-        }
-        colour
+    let mut brass = if way.sunk() { BRASS_DOWN } else { BRASS };
+    // A chosen one has a pale rim here.
+    let rim = if way.chosen { CHOSEN } else { RIM };
+    let light = Way {
+        chosen: false,
+        ..way
     };
+    if let Some(light) = light.light() {
+        mixed(&mut brass, light);
+    }
     for row in 0..h {
         let from = begins(row, 0);
-        text::rect(frame, x + from, y + row, w - 2 * from, 1, RIM);
+        text::rect(frame, x + from, y + row, w - 2 * from, 1, rim);
         if row > 0 && row < h - 1 {
             let from = begins(row, 1);
-            text::rect(frame, x + from, y + row, w - 2 * from, 1, brass(row));
+            text::rect(frame, x + from, y + row, w - 2 * from, 1, brass);
         }
     }
 }

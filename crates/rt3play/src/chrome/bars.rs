@@ -300,7 +300,7 @@ impl Chrome {
                 let foot = foot.iter().map(|placed| placed.rect.y).min();
                 let foot = foot.unwrap_or(rect.bottom());
                 let place = Rect {
-                    x: rect.right() - w - pad,
+                    x: self.goods_part(sheet, rect).right() - w - pad,
                     y: rect.y + pad,
                     w,
                     // Over the sheet's own buttons.

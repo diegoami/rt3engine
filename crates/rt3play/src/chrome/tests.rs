@@ -745,7 +745,8 @@ fn the_composed_frame_is_the_world_in_the_viewport_and_the_controls_around_it() 
     // the state are down, and the others are not.
     let face = |frame: &Frame, control| {
         let r = chrome.rect_of(control).expect("a control");
-        frame.pixel((r.x + 2) as u32, (r.y + 2) as u32)
+        // Its corners are round.
+        frame.pixel((r.x + r.w / 2) as u32, (r.y + 2) as u32)
     };
     assert_eq!(face(&frame, PAUSE), BRASS_DOWN);
     assert_eq!(face(&frame, RUN), BRASS);
@@ -1741,7 +1742,7 @@ fn nothing_lies_on_the_rows_of_a_list() {
 /// pointer has something to say on each part of them.
 #[test]
 fn a_trains_row_says_what_each_part_of_it_is() {
-    use crate::railway::{CarView, StationView, TrainLook, TrainView};
+    use crate::railway::{CarView, Going, StationView, Stores, TrainLook, TrainView};
     let Some(home) = std::env::var_os("RT3_HOME") else {
         eprintln!("RT3_HOME unset; skipping the rows of the original's lists");
         return;
@@ -1781,6 +1782,12 @@ fn a_trains_row_says_what_each_part_of_it_is() {
         age: Some(11),
         cars: vec![car("Mail", 1.0, 17_000.0), car("Coal", 0.5, 5_000.0)],
         speed: Some([5.0, 31.0]),
+        going: Some(Going::Gathers),
+        stores: Some(Stores {
+            oil: 0.73,
+            water: Some(0.94),
+            sand: 0.1,
+        }),
         way: Some(1.0),
         year: 1851,
     };
@@ -1832,7 +1839,8 @@ fn a_trains_row_says_what_each_part_of_it_is() {
         has("Adler 2-2-2, top speed 31 miles an hour, 11 years old");
         has("Mail. This car is 100% full. It will bring $17K.");
         has("Coal. This car is 50% full. It will bring $5,000.");
-        has("5 miles an hour now");
+        has("5 miles an hour now, and it gathers speed");
+        has("Oil 73%, Water 94%, Sand 10%. Under 60% it stops at a tower");
         has("It has 2 stops. The one after Guildford is London.");
         has("Its load will bring $22K");
 

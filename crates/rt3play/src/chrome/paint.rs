@@ -732,7 +732,7 @@ impl Chrome {
     pub(super) fn button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
         let r = placed.rect;
         let way = Way {
-            down: look.pressed || look.active,
+            down: look.pressed,
             chosen: look.active,
             hovered: look.hovered,
             closed: placed.control.is_closed(),
@@ -1117,7 +1117,7 @@ impl Chrome {
     /// and the lines of its foot.
     fn cargo_words(&self, sheet: &CargoSheet) -> (usize, Vec<String>) {
         let room = self.pane();
-        let wide = room.w - 2 * self.art(16.0);
+        let wide = self.goods_part(sheet, room).w - 2 * self.art(16.0);
         let line = self.skin.line(&self.board, Face::Body).max(1);
         let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
         // Under the guide bar, and clear of the middle of the view.
@@ -1127,6 +1127,17 @@ impl Chrome {
         let lines = (high / line - 1).max(2) as usize;
         let foot: Vec<String> = foot.into_iter().take(lines / 2).collect();
         (sheet.rows.len().min(lines - foot.len()), foot)
+    }
+
+    /// The left part of a train's sheet, which has its goods, or all of a station's.
+    pub(super) fn goods_part(&self, sheet: &CargoSheet, r: Rect) -> Rect {
+        match sheet.record {
+            Some(_) => Rect {
+                w: r.w * 11 / 20,
+                ..r
+            },
+            None => r,
+        }
     }
 
     /// How many rows of the table over the pane fit.
@@ -1142,7 +1153,12 @@ impl Chrome {
         let line = self.skin.line(&self.board, Face::Body);
         let bare = sheet.larger.is_empty() && sheet.station.is_none();
         let buttons = self.art(if bare { 0.0 } else { 44.0 });
-        let h = (1 + rows + foot.len()) as i64 * line + self.art(24.0) + buttons;
+        /// The lines that what a train came to takes.
+        const RECORD: usize = 7;
+        let least = sheet.record.as_ref();
+        let least = least.map_or(0, |record| RECORD + usize::from(record.ever.is_some()));
+        let lines = (1 + rows + foot.len()).max(least);
+        let h = lines as i64 * line + self.art(24.0) + buttons;
         let [_, bottom, ..] = self.board.place([0.0, 0.664, 0.0, 0.0]);
         let pane = self.pane();
         Some(Rect {
@@ -1181,16 +1197,35 @@ impl Chrome {
             let gap = if own > 0 { self.art(8.0) } else { 0 };
             write(frame, cargo, left + own + gap, y, INK);
             // The figures end below each other.
-            for (words, end) in [(loads, 0.30), (price, 0.46)] {
+            let ends = match sheet.record {
+                Some(_) => [0.34, 0.50],
+                None => [0.30, 0.46],
+            };
+            for (words, end) in [loads, price].into_iter().zip(ends) {
                 let w = self.skin.width(&self.board, Face::Body, words);
                 write(frame, words, r.x + (r.w as f64 * end) as i64 - w, y, INK);
             }
-            write(frame, more, r.x + r.w / 2, y, MUTED);
+            // Of a train it says what the title does.
+            if sheet.record.is_none() {
+                write(frame, more, r.x + r.w / 2, y, MUTED);
+            }
             y += line;
         }
         for words in &foot {
             write(frame, words, left, y, MUTED);
             y += line;
+        }
+        if let Some(record) = &sheet.record {
+            let x = self.goods_part(sheet, r).right();
+            let pad = self.art(12.0);
+            text::rect(frame, x, r.y + pad, 1, r.h - 2 * pad, WOOD_EDGE);
+            let room = Rect {
+                x: x + pad,
+                y: r.y + pad,
+                w: r.right() - x - 2 * pad - self.art(4.0),
+                h: r.h - 2 * pad,
+            };
+            self.draw_record(frame, record, room);
         }
     }
 

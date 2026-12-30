@@ -16,7 +16,8 @@ use engine::pull::{Car, Engine, Stock};
 use engine::session::{Session, SessionOrder};
 use rt3_kit::trees::Trees;
 use rt3_kit::typed::Power;
-use rt3play::chrome::Control;
+use rt3play::chrome::{Control, List};
+use rt3play::railway::Going;
 
 /// Two locomotives over the shared map of two towns: a quick one for a few cars and a
 /// strong one.
@@ -179,12 +180,18 @@ fn a_train_says_how_fast_it_goes_and_when_it_breaks_down() {
     settle(&mut window, 1_050);
     choose(&mut window, "Quick", 1_100);
     dispatch(&mut window, 1_200);
-    let mut said = Vec::new();
+    let (mut said, mut does) = (Vec::new(), Vec::new());
     let mut now = 2_000;
     for _ in 0..200 {
         window.host.advance(1);
-        said.extend(window.host.railway().pace);
+        let railway = window.host.railway();
+        said.extend(railway.pace);
+        let look = &railway.trains[0].look;
+        does.extend(look.going);
+        assert_eq!(look.stores, None, "nobody takes on water in this game");
     }
+    // It gathers speed, and slows down before its stop.
+    assert!(does.contains(&Going::Gathers) && does.contains(&Going::Loses));
     said.dedup();
     assert!(
         said.iter().any(|one| one.contains("it gathers speed")),
@@ -247,6 +254,25 @@ fn a_tower_and_a_shed_are_placed_where_the_guide_asks_for_them() {
         window.host.advance(1);
         said.extend(window.host.railway().pace);
     }
+    let railway = window.host.railway();
+    let stores = railway.trains[0].look.stores.expect("it takes them on");
+    assert_eq!(stores.water, Some(0.0));
+    assert!(stores.oil < 1.0 && stores.least() == 0.0, "{stores:?}");
+    // Its sheet has the same, and its accounts.
+    let sheet = railway.aboard.expect("the sheet of the train");
+    let record = sheet.record.expect("what it came to");
+    assert_eq!(record.stores, Some(stores));
+    let [revenue, upkeep, fuel, profit] = record.sums.expect("a game with costs");
+    for year in 0..3 {
+        if let Some(profit) = profit[year] {
+            let sums = [revenue, upkeep, fuel].map(|sums| sums[year].expect("the same years"));
+            assert!((sums[0] - sums[1] - sums[2] - profit).abs() < 1e-6);
+        }
+    }
+    window.click_control(Control::List(List::Trains), 190_000);
+    settle(&mut window, 190_050);
+    // The list can be sorted by who lacks most.
+    assert!(shown(&window, Control::SortRows(5)));
     assert!(said.iter().any(
         |one| one.contains("it is out of water") && one.contains("No service tower on its way")
     ));

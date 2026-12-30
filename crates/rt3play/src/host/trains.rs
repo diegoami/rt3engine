@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 
 use client_core::roster::{Carried, Power, Status, Train};
 use engine::carriage::CargoLine;
-use engine::session::{TrainStatus, Work};
+use engine::session::{TrainOperating, TrainStatus, Work};
 use rt3_kit::typed::{self, plain_name};
 
 use super::{capital, money, train_state, SessionHost};
-use crate::railway::{CarView, TrainLook, TrainView};
+use crate::railway::{CarView, Going, Stores, TrainLook, TrainRecord, TrainView};
 
 /// The loads that lie at the stations, by their ids: goods, and passengers and mail that can
 /// go somewhere. Asking for them all takes a while, so they are read some times a month and
@@ -154,6 +154,7 @@ impl SessionHost {
         look.cars = cars.collect();
         let pace = session.pace(train.id);
         look.speed = pace.as_ref().map(|pace| [pace.speed, pace.top]);
+        look.stores = self.stores_of(train);
         let Some(trip) = train.trip else {
             look.place = match stops.last() {
                 Some(stop) => self.short_name(&stop.station.label),
@@ -182,6 +183,15 @@ impl SessionHost {
             }
             _ => None,
         };
+        // How far it came in the last tick against how fast it is at its end.
+        look.going = (stands.is_none() && train.moved > 0.0 && look.speed.is_some()).then(|| {
+            const SAME: f64 = 0.01;
+            match trip.movement.speed / train.moved {
+                more if more > 1.0 + SAME => Going::Gathers,
+                less if less < 1.0 - SAME => Going::Loses,
+                _ => Going::Holds,
+            }
+        });
         let trouble = train.haul.is_some_and(|haul| haul.trouble.is_some());
         let served = pace.is_some_and(|pace| pace.served);
         look.doing = match stands {
@@ -204,6 +214,62 @@ impl SessionHost {
             None => None,
         };
         look
+    }
+
+    /// What it has along of oil, water and sand, in a game where that is taken on.
+    fn stores_of(&self, train: &TrainStatus) -> Option<Stores> {
+        let haul = train.haul.filter(|_| self.session.has_services())?;
+        let steam = self.power(&train.consist.locomotive) == Some(Power::Steam);
+        Some(Stores {
+            oil: haul.oil,
+            water: steam.then_some(haul.water),
+            sand: haul.sand,
+        })
+    }
+
+    /// Its age, what it has along and its accounts.
+    pub(super) fn record_of(&self, train: &TrainStatus) -> TrainRecord {
+        let year = self.session.date().map(|date| date.year as i32);
+        let sums = |of: &TrainOperating| [of.revenue, of.upkeep, of.fuel, of.profit()];
+        let own = train.operating.filter(|_| self.session.prices().is_some());
+        let sums = own.map(|now| {
+            let (now, past) = (sums(&now), train.past.iter().map(sums));
+            let past: Vec<[f64; 4]> = past.collect();
+            std::array::from_fn(|line| {
+                let all = past.iter().map(|sums| sums[line]).sum::<f64>() + now[line];
+                [
+                    Some(now[line]),
+                    past.first().map(|sums| sums[line]),
+                    Some(all),
+                ]
+            })
+        });
+        let known =
+            sums.map(|[_, _, _, [_, _, profit]]: [[Option<f64>; 3]; 4]| profit.unwrap_or(0.0));
+        let ever = known
+            .zip(train.profits)
+            .map(|(known, (_, all))| (known, all));
+        // They differ by the years whose accounts are gone.
+        let ever = ever.filter(|(known, all)| (known - all).abs() >= 1.0);
+        let ever = ever.map(|(_, all)| all);
+        let all = match ever {
+            Some(_) => format!("{} years", train.past.len() + 1),
+            None => "In all".to_string(),
+        };
+        TrainRecord {
+            ever,
+            age: train
+                .haul
+                .zip(year)
+                .map(|(haul, year)| (year - haul.bought).max(0)),
+            stores: self.stores_of(train),
+            years: [
+                year.map_or("This year".to_string(), |year| year.to_string()),
+                year.map_or("Last year".to_string(), |year| (year - 1).to_string()),
+                all,
+            ],
+            sums,
+        }
     }
 
     fn load_words(&self, train: &TrainStatus, aboard: &[CargoLine]) -> String {
