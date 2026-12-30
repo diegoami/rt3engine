@@ -641,7 +641,7 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 
 > **Written after the work, not before it.** `PRINCIPLES.md` asks that a release's claims are fixed before its work starts. Milestone 10b was never opened; the work since `v0.11.0` (24 December 2026) went by the owner's directions, one after the other. These claims were written on 30 December over work that was there. A reviewer cannot take them as a promise that was kept, only as statements to be tested, and should ask what was left out of them. The next milestone's claims are to be fixed first.
 
-**Promise.** From your own copy of *Railroad Tycoon 3* 1.05 you can start any of 41 of its scenarios and play it with money, freight, industry, shares and rivals to the medal or the loss that the map's own rules give. It looks and sounds like the original, drawn by the graphics card where there is one. You can hand your game to a bot and take it back, or watch the bot from the start. What you play is kept, and goes on the same after an update.
+**Promise.** From your own copy of *Railroad Tycoon 3* 1.05 you can start any of 41 of its scenarios and play it to the medal or the loss that the map's own rules give; 40 of them with money, freight, industry, shares and rivals, as far as the map lets you build, and *Go West!* by the simpler rules it was released with in `v0.11.0`. It looks and sounds like the original, drawn by the graphics card where there is one. You can hand your game to a bot and take it back, or watch the bot from the start. What you play is kept, and goes on the same after an update.
 
 ### Claims
 
@@ -658,12 +658,15 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 | **C9** | **The window is whole at every size** from 640x480 to 2560x1440: every button's words have room and no two buttons overlap, with and without an installation | `window_buttons`, `launcher` |
 | **C10** | **The bot plays by a player's orders alone.** It wins a medal in at least 25 of the 41 scenarios in recorded games that anybody can replay; what it knows that a player is not shown is listed | the recordings and `results/scoreboard.tsv` of rt3engine-lab; `fair_play`; `docs/evidence/fair-play-v1.md`, `docs/experiments-fair-play.md` |
 | **C11** | **A game goes to the bot and back** as often as one likes, stays one kept game, and replays to the same state | `handed_to_the_bot`, `handed_over` |
-| **C12** | **Nothing of the original is in the repository or in a release,** and the installation is never written to | a search of the whole history since `v0.11.0` for the original's formats and bytes; `install_root` |
+| **C12** | **No file, picture, sound, map or text file of the original is in the repository or in a release,** and the installation is never written to. What was read out of the original's program, the numbers and tables of its rules, stands in our source with the address it came from; pages quote single sentences and name its maps, towns, cargoes and locomotives | a search of the whole history since `v0.11.0` for the original's formats and bytes; `own_words`; `install_root` |
+
+*Corrected 2026-12-30, before the candidate; both claims were wrong as first written, found by testing them. **The promise and C1** said that any of the 41 is played with money, freight, industry, shares and rivals: *Go West!* has one train, its own fares and none of the rest. **C12** said that nothing of the original is in the repository: no file of it is, but tables and numbers of its rules are, read out of `RT3.exe`, and so are quotations.*
 
 ### Not in this release
 
 - **That a win here is a win in the original.** Two scenarios, *Crossing the Alps* and *Britain*, were won there by a script that followed the bot's plan, in a few starts. The bot itself has won no game there.
 - **That it plays like the original in every number.** What was measured, and what is *declared* instead, stands in `docs/evidence/`.
+- *Go West!* with the whole economy: it keeps the rules of `v0.11.0`.
 - That a bot can win every scenario: it cannot play *Go West!* and *War Effort*, and has no medal yet on nine others.
 - That its pictures equal the original's.
 - That sounds and music were judged by ear; they are tested by measure alone.
