@@ -1,0 +1,48 @@
+map	works	whose	cargo	way	cells	promised a year $K	works price $K	paid $K	train, 36 months $K	works without $K	works with $K
+Argentina Opens Up	Oil Well	own	Oil	out	140	163	320	150	81	143	186
+Argentina Opens Up	Fruit Orchard	not own	Produce	out	147	88	550	150	-60	157	163
+Argentina Opens Up	Fruit Orchard	not own	Produce	out	130	77	600	150	-58	140	148
+Argentina Opens Up	Cattle Ranch	not own	Livestock	out	38	48	1500	150	231	374	388
+Argentina Opens Up	Logging Camp	not own	Logs	out	122	46	140	150	88	26	61
+Argentina Opens Up	Logging Camp	not own	Logs	out	90	43	140	150	61	32	64
+Britain	Dairy Farm	not own	Milk	out	83	91	4200	120	54	702	699
+Britain	Dairy Farm	not own	Milk	out	19	46	4000	120	-5	784	780
+Britain	Sheep Farm	own	Wool	out	42	43	360	120	108	207	208
+Central Pacific	Corn Farm	not own	Corn	out	55	44	210	170	109	4	9
+Central Pacific	Grain Farm	not own	Grain	out	54	6	450	170	53	125	125
+Chicago to New York	Tool And Die	not own	Goods	out	110	156	2100	170	156	54	100
+Chicago to New York	Furniture Factory	not own	Lumber	in	93	145	1300	170	236	0	0
+Chicago to New York	Tire Factory	not own	Rubber	in	106	99	550	170	51	-54	8
+Chicago to New York	Corn Farm	not own	Corn	out	147	96	400	170	-23	58	59
+Chicago to New York	Fruit Orchard	not own	Produce	out	113	83	800	170	-51	205	201
+Chicago to New York	Grain Farm	not own	Grain	out	131	72	350	170	-71	84	93
+Crossing the Alps	Cattle Ranch	not own	Livestock	out	40	36	1100	190	256	196	197
+Crossing the Alps	Fruit Orchard	own	Produce	out	83	23	850	190	-36	254	254
+Eastern Canada	Corn Farm	not own	Corn	out	47	2	210	170	54	-29	-29
+Eastern China	Cotton Farm	not own	Cotton	out	41	60	700	194	453	151	229
+Eastern China	Corn Farm	not own	Fertilizer	in	88	20	250	194	46	56	59
+Germany	Dairy Farm	not own	Milk	out	31	53	1900	190	174	527	527
+Germany	Dairy Farm	not own	Milk	out	79	40	1200	190	88	435	436
+Germany	Oil Well	not own	Oil	out	16	29	500	190	29	148	148
+Ireland	Cattle Ranch	not own	Livestock	out	48	77	1600	190	373	364	366
+Ireland	Cattle Ranch	not own	Livestock	out	46	71	1500	190	391	358	358
+Ireland	Cattle Ranch	not own	Livestock	out	44	67	1500	190	236	364	364
+Ireland	Grain Farm	not own	Grain	out	32	26	550	190	217	145	155
+Ireland	Grain Farm	not own	Grain	out	29	20	550	190	99	149	155
+Louisiana	Grain Farm	not own	Grain	out	28	19	850	170	197	251	253
+Louisiana	Dairy Farm	not own	Milk	out	27	13	1500	170	29	490	488
+New Beginnings	Grain Farm	own	Grain	out	58	69	315	152	56	269	257
+New Beginnings	Fruit Orchard	own	Produce	out	77	55	700	152	-6	381	370
+New Beginnings	Fruit Orchard	own	Produce	out	93	17	840	152	102	356	362
+New Beginnings	Iron Mine	not own	Iron	out	88	8	98	152	175	-9	-9
+Pacific NW	Dairy Farm	not own	Milk	out	61	72	1900	170	481	515	576
+South East USA	Dairy Farm	not own	Milk	out	95	168	1000	95	480	281	321
+South East USA	Cattle Ranch	not own	Livestock	out	62	97	1300	95	347	306	306
+South East USA	Cotton Farm	own	Cotton	out	102	85	240	95	179	82	81
+South East USA	Cattle Ranch	not own	Livestock	out	78	77	1500	95	-4	340	337
+South East USA	Rice Farm	not own	Rice	out	83	75	950	95	226	218	220
+South East USA	Cotton Farm	not own	Cotton	out	115	59	550	95	3	86	86
+Third Republic	Grain Farm	not own	Grain	out	46	36	500	175	130	144	145
+Third Republic	Grain Farm	not own	Grain	out	79	35	550	175	46	159	149
+Third Republic	Cattle Ranch	not own	Livestock	out	27	35	1700	175	359	459	462
+Third Republic	Grain Farm	not own	Grain	out	59	29	500	175	235	146	145
