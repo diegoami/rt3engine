@@ -565,11 +565,11 @@ fn nothing_shows_through_a_sheet() {
         };
         let (red, blue) = (over([255, 0, 0]), over([0, 0, 255]));
         let sheet = chrome.briefing_rect();
-        // Inside the frame's outline, which is no rectangle.
+        // The page and the posts beside it: above and below the frame is carved.
         let within = |from: i64, size: i64, parts: [i64; 2]| {
             (from + size * parts[0] / 100)..(from + size * parts[1] / 100)
         };
-        for y in within(sheet.y, sheet.h, [18, 86]) {
+        for y in within(sheet.y, sheet.h, [18, 78]) {
             for x in within(sheet.x, sheet.w, [10, 90]) {
                 let at = (x as u32, y as u32);
                 let [red, blue] = [&red, &blue].map(|frame| frame.pixel(at.0, at.1));
