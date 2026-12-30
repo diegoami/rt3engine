@@ -9,6 +9,7 @@ use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
 use crate::edition;
 use crate::railway::{CargoSheet, TakeCard, WorksPage};
+use crate::skin::brass::{self, Symbol, Way, PLATE};
 use crate::skin::Face;
 use crate::text;
 use client_core::Tool;
@@ -32,7 +33,6 @@ pub(super) const WOOD: Rgb = [64, 38, 26];
 pub(super) const WOOD_EDGE: Rgb = [28, 16, 10];
 pub(super) const FELT: Rgb = [24, 78, 48];
 pub(super) const BRASS: Rgb = [214, 192, 112];
-const BRASS_DOWN: Rgb = [170, 146, 74];
 pub(super) const GLASS: Rgb = [6, 8, 8];
 const LAMP_OFF: Rgb = [58, 70, 60];
 const FOOTPRINT: Rgb = [250, 250, 240];
@@ -69,9 +69,8 @@ const ARROW_UP: usize = 50;
 const ARROW_DOWN: usize = 52;
 const EXPAND_TAB: usize = 60;
 const FELT_SHEET: usize = 65;
-/// The blank button of the file menu, down and up, which carries this
-/// client's own words.
-const BLANK: (&str, usize, usize) = ("FileOpt.imb", 1, 2);
+/// The capitals on a button, the smaller ones where there is less room.
+const FACES: [Face; 2] = [Face::Plate, Face::PlateSmall];
 /// The pictures of the stations this version builds, by size.
 const STATION_PICTURES: [&str; 3] = [
     "2DClpbrdStationSml.imb",
@@ -555,7 +554,18 @@ impl Chrome {
                 }
             }
             self.button(frame, &blank, look);
-            self.centred(frame, Face::Small, &placed.label, r, DARK);
+            // As much of it as a button so narrow has room for.
+            let fits = |words: &str| {
+                let size = [r.w, r.h];
+                let face = self.skin.brass_face(&self.board, words, size, &FACES);
+                face.is_some()
+            };
+            let ends = placed.label.char_indices().rev();
+            let ends = ends.map(|(at, letter)| at + letter.len_utf8());
+            let mut words = ends.map(|end| &placed.label[..end]);
+            if let Some(words) = words.find(|words| fits(words)) {
+                self.on_plate(frame, words, r);
+            }
             return;
         }
         if let Control::Watch(viewing) = placed.control {
@@ -617,7 +627,11 @@ impl Chrome {
                     | Control::LeaveTrain
             )
         {
-            self.centred(frame, Face::Body, &placed.label, r, DARK);
+            let down = Rect {
+                y: r.y + self.art(3.0),
+                ..r
+            };
+            self.on_plate(frame, &placed.label, down);
         }
         self.draw_state(frame, placed, look);
     }
@@ -713,21 +727,17 @@ impl Chrome {
         }
     }
 
-    /// A button of this client's own: the file menu's blank button with
-    /// words on it, or a plain one.
+    /// A button of this client's own: a plate of brass with words on it, and beside them the
+    /// picture that the original has on such a button.
     pub(super) fn button(&self, frame: &mut Frame, placed: &Placed, look: Look) {
         let r = placed.rect;
-        let (bag, down, up) = BLANK;
-        let sunk = look.pressed || look.active;
-        let index = if sunk { down } else { up };
-        let size = Some((r.w, r.h));
-        if !self
-            .skin
-            .image(frame, &self.board, (bag, index), (r.x, r.y), size)
-        {
-            fill(frame, r, if sunk { BRASS_DOWN } else { BRASS });
-            edge(frame, r, WOOD_EDGE);
-        }
+        let way = Way {
+            down: look.pressed || look.active,
+            chosen: look.active,
+            hovered: look.hovered,
+            closed: placed.control.is_closed(),
+        };
+        self.skin.plate(frame, PLATE, r.array(), way);
         let mut words = r;
         if matches!(placed.control, Control::Focus(_)) {
             words.x += r.h * 3 / 4;
@@ -740,11 +750,70 @@ impl Chrome {
             words.x += picture;
             words.w -= picture;
         }
-        self.centred(frame, Face::Body, &placed.label, words, DARK);
-        if look.active {
-            edge(frame, r, CHOSEN_EDGE);
+        if let Some((symbol, [w, h])) = self.symbol_beside(placed) {
+            let at = (r.x + self.art(12.0), r.y + (r.h - h) / 2 - r.h / 24);
+            self.skin.draw_symbol(frame, symbol, r.h, at, DARK);
+            words.x += w + self.art(12.0);
+            words.w -= w + self.art(12.0);
         }
-        self.draw_state(frame, placed, Look { ..look });
+        self.on_plate(frame, &placed.label, words);
+    }
+
+    /// The original's picture for a button of the train's panel, where there is room for it
+    /// beside the words.
+    pub(super) fn symbol_beside(&self, placed: &Placed) -> Option<(Symbol, [i64; 2])> {
+        /// The bag of the original's own window about a train.
+        const BAG: &str = "TrainDetail.imb";
+        let symbol = match placed.control {
+            Control::FocusTrain => (BAG, 121),
+            Control::Follow => (BAG, 123),
+            Control::Retire => (BAG, 125),
+            Control::Replace => (BAG, 127),
+            Control::Copy => (BAG, 118),
+            Control::TakesOn => (BAG, 18),
+            _ => return None,
+        };
+        let r = placed.rect;
+        let size = self.skin.symbol_size(symbol, r.h)?;
+        let left = [r.w - size[0] - self.art(20.0), r.h];
+        let fits = self
+            .skin
+            .brass_face(&self.board, &placed.label, left, &FACES);
+        fits.map(|_| (symbol, size))
+    }
+
+    /// Words on a brass button, in the largest capitals that have room.
+    pub(super) fn on_plate(&self, frame: &mut Frame, words: &str, r: Rect) {
+        self.skin
+            .on_brass(frame, &self.board, words, r.array(), &FACES);
+    }
+
+    /// The buttons that share a row for these words: as wide as each other where all have
+    /// room so, or else each as its words need.
+    pub(super) fn shared_row(&self, room: Rect, words: &[&str]) -> Vec<Rect> {
+        let gap = self.art(8.0);
+        let count = words.len().max(1) as i64;
+        let all = room.w - gap * (count - 1);
+        let needs = words.iter().map(|words| {
+            let small = self.skin.width(&self.board, Face::PlateSmall, words);
+            small + 2 * brass::rim(room.h)
+        });
+        let needs: Vec<i64> = needs.collect();
+        let spare = (all - needs.iter().sum::<i64>()).max(0) / count;
+        let even = needs.iter().all(|need| *need <= all / count);
+        let mut x = room.x;
+        let place = |need: i64| {
+            let w = if even { all / count } else { need + spare };
+            let rect = Rect { x, w, ..room };
+            x += w + gap;
+            rect
+        };
+        needs.into_iter().map(place).collect()
+    }
+
+    /// How wide a button so high has to be for its words.
+    pub(super) fn brass_width(&self, words: &str, high: i64) -> i64 {
+        self.skin.brass_width(&self.board, words, high)
     }
 
     /// A lamp: a lit disc, or a dark one with a ring.
@@ -776,7 +845,6 @@ impl Chrome {
     /// camera's buttons.
     fn draw_next(&self, frame: &mut Frame, state: &ChromeState) {
         let [left, right] = self.room_for_next();
-        let line = self.skin.line(&self.board, Face::Body);
         // What to do meanwhile is said where there is room for all of it.
         let next = &state.guide.next;
         let both = state.guide.meanwhile.iter();
@@ -784,25 +852,46 @@ impl Chrome {
         let words =
             both.find(|words| self.skin.width(&self.board, Face::Body, words) <= right - left);
         let words = words.unwrap_or_else(|| next.clone());
-        self.skin.write(
-            frame,
-            &self.board,
-            Face::Body,
-            &words,
-            (left, (self.viewport.y - line) / 2),
-            NOTE,
-            right,
-        );
-        if let Some(placed) = self.next_words() {
-            // They can be clicked, and say so as a link does.
-            let lit = self.hover == Some(Control::FindNext);
-            let under = Rect {
-                y: (self.viewport.y + line) / 2 - self.art(1.0),
-                h: self.art(if lit { 3.0 } else { 1.0 }).max(1),
-                ..placed.rect
-            };
-            fill(frame, under, NOTE);
+        let (face, lines) = self.next_lines(&words);
+        let line = self.skin.line(&self.board, face);
+        let mut y = (self.viewport.y - line * lines.len() as i64) / 2;
+        let link = self.next_words();
+        for words in &lines {
+            let at = (left, y);
+            self.skin
+                .write(frame, &self.board, face, words, at, NOTE, right);
+            y += line;
+            if link.is_some() {
+                // They can be clicked, and say so as a link does.
+                let lit = self.hover == Some(Control::FindNext);
+                let under = Rect {
+                    x: left,
+                    y: y - self.art(1.0),
+                    w: self.skin.width(&self.board, face, words),
+                    h: self.art(if lit { 3.0 } else { 1.0 }).max(1),
+                };
+                fill(frame, under, NOTE);
+            }
         }
+    }
+
+    /// What to do next in lines that have room between the buttons: in smaller letters where
+    /// one line is not enough, and then on two.
+    pub(super) fn next_lines(&self, words: &str) -> (Face, Vec<String>) {
+        let [left, right] = self.room_for_next();
+        let room = right - left;
+        let fits = |face: &Face| self.skin.width(&self.board, *face, words) <= room;
+        if let Some(face) = [Face::Body, Face::Small].into_iter().find(fits) {
+            return (face, vec![words.to_string()]);
+        }
+        let face = Face::Small;
+        let mut lines = self.skin.wrap(&self.board, face, words, room);
+        if lines.len() > 2 {
+            let rest = lines.split_off(1).join(" ");
+            let rest = self.skin.cut_short(&self.board, face, &rest, room);
+            lines.push(rest.into_owned());
+        }
+        (face, lines)
     }
 
     /// The pane: the objective, or the selected tool's.

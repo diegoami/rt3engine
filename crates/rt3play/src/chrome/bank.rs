@@ -81,9 +81,8 @@ impl Chrome {
     fn step_columns(&self) -> usize {
         let steps = self.railway.bank.as_ref().map(|view| &view.steps);
         let page = self.sheet_page(self.sheet(310.0));
-        let room = (page.w - 2 * self.art(8.0)) / 3 - self.art(40.0);
-        let short =
-            |(_, label): &(Step, String)| self.skin.width(&self.board, Face::Body, label) <= room;
+        let (w, h) = ((page.w - 2 * self.art(8.0)) / 3, self.step_height());
+        let short = |(_, label): &(Step, String)| self.brass_width(label, h) <= w;
         match steps {
             Some(steps) if steps.len() == 3 && steps.iter().all(short) => 3,
             _ => 2,

@@ -177,9 +177,9 @@ impl Chrome {
                 label: label.to_string(),
             }
         };
-        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let wide = |words: &str| self.brass_width(words, h);
         let key = h * 4 / 3;
-        let year = key + wide(A_YEAR) + self.art(10.0);
+        let year = key + wide(A_YEAR);
         let mut placed: Vec<Placed> = [
             Viewing::Slower,
             Viewing::Pause,
@@ -192,7 +192,7 @@ impl Chrome {
         placed.push(place(Viewing::Year, year, ""));
         if watching.by_hand {
             let label = "Go along again";
-            let mut along = place(Viewing::Along, wide(label) + pad, label);
+            let mut along = place(Viewing::Along, wide(label), label);
             along.rect.x += self.speed_wide() + self.art(6.0);
             placed.push(along);
         }
@@ -226,7 +226,7 @@ impl Chrome {
         // The symbol's height, and the middle of the key, or of its part without words.
         let tall = (r.h as f64 * 0.42).max(6.0);
         let words = match viewing {
-            Viewing::Year => self.skin.width(&self.board, Face::Body, A_YEAR) + self.art(8.0),
+            Viewing::Year => self.brass_width(A_YEAR, r.h),
             _ => 0,
         };
         let middle = [
@@ -239,11 +239,11 @@ impl Chrome {
         }
         if words > 0 {
             let own = Rect {
-                x: r.right() - words - self.art(4.0),
+                x: r.right() - words,
                 w: words,
                 ..r
             };
-            self.centred(frame, Face::Body, A_YEAR, own, paint::DARK);
+            self.on_plate(frame, A_YEAR, own);
         }
     }
 

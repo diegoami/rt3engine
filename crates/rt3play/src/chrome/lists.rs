@@ -3,7 +3,6 @@
 //! look for the row under the pointer and one for the chosen, and headings that sort. The list
 //! of industry speaks it whole.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use raster2d::{Frame, Rgb};
@@ -617,21 +616,11 @@ impl Chrome {
             false => at.x,
         };
         let limit = at.right() + i64::from(right);
-        let words = self.cut_short(words, limit - x);
+        let words = self
+            .skin
+            .cut_short(&self.board, Face::Body, words, limit - x);
         self.skin
             .write(frame, &self.board, Face::Body, &words, (x, y), ink, limit);
-    }
-
-    /// Words that end in dots where there is no room for all of them.
-    fn cut_short<'a>(&self, words: &'a str, room: i64) -> Cow<'a, str> {
-        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
-        if wide(words) <= room {
-            return Cow::Borrowed(words);
-        }
-        let ends = words.char_indices().rev().map(|(end, _)| end);
-        let short = |end: usize| format!("{}...", words[..end].trim_end_matches([' ', '(']));
-        let fits = ends.map(short).find(|words| wide(words) <= room);
-        Cow::Owned(fits.unwrap_or_default())
     }
 
     pub(super) fn draw_works_row(&self, frame: &mut Frame, works: usize, r: Rect, look: Look) {

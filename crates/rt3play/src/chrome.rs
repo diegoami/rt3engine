@@ -145,7 +145,7 @@ impl Rect {
         Rect { x, y, w, h }
     }
 
-    fn array(&self) -> [i64; 4] {
+    pub fn array(&self) -> [i64; 4] {
         [self.x, self.y, self.w, self.h]
     }
 }
@@ -1510,14 +1510,15 @@ impl Chrome {
     fn back_button(&self) -> Placed {
         let label = "Show the panels".to_string();
         let pad = self.art(12.0);
-        let w = self.skin.width(&self.board, Face::Body, &label) + 2 * pad;
+        let h = self.art(40.0);
+        let w = self.brass_width(&label, h);
         Placed {
             control: Control::Panels,
             rect: Rect {
                 x: self.viewport.right() - pad - w,
                 y: self.art(6.0),
                 w,
-                h: self.art(40.0),
+                h,
             },
             label,
         }
@@ -1801,7 +1802,7 @@ impl Chrome {
         let towns = self.towns.iter().filter(|_| self.watching.is_none());
         for (index, town) in towns.enumerate() {
             // The mark of a served town stands before the name.
-            let w = self.skin.width(&self.board, Face::Body, &town.name) + h + pad;
+            let w = self.brass_width(&town.name, h) + h * 3 / 4;
             placed.push(Placed {
                 control: Control::Focus(index),
                 rect: Rect { x, y, w, h },
@@ -1840,11 +1841,11 @@ impl Chrome {
                 continue;
             }
             let label = places::label(control);
-            let wide = |label| self.skin.width(&self.board, Face::Body, label) + pad;
+            let wide = |label| self.brass_width(label, h);
             let w = match control {
                 // The two are as wide as each other, and stand in one place.
                 control if control == whose => {
-                    wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER))) + pad / 2
+                    wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER)))
                 }
                 Control::Camera(Camera::Reset)
                 | Control::View(_)
@@ -1885,7 +1886,10 @@ impl Chrome {
             .filter(|_| self.watching.is_none())?;
         let [left, right] = self.room_for_next();
         let y = self.art(6.0);
-        let w = self.skin.width(&self.board, Face::Body, &self.next);
+        let (face, lines) = self.next_lines(&self.next);
+        let widths = lines.iter();
+        let widths = widths.map(|words| self.skin.width(&self.board, face, words));
+        let w = widths.max().unwrap_or(0);
         Some(Placed {
             control: Control::FindNext,
             rect: Rect {
@@ -3225,6 +3229,8 @@ impl Chrome {
                 let pane = self.pane();
                 let (h, gap) = (self.art(48.0), self.art(8.0));
                 let [x, _, w, _] = self.board.place([0.71, 0.0, 0.275, 0.0]);
+                // Wider where the window is, for the pictures beside the words.
+                let w = w + self.beyond().min(self.art(160.0));
                 let row = |nth: i64| Rect {
                     x,
                     y: pane.y + self.art(12.0) + nth * (h + gap),
@@ -3337,13 +3343,13 @@ impl Chrome {
     /// tool offers as the next stop, in rows that fit between `left` and
     /// `limit`, each button whole.
     fn offer_rows(&self, left: i64, limit: i64) -> Vec<Vec<Placed>> {
-        let (pad, gap) = (self.art(20.0), self.art(8.0));
+        let gap = self.art(8.0);
         let mut rows: Vec<Vec<Placed>> = Vec::new();
         let mut row: Vec<Placed> = Vec::new();
         let mut x = left;
         for (station, label) in &self.offers {
             let words = format!("+ {label}");
-            let w = (self.skin.width(&self.board, Face::Body, &words) + 2 * pad).min(limit - left);
+            let w = self.brass_width(&words, self.art(44.0)).min(limit - left);
             if x > left && x + w > limit {
                 rows.push(std::mem::take(&mut row));
                 x = left;

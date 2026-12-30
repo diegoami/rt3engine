@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod old_line;
+pub mod wander;
 
 use client_core::session_scene::SavedTrack;
 use client_core::view::ViewState;
@@ -343,8 +344,12 @@ impl Window {
     pub fn frame(&mut self) -> raster2d::Frame {
         let mut state = self.host.chrome_state(self.clock.paused());
         state.speed = self.clock.speed();
-        self.chrome
-            .compose(&self.host.frame().expect("drawable"), &state)
+        let frame = self
+            .chrome
+            .compose(&self.host.frame().expect("drawable"), &state);
+        let cramped = self.chrome.skin().cramped();
+        assert!(cramped.is_empty(), "no room on a button: {cramped:?}");
+        frame
     }
 }
 

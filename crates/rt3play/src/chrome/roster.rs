@@ -7,7 +7,6 @@ use raster2d::Frame;
 
 use super::paint::{Look, DARK};
 use super::{places, Chrome, Control, Pane, Placed, Rect};
-use crate::skin::Face;
 use crate::text;
 
 /// What the trains' list shows in place of the trains.
@@ -130,7 +129,7 @@ impl Chrome {
             rect: Rect {
                 x,
                 y: tab.y + self.art(2.0),
-                w: self.skin.width(&self.board, Face::Body, &label) + self.art(44.0) + mark,
+                w: self.brass_width(&label, self.art(38.0)) + mark,
                 h: self.art(38.0),
             },
             label,
@@ -293,10 +292,10 @@ impl Chrome {
         }
         let words = Rect {
             x: x + mark,
-            w: r.right() - x - mark - self.art(4.0),
+            w: r.right() - x - mark,
             ..r
         };
-        self.centred(frame, Face::Body, &placed.label, words, DARK);
+        self.on_plate(frame, &placed.label, words);
     }
 }
 

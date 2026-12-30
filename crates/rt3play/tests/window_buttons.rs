@@ -1,0 +1,105 @@
+//! The buttons in their brass: every word has room on its button, and no button lies on
+//! another, on whatever page and at whatever size (`docs/evidence/original-buttons-v1.md`).
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use client_core::Tool;
+use common::{over, session_with, settle, wander, Installed, Window};
+use engine::prices::Prices;
+use rt3play::chrome::Control;
+use rt3play::{HostKey, Poll};
+
+const SIZES: [(u32, u32); 5] = [
+    (640, 480),
+    (800, 600),
+    (1024, 768),
+    (1707, 960),
+    (2560, 1440),
+];
+
+/// Clicks so often on what was clicked least, and draws the controls after each.
+fn wander_through(window: &mut Window, clicks: usize, size: (u32, u32)) -> usize {
+    let mut known = BTreeMap::new();
+    let world = window.host.frame().expect("drawable");
+    let mut now = 1_000;
+    for click in 0..clicks {
+        let least = wander::least_known(&window.chrome, &mut known);
+        // The menu has no button of its own in a small window.
+        match least.filter(|_| click % 60 != 59) {
+            Some((x, y)) => {
+                window.click((x as f32, y as f32), now);
+            }
+            None => {
+                window.poll(&Poll {
+                    keys: vec![HostKey::Escape],
+                    t_ms: now,
+                    ..Poll::default()
+                });
+            }
+        }
+        window.poll(&common::pointer(None, false, 0.0, now + 50));
+        now += 100;
+        let state = window.host.chrome_state(window.clock.paused());
+        window.chrome.compose(&world, &state);
+        let cramped = window.chrome.skin().cramped();
+        assert!(cramped.is_empty(), "{size:?}: no room: {cramped:?}");
+        let on = wander::on_each_other(&window.chrome);
+        assert!(on.is_empty(), "{size:?}: {on:?}");
+    }
+    known.len()
+}
+
+#[test]
+fn every_word_has_room_without_an_installation() {
+    for size in SIZES {
+        let prices = Prices::new(50_000.0, Vec::new());
+        let session = session_with(900_000.0).with_prices(prices);
+        let mut window = over(session.expect("a game with costs"));
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        let kinds = wander_through(&mut window, 150, size);
+        assert!(kinds > 40, "{size:?}: {kinds} kinds of control");
+    }
+}
+
+#[test]
+fn every_word_has_room_in_the_originals_letters() {
+    let dir = std::env::temp_dir().join(format!("rt3play-buttons-{}", std::process::id()));
+    for (index, size) in SIZES.into_iter().enumerate() {
+        let map = ["Italy", "France"][index % 2];
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let Some(mut window) = Installed::open_map(&dir, map, size, true) else {
+            eprintln!("RT3_HOME unset; skipping the original's letters");
+            return;
+        };
+        let kinds = wander_through(&mut window, 250, size);
+        assert!(kinds > 60, "{size:?}: {kinds} kinds of control");
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// A new game has no track to hang a wire over: the button says so.
+#[test]
+fn a_wire_over_all_track_is_refused_where_there_is_none() {
+    let dir = std::env::temp_dir().join(format!("rt3play-no-track-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(mut window) = Installed::open_map(&dir, "France", (800, 600), true) else {
+        eprintln!("RT3_HOME unset; skipping a map with electric track");
+        return;
+    };
+    window.click_control(Control::Start, 10);
+    window.read_on(60);
+    window.click_control(Control::Tool(Tool::Track), 500);
+    settle(&mut window, 600);
+    window.click_control(Control::WireAll, 700);
+    settle(&mut window, 800);
+    let card = window.host.railway().take.expect("why not");
+    assert!(!card.sure && !card.line, "{card:?}");
+    assert!(
+        card.title.starts_with("There is no track of yours"),
+        "{card:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
