@@ -647,7 +647,7 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 
 | | Claim | Check |
 |---|---|---|
-| **C1** | **41 scenarios start** from the start screen, with their date, money, goals and briefing. What a map asks and this version cannot judge is said there | `other_scenarios::every_offered_scenario_starts_and_says_what_it_cannot_judge` |
+| **C1** | **41 scenarios start** from the start screen, with their date, money, goals and briefing. What a map asks and this version cannot judge is said there | `other_scenarios::every_offered_scenario_starts_and_says_what_it_cannot_judge`; `…every_scenario_starts_with_costs_as_the_table_has_it…` against `docs/evidence/scenario-starts-v1.tsv` |
 | **C2** | **Medals are given by each map's own events,** and so is every loss but one, which is ours: whoever loses their company, to the shareholders or the creditors, has lost the scenario. News is shown and choices are asked | `scenario_start`, `goal_dates`, `war_effort_gold`; the medals of rt3engine-lab's recordings against the years that the maps' events name; `docs/evidence/scenario-rules-v1.md` |
 | **C3** | **A person can win with the mouse alone:** *Eastern Canada* with costs, by what the window says next, and *Go West!* with costs and as a sandbox, closed and opened again on the way | `eastern_canada_is_won_with_the_mouse…`, `mouse_journey`, `rehearsal` |
 | **C4** | **A kept game goes on the same after an update.** Games kept by older versions, and every recording in [rt3engine-lab](https://github.com/diegoami/rt3engine-lab), come to the state they were recorded with | `kept_rules`, `rivals_start`, `trains_sent_elsewhere`, `trains_taken_over`, `session_identity`, `tools/profile-baseline.py --check`; games begun with the released `v0.11.0` go on in the candidate to the same state; all recordings replayed on the candidate, with the list |
@@ -667,6 +667,7 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 - **That a win here is a win in the original.** Two scenarios, *Crossing the Alps* and *Britain*, were won there by a script that followed the bot's plan, in a few starts. The bot itself has won no game there.
 - **That it plays like the original in every number.** What was measured, and what is *declared* instead, stands in `docs/evidence/`.
 - To go on without a company, and found another, after losing one: the original allows it, here the scenario is lost.
+- The goal of *Alternate USA* told in full: its loads count anew each year for a standing with nine countries, of which gold asks ten points; the window lists the loads as if once were enough. It is judged as the map has it.
 - *Go West!* with the whole economy: it keeps the rules of `v0.11.0`.
 - That a bot can win every scenario: it cannot play *Go West!* and *War Effort*, and has no medal yet on nine others.
 - That its pictures equal the original's.
