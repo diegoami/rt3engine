@@ -34,24 +34,26 @@ enum Strategy {
     Scripted,
     Objective,
     ObjectiveSeeing,
-    ObjectiveBefore,
-    ObjectiveOnTrial,
-    ObjectiveWithStops,
+    ObjectiveOf(u32),
     Freight,
     Investor,
 }
 
+/// The number of a version of the bot that is played by its name, `objective-10`.
+fn other_version(name: &str) -> Option<u32> {
+    let version = name.strip_prefix("objective-")?.parse().ok()?;
+    player::BOT_OTHERS.contains(&version).then_some(version)
+}
+
 impl Strategy {
-    fn name(self) -> &'static str {
+    fn name(self) -> String {
         match self {
-            Self::Scripted => "scripted",
-            Self::Objective => "objective",
-            Self::ObjectiveSeeing => "objective-1",
-            Self::ObjectiveBefore => "objective-8",
-            Self::ObjectiveOnTrial => "objective-11",
-            Self::ObjectiveWithStops => "objective-12",
-            Self::Freight => "freight",
-            Self::Investor => "investor",
+            Self::Scripted => "scripted".into(),
+            Self::Objective => "objective".into(),
+            Self::ObjectiveSeeing => "objective-1".into(),
+            Self::ObjectiveOf(version) => format!("objective-{version}"),
+            Self::Freight => "freight".into(),
+            Self::Investor => "investor".into(),
         }
     }
 }
@@ -118,16 +120,16 @@ impl Config {
                 "--path" => cfg.path = Some(value()?.into()),
                 "--output" => cfg.output = Some(value()?.into()),
                 "--controller" => cfg.strategy = match value()?.as_str() {
+                    one if other_version(one).is_some() => {
+                        Strategy::ObjectiveOf(other_version(one).unwrap_or_default())
+                    }
                     "investor" => Strategy::Investor,
                     "scripted" => Strategy::Scripted,
                     "objective" => Strategy::Objective,
                     "objective-1" => Strategy::ObjectiveSeeing,
-                    "objective-8" => Strategy::ObjectiveBefore,
-                    "objective-11" => Strategy::ObjectiveOnTrial,
-                    "objective-12" => Strategy::ObjectiveWithStops,
                     "freight" => Strategy::Freight,
                     _ => return Err(
-                        "choose scripted, objective, objective-1, objective-8, objective-11, objective-12, freight or investor"
+                        "choose scripted, objective, objective-1, objective-8, objective-10, objective-12, freight or investor"
                             .into(),
                     ),
                 },
@@ -220,9 +222,7 @@ impl Job<'_> {
         match cfg.strategy {
             Strategy::Objective => identity["bot"] = json!(player::BOT_VERSION),
             Strategy::ObjectiveSeeing => identity["bot"] = json!(1),
-            Strategy::ObjectiveBefore => identity["bot"] = json!(player::BOT_BEFORE),
-            Strategy::ObjectiveOnTrial => identity["bot"] = json!(player::BOT_ON_TRIAL),
-            Strategy::ObjectiveWithStops => identity["bot"] = json!(player::BOT_WITH_STOPS),
+            Strategy::ObjectiveOf(version) => identity["bot"] = json!(version),
             _ => {}
         }
         if cfg.anew {
@@ -281,9 +281,7 @@ impl Job<'_> {
             match cfg.strategy {
                 Strategy::Objective => player::Planning::Objective,
                 Strategy::ObjectiveSeeing => player::Planning::ObjectiveSeeing,
-                Strategy::ObjectiveBefore => player::Planning::ObjectiveBefore,
-                Strategy::ObjectiveOnTrial => player::Planning::ObjectiveOnTrial,
-                Strategy::ObjectiveWithStops => player::Planning::ObjectiveWithStops,
+                Strategy::ObjectiveOf(version) => player::Planning::ObjectiveOf(version),
                 Strategy::Freight => player::Planning::Freight,
                 Strategy::Scripted | Strategy::Investor => player::Planning::Scripted,
             },
@@ -533,7 +531,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-11|objective-12|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-10|objective-12|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

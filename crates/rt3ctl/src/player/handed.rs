@@ -239,7 +239,7 @@ mod tests {
         let own: Vec<usize> = session.built_stations().iter().map(|one| one.id).collect();
         assert_eq!(own.len(), 2);
         let known = session.orders().len();
-        let left = [Planning::ObjectiveBefore, Planning::Objective].map(|how| {
+        let left = [Planning::ObjectiveOf(8), Planning::Objective].map(|how| {
             let options = Options {
                 handed: true,
                 ..Options::default()

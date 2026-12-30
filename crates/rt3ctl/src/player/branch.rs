@@ -120,7 +120,7 @@ mod tests {
             told: Some(&mut told),
             ..Options::default()
         };
-        let (style, how) = (Style::default(), Planning::ObjectiveOnTrial);
+        let (style, how) = (Style::default(), Planning::Objective);
         let play =
             controlled_with_objectives(start, "British Isles", 446, &style, options, how, None);
         let game = play.unwrap().session;

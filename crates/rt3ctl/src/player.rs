@@ -81,7 +81,7 @@ use engine::schedule::Consist;
 pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::{BOT_BEFORE, BOT_ON_TRIAL, BOT_VERSION, BOT_WITH_STOPS};
+pub(crate) use sight::{BOT_OTHERS, BOT_VERSION};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -560,12 +560,8 @@ pub(crate) enum Planning {
     Objective,
     /// The same bot with all the session has, as it was at first; for comparison alone.
     ObjectiveSeeing,
-    /// The version before it, `sight::BOT_BEFORE`.
-    ObjectiveBefore,
-    /// The version that is on trial, `sight::BOT_ON_TRIAL`.
-    ObjectiveOnTrial,
-    /// The one with stations at industry, `sight::BOT_WITH_STOPS`.
-    ObjectiveWithStops,
+    /// Another version of it, by its number: one that was in use before, or that is on trial.
+    ObjectiveOf(u32),
     Freight,
 }
 
@@ -601,17 +597,19 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
-    let in_use = matches!(planning, Planning::Objective);
-    let branches = matches!(planning, Planning::ObjectiveOnTrial);
-    let stops = matches!(planning, Planning::ObjectiveWithStops);
-    let on_trial = branches || stops;
-    if in_use || on_trial || matches!(planning, Planning::ObjectiveBefore) || player.binds {
+    // What it does since which version (`sight::BOT_VERSION`).
+    let version = match planning {
+        Planning::Objective => BOT_VERSION,
+        Planning::ObjectiveOf(version) => version,
+        _ => 0,
+    };
+    if version > 0 || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
-    player.leaves_nothing = in_use || on_trial;
-    player.branches_off = branches;
-    player.stops_at_works = stops;
+    player.leaves_nothing = version >= 10;
+    player.branches_off = version >= 11;
+    player.stops_at_works = version >= 12;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),

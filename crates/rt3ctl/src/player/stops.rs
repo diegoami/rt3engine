@@ -463,7 +463,7 @@ mod tests {
             let (start, style) = (start.clone(), Style::default());
             controlled_with_objectives(start, "Ireland", 441, &style, options, how, None).unwrap()
         };
-        let [first, again] = [false, true].map(|anew| play(anew, Planning::ObjectiveWithStops));
+        let [first, again] = [false, true].map(|anew| play(anew, Planning::ObjectiveOf(12)));
         let stops = first.stops["stops"].as_array().unwrap().len();
         assert!(stops > 2, "{stops}");
         let told = |play: &crate::player::Play, words: &str| {
