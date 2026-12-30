@@ -349,6 +349,8 @@ pub enum Control {
     OwnWorks(WorksPage),
     /// Sorts the open list by one of its headings, or turns that round.
     SortRows(usize),
+    /// Looks at the train before the one looked at, or after it.
+    TurnTrain(i32),
     /// Lists the industries that can be built: the station pane's last button.
     OtherBuildings,
     /// Places the nth of them, or stations again.
@@ -772,6 +774,11 @@ impl Control {
             }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
+            }
+            Control::TurnTrain(by) => {
+                if let Some(id) = chrome.train_beside(by) {
+                    chrome.one_train = host.choose_train(id);
+                }
             }
             Control::MapCargo(index) => chrome.map_cargo(index),
             Control::Overlook(what) => {
@@ -2924,6 +2931,36 @@ impl Chrome {
 
     /// The room for the selected tool's words in its pane.
     /// Where the pane of a train tells of it: beside its buttons.
+    /// The train so many after the one looked at, by their numbers; after the last comes the
+    /// first.
+    fn train_beside(&self, by: i32) -> Option<usize> {
+        let trains = &self.railway.trains;
+        let own = self.railway.owned?;
+        let at = trains.iter().position(|train| train.id == own)? as i64;
+        let next = (at + i64::from(by)).rem_euclid(trains.len() as i64);
+        (trains.len() > 1).then(|| trains[next as usize].id)
+    }
+
+    /// The arrows to those beside it, under the button for its priority, as the original's
+    /// window about a train has them.
+    fn turn_train_buttons(&self, room: Rect) -> Vec<Placed> {
+        if self.train_beside(1).is_none() {
+            return Vec::new();
+        }
+        let side = self.art(28.0);
+        let place = |by: i32, y: f64| Placed {
+            control: Control::TurnTrain(by),
+            rect: Rect {
+                x: room.x + self.art(4.0),
+                y: room.y + self.art(y),
+                w: side,
+                h: side,
+            },
+            label: places::label(Control::TurnTrain(by)).to_string(),
+        };
+        vec![place(-1, 48.0), place(1, 84.0)]
+    }
+
     fn service_room(&self) -> Rect {
         let [x, _, w, _] = self.board.place([0.41, 0.0, 0.29, 0.0]);
         Rect {
@@ -3244,6 +3281,7 @@ impl Chrome {
                     let room = self.service_room();
                     let owned = self.railway.owned;
                     placed.extend(owned.and_then(|id| self.priority_button(id, room)));
+                    placed.extend(self.turn_train_buttons(room));
                     let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
                     let own = own.into_iter().chain([Control::PickTrain]);
                     let own = own.chain(self.railway.retirable.then_some(Control::Retire));
