@@ -643,6 +643,7 @@ impl Chrome {
             return;
         }
         if places::FILE.contains(&placed.control)
+            || placed.control == Control::Resign
             || matches!(
                 placed.control,
                 Control::Buy
@@ -2021,7 +2022,7 @@ impl Chrome {
                 edge(frame, menu, BRASS);
             }
             let corner = (menu.x - self.board.x as i64, menu.y - self.board.y as i64);
-            for control in places::FILE {
+            for control in self.file_controls() {
                 if let Some(placed) = self.bound(control, corner) {
                     self.draw_control(frame, &placed, state);
                 }

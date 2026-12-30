@@ -35,6 +35,7 @@ By measure alone, without looking: *War Effort*, each of the games above at the 
 8. With large panels the train window's crest lay over the bar. It goes behind it.
 9. In a window under 1,000 pixels wide nothing but `Esc` led to the menu. *Settings* on the folder's sheet does now, at every size.
 10. In the full 1.06 a train whose locomotive has no picture from the side showed no cars either.
+11. *Resign* on the folder's sheet said that this version has it not, while the menu had it in a game of the campaign. There it asks the same now, and elsewhere it says *Only in the campaign*.
 
 ## Known, and left
 
@@ -42,6 +43,5 @@ By measure alone, without looking: *War Effort*, each of the games above at the 
 - Without an installation, at 640 wide, the second lines of the start screen's buttons end in dots.
 - The banner that says for a moment what was done can lie over the notes in the upper left corner, when many come at once.
 - The log lies over the right part of a train's or a station's sheet while both are open.
-- *Resign* on the folder's sheet is dark and says that this version has it not; in a game of the campaign the menu has it.
 
 **Not looked at:** the window on a real graphics card or on Windows (claim C8); a game that is watched, at sizes other than 1024 x 768; how it looks while it moves.

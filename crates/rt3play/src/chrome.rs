@@ -258,6 +258,8 @@ pub enum Control {
     Briefing,
     /// Opens the menu from the folder's sheet, for those who have no key for it.
     Settings,
+    /// Asks from the same sheet whether to give up a game of the campaign.
+    Resign,
     /// Dismisses the briefing.
     Start,
     /// Focuses the nth town of the objective: the view's centre, at the
@@ -949,6 +951,10 @@ impl Control {
             Control::Settings => {
                 chrome.file = false;
                 chrome.do_in_menu(MenuDo::Show(MenuPage::Main), host, clock, now_ms);
+            }
+            Control::Resign => {
+                chrome.file = false;
+                chrome.do_in_menu(MenuDo::Show(MenuPage::Resign), host, clock, now_ms);
             }
             Control::Start => chrome.close_briefing(),
             Control::Focus(index) => {
@@ -1948,7 +1954,7 @@ impl Chrome {
             // The menu's rectangles start at its own corner.
             let corner = (menu.x - self.board.x as i64, menu.y - self.board.y as i64);
             placed.extend(
-                places::FILE
+                self.file_controls()
                     .into_iter()
                     .filter_map(|control| self.bound(control, corner)),
             );
@@ -2053,7 +2059,7 @@ impl Chrome {
         }
         // A sheet covers what is under it: only its own buttons answer.
         let sheet = if self.file {
-            Some(places::FILE.to_vec())
+            Some(self.file_controls().to_vec())
         } else if self.briefing && self.briefing_rect().contains(x, y) {
             Some(vec![Control::Start])
         } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
@@ -3015,6 +3021,16 @@ impl Chrome {
 
     /// The room for the selected tool's words in its pane.
     /// Where the pane of a train tells of it: beside its buttons.
+    /// The buttons of the folder's sheet: a game of the campaign can be given up there while it
+    /// goes on, as in the menu.
+    fn file_controls(&self) -> [Control; 7] {
+        let resigns = self.can_resign();
+        places::FILE.map(|control| match control {
+            Control::Closed(Closed::Resign) if resigns => Control::Resign,
+            control => control,
+        })
+    }
+
     /// The train so many after the one looked at, by their numbers; after the last comes the
     /// first.
     fn train_beside(&self, by: i32) -> Option<usize> {
