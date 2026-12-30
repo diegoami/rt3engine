@@ -2054,7 +2054,7 @@ impl Chrome {
             self.skin.image(
                 frame,
                 &self.board,
-                (TRAIN_DETAIL, 1),
+                (BAG, 1),
                 (sheet.x, sheet.y + top),
                 Some((w, middle)),
             )
@@ -2067,13 +2067,8 @@ impl Chrome {
             return;
         }
         for (index, y) in [(2, sheet.bottom() - bottom), (0, sheet.y)] {
-            self.skin.image(
-                frame,
-                &self.board,
-                (TRAIN_DETAIL, index),
-                (sheet.x, y),
-                None,
-            );
+            self.skin
+                .image(frame, &self.board, (BAG, index), (sheet.x, y), None);
         }
     }
 
