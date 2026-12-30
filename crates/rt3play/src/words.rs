@@ -340,7 +340,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         ),
         Refusal::Buy(BuyRefusal::NoElectricTrack) => (
             "It needs electric track",
-            "Choose a steam or diesel locomotive.",
+            "Choose one that runs by steam or diesel.",
         ),
         Refusal::Buy(_) => ("That train cannot be bought", ""),
         Refusal::Replace(ReplaceRefusal::Buy(reason)) => match reason {
@@ -359,7 +359,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         ),
         Refusal::Replace(ReplaceRefusal::NoElectricTrack) => (
             "Not all of this train's way is electric track",
-            "Choose a steam or diesel locomotive.",
+            "Choose one that runs by steam or diesel.",
         ),
         Refusal::Replace(_) => ("That locomotive cannot be replaced", ""),
         Refusal::Access(reason) => return access(reason),

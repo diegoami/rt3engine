@@ -831,11 +831,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::View(Projection::ThreeD) => ("3D view", "Show the world in three dimensions. (V)"),
         Control::Camera(camera) => match camera {
             super::Camera::MapLeft => (
-                "Rotate the map counterclockwise",
+                "Turn the map to the left",
                 "Or drag with the right button. (E)",
             ),
             super::Camera::MapRight => (
-                "Rotate the map clockwise",
+                "Turn the map to the right",
                 "Or drag with the right button. (Q)",
             ),
             super::Camera::ZoomIn => ("Zoom in", "Or turn the wheel over the map. (+)"),
@@ -1006,7 +1006,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "It gives water and sand to trains that run low. A steam train without it slows to half.",
         ),
         Control::Serve(Serves::Shed) => (
-            "Place a maintenance facility",
+            "Place a maintenance shed",
             "It gives oil to trains that run low. Without it they break down far more often.",
         ),
         Control::Deal => ("Go on", "You are asked once more before anything is paid."),
