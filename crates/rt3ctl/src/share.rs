@@ -346,6 +346,7 @@ pub(crate) fn pack(args: &[String]) -> Result<Value, String> {
     if file.extension().is_none_or(|ending| ending != ENDING) {
         return Err(format!("the file's name ends in .{ENDING}"));
     }
+    crate::durable::refuse_file_in_an_installation(None, file)?;
     let bytes = Shared::read(Path::new(game))?.to_bytes();
     let failed = |error: std::io::Error| format!("{}: {error}", file.display());
     let mut out = std::fs::File::create_new(file).map_err(failed)?;

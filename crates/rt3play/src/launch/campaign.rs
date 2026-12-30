@@ -81,7 +81,7 @@ impl Mark {
             "You have lost this scenario. You can replay it, or go on to another.",
             "You have won bronze here. Replay it for a better medal.",
             "You have won silver here. Replay it for the gold.",
-            "You have won this scenario with gold. You can replay it for fun.",
+            "You have won gold here. Replay it whenever you like.",
         ];
         (2_975 + self as i64, words[self as usize])
     }

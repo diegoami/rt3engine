@@ -89,15 +89,51 @@ fn briefing_fits(window: &mut Window, map: &str) {
     }
 }
 
+/// How each scenario starts with costs: made by the program with `RT3_STARTS_TABLE=<file>`
+/// and looked through (`docs/evidence/scenario-starts-v1.md`).
+const STARTS: &str = include_str!("../../../docs/evidence/scenario-starts-v1.tsv");
+/// Those whose date and money were held against the original's own saves of the first day.
+const COMPARED: [&str; 8] = [
+    "Britain",
+    "Crossing the Alps",
+    "Germantown",
+    "Germany",
+    "Italy",
+    "Orient Express",
+    "Pacific Coastal",
+    "South East USA",
+];
+
+/// A line of that table: the map, whether it was compared, the date, the cash, the level, what
+/// is to be done, the medals and the year it is lost in.
+fn start_of(window: &Window, map: &str) -> String {
+    let session = window.host.session();
+    let goal = window.host.goal().expect("a goal");
+    let or_none = |words: Option<String>| words.unwrap_or_else(|| "-".to_string());
+    let compared = if COMPARED.contains(&map) { "yes" } else { "no" };
+    [
+        map.to_string(),
+        compared.to_string(),
+        session.date().expect("a date").to_string(),
+        session.player().cash.to_string(),
+        or_none(session.level().map(|level| format!("{level:?}"))),
+        goal.objective,
+        goal.medals.join("; "),
+        or_none(goal.lost.map(|year| year.to_string())),
+    ]
+    .join("\t")
+}
+
 /// The same of the real games with costs, whose medals ask for more than a
-/// sandbox's.
+/// sandbox's; and each has the date, the cash, the level and the goals of the table.
 #[test]
-fn no_briefing_with_costs_is_cut() {
+fn every_scenario_starts_with_costs_as_the_table_has_it_and_no_briefing_is_cut() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping the briefings with costs");
         return;
     };
     let dir = std::env::temp_dir().join(format!("rt3play-costly-{}", std::process::id()));
+    let starts = std::sync::Mutex::new(std::collections::BTreeMap::new());
     let check = |part: usize| {
         let dir = dir.join(part.to_string());
         let mut launcher = launcher(&dir, &home);
@@ -110,6 +146,8 @@ fn no_briefing_with_costs_is_cut() {
                 assert!(window.host.chrome_state(true).costs, "{}", offer.map);
                 assert_eq!(window.host.session().world().map_name, offer.map);
                 briefing_fits(&mut window, offer.map);
+                let line = start_of(&window, offer.map);
+                starts.lock().expect("no other failed").insert(nth, line);
             }
             another(&mut launcher);
         }
@@ -120,6 +158,22 @@ fn no_briefing_with_costs_is_cut() {
             scope.spawn(move || check(part));
         }
     });
+    let starts: Vec<String> = starts
+        .into_inner()
+        .expect("none failed")
+        .into_values()
+        .collect();
+    let head = "map\tcompared\tdate\tcash\tlevel\tto do\tmedals\tlost in";
+    if let Some(file) = std::env::var_os("RT3_STARTS_TABLE") {
+        let table = format!("{head}\n{}\n", starts.join("\n"));
+        std::fs::write(file, table).expect("written");
+    }
+    let mut table = STARTS.lines();
+    assert_eq!(table.next(), Some(head));
+    assert_eq!(table.clone().count(), OFFERS.len());
+    for (start, line) in starts.iter().zip(table) {
+        assert_eq!(start, line);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
