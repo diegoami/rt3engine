@@ -87,16 +87,17 @@ impl Chrome {
     /// pictures. A train that is too long for its row ends where the gauge begins.
     fn vehicles(&self, train: &TrainView, r: Rect) -> Vec<(Part, (&str, usize), Rect)> {
         let look = &train.look;
-        let Some(engine) = self.skin.engine_side(&look.locomotive) else {
-            return Vec::new();
-        };
+        // A locomotive that came with the full 1.06 may have none; its cars are shown all the
+        // same.
+        let engine = self.skin.engine_side(&look.locomotive);
+        let engine = engine.map(|side| (Part::Engine, side));
         let cars = look.cars.iter().enumerate().filter_map(|(nth, car)| {
             let side = self.skin.car_side(&car.cargo, look.year)?;
             Some((Part::Car(nth), side))
         });
         let mut x = r.x + self.art(12.0) + self.before(train);
         let end = self.of_train(r)[TRAIN].right() - self.art(8.0);
-        let all = std::iter::once((Part::Engine, engine)).chain(cars);
+        let all = engine.into_iter().chain(cars);
         let all = all.filter_map(|(part, (bag, place))| {
             let size = self.skin.size(&self.board, bag, place)?;
             Some((part, (bag, place), size))

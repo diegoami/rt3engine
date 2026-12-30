@@ -57,6 +57,9 @@ impl Chrome {
     /// The open sheet: a page, or the question over it.
     pub fn bank_rect(&self) -> Option<Rect> {
         self.wants_bank().0?;
+        if self.has_an_answer() {
+            return None;
+        }
         let asked = self.bank.asked.is_some();
         Some(self.sheet(if asked { 190.0 } else { self.bank_height() }))
     }

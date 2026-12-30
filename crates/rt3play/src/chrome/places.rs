@@ -26,7 +26,6 @@ pub enum Closed {
     Stock,
     Overview,
     Ledger,
-    Settings,
     Resign,
     WoodenBridge,
     StoneBridge,
@@ -47,7 +46,7 @@ pub(super) const FILE: [Control; 7] = [
     Control::Reopen,
     Control::Save,
     Control::Briefing,
-    Control::Closed(Closed::Settings),
+    Control::Settings,
     Control::Closed(Closed::Resign),
     Control::Quit,
     Control::CloseFile,
@@ -336,8 +335,8 @@ pub(super) fn original(control: Control) -> Option<Place> {
         Control::Reopen => file(7002, 0, 0),
         Control::Save => file(7003, 1, 0),
         Control::Briefing => file(7004, 0, 1),
-        Control::Closed(Closed::Settings) => file(7005, 1, 1),
-        Control::Closed(Closed::Resign) => file(7006, 0, 2),
+        Control::Settings => file(7005, 1, 1),
+        Control::Closed(Closed::Resign) | Control::Resign => file(7006, 0, 2),
         Control::Quit => file(7007, 1, 2),
         Control::CloseFile => place("FileOpt", 7008, [0.1312, 0.3525, 0.08, 0.0617]),
         Control::Size(StationSize::Small) => size(27004, 0, 0),
@@ -394,7 +393,6 @@ pub(super) fn label(control: Control) -> &'static str {
             Closed::Stock => "Stock",
             Closed::Overview => "World",
             Closed::Ledger => "$",
-            Closed::Settings => "Settings",
             Closed::Resign => "Resign",
             Closed::WoodenBridge => "Wood",
             Closed::StoneBridge => "Stone",
@@ -442,6 +440,8 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::CloseFile => "Cancel",
         Control::Quit => "Quit",
         Control::Briefing => "Briefing",
+        Control::Settings => "Settings",
+        Control::Resign => "Resign",
         Control::Start => "Start",
         Control::TurnStation(steps) => {
             if steps < 0 {
@@ -711,7 +711,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::Stock => "Stock market",
                 Closed::Overview => "Overview mode",
                 Closed::Ledger => "View ledger",
-                Closed::Settings => "Settings",
                 Closed::Resign => "Resign",
                 Closed::WoodenBridge => "Wooden bridges",
                 Closed::StoneBridge => "Stone bridges",
@@ -727,6 +726,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Closed::ServiceTower | Closed::Maintenance => {
                     "Not in this railway: every station serves its trains, as when it was begun."
                 }
+                Closed::Resign => "Only in the campaign.",
                 Closed::Cargo => "Not in this version: the train keeps the cars it is bought with.",
                 _ => NOT_YET,
             },
@@ -1028,7 +1028,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Let the bot play",
             "The bot plays on from here, and you watch. You can take the game back at any time.",
         ),
-        Control::Menu(_) => (
+        Control::Resign => (
+            "Resign",
+            "Give up this game of the campaign. You are asked first.",
+        ),
+        Control::Menu(_) | Control::Settings => (
             "The menu",
             "Options, sound, all shortcuts, and the ways out. The game waits. (Esc)",
         ),

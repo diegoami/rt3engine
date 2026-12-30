@@ -86,6 +86,9 @@ const TRAIN_DETAIL: &str = "TrainDetail.imb";
 /// The way of the train looked at, on the small map.
 const WAY: Rgb = [255, 226, 96];
 
+/// So many of the goods at a station are told where a stop is chosen.
+const MOST_GOODS: usize = 4;
+
 /// How a control is drawn beside its picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Look {
@@ -310,6 +313,7 @@ impl Chrome {
             );
         }
         self.draw_cargo(frame);
+        self.draw_bar(frame, Roll::Table);
         for placed in self
             .table_buttons()
             .into_iter()
@@ -320,7 +324,17 @@ impl Chrome {
         self.draw_wanted(frame, state);
         self.draw_next(frame, state);
         self.draw_help(frame, state);
+        // The window's crest is higher than its room where the panels are large: it goes behind
+        // the bar.
+        let bar = Rect {
+            x: 0,
+            y: 0,
+            w: i64::from(self.width),
+            h: self.viewport.y,
+        };
+        let under = keep(frame, bar);
         self.draw_train_window(frame);
+        put_back(frame, bar, &under);
         for placed in self.train_controls() {
             // A marker is drawn on the map itself.
             if placed.label.is_empty() {
@@ -629,6 +643,7 @@ impl Chrome {
             return;
         }
         if places::FILE.contains(&placed.control)
+            || placed.control == Control::Resign
             || matches!(
                 placed.control,
                 Control::Buy
@@ -908,7 +923,9 @@ impl Chrome {
         let corner = self.board.place(PANE_CORNER);
         let corner = (corner[0], corner[1]);
         match self.showing() {
-            Pane::Objective | Pane::Draft => self.draw_objective(frame, state),
+            Pane::Objective => self.draw_objective(frame, state),
+            // The train window stands before it: scraps of the words would show beside that.
+            Pane::Draft => {}
             Pane::Stations | Pane::Trains | Pane::Industries | Pane::Market | Pane::Companies => {
                 self.draw_list(frame)
             }
@@ -1126,7 +1143,8 @@ impl Chrome {
     /// and the lines of its foot.
     fn cargo_words(&self, sheet: &CargoSheet) -> (usize, Vec<String>) {
         let room = self.pane();
-        let wide = self.goods_part(sheet, room).w - 2 * self.art(16.0);
+        // Clear of the scrollbar, which a longer table has.
+        let wide = self.goods_part(sheet, room).w - self.art(16.0) - self.art(56.0);
         let line = self.skin.line(&self.board, Face::Body).max(1);
         let foot = self.skin.wrap(&self.board, Face::Body, &sheet.foot, wide);
         // Under the guide bar, and clear of the middle of the view.
@@ -1369,6 +1387,8 @@ impl Chrome {
             Some(name) => format!("{name}. {objective}."),
             None => objective.clone(),
         };
+        // The steps below have what a long one leaves out.
+        let title = (self.skin).cut_short(&self.board, Face::Body, &title, edge - room.x);
         write(frame, &title, room.x, INK, edge);
         // A medal's line may go on to say what it takes: the steps do.
         let short: Vec<&str> = state
@@ -1634,7 +1654,17 @@ impl Chrome {
                 let words = match goods.map(String::as_str) {
                     None => words.to_string(),
                     Some("") => format!("No goods lie there. {words}"),
-                    Some(goods) => format!("There: {goods}. {words}"),
+                    Some(goods) => {
+                        // What there is most of comes first; the strip has room for some.
+                        let mut all = goods.split(", ");
+                        let some: Vec<&str> = all.by_ref().take(MOST_GOODS).collect();
+                        let more = if all.next().is_some() {
+                            " and more"
+                        } else {
+                            ""
+                        };
+                        format!("There: {}{more}. {words}", some.join(", "))
+                    }
                 };
                 let words = match self.railway.owner(id) {
                     Some(owner) => format!("It belongs to the {owner}. {words}"),
@@ -1992,7 +2022,7 @@ impl Chrome {
                 edge(frame, menu, BRASS);
             }
             let corner = (menu.x - self.board.x as i64, menu.y - self.board.y as i64);
-            for control in places::FILE {
+            for control in self.file_controls() {
                 if let Some(placed) = self.bound(control, corner) {
                     self.draw_control(frame, &placed, state);
                 }
