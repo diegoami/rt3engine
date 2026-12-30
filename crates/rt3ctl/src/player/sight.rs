@@ -23,10 +23,13 @@ use serde_json::{json, Value};
 /// locomotives are worth it (`wire.rs`). 9 looks round sooner while it has no train, and waits
 /// for its trial as a patch (`docs/evidence/bot-look-v1.md`). 10 is 8 that takes the new
 /// stations back with a line it does not keep (`docs/evidence/bot-stations-v1.md`).
-pub(crate) const BOT_VERSION: u32 = 10;
+/// 11 is 10 whose new lines leave its own track where that is worth it (`branch.rs`,
+/// `docs/evidence/bot-branch-v1.md`). 12 is 11 that puts stations at industry by its own track
+/// (`stops.rs`, `docs/evidence/bot-stops-v1.md`), and is on trial.
+pub(crate) const BOT_VERSION: u32 = 11;
 
-/// The version before it, played as `objective-8`, for comparison.
-pub(crate) const BOT_BEFORE: u32 = 8;
+/// The others that can be played, as `objective-10` and so on: for comparison, and for a trial.
+pub(crate) const BOT_OTHERS: [u32; 3] = [8, 10, 12];
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.

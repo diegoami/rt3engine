@@ -1,0 +1,272 @@
+Argentina Opens Up	Logging Camp	Pulpwood	to a market	118 cells	22.7 loads a year	$37952 a load	laid 583 works cost 400 | hauled 5.7 | the line -230 | the works 193 to 183
+Argentina Opens Up	Logging Camp	Pulpwood	to a market	118 cells	14.0 loads a year	$19456 a load	laid 664 works cost 200 | hauled 4.5 | the line -286 | the works 85 to 76
+Argentina Opens Up	Meat Packing Plant	Meat	to a market	57 cells	4.2 loads a year	$58080 a load	laid 471 works cost 2100 | hauled 7.4 | the line -17 | the works 1013 to 776
+Argentina Opens Up	Meat Packing Plant	Meat	to a market	56 cells	4.1 loads a year	$53648 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+Argentina Opens Up	Logging Camp	Pulpwood	to a market	118 cells	4.1 loads a year	$43408 a load	laid 665 works cost 190 | hauled 4.6 | the line -72 | the works 81 to 112
+Argentina Opens Up	Meat Packing Plant	Meat	to a market	40 cells	4.1 loads a year	$43328 a load	no place for the second station
+Argentina Opens Up	Cattle Ranch	Livestock	to a market	119 cells	1.9 loads a year	$85632 a load	laid 1146 works cost 350 | hauled 2.9 | the line -922 | the works 86 to 109
+Argentina Opens Up	Cattle Ranch	Livestock	to works	108 cells	2.0 loads a year	$80352 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+Britain	Dairy Farm	Milk	to a market	68 cells	2.6 loads a year	$96416 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+Britain	Coal Mine	Coal	to a market	87 cells	3.7 loads a year	$56736 a load	laid 1570 works cost 210 | hauled 2.0 | the line -600 | the works -37 to 170
+Britain	Dairy Farm	Milk	to a market	102 cells	2.3 loads a year	$85920 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+Britain	Coal Mine	Coal	to a market	110 cells	3.2 loads a year	$61136 a load	laid 1472 works cost 210 | hauled 1.8 | the line -499 | the works -41 to 155
+Britain	Coal Mine	Coal	to a market	103 cells	3.1 loads a year	$60336 a load	track: Track(TooExpensive(Shortfall { cost: 1581625, cash: 1490000 })), with $1490K
+Britain	Cattle Ranch	Livestock	to works	83 cells	3.1 loads a year	$54240 a load	laid 666 works cost 1100 | hauled 10.7 | the line 275 | the works 696 to 833
+Britain	Cattle Ranch	Livestock	to a market	118 cells	2.2 loads a year	$73616 a load	laid 809 works cost 550 | hauled 6.3 | the line 22 | the works 307 to 572
+Britain	Cattle Ranch	Livestock	to works	110 cells	2.1 loads a year	$74416 a load	laid 780 works cost 550 | hauled 2.7 | the line -82 | the works 446 to 575
+British Isles	Coal Mine	Coal	to a market	108 cells	3.8 loads a year	$62720 a load	laid 1372 works cost 210 | hauled 0.6 | the line -467 | the works -42 to 182
+British Isles	Textile Mill	Clothing	to a market	55 cells	4.1 loads a year	$56416 a load	laid 839 works cost 1200 | hauled 3.0 | the line -115 | the works 571 to 572
+British Isles	Coal Mine	Coal	to a market	110 cells	4.2 loads a year	$47984 a load	laid 1375 works cost 210 | hauled 5.7 | the line -413 | the works -39 to 121
+British Isles	Coal Mine	Coal	to a market	103 cells	3.5 loads a year	$53728 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+British Isles	Coal Mine	Coal	to a market	115 cells	3.3 loads a year	$54592 a load	laid 1084 works cost 210 | hauled 6.8 | the line -235 | the works -31 to 170
+British Isles	Cattle Ranch	Livestock	to a market	117 cells	1.2 loads a year	$144768 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+British Isles	Coal Mine	Coal	to a market	58 cells	3.7 loads a year	$41104 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+British Isles	Dairy Farm	Milk	to a market	54 cells	2.2 loads a year	$67216 a load	laid 1338 works cost 1200 | hauled 1.6 | the line -470 | the works 485 to 499
+California Island	Cattle Ranch	Livestock	to works	80 cells	2.0 loads a year	$86272 a load	no place for the first station
+California Island	Dairy Farm	Milk	to a market	53 cells	1.9 loads a year	$76576 a load	no place for the first station
+California Island	Bauxite Mine	Bauxite	to works	75 cells	2.1 loads a year	$53312 a load	no place for the first station
+California Island	Fertilizer Factory	Fertilizer	to a market	73 cells	2.6 loads a year	$37584 a load	no place for the first station
+California Island	Sheep Farm	Wool	to works	48 cells	2.3 loads a year	$41136 a load	no place for the first station
+California Island	Meat Packing Plant	Meat	to a market	33 cells	1.6 loads a year	$30064 a load	no place for the first station
+California Island	Chemical Plant	Chemicals	to a market	43 cells	1.1 loads a year	$32560 a load	no place for the first station
+California Island	Meat Packing Plant	Meat	to a market	42 cells	0.6 loads a year	$13744 a load	no place for the first station
+Central Pacific	Logging Camp	Pulpwood	to a market	118 cells	3971.7 loads a year	$52672 a load	no place for the second station
+Central Pacific	Logging Camp	Pulpwood	to a market	120 cells	2505.9 loads a year	$47232 a load	no place for the second station
+Central Pacific	Logging Camp	Pulpwood	to a market	120 cells	2111.0 loads a year	$31680 a load	no place for the second station
+Central Pacific	Cattle Ranch	Livestock	to a market	119 cells	1.8 loads a year	$128352 a load	no place for the second station
+Central Pacific	Dairy Farm	Milk	to a market	43 cells	2.1 loads a year	$92736 a load	no place for the second station
+Central Pacific	Cattle Ranch	Livestock	to a market	119 cells	1.7 loads a year	$99104 a load	no place for the second station
+Central Pacific	Cattle Ranch	Livestock	to a market	118 cells	1.9 loads a year	$89712 a load	no place for the second station
+Central Pacific	Cattle Ranch	Livestock	to a market	117 cells	1.8 loads a year	$88336 a load	no place for the second station
+Chicago to New York	Logging Camp	Pulpwood	to works	119 cells	31.8 loads a year	$64928 a load	no place for the second station
+Chicago to New York	Logging Camp	Pulpwood	to a market	119 cells	30.7 loads a year	$61232 a load	no place for the second station
+Chicago to New York	Logging Camp	Pulpwood	to a market	116 cells	19.8 loads a year	$55968 a load	no place for the second station
+Chicago to New York	Logging Camp	Logs	to a market	120 cells	14.5 loads a year	$66000 a load	no place for the second station
+Chicago to New York	Logging Camp	Pulpwood	to works	97 cells	11.6 loads a year	$64496 a load	no place for the second station
+Chicago to New York	Logging Camp	Logs	to a market	120 cells	10.0 loads a year	$68496 a load	no place for the second station
+Chicago to New York	Logging Camp	Logs	to a market	120 cells	12.6 loads a year	$48160 a load	no place for the second station
+Chicago to New York	Logging Camp	Logs	to a market	117 cells	10.0 loads a year	$58160 a load	no place for the second station
+Coast to Coast	Logging Camp	Pulpwood	to a market	119 cells	18.4 loads a year	$51152 a load	no place for the first station
+Coast to Coast	Logging Camp	Pulpwood	to a market	120 cells	21.9 loads a year	$36736 a load	laid 686 works cost 350 | hauled 2.7 | the line -208 | the works 119 to 119
+Coast to Coast	Logging Camp	Pulpwood	to a market	120 cells	18.9 loads a year	$36688 a load	laid 773 works cost 300 | hauled 5.0 | the line -235 | the works 97 to 140
+Coast to Coast	Logging Camp	Logs	to works	103 cells	10.3 loads a year	$63888 a load	no place for the first station
+Coast to Coast	Logging Camp	Pulpwood	to a market	118 cells	9.1 loads a year	$61328 a load	no place for the first station
+Coast to Coast	Oil Refinery	Diesel	to a market	86 cells	8.9 loads a year	$62256 a load	no place for the first station
+Coast to Coast	Logging Camp	Pulpwood	to a market	118 cells	21.2 loads a year	$23888 a load	laid 691 works cost 340 | hauled 7.2 | the line -213 | the works 125 to 147
+Coast to Coast	Steel Mill	Steel	to works	105 cells	7.4 loads a year	$62416 a load	no place for the first station
+Crossing the Alps	Logging Camp	Pulpwood	to works	108 cells	2387.3 loads a year	$76000 a load	no place for the second station
+Crossing the Alps	Meat Packing Plant	Meat	to a market	50 cells	4.0 loads a year	$42320 a load	no place for the first station
+Crossing the Alps	Cattle Ranch	Livestock	to works	99 cells	2.1 loads a year	$70576 a load	no place for the first station
+Crossing the Alps	Cattle Ranch	Livestock	to works	88 cells	2.1 loads a year	$63600 a load	no place for the first station
+Crossing the Alps	Cattle Ranch	Livestock	to works	58 cells	2.2 loads a year	$51664 a load	no place for the first station
+Crossing the Alps	Dairy Farm	Milk	to a market	43 cells	1.9 loads a year	$48448 a load	no place for the first station
+Crossing the Alps	Cattle Ranch	Livestock	to works	54 cells	2.2 loads a year	$41728 a load	no place for the first station
+Crossing the Alps	Meat Packing Plant	Meat	to a market	53 cells	2.0 loads a year	$42736 a load	no place for the second station
+Dutchlantis	Logging Camp	Logs	to a market	119 cells	13.1 loads a year	$64704 a load	no place for the first station
+Dutchlantis	Dairy Processor	Cheese	to a market	53 cells	3.1 loads a year	$53376 a load	no place for the second station
+Dutchlantis	Textile Mill	Clothing	to a market	93 cells	4.1 loads a year	$39152 a load	no place for the second station
+Dutchlantis	Textile Mill	Clothing	to a market	56 cells	4.1 loads a year	$37504 a load	no place for the second station
+Dutchlantis	Fruit Orchard	Produce	to a market	84 cells	3.6 loads a year	$36032 a load	no place for the second station
+Dutchlantis	Dairy Farm	Milk	to a market	55 cells	2.2 loads a year	$55216 a load	no place for the first station
+Dutchlantis	Textile Mill	Clothing	to a market	64 cells	4.0 loads a year	$30480 a load	no place for the second station
+Dutchlantis	Grain Farm	Grain	to a market	53 cells	4.3 loads a year	$24512 a load	no place for the second station
+East Coast, USA	Coal Mine	Coal	to a market	27 cells	3.5 loads a year	$37392 a load	laid 1310 works cost 247 | hauled 0.9 | the line -365 | the works 98 to 228
+East Coast, USA	Dairy Farm	Milk	to a market	99 cells	2.0 loads a year	$64336 a load	laid 1384 works cost 375 | hauled 1.9 | the line -359 | the works 496 to 506
+East Coast, USA	Coal Mine	Coal	to a market	58 cells	3.7 loads a year	$29408 a load	laid 1955 works cost 337 | hauled 0.8 | the line -587 | the works 176 to 221
+East Coast, USA	Grain Farm	Grain	to a market	45 cells	2.5 loads a year	$39008 a load	laid 772 works cost 195 | hauled 3.0 | the line -194 | the works 42 to 156
+East Coast, USA	Dairy Farm	Milk	to a market	56 cells	2.0 loads a year	$47824 a load	laid 1104 works cost 450 | hauled 1.8 | the line -273 | the works 638 to 618
+East Coast, USA	Fruit Orchard	Produce	to a market	86 cells	2.2 loads a year	$42240 a load	laid 868 works cost 337 | hauled 3.0 | the line -183 | the works 154 to 170
+East Coast, USA	Dairy Farm	Milk	to a market	69 cells	1.8 loads a year	$52032 a load	laid 1229 works cost 375 | hauled 1.8 | the line -334 | the works 562 to 572
+East Coast, USA	Grain Farm	Grain	to a market	72 cells	2.6 loads a year	$36144 a load	laid 870 works cost 232 | hauled 3.5 | the line -254 | the works 58 to 164
+East of Mississippi	Logging Camp	Pulpwood	to a market	118 cells	21.6 loads a year	$22192 a load	laid 686 works cost 350 | hauled 14.5 | the line -279 | the works 169 to 199
+East of Mississippi	Plastics Factory	Plastic	to works	76 cells	9.0 loads a year	$50448 a load	laid 704 works cost 1400 | hauled 14.0 | the line 385 | the works 943 to 917
+East of Mississippi	Logging Camp	Pulpwood	to a market	120 cells	20.1 loads a year	$20768 a load	laid 868 works cost 340 | hauled 13.9 | the line -284 | the works 163 to 201
+East of Mississippi	Logging Camp	Pulpwood	to a market	120 cells	17.7 loads a year	$22320 a load	laid 697 works cost 260 | hauled 3.4 | the line -267 | the works 120 to 147
+East of Mississippi	Logging Camp	Pulpwood	to a market	118 cells	16.0 loads a year	$17504 a load	laid 772 works cost 210 | hauled 15.1 | the line -289 | the works 94 to 202
+East of Mississippi	Brewery	Alcohol	to a market	63 cells	6.1 loads a year	$41504 a load	laid 697 works cost 3200 | hauled 10.3 | the line -142 | the works 2799 to 2393
+East of Mississippi	Meat Packing Plant	Meat	to a market	85 cells	4.1 loads a year	$58096 a load	laid 491 works cost 2100 | hauled 7.8 | the line -94 | the works 769 to 786
+East of Mississippi	Meat Packing Plant	Meat	to a market	76 cells	4.1 loads a year	$55040 a load	laid 515 works cost 2100 | hauled 10.5 | the line 253 | the works 692 to 607
+Eastern Canada	Logging Camp	Logs	to works	61 cells	13.0 loads a year	$73792 a load	track: Track(TooExpensive(Shortfall { cost: 1427647, cash: 1294791 })), with $1295K
+Eastern Canada	Logging Camp	Pulpwood	to a market	116 cells	14.5 loads a year	$28016 a load	track: Track(TooExpensive(Shortfall { cost: 1433440, cash: 1294791 })), with $1295K
+Eastern Canada	Logging Camp	Pulpwood	to a market	117 cells	18.2 loads a year	$20112 a load	track: Track(TooExpensive(Shortfall { cost: 1355669, cash: 1294791 })), with $1295K
+Eastern Canada	Logging Camp	Pulpwood	to a market	118 cells	20.1 loads a year	$17888 a load	track: Track(TooExpensive(Shortfall { cost: 1364143, cash: 1294791 })), with $1295K
+Eastern Canada	Logging Camp	Logs	to a market	120 cells	5.3 loads a year	$64624 a load	track: Track(TooExpensive(Shortfall { cost: 2311685, cash: 1294791 })), with $1295K
+Eastern Canada	Logging Camp	Pulpwood	to a market	119 cells	21.2 loads a year	$10432 a load	laid 793 works cost 320 | hauled 2.9 | the line -182 | the works 143 to 143
+Eastern Canada	Cattle Ranch	Livestock	to works	85 cells	3.1 loads a year	$64608 a load	laid 800 works cost 900 | hauled 3.1 | the line 84 | the works 469 to 470
+Eastern Canada	Corn Farm	Corn	to a market	82 cells	3.3 loads a year	$60128 a load	route: no route from station 2 to station 3 over land or a river (open water is bridged from 1895)
+Eastern China	Plastics Factory	Plastic	to works	44 cells	5.4 loads a year	$44720 a load	laid 939 works cost 1400 | hauled 8.6 | the line 84 | the works 595 to 547
+Eastern China	Coal Mine	Coal	to works	99 cells	3.4 loads a year	$64224 a load	laid 1658 works cost 210 | hauled 7.9 | the line 43 | the works -37 to 124
+Eastern China	Coal Mine	Coal	to a market	79 cells	3.4 loads a year	$64336 a load	laid 1216 works cost 210 | hauled 11.5 | the line -222 | the works -38 to 152
+Eastern China	Coal Mine	Coal	to works	78 cells	3.4 loads a year	$64240 a load	laid 1247 works cost 210 | hauled 5.5 | the line -44 | the works -37 to -37
+Eastern China	Coal Mine	Coal	to a market	116 cells	3.3 loads a year	$64416 a load	laid 1472 works cost 210 | hauled 5.6 | the line -267 | the works -37 to -37
+Eastern China	Corn Farm	Corn	to a market	73 cells	4.0 loads a year	$52000 a load	laid 1819 works cost 210 | hauled 6.0 | the line -400 | the works -44 to -41
+Eastern China	Rice Farm	Rice	to a market	98 cells	3.4 loads a year	$56288 a load	laid 1476 works cost 210 | hauled 2.7 | the line -694 | the works 56 to -32
+Eastern China	Oil Well	Oil	to works	57 cells	2.7 loads a year	$66000 a load	laid 1022 works cost 280 | hauled 4.4 | the line -207 | the works 3 to 4
+Germantown	Logging Camp	Pulpwood	to a market	120 cells	10.3 loads a year	$38592 a load	laid 883 works cost 140 | hauled 3.8 | the line -113 | the works 15 to 120
+Germantown	Logging Camp	Pulpwood	to a market	119 cells	12.0 loads a year	$30272 a load	laid 907 works cost 140 | hauled 2.2 | the line -158 | the works 41 to 80
+Germantown	Logging Camp	Logs	to a market	119 cells	7.5 loads a year	$46192 a load	laid 928 works cost 140 | hauled 8.3 | the line -163 | the works -15 to 126
+Germantown	Cattle Ranch	Livestock	to a market	118 cells	4.0 loads a year	$81216 a load	laid 1099 works cost 850 | hauled 6.8 | the line 70 | the works 362 to 527
+Germantown	Cattle Ranch	Livestock	to works	112 cells	3.4 loads a year	$81824 a load	laid 1116 works cost 900 | hauled 10.5 | the line 120 | the works 372 to 667
+Germantown	Cattle Ranch	Livestock	to a market	118 cells	3.7 loads a year	$74768 a load	laid 1100 works cost 750 | hauled 7.1 | the line -90 | the works 365 to 671
+Germantown	Cattle Ranch	Livestock	to a market	118 cells	3.7 loads a year	$69312 a load	laid 996 works cost 650 | hauled 7.8 | the line 26 | the works 341 to 576
+Germantown	Logging Camp	Pulpwood	to a market	118 cells	10.7 loads a year	$22992 a load	laid 1156 works cost 140 | hauled 1.9 | the line -88 | the works 16 to 91
+Germany	Dairy Farm	Milk	to a market	103 cells	2.1 loads a year	$120208 a load	no place for the first station
+Germany	Meat Packing Plant	Meat	to a market	45 cells	4.2 loads a year	$54512 a load	laid 489 works cost 2200 | hauled 6.9 | the line 99 | the works 684 to 735
+Germany	Meat Packing Plant	Meat	to a market	42 cells	4.1 loads a year	$44768 a load	laid 378 works cost 2200 | hauled 5.6 | the line 28 | the works 761 to 997
+Germany	Logging Camp	Pulpwood	to a market	115 cells	2.9 loads a year	$58976 a load	laid 1323 works cost 170 | hauled 1.7 | the line -451 | the works 90 to 186
+Germany	Dairy Farm	Milk	to a market	111 cells	2.2 loads a year	$76960 a load	no place for the first station
+Germany	Dairy Farm	Milk	to a market	53 cells	2.1 loads a year	$68368 a load	no place for the first station
+Germany	Dairy Farm	Milk	to a market	87 cells	2.3 loads a year	$62880 a load	laid 856 works cost 1100 | hauled 6.9 | the line -205 | the works 337 to 409
+Germany	Dairy Farm	Milk	to a market	82 cells	2.1 loads a year	$67664 a load	laid 811 works cost 1000 | hauled 1.9 | the line -311 | the works 343 to 457
+Ireland	Meat Packing Plant	Meat	to a market	61 cells	4.2 loads a year	$60496 a load	laid 763 works cost 1800 | hauled 6.5 | the line -53 | the works 641 to 658
+Ireland	Meat Packing Plant	Meat	to a market	64 cells	4.1 loads a year	$54272 a load	laid 705 works cost 2100 | hauled 5.4 | the line 17 | the works 556 to 297
+Ireland	Meat Packing Plant	Meat	to a market	47 cells	4.1 loads a year	$45840 a load	laid 437 works cost 1700 | hauled 6.1 | the line -34 | the works 704 to 791
+Ireland	Meat Packing Plant	Meat	to a market	26 cells	4.1 loads a year	$32048 a load	laid 458 works cost 2200 | hauled 3.0 | the line -153 | the works 1001 to 983
+Ireland	Coal Mine	Coal	to a market	73 cells	3.4 loads a year	$36064 a load	laid 737 works cost 390 | hauled 7.0 | the line -219 | the works 132 to 272
+Ireland	Coal Mine	Coal	to a market	54 cells	3.6 loads a year	$30416 a load	laid 609 works cost 500 | hauled 11.0 | the line -150 | the works 154 to 262
+Ireland	Coal Mine	Coal	to a market	61 cells	3.5 loads a year	$30032 a load	laid 1011 works cost 450 | hauled 5.3 | the line -307 | the works 140 to 187
+Ireland	Cattle Ranch	Livestock	to works	89 cells	2.2 loads a year	$47936 a load	laid 747 works cost 650 | hauled 4.0 | the line -83 | the works 438 to 438
+Italy	Logging Camp	Pulpwood	to a market	119 cells	23.6 loads a year	$49072 a load	no place for the first station
+Italy	Logging Camp	Pulpwood	to a market	117 cells	20.0 loads a year	$41744 a load	no place for the first station
+Italy	Logging Camp	Pulpwood	to a market	107 cells	19.0 loads a year	$32752 a load	no place for the first station
+Italy	Logging Camp	Pulpwood	to a market	117 cells	14.8 loads a year	$36784 a load	no place for the first station
+Italy	Logging Camp	Pulpwood	to a market	118 cells	15.4 loads a year	$30352 a load	no place for the first station
+Italy	Cattle Ranch	Livestock	to a market	119 cells	1.8 loads a year	$165136 a load	no place for the first station
+Italy	Logging Camp	Pulpwood	to a market	120 cells	6.0 loads a year	$49792 a load	track: Track(NoTrackLeft { needed: 391, left: 334 }), with $1700K
+Italy	Lumber Mill	Lumber	to a market	27 cells	3.6 loads a year	$41776 a load	no place for the first station
+Japan Trembles	Cattle Ranch	Livestock	to works	69 cells	2.0 loads a year	$70800 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Cattle Ranch	Livestock	to works	29 cells	2.1 loads a year	$47680 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Chemical Plant	Chemicals	to works	47 cells	2.0 loads a year	$46528 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Chemical Plant	Chemicals	to works	97 cells	1.6 loads a year	$51936 a load	track: Track(NoTrackLeft { needed: 309, left: 284 }), with $13041K
+Japan Trembles	Fruit Orchard	Produce	to a market	46 cells	2.5 loads a year	$27360 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Chemical Plant	Chemicals	to a market	53 cells	1.6 loads a year	$40688 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Fruit Orchard	Produce	to a market	37 cells	3.3 loads a year	$15392 a load	schedule: Dispatch(NoElectricTrack)
+Japan Trembles	Fruit Orchard	Produce	to a market	27 cells	3.3 loads a year	$13360 a load	schedule: Dispatch(NoElectricTrack)
+Louisiana	Meat Packing Plant	Meat	to a market	82 cells	4.1 loads a year	$67632 a load	laid 703 works cost 1800 | hauled 5.4 | the line -68 | the works 423 to 433
+Louisiana	Brewery	Alcohol	to a market	75 cells	6.0 loads a year	$34704 a load	laid 642 works cost 2800 | hauled 5.9 | the line 46 | the works 2290 to 1317
+Louisiana	Lumber Mill	Lumber	to a market	71 cells	5.0 loads a year	$40176 a load	laid 650 works cost 1800 | hauled 6.9 | the line -134 | the works 844 to 1067
+Louisiana	Rice Farm	Rice	to a market	120 cells	4.1 loads a year	$45168 a load	laid 735 works cost 230 | hauled 13.7 | the line -26 | the works 34 to 137
+Louisiana	Meat Packing Plant	Meat	to a market	43 cells	4.1 loads a year	$44448 a load	laid 348 works cost 2100 | hauled 3.8 | the line -116 | the works 742 to 705
+Louisiana	Dairy Farm	Milk	to a market	119 cells	2.3 loads a year	$78240 a load	laid 769 works cost 850 | hauled 13.8 | the line 251 | the works 301 to 480
+Louisiana	Meat Packing Plant	Meat	to a market	68 cells	4.0 loads a year	$43104 a load	laid 646 works cost 2400 | hauled 6.0 | the line -163 | the works 818 to 773
+Louisiana	Dairy Farm	Milk	to a market	109 cells	2.4 loads a year	$71520 a load	laid 1031 works cost 1000 | hauled 5.3 | the line -209 | the works 416 to 462
+Mississippi Valley	Logging Camp	Pulpwood	to a market	119 cells	14.9 loads a year	$36544 a load	laid 1136 works cost 200 | hauled 8.0 | the line -317 | the works 75 to 121
+Mississippi Valley	Logging Camp	Logs	to works	120 cells	6.5 loads a year	$63712 a load	no place for the first station
+Mississippi Valley	Logging Camp	Logs	to a market	118 cells	8.4 loads a year	$46576 a load	track: Track(TooExpensive(Shortfall { cost: 2598410, cash: 1490000 })), with $1490K
+Mississippi Valley	Logging Camp	Logs	to a market	117 cells	8.6 loads a year	$39760 a load	no place for the first station
+Mississippi Valley	Logging Camp	Pulpwood	to a market	117 cells	9.8 loads a year	$34816 a load	laid 781 works cost 140 | hauled 8.7 | the line -160 | the works 10 to 66
+Mississippi Valley	Dairy Farm	Milk	to a market	119 cells	2.5 loads a year	$131088 a load	track: Track(TooExpensive(Shortfall { cost: 2119809, cash: 1490000 })), with $1490K
+Mississippi Valley	Logging Camp	Pulpwood	to a market	118 cells	12.5 loads a year	$24704 a load	laid 841 works cost 140 | hauled 6.6 | the line -302 | the works 36 to 71
+Mississippi Valley	Cattle Ranch	Livestock	to works	118 cells	3.7 loads a year	$73280 a load	laid 892 works cost 1400 | hauled 9.3 | the line 90 | the works 442 to 765
+New Beginnings	Logging Camp	Pulpwood	to a market	120 cells	4.1 loads a year	$67707 a load	no place for the first station
+New Beginnings	Logging Camp	Pulpwood	to a market	119 cells	3.7 loads a year	$75891 a load	no place for the first station
+New Beginnings	Meat Packing Plant	Meat	to a market	60 cells	3.7 loads a year	$65191 a load	no place for the first station
+New Beginnings	Meat Packing Plant	Meat	to a market	56 cells	3.7 loads a year	$64698 a load	no place for the first station
+New Beginnings	Logging Camp	Pulpwood	to a market	119 cells	3.9 loads a year	$58326 a load	no place for the first station
+New Beginnings	Uranium Mine	Uranium	to a market	119 cells	1.9 loads a year	$117480 a load	no place for the first station
+New Beginnings	Logging Camp	Pulpwood	to a market	119 cells	3.8 loads a year	$51779 a load	no place for the first station
+New Beginnings	Meat Packing Plant	Meat	to a market	49 cells	3.7 loads a year	$51656 a load	no place for the first station
+Orient Express	Logging Camp	Pulpwood	to a market	119 cells	7.2 loads a year	$44624 a load	no place for the first station
+Orient Express	Meat Packing Plant	Meat	to a market	50 cells	4.0 loads a year	$59168 a load	no place for the first station
+Orient Express	Logging Camp	Pulpwood	to a market	104 cells	4.4 loads a year	$37520 a load	laid 1118 works cost 190 | hauled 2.0 | the line -338 | the works 60 to 171
+Orient Express	Sheep Farm	Wool	to works	104 cells	2.1 loads a year	$74224 a load	no place for the first station
+Orient Express	Cattle Ranch	Livestock	to a market	120 cells	2.0 loads a year	$73824 a load	no place for the first station
+Orient Express	Textile Mill	Clothing	to a market	54 cells	3.5 loads a year	$42192 a load	no place for the first station
+Orient Express	Cattle Ranch	Livestock	to works	76 cells	2.1 loads a year	$65648 a load	no place for the first station
+Orient Express	Sheep Farm	Wool	to a market	111 cells	2.4 loads a year	$55776 a load	no place for the first station
+Pacific NW	Logging Camp	Pulpwood	to a market	120 cells	26.5 loads a year	$45760 a load	no place for the first station
+Pacific NW	Logging Camp	Pulpwood	to a market	120 cells	8.7 loads a year	$44224 a load	no place for the first station
+Pacific NW	Coal Mine	Coal	to works	120 cells	3.7 loads a year	$74496 a load	no place for the first station
+Pacific NW	Coal Mine	Coal	to a market	96 cells	3.3 loads a year	$74464 a load	track: Track(TooExpensive(Shortfall { cost: 2124033, cash: 1490000 })), with $1490K
+Pacific NW	Lumber Mill	Lumber	to a market	68 cells	5.4 loads a year	$40528 a load	no place for the first station
+Pacific NW	Lumber Mill	Lumber	to a market	66 cells	5.2 loads a year	$40144 a load	no place for the first station
+Pacific NW	Lumber Mill	Lumber	to a market	79 cells	2.7 loads a year	$76288 a load	no place for the first station
+Pacific NW	Lumber Mill	Lumber	to a market	86 cells	4.7 loads a year	$41952 a load	no place for the first station
+Poland	Logging Camp	Logs	to a market	119 cells	12.7 loads a year	$54080 a load	no place for the first station
+Poland	Tire Factory	Tires	to a market	117 cells	4.5 loads a year	$55520 a load	no place for the first station
+Poland	Cattle Ranch	Livestock	to works	112 cells	2.1 loads a year	$73952 a load	laid 960 works cost 400 | hauled 14.4 | the line -184 | the works 250 to 533
+Poland	Dairy Processor	Cheese	to a market	41 cells	3.1 loads a year	$48592 a load	no place for the first station
+Poland	Cattle Ranch	Livestock	to works	97 cells	2.1 loads a year	$70176 a load	laid 917 works cost 450 | hauled 15.9 | the line -64 | the works 284 to 537
+Poland	Dairy Processor	Cheese	to a market	48 cells	3.0 loads a year	$46112 a load	no place for the first station
+Poland	Logging Camp	Pulpwood	to works	116 cells	2.8 loads a year	$49696 a load	no place for the first station
+Poland	Cattle Ranch	Livestock	to a market	119 cells	2.0 loads a year	$67600 a load	laid 1052 works cost 350 | hauled 7.6 | the line -320 | the works 210 to 403
+Rhodes Unfinished	Logging Camp	Logs	to a market	119 cells	17.3 loads a year	$42496 a load	no place for the first station
+Rhodes Unfinished	Logging Camp	Logs	to works	103 cells	9.6 loads a year	$75392 a load	no place for the first station
+Rhodes Unfinished	Logging Camp	Logs	to a market	116 cells	4.5 loads a year	$56288 a load	no place for the first station
+Rhodes Unfinished	Cattle Ranch	Livestock	to a market	120 cells	3.8 loads a year	$64144 a load	no place for the first station
+Rhodes Unfinished	Brewery	Alcohol	to a market	63 cells	5.6 loads a year	$40272 a load	no place for the first station
+Rhodes Unfinished	Cattle Ranch	Livestock	to a market	120 cells	3.1 loads a year	$66944 a load	no place for the first station
+Rhodes Unfinished	Cattle Ranch	Livestock	to a market	118 cells	2.3 loads a year	$74496 a load	no place for the first station
+Rhodes Unfinished	Textile Mill	Clothing	to a market	47 cells	3.8 loads a year	$40480 a load	no place for the first station
+Russia	Logging Camp	Pulpwood	to a market	116 cells	21.7 loads a year	$27984 a load	laid 690 works cost 380 | hauled 2.8 | the line -118 | the works 153 to 151
+Russia	Logging Camp	Pulpwood	to a market	119 cells	16.6 loads a year	$32448 a load	laid 657 works cost 210 | hauled 3.1 | the line -161 | the works 79 to 74
+Russia	Logging Camp	Pulpwood	to a market	118 cells	20.5 loads a year	$25696 a load	laid 712 works cost 370 | hauled 2.3 | the line -173 | the works 92 to 92
+Russia	Logging Camp	Pulpwood	to a market	119 cells	20.4 loads a year	$25152 a load	laid 782 works cost 340 | hauled 2.1 | the line -172 | the works 107 to 105
+Russia	Logging Camp	Pulpwood	to a market	120 cells	13.8 loads a year	$32128 a load	laid 725 works cost 180 | hauled 2.5 | the line -238 | the works -2 to -2
+Russia	Logging Camp	Pulpwood	to a market	119 cells	19.4 loads a year	$21632 a load	laid 685 works cost 320 | hauled 2.6 | the line -184 | the works 125 to 125
+Russia	Logging Camp	Pulpwood	to a market	117 cells	10.4 loads a year	$39360 a load	laid 678 works cost 140 | hauled 2.8 | the line -98 | the works -17 to -19
+Russia	Logging Camp	Pulpwood	to a market	119 cells	7.5 loads a year	$49728 a load	laid 663 works cost 330 | hauled 0.5 | the line -259 | the works 83 to 83
+South East Australia	Logging Camp	Logs	to works	101 cells	11.5 loads a year	$64416 a load	laid 1194 works cost 140 | hauled 6.6 | the line -181 | the works 22 to 237
+South East Australia	Brewery	Alcohol	to a market	63 cells	5.6 loads a year	$45264 a load	laid 688 works cost 1300 | hauled 4.8 | the line -83 | the works 1186 to 1583
+South East Australia	Cattle Ranch	Livestock	to works	57 cells	2.0 loads a year	$94992 a load	laid 828 works cost 450 | hauled 7.6 | the line -129 | the works 84 to 460
+South East Australia	Meat Packing Plant	Meat	to a market	25 cells	3.1 loads a year	$54784 a load	laid 486 works cost 1500 | hauled 6.3 | the line -127 | the works 317 to 443
+South East Australia	Logging Camp	Pulpwood	to works	75 cells	3.5 loads a year	$46144 a load	laid 1036 works cost 400 | hauled 7.9 | the line -204 | the works 168 to 266
+South East Australia	Lumber Mill	Lumber	to a market	35 cells	4.8 loads a year	$30432 a load	laid 554 works cost 1300 | hauled 10.5 | the line 93 | the works 1083 to 728
+South East Australia	Logging Camp	Logs	to works	114 cells	2.5 loads a year	$55552 a load	laid 1437 works cost 140 | hauled 11.6 | the line -385 | the works 3 to 198
+South East Australia	Coal Mine	Coal	to works	65 cells	3.4 loads a year	$40208 a load	laid 1002 works cost 240 | hauled 8.9 | the line -281 | the works -25 to 193
+South East USA	Logging Camp	Pulpwood	to a market	120 cells	16.3 loads a year	$51456 a load	laid 825 works cost 450 | hauled 1.0 | the line -314 | the works 190 to 190
+South East USA	Logging Camp	Pulpwood	to a market	120 cells	23.8 loads a year	$33552 a load	laid 1518 works cost 320 | hauled 1.0 | the line -720 | the works 134 to 134
+South East USA	Logging Camp	Pulpwood	to a market	120 cells	11.4 loads a year	$43648 a load	track: Track(TooExpensive(Shortfall { cost: 1665614, cash: 1490000 })), with $1490K
+South East USA	Logging Camp	Pulpwood	to a market	118 cells	9.2 loads a year	$42640 a load	laid 550 works cost 140 | hauled 7.0 | the line -126 | the works -3 to 66
+South East USA	Meat Packing Plant	Meat	to a market	69 cells	4.2 loads a year	$83472 a load	laid 747 works cost 1500 | hauled 2.9 | the line 43 | the works 264 to 190
+South East USA	Brewery	Alcohol	to a market	84 cells	6.1 loads a year	$56208 a load	laid 594 works cost 2300 | hauled 2.9 | the line -47 | the works 452 to 477
+South East USA	Meat Packing Plant	Meat	to a market	81 cells	4.1 loads a year	$68576 a load	laid 574 works cost 1900 | hauled 4.3 | the line -38 | the works 498 to 495
+South East USA	Brewery	Alcohol	to a market	80 cells	6.1 loads a year	$45888 a load	laid 674 works cost 2800 | hauled 5.9 | the line 71 | the works 756 to 816
+Southern Pacific	Logging Camp	Pulpwood	to a market	118 cells	10.5 loads a year	$35520 a load	no place for the first station
+Southern Pacific	Steel Mill	Steel	to works	87 cells	6.1 loads a year	$43632 a load	no place for the first station
+Southern Pacific	Textile Mill	Clothing	to a market	71 cells	4.2 loads a year	$61856 a load	no place for the first station
+Southern Pacific	Dairy Farm	Milk	to a market	94 cells	3.3 loads a year	$60592 a load	no place for the first station
+Southern Pacific	Cattle Ranch	Livestock	to works	85 cells	2.0 loads a year	$86768 a load	no place for the first station
+Southern Pacific	Meat Packing Plant	Meat	to a market	29 cells	3.9 loads a year	$44896 a load	no place for the first station
+Southern Pacific	Textile Mill	Clothing	to a market	62 cells	4.1 loads a year	$40416 a load	no place for the first station
+Southern Pacific	Textile Mill	Clothing	to a market	58 cells	4.1 loads a year	$39504 a load	no place for the first station
+Spanish Mainline	Coal Mine	Coal	to a market	87 cells	3.1 loads a year	$73856 a load	route: no route from station 1 to station 2 over land or a river (open water is bridged from 1895)
+Spanish Mainline	Dairy Farm	Milk	to a market	48 cells	2.3 loads a year	$66256 a load	no place for the first station
+Spanish Mainline	Weapons Factory	Weapons	to a market	53 cells	1.9 loads a year	$78400 a load	laid 975 works cost 1400 | hauled 1.8 | the line -195 | the works -165 to -165
+Spanish Mainline	Textile Mill	Clothing	to a market	46 cells	4.1 loads a year	$31600 a load	laid 687 works cost 1900 | hauled 4.4 | the line -193 | the works 903 to 786
+Spanish Mainline	Sheep Farm	Wool	to works	86 cells	1.9 loads a year	$47952 a load	laid 1494 works cost 140 | hauled 2.8 | the line -452 | the works 36 to 40
+Spanish Mainline	Coal Mine	Coal	to a market	33 cells	3.4 loads a year	$25264 a load	no place for the first station
+Spanish Mainline	Dairy Farm	Milk	to a market	27 cells	2.3 loads a year	$36896 a load	no place for the first station
+Spanish Mainline	Dairy Farm	Milk	to a market	40 cells	2.3 loads a year	$35360 a load	no place for the first station
+State of Germany	Logging Camp	Pulpwood	to a market	118 cells	12.6 loads a year	$30176 a load	no place for the first station
+State of Germany	Logging Camp	Pulpwood	to a market	120 cells	4.7 loads a year	$50352 a load	no place for the first station
+State of Germany	Dairy Farm	Milk	to a market	79 cells	2.0 loads a year	$105296 a load	no place for the first station
+State of Germany	Dairy Farm	Milk	to a market	53 cells	2.2 loads a year	$82592 a load	no place for the first station
+State of Germany	Dairy Farm	Milk	to a market	99 cells	2.3 loads a year	$77760 a load	no place for the second station
+State of Germany	Meat Packing Plant	Meat	to a market	45 cells	3.9 loads a year	$45776 a load	no place for the first station
+State of Germany	Cattle Ranch	Livestock	to a market	120 cells	2.0 loads a year	$82624 a load	no place for the first station
+State of Germany	Logging Camp	Pulpwood	to works	111 cells	3.1 loads a year	$50496 a load	no place for the first station
+Tex-Mex	Logging Camp	Pulpwood	to a market	118 cells	22.8 loads a year	$28784 a load	laid 786 works cost 390 | hauled 2.9 | the line -333 | the works 205 to 205
+Tex-Mex	Logging Camp	Pulpwood	to a market	117 cells	15.6 loads a year	$32704 a load	laid 763 works cost 230 | hauled 3.4 | the line -153 | the works 151 to 151
+Tex-Mex	Logging Camp	Pulpwood	to a market	119 cells	22.5 loads a year	$19504 a load	laid 918 works cost 360 | hauled 3.5 | the line -417 | the works 193 to 193
+Tex-Mex	Logging Camp	Pulpwood	to a market	118 cells	18.4 loads a year	$21728 a load	laid 746 works cost 290 | hauled 3.4 | the line -380 | the works 150 to 150
+Tex-Mex	Cattle Ranch	Livestock	to works	120 cells	3.0 loads a year	$78128 a load	laid 732 works cost 800 | hauled 7.0 | the line 347 | the works 168 to 157
+Tex-Mex	Dairy Farm	Milk	to a market	94 cells	3.2 loads a year	$71808 a load	laid 594 works cost 1400 | hauled 11.0 | the line 187 | the works 622 to 677
+Tex-Mex	Dairy Farm	Milk	to a market	105 cells	3.2 loads a year	$71904 a load	laid 678 works cost 1400 | hauled 8.9 | the line 207 | the works 625 to 667
+Tex-Mex	Dairy Farm	Milk	to a market	119 cells	3.4 loads a year	$65744 a load	laid 793 works cost 1400 | hauled 11.0 | the line -272 | the works 733 to 995
+Texas Tea	Meat Packing Plant	Meat	to a market	72 cells	4.1 loads a year	$64816 a load	laid 540 works cost 2000 | hauled 5.3 | the line 14 | the works 1035 to 708
+Texas Tea	Meat Packing Plant	Meat	to a market	72 cells	4.1 loads a year	$61232 a load	laid 411 works cost 2200 | hauled 7.3 | the line 70 | the works 1346 to 1365
+Texas Tea	Meat Packing Plant	Meat	to a market	59 cells	4.2 loads a year	$52352 a load	laid 414 works cost 2200 | hauled 4.5 | the line -75 | the works 836 to 684
+Texas Tea	Meat Packing Plant	Meat	to a market	56 cells	4.1 loads a year	$49072 a load	laid 326 works cost 2200 | hauled 6.6 | the line -50 | the works 799 to 987
+Texas Tea	Cattle Ranch	Livestock	to works	107 cells	2.2 loads a year	$88864 a load	laid 1097 works cost 500 | hauled 9.6 | the line 0 | the works 179 to 353
+Texas Tea	Meat Packing Plant	Meat	to a market	77 cells	4.1 loads a year	$46464 a load	no place for the second station
+Texas Tea	Cattle Ranch	Livestock	to a market	119 cells	2.1 loads a year	$87840 a load	laid 1136 works cost 450 | hauled 9.8 | the line -29 | the works 108 to 321
+Texas Tea	Textile Mill	Clothing	to a market	43 cells	4.1 loads a year	$44800 a load	no place for the first station
+Third Republic	Logging Camp	Pulpwood	to a market	119 cells	17163.0 loads a year	$65984 a load	laid 1313 works cost 140 | hauled 4.0 | the line 167 | the works -21 to 77
+Third Republic	Logging Camp	Pulpwood	to works	118 cells	2135.4 loads a year	$66000 a load	no place for the first station
+Third Republic	Logging Camp	Pulpwood	to a market	119 cells	2213.8 loads a year	$56544 a load	no place for the first station
+Third Republic	Logging Camp	Pulpwood	to a market	119 cells	1612.2 loads a year	$62064 a load	no place for the first station
+Third Republic	Logging Camp	Pulpwood	to a market	117 cells	7.5 loads a year	$49824 a load	track: Track(TooExpensive(Shortfall { cost: 1949595, cash: 1490000 })), with $1490K
+Third Republic	Brewery	Alcohol	to a market	61 cells	4.1 loads a year	$88784 a load	no place for the first station
+Third Republic	Logging Camp	Logs	to a market	118 cells	4.2 loads a year	$62224 a load	no place for the first station
+Third Republic	Munitions Factory	Ammunition	to a market	119 cells	2.9 loads a year	$77584 a load	no place for the first station

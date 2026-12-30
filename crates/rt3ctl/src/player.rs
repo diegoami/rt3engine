@@ -39,6 +39,7 @@
 //! and a line could not pay for itself in time.
 
 mod bank;
+mod branch;
 mod buyout;
 mod double;
 mod handed;
@@ -50,6 +51,7 @@ mod places;
 mod services;
 pub mod shunned;
 mod sight;
+mod stops;
 mod wire;
 mod works;
 
@@ -79,7 +81,7 @@ use engine::schedule::Consist;
 pub use handed::why_not;
 use serde_json::{json, Value};
 use sight::Sight;
-pub(crate) use sight::{BOT_BEFORE, BOT_VERSION};
+pub(crate) use sight::{BOT_OTHERS, BOT_VERSION};
 use std::time::{Duration, Instant};
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
@@ -214,6 +216,8 @@ pub struct Play {
     /// What it did, for a reader.
     pub diary: Vec<String>,
     pub decisions: Vec<Value>,
+    /// The stations it put at industry, and what its trains hauled for some.
+    pub stops: Value,
     pub simulation: Duration,
     pub session: Session,
 }
@@ -248,6 +252,8 @@ struct Town {
     shut: bool,
     /// The territory whose rights it takes, and their price.
     closed: Option<(i32, f64)>,
+    /// It is no town but a station at an industry by the bot's own track (`stops.rs`): which.
+    works: Option<usize>,
 }
 
 /// A train and where it was sent.
@@ -363,9 +369,20 @@ struct Player {
     /// Whether a line that is not kept takes its new stations with it: version 10
     /// (`docs/evidence/bot-stations-v1.md`).
     leaves_nothing: bool,
+    /// Whether a new line may leave its own track anywhere (`branch.rs`): version 11, on trial.
+    branches_off: bool,
+    /// Whether it puts stations at industry by its own track (`stops.rs`): version 12.
+    stops_at_works: bool,
+    /// Those it could build, and the month it looked in.
+    stops: (Option<u32>, Vec<stops::Stop>),
+    /// What those that it built brought, and what its trains haul for industry: for the record.
+    told_stops: Vec<stops::Told>,
+    haul: stops::Haul,
     /// The game, and how many decisions were told, before houses were taken down for the last
     /// line, where that may have to be taken back.
     before_houses: Option<(Box<Session>, usize)>,
+    /// The same before whatever is tried now, where an undo may be refused.
+    before_trial: Option<(Box<Session>, usize)>,
     /// What is on sale this month.
     offers: Vec<Offer>,
     /// What track has cost, and the straight distance it was laid over.
@@ -543,8 +560,8 @@ pub(crate) enum Planning {
     Objective,
     /// The same bot with all the session has, as it was at first; for comparison alone.
     ObjectiveSeeing,
-    /// The version before it, `sight::BOT_BEFORE`.
-    ObjectiveBefore,
+    /// Another version of it, by its number: one that was in use before, or that is on trial.
+    ObjectiveOf(u32),
     Freight,
 }
 
@@ -580,17 +597,25 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
-    let in_use = matches!(planning, Planning::Objective);
-    if in_use || matches!(planning, Planning::ObjectiveBefore) || player.binds {
+    // What it does since which version (`sight::BOT_VERSION`).
+    let version = match planning {
+        Planning::Objective => BOT_VERSION,
+        Planning::ObjectiveOf(version) => version,
+        _ => 0,
+    };
+    if version > 0 || player.binds {
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
-    player.leaves_nothing = in_use;
+    player.leaves_nothing = version >= 10;
+    player.branches_off = version >= 11;
+    player.stops_at_works = version >= 12;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
         false => player.run(options),
     };
+    let stops = player.record_of_stops();
     Ok(Play {
         map: map.to_string(),
         seed,
@@ -600,6 +625,7 @@ pub(crate) fn controlled_with_objectives(
         steps,
         goods: player.goods,
         waiting: player.seen[0] as f64 / player.seen[1].max(1) as f64,
+        stops,
         diary: player.diary,
         decisions: player.decisions,
         simulation: player.simulation,
@@ -817,6 +843,7 @@ impl Player {
             station: None,
             shut: false,
             closed: None,
+            works: None,
         };
         let places = session.places().iter();
         let mut towns: Vec<Town> = places.map(|place| town(&place.name, place.at)).collect();
@@ -838,7 +865,13 @@ impl Player {
             finishes: false,
             with_line: 1,
             leaves_nothing: false,
+            branches_off: false,
+            stops_at_works: false,
+            stops: (None, Vec::new()),
+            told_stops: Vec::new(),
+            haul: stops::Haul::default(),
             before_houses: None,
+            before_trial: None,
             offers: Vec::new(),
             laid: [0.0; 2],
             session,
@@ -1005,6 +1038,11 @@ impl Player {
         again.visible_objectives = self.visible_objectives;
         again.feed_existing_factories = self.feed_existing_factories;
         again.leaves_nothing = self.leaves_nothing;
+        again.branches_off = self.branches_off;
+        again.stops_at_works = self.stops_at_works;
+        again.stops = std::mem::take(&mut self.stops);
+        again.told_stops = std::mem::take(&mut self.told_stops);
+        again.haul = std::mem::take(&mut self.haul);
         again.preferred_answer = self.preferred_answer.take();
         again.shuns = std::mem::take(&mut self.shuns);
         again.diary = std::mem::take(&mut self.diary);
@@ -1306,11 +1344,31 @@ impl Player {
         self.towns[town].travellers = headings;
     }
 
-    /// Takes back the last thing built.
+    /// Takes back the last thing built. `false` where that is refused, and then nothing more is to
+    /// be taken back: while a train is still on a way that a new line made the longer one, no
+    /// build at all can be. Then all since [`Player::try_from_here`] was a trial on a copy, and
+    /// the game is as it was.
     fn undo(&mut self) -> bool {
         let done = self.order(SessionOrder::RemoveLastBuild).is_ok();
+        if !done {
+            if let Some((before, told)) = &self.before_trial {
+                assert_eq!(
+                    self.session.tick(),
+                    before.tick(),
+                    "no day passes on a copy"
+                );
+                self.session = before.as_ref().clone();
+                self.decisions.truncate(*told);
+            }
+        }
         self.forget_lost_stations();
         done
+    }
+
+    /// Something is tried now that may have to be taken back.
+    fn try_from_here(&mut self) {
+        let trial = || (Box::new(self.session.clone()), self.decisions.len());
+        self.before_trial = self.branches_off.then(trial);
     }
 
     /// Forgets the stations of towns that do not stand any more.
@@ -1325,8 +1383,10 @@ impl Player {
     /// Looks at the goods of every town that is open: a station is built, its
     /// list read, and the station taken back.
     fn look_round(&mut self) {
+        self.try_from_here();
         for town in 0..self.towns.len() {
-            if self.towns[town].station.is_some() || !self.towns[town].goods.is_empty() {
+            let known = &self.towns[town];
+            if known.station.is_some() || !known.goods.is_empty() || known.works.is_some() {
                 continue;
             }
             let rights = self.session.rights();
@@ -1441,6 +1501,7 @@ impl Player {
     /// which a year ends is not seen.
     fn read_accounts(&mut self) {
         let now = self.now();
+        let mut brought = Vec::new();
         for train in self.session.trains() {
             let service = self.services.iter_mut().find(|one| one.train == train.id);
             let (Some(service), Some(of)) = (service, train.operating) else {
@@ -1452,7 +1513,11 @@ impl Player {
             let from = if anew { (0.0, 0.0) } else { service.stood };
             let line = (now, stands.0 - from.0, stands.1 - from.1);
             service.account.push(line);
+            brought.push((service.ends, line.1 - line.2));
             service.stood = stands;
+        }
+        for (ends, sum) in brought {
+            self.tell_of_stops(ends, sum);
         }
     }
 
@@ -1488,11 +1553,18 @@ impl Player {
         for one in lost {
             self.note(format!("train {} crashed", one.train));
         }
+        let mut hauled = Vec::new();
         for trip in told_of_trips(&self.session, self.of_a_save) {
             if trip.trip <= self.trips_seen {
                 continue;
             }
             for line in &trip.cargo {
+                hauled.push((
+                    trip.from.clone(),
+                    trip.to.clone(),
+                    line.cargo.clone(),
+                    line.loads,
+                ));
                 let sum = self.goods.entry(line.cargo.clone()).or_default();
                 sum.0 += line.loads;
                 sum.1 += line.dollars;
@@ -1509,6 +1581,9 @@ impl Player {
         self.seen[1] += trains.len() as u64;
         let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
+        for (from, to, cargo, loads) in hauled {
+            self.count_works_loads([&from, &to], &cargo, loads);
+        }
     }
 
     /// What a train brought in the last year.
@@ -1567,6 +1642,12 @@ impl Player {
         self.plan_with(ends, chains, asked, self.true_part())
     }
 
+    /// The same for a way of a length that is known.
+    fn plan_over(&self, ends: [usize; 2], chains: &[Option<usize>], length: f64) -> Plan {
+        self.look_at_rows();
+        self.plan_by(ends, chains, None, self.true_part(), Some(length))
+    }
+
     /// The same where it is known what part of its plans came true, for a look at many.
     fn plan_with(
         &self,
@@ -1574,6 +1655,17 @@ impl Player {
         chains: &[Option<usize>],
         asked: Option<&str>,
         true_part: f64,
+    ) -> Plan {
+        self.plan_by(ends, chains, asked, true_part, None)
+    }
+
+    fn plan_by(
+        &self,
+        ends: [usize; 2],
+        chains: &[Option<usize>],
+        asked: Option<&str>,
+        true_part: f64,
+        length: Option<f64>,
     ) -> Plan {
         let [a, b] = ends.map(|town| &self.towns[town]);
         // What waits at each end is the same for every train.
@@ -1588,7 +1680,8 @@ impl Player {
             }
         }
         let joined = chains[ends[0]].is_some() && chains[ends[0]] == chains[ends[1]];
-        let length = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
+        let usual = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
+        let length = length.unwrap_or(usual);
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
         let beside = self.services.iter().filter(same).count() as i32;
         let lasting = 0.5 * 0.6_f64.powi(beside);
@@ -1903,7 +1996,10 @@ impl Player {
 
     /// Whether the company has the rights at both.
     fn allowed(&self, ends: [usize; 2]) -> bool {
-        ends.iter().all(|town| self.towns[*town].closed.is_none())
+        // A stop at an industry whose station was taken away is no place any more.
+        let there = |town: &Town| town.works.is_none() || town.station.is_some();
+        ends.iter()
+            .all(|town| self.towns[*town].closed.is_none() && there(&self.towns[*town]))
     }
 
     /// Every plan of a line or a train, within `most` dollars.
@@ -2069,7 +2165,9 @@ impl Player {
             let [Some(from), Some(to)] = ends.map(number) else {
                 // An event took a station away since it was built (#619).
                 for _ in 0..built {
-                    self.undo();
+                    if !self.undo() {
+                        break;
+                    }
                 }
                 let there = self.session.built_stations().iter();
                 let there: BTreeSet<usize> = there.map(|one| one.id).collect();
@@ -2079,7 +2177,11 @@ impl Player {
                 }
                 return None;
             };
-            if let Ok(order) = route_order(&self.session, from, to) {
+            let order = match self.branches_off {
+                true => self.order_between(ends),
+                false => route_order(&self.session, from, to).ok(),
+            };
+            if let Some(order) = order {
                 let asked = self.stands_for();
                 let laid = self.order(order);
                 wanting = matches!(
@@ -2127,7 +2229,9 @@ impl Player {
             return;
         }
         for _ in 0..self.with_line {
-            self.undo();
+            if !self.undo() {
+                break;
+            }
         }
     }
 
@@ -2843,6 +2947,7 @@ impl Player {
                 }
                 continue;
             }
+            self.try_from_here();
             let before = self.stands_for();
             let order = SessionOrder::BuildTracksideStation {
                 at,
@@ -2865,7 +2970,9 @@ impl Player {
                 return true;
             }
             for _ in 0..1 + usize::from(done) {
-                self.undo();
+                if !self.undo() {
+                    break;
+                }
             }
         }
         false
@@ -3081,6 +3188,12 @@ impl Player {
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
         let line = best.as_ref().map_or(0.0, Plan::return_per_dollar);
+        if self.stop_at_works(line, most, left, full.then_some(least_brought)) {
+            if let Some((train, _)) = least {
+                self.retire(train);
+            }
+            return true;
+        }
         if self.buy_what_beats(line, goal, left, most) {
             return true;
         }

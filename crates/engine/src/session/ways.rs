@@ -71,6 +71,35 @@ pub struct OverOthers {
     pub cost: f64,
 }
 
+/// A way that joins two stations and may leave the company's own track anywhere: what is laid,
+/// what that costs, and the way a train then has between the two.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverOwn {
+    pub path: BuildTrackPath,
+    pub cost: f64,
+    /// How far a train goes from the one station to the other, in world units.
+    pub length: f64,
+    /// The points it passes.
+    pub way: Vec<WorldPoint>,
+}
+
+/// Where a way of [`Session::way_over_own`] leads: to a station, by its id, or over a stretch
+/// where none is yet, given by its two ends, where one is to be put.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Onto {
+    Station(usize),
+    Stretch([WorldPoint; 2]),
+}
+
+/// A place where new track can join the line of a station.
+#[derive(Clone)]
+struct Joint {
+    at: WorldPoint,
+    /// How far a train goes there from the station.
+    away: f64,
+    ends: Vec<End>,
+}
+
 /// Puts the points of a path between its ends on a fine grid. What a rival lays is worked out
 /// on every machine anew, and the bends take sines and angles, which differ in the last place
 /// from one system's library to another's: on the grid they are the same.
@@ -361,6 +390,200 @@ impl Session {
         lines: &Lines,
     ) -> Result<BuildTrackPath, NoWay> {
         self.look_for_a_way(ends, Laying::default(), Some((bounds, lines)))
+    }
+
+    /// The way from a station that is worth most, where the new track may leave the
+    /// track that either end is on already at any place. `worth` says what a way is worth by its
+    /// price, by how far a train then goes and by the points it passes; before a way is looked
+    /// for it is asked with no points, by the straight line. The way of
+    /// [`Session::way_between`] or [`Session::way_to_stretch`] is always among those that are compared. Like every way it is
+    /// planned with: it is no order, and the session judges the one that comes of it.
+    pub fn way_over_own(
+        &self,
+        from: usize,
+        to: Onto,
+        laying: Laying,
+        worth: &dyn Fn(f64, f64, &[WorldPoint]) -> f64,
+    ) -> Option<OverOwn> {
+        /// So many places are looked at in haste, and so many of those exactly.
+        const LOOKED_AT: usize = 6;
+        const EXACT: usize = 2;
+        const APART: f64 = 4.0 * TERRAIN_CELL_UNITS;
+        let usual = match to {
+            Onto::Station(to) => self.way_between(from, to, laying),
+            Onto::Stretch(stretch) => self.way_to_stretch(from, stretch, laying, Look::Exact),
+        };
+        if usual == Err(NoWay::Joined) {
+            return None;
+        }
+        let tried = |path: BuildTrackPath| self.tried_way(from, to, path, laying);
+        let mut best: Option<(f64, OverOwn)> = None;
+        let mut weigh = |one: OverOwn| {
+            let value = worth(one.cost, one.length, &one.way);
+            if best.as_ref().is_none_or(|(most, _)| value > *most) {
+                best = Some((value, one));
+            }
+        };
+        if let Some(one) = usual.ok().and_then(tried) {
+            weigh(one);
+        }
+        let there = match to {
+            Onto::Station(to) => self.joints(to),
+            Onto::Stretch([a, b]) => vec![Joint {
+                at: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
+                away: 0.0,
+                ends: open_ends([a, b]).ok()?,
+            }],
+        };
+        let joints = [self.joints(from), there];
+        let price = self.track_per_unit();
+        let mut pairs: Vec<(f64, &Joint, &Joint)> = Vec::new();
+        for a in &joints[0] {
+            for b in &joints[1] {
+                let gap = distance(a.at, b.at);
+                pairs.push((worth(gap * price, a.away + gap + b.away, &[]), a, b));
+            }
+        }
+        pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut kept: Vec<(&Joint, &Joint)> = Vec::new();
+        for (_, a, b) in pairs {
+            let near = |one: &(&Joint, &Joint)| {
+                distance(one.0.at, a.at) < APART && distance(one.1.at, b.at) < APART
+            };
+            if !kept.iter().any(near) {
+                kept.push((a, b));
+            }
+            if kept.len() == LOOKED_AT {
+                break;
+            }
+        }
+        let lines = Lines::new(std::iter::empty());
+        let bounds = Look::Hasty
+            .bounds()
+            .map(|bounds| Bounds { tries: 4, ..bounds });
+        let hasty = kept.into_iter().filter_map(|(a, b)| {
+            let ends = [a.ends.clone(), b.ends.clone()];
+            let within = bounds.map(|bounds| (bounds, &lines));
+            let path = self
+                .look_between(ends.clone(), laying, within, false)
+                .ok()?;
+            let one = tried(path)?;
+            Some((worth(one.cost, one.length, &one.way), ends))
+        });
+        let mut hasty: Vec<(f64, [Vec<End>; 2])> = hasty.collect();
+        hasty.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, ends) in hasty.into_iter().take(EXACT) {
+            let path = self.look_between(ends, laying, None, false);
+            if let Some(one) = path.ok().and_then(tried) {
+                weigh(one);
+            }
+        }
+        best.map(|(_, one)| one)
+    }
+
+    /// What comes of a path from a station, on a copy of the track. `None` where the
+    /// session would refuse it for more than its price, or no train could go.
+    fn tried_way(
+        &self,
+        from: usize,
+        to: Onto,
+        path: BuildTrackPath,
+        laying: Laying,
+    ) -> Option<OverOwn> {
+        let world = self.track_world_for(laying);
+        let checked = self.network.check_order(&path, &world);
+        if !matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_))) {
+            return None;
+        }
+        let mut network = self.network.clone();
+        network.record_laid(&path, crate::track::Laid::of(&path.points, &world));
+        let rails = super::Rails {
+            network: &network,
+            ..self.rails()
+        };
+        let chains = rails.chains();
+        let places = rails.places(&chains);
+        let place = |id: usize| places.iter().find(|place| place.station == id);
+        let a = place(from)?;
+        let chain = &chains[a.chain];
+        let end = match to {
+            Onto::Station(to) => place(to).filter(|b| b.chain == a.chain)?.point,
+            Onto::Stretch(_) => {
+                let last = *path.points.last()?;
+                chain.points.iter().position(|(_, at)| *at == last)?
+            }
+        };
+        let way = chain.way(a.point, end)?;
+        let way: Vec<WorldPoint> = way.into_iter().map(|at| chain.points[at].1).collect();
+        let length = way.windows(2).map(|leg| distance(leg[0], leg[1])).sum();
+        Some(OverOwn {
+            cost: self.track_cost_for(&path.points, laying),
+            path,
+            length,
+            way,
+        })
+    }
+
+    /// Where new track can join the line station `id` is on: its free ends, and places along
+    /// it where track can branch off.
+    fn joints(&self, id: usize) -> Vec<Joint> {
+        const STEP: f64 = 4.0 * TERRAIN_CELL_UNITS;
+        let places = self.station_places();
+        let Some(place) = places.iter().find(|place| place.station == id) else {
+            let own = self.stands_at(id);
+            let outlets = own.map_or_else(Vec::new, |at| self.outlets(id, at));
+            let one = |outlet: Outlet| Joint {
+                at: outlet.0,
+                away: own.map_or(0.0, |at| distance(at, outlet.0)),
+                ends: joined(vec![outlet]),
+            };
+            return outlets.into_iter().map(one).collect();
+        };
+        let chain = &self.chains()[place.chain];
+        let away = chain.away_from(place.point);
+        // How far it is to a place on the line, from the nearer ends of its leg.
+        let far = |at: WorldPoint| {
+            let near = chain.points.iter().zip(&away);
+            let legs = near.map(|((_, point), away)| (distance(*point, at), away));
+            let nearest = legs.min_by(|a, b| a.0.total_cmp(&b.0));
+            nearest.map_or(f64::INFINITY, |(gap, away)| gap + away)
+        };
+        let mut found: Vec<Joint> = Vec::new();
+        for (at, join, out) in self.line_ends(id) {
+            found.push(Joint {
+                at,
+                away: far(at),
+                ends: joined(vec![(at, join, Some(out))]),
+            });
+        }
+        let paths: BTreeSet<usize> = (chain.lines.iter())
+            .flat_map(|line| line.paths.iter().copied())
+            .collect();
+        for path in paths {
+            let mut last: Option<WorldPoint> = None;
+            for leg in self.network.paths()[path].windows(2) {
+                let count = (distance(leg[0], leg[1]) / STEP).ceil().max(1.0) as usize;
+                for nth in 0..count {
+                    let part = (nth as f64 + 0.5) / count as f64;
+                    let at = [0, 1].map(|axis| leg[0][axis] + (leg[1][axis] - leg[0][axis]) * part);
+                    if last.is_some_and(|last| distance(last, at) < STEP) {
+                        continue;
+                    }
+                    let branch = self.network.branch_nearest(std::iter::once(path), at);
+                    let Some((at, join @ Join::Branch { path })) = branch else {
+                        continue;
+                    };
+                    last = Some(at);
+                    let ways = self.network.branch_ways(path, at);
+                    found.push(Joint {
+                        at,
+                        away: far(at),
+                        ends: joined(ways.map(|way| (at, join, Some(way))).to_vec()),
+                    });
+                }
+            }
+        }
+        found
     }
 
     /// Where a station takes track: the free ends of a trackside station's own track, or

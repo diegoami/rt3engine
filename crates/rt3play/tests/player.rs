@@ -234,14 +234,15 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
     };
     // Since houses stand in the way of track (`obstacles` 1) the script, which knows nothing of
     // who wants to travel, loses this map on every start from 7 to 18. The bot whose wins count
-    // still comes to a medal on three of them: this one, a silver in the second year that gives
-    // medals, shows best that it plays on (`docs/evidence/bot-houses-v1.md`). With every
-    // building where the original puts it (`opening` 2) that is seed 10; seed 13, which stood
-    // here with a silver, comes to a bronze in December 1932, and the other ten lose.
-    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 10, true).expect("a start");
-    let watched = bot(start, "Rhodes Unfinished", 10, &mut |_, _| true);
+    // still comes to a medal on three of them (`docs/evidence/bot-houses-v1.md`). With version
+    // 11 (`docs/evidence/bot-branch-v1.md`) those are seeds 8, 10 and 13. Seed 10, which stood
+    // here with a silver in September 1929, has it in January 1928, on the first day that gives
+    // medals, and shows nothing of what is meant here any more; seed 8, with a silver in the
+    // fifth and last year that gives them, shows best that it plays on.
+    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 8, true).expect("a start");
+    let watched = bot(start, "Rhodes Unfinished", 8, &mut |_, _| true);
     let (rhodes, _) = watched.expect("a play");
-    assert_eq!(rhodes.outcome().describe(), "silver in September 1929");
+    assert_eq!(rhodes.outcome().describe(), "silver in October 1932");
     // In its last five years it goes on buying and does not run down.
     let from = rhodes.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);

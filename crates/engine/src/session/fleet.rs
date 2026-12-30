@@ -31,8 +31,9 @@ use crate::track::Roads;
 /// takes there, 7 since one that is taken over as the game begins keeps its goods and stands
 /// at the stop it stands at, 8 since one that comes in empty takes no time to unload, and one
 /// that is low stands at a tower as it comes onto its piece of track, 9 since one can be
-/// told how many cars it leaves a stop with at the least.
-pub const TRAINS_VERSION: u32 = 9;
+/// told how many cars it leaves a stop with at the least, 10 since a build does not set one back
+/// that is where two points of the track lie on one place.
+pub const TRAINS_VERSION: u32 = 10;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -40,6 +41,8 @@ const BRAKES_LATE: u32 = 4;
 /// The first version that weighs a train again as it is sent elsewhere. Before, a new one that
 /// had not left a stop had no weight at all, and went at a tenth of its speed.
 const WEIGHED_AGAIN: u32 = 5;
+/// Since this one a train's way is found again over every point of a place ([`Ground::twins`]).
+const OVER_TWINS: u32 = 10;
 /// Since this one a train stands at a stop no longer than its work takes there
 /// ([`Session::stand`]).
 const NO_LONGER: u32 = 6;
@@ -889,6 +892,11 @@ impl Fleet {
         self.version
     }
 
+    /// Whether a build finds its trains' ways over every point of a place.
+    fn over_twins(&self) -> bool {
+        self.version >= OVER_TWINS
+    }
+
     /// Whether its trains are billed as each week ends.
     fn by_the_week(&self) -> bool {
         self.version >= BY_THE_WEEK
@@ -1658,7 +1666,20 @@ fn from_where_it_stands(
     if far(near) > WORLD_UNITS_PER_CELL {
         return None;
     }
-    let way = ground.way(chain, here, stop).filter(|way| way.len() > 1)?;
+    let long = |way: &Vec<usize>| -> f64 {
+        let points = &ground.chains[chain].points;
+        let legs = way.windows(2);
+        legs.map(|leg| crate::track::distance(points[leg[0]].1, points[leg[1]].1))
+            .sum()
+    };
+    // Of points on one place the one with the shortest way: from another it would go to
+    // where they part and back.
+    let all = ground.chains[chain].points.iter().enumerate();
+    let twins = all.filter(|(index, (_, at))| ground.twins && *index != here && *at == near.1);
+    let begins = std::iter::once(here).chain(twins.map(|(index, _)| index));
+    let ways = begins.filter_map(|from| ground.way(chain, from, stop));
+    let way = ways.min_by(|a, b| long(a).total_cmp(&long(b)));
+    let way = way.filter(|way| way.len() > 1)?;
     let (pieces, points) = way_points(&ground.chains[chain], &ground.paths, &way);
     let path = Path::from_points(pieces, points)?;
     let mut stops = route.way.1.stops[..2].to_vec();
@@ -2461,8 +2482,16 @@ impl Session {
     /// Sends a train of several over its new stops: from where it is, if that
     /// hangs together with them, else from the first. What it carries is lost.
     pub(super) fn send_train(&mut self, id: usize, stops: &[usize], dwell: u64, route: Route) {
-        let ground = self.over_all(Ground::of);
+        let ground = self.ground();
         self.send_train_over(&ground, id, (stops, dwell), route);
+    }
+
+    /// The track with that of others which their trains may run on.
+    fn ground(&self) -> Ground {
+        Ground {
+            twins: self.fleet.as_ref().is_some_and(Fleet::over_twins),
+            ..self.over_all(Ground::of)
+        }
     }
 
     fn send_train_over(
@@ -2862,14 +2891,14 @@ impl Session {
         self.laid_over(rails, false)
     }
 
-    /// The same. For an undo a way is looked for over the points that share a place too, and
-    /// a train that has track under it but could go on only by turning is not lost: it is
-    /// sent anew. A build found the ways otherwise when its orders were kept.
+    /// The same. For an undo a way is looked for over the points that share a place by any
+    /// rules but the first, and a train that has track under it but could go on only by turning
+    /// is not lost: it is sent anew. A build looks for it there since the tenth.
     fn laid_over(&self, rails: &Rails, undone: bool) -> Result<Ways, usize> {
         // By the first rules a train could lose its way, and that kept an undo back.
         let undone = undone && self.fleet.as_ref().is_some_and(|fleet| fleet.version >= 2);
         let ground = Ground {
-            twins: undone,
+            twins: undone || self.fleet.as_ref().is_some_and(Fleet::over_twins),
             ..Ground::of(rails)
         };
         let stations = ground.stations();
@@ -2996,7 +3025,9 @@ impl Session {
             let Some(fleet) = &mut self.fleet else {
                 return;
             };
-            debug_assert!(fleet.version < 2, "train {lost} lost its way to a build");
+            // Before the tenth rules it could, where two points of the track lie on one place, and
+            // a game that is kept under those does.
+            debug_assert!(fleet.version < 10, "train {lost} lost its way to a build");
             let index = fleet.position(lost).expect("a train of the company");
             fleet.trains[index].trip = None;
             let Some((stops, dwell)) = fleet.trains[index].stops.clone() else {
@@ -3049,7 +3080,7 @@ impl Session {
         let Some(mut fleet) = self.fleet.take() else {
             return Fate::RunsOn;
         };
-        let slack = fleet.slack();
+        let (slack, twins) = (fleet.slack(), fleet.over_twins());
         let index = fleet.position(id).expect("a train of the company");
         let train = &mut fleet.trains[index];
         let Ok(route) = route else {
@@ -3066,7 +3097,10 @@ impl Session {
             return Fate::Waits;
         };
         let on = train.trip.as_ref().filter(|_| whole).and_then(|trip| {
-            let ground = self.over_all(Ground::of);
+            let ground = Ground {
+                twins,
+                ..self.over_all(Ground::of)
+            };
             run_on(&ground, trip, train.moved, &route, false, slack)
         });
         if let Some(trip) = on {

@@ -79,6 +79,9 @@ Checks self-skip without `RT3_HOME` (CI).
 | `bot-first-line-v1.md` | What it would cost the bot to have a train in its first year: counted from games that were played, nothing tried | the page names the commits, the lists and the tables |
 | `bot-look-v1.md` | Version 9 of the bot looks round again each quarter while it has no train: its condition, written before its games; built, not judged (#554) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
 | `bot-stations-v1.md` | Version 10 of the bot takes the stations of a line back with it: its condition, written before its games, and 136 pairs judged by it (2026-12-29) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
+| `bot-branch-v1.md` | Version 11 of the bot leaves its own track where that is cheaper than a second line beside it: its condition, two rounds of 136 pairs, the first missed and the second held (2026-12-30) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
+| `bot-works-v1.md` | What industries bring the bot's railway, counted over all maps before anything was built for it (2026-12-30) | the counting examples that the page names |
+| `bot-stops-v1.md` | Version 12 of the bot, stations at industry by its own track: its condition, written before its games; not judged yet | as its condition says |
 | `bot-mirrored-v1.md` | The bot in a mirrored game: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
 | `bot-houses-v1.md` | The bot takes houses down for a line: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
 | `mirror-ten-years-v1.md` | Our bot plays ten years of the original 1.05 by itself, through saves and orders: what stands there, and what one month of ours foretells (#737) | the page names the commands; saves are private |

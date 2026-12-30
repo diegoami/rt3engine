@@ -169,6 +169,7 @@ pub(crate) fn turn(session: Session, kept: Option<&Value>, shunned: Vec<Shunned>
     bot.visible_only = true;
     bot.visible_objectives = true;
     bot.leaves_nothing = true;
+    bot.branches_off = true;
     bot.of_a_save = true;
     bot.sight = Some(Sight::new(bot.towns.len()));
     match kept {

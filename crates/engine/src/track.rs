@@ -2003,6 +2003,26 @@ impl Chain {
         self.way_over(&self.roads(), from, to)
     }
 
+    /// How far each point is from one of them over the chain's lines, whichever way they turn.
+    pub(crate) fn away_from(&self, from: usize) -> Vec<f64> {
+        let roads = self.roads();
+        let mut away = vec![f64::INFINITY; self.points.len()];
+        let mut next = std::collections::BinaryHeap::new();
+        away[from] = 0.0;
+        next.push((std::cmp::Reverse(0u64), from));
+        while let Some((_, at)) = next.pop() {
+            for leg in &roads.leaving[at] {
+                let to = roads.legs[*leg][1];
+                let far = away[at] + roads.lengths[*leg];
+                if far < away[to] {
+                    away[to] = far;
+                    next.push((std::cmp::Reverse((far * 1_024.0) as u64), to));
+                }
+            }
+        }
+        away
+    }
+
     /// The chain's stretches, for more than one [`Chain::way_over`].
     pub(crate) fn roads(&self) -> Roads {
         let legs: Vec<[usize; 2]> = self
