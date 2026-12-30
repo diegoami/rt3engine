@@ -46,6 +46,10 @@ pub(super) struct Stop {
     net: f64,
     cargo: String,
     out: bool,
+    /// The loads of it that lie there and come in a year, and what one gains.
+    lies: f64,
+    a_year: f64,
+    gain: f64,
 }
 
 impl Stop {
@@ -62,6 +66,13 @@ pub(super) struct Told {
     since: u64,
     cost: f64,
     brought: f64,
+    /// What its train should have left in a year, its cargo and whether that comes from there.
+    promised: f64,
+    cargo: String,
+    out: bool,
+    /// The loads of that cargo that should have come in a year, and those that were hauled.
+    loads: [f64; 2],
+    station: Option<usize>,
 }
 
 /// What passes its stations that industry in their reach makes or takes in.
@@ -69,8 +80,10 @@ pub(super) struct Told {
 pub(super) struct Haul {
     /// When the lists were made: the year, and how many stations there were.
     of: (i32, usize),
-    /// By a station's label, what is made there and what is taken in.
-    lists: BTreeMap<String, [BTreeSet<String>; 2]>,
+    /// By a station, what is made in its reach and what is taken in.
+    lists: BTreeMap<usize, [BTreeSet<String>; 2]>,
+    /// What had left it and come to it of each cargo when that was counted last.
+    seen: BTreeMap<(usize, String), [f64; 2]>,
     /// The loads since the beginning, that left works and that came to some.
     pub(super) loads: [f64; 2],
 }
@@ -221,7 +234,8 @@ impl Player {
         let name = self.name_of(works);
         let new = self.add_stop(name.clone(), at, works.works);
         let chains = self.chains();
-        let mut best: Option<(Plan, String, bool)> = None;
+        type Found = (Plan, (f64, String, [f64; 3]), bool);
+        let mut best: Option<Found> = None;
         for other in 0..new {
             let ends = [other, new];
             let away = distance(self.towns[other].at, at);
@@ -237,14 +251,17 @@ impl Player {
                 let all = lots(from, to).into_iter();
                 let all = all.filter(|lot| names.iter().any(|name| *name == lot.cargo));
                 let best = all.max_by(|a, b| (a.gain * a.a_year).total_cmp(&(b.gain * b.a_year)));
-                best.map(|lot| (lot.gain * lot.a_year, lot.cargo.to_string()))
+                best.map(|lot| {
+                    let what = [lot.loads, lot.a_year, lot.gain];
+                    (lot.gain * lot.a_year, lot.cargo.to_string(), what)
+                })
             };
             let made = gains(here, there, &works.trade.makes.iter().collect());
             let taken = gains(there, here, &works.trade.ways.iter().flatten().collect());
             let (cargo, out) = match (made, taken) {
-                (Some(a), Some(b)) if a.0 >= b.0 => (a.1, true),
-                (_, Some(b)) => (b.1, false),
-                (Some(a), None) => (a.1, true),
+                (Some(a), Some(b)) if a.0 >= b.0 => (a, true),
+                (_, Some(b)) => (b, false),
+                (Some(a), None) => (a, true),
                 (None, None) => continue,
             };
             let plan = self.plan(ends, &chains, None);
@@ -254,7 +271,7 @@ impl Player {
         }
         self.session = kept;
         self.take_stop_off(new);
-        let (plan, cargo, out) = best?;
+        let (plan, (_, cargo, [lies, a_year, gain]), out) = best?;
         let upkeep = self
             .session
             .prices()
@@ -270,6 +287,9 @@ impl Player {
             net: plan.net - price * upkeep,
             cargo,
             out,
+            lies,
+            a_year,
+            gain,
         })
     }
 
@@ -306,7 +326,15 @@ impl Player {
             since: self.now(),
             cost: stop.cost,
             brought: 0.0,
+            promised: stop.plan.net,
+            cargo: stop.cargo.clone(),
+            out: stop.out,
+            loads: [stop.a_year, 0.0],
+            station: self.towns[new].station,
         });
+        if self.trace {
+            self.decisions.push(json!({"stop": stop.name, "cargo": stop.cargo, "lies": stop.lies, "a_year": stop.a_year, "gain": stop.gain, "promised": stop.plan.net}));
+        }
         true
     }
 
@@ -382,8 +410,9 @@ impl Player {
         }
     }
 
-    /// Counts the loads of a trip that industry in reach of its ends made or takes in.
-    pub(super) fn count_works_loads(&mut self, ends: [&str; 2], cargo: &str, loads: f64) {
+    /// Counts what its trains hauled since the last time that industry in reach of either end
+    /// made or takes in. A trip's receipt is of the whole round and tells no end.
+    pub(super) fn count_works_loads(&mut self) {
         let of = (self.year(), self.session.built_stations().len());
         if self.haul.of != of {
             self.haul.of = of;
@@ -394,7 +423,7 @@ impl Player {
                 let Some(reach) = self.session.station_reach(station.at, size) else {
                     continue;
                 };
-                let lists = self.haul.lists.entry(station.label.clone()).or_default();
+                let lists = self.haul.lists.entry(station.id).or_default();
                 for one in &all {
                     if distance(reach.middle, one.at) <= reach.radius {
                         lists[0].extend(one.trade.makes.iter().cloned());
@@ -403,10 +432,31 @@ impl Player {
                 }
             }
         }
-        for (side, end) in ends.into_iter().enumerate() {
-            let lists = self.haul.lists.get(end);
-            if lists.is_some_and(|lists| lists[side].contains(cargo)) {
-                self.haul.loads[side] += loads;
+        let now = self.now();
+        for station in self.session.built_stations() {
+            for (cargo, loads) in self.session.hauls(station.id) {
+                let key = (station.id, cargo);
+                let before = self.haul.seen.get(&key).copied().unwrap_or_default();
+                if before == loads {
+                    continue;
+                }
+                let lists = self.haul.lists.get(&station.id);
+                for side in [0, 1] {
+                    let new = loads[side] - before[side];
+                    if lists.is_some_and(|lists| lists[side].contains(&key.1)) {
+                        self.haul.loads[side] += new;
+                    }
+                    let own = |one: &&mut Told| {
+                        now <= one.since + TOLD
+                            && one.station == Some(station.id)
+                            && one.cargo == key.1
+                            && usize::from(!one.out) == side
+                    };
+                    for one in self.told_stops.iter_mut().filter(own) {
+                        one.loads[1] += new;
+                    }
+                }
+                self.haul.seen.insert(key, loads);
             }
         }
     }
@@ -422,6 +472,11 @@ impl Player {
                 "cost": one.cost.round(),
                 "two_full_years": now >= one.since + TOLD,
                 "brought": one.brought.round(),
+                "promised_a_year": one.promised.round(),
+                "cargo": one.cargo,
+                "out": one.out,
+                "loads_a_year_promised": (one.loads[0] * 10.0).round() / 10.0,
+                "loads": (one.loads[1] * 10.0).round() / 10.0,
             })
         });
         let [out, into] = self.haul.loads.map(|loads| (loads * 10.0).round() / 10.0);
@@ -438,6 +493,7 @@ mod tests {
     use crate::player::{controlled_with_objectives, Options, Planning, Style};
     use crate::session_cmd::new_map_session;
     use engine::session::Session;
+    use rt3_kit::events::kind::Period;
     use serde_json::Value;
 
     /// *Ireland* 441: stations at industry by its own track, each with a train, and the same
@@ -475,6 +531,18 @@ mod tests {
         assert_eq!(told(&first, "a station by our own line, at"), stops);
         assert_eq!(told(&first, ": brings "), stops);
         assert_eq!(first.session.state_digest(), again.session.state_digest());
+        // What its stations sent and got is all that its trains hauled, and most of what a stop
+        // is told to have sent left it on the way back of a round that began elsewhere.
+        let game = &first.session;
+        let all = game.hauled(None, Period::LifeToDate).unwrap();
+        let ends = game
+            .built_stations()
+            .iter()
+            .flat_map(|one| game.hauls(one.id));
+        let [out, into] = ends.fold([0.0; 2], |sum, (_, one)| [sum[0] + one[0], sum[1] + one[1]]);
+        assert!(all > 1_000.0, "{all}");
+        assert!((out - all).abs() < 0.01 * all, "{out} left of {all}");
+        assert!((into - all).abs() < 0.01 * all, "{into} came of {all}");
         let before = play(false, Planning::Objective);
         assert!(before.stops["stops"].as_array().unwrap().is_empty());
     }

@@ -81,6 +81,7 @@ A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something o
 | `industries_to_build` | the works on sale to build | the list of works to build | shown |  |
 | `industry` | one of them | its card | shown | the same |
 | `industry_cost` | what new works cost | the list of works to build | shown |  |
+| `hauls` | what each of its stations sent and got of each cargo, for the record of a game alone | decides nothing | no sight |  |
 | `industry_profit` | for the yearly record alone | decides nothing | no sight |  |
 | `industry_rules` | whether the map forbids owning or building works | the pane of works says so | shown |  |
 | `is_express` | for the yearly record alone | decides nothing | no sight |  |

@@ -1553,18 +1553,11 @@ impl Player {
         for one in lost {
             self.note(format!("train {} crashed", one.train));
         }
-        let mut hauled = Vec::new();
         for trip in told_of_trips(&self.session, self.of_a_save) {
             if trip.trip <= self.trips_seen {
                 continue;
             }
             for line in &trip.cargo {
-                hauled.push((
-                    trip.from.clone(),
-                    trip.to.clone(),
-                    line.cargo.clone(),
-                    line.loads,
-                ));
                 let sum = self.goods.entry(line.cargo.clone()).or_default();
                 sum.0 += line.loads;
                 sum.1 += line.dollars;
@@ -1581,9 +1574,7 @@ impl Player {
         self.seen[1] += trains.len() as u64;
         let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
-        for (from, to, cargo, loads) in hauled {
-            self.count_works_loads([&from, &to], &cargo, loads);
-        }
+        self.count_works_loads();
     }
 
     /// What a train brought in the last year.

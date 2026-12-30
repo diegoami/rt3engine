@@ -3330,6 +3330,13 @@ impl Session {
         Some(carriage.traffic(self.tick, station))
     }
 
+    /// The loads of each cargo that left a station and that came to it with the company's trains
+    /// since the game began.
+    pub fn hauls(&self, station: usize) -> Vec<(String, [f64; 2])> {
+        let carriage = self.carriage.as_ref();
+        carriage.map_or_else(Vec::new, |carriage| carriage.hauls(station))
+    }
+
     /// Whether a cargo is one of passengers, mail and troops.
     pub fn is_express(&self, cargo: &str) -> bool {
         let carriage = self.carriage.as_ref();
