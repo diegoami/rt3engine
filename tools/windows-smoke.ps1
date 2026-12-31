@@ -401,9 +401,9 @@ function Click($x, $y) {
     $at = New-Object Win32+POINT
     [Win32]::ClientToScreen($hwnd, [ref]$at) | Out-Null
     Point ($at.X + [Math]::Floor($x * $Scale * $real)) ($at.Y + [Math]::Floor($y * $Scale * $real))
-    foreach ($kind in 0x0002, 0x0004) {
+    foreach ($press in 0x0002, 0x0004) {
         Start-Sleep -Milliseconds 150
-        [Win32]::mouse_event($kind, 0, 0, 0, [UIntPtr]::Zero)
+        [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
     }
 }
 
@@ -545,9 +545,9 @@ try {
             throw "the screen has no room for a window of $size"
         }
         Point ([int](($edge.Left + $edge.Right) / 2)) ($edge.Top + 14)
-        foreach ($kind in 0x0002, 0x0004) {
+        foreach ($press in 0x0002, 0x0004) {
             Start-Sleep -Milliseconds 150
-            [Win32]::mouse_event($kind, 0, 0, 0, [UIntPtr]::Zero)
+            [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
         }
         Start-Sleep -Milliseconds 700
 
