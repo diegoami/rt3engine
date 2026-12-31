@@ -140,6 +140,28 @@ fn a_vote_takes_a_tenth_of_the_shares_and_a_loser_waits_a_year() {
     replays(&boot, &session);
 }
 
+/// The state of a kept game is written down before its first order; one that is replayed asks
+/// for it only at the end, when the player has another company. Both are the same game.
+#[test]
+fn a_change_of_chairs_replays_whenever_the_state_is_asked_for() {
+    let mut holders = chaired(200_000.0);
+    holders.companies[0].books.performance = -90;
+    holders.yours = vec![(OTHERS, 2_000)];
+    let rivals = Rivals::new(holders).expect("one is there");
+    let purse = (400_000, Bars::default());
+    let railways = railways_of(old_railway());
+    let first = begun_with(purse, Some(rivals), railways, Vec::new());
+    for (boot, bought) in [(first, 0), (game_with(-90, Bars::default()), 2)] {
+        let mut session = boot.clone();
+        session.state_digest();
+        buy(&mut session, bought);
+        order(&mut session, SessionOrder::Deal(CHAIR));
+        assert!(session.runs_another());
+        assert_eq!(session.orders().len(), bought + 1);
+        replays(&boot, &session);
+    }
+}
+
 #[test]
 fn a_map_can_bar_it_and_the_games_before_have_none() {
     let takeover = Bars {

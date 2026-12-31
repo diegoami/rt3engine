@@ -194,6 +194,8 @@ impl Session {
     /// Lets the player run the company at a place of the list, and leaves the one they ran
     /// there without a chairman (`0x00428a30`, `0x00427c70`).
     fn change_chairs(&mut self, index: usize) {
+        // What the game began with is asked of the player's place, which another gets now.
+        self.boot_input_digest();
         self.settle_what_is_made(index);
         self.settle_what_is_built();
         self.as_rival(index, Session::settle_what_is_built);
