@@ -1396,15 +1396,14 @@ impl Chrome {
             .iter()
             .map(|medal| medal.split(':').next().unwrap_or(medal))
             .collect();
-        let mut medals = short.join(", ");
+        let lost = state.lost.map(|year| format!(", lost in {year}"));
+        let lost = lost.unwrap_or_default();
+        let mut medals = short.join(", ") + &lost;
         if self.skin.width(&self.board, Face::Body, &medals) > room.w {
             // Their dates alone: the steps have the amounts of the best one
             // within reach, and the briefing has them all.
             let dates = short.iter().map(|medal| medal.split(',').next());
-            medals = dates.flatten().collect::<Vec<_>>().join(", ");
-        }
-        if let Some(year) = state.lost {
-            medals = format!("{medals}, lost in {year}");
+            medals = dates.flatten().collect::<Vec<_>>().join(", ") + &lost;
         }
         write(frame, &medals, room.x, MUTED, edge);
         let mut steps: Vec<(String, bool)> = self

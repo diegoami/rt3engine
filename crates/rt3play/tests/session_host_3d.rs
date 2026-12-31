@@ -1111,9 +1111,10 @@ fn who_draws_is_changed_in_the_game_and_remembered() {
     let plain = host_3d(game_view()).frame().expect("a picture");
     assert!(host.frame().expect("a picture") == plain);
     let words = drawing.change(&mut host);
+    let real = gpu3d::Card::find(gpu3d::Which::Real).is_ok();
     assert_eq!(
-        host.card_name(),
-        None,
+        host.card_name().is_some(),
+        real,
         "from the processor only a real card is taken: {words}"
     );
     assert_eq!(saves.remembered().renderer(), Some(Renderer::Auto));

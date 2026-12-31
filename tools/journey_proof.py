@@ -108,7 +108,8 @@ OPENING = (
       "build-track-path"],
      {"briefing", "company money", "bonds", "question of money", "news: newspaper"}),
     ("play",
-     ["buy-train", "choose-cargo", "assign-schedule", "buy-industry"],
+     ["buy-train", "choose-cargo", "assign-schedule", "build-service", "build-service",
+      "build-service", "buy-industry"],
      {"train window", "cargo choice", "company money", "ledger", "industry",
       "question of industry", "news: question"}),
     ("answer", ["answer-choice"], {"news: question", "news: newspaper"}),
@@ -161,7 +162,9 @@ def not_the_opening_years(processes):
         return f"play: the industry was bought at tick {farm['tick']}, within the year"
     if months(play["date"]) != months("January 1895"):
         return f"play: closed in {play['date']}, not as January 1895 asks"
-    if "news: question" not in play["shown"][-1]:
+    # Under the file menu, by which one quits, the question waits (#769).
+    before = [state for state in play["shown"] if state != ["file menu"]]
+    if not before or "news: question" not in before[-1]:
         return "play: not closed at the question"
     if "news: question" not in answer["shown"][0]:
         return "answer: the question did not come back"

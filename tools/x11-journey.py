@@ -364,7 +364,9 @@ def main():
                     now = states()[-1]
                     if "frame" not in step and not step.get("pauses") and (
                             "file menu" not in now):
-                        now = [one for one in now if not one.startswith("news: ")]
+                        now, wanted = [
+                            [one for one in open_ if not one.startswith("news: ")]
+                            for open_ in (now, wanted)]
                     good = good and now == wanted
                     words += f", open: {', '.join(now) or 'nothing'}"
                 if ran:
