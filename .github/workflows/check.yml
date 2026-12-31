@@ -4,7 +4,7 @@ name: check
 # adapted for the Rust workspace: fmt + clippy + make test.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/track-d-graphics]
   pull_request:
 
 jobs:
@@ -42,7 +42,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Build
         run: cargo build -p rt3play
       - name: Test the sound
         run: cargo test -p sound
+      # What needs an installation or a screen skips itself.
+      - name: Test the window and the tools
+        run: cargo test --no-fail-fast -p rt3play -p rt3ctl

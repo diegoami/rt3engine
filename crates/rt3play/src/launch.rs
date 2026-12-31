@@ -108,13 +108,11 @@ impl Offer {
             };
         }
         if let Some((medal, wins, runs)) = self.sample {
-            return format!("Best test: {} in {wins}/{runs}, easier level", medal.name());
+            return format!("Test: {} in {wins}/{runs}, easier level", medal.name());
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
-                _ if self.map == GOLD_OR_NOTHING => {
-                    "By the map's own fault only gold is given".to_string()
-                }
+                _ if self.map == GOLD_OR_NOTHING => "Only gold, by a fault of the map".to_string(),
                 _ if self.map == BY_ORDERS => "No building: give trains their orders".to_string(),
                 _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
                 "" => "Our test player won no medal here".to_string(),
@@ -124,7 +122,7 @@ impl Offer {
             };
         };
         match self.unjudged {
-            "" => format!("A test won {} here on an easier level", medal.name()),
+            "" => format!("A test won {}, on an easier level", medal.name()),
             GOLD => format!("No gold in this version; a test won {}", medal.name()),
             _ => format!("Only {} here; our test player won it", medal.name()),
         }
@@ -3056,7 +3054,23 @@ impl Launcher {
                 h: r.h - upper,
                 ..r
             };
-            write(frame, &placed.detail, lower, &[Face::Body, Face::Small]);
+            let faces = [Face::Body, Face::Small];
+            let mut detail = placed.detail.as_str();
+            // Of a kept game the last is said that has room: its name stands in the list.
+            if matches!(placed.target, Target::Continue | Target::Look) {
+                let room = [lower.w, lower.h];
+                while self
+                    .skin
+                    .brass_face(&self.board, detail, room, &faces)
+                    .is_none()
+                {
+                    let Some((_, rest)) = detail.split_once(", ") else {
+                        break;
+                    };
+                    detail = rest;
+                }
+            }
+            write(frame, detail, lower, &faces);
         }
     }
 

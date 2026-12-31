@@ -4,7 +4,6 @@
 //!
 //! With `RT3_ORIGINALS_FRAMES=<folder>` it leaves pictures of the screens there. They hold the
 //! original's art: read them, never commit them.
-#![cfg(unix)]
 
 mod common;
 
@@ -13,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use common::{pointer, HEIGHT, WIDTH};
+use common::{link, pointer, HEIGHT, WIDTH};
 use rt3_kit::profile::Profile;
 use rt3play::launch::{Choice, Launcher, Play, Search, Shelf, Started, Target};
 use rt3play::Projection;
@@ -54,7 +53,7 @@ fn installation(temp: &Temp, tag: &str, home: &Path, saves: &[(&str, &[u8])]) ->
         let entry = entry.expect("an entry");
         let name = entry.file_name();
         if !name.eq_ignore_ascii_case("Saved Games") {
-            std::os::unix::fs::symlink(entry.path(), game.join(name)).expect("a link");
+            link(&entry.path(), &game.join(name));
         }
     }
     for (hours, (name, bytes)) in (1..).zip(saves) {

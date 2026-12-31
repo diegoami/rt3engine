@@ -437,33 +437,24 @@ fn the_notes_say_what_was_reached() {
     }
     for (map, words) in [
         ("Go West!", "Track, stations and trains cost money"),
-        ("Eastern Canada", "A test won gold here on an easier level"),
-        ("Eastern China", "Best test: gold in 5/6, easier level"),
-        ("Dutchlantis", "Best test: bronze in 2/6, easier level"),
-        ("Coast to Coast", "A test won gold here on an easier level"),
-        (
-            "Chicago to New York",
-            "Best test: gold in 4/6, easier level",
-        ),
+        ("Eastern Canada", "A test won gold, on an easier level"),
+        ("Eastern China", "Test: gold in 5/6, easier level"),
+        ("Dutchlantis", "Test: bronze in 2/6, easier level"),
+        ("Coast to Coast", "A test won gold, on an easier level"),
+        ("Chicago to New York", "Test: gold in 4/6, easier level"),
         ("Pacific NW", "Our test player won no medal here"),
-        (
-            "Central Pacific",
-            "A test won silver here on an easier level",
-        ),
+        ("Central Pacific", "A test won silver, on an easier level"),
         ("South East Australia", "Our test player won no medal here"),
-        ("Texas Tea", "A test won gold here on an easier level"),
-        ("Germantown", "A test won gold here on an easier level"),
-        (
-            "Orient Express",
-            "A test won silver here on an easier level",
-        ),
-        ("Germany", "A test won silver here on an easier level"),
+        ("Texas Tea", "A test won gold, on an easier level"),
+        ("Germantown", "A test won gold, on an easier level"),
+        ("Orient Express", "A test won silver, on an easier level"),
+        ("Germany", "A test won silver, on an easier level"),
         (
             "East of Mississippi",
-            "A test won silver here on an easier level",
+            "A test won silver, on an easier level",
         ),
-        ("South East USA", "A test won gold here on an easier level"),
-        ("Britain", "A test won gold here on an easier level"),
+        ("South East USA", "A test won gold, on an easier level"),
+        ("Britain", "A test won gold, on an easier level"),
         ("Poland", "Our test player won no medal here"),
     ] {
         assert_eq!(notes[map], words, "{map}");
@@ -680,14 +671,16 @@ fn the_saves_and_the_installation_are_found_where_they_are_named() {
         .map(|shelf| shelf.dir().to_path_buf())
     };
     let home = ("HOME", "/h");
+    // A whole path begins with a drive on Windows.
+    let whole = if cfg!(windows) { "C:\\x" } else { "/x" };
     assert_eq!(find(false, &[]), None);
     assert_eq!(
         find(false, &[home]),
         Some("/h/.local/share/rt3engine/saves".into())
     );
     assert_eq!(
-        find(false, &[home, ("XDG_DATA_HOME", "/x")]),
-        Some("/x/rt3engine/saves".into())
+        find(false, &[home, ("XDG_DATA_HOME", whole)]),
+        Some(Path::new(whole).join("rt3engine").join("saves"))
     );
     assert_eq!(
         find(false, &[home, ("XDG_DATA_HOME", "x")]),
@@ -1350,18 +1343,14 @@ fn every_word_has_room_on_the_start_screens_buttons() {
             (1707, 960),
             (2560, 1440),
         ] {
-            // The plain letters are not made smaller than a dot a pixel: in so small a window the
-            // second line of a button ends in dots.
-            if size.0 < 800 && !skin.installed() {
-                continue;
-            }
             let root = Ok(home.clone().unwrap_or_else(|| temp.stub()));
             let mut screen = Launcher::new(size, Rc::clone(&skin), Some(temp.shelf()), root);
             screen.draw();
-            // At one size all of them, and those with the longest names at each.
+            // At two sizes all of them, and those with the longest names at each.
             let long = ["Chicago to New York", "Mississippi Valley", "Italy"];
             let offers = OFFERS.iter().enumerate();
-            let offers = offers.filter(|(_, one)| size.0 == 1024 || long.contains(&one.map));
+            let offers =
+                offers.filter(|(_, one)| [640, 1024].contains(&size.0) || long.contains(&one.map));
             for (offer, _) in offers {
                 click(&mut screen, Target::Another);
                 click(&mut screen, Target::Offer(offer));
@@ -1389,7 +1378,13 @@ fn every_scenario_stands_clear_of_the_buttons() {
     let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
         return;
     };
-    for size in [(800, 600), (1024, 768), (1707, 960), (2560, 1440)] {
+    for size in [
+        (640, 480),
+        (800, 600),
+        (1024, 768),
+        (1707, 960),
+        (2560, 1440),
+    ] {
         let search = rt3play::launch::Search {
             path: Some(home.clone()),
             ..rt3play::launch::Search::default()
