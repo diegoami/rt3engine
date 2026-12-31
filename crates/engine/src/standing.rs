@@ -491,6 +491,8 @@ pub struct Goods {
     pub value: f32,
     /// The part of that it still pays.
     pub kept: f32,
+    /// What it was worth where it was loaded.
+    pub cost: f32,
 }
 
 /// What a train takes on at a stop.
@@ -982,6 +984,7 @@ fn taken_over(
             loads: car.loads,
             value: car.value,
             kept: car.kept,
+            cost: car.cost,
         })
     });
     // The kinds are of four times each: *CaboA* to *CaboD*.

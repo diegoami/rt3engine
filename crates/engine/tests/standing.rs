@@ -152,6 +152,7 @@ fn loaded(train: Train, version: u32) -> Session {
             loads: 1.0,
             value: 10_000.0,
             kept: 0.9,
+            cost: 0.0,
         }],
         ..train
     }];

@@ -1587,7 +1587,7 @@ fn has_track(ground: &Ground, trip: &Train, moved: f64, slack: f64) -> bool {
 }
 
 /// The trip of a train that runs on from where it is, over the track as it is
-/// now. With `anew` it goes to the first stop of `route`; otherwise it keeps to
+/// now. With `to` it goes to that stop of `route`; otherwise it keeps to
 /// its leg, if that still stands, and takes the ways of `route` from its next
 /// stop. `None` where its track is gone or does not lead to the stops. A point
 /// `slack` behind its head is one it is at.
@@ -1596,7 +1596,7 @@ fn run_on(
     trip: &Train,
     moved: f64,
     route: &Route,
-    anew: bool,
+    to: Option<usize>,
     slack: f64,
 ) -> Option<Train> {
     let old = &trip.movement.path;
@@ -1610,9 +1610,9 @@ fn run_on(
     };
     let (next, _) = trip.schedule_progress();
     // The stop of the route from which on it is taken as it is.
-    let joins = if anew {
-        way.extend(&ground.way(chain, at, anchor(0)?)?[1..]);
-        0
+    let joins = if let Some(to) = to {
+        way.extend(&ground.way(chain, at, anchor(to)?)?[1..]);
+        to
     } else if trip.dwelling() {
         if anchor(next - 1)? != at {
             return None;
@@ -1655,10 +1655,15 @@ fn run_on(
         };
     }
     let distance = head - old.cumulative[tail];
-    Some(if anew {
-        trip.sent_on(schedule, path, distance)
-    } else {
-        trip.laid_again(schedule, path, distance)
+    Some(match to {
+        Some(to) => {
+            // Those before it are passed, or left out.
+            for stop in &mut schedule.stops[..to] {
+                stop.distance = stop.distance.min(distance);
+            }
+            trip.sent_on(schedule, path, distance, to)
+        }
+        None => trip.laid_again(schedule, path, distance),
     })
 }
 
@@ -1727,7 +1732,7 @@ fn from_where_it_stands(
     (stops[0].distance, stops[1].distance) = (0.0, path.length());
     let schedule = Schedule::new(stops, path.length())?;
     let stood = Train::new(consist.clone(), schedule, path)?;
-    run_on(ground, &stood, 0.0, route, true, 0.0)
+    run_on(ground, &stood, 0.0, route, Some(0), 0.0)
 }
 
 /// The cars of a train that was taken over, as the window's own purchase names them.
@@ -2576,7 +2581,7 @@ impl Session {
             let on = train
                 .trip
                 .as_ref()
-                .and_then(|trip| run_on(ground, trip, train.moved, &route, true, slack));
+                .and_then(|trip| run_on(ground, trip, train.moved, &route, Some(0), slack));
             let on = on.or_else(|| {
                 let at = train.stands.filter(|_| self.drives_to_its_first_stop())?;
                 let mut trip = from_where_it_stands(ground, &train.consist, at, &route)?;
@@ -2614,6 +2619,75 @@ impl Session {
         }
         self.fleet = Some(fleet);
         self.follow_ways(Some(id), ground.stations());
+    }
+
+    /// The stop a train goes to, or goes to next from where it stands, by its place among those
+    /// it was given; `None` for one without a way.
+    pub fn bound_for(&self, train: usize) -> Option<usize> {
+        let train = self.fleet.as_ref()?.get(train)?;
+        let (stops, _) = train.stops.as_ref()?;
+        let (next, _) = train.trip.as_ref()?.schedule_progress();
+        Some(next % stops.len().max(1))
+    }
+
+    /// Checks a `HeadFor` as [`Session::apply`] would, without applying it.
+    pub fn check_head_for(&self, train: usize, stop: usize) -> Result<(), HeadRefusal> {
+        self.new_heading(train, stop).map(|_| ())
+    }
+
+    /// Sends a train at once to another of its stops, from where it is and turning there if it
+    /// has to (`0x00514aa0`, `0x004b2f00`; `docs/evidence/send-a-train-v1.md`).
+    pub(super) fn head_for(&mut self, train: usize, stop: usize) -> Result<(), HeadRefusal> {
+        let trip = self.new_heading(train, stop)?;
+        let to = trip.schedule.stops[trip.schedule_progress().0].station.slot;
+        let Some(mut fleet) = self.fleet.take() else {
+            return Err(HeadRefusal::OneTrain);
+        };
+        if let Some(index) = fleet.position(train) {
+            let train = &mut fleet.trains[index];
+            train.trip = Some(trip);
+            if let Some(carriage) = &self.carriage {
+                carriage.send_elsewhere(self.tick, &mut train.aboard, to);
+            }
+            self.leave_a_stop(train);
+        }
+        self.fleet = Some(fleet);
+        self.follow_ways(Some(train), self.ground().stations());
+        Ok(())
+    }
+
+    /// The trip of a train that is sent to another of its stops.
+    fn new_heading(&self, id: usize, stop: usize) -> Result<Train, HeadRefusal> {
+        let fleet = self.fleet.as_ref().ok_or(HeadRefusal::OneTrain)?;
+        let index = fleet.position(id);
+        let index = index.ok_or(HeadRefusal::UnknownTrain { train: id })?;
+        let train = &fleet.trains[index];
+        let known = train.stops.as_ref().zip(train.route.as_ref());
+        let ((stops, _), route) = known.ok_or(HeadRefusal::NoStops)?;
+        let trip = train.trip.as_ref().ok_or(HeadRefusal::NoStops)?;
+        let count = stops.len();
+        if stop >= count {
+            return Err(HeadRefusal::UnknownStop { stop, count });
+        }
+        let (next, _) = trip.schedule_progress();
+        if next % count == stop {
+            return Err(HeadRefusal::BoundForIt);
+        }
+        if trip.dwelling() && (next - 1) % count == stop {
+            return Err(HeadRefusal::StandsThere);
+        }
+        // The first is the ring's last, after which it goes round again.
+        let ring = route.way.1.stops.len();
+        let to = if stop == 0 && ring > count {
+            count
+        } else {
+            stop
+        };
+        let slack = fleet.slack();
+        let ground = self.ground();
+        let sent = run_on(&ground, trip, train.moved, route, Some(to), slack);
+        let sent = sent.filter(|trip| self.is_fed(id, &trip.movement.path));
+        sent.ok_or(HeadRefusal::NoWay)
     }
 
     /// A trip of a train that is set on its first stop.
@@ -3009,7 +3083,7 @@ impl Session {
             let route = rails.route_on(found, &way, &ring(stops), *dwell);
             let route = route.map_err(|_| train.id)?;
             let slack = fleet.slack();
-            match run_on(&ground, trip, train.moved, &route, false, slack) {
+            match run_on(&ground, trip, train.moved, &route, None, slack) {
                 Some(trip) => Ok(Some((route, trip))),
                 None if undone && has_track(&ground, trip, train.moved, slack) => {
                     anew.push(train.id);
@@ -3192,7 +3266,7 @@ impl Session {
                 twins,
                 ..self.over_all(Ground::of)
             };
-            run_on(&ground, trip, train.moved, &route, false, slack)
+            run_on(&ground, trip, train.moved, &route, None, slack)
         });
         if let Some(trip) = on {
             (train.route, train.trip) = (Some(route), Some(trip));

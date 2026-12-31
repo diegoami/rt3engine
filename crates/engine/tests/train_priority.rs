@@ -6,8 +6,8 @@ mod ore;
 
 use engine::prices::{LocomotivePrice, Prices};
 use engine::session::{
-    NameRefusal, Priority, Refusal, RetireRefusal, Session, SessionOrder, TrainStatus, Work,
-    TRAINS_VERSION,
+    HeadRefusal, NameRefusal, Priority, Refusal, RetireRefusal, Session, SessionOrder, TrainStatus,
+    Work, TRAINS_VERSION,
 };
 use ore::*;
 
@@ -218,4 +218,85 @@ fn a_train_says_whether_it_unloads_or_loads() {
     // A game of one speed for all tells no work apart.
     let work = status(&session, train).work;
     assert!(matches!(work, None | Some(Work::Loading)), "{work:?}");
+}
+
+/// A train with three stops is sent forwards and back among them, from the line and from a
+/// stop, and goes round as before from the one it was sent to (#764).
+#[test]
+fn a_train_goes_on_from_the_stop_it_is_sent_to() {
+    let mut session = laid();
+    let between = SessionOrder::BuildStationOnTrack {
+        path: 0,
+        at: [1_700.0, 1_500.0],
+        flipped: false,
+        size: Default::default(),
+    };
+    order(&mut session, between);
+    let half = session.built_stations()[2].id;
+    let assign = |session: &mut Session, stops: Vec<usize>| {
+        let buy = SessionOrder::BuyTrain {
+            locomotive: "Quick".to_string(),
+            cars: vec!["Boxcar".to_string()],
+        };
+        order(session, buy);
+        let train = session.player_train_id();
+        let assign = SessionOrder::AssignSchedule {
+            train,
+            stops,
+            dwell_ticks: 2,
+        };
+        order(session, assign);
+        train
+    };
+    let train = assign(&mut session, vec![MINE, half, TOWN]);
+    let head_for =
+        |session: &mut Session, stop: usize| session.apply(SessionOrder::HeadFor { train, stop });
+    // The next stops it comes to, by their places.
+    let calls = |session: &mut Session, count: usize| {
+        let mut found = Vec::new();
+        let mut bound = session.bound_for(train).expect("a way");
+        for _ in 0..2_000 {
+            session.step();
+            let now = session.bound_for(train).expect("a way");
+            if now != bound {
+                found.push(bound);
+                bound = now;
+            }
+            if found.len() == count {
+                return found;
+            }
+        }
+        panic!("{found:?}");
+    };
+    // From the first stop, where it stands, past the second.
+    assert_eq!(session.bound_for(train), Some(1));
+    let stands = Err(Refusal::Head(HeadRefusal::StandsThere));
+    assert_eq!(head_for(&mut session, 0), stands);
+    head_for(&mut session, 2).expect("to the town");
+    assert!(!status(&session, train).trip.expect("a trip").dwelling());
+    assert_eq!(calls(&mut session, 5), [2, 0, 1, 2, 0]);
+    // On the way to the second, back to the first, and then to the last.
+    session.step_ticks(4);
+    assert_eq!(session.bound_for(train), Some(1));
+    let place = head(&session, train);
+    head_for(&mut session, 0).expect("back to the mine");
+    assert_eq!(head(&session, train), place);
+    head_for(&mut session, 2).expect("to the town");
+    assert_eq!(head(&session, train), place);
+    head_for(&mut session, 0).expect("back to the mine");
+    assert_eq!(calls(&mut session, 4), [0, 1, 2, 0]);
+    // A train that is stopped takes it and stays where it is.
+    session.step_ticks(4);
+    set(&mut session, train, Priority::Stopped);
+    session.step();
+    let place = head(&session, train);
+    head_for(&mut session, 2).expect("to the town");
+    session.step_ticks(20);
+    assert_eq!(head(&session, train), place);
+    set(&mut session, train, Priority::Normal);
+    assert_eq!(calls(&mut session, 2), [2, 0]);
+
+    let other = SessionOrder::HeadFor { train: 9, stop: 0 };
+    let unknown = HeadRefusal::UnknownTrain { train: 9 };
+    assert_eq!(session.apply(other), Err(Refusal::Head(unknown)));
 }

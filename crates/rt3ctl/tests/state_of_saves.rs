@@ -442,6 +442,69 @@ fn a_record_makes_a_train_famous_and_its_passengers_pay_more() {
     assert_eq!(session.train_name(first), Some("Bath Flyer"));
 }
 
+/// A train that is sent to another of its stops turns where it is, and what it has aboard loses
+/// by it (#764). The numbers are the original's own, from saves before and after a click on the
+/// arrow (`docs/evidence/send-a-train-v1.md`): of the clothing, 0.98344 is kept, then 0.89493 and
+/// 0.81438, and it is worth $12,457.5, nothing where it came from, and $8,256 to Gloucester again.
+#[test]
+fn a_train_sent_to_another_stop_turns_and_its_load_loses() {
+    use engine::session::{HeadRefusal, Refusal, SessionOrder};
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let pair = Pair::new("head-for", VANILLA);
+    assert!(pair.begin(&path).status.success());
+    let mut session = pair.open();
+    let train = session.trains()[0].id;
+    let worth = |session: &engine::session::Session| {
+        let aboard = session.aboard_train(train);
+        assert_eq!((aboard.len(), aboard[0].cargo.as_str()), (1, "Clothing"));
+        aboard[0].dollars
+    };
+    let head = |session: &mut engine::session::Session, stop: usize| {
+        session.apply(SessionOrder::HeadFor { train, stop })
+    };
+    let refused = |why: HeadRefusal| Err(Refusal::Head(why));
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 2.0, "{a} and not {b}");
+    // It is on its way from Bath to Gloucester.
+    assert_eq!(session.bound_for(train), Some(1));
+    near(worth(&session), 12_457.5 * 0.983_44);
+    assert_eq!(head(&mut session, 1), refused(HeadRefusal::BoundForIt));
+    let unknown = HeadRefusal::UnknownStop { stop: 2, count: 2 };
+    assert_eq!(head(&mut session, 2), refused(unknown));
+    let before = session.trains()[0].drawn.expect("a trip").movement.clone();
+    assert!(before.speed > 0.0);
+
+    head(&mut session, 0).expect("back to Bath");
+    assert_eq!(session.bound_for(train), Some(0));
+    near(worth(&session), 0.0);
+    let now = session.trains()[0].drawn.expect("a trip").movement.clone();
+    let place = |movement: &engine::movement::Movement| movement.position().1;
+    assert_eq!(place(&now), place(&before));
+    assert_eq!(now.speed, before.speed, "it keeps its speed");
+    head(&mut session, 1).expect("and on to Gloucester");
+    near(worth(&session), 8_256.0 * 0.814_38);
+
+    // Back again it brings nothing, and is on its rounds as before.
+    head(&mut session, 0).expect("back to Bath");
+    let revenue = session.player().revenue;
+    let mut ticks = 0;
+    while session.bound_for(train) == Some(0) {
+        session.step();
+        ticks += 1;
+        assert!(ticks < 60, "it does not come to Bath");
+    }
+    assert_eq!(session.player().revenue, revenue);
+    let stands = session.trains()[0].trip.expect("a trip").dwelling();
+    assert!(stands);
+    assert_eq!(head(&mut session, 0), refused(HeadRefusal::StandsThere));
+    while session.player().revenue == revenue {
+        session.step();
+        ticks += 1;
+        assert!(ticks < 600, "it brings nothing in all that time");
+    }
+}
+
 /// One kept game of each kind goes on to the state it came to when it was made.
 #[test]
 fn kept_games_from_saves_go_on_as_they_were() {

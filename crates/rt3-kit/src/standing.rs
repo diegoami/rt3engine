@@ -62,6 +62,7 @@ const CAR_CARGO_AT: usize = 0x38c;
 const CAR_LOADS_AT: usize = 0x398;
 const CAR_VALUE_AT: usize = 0x39c;
 const CAR_KEPT_AT: usize = 0x3a0;
+const CAR_COST_AT: usize = 0x3a4;
 
 /// Everything that stands on a map and belongs to somebody.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -198,6 +199,8 @@ pub struct Goods {
     pub value: f32,
     /// The part of that it still pays.
     pub kept: f32,
+    /// What it was worth where it was loaded.
+    pub cost: f32,
 }
 
 /// A stop of a train, and what it is told to take on there.
@@ -480,6 +483,7 @@ fn goods(cars: &crate::sparse::SparseBlobCollection, slot: usize) -> Option<Good
         loads: part(CAR_LOADS_AT)?,
         value: part(CAR_VALUE_AT)?,
         kept: part(CAR_KEPT_AT)?,
+        cost: part(CAR_COST_AT)?,
     };
     (goods.loads > 0.0).then_some(goods)
 }

@@ -16,7 +16,7 @@ It is looked at as a train comes to a station that is its stop, not to a service
 | It has at least one car with cargo of the express kind (passengers, mail, troops) | the train's `+0xfb`, counted as cars are coupled (`0x004a9cfe`) |
 | The map does not have the slow date | the scenario's `+0x4aeb` |
 
-Then its mean speed becomes the record. **One that is above the record, and not by enough, changes nothing.** The mean begins anew after each look.
+Then its mean speed becomes the record. **One that is above the record, and not by enough, changes nothing.** The mean begins anew after each look, and goes on over a stop at a tower (measured in *Italy*: 23.5 over 1,285 steps before one, 22.2 over 1,365 after it).
 
 ## Whose record
 
@@ -70,7 +70,6 @@ Test: `a_record_makes_a_train_famous_and_its_passengers_pay_more`, on a save of 
 
 - The purchase window that hands a name on: when it does.
 - What a player sees when the locomotive of a famous train is changed.
-- Whether a mean is kept over a stop at a tower. By the reading it is.
 
 ## Reproduce
 

@@ -416,6 +416,19 @@ impl Log {
                 }
                 (Topic::Trains, words, None, of)
             }
+            SessionOrder::HeadFor { train, stop } => {
+                let name = train_called(session, *train);
+                let found = session.trains().into_iter().find(|one| one.id == *train);
+                let route = found.as_ref().and_then(|one| one.route);
+                let to = route.and_then(|(_, schedule)| schedule.stops.get(*stop));
+                let to = to.map_or("another stop", |to| session.called(&to.station.label));
+                (
+                    Topic::Trains,
+                    format!("{name} goes to {to} at once"),
+                    None,
+                    Of::Other,
+                )
+            }
             SessionOrder::NameTrain { train, .. } => {
                 let words = match session.train_name(*train) {
                     Some(name) => format!("Train {train} is called {name}"),

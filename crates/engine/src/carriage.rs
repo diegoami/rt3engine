@@ -76,6 +76,8 @@ const COMFORT: [f32; 4] = [0.9, 1.0, 1.1, 1.2];
 const DINING: f64 = 1.2;
 /// What they pay to board a famous train, of what they would another (`0x004679b6`).
 const FAMOUS: f64 = 1.2;
+/// What each car keeps of its worth as its train is sent to another stop (`0x0041b9e0`).
+const SENT_ELSEWHERE: f32 = 0.91;
 /// Where somebody goes who goes to no town: a farm or a mine.
 pub const COUNTRY: &str = "the country";
 /// The version of the rules of passengers, mail and troops a new game is started with
@@ -537,6 +539,9 @@ struct Car {
     value: f32,
     /// The part of the value that is left.
     kept: f32,
+    /// What goods were worth where they were loaded. A view, not in the digest: it follows from
+    /// the loading, and is asked for where the train is sent to another stop.
+    cost: f32,
 }
 
 /// Loads of one cargo and the dollars that go with them.
@@ -1570,6 +1575,7 @@ impl Carriage {
                 loads: 0.0,
                 value: 0.0,
                 kept: 1.0,
+                cost: 0.0,
             };
             fill(&mut freight, &mut car);
             aboard.push(car);
@@ -1708,6 +1714,7 @@ impl Carriage {
                 loads: car.loads,
                 value: car.value,
                 kept: car.kept,
+                cost: car.cost,
             })
         });
         Aboard {
@@ -1758,6 +1765,21 @@ impl Carriage {
             (aboard.day..day).fold(worth, |worth, _| worth * keeps)
         };
         aboard.cars.iter().map(car).sum()
+    }
+
+    /// The train is sent to another stop than the one it was loaded for (`0x004abca0`). Goods
+    /// are priced anew for it, as the difference alone, without the terms of the game. They
+    /// bring nothing where they came from, and passengers, mail and troops bring nothing
+    /// anywhere, not even at the stop they boarded for.
+    pub(crate) fn send_elsewhere(&self, tick: u64, aboard: &mut Aboard, to: usize) {
+        let freight = self.freight(tick);
+        let back = aboard.origin == Some(to);
+        for car in aboard.cars.iter_mut().filter(|car| car.loads > 0.0) {
+            let goods = !back && freight.express_kind(car.cargo).is_none();
+            let price = goods.then(|| freight.stop_price(to, car.cargo)).flatten();
+            car.value = price.map_or(0.0, |price| price as f32 * car.loads - car.cost);
+            car.kept *= SENT_ELSEWHERE;
+        }
     }
 
     /// What a car would bring now: passengers a fifth more with a dining car (`0x0041bf90`).
@@ -2112,6 +2134,7 @@ fn fill_car(freight: &mut Freight, car: &mut Car, from: usize, to: usize, terms:
         value(price as f32, taken, terms, freight.pays_losses())
     });
     car.take_on(taken.loads, value);
+    car.cost += taken.worth;
 }
 
 impl Car {
@@ -2194,6 +2217,7 @@ mod tests {
                 loads: 0.5,
                 value: 5_000.0,
                 kept: 1.0,
+                cost: 0.0,
             };
             let goods = Taken {
                 loads: 0.5,
