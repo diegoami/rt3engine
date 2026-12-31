@@ -13,13 +13,13 @@ Needs Rust, a desktop that is unlocked, and a screen with room for a window of 1
 1. It prints the graphics card and its driver, and builds `rt3play` and `rt3ctl`.
 2. A test plays *Go West!* without a window, drawn by this PC's own card, and writes down every click and the picture that must follow (`crates/rt3play/tests/rehearsal.rs`).
 3. `tools/windows-smoke.ps1` clicks the same in the real window: the start screen at 640 x 480 and 800 x 600, then the game at **640 x 480** (sandbox), **800 x 600** (with money) and **1280 x 960** (sandbox). Each game is begun, closed before the train is bought, opened again, won, closed, and opened once more.
-4. After each click it compares the window with the test's picture, and the title with the orders and the medal. Each closed game is replayed by `rt3ctl` and must come to the same state. Where a card draws, the world's part of the window is left out, for its sea moves.
+4. After each click it compares the window with the test's picture, and the title with the orders and the medal. Each closed game is replayed by `rt3ctl` and must come to the same state. What stands open over the world is compared at every click, also after the clock ran. Where a card draws, the world's part of the window is left out, for its sea moves.
 
 **Then look at the pictures**, one for each click, in `target\windows-play\<time>\`: is a word cut, does a thing cover another? They show the original's art: keep them private. `record.json` in each folder says who drew and what was seen.
 
 | Ends with | Means |
 |---|---|
-| 0 | all checks passed |
+| 0 | every check that was made passed. The last lines, and `pictures` in each `record.json`, name the pictures that were **not** compared with the test's, for the clock had run: those only a person can judge |
 | 1 | a check failed, or something is missing: the lines with `FAIL`, or the last one, say what |
 | 2 | this desktop lets no program move the pointer or read the screen, as in a sandbox or a locked session. It prints the same journey in ten steps for a hand |
 
@@ -32,6 +32,17 @@ Needs Rust, a desktop that is unlocked, and a screen with room for a window of 1
 | The start screen, two sizes | Windows Server of GitHub's checks, the system's pointer, no graphics card | passed, no pixel differs |
 | *Go West!* to gold, three sizes, with a card's camera | Linux, PowerShell 7, the same script with stand-ins for its few calls to Windows; the card is a program that acts as one | passed, no pixel outside the world differs |
 | The same by the processor, 640 x 480 | the same | passed |
-| ***Go West!* on Windows, on a real card** | | **nobody has run it yet** |
+| ***Go West!* on Windows, on a real card**, three sizes, twice (2026-12-31) | the owner's PC: Windows 11 at 100 %, NVIDIA GeForce RTX 4090 Laptop GPU (Dx12), driver 32.0.16.2114 | gold in all three, no crash, every closed game replayed to its state; **the file menu lay over the outcome's sheet** (#769, mended since). The script did not say so, nor that it compares no picture after the clock ran (#770, mended since) |
 
-Two faults of the older script were found on the way, and it could not have passed anywhere: its own click overwrote the name of the plan's kind, and it took the processor's camera for the card's, whose view is another, so that a click into the world hit another place. It also did not know that Windows enlarges a program on a screen set to more than 100 %. It now asks Windows for the program's own size, and places its clicks by the window's real one if that is refused; **on such a screen it has not been tried**.
+Two faults of the older script were found on the way, and it could not have passed anywhere: its own click overwrote the name of the plan's kind, and it took the processor's camera for the card's, whose view is another, so that a click into the world hit another place. It also did not know that Windows enlarges a program on a screen set to more than 100 %. It now asks Windows for the program's own size, and places its clicks by the window's real one if that is refused; **on such a screen it has not been tried**, and as no picture can be compared there the run fails and asks for 100 % (#771).
+
+## The tests on Windows
+
+The project's checks run on a Windows without a game and without a graphics card, so what needs either skips itself there. With both, on a PC like the owner's:
+
+```powershell
+$env:RT3_HOME = "C:\the folder of the game"
+cargo test --workspace --no-fail-fast
+```
+
+In round 2 of the review of `v0.12.0` four of these tests failed there and passed on Linux: they took for granted a card that is a program, a folder with nothing beside the game, and Linux' sines for a game from before `angles` (#768).

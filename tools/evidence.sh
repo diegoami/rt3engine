@@ -287,6 +287,8 @@ produce() {
         rm -f "$tmp"
         return 2
     fi
+    # Python ends a printed line with a carriage return too on Windows (#768).
+    tr -d '\r' < "$tmp" > "$tmp.lf" && mv "$tmp.lf" "$tmp" || return 2
     finish "$target" "$tmp"
 }
 

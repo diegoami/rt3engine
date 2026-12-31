@@ -223,10 +223,21 @@ fn a_run_without_the_option_prints_what_it_always_did() {
 }
 
 /// A listing with the profile's name for the folder's own, which a player's installation has
-/// (#757): the digests are of copies with that name.
+/// (#757), and with nothing beside the game: the digests are of copies like that.
 fn by_its_profiles_name(listed: &str, home: &Path, profile: Profile) -> String {
     let folder = home.file_name().and_then(|name| name.to_str());
-    listed.replace(folder.expect("a name in UTF-8"), profile.id())
+    let listed = listed.replace(folder.expect("a name in UTF-8"), profile.id());
+    // The copies have nothing beside the game, and a player's folder may (#768).
+    let number = |word: &str| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit());
+    let lines = listed.split('\n').map(|line| {
+        if !line.starts_with("not counted: ") {
+            return line.to_string();
+        }
+        let words = line.split(' ');
+        let words = words.map(|word| if number(word) { "0" } else { word });
+        words.collect::<Vec<_>>().join(" ")
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// The listings, which do not ask whose folder it is, and those of a named

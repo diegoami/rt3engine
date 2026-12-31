@@ -1612,7 +1612,7 @@ impl Launcher {
     }
 
     /// A new game is offered of the scenario that was played last.
-    fn offer_the_last(&mut self) {
+    pub fn offer_the_last(&mut self) {
         let last = self.games.iter().find_map(|game| game.about.as_ref().ok());
         let offers = || OFFERS.iter();
         let at = last.and_then(|last| {

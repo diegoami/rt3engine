@@ -89,16 +89,17 @@ def years():
              ("build-trackside-station", 0), ("build-track-path", 0)],
             [["briefing"], [], ["company money"], ["bonds"],
              ["bonds", "question of money"], [], ["news: newspaper"], [], ["file menu"]]),
-        one("play", game(0, 4), game(720, 8), "January 1895",
+        one("play", game(0, 4), game(720, 11), "January 1895",
             [("buy-train", 0), ("choose-cargo", 0), ("assign-schedule", 0),
+             ("build-service", 0), ("build-service", 0), ("build-service", 0),
              ("buy-industry", 371)],
             [[], ["train window"], ["cargo choice", "train window"], [],
              ["company money"], ["ledger"], [], ["industry"], ["question of industry"],
              [], ["news: question"], ["file menu", "news: question"]]),
-        one("answer", game(720, 8), game(1842, 9), "February 1898",
+        one("answer", game(720, 11), game(1842, 12), "February 1898",
             [("answer-choice", 720)],
             [["news: question"], [], ["news: newspaper"], [], ["file menu"]]),
-        one("return", game(1842, 9), game(1842, 9), "February 1898", [],
+        one("return", game(1842, 12), game(1842, 12), "February 1898", [],
             [[], ["company money"], [], ["file menu"]]),
     ]
 
@@ -158,11 +159,16 @@ class Years(unittest.TestCase):
         self.refused("never seen", lambda all: all[3].update(shown=[]))
 
     def test_a_year_is_run_and_the_question_waits(self):
-        self.refused("within the year", lambda all: all[1]["ordered"][3].update(tick=359))
+        self.refused("within the year", lambda all: all[1]["ordered"][6].update(tick=359))
         self.refused("before the train was sent", lambda all: all[1]["ordered"][2].update(
             tick=1))
         self.refused("not as January 1895", lambda all: all[1].update(date="May 1894"))
         self.refused("not closed at the question", lambda all: all[1]["shown"].append([]))
+        self.refused("not closed at the question",
+                     lambda all: all[1]["shown"].extend([[], ["file menu"]]))
+        waits = years()
+        waits[1]["shown"][-1] = ["file menu"]
+        self.assertIsNone(not_the_opening_years(waits))
         self.refused("did not come back", lambda all: all[2]["shown"].insert(0, []))
         self.refused("asked again", lambda all: all[3]["shown"].append(["news: question"]))
         self.refused("when it did not run",
@@ -179,7 +185,7 @@ class Years(unittest.TestCase):
         self.refused("rt3ctl gold", lambda all: all[1].update(
             replayed_outcome="gold in January 1895"))
         self.refused("changed the game", lambda all: all[3].update(
-            closed=game(1843, 9), replayed=game(1843, 9)["digest"]))
+            closed=game(1843, 12), replayed=game(1843, 12)["digest"]))
 
     def test_what_the_program_says_is_read_without_the_days_number(self):
         self.assertEqual(shown("shows: nothing\n"), [])

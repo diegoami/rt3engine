@@ -26,7 +26,7 @@ By measure alone, without looking: *War Effort*, each of the games above at the 
 ## What was found, and mended
 
 1. **Every sheet had lost its wooden frame,** at every size: [original-buttons-v1.md](original-buttons-v1.md) has how.
-2. Two sheets could stand on each other with their buttons, in seven pairs. Now the newest stands alone, news and an outcome that come by themselves wait for it, and the answer to one's own deal is told at once.
+2. Two sheets could stand on each other with their buttons, in seven pairs. Now the newest stands alone (the file menu too, which was forgotten here and stood over the outcome's sheet until round 2 of the review, #769), news and an outcome that come by themselves wait for it, and the answer to one's own deal is told at once.
 3. The goal's headline was cut inside a word, and the hint in the bar lost its end at 1024 wide. The bot's button makes way for the hint; the menu has it too.
 4. Cut as well: what a click on a stop does, long names on the cargo map, the second half of the bonds' advice, the last line of a long note.
 5. The table of cargo at a station had arrows and no scrollbar.

@@ -32,11 +32,12 @@ fn card() -> Option<Card> {
 
 /// The same as a real card draws, with four samples a pixel, and with one.
 fn cards() -> Vec<Card> {
-    let Some(card) = card() else {
+    if card().is_none() {
         return Vec::new();
-    };
-    let smooth = Card::find_with(Which::Any, Some(4)).expect("the same with four samples");
-    vec![card, smooth]
+    }
+    // Each asked for by its number: a real card takes four by itself (#768).
+    let with = |samples| Card::find_with(Which::Any, Some(samples)).expect("the same card again");
+    vec![with(1), with(4)]
 }
 
 fn level(height: i64) -> TerrainLayer {
