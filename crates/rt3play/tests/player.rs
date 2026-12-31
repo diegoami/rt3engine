@@ -132,8 +132,10 @@ fn scenarios_end_as_the_record_says() {
     // and cities pay (`weather` 1, `city_bonus` 1) that one comes to silver, and of seeds 7 to 14
     // three win gold: 8, 10 and 14. With every building where the original puts it
     // (`opening` 2) seed 8 comes to it a year and two months sooner.
+    // And five months later since a train can be famous (`trains` 11): without that rule the
+    // same program still wins it in February 1912.
     assert!(gold(canada.outcome), "{}", canada.outcome.describe());
-    assert_eq!(canada.outcome.describe(), "gold in February 1912");
+    assert_eq!(canada.outcome.describe(), "gold in July 1912");
     // The map asks once on the way, and is answered (#397).
     let answers = canada.orders().iter();
     let answers = answers.filter(|one| matches!(one.order, SessionOrder::AnswerChoice { .. }));
@@ -153,7 +155,7 @@ fn scenarios_end_as_the_record_says() {
     // It laid second tracks where its trains had waited (#427).
     let second = canada.orders().iter();
     let second = second.filter(|one| matches!(one.order, SessionOrder::DoubleTrack { .. }));
-    assert_eq!(second.count(), 9);
+    assert_eq!(second.count(), 11);
     // It has bought works by the time it wins.
     assert_eq!(canada.session.industries_owned(), 36);
     assert!(canada.session.industry_profit(false) > Some(0.0));
@@ -239,10 +241,11 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
     // here with a silver in September 1929, has it in January 1928, on the first day that gives
     // medals, and shows nothing of what is meant here any more; seed 8, with a silver in the
     // fifth and last year that gives them, shows best that it plays on.
+    // Since a train can be famous (`trains` 11) it is a month sooner.
     let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 8, true).expect("a start");
     let watched = bot(start, "Rhodes Unfinished", 8, &mut |_, _| true);
     let (rhodes, _) = watched.expect("a play");
-    assert_eq!(rhodes.outcome().describe(), "silver in October 1932");
+    assert_eq!(rhodes.outcome().describe(), "silver in September 1932");
     // In its last five years it goes on buying and does not run down.
     let from = rhodes.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);

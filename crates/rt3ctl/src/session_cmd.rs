@@ -435,6 +435,8 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused a `ReplaceLocomotive`.
     ReplaceRefused(String),
+    /// The engine refused a `HeadFor`.
+    HeadRefused(String),
     /// The engine refused a `NameTrain` or a `NameStation`.
     NameRefused(String),
     /// The engine refused an order that takes something down.
@@ -473,6 +475,7 @@ impl fmt::Display for Refusal {
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::ReplaceRefused(detail) => ("ReplaceRefused", detail),
+            Refusal::HeadRefused(detail) => ("HeadRefused", detail),
             Refusal::NameRefused(detail) => ("NameRefused", detail),
             Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
             Refusal::CargoRefused(detail) => ("CargoRefused", detail),
@@ -1128,7 +1131,7 @@ pub(crate) struct ImportedRules {
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
-const STATE_VERSION: u32 = CARS_SINCE;
+const STATE_VERSION: u32 = HELD_SINCE;
 pub(crate) const DENSITY_SINCE: u32 = 2;
 /// Since this one the industries keep the books they have in the save.
 pub(crate) const BOOKS_SINCE: u32 = 3;
@@ -1152,6 +1155,9 @@ pub(crate) const EXTRAS_SINCE: u32 = 9;
 pub(crate) const WARNED_SINCE: u32 = 10;
 /// Since this one a stop where each car is chosen by itself stays so.
 pub(crate) const CARS_SINCE: u32 = 11;
+/// Since this one trains keep their priority, those that the player stopped stay so, and one
+/// that has broken down is not mended by the import.
+pub(crate) const HELD_SINCE: u32 = 12;
 
 /// The rules of an imported game that have had one version so far, by their names in a
 /// boot. Its checkpoint has them all, so that the next version of one can tell its games.
@@ -2171,6 +2177,9 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::SetPriority { train, priority } => {
             json!({"set-priority": {"priority": priority.word(), "train": train}})
         }
+        SessionOrder::HeadFor { train, stop } => {
+            json!({"head-for": {"stop": stop, "train": train}})
+        }
         SessionOrder::NameTrain { train, name } => {
             json!({"name-train": {"name": name, "train": train}})
         }
@@ -2722,6 +2731,15 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 priority: found.ok_or_else(|| {
                     format!("bad priority {priority}: stopped, low, normal or high")
                 })?,
+            })
+        }
+        "head-for" => {
+            let [stop, train] = members(fields, &["stop", "train"], name)?[..] else {
+                unreachable!("two members")
+            };
+            Ok(SessionOrder::HeadFor {
+                train: whole(train, "train")?,
+                stop: whole(stop, "stop")?,
             })
         }
         "name-train" | "name-station" => {
@@ -4495,6 +4513,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
         OrderRefusal::Replace(refusal) => Refusal::ReplaceRefused(format!("{refusal:?}")),
+        OrderRefusal::Head(refusal) => Refusal::HeadRefused(format!("{refusal:?}")),
         OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
         OrderRefusal::Double(refusal) => {
             Refusal::TrackRefused(format!("{}: {refusal:?}", refusal.name()))
@@ -5784,6 +5803,7 @@ mod tests {
                 train: 3,
                 priority: Priority::Stopped,
             },
+            SessionOrder::HeadFor { train: 3, stop: 1 },
             SessionOrder::NameTrain {
                 train: 3,
                 name: "The \"Flyer\" | 1".to_string(),
@@ -6168,6 +6188,10 @@ mod tests {
                     priority: Priority::High,
                 },
                 r#"{"set-priority":{"priority":"high","train":2}}"#,
+            ),
+            (
+                SessionOrder::HeadFor { train: 2, stop: 1 },
+                r#"{"head-for":{"stop":1,"train":2}}"#,
             ),
             (
                 SessionOrder::NameStation {

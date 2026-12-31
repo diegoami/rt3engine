@@ -41,6 +41,7 @@ mod rivals;
 mod services;
 mod signs;
 mod standing;
+pub(crate) use standing::left_out;
 mod takedown;
 mod trains;
 mod views;
@@ -4475,6 +4476,7 @@ impl SessionHost {
                 Priority::Stopped => format!("stopped train {train}"),
                 _ => format!("gave train {train} a {} priority", priority.word()),
             },
+            SessionOrder::HeadFor { train, .. } => format!("sent train {train} to another stop"),
             SessionOrder::NameTrain { train, .. } => format!("named train {train}"),
             SessionOrder::NameStation { .. } => "named a station".to_string(),
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),

@@ -64,7 +64,7 @@ fn save_state_starts_and_resumes_a_company_without_track() {
         .all(|company| { company["inactive_at_import"] == true && company["wound_up"].is_null() }));
     assert!(start["railway"].is_null());
     let checkpoint: Value = serde_json::from_slice(&fs::read(&pair.checkpoint).unwrap()).unwrap();
-    assert_eq!(checkpoint["boot"]["save_state"], 11);
+    assert_eq!(checkpoint["boot"]["save_state"], 12);
     assert_eq!(
         checkpoint["boot"]["trains"],
         engine::session::TRAINS_VERSION
@@ -187,7 +187,7 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     kept["boot"]["rivals"] = json!(11);
     assert_eq!(kept["boot"]["money"], 5);
     kept["boot"]["money"] = json!(4);
-    assert_eq!(kept["boot"]["trains"], 10);
+    assert_eq!(kept["boot"]["trains"], 11);
     kept["boot"]["trains"] = json!(9);
     kept["state_sha256"] = json!(first);
     let kept = serde_json::to_string_pretty(&kept).unwrap() + "\n";

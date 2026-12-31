@@ -5,9 +5,9 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
-    Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
-    WireRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, HeadRefusal, Mishap,
+    NameRefusal, Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus,
+    UndoRefusal, WireRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -377,6 +377,18 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Head(reason) => {
+            return said(match reason {
+                HeadRefusal::OneTrain | HeadRefusal::UnknownTrain { .. } => {
+                    ("There is no such train", "")
+                }
+                HeadRefusal::NoStops => ("It has no stops yet", "Give it some first."),
+                HeadRefusal::UnknownStop { .. } => ("It has no such stop", ""),
+                HeadRefusal::BoundForIt => ("It goes there already", ""),
+                HeadRefusal::StandsThere => ("It stands there", ""),
+                HeadRefusal::NoWay => ("No way leads there from where it is", ""),
+            })
+        }
         Refusal::Name(reason) => {
             return said(match reason {
                 NameRefusal::OneTrain | NameRefusal::UnknownTrain { .. } => {

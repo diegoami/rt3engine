@@ -64,7 +64,7 @@ fn track(count: &Count) -> String {
 }
 
 /// What is left out of the player's railway, or taken otherwise, in words.
-fn left_out(left: &BTreeMap<LeftOut, usize>) -> Vec<String> {
+pub(crate) fn left_out(left: &BTreeMap<LeftOut, usize>) -> Vec<String> {
     let said = |(what, count): (&LeftOut, &usize)| {
         let count = *count;
         Some(match what {

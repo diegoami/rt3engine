@@ -59,6 +59,7 @@ mod destroy;
 mod double;
 mod ending;
 mod events;
+mod famous;
 mod fleet;
 mod haulage;
 mod industry;
@@ -90,6 +91,7 @@ pub use double::{
     TRACK_LIMIT_VERSION,
 };
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
+pub use famous::Fame;
 pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
     TRAINS_VERSION, VEHICLE_SPACE,
@@ -1264,6 +1266,9 @@ pub enum SessionOrder {
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
+    /// Sends a train at once to another of its stops, by its place among them. What it has
+    /// aboard loses by it ([`crate::carriage::Carriage::send_elsewhere`]).
+    HeadFor { train: usize, stop: usize },
     /// Gives a train of its own a name, or with an empty one its number back. No rule asks
     /// for it.
     NameTrain { train: usize, name: String },
@@ -1427,6 +1432,7 @@ impl SessionOrder {
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
             }
+            SessionOrder::HeadFor { train, stop } => format!("head-for {train} {stop}"),
             SessionOrder::NameTrain { train, name } => {
                 format!("name-train {train} {}", escape(name))
             }
@@ -1659,6 +1665,8 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// `ReplaceLocomotive` was refused, for the named reason.
     Replace(ReplaceRefusal),
+    /// `HeadFor` was refused, for the named reason.
+    Head(HeadRefusal),
     /// `NameTrain` or `NameStation` was refused, for the named reason.
     Name(NameRefusal),
     /// Something was not taken down, for the named reason.
@@ -1695,6 +1703,7 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::Replace(reason) => reason.name(),
+            Refusal::Head(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
@@ -1776,6 +1785,40 @@ impl RetireRefusal {
             RetireRefusal::OneTrain => "OneTrain",
             RetireRefusal::UnknownTrain { .. } => "UnknownTrain",
             RetireRefusal::Barred => "RetiringBarred",
+        }
+    }
+}
+
+/// Why a `HeadFor` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeadRefusal {
+    /// The game has one train at a time.
+    OneTrain,
+    /// The company has no such train.
+    UnknownTrain { train: usize },
+    /// It has no stops, or no way to them.
+    NoStops,
+    /// It has only so many.
+    UnknownStop { stop: usize, count: usize },
+    /// It goes there already.
+    BoundForIt,
+    /// It stands there.
+    StandsThere,
+    /// No track leads there from where it is, or no wire hangs over it.
+    NoWay,
+}
+
+impl HeadRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            HeadRefusal::OneTrain => "OneTrain",
+            HeadRefusal::UnknownTrain { .. } => "UnknownTrain",
+            HeadRefusal::NoStops => "NoStops",
+            HeadRefusal::UnknownStop { .. } => "UnknownStop",
+            HeadRefusal::BoundForIt => "BoundForIt",
+            HeadRefusal::StandsThere => "StandsThere",
+            HeadRefusal::NoWay => "NoWay",
         }
     }
 }
@@ -4518,6 +4561,9 @@ impl Session {
             SessionOrder::SetPriority { train, priority } => {
                 self.has_train(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
+            }
+            SessionOrder::HeadFor { train, stop } => {
+                self.head_for(train, stop).map_err(Refusal::Head)?;
             }
             SessionOrder::NameTrain { train, ref name } => {
                 let name = self.check_train_name(train, name).map_err(Refusal::Name)?;

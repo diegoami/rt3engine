@@ -122,6 +122,21 @@ impl Freight {
         self.change.as_ref().is_some_and(|change| change.plan.slow)
     }
 
+    /// The town nearest to a place in the world.
+    pub(crate) fn nearest_town(&self, [x, z]: [f64; 2]) -> Option<String> {
+        let towns = &self.change.as_ref()?.plan.rules.towns;
+        let far = |town: &&super::settle::Town| {
+            let [x, z] = [
+                x / super::CELL_UNITS - town.x,
+                z / super::CELL_UNITS - town.z,
+            ];
+            x * x + z * z
+        };
+        let towns = towns.iter().filter(|town| !town.region);
+        let nearest = towns.min_by(|a, b| far(a).total_cmp(&far(b)));
+        nearest.map(|town| town.name.clone())
+    }
+
     /// The towns, regions left out, by their names, with their sizes now, in a game that has
     /// them.
     pub fn towns(&self) -> impl Iterator<Item = (&str, f64)> {

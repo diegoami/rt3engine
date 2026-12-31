@@ -317,10 +317,16 @@ impl Train {
     }
 
     /// A new trip from where the train is, at its speed: `distance` along
-    /// `path`, before the first stop of `schedule`.
-    pub(crate) fn sent_on(&self, schedule: Schedule, path: Path, distance: f64) -> Train {
+    /// `path`, before the stop `to` of `schedule`.
+    pub(crate) fn sent_on(
+        &self,
+        schedule: Schedule,
+        path: Path,
+        distance: f64,
+        to: usize,
+    ) -> Train {
         Train {
-            next_stop: 0,
+            next_stop: to,
             dwell_remaining: 0,
             stops: Vec::new(),
             start_distance: distance,

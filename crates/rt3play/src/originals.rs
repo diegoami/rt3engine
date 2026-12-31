@@ -44,6 +44,8 @@ pub struct Look {
     pub bytes: usize,
     /// An event of 1.05 has put a locomotive on sale, which is another one in 1.06.
     pub other_locomotive: bool,
+    /// What else the save has that is not taken over.
+    pub left: Vec<String>,
 }
 
 impl Original {
@@ -72,6 +74,7 @@ impl Original {
             about: About::of(&session),
             digest: sha256(&bytes),
             bytes: bytes.len(),
+            left: left_behind(&session, &bytes),
             other_locomotive: of_1_05
                 && sums
                     .any(|(what, ..)| what.starts_with("available ") || what.starts_with("cost ")),
@@ -258,8 +261,31 @@ pub fn explain(refusal: &str) -> String {
 }
 
 /// What a game begun from any save goes without, for the page before it starts.
-pub const LEFT_OUT: &str = "Not taken over: where passengers on their way would change trains. A question of the scenario that was open when you saved is not asked again; it is not in the \
-     original either.";
+pub const LEFT_OUT: &str = "Not taken over: where passengers would change trains, the \
+     chairman's name, and older newspapers. A question that was open as you saved is not asked \
+     again, nor is it in the original.";
+
+/// What else this save has that a game begun from it goes without, each in a few words.
+fn left_behind(session: &Session, bytes: &[u8]) -> Vec<String> {
+    let mut left = Vec::new();
+    let players = rt3_kit::players::read(bytes);
+    let you = players.and_then(|players| players.records.into_iter().next());
+    if let Some(you) = you {
+        if rt3_kit::players::has_a_margin_call(&you) {
+            left.push("the broker's margin call".to_string());
+        }
+        let years = rt3_kit::players::Chairman::read(&you).map(|you| you.history);
+        let years = years.unwrap_or_default();
+        if years
+            .iter()
+            .any(|year| year.cash != 0.0 || year.stock != 0.0)
+        {
+            left.push("what you were worth in past years".to_string());
+        }
+    }
+    left.extend(crate::host::left_out(&session.not_taken_over()));
+    left
+}
 
 #[cfg(test)]
 mod tests {
