@@ -81,6 +81,8 @@ pub struct Options {
     /// A window tells of a new locomotive, of a new kind of industry, and of industry that
     /// works in another way; else a line in the corner does.
     pub new_engines: bool,
+    /// The ledger opens as a year ends.
+    pub yearly_ledger: bool,
     pub new_industry: bool,
     pub new_recipes: bool,
     /// The same of the short sounds.
@@ -135,6 +137,7 @@ impl Default for Options {
             music: 100,
             edge: true,
             new_engines: true,
+            yearly_ledger: true,
             new_industry: true,
             new_recipes: true,
             sounds: 100,
@@ -165,6 +168,7 @@ impl Options {
                 "light" => options.noon = value == "noon",
                 "edge" => options.edge = value != "still",
                 "new-locomotive" => options.new_engines = value != "line",
+                "yearly-ledger" => options.yearly_ledger = value != "stays-shut",
                 "new-industry" => options.new_industry = value != "line",
                 "new-recipes" => options.new_recipes = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
@@ -204,7 +208,7 @@ impl Options {
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nyearly-ledger {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -220,7 +224,12 @@ impl Options {
             if self.edge { "moves" } else { "still" },
             window(self.new_engines),
             window(self.new_industry),
-            window(self.new_recipes)
+            window(self.new_recipes),
+            if self.yearly_ledger {
+                "opens"
+            } else {
+                "stays-shut"
+            }
         )
     }
 }
@@ -280,6 +289,7 @@ mod tests {
             music: 30,
             edge: false,
             new_engines: false,
+            yearly_ledger: false,
             new_industry: false,
             new_recipes: false,
             sounds: 0,

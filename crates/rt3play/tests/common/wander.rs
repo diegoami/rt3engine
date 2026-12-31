@@ -44,9 +44,9 @@ pub fn on_each_other(chrome: &Chrome) -> Vec<String> {
             || a.bottom() <= b.y + 2
             || b.bottom() <= a.y + 2
     };
-    // The log's and the ledger's panels lie beside and over any other, and the marks on a map
+    // The log's and the ledger's panels, and its ribbon, lie beside and over any other, and the marks on a map
     // stand where the stations are.
-    let free = ["Log", "Ledger", "LeaveCargo", "Map(", "AddStop"];
+    let free = ["Log", "Ledger", "LeaveCargo", "LeaveNew", "Map(", "AddStop"];
     let open = open(chrome).into_iter().filter(|(control, _)| {
         let name = format!("{control:?}");
         !free.iter().any(|free| name.starts_with(free))

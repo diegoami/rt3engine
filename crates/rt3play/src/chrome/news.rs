@@ -130,6 +130,7 @@ impl Chrome {
         self.desk.seen < self.desk.news.cards.len()
             || self.news_sheet().is_some()
             || self.novelty_rect().is_some()
+            || self.cargo.waits && self.ledger_rect().is_some()
     }
 
     /// Whether the status lines are to be read from the session.

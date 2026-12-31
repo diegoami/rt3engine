@@ -1,4 +1,4 @@
-//! What there was not before, as a window tells it (#764): a locomotive that came on sale, a
+//! What there was not before, as a window tells it (#764): the ledger of a year, a locomotive that came on sale, a
 //! kind of industry that stands for the first time, and industry that works in another way
 //! from a year on. The original has a window for the first two, and switches for them
 //! (`RT3.lng`, 699 to 712, 231, 1925 to 1928); that recipes change it does not say.
@@ -14,6 +14,8 @@ pub enum About {
     Industry { works: usize, at: WorldPoint },
     /// Industry that works otherwise.
     Recipes,
+    /// The books of a year are closed.
+    Year(i32),
 }
 
 /// A painting of the installation's.

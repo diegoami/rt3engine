@@ -63,6 +63,7 @@ pub enum MenuDo {
     Trees,
     Edge,
     NewEngines,
+    YearlyLedger,
     NewIndustry,
     NewRecipes,
     Darker,
@@ -277,6 +278,9 @@ impl Chrome {
             MenuDo::NewEngines => {
                 self.menu.options.new_engines = !self.menu.options.new_engines;
             }
+            MenuDo::YearlyLedger => {
+                self.menu.options.yearly_ledger = !self.menu.options.yearly_ledger;
+            }
             MenuDo::NewIndustry => {
                 self.menu.options.new_industry = !self.menu.options.new_industry;
             }
@@ -456,7 +460,16 @@ impl Chrome {
             };
             (what.to_string(), vec![(act, words.to_string())])
         };
+        let ledger = if set.yearly_ledger {
+            "Opens"
+        } else {
+            "Stays shut"
+        };
         vec![
+            (
+                "The ledger as a year ends".to_string(),
+                vec![(MenuDo::YearlyLedger, ledger.to_string())],
+            ),
             line("A new locomotive", MenuDo::NewEngines, set.new_engines),
             line(
                 "A new kind of industry",

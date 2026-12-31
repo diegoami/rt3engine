@@ -22,6 +22,9 @@ impl Chrome {
                 About::Engine(_) => set.new_engines,
                 About::Industry { .. } => set.new_industry,
                 About::Recipes => set.new_recipes,
+                // Its line is in the log already.
+                About::Year(_) if !set.yearly_ledger || !self.has_ledger() => continue,
+                About::Year(_) => true,
             };
             match wanted {
                 true => self.novelties.push_back(one),
@@ -44,6 +47,9 @@ impl Chrome {
             || self.is_asked()
             || self.result_rect().is_some()
             || self.train_rect().is_some();
+        if let About::Year(_) = new.about {
+            return (!busy).then(|| self.book_rect());
+        }
         (!busy).then(|| {
             // As tall as what it says, between a short one and what the window has room for.
             let page = self.sheet_page(self.sheet(0.0));
@@ -86,6 +92,9 @@ impl Chrome {
         let (Some(sheet), Some(new)) = (self.novelty_rect(), self.novelties.front()) else {
             return Vec::new();
         };
+        if let About::Year(_) = new.about {
+            return self.cover_buttons();
+        }
         let mut all = Vec::new();
         match new.about {
             About::Engine(_) => {
@@ -95,7 +104,7 @@ impl Chrome {
                 }
             }
             About::Industry { .. } => all.push((Control::NewLook, "Go there")),
-            About::Recipes => {}
+            About::Recipes | About::Year(_) => {}
         }
         all.push((Control::LeaveNew, "Close"));
         let step = self.art(182.0);
@@ -124,6 +133,9 @@ impl Chrome {
         let (Some(sheet), Some(new)) = (self.novelty_rect(), self.novelties.front()) else {
             return;
         };
+        if let About::Year(year) = new.about {
+            return self.draw_cover(frame, year, state);
+        }
         self.draw_frame(frame, sheet);
         let page = self.sheet_page(sheet);
         let step = self.skin.line(&self.board, Face::Body);

@@ -766,6 +766,10 @@ impl Control {
                     chrome.engine_page = None;
                 }
                 Some(About::Industry { works, .. }) => host.show_industry(works),
+                Some(About::Year(_)) => {
+                    Control::Ledger.apply(host, clock, chrome, now_ms);
+                    chrome.cargo.waits = true;
+                }
                 _ => {}
             },
             Control::NewTrains => {

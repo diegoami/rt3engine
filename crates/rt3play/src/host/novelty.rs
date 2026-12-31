@@ -15,6 +15,7 @@ use crate::novelty::{About, Novelty, Painting};
 #[derive(Debug, Default)]
 pub(super) struct Known {
     month: u32,
+    year: Option<u32>,
     /// The locomotives on sale; `None` in a game that sells one kind.
     engines: Option<BTreeSet<String>>,
     /// The kinds of industry that ever stood while this window was open, with what they work
@@ -69,6 +70,7 @@ impl SessionHost {
         {
             return Vec::new();
         }
+        let year = self.session.date().map(|date| date.year);
         let offers = self.session.on_sale();
         let industries = self.session.industries();
         let mut trades = BTreeMap::new();
@@ -82,12 +84,25 @@ impl SessionHost {
         let Some(before) = self.known.take() else {
             self.known = Some(Known {
                 month,
+                year,
                 engines,
                 trades,
             });
             return Vec::new();
         };
         let mut new = Vec::new();
+        if let (Some(year), true) = (year, self.session.books().is_some()) {
+            if before.year.is_some_and(|before| before < year) {
+                new.push(Novelty {
+                    about: About::Year(year as i32 - 1),
+                    title: format!("The ledger of {}", year - 1),
+                    painting: None,
+                    words: Vec::new(),
+                    figures: Vec::new(),
+                    slower: 0,
+                });
+            }
+        }
         if let (Some(offers), Some(before)) = (&offers, &before.engines) {
             let fresh = offers.iter().filter(|offer| !before.contains(&offer.name));
             // An event of the map can allow many at once: one window tells of them, about
@@ -160,6 +175,7 @@ impl SessionHost {
         all.extend(trades);
         self.known = Some(Known {
             month,
+            year,
             engines,
             trades: all,
         });

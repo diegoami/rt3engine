@@ -971,7 +971,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
         ),
-        Control::NewLook => ("Look at it", "Go to what is new. Nothing is bought yet."),
+        Control::NewLook => ("Look at it", "See more of what is new."),
         Control::NewTrains => (
             "Your trains",
             "The oldest first. Click one, then New locomotive.",

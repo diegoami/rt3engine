@@ -69,7 +69,7 @@ fn what_is_new_opens_a_window_at_every_size() {
             return;
         };
         let mut now = 1_000;
-        for shown in 0..6 {
+        for shown in 0..12 {
             let Some(about) = until_new(&mut window, &mut now, 120) else {
                 break;
             };
@@ -77,6 +77,7 @@ fn what_is_new_opens_a_window_at_every_size() {
                 About::Engine(_) => "engine",
                 About::Industry { .. } => "industry",
                 About::Recipes => "recipes",
+                About::Year(_) => "year",
             };
             kinds.insert(kind);
             shot(&mut window, &format!("{}-{shown}-{kind}", size.0));
@@ -87,7 +88,7 @@ fn what_is_new_opens_a_window_at_every_size() {
             assert!(cramped.is_empty(), "{size:?}: no room: {cramped:?}");
             assert!(wander::on_each_other(&window.chrome).is_empty());
             let spare = window.chrome.novelty_spare().expect("it is open");
-            assert!(spare >= 0, "{size:?}: {spare}");
+            assert!(kind == "year" || spare >= 0, "{size:?}: {spare}");
             assert!(window.chrome.holds_the_clock());
             let rect = window.chrome.novelty_rect().expect("it is open");
             assert!(
@@ -99,7 +100,10 @@ fn what_is_new_opens_a_window_at_every_size() {
         drop(window);
         let _ = std::fs::remove_dir_all(&dir);
     }
-    assert!(kinds.contains("engine"), "{kinds:?}");
+    assert!(
+        kinds.contains("engine") && kinds.contains("year"),
+        "{kinds:?}"
+    );
 }
 
 /// Its button opens the train window with that locomotive chosen, and buys nothing.
@@ -192,6 +196,61 @@ fn a_new_locomotive_stands_beside_ones_own() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// As a year ends the ledger lies there with the year on its cover: a click opens it, the
+/// clock waits until it is read, and one who does not want that sets it.
+#[test]
+fn the_ledger_comes_as_a_year_ends() {
+    let Some((mut window, dir)) = open("year", "Mississippi Valley", (1024, 768)) else {
+        return;
+    };
+    let started = window.host.session().date().expect("a date").year as i32;
+    let mut now = 1_000;
+    let next = |window: &mut Window, now: &mut u64| loop {
+        match until_new(window, now, 40).expect("a year ends") {
+            About::Year(year) => return year,
+            _ => drop(window.click_control(Control::LeaveNew, *now + 100)),
+        }
+    };
+    assert_eq!(next(&mut window, &mut now), started);
+    let date = window.host.session().date().expect("a date");
+    assert_eq!((date.year as i32, date.month), (started + 1, 1));
+    shot(&mut window, "cover");
+    window.click_control(Control::NewLook, now + 100);
+    settle(&mut window, now + 200);
+    assert!(window.chrome.wants_ledger().is_some() && window.chrome.holds_the_clock());
+    shot(&mut window, "opened");
+    window.click_control(Control::LeaveCargo, now + 300);
+    settle(&mut window, now + 400);
+    // What else came with the year waits for its turn.
+    assert!(window.chrome.wants_ledger().is_none());
+    // One that the player opens stops nothing, as before.
+    while window.chrome.novelty_rect().is_some() {
+        window.click_control(Control::LeaveNew, now + 500);
+    }
+    window.click_control(Control::Ledger, now + 600);
+    settle(&mut window, now + 700);
+    assert!(!window.chrome.holds_the_clock());
+    window.click_control(Control::LeaveCargo, now + 800);
+    now += 1_000;
+    // The ribbon leaves it shut.
+    assert_eq!(next(&mut window, &mut now), started + 1);
+    window.click_control(Control::LeaveNew, now + 100);
+    assert!(window.chrome.wants_ledger().is_none());
+    window.chrome.set_options(Options {
+        yearly_ledger: false,
+        ..Options::default()
+    });
+    let end = window.host.session().month() + 13;
+    while window.host.session().month() < end {
+        if let Some(about) = until_new(&mut window, &mut now, 1) {
+            assert!(!matches!(about, About::Year(_)));
+            window.click_control(Control::LeaveNew, now + 100);
+        }
+    }
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Where no window is wanted a line says it, and nothing waits.
 #[test]
 fn a_switch_leaves_it_to_the_corner() {
@@ -202,6 +261,7 @@ fn a_switch_leaves_it_to_the_corner() {
         new_engines: false,
         new_industry: false,
         new_recipes: false,
+        yearly_ledger: false,
         ..Options::default()
     });
     let mut now = 1_000;
