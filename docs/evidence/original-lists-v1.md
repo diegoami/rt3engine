@@ -70,7 +70,7 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 - **The upkeep on a train's own sheet** is that train's since 2026-12-28. Before, the whole railway's stood there under one train's name.
 
 **Since 2026-12-28** ([train-priority-v1.md](train-priority-v1.md)): the button for the priority, and with it a train that the player stops; *Unloading* and *Loading* as states of their own; orders that name trains and stations.
-**Missing:** the famous trains and their star.
+**Missing:** the famous trains and their star; the page before a game from a save says which it loses ([save-state-import-v1.md](save-state-import-v1.md#famous-trains-which-are-not-known-here-yet)).
 **Otherwise:** one click goes to the train or the station here, where the original asks for a double click. The list of companies has no emblem, and tells trains, stations, miles of track and the price of a share where the original has cash, revenue and profit. The ledger has no list of industries and none of cargoes: what they tell is in the list of industries for sale and one's own, and on the map of a cargo.
 
 ## One way for all lists

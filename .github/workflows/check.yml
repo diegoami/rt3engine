@@ -54,6 +54,9 @@ jobs:
       - name: Click through the start screen
         shell: powershell
         run: tools\windows-play.ps1 -StartOnly -Bin target\debug
+      - name: Click through it while its window is moved, resized and put away
+        shell: powershell
+        run: tools\windows-play.ps1 -StartOnly -Bin target\debug -Disturb
       # What needs an installation or a screen skips itself.
       - name: Test the window and the tools
         run: cargo test --no-fail-fast -p rt3play -p rt3ctl

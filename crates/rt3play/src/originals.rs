@@ -44,6 +44,10 @@ pub struct Look {
     pub bytes: usize,
     /// An event of 1.05 has put a locomotive on sale, which is another one in 1.06.
     pub other_locomotive: bool,
+    /// What else the save has that is not taken over.
+    pub left: Vec<String>,
+    /// The names of the famous trains: of the player's company, and of others.
+    pub famous: [Vec<String>; 2],
 }
 
 impl Original {
@@ -72,6 +76,8 @@ impl Original {
             about: About::of(&session),
             digest: sha256(&bytes),
             bytes: bytes.len(),
+            left: left_behind(&session, &bytes),
+            famous: famous(&bytes),
             other_locomotive: of_1_05
                 && sums
                     .any(|(what, ..)| what.starts_with("available ") || what.starts_with("cost ")),
@@ -257,9 +263,90 @@ pub fn explain(refusal: &str) -> String {
     }
 }
 
+fn famous(bytes: &[u8]) -> [Vec<String>; 2] {
+    let mut found = [Vec::new(), Vec::new()];
+    let Some(standing) = rt3_kit::standing::read(bytes) else {
+        return found;
+    };
+    for train in standing.trains {
+        let whose = usize::from(Some(train.owner) != standing.player);
+        found[whose].extend(train.famous);
+    }
+    found
+}
+
+/// What the famous trains of a save lose here, each by its name, or `None` without one.
+pub fn no_longer_famous([own, others]: &[Vec<String>; 2]) -> Option<String> {
+    let row = |names: &[String]| match names {
+        [] => None,
+        [one] => Some(one.clone()),
+        [most @ .., last] => Some(format!("{} and {last}", most.join(", "))),
+    };
+    let own = row(own).map(|names| format!("of yours {names}"));
+    let others = row(others).map(|names| format!("of other companies {names}"));
+    let whose: Vec<_> = own.into_iter().chain(others).collect();
+    (!whose.is_empty()).then(|| {
+        format!(
+            "Famous trains lose their name, their star and the 20 % more that passengers pay: \
+             {}.",
+            whose.join("; ")
+        )
+    })
+}
+
 /// What a game begun from any save goes without, for the page before it starts.
-pub const LEFT_OUT: &str = "Not taken over: where passengers on their way would change trains. A question of the scenario that was open when you saved is not asked again; it is not in the \
-     original either.";
+pub const LEFT_OUT: &str = "Not taken over: where passengers would change trains, the \
+     chairman's name, and older newspapers. A question that was open as you saved is not asked \
+     again, nor is it in the original.";
+
+/// What else this save has that a game begun from it goes without, each in a few words.
+fn left_behind(session: &Session, bytes: &[u8]) -> Vec<String> {
+    let trains = |count: usize| match count {
+        1 => "1 train".to_string(),
+        count => format!("{count} trains"),
+    };
+    let standing = rt3_kit::standing::read(bytes);
+    let own = standing.as_ref().map_or(Vec::new(), |standing| {
+        let all = standing.trains.iter();
+        all.filter(|one| Some(one.owner) == standing.player)
+            .collect()
+    });
+    let count =
+        |has: &dyn Fn(&rt3_kit::standing::Train) -> bool| own.iter().filter(|one| has(one)).count();
+    let mut left = Vec::new();
+    let stopped = count(&|one| one.priority == 0);
+    if stopped > 0 {
+        left.push(format!("your stop of {} (off again)", trains(stopped)));
+    }
+    let other = count(&|one| one.priority == 1 || one.priority == 3);
+    if other > 0 {
+        left.push(format!("the priority of {} (now normal)", trains(other)));
+    }
+    let broken = count(&|one| one.broken_down);
+    if broken > 0 {
+        left.push(format!(
+            "the breakdown of {} (running again)",
+            trains(broken)
+        ));
+    }
+    let players = rt3_kit::players::read(bytes);
+    let you = players.and_then(|players| players.records.into_iter().next());
+    if let Some(you) = you {
+        if rt3_kit::players::has_a_margin_call(&you) {
+            left.push("the broker's margin call".to_string());
+        }
+        let years = rt3_kit::players::Chairman::read(&you).map(|you| you.history);
+        let years = years.unwrap_or_default();
+        if years
+            .iter()
+            .any(|year| year.cash != 0.0 || year.stock != 0.0)
+        {
+            left.push("what you were worth in past years".to_string());
+        }
+    }
+    left.extend(crate::host::left_out(&session.not_taken_over()));
+    left
+}
 
 #[cfg(test)]
 mod tests {
@@ -332,5 +419,21 @@ mod tests {
     fn a_size_is_never_told_too_small() {
         assert_eq!(size(15_100_000), "16 MB");
         assert_eq!(size(1), "1 MB");
+    }
+
+    #[test]
+    fn a_famous_train_is_told_by_name_with_what_it_loses() {
+        let names = |names: &[&str]| names.iter().map(|one| one.to_string()).collect::<Vec<_>>();
+        let said = |own: &[&str], others: &[&str]| no_longer_famous(&[names(own), names(others)]);
+        assert_eq!(said(&[], &[]), None);
+        assert_eq!(
+            said(&["Tupelo Cannonball"], &[]).as_deref(),
+            Some(
+                "Famous trains lose their name, their star and the 20 % more that passengers pay: \
+                 of yours Tupelo Cannonball."
+            )
+        );
+        let both = said(&["A", "B", "C"], &["D", "E"]).expect("words");
+        assert!(both.contains(": of yours A, B and C; of other companies D and E."));
     }
 }

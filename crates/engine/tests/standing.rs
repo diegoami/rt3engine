@@ -188,6 +188,8 @@ fn a_train_on_its_way_brings_what_it_had() {
     let trip = session.trains()[0].trip.expect("a trip").clone();
     assert!(trip.movement.speed > 0.0);
     assert_eq!(trip.movement.distance, 700.0);
+    // Nothing is in its way, and before the clock runs nobody has looked: it does not wait.
+    assert!(!session.trains()[0].waiting);
     let (at, paid) = first_pay(&mut session);
     assert_eq!(at, 1);
     assert!(paid > 8_900.0 && paid <= 9_000.0, "{paid}");
