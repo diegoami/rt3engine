@@ -131,6 +131,7 @@ impl Chrome {
         self.desk.seen < self.desk.news.cards.len()
             || self.news_sheet().is_some()
             || self.novelty_rect().is_some()
+            || self.founding.is_some()
             || self.cargo.waits && self.ledger_rect().is_some()
     }
 

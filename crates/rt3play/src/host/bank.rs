@@ -67,7 +67,10 @@ impl SessionHost {
     pub(super) fn bank_view(&self) -> Option<BankView> {
         let books = self.session.books()?;
         Some(match self.bank.0? {
-            BankPage::Company => self.company_page(&books)?,
+            BankPage::Company => match self.alone_page() {
+                Some(alone) => alone,
+                None => self.company_page(&books)?,
+            },
             BankPage::Bonds => self.bonds_page(&books)?,
             BankPage::Shares => self.shares_page(&books)?,
             BankPage::Dividend => self.dividend_page(&books)?,

@@ -543,27 +543,21 @@ fn a_chair_is_taken_with_the_mouse() {
     picture(&mut window, "chair-after");
 }
 
-/// A player who does nothing for years is warned and then dismissed: each is told in a card,
-/// and what the scenario came to after that. Shares can still be sold, and nothing is built.
-#[test]
-fn an_idle_player_is_warned_and_dismissed() {
+/// A window whose player did nothing for years, was warned and then dismissed: where its last
+/// news is still open, and when that is.
+fn dismissed(session: Session) -> (Window, u64) {
     let long = engine::session::Objective {
         cities: ["Westville".to_string(), "Eastburg".to_string()],
         gold: 1841,
         silver: 1842,
         bronze: 1850,
     };
-    let mut session = game(false, 100_000.0).with_objective(long).expect("later");
+    let mut session = session.with_objective(long).expect("later");
     let years = SessionOrder::SetHorizon { months: None };
     session.apply(years).expect("as long as the scenario");
     // It borrows what it can, and does nothing with it.
     while session.apply(SessionOrder::Deal(Deal::IssueBond)).is_ok() {}
     let mut window = opened(session);
-    let title = |window: &Window| {
-        let cards = window.host.news(false).cards;
-        let card = cards.last().expect("a card").clone();
-        card.title.unwrap_or(card.words)
-    };
     let mut warned = false;
     let mut t = 1_000;
     while window.host.session().company_lost().is_none() {
@@ -572,7 +566,7 @@ fn an_idle_player_is_warned_and_dismissed() {
         t += 100;
         settle(&mut window, t);
         if window.chrome.news_sheet().is_some() {
-            warned |= title(&window).starts_with("Your shareholders are angry");
+            warned |= last_title(&window).starts_with("Your shareholders are angry");
             if window.host.session().company_lost().is_none() {
                 window.read_on(t + 10);
             }
@@ -580,7 +574,21 @@ fn an_idle_player_is_warned_and_dismissed() {
         assert!(!window.host.session().finished(), "never");
     }
     assert!(warned);
-    assert_eq!(title(&window), "Your shareholders dismiss you");
+    (window, t)
+}
+
+fn last_title(window: &Window) -> String {
+    let cards = window.host.news(false).cards;
+    let card = cards.last().expect("a card").clone();
+    card.title.unwrap_or(card.words)
+}
+
+/// A player who does nothing for years is warned and then dismissed: each is told in a card,
+/// and what the scenario came to after that. Shares can still be sold, and nothing is built.
+#[test]
+fn an_idle_player_is_warned_and_dismissed() {
+    let (mut window, t) = dismissed(game(false, 100_000.0));
+    assert_eq!(last_title(&window), "Your shareholders dismiss you");
     assert!(window.chrome.news_sheet().is_some() && !window.chrome.result_open());
     window.read_on(t + 100);
     settle(&mut window, t + 200);
@@ -604,6 +612,44 @@ fn an_idle_player_is_warned_and_dismissed() {
     settle(&mut window, t + 750);
     let last = window.host.orders().last().expect("an order");
     assert_eq!(last.order, SessionOrder::Deal(sell));
+    picture(&mut window, "alone-market");
+    // What is open to them stands where their company's page was, with the way to each.
+    window.click_control(Control::Bank(BankPage::Company), t + 800);
+    settle(&mut window, t + 850);
+    tidy(&window);
+    let view = window.host.railway().bank.expect("the page");
+    assert_eq!(view.title, "You run no company");
+    assert!(window.chrome.rect_of(Control::Found).is_none(), "too poor");
+    picture(&mut window, "alone-poor");
+}
+
+/// Who has more left founds another company from there, and plays on.
+#[test]
+fn a_dismissed_player_founds_another_with_the_mouse() {
+    let (mut window, t) = dismissed(game_of(400_000, false, 100_000.0));
+    window.read_on(t + 100);
+    settle(&mut window, t + 200);
+    window.click_control(Control::Bank(BankPage::Company), t + 800);
+    settle(&mut window, t + 850);
+    tidy(&window);
+    picture(&mut window, "alone");
+    window.click_control(Control::Found, t + 900);
+    settle(&mut window, t + 950);
+    assert!(window.chrome.holds_the_clock());
+    picture(&mut window, "alone-founding");
+    // They have less than the first time, and so do those who know them.
+    window.click_control(Control::OwnMoney(0), t + 960);
+    settle(&mut window, t + 970);
+    window.click_control(Control::FoundNow, t + 980);
+    settle(&mut window, t + 1_000);
+    assert!(window.host.session().company_lost().is_none());
+    let last = window.host.orders().last().expect("an order");
+    assert!(matches!(last.order, SessionOrder::FoundCompany { .. }));
+    window.click_control(Control::Bank(BankPage::Company), t + 1_100);
+    settle(&mut window, t + 1_150);
+    let view = window.host.railway().bank.expect("the page");
+    assert_ne!(view.title, "You run no company");
+    picture(&mut window, "founded-again");
 }
 
 #[test]

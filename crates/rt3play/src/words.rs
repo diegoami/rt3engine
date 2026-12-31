@@ -367,7 +367,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Money(reason) => return deal(reason),
         Refusal::NoCompany => (
             "You have no company any more",
-            "The scenario is lost. Open an earlier save, or begin again.",
+            "Without one you cannot build or run trains.",
         ),
         Refusal::Choice(ChoiceRefusal::Open { .. }) => (
             "You are asked something",

@@ -23,7 +23,7 @@ impl SessionHost {
         let own = self.session.own_money_to_found_with()?.most;
         Some(Draft {
             own,
-            outside: Range::outside(own).most,
+            outside: Range::outside_for(own, self.session.reputation()).most,
             name: self.proposed_name(0).unwrap_or_default(),
             emblem: 0,
             names: 0,
@@ -66,8 +66,9 @@ impl SessionHost {
             }
         };
         Some(FoundingView {
+            reputation: self.session.reputation(),
             own,
-            outside: Range::outside(draft.own),
+            outside: Range::outside_for(draft.own, self.session.reputation()),
             words,
             stands,
         })
@@ -91,6 +92,9 @@ impl SessionHost {
     /// What the player's company is called: the name they gave it, that of the one they took
     /// over, or else that it is theirs.
     pub(crate) fn own_name(&self) -> String {
+        if self.session.company_lost().is_some() {
+            return "Your old company".to_string();
+        }
         crate::news::own_name(&self.session)
             .unwrap_or("Your company")
             .to_string()

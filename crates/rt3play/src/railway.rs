@@ -558,6 +558,8 @@ pub struct Draft {
 /// What comes of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundingView {
+    /// What shareholders think of the founder: the investors go by it.
+    pub reputation: i32,
     /// What the two sliders offer.
     pub own: rt3_kit::companies::Range,
     pub outside: rt3_kit::companies::Range,

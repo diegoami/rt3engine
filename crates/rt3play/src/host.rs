@@ -22,6 +22,7 @@
 //! log pair (`rt3ctl`'s `SessionStore`).
 
 mod aiming;
+mod alone;
 mod bank;
 mod cargo;
 mod cargomap;
@@ -2923,8 +2924,8 @@ impl SessionHost {
         if !lost && self.session.company_lost().is_some() {
             let Guide { served, joined, .. } = self.guide_to(train, running);
             let next = match self.session.may_found() {
-                true => "You run no company any more, and can found another.",
-                false => "You run no company any more. The scenario goes on without one.",
+                true => "You run no company any more, and can found another: click Company detail.",
+                false => "You run no company any more. Company detail says what you can do.",
             };
             return Guide {
                 town: None,
@@ -4828,6 +4829,10 @@ impl SessionHost {
             // A sandbox has no use for money, and a save's is not decoded.
             cash: Some(match (session.prices(), session.scenario_start()) {
                 (None, Some(_)) => "Sandbox".to_string(),
+                // Who has no company has their own money left.
+                _ if session.without_a_company().is_some() => {
+                    money(session.purse().map_or(0.0, |purse| purse.cash as f64))
+                }
                 _ => money(session.player().cash),
             }),
             costs: session.prices().is_some(),

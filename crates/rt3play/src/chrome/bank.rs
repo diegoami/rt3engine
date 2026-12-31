@@ -100,7 +100,36 @@ impl Chrome {
             true => rows.saturating_sub(ROOM).min(2),
             false => 0,
         };
-        310.0 + over as f64 * ROW
+        let high = 310.0 + over as f64 * ROW;
+        high + self.words_over(high)
+    }
+
+    /// How much higher than so high the page has to be for its words to be read whole, in
+    /// pixels of the art, as far as the window has room for that.
+    fn words_over(&self, high: f64) -> f64 {
+        const MOST: f64 = 240.0;
+        let Some(view) = self
+            .railway
+            .bank
+            .as_ref()
+            .filter(|view| !view.words.is_empty())
+        else {
+            return 0.0;
+        };
+        let page = self.sheet_page(self.sheet(high));
+        let line = self.skin.line(&self.board, Face::Body);
+        let above = (view.rows.len() as i64 + 1) * line + 2 * self.art(8.0);
+        let room = Rect {
+            h: self.steps_top(page) - page.y - above,
+            ..page
+        };
+        let words = view.words.iter().map(|words| (words.clone(), paint::NOTE));
+        let spare = self.spare(room, &words.collect::<Vec<_>>());
+        if spare >= 0 {
+            return 0.0;
+        }
+        // With a little air over the buttons.
+        (-spare as f64 / self.art_scale() + 14.0).min(MOST)
     }
 
     /// How many of the page's buttons stand beside each other: two, or all three where

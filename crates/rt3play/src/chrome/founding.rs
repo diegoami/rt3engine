@@ -177,7 +177,8 @@ impl Chrome {
     /// had all of it has all of it still.
     pub(super) fn slide_founding(&mut self, own: bool, place: u8) {
         let ranges = self.railway.founding.as_ref();
-        let Some((mine, theirs)) = ranges.map(|view| (view.own, view.outside)) else {
+        let ranges = ranges.map(|view| (view.own, view.outside, view.reputation));
+        let Some((mine, theirs, known)) = ranges else {
             return;
         };
         let Some(draft) = &mut self.founding else {
@@ -186,7 +187,7 @@ impl Chrome {
         if own {
             let all = draft.outside == theirs.most;
             draft.own = sum_at(mine, place);
-            let offered = Range::outside(draft.own);
+            let offered = Range::outside_for(draft.own, known);
             draft.outside = match all {
                 true => offered.most,
                 false => nearest(offered, draft.outside),

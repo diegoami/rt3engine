@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use engine::money::Deal;
 use engine::session::SessionOrder;
 use rt3play::chrome::{Control, List, Typed};
 use rt3play::railway::BankPage;
@@ -159,6 +160,80 @@ fn a_quick_start_is_one_click() {
     let _ = std::fs::remove_dir_all(&dir);
     let (window, dir) = open("given", "Eastern Canada").expect("the installation");
     assert!(window.chrome.rect_of(Control::Found).is_none());
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// On *France*, beside three others: a player who squanders what the company has is dismissed, sees what is open
+/// to them, founds another company and has the clock run with it.
+#[test]
+fn who_lost_their_company_founds_another() {
+    let dir = std::env::temp_dir().join(format!("rt3play-founding-again-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping a second company");
+        return;
+    };
+    let _ = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+        checkpoint: dir.join("session.json"),
+        log: dir.join("orders.jsonl"),
+        path: Some(home),
+        json: false,
+        action: rt3ctl::session_cmd::Action::InitMap {
+            map: "France".to_string(),
+            months: 400,
+            seed: 7,
+            costs: true,
+            computer_players: 3,
+        },
+    });
+    let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
+    settle(&mut window, 10);
+    window.click_control(Control::Clock { paused: true }, 20);
+    settle(&mut window, 100);
+    window.read_on(200);
+    // Their own shares are sold in time, and what the company has goes to those who sell their shares, and it earns nothing.
+    while window.host.make_deal(Deal::SellShares(1_000)).is_ok() {}
+    while window.host.make_deal(Deal::BuyBackShares).is_ok() {}
+    let month = u64::from(window.host.session().rules().ticks_per_month);
+    let mut t = 1_000;
+    while window.host.session().company_lost().is_none() {
+        window.host.advance(month);
+        t += 1_000;
+        settle(&mut window, t);
+        window.read_on(t + 10);
+        while window.host.make_deal(Deal::BuyBackShares).is_ok() {}
+        assert!(window.host.session().month() < 20 * 12, "never");
+    }
+    window.read_on(t + 100);
+    for size in [(640, 480), (1366, 768)] {
+        t += 1_000;
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        settle(&mut window, t);
+        window.click_control(Control::Bank(BankPage::Company), t + 100);
+        settle(&mut window, t + 200);
+        let (shown, all) = window.chrome.bank_rows();
+        assert_eq!(shown, all, "{size:?}");
+        shot(&mut window, &format!("alone-{}", size.0));
+        window.click_control(Control::Found, t + 300);
+        settle(&mut window, t + 400);
+        shot(&mut window, &format!("alone-founding-{}", size.0));
+        if size.0 == 640 {
+            window.click_control(Control::LeaveFounding, t + 500);
+        }
+    }
+    let purse = window.host.session().purse().expect("a purse").clone();
+    window.click_control(Control::FoundNow, t + 600);
+    settle(&mut window, t + 700);
+    assert!(window.host.session().company_lost().is_none());
+    assert_ne!(window.host.session().purse().expect("a purse"), &purse);
+    let before = window.host.session().tick();
+    window.host.advance(month);
+    assert!(window.host.session().tick() > before);
+    window.click_control(Control::Bank(BankPage::Exchange), t + 800);
+    settle(&mut window, t + 900);
+    shot(&mut window, "alone-then-market");
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
 }
