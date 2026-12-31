@@ -373,7 +373,7 @@ struct Player {
     /// Whether a line that is not kept takes its new stations with it: version 10
     /// (`docs/evidence/bot-stations-v1.md`).
     leaves_nothing: bool,
-    /// Whether a new line may leave its own track anywhere (`branch.rs`): version 11, on trial.
+    /// Whether a new line may leave its own track anywhere (`branch.rs`): version 11.
     branches_off: bool,
     /// Whether it puts stations at industry by its own track (`stops.rs`): version 12.
     stops_at_works: bool,
@@ -614,7 +614,6 @@ pub(crate) fn controlled_with_objectives(
     player.visible_only = !options.research_choices;
     player.visible_objectives = !matches!(planning, Planning::Scripted);
     // Where no station can be built to look, every one of them reckons as a person does.
-    // What it does since which version (`sight::BOT_VERSION`).
     let version = match planning {
         Planning::Objective => BOT_VERSION,
         Planning::ObjectiveOf(version) => version,
@@ -624,11 +623,7 @@ pub(crate) fn controlled_with_objectives(
         player.sight = Some(Sight::new(player.towns.len()));
     }
     player.feed_existing_factories = matches!(planning, Planning::Freight);
-    player.leaves_nothing = version >= 10;
-    player.branches_off = version >= 11;
-    player.stops_at_works = version >= 12;
-    player.knows_makers = version >= 13;
-    player.gains_fade = version >= 14;
+    player.play_as(version);
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
@@ -3941,7 +3936,10 @@ mod tests {
             eprintln!("RT3_HOME unset; skipping");
             return;
         };
-        let session = new_map_session(&root, "Chicago to New York", 1_200, 7, true).unwrap();
+        // Of *Chicago to New York* 7 to 18, the first of which stood here, version 14 hangs none: its
+        // railway there is longer, and the wire would bring less than its upkeep. On *Italy* it
+        // does so in five starts of six (`docs/evidence/bot-yield-v1.md`).
+        let session = new_map_session(&root, "Italy", 1_200, 321, true).unwrap();
         assert!(session.wire_is_known() && !session.has_wire());
         let mut electric = 0;
         let mut look = |session: &engine::session::Session, _: &crate::diary::Diary| {
@@ -3951,10 +3949,10 @@ mod tests {
                 .iter()
                 .filter(|train| market.is_electric(&train.consist.locomotive));
             electric = under_it.count();
-            electric == 0 && session.date().is_some_and(|date| date.year < 1912)
+            electric == 0 && session.date().is_some_and(|date| date.year < 1960)
         };
         // Whoever looks on ends the game with a no: that is no fault.
-        let (session, _) = super::bot(session, "Chicago to New York", 7, &mut look).unwrap();
+        let (session, _) = super::bot(session, "Italy", 321, &mut look).unwrap();
         assert!(
             session.has_wire() && electric > 0,
             "{electric} electric trains"

@@ -41,13 +41,13 @@ Each has to print a medal and a date. One game takes a quarter of a minute to tw
 
 **3. To see one:** `target/release/rt3play --watch ../rt3engine-lab/medals-version-11/russia --size 1024x768`
 
-**4. That the bot and not somebody else gave the orders.** Let it play a game anew; the same number gives the same orders and the same end, on every machine:
+**4. That the bot and not somebody else gave the orders.** Let it play a game anew; the same number gives the same orders and the same end, on every machine. The recordings are of version 11, which is played as `objective-11` since version 14 is in use:
 
 ```sh
-target/release/rt3ctl experiment run --scenario "Coast to Coast" --seed 326 --controller objective --output /tmp/one | grep -o '"scenario":"[^"]*"\|"state_sha256":"[^"]*"'
+target/release/rt3ctl experiment run --scenario "Coast to Coast" --seed 326 --controller objective-11 --output /tmp/one | grep -o '"scenario":"[^"]*"\|"state_sha256":"[^"]*"'
 ```
 
-[games-worth-watching.md](../games-worth-watching.md) says how ten such games end with the bot of this version, and `tools/games-worth-watching.sh /tmp/ten` plays them and compares. A recording by an older version is not the same game as a new one of its number.
+The state it ends with is `85156e8f…`. [games-worth-watching.md](../games-worth-watching.md) says how ten games end with the bot that is in use, and `tools/games-worth-watching.sh /tmp/ten` plays them and compares. A recording by an older version is not the same game as a new one of its number.
 
 **5. What it knows.** †
 

@@ -561,7 +561,7 @@ mod tests {
         assert!(all > 1_000.0, "{all}");
         assert!((out - all).abs() < 0.01 * all, "{out} left of {all}");
         assert!((into - all).abs() < 0.01 * all, "{into} came of {all}");
-        let before = play(false, Planning::Objective);
+        let before = play(false, Planning::ObjectiveOf(11));
         assert!(before.stops["stops"].as_array().unwrap().is_empty());
     }
 }

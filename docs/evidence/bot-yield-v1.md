@@ -108,3 +108,13 @@ Told beside it:
 - Games with a medal 88 and 92. Stations without a line at the end 3 and 5, in all games together. The bot thinks 23 % longer.
 
 It was the third version tried for the same wish, each on new games. That one of several holds by luck is more likely than for one alone; of the loads, 32 % more in both trials, it cannot be said, of the medals it can.
+
+## In use
+
+**Since 2026-12-31** `objective`, the window's bot, a game that is handed over and the mirror's turn play version 14; `objective-11` is the one before it, and plays its recorded games to the same digest as before. Nothing in the original was tried with version 14.
+
+Three recorded games of the bot in use changed their meaning by it, and were looked at one by one:
+
+- ***Chicago to New York* 7**, which showed that the bot hangs a wire, hangs none now, and no start from 7 to 18 does as far as it was played (four of them were stopped after 1918 to 1927). It weighs that by the same rule: its railway there is longer, the wire costs $412,000 to $559,000 where it was $126,000 to $279,000, and what it would bring is less than its upkeep. On *Italy* it hangs one in five of six starts; the test plays 321.
+- ***Rhodes Unfinished* 8**, which showed that the bot plays on once a medal can be won, is lost. Of the starts 7 to 18 one comes to a medal, a gold, where three did with version 11; of the four starts of the trial three do, where one did. The test plays 462, a silver in June 1929.
+- **A line of a person's from Dublin to Dundalk** that is handed over still gets its train at once, but not between its two stations: the bot puts a station at the meat packing plant on that line and hauls meat to Dundalk. The test asks for a train on that line now, from one of its stations.
