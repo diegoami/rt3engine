@@ -94,6 +94,7 @@ fn a_restart_after_the_medal_is_no_interruption_before_the_purchase() {
 /// The kinds of journey, as `tools/journey_proof.py` names them.
 const GO_WEST: &str = "go-west";
 const OPENING_YEARS: &str = "opening-years";
+const START_SCREEN: &str = "start-screen";
 
 /// The plan's one line per step, and where its pictures go.
 struct Plan {
@@ -231,10 +232,17 @@ impl<'a> Process<'a> {
     /// Records a click that was made at `at`, and what it left.
     fn record(&mut self, name: &str, at: (f32, f32), more: &str, shown: bool) {
         let frame = (shown && self.plan.dir.is_some()).then(|| self.window.frame());
+        // Where the world is seen: a graphics card draws it in other pixels than the
+        // processor, which drew the picture.
+        let v = self.window.chrome.viewport();
+        let more = match &frame {
+            Some(_) => format!("{more}, \"world\": [{}, {}, {}, {}]", v.x, v.y, v.w, v.h),
+            None => more.to_string(),
+        };
         let held = Held::of(&self.window);
         let open = self.window.chrome.open();
         let more = if self.plan.kind == GO_WEST {
-            more.to_string()
+            more
         } else {
             format!(", \"open\": {open:?}{more}")
         };
@@ -506,6 +514,55 @@ fn a_sandbox_is_interrupted_before_the_purchase_and_won() {
     assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
     assert_eq!(runs[1].1.orders, 5);
     assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}
+
+/// The smallest window the release promises, for the journey on a real desktop
+/// (`tools/windows-play.ps1`).
+#[test]
+fn a_sandbox_is_won_in_the_smallest_window() {
+    let Some(runs) = journey((640, 480), false) else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal in the smallest window");
+        return;
+    };
+    assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
+    assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}
+
+/// The start screen without an installation: what the real program can be asked with the
+/// system's pointer on a machine that has no game, as the project's own checks do on Windows.
+#[test]
+fn the_start_screen_is_clicked_through_without_an_installation() {
+    for size in [(640, 480), (800, 600), (1280, 720)] {
+        let name = format!("start-{}x{}", size.0, size.1);
+        let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // The screen names the folder of the saves, as it was given.
+        let shelf = Shelf::new(dir.clone(), "saves".to_string());
+        let mut screen = Launcher::start(size, Some(shelf), Default::default(), false);
+        let mut plan = Plan::new(START_SCREEN, &name, size);
+        for (name, target) in [
+            ("graphics", Target::Drawing),
+            ("graphics-again", Target::Drawing),
+            ("version", Target::Edition),
+            ("version-again", Target::Edition),
+            ("quit", Target::Quit),
+        ] {
+            let (x, y) = screen.rect_of(target).expect("it is shown").centre();
+            let at = (x as f32, y as f32);
+            let before = screen.draw();
+            for down in [false, true, false] {
+                screen.route(&pointer(Some(at), down, 0.0, 0));
+            }
+            let more = format!(", \"x\": {}, \"y\": {}, \"launcher\": true", at.0, at.1);
+            let after = screen.draw();
+            let quits = target == Target::Quit;
+            assert!(quits || after.rgba != before.rgba, "{name} does something");
+            assert_eq!(screen.quitting(), quits);
+            plan.step("start", name, &more, (!quits).then_some(&after));
+        }
+        plan.write();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// The kind of news on the open sheet, by what the program says of it.

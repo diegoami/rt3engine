@@ -1365,8 +1365,22 @@ fn every_word_has_room_on_the_start_screens_buttons() {
                 click(&mut screen, page);
                 screen.draw();
             }
+            // What is said while something is opened or changed.
+            for waits in [
+                Target::New,
+                Target::Sandbox,
+                Target::Continue,
+                Target::Edition,
+            ] {
+                let root = Ok(home.clone().unwrap_or_else(|| temp.stub()));
+                let mut screen = Launcher::new(size, Rc::clone(&skin), Some(temp.shelf()), root);
+                click(&mut screen, waits);
+                screen.draw();
+            }
             let cramped = skin.cramped();
             assert!(cramped.is_empty(), "{size:?}: no room: {cramped:?}");
+            let cut = skin.cut();
+            assert!(cut.is_empty(), "{size:?}: cut off: {cut:?}");
         }
     }
 }

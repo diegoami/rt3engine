@@ -2929,6 +2929,7 @@ impl Launcher {
         };
         self.centred(frame, Face::Large, title, large, NOTE);
         let small = self.place([226, 300, 348, 26]);
+        let what = self.skin.cut_short(&self.board, Face::Body, &what, small.w);
         self.centred(frame, Face::Body, &what, small, INK);
         // The years before a game opens, or those it was played, are run here.
         let wait = match choice {
@@ -2938,11 +2939,11 @@ impl Launcher {
             Choice::New { .. } => "Its map is being read.",
             Choice::Campaign => "Its towns and their trade are being prepared.",
             Choice::Bot { .. } => "Its towns and their trade are being prepared.",
-            Choice::Edition(_) => "Its installation and its saved games are looked for.",
+            Choice::Edition(_) => "Its game and its saves are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
             Choice::Watch(_) | Choice::Win => "It is shown from its beginning.",
             Choice::Look(_) => "The save is looked into.",
-            Choice::Begin => "The save is copied, and its railway taken over.",
+            Choice::Begin => "The save is copied, its railway taken over.",
         };
         let lower = self.place([226, 322, 348, 26]);
         let Some((part, year)) = self.so_far() else {
@@ -2950,7 +2951,7 @@ impl Launcher {
             return;
         };
         let words = match year {
-            Some(year) => format!("It is played again up to where you saved it: {year}"),
+            Some(year) => format!("Played again up to where you saved it: {year}"),
             None => wait.to_string(),
         };
         self.centred(frame, Face::Body, &words, lower, INK);
