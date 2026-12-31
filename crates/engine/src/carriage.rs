@@ -331,6 +331,8 @@ pub struct Wanted {
     pub upgrades: bool,
     /// The map's cargo is made once, before the game ([`FIRST_LOADS_VERSION`]).
     pub first_loads: bool,
+    /// Begins in another year than the map proposes.
+    pub year: Option<u32>,
 }
 
 impl Opening {
@@ -403,6 +405,10 @@ impl Opening {
         seed: u64,
         wanted: Wanted,
     ) -> Result<Opening, WorldError> {
+        let loaded = match wanted.year {
+            Some(year) => loaded.begun_in(year),
+            None => loaded,
+        };
         let freight = loaded
             .open_for_builders(
                 seed,

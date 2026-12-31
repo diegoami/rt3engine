@@ -416,6 +416,16 @@ impl Log {
                 }
                 (Topic::Trains, words, None, of)
             }
+            SessionOrder::SetSandbox(chosen) => {
+                let word = |on: bool| if on { "on" } else { "off" };
+                let words = format!(
+                    "Sandbox: all locomotives {}, breakdowns {}, growing towns {}",
+                    word(chosen.any_locomotive),
+                    word(chosen.breakdowns),
+                    word(!chosen.no_growth)
+                );
+                (Topic::Trains, words, None, Of::Other)
+            }
             SessionOrder::FoundCompany { own, outside, .. } => {
                 let name = session.company_name().unwrap_or("Your company");
                 let (own, outside) = (

@@ -374,6 +374,9 @@ impl Session {
     /// Goes through moments one after another. In a game that asks, they wait
     /// where a choice is open.
     pub(super) fn go_through(&mut self, moments: impl IntoIterator<Item = Moment>) {
+        let looks = self.looks_at_events();
+        let moments = moments.into_iter();
+        let moments = moments.filter(|one| looks || !matches!(one, Moment::Judge { .. }));
         if let Some(events) = &mut self.events {
             events.moments.extend(moments);
             self.go_on();

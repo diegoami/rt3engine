@@ -1,6 +1,6 @@
 # The start of a game: its year, and what a sandbox asks (#764)
 
-Looked up in the original 1.05 on 2026-12-31, in the program and in five games of *Coast to Coast*. **Nothing of this is built yet**: a new game here begins in the year that the map proposes. The saves are private.
+Looked up in the original 1.05 on 2026-12-31, in the program and in five games of *Coast to Coast*. [What is built of it](#here) stands at the end. The saves are private.
 
 ## The year of a scenario
 
@@ -32,6 +32,22 @@ Looked up in the original 1.05 on 2026-12-31, in the program and in five games o
 | *Allow breakdown/crash for locomotives* | **without it no train breaks down** in a sandbox | `+0x243`, not 0 where the box is empty, `0x004ad7eb`, `0x004ada4b` |
 | *Disable building/city generation* | the monthly change of towns and buildings is left out | `+0x24b`, `0x0040a7e3` |
 
-That the boxes are there and empty was seen; **what they do was read, not seen at work.** The third does not change the start: with it and without, the buildings are those rt3engine places.
+**Seen at work** in one game run twice: a save of *Germantown* of March 1861 with 16 trains, made a sandbox in a copy (the settings' byte `+0x82`, and byte 60 of the file, by which the list of sandbox saves goes).
 
-**The three are settings of the program, not of the game** (`0x006cec74`, written to its settings by `0x00484910`): no save has them, a sandbox takes those that are set now, and a second place in the program switches them (`0x005000cc`). A game here has to replay by itself, so it must hold them; that will differ from the original.
+| | All three boxes ticked | None ticked |
+|---|---|---|
+| on sale in March 1861 | from *DD 080-X* of 2015 down | *American 4-4-0* of 1855 and three older |
+| buildings | 1,451 in each of 16 saves, to January 1867 | 1,474 in the first save, 1,587 in August 1864, 1,756 in May 1868 |
+| trains | one stood broken down in one save, and one was gone between February and August 1864 | all 16 there, none broken down in 16 saves |
+
+The two for the breakdowns are few; the program's own test stands behind them. That the lost train crashed is taken from there: nobody sold it. The third box does not change the start: with it and without, the buildings are those rt3engine places. The original lists electric locomotives without a wire; rt3engine offers them with one only, as [everywhere](locomotives-on-sale-v1.md).
+
+**The three are settings of the program, not of the game** (`0x006cec74`, written to its settings by `0x00484910`): no save has them, a sandbox takes those that are set now, and boxes ticked in one run of the program were ticked in the next (seen). **They can be changed in the running game** (`0x005000cc`; the box's own help says so: *in the settings window*). A game here has to replay by itself, so it must hold them; that will differ from the original.
+
+## Here
+
+- **A year:** `sim session init --map <map> --costs --start-year <year>`, `Choices::start_year`. Any year from the least to the most, not in steps of 5 alone; another is refused with both named. The record of a game has `start_year` where it is not the proposed one, so that a game is the same whether the proposed year was named or not. The digest has the year of every game, as it always had (`scenario-start`). `map_start_years` says what a map leaves open, `StartYears::step` goes as the arrows do.
+- **A sandbox:** `--sandbox`, with `--any-locomotive`, `--breakdowns` and `--no-growth`; `Choices::sandbox`, `Session::sandbox`. Rules `sandbox` 1: the year 1930 where none is named, no event looked at, no goal and no outcome. The record has the choices as the game began. **The order `set-sandbox` changes all three in the running game.**
+- **Its company is there from the first day,** as in the original. It has no cash to show, for nothing costs anything.
+- **What stays as it was:** *Go West!*, every kept game, and a map begun without `--costs` and without `--sandbox`, which has the map's goal and events. The window's *Play sandbox* still begins that kind.
+- **Declared:** a train that has broken down when breakdowns are switched off is repaired as usual. The hour and the weather cannot be held still.

@@ -71,6 +71,7 @@ mod progress;
 mod pull;
 mod quick;
 mod rivals;
+mod sandbox;
 mod seats;
 mod seeding;
 mod services;
@@ -106,6 +107,9 @@ pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{ChairOutlook, CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use sandbox::{
+    Sandbox, SandboxRefusal, SANDBOX_VERSION, SANDBOX_YEAR, SANDBOX_YEARS, YEAR_STEP,
+};
 pub use seats::Seat;
 pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
@@ -524,6 +528,8 @@ pub struct Session {
     rivals: Option<Box<rivals::Rivals>>,
     /// The level of difficulty: a boot input; `None` in a sandbox and in older games.
     level: Option<Level>,
+    /// What is chosen of a sandbox: a boot input, which an order changes.
+    sandbox: Option<sandbox::Chosen>,
     /// The company in whose place the session works just now, which is another's than the
     /// player's: its trains, track and books are then where the player's are else. Never
     /// outside a step.
@@ -1268,6 +1274,9 @@ pub enum SessionOrder {
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
+    /// Chooses anew in a sandbox what is on sale, whether trains break down and whether towns
+    /// change by themselves.
+    SetSandbox(Sandbox),
     /// Founds the player's company before anything else, in place of the one that is proposed:
     /// what they put in and what the public does, its name or an empty one, and its emblem.
     FoundCompany {
@@ -1442,6 +1451,7 @@ impl SessionOrder {
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
             }
+            SessionOrder::SetSandbox(chosen) => SessionOrder::sandbox_text(chosen),
             SessionOrder::FoundCompany {
                 own,
                 outside,
@@ -1681,6 +1691,8 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// `ReplaceLocomotive` was refused, for the named reason.
     Replace(ReplaceRefusal),
+    /// `SetSandbox` was refused, for the named reason.
+    Sandbox(SandboxRefusal),
     /// `FoundCompany` was refused, for the named reason.
     Founding(FoundingRefusal),
     /// `HeadFor` was refused, for the named reason.
@@ -1721,6 +1733,7 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::Replace(reason) => reason.name(),
+            Refusal::Sandbox(reason) => reason.name(),
             Refusal::Founding(reason) => reason.name(),
             Refusal::Head(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
@@ -2087,6 +2100,7 @@ impl Session {
             aside: Aside::default(),
             rivals: None,
             level: None,
+            sandbox: None,
             guest: None,
             grown: None,
             lost: None,
@@ -2195,6 +2209,7 @@ impl Session {
             aside: Aside::default(),
             rivals: None,
             level: None,
+            sandbox: None,
             guest: None,
             grown: None,
             lost: None,
@@ -2260,9 +2275,9 @@ impl Session {
         Some(self)
     }
 
-    /// The map's own rules, for a session judged by them.
+    /// The map's own rules, for a session judged by them. A sandbox is not.
     pub fn scenario_rules(&self) -> Option<&ScenarioRules> {
-        self.scenario.as_deref()
+        self.scenario.as_deref().filter(|_| self.looks_at_events())
     }
 
     /// The number of the game: the same one, with the same start and orders, is the same game.
@@ -2278,7 +2293,7 @@ impl Session {
     /// Whether the session can answer everything a verdict of its rules hangs
     /// on. A verdict that cannot be answered is never given.
     pub fn can_judge(&self, verdict: Verdict) -> bool {
-        self.scenario.as_ref().is_some_and(|scenario| {
+        self.scenario_rules().is_some_and(|scenario| {
             let known = |measure, cargo: Option<&[u8]>| {
                 let ever = Period::LifeToDate;
                 measure == Measure::Difficulty && self.level.is_some()
@@ -2332,7 +2347,8 @@ impl Session {
 
     /// How each condition of a verdict of the rules stands now.
     pub fn standing(&self, verdict: Verdict) -> Vec<Standing<'_>> {
-        let (Some(scenario), Some(start), Some(date)) = (&self.scenario, self.start, self.date())
+        let (Some(scenario), Some(start), Some(date)) =
+            (self.scenario_rules(), self.start, self.date())
         else {
             return Vec::new();
         };
@@ -3000,7 +3016,11 @@ impl Session {
     pub fn on_sale_with(&self, wire: bool) -> Option<Vec<Offer>> {
         let (trade, date) = (self.trade.as_ref()?, self.date()?);
         let when = (date.year, date.month);
-        let mut offers = trade.market.on_sale_to(wire, when, &trade.effects);
+        let whenever = self.sandbox().is_some_and(|chosen| chosen.any_locomotive);
+        let mut offers = match whenever {
+            true => trade.market.on_sale_whenever(wire, &trade.effects),
+            false => trade.market.on_sale_to(wire, when, &trade.effects),
+        };
         if self.has_events() {
             for offer in &mut offers {
                 offer.upkeep *= self.dearness_of("maintenance", &offer.name) * self.kept_at();
@@ -4583,6 +4603,9 @@ impl Session {
                 self.has_train(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
             }
+            SessionOrder::SetSandbox(chosen) => {
+                self.set_sandbox(chosen).map_err(Refusal::Sandbox)?;
+            }
             SessionOrder::FoundCompany {
                 own,
                 outside,
@@ -5278,6 +5301,7 @@ impl Session {
             if let Some(start) = &self.start {
                 writeln!(out, "scenario-start {}", start.year).unwrap();
             }
+            self.write_sandbox(true, &mut out);
             if let Some(calendar) = self.saved_calendar {
                 writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
@@ -5570,6 +5594,7 @@ impl Session {
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }
+        self.write_sandbox(false, &mut out);
         self.write_events(&mut out);
         self.write_money(&mut out);
         self.aside.write(&mut out, "player");

@@ -377,6 +377,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Sandbox(_) => ("This is no sandbox", ""),
         Refusal::Founding(reason) => {
             return said(match reason {
                 FoundingRefusal::TooLate => (

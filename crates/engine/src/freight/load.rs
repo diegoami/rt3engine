@@ -141,6 +141,13 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// The same map for a game that begins in another year than it proposes.
+    pub fn begun_in(mut self, year: u32) -> Loaded {
+        self.map.start_year = year as i32;
+        self.settlement.year = self.map.start_year - WARM_UP_YEARS as i32;
+        self
+    }
+
     /// A new game at the end of its warm-up: the towns built up, three years
     /// run.
     pub fn open(&self, seed: u64) -> Result<Freight, FreightError> {

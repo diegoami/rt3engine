@@ -13,7 +13,8 @@ use engine::pull::{
     Slopes, Stock, Under, BRAKED_OVER, BRAKES_OVER,
 };
 use engine::session::{
-    Overlook, Priority, Refusal, ReplaceRefusal, Session, SessionOrder, TrainStatus, TRAINS_VERSION,
+    Overlook, Priority, Refusal, ReplaceRefusal, Sandbox, SandboxRefusal, Session, SessionOrder,
+    TrainStatus, TRAINS_VERSION,
 };
 use engine::track::BuildTrackPath;
 use ore::*;
@@ -1011,4 +1012,49 @@ fn the_overviews_tell_traffic_and_holdings_and_change_nothing() {
     assert!(!grade.is_empty() && grade.iter().all(|(_, share)| *share == 1.0));
     let profit = session.overlook(Overlook::Profit);
     assert_eq!(profit.trains.len(), 1);
+}
+
+/// In a sandbox trains do not break down but where it was asked for, and what is chosen can be
+/// changed in the running game, which replays (#764).
+#[test]
+fn trains_break_down_in_a_sandbox_where_it_is_asked_for() {
+    let sandbox = |breakdowns| Sandbox {
+        breakdowns,
+        ..Sandbox::default()
+    };
+    let priced = game(|_| 10.0);
+    assert!(priced.sandbox().is_none());
+    let refused = priced
+        .clone()
+        .apply(SessionOrder::SetSandbox(sandbox(true)));
+    assert_eq!(refused, Err(Refusal::Sandbox(SandboxRefusal::NoSandbox)));
+    assert!(priced.with_sandbox(sandbox(true)).is_none(), "it has costs");
+    let years = |session: &mut Session, years: u64| {
+        session.step_ticks(TPM * 12 * years);
+        session.mishaps().len()
+    };
+    let begin = |breakdowns| {
+        let free = over(|_| 10.0)
+            .with_freight(opening(48.0))
+            .and_then(Session::with_trains)
+            .and_then(|session| session.with_pull(stock()))
+            .and_then(|session| session.with_sandbox(sandbox(breakdowns)));
+        let boot = free.expect("a sandbox");
+        let mut session = boot.clone();
+        railway(&mut session);
+        send(&mut session, "Quick", 4);
+        (boot, session)
+    };
+    let (_, mut breaks) = begin(true);
+    assert!(years(&mut breaks, 30) > 0);
+    let (boot, mut session) = begin(false);
+    assert_eq!(years(&mut session, 30), 0);
+    let before = session.state_digest();
+    order(&mut session, SessionOrder::SetSandbox(sandbox(true)));
+    assert_eq!(session.sandbox(), Some(sandbox(true)));
+    assert_ne!(session.state_digest(), before);
+    assert!(years(&mut session, 30) > 0);
+    // Whether what it began with is asked for before the change or only after it.
+    let again = Session::replay(boot, session.orders(), session.tick()).expect("a replay");
+    assert_eq!(again.state_line(), session.state_line());
 }
