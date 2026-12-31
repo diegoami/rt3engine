@@ -20,4 +20,4 @@
 
 **Mended with it:** at 2560 x 1440 the pane's line of medals on *British Isles* ended in "lost in 1".
 
-**Checked:** `window_founding` (*British Isles*: the window at 640 x 480, 800 x 600, 1366 x 768 and 2560 x 1440, the sums, the name by the keys, the order given, and the same company after the game is opened again; *Eastern Canada*, which gives a company and has no button). The pictures were looked at (Track D's own session).
+**Checked:** `window_founding` (*British Isles*: the window at 640 x 480, 800 x 600, 1366 x 768 and 2560 x 1440, the sums, the name by the keys, the order given, and the same company after the game is opened again; *Eastern Canada*, which gives a company and has no button). The pictures were looked at (Track D's own session). In the real program, on Linux: a name typed by the keys, an emblem, a slider and Enter, and the order in the kept game.

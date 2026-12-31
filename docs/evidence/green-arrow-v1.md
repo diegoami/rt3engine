@@ -8,4 +8,4 @@
 - **The stops stand under the first line now.** Below the words about its speed and its cargo they had no room in the pane when there was much to say, and could not be seen. A long way shows five stops, the one it goes to among them.
 - Where the game has one train alone, and for one who watches, the arrows only show the way.
 
-**Checked:** `window_new` (a train on *Germantown* is sent back to the stop it came from, by its arrow), and the pictures looked at, at 640 x 480 and 1366 x 768 (Track D's own session).
+**Checked:** `window_new` (a train on *Germantown* is sent back to the stop it came from, by its arrow), and the pictures looked at, at 640 x 480 and 1366 x 768 (Track D's own session). In the real program, on Linux: a running train of *Eastern Canada* sent back to Montreal by a click.
