@@ -8,9 +8,9 @@ mod ore;
 use beside::*;
 use engine::money::{Deal, MoneyRefusal};
 use engine::rivals::Rivals;
-use engine::session::{CompanyNews, Refusal, Session, SessionOrder, BUILT_STATION_BASE};
+use engine::session::{CompanyNews, Outcome, Refusal, Session, SessionOrder, BUILT_STATION_BASE};
 use ore::*;
-use rt3_kit::companies::Line;
+use rt3_kit::companies::{Line, Range};
 use rt3_kit::money::Bars;
 
 /// The numbers another company's stations have, and that of the player's own.
@@ -307,4 +307,96 @@ fn the_company_that_was_left_can_be_had_again() {
     assert_eq!(session.trains().len(), trains);
     session.step_ticks(3 * TPM);
     replays(&boot, &session);
+}
+
+/// Plays on until the shareholders dismiss a player whose company does nothing.
+fn dismissed(session: &mut Session) {
+    own_line(session, 2_300.0);
+    while session.company_lost().is_none() {
+        session.step_ticks(TPM);
+        assert!(session.month() < 12 * 12, "never");
+    }
+    assert_eq!(session.outcome(), Outcome::Pending);
+}
+
+/// Who was dismissed can ask for the chair of another company (`money` 6), and has a company
+/// again if the vote carries. The one they lost goes on without a chairman.
+#[test]
+fn a_player_without_a_company_takes_the_chair_of_another() {
+    let boot = game_of([600_000, 200_000], -80, Bars::default());
+    let mut session = boot.clone();
+    let half = i64::from(only(&session).books.shares) / 2;
+    buy(&mut session, (half as usize / 1_000 + 1).min(8));
+    dismissed(&mut session);
+    // The public wants nobody who was dismissed: it takes more than half of all shares, and
+    // those can still be bought.
+    // Those of the company they lost pay for them.
+    while 2 * session.stakes()[0].1 <= i64::from(only(&session).books.shares) {
+        let (company, shares) = (OTHERS, 1_000);
+        while session
+            .quote(Deal::BuySharesOf { company, shares })
+            .is_err()
+        {
+            order(&mut session, SessionOrder::Deal(Deal::SellShares(1_000)));
+        }
+        buy(&mut session, 1);
+    }
+    let purse = session.purse().cloned().expect("a purse");
+    let stakes = session.stakes();
+    assert_eq!(stakes.len(), 1);
+    let cash = only(&session).books.cash();
+    order(&mut session, SessionOrder::Deal(CHAIR));
+    let vote = session.last_vote().expect("a vote").clone();
+    assert!(vote.carried, "{vote:?}");
+    assert_eq!(session.company_lost(), None);
+    assert!(session.runs_another());
+    assert_eq!(session.player().cash, cash, "it is theirs to run");
+    let now = session.purse().expect("a purse");
+    // Their shares of it are those of their own company now, and the others are kept.
+    assert_eq!((now.cash, now.shares), (purse.cash, stakes[0].1));
+    let left = session.stakes();
+    assert_eq!((left[0].0, left[0].1), (OWN, purse.shares));
+    let old = session.rivals().into_iter().find(|one| one.id == OWN);
+    let old = old.expect("it goes on");
+    assert!(old.chairman.is_none() && old.ended.is_none(), "{old:?}");
+    session.step_ticks(12 * TPM);
+    replays(&boot, &session);
+}
+
+/// They can found one of their own too, beside a company of others, but not where the map lets
+/// nobody found a second.
+#[test]
+fn a_dismissed_player_founds_beside_others_where_the_map_lets_them() {
+    let mut found = Vec::new();
+    for another in [false, true] {
+        let bars = Bars {
+            another,
+            ..Bars::default()
+        };
+        let boot = game_of([600_000, 200_000], 90, bars);
+        let mut session = boot.clone();
+        dismissed(&mut session);
+        assert!(session.purchasing_power() > Some(80_000));
+        found.push(session.may_found());
+        let own = Range::own(session.purchasing_power().expect("a purse"));
+        let outside = Range::outside_for(own.least, session.reputation());
+        let founds = session.apply(SessionOrder::FoundCompany {
+            own: own.least,
+            outside: outside.most,
+            name: String::new(),
+            emblem: 0,
+        });
+        assert_eq!(founds.is_ok(), !another, "{founds:?}");
+        if !another {
+            let held = session.stakes();
+            assert!(held.iter().any(|(company, ..)| *company == OWN), "{held:?}");
+            let line = own_line(&mut session, 2_900.0);
+            buy_a_train(&mut session, line);
+            session.step_ticks(12 * TPM);
+            assert!(session.company_lost().is_none());
+            assert_eq!(session.rivals().len(), 2);
+            replays(&boot, &session);
+        }
+    }
+    assert_eq!(found, [true, false]);
 }

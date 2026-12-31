@@ -344,14 +344,14 @@ fn saves_of_the_first_lines_go_on_as_in_the_original() {
         let Some(mut session) = go_on(save) else {
             continue;
         };
-        while session.outcome() == Outcome::Pending {
+        while session.company_lost().is_none() {
             session.step();
             assert!(session.date().expect("a date").year <= lost + 1, "{save}");
         }
         assert_eq!(session.company_lost(), Some(Loss::Dismissed), "{save}");
-        let Outcome::Lost { date } = session.outcome() else {
-            panic!("{save}: {:?}", session.outcome());
-        };
+        let date = session.company_lost_on().expect("a day");
+        // The scenario goes on without it (`money` 6), as in the original.
+        assert_eq!(session.outcome(), Outcome::Pending, "{save}");
         assert_eq!((date.year, date.month), (lost, 12), "{save}");
     }
 }

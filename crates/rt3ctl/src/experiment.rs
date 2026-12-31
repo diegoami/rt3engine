@@ -354,6 +354,8 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
             match outcome {
                 Outcome::Medal { medal, .. } => medal.name(),
                 Outcome::Lost { .. } => "loss",
+                // A play ends as its company is lost, though the scenario would go on.
+                Outcome::Pending if s.company_lost().is_some() => "loss",
                 Outcome::Pending => "pending",
             },
             Value::Null,
@@ -361,7 +363,7 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
     };
     let outcome_date = match outcome {
         Outcome::Medal { date, .. } | Outcome::Lost { date } => Some(date.to_string()),
-        Outcome::Pending => None,
+        Outcome::Pending => s.company_lost_on().map(|date| date.to_string()),
     };
     let mut objectives = serde_json::Map::new();
     if let Some(scenario) = s.scenario_rules() {
@@ -393,7 +395,10 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
     let player = s.player();
     Ok(json!({
         "result": result,
-        "scenario": outcome.describe(),
+        "scenario": match (outcome, s.company_lost_on()) {
+            (Outcome::Pending, Some(date)) => format!("lost its company in {date}"),
+            _ => outcome.describe(),
+        },
         "outcome_date": outcome_date,
         "tested_award_player": (!ordinary).then(|| tested_award_player(s)).flatten(),
         "standings": standings,
@@ -717,5 +722,31 @@ mod tests {
         assert!(render(&run).is_ok());
         run["finish"]["result"] = json!("loss");
         assert!(render(&run).is_err());
+    }
+
+    /// A play ends with its company, though the scenario would go on since `money` 6: it counts
+    /// as lost, with the day, and never as undecided.
+    #[test]
+    fn a_play_that_lost_its_company_counts_as_lost() {
+        let named = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from);
+        let save = named("RT3_RIVALS_RUNS").map(|runs| runs.join("first-line/p4-1880.gms"));
+        let (Some(home), Some(save)) = (named("RT3_HOME"), save.filter(|one| one.is_file())) else {
+            eprintln!("RT3_HOME or first-line/p4-1880.gms is not there; skipping");
+            return;
+        };
+        let begun = crate::session_cmd::new_imported_save_session(&home, &save, 240, 7);
+        let mut session = begun.expect("a session");
+        let undecided = finish(&session, false).expect("a report");
+        assert_eq!(undecided["result"], "pending");
+        while session.company_lost().is_none() {
+            session.step();
+            assert!(session.month() < 24, "never");
+        }
+        assert_eq!(session.outcome(), Outcome::Pending);
+        let lost = finish(&session, false).expect("a report");
+        assert_eq!(lost["result"], "loss");
+        assert_eq!(lost["scenario"], "lost its company in December 1880");
+        assert_eq!(lost["company_lost_on"], "December 1880");
+        assert_eq!(lost["outcome_date"], "December 1880");
     }
 }

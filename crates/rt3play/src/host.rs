@@ -2920,6 +2920,22 @@ impl SessionHost {
             self.session.outcome(),
             engine::session::Outcome::Lost { .. }
         );
+        if !lost && self.session.company_lost().is_some() {
+            let Guide { served, joined, .. } = self.guide_to(train, running);
+            let next = match self.session.may_found() {
+                true => "You run no company any more, and can found another.",
+                false => "You run no company any more. The scenario goes on without one.",
+            };
+            return Guide {
+                town: None,
+                served,
+                joined,
+                train,
+                running,
+                next: next.to_string(),
+                meanwhile: Vec::new(),
+            };
+        }
         if let Some(idle) = idle.filter(|_| !lost) {
             // One is at work and another waits for its stops.
             let Guide { served, joined, .. } = self.guide_to(train, running);

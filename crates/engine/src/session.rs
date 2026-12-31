@@ -90,6 +90,7 @@ pub use double::{
     build_bars_version, DoubleRefusal, Doubled, WireRefusal, Wired, BUILD_BARS_VERSION,
     TRACK_LIMIT_VERSION,
 };
+pub use ending::WithoutCompany;
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
 pub use famous::Fame;
 pub use fleet::{

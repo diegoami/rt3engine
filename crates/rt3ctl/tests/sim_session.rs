@@ -185,7 +185,7 @@ fn a_save_state_kept_without_buildings_in_the_way_goes_on_as_it_was() {
     // Its companies and its money were those of the version before too.
     assert_eq!(kept["boot"]["rivals"], 12);
     kept["boot"]["rivals"] = json!(11);
-    assert_eq!(kept["boot"]["money"], 5);
+    assert_eq!(kept["boot"]["money"], 6);
     kept["boot"]["money"] = json!(4);
     assert_eq!(kept["boot"]["trains"], 11);
     kept["boot"]["trains"] = json!(9);

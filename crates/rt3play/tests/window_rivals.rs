@@ -584,8 +584,7 @@ fn an_idle_player_is_warned_and_dismissed() {
     assert!(window.chrome.news_sheet().is_some() && !window.chrome.result_open());
     window.read_on(t + 100);
     settle(&mut window, t + 200);
-    assert!(window.chrome.result_open(), "the scenario is lost");
-    window.click_control(Control::Continue, t + 300);
+    assert!(!window.chrome.result_open(), "the scenario goes on");
     let next = window.host.guide().next;
     assert!(next.starts_with("You run no company any more"), "{next}");
     let sell = Deal::SellShares(1_000);

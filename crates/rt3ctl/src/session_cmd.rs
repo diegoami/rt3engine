@@ -29,10 +29,10 @@ use engine::carriage::{CarChoice, CargoChoice, Extras};
 use engine::exact::Angles;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
-use engine::money::Deal;
+use engine::money::{Deal, Loss, MoneyRefusal};
 use engine::session::{
-    Look, NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session, SessionOrder,
-    StationSize, TimedOrder, SESSION_VERSION,
+    ChairOutlook, Look, NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session,
+    SessionOrder, StationSize, TimedOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -1131,6 +1131,46 @@ pub(crate) struct ImportedRules {
     /// The scenario's own rules, which go on from where the save has them. Without them
     /// there is no goal, no news and no question.
     pub rules: Option<u32>,
+}
+
+/// What a player who runs no company can do, for somebody who reads the report alone: found
+/// one, stand for the chair of another, deal in shares, or wait.
+fn without_a_company(session: &Session, without: &engine::session::WithoutCompany) -> Value {
+    let range = |one: rt3_kit::companies::Range| json!({"least": one.least, "most": one.most, "step": one.step});
+    let found = match session.own_money_to_found_with() {
+        Some(own) => {
+            let outside = |own| rt3_kit::companies::Range::outside_for(own, session.reputation());
+            json!({
+                "order": "found-company",
+                "own": range(own),
+                "outside_for_the_least": range(outside(own.least)),
+                "outside_for_the_most": range(outside(own.most)),
+            })
+        }
+        None if without.founding_barred => json!("the map lets nobody found a second company"),
+        None => json!("it takes $80,000 to spend, in cash and on shares"),
+    };
+    let chair = |(company, outlook, refused): &(u32, ChairOutlook, Option<MoneyRefusal>)| {
+        json!({
+            "company": company,
+            "shares": outlook.shares,
+            "yours": outlook.yours,
+            "needed_to_ask": outlook.needed,
+            "not_now": refused.as_ref().map(|why| format!("{why:?}")),
+        })
+    };
+    json!({
+        "since": without.since.to_string(),
+        "how": match without.loss {
+            Loss::Dismissed => "dismissed by the shareholders",
+            Loss::WoundUp => "wound up by the creditors",
+        },
+        "reputation": session.reputation(),
+        "found": found,
+        "chairs": without.chairs.iter().map(chair).collect::<Vec<_>>(),
+        "deal_in_shares": without.may_trade,
+        "wait": "the scenario is judged on",
+    })
 }
 
 /// The versions of how a save's state is taken over (`save_state`).
@@ -3750,6 +3790,9 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
     }
     if let Some(lost) = session.company_lost_on() {
         value["company_lost"] = json!(lost.to_string());
+    }
+    if let Some(without) = session.without_a_company() {
+        value["without_a_company"] = without_a_company(session, &without);
     }
     // What the map lets the company lay yet, a double piece twice.
     if let Some(left) = session.track_left() {
