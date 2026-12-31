@@ -438,6 +438,33 @@ impl Rules {
         all
     }
 
+    /// How each condition of an event stands, for everybody and every place it is tested for,
+    /// the player first.
+    pub fn standing_of(
+        &self,
+        id: usize,
+        facts: &dyn Facts,
+        state: &State,
+    ) -> Vec<Vec<Standing<'_>>> {
+        let Some(event) = self.event(id) else {
+            return Vec::new();
+        };
+        let subjects = players_first(subjects(event, facts)).into_iter();
+        let of = |subject: Subject| {
+            let conditions = event.conditions.iter();
+            let one = |condition| Standing {
+                condition,
+                event,
+                subject: Some(subject),
+                direct: false,
+                value: present(condition, facts, state, subject),
+                holds: test(condition, facts, state, subject),
+            };
+            conditions.map(one).collect()
+        };
+        subjects.map(of).collect()
+    }
+
     /// The events a verdict hangs on: those that give it, then those that
     /// change a variable any of them reads, and so on.
     fn behind(&self, verdict: Verdict) -> Vec<&ScenarioEvent> {

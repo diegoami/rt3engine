@@ -7,7 +7,7 @@ use engine::session::{Outcome, Session, SessionOrder};
 
 use super::shunned::{self, Shunned, Shuns};
 use super::{Player, Sight, Style, Year};
-use crate::goal::goal;
+use crate::goal::goal_to_play as goal;
 use serde_json::Value;
 
 /// How long what was refused is left alone, in months.

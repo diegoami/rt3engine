@@ -75,7 +75,7 @@ use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
 use crate::diary::Diary;
-use crate::goal::{goal, Goal, Want, What};
+use crate::goal::{goal_to_play as goal, Goal, Want, What};
 use crate::offers::offers;
 use engine::schedule::Consist;
 pub use handed::why_not;

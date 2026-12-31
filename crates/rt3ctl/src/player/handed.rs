@@ -8,7 +8,7 @@ use engine::session::{Priority, Session, SessionOrder};
 use engine::track::distance;
 
 use super::{Plan, Player, Service, SEA};
-use crate::goal::goal;
+use crate::goal::goal_to_play as goal;
 
 /// Why the bot cannot go on with a game; `None` where it can.
 pub fn why_not(session: &Session) -> Option<&'static str> {

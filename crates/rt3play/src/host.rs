@@ -4812,6 +4812,10 @@ impl SessionHost {
             bars: crate::words::bars(session.build_bars()),
             sows: session.seeded().is_some(),
             lost: goal.as_ref().filter(|_| pending).and_then(|goal| goal.lost),
+            losses: goal
+                .as_ref()
+                .filter(|_| pending)
+                .map_or(Vec::new(), ways_to_lose),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
@@ -5674,4 +5678,19 @@ fn in_reach(reach: &StationReach) -> String {
     };
     let others = count(reach.others, "other");
     format!("Reaches {}, {others}", count(reach.houses, "house"))
+}
+
+/// The ways to lose that a player is told of, the earliest first. All of them are without a
+/// medal, which is won before. Whoever loses their company has lost every
+/// scenario here, so the maps that say so ask nothing more.
+fn ways_to_lose(goal: &goal::Goal) -> Vec<String> {
+    let company = ["if you run no company", "if no company is left"];
+    let told = |loss: &&goal::Loss| !company.iter().any(|one| loss.words.ends_with(one));
+    let mut losses: Vec<&goal::Loss> = goal.losses.iter().filter(told).collect();
+    losses.sort_by_key(|loss| loss.first);
+    let words = losses.iter().map(|loss| loss.words.as_str());
+    words
+        .map(|words| words.strip_suffix(", without a medal").unwrap_or(words))
+        .map(str::to_string)
+        .collect()
 }
