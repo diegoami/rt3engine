@@ -22,6 +22,7 @@ use std::path::Path;
 use rt3_kit::buildings::{read, read_markers, BuildingMarker};
 use rt3_kit::typed::{scan_family, BuildingType, FootprintGrid};
 
+use crate::exact::Angles;
 use crate::track::{Footprint, Provenance, TrackSite, WorldPoint};
 
 /// Half extents of a house (one terrain cell square), in world units. The
@@ -159,7 +160,17 @@ pub fn declared_half_extent(building_type: &str) -> [f64; 2] {
 /// `heading`: local X is `(cos h, -sin h)` and local Z that turned a quarter
 /// turn, as the scene draws it. Corners in order around it.
 pub fn rectangle(centre: WorldPoint, heading: f64, half: [f64; 2]) -> Vec<WorldPoint> {
-    let (sin, cos) = heading.sin_cos();
+    rectangle_by(Angles::Rounded, centre, heading, half)
+}
+
+/// The same by a game's own angles.
+pub(crate) fn rectangle_by(
+    angles: Angles,
+    centre: WorldPoint,
+    heading: f64,
+    half: [f64; 2],
+) -> Vec<WorldPoint> {
+    let (sin, cos) = angles.sin_cos(heading);
     let x = [cos, -sin];
     let z = [sin, cos];
     [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
@@ -175,6 +186,10 @@ pub fn rectangle(centre: WorldPoint, heading: f64, half: [f64; 2]) -> Vec<WorldP
 
 /// The footprint of one marker. A non-finite position or heading has no footprint.
 pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint> {
+    footprint_by(Angles::Rounded, marker, extents)
+}
+
+fn footprint_by(angles: Angles, marker: &BuildingMarker, extents: &Extents) -> Option<Footprint> {
     // The saved type name is NUL-terminated.
     let building_type = String::from_utf8_lossy(marker.fields[0])
         .trim_end_matches('\0')
@@ -184,7 +199,8 @@ pub fn footprint(marker: &BuildingMarker, extents: &Extents) -> Option<Footprint
     if !heading.is_finite() || !centre[0].is_finite() || !centre[1].is_finite() {
         return None;
     }
-    let polygon = rectangle(centre, heading, extents.half_extent(&building_type));
+    let half = extents.half_extent(&building_type);
+    let polygon = rectangle_by(angles, centre, heading, half);
     Some(Footprint {
         slot: marker.slot,
         building_type,
@@ -242,12 +258,17 @@ pub fn station_marks(bytes: &[u8], extents: &Extents) -> Option<Vec<StationMark>
 /// building marker, in record order, and no station points. `None` when the
 /// save's building collection or marker stream does not read.
 pub fn site_from_save(bytes: &[u8], extents: &Extents) -> Option<TrackSite> {
+    site_of(Angles::Rounded, bytes, extents)
+}
+
+/// The same by a game's own angles.
+pub fn site_of(angles: Angles, bytes: &[u8], extents: &Extents) -> Option<TrackSite> {
     let collection = read(bytes)?;
     let markers = read_markers(bytes, &collection)?;
     Some(TrackSite {
         footprints: markers
             .iter()
-            .filter_map(|marker| footprint(marker, extents))
+            .filter_map(|marker| footprint_by(angles, marker, extents))
             .collect(),
         stations: Vec::new(),
     })

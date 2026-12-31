@@ -243,6 +243,9 @@ impl<'a> As<'a> {
 }
 
 impl TrackWorld for As<'_> {
+    fn angles(&self) -> crate::exact::Angles {
+        self.world.angles()
+    }
     fn targets(&self) -> Vec<SnapTarget> {
         self.world.targets()
     }

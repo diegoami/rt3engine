@@ -32,7 +32,7 @@ pub mod curve;
 mod dealing;
 pub mod economy;
 pub mod effects;
-mod exact;
+pub mod exact;
 pub mod freight;
 pub mod industry;
 pub mod laying;

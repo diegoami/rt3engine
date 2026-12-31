@@ -1,0 +1,10 @@
+# What tests and recordings hold byte by byte stays as it is in every checkout, on Windows with
+# core.autocrlf too (#758).
+*.json -text
+*.jsonl -text
+*.tsv -text
+*.csv -text
+*.txt -text
+*.patch -text
+*.html -text
+*.wgsl -text

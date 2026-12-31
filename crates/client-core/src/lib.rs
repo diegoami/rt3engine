@@ -19,6 +19,7 @@ pub mod track;
 pub mod train;
 pub mod view;
 
+use engine::exact::rounded;
 use engine::laying::Laying;
 use engine::session::{Refusal, Session, SessionOrder, StationSize, BUILT_STATION_BASE};
 use engine::track::{
@@ -251,7 +252,7 @@ impl ClientCore {
         };
         let sides = [false, true].map(|flipped| (flipped, station_on_track(&spot, flipped)));
         // On the line itself, the side whose heading is nearer the tool's.
-        let turned = |heading: f64| -(heading - self.station_heading()).cos();
+        let turned = |heading: f64| -rounded::cos(heading - self.station_heading());
         let on_line = distance(spot.at, pointer) < 3.0;
         let (flipped, (at, heading)) = if on_line {
             sides
@@ -326,7 +327,7 @@ impl ClientCore {
             let around = if ring == 0 { 1 } else { FIT_AROUND };
             (0..around).map(move |step| {
                 let angle = f64::from(step) / f64::from(FIT_AROUND) * round;
-                let (sine, cosine) = angle.sin_cos();
+                let (sine, cosine) = rounded::sin_cos(angle);
                 [pointer[0] + away * cosine, pointer[1] + away * sine]
             })
         });

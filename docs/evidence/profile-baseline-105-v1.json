@@ -41,6 +41,7 @@
  "games": [
   {
    "boot": {
+    "angles": 1,
     "bridges": 1,
     "map": "Go West!",
     "map_sha256": "e57bfa7a6c412761f5ec09c6456afcca7387a4e4257fe8293510e6fa3acb4f70",
@@ -140,6 +141,7 @@
   },
   {
    "boot": {
+    "angles": 1,
     "bridges": 3,
     "city_bonus": 1,
     "costs": 1,

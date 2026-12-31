@@ -5,6 +5,7 @@
 
 use crate::bridge::{point_at, raised, vertex_distances, PIECE};
 use crate::curve::bend_on;
+use crate::exact::Angles;
 use crate::track::{distance, path_length, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS as CELL};
 
 /// How far from the town's marker the middle of its station lies (`0x00401300`).
@@ -40,12 +41,13 @@ fn between(a: WorldPoint, b: WorldPoint, part: f64) -> WorldPoint {
     [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]
 }
 
-fn heading(from: WorldPoint, to: WorldPoint) -> f64 {
-    (to[1] - from[1]).atan2(to[0] - from[0])
+fn heading(angles: Angles, from: WorldPoint, to: WorldPoint) -> f64 {
+    angles.atan2(to[1] - from[1], to[0] - from[0])
 }
 
-fn direction(angle: f64) -> WorldPoint {
-    [angle.cos(), angle.sin()]
+fn direction(angles: Angles, angle: f64) -> WorldPoint {
+    let (sin, cos) = angles.sin_cos(angle);
+    [cos, sin]
 }
 
 /// An angle within half a turn either way.
@@ -116,6 +118,7 @@ pub struct Bend {
 
 /// `None` where the ends are too near for one: the line is laid from one to the other.
 pub fn bend(
+    angles: Angles,
     ends: [End; 2],
     height: &dyn Fn(WorldPoint) -> f64,
     water: &dyn Fn(WorldPoint) -> bool,
@@ -126,11 +129,11 @@ pub fn bend(
         return None;
     }
     let (at, part) = if apart <= NEAR {
-        let way = heading(a, b);
+        let way = heading(angles, a, b);
         // The program keeps a piece's angle mirrored, down for up, and holds it against the
         // way's as if it were not. So a stub that runs up or down is followed backwards.
         let along = |out: WorldPoint| {
-            let mirrored = -out[1].atan2(out[0]);
+            let mirrored = -angles.atan2(out[1], out[0]);
             let off = turned(mirrored - way).abs();
             let back = off > std::f64::consts::FRAC_PI_2;
             let angle = if back { std::f64::consts::PI } else { 0.0 } + mirrored;
@@ -139,7 +142,8 @@ pub fn bend(
             } else {
                 off
             };
-            (off, [angle.cos(), -angle.sin()])
+            let (sin, cos) = angles.sin_cos(angle);
+            (off, [cos, -sin])
         };
         let ((first, on), (last, over)) = (along(leaving), along(meeting));
         let sum = first + last;
@@ -148,7 +152,7 @@ pub fn bend(
         let (from, to) = (add(a, on, part * AHEAD), add(b, over, (1.0 - part) * AHEAD));
         (between(from, to, part), part)
     } else {
-        let part = best_part(a, b, height, water);
+        let part = best_part(angles, [a, b], height, water);
         (between(a, b, part), part)
     };
     let from_a = apart * part;
@@ -163,8 +167,8 @@ pub fn bend(
 /// The one of nine places on the way whose ground lies nearest to the line between the two
 /// ends' heights, with favour for the middle.
 fn best_part(
-    a: WorldPoint,
-    b: WorldPoint,
+    angles: Angles,
+    [a, b]: [WorldPoint; 2],
     height: &dyn Fn(WorldPoint) -> f64,
     water: &dyn Fn(WorldPoint) -> bool,
 ) -> f64 {
@@ -183,8 +187,8 @@ fn best_part(
             continue;
         }
         let further = height(between(a, b, part + on));
-        let slope = ((height(at) - further) / SLOPE_OVER).atan().abs();
-        let off = off * (1.0 + slope).powi(3);
+        let slope = angles.atan((height(at) - further) / SLOPE_OVER).abs();
+        let off = off * angles.cube(1.0 + slope);
         if slope <= MOST_SLOPE && off < least {
             (least, best) = (off, part);
         }
@@ -194,13 +198,17 @@ fn best_part(
 
 /// The pieces from an end towards a point: each turns to it by 0.1 rad, or by what the arc
 /// that is left needs. With the direction at the last.
-fn towards((from, out): End, to: WorldPoint) -> Option<(Vec<WorldPoint>, WorldPoint)> {
+fn towards(
+    angles: Angles,
+    (from, out): End,
+    to: WorldPoint,
+) -> Option<(Vec<WorldPoint>, WorldPoint)> {
     let mut points = vec![from];
-    let (mut at, mut way) = (from, out[1].atan2(out[0]));
+    let (mut at, mut way) = (from, angles.atan2(out[1], out[0]));
     let mut left = distance(at, to);
     while left > PIECE {
-        let off = turned(heading(at, to) - way);
-        let sine = off.sin().abs();
+        let off = turned(heading(angles, at, to) - way);
+        let sine = angles.sin(off).abs();
         // Twice the angle to the target over the length of the arc to it.
         let needed = if sine < 1e-9 {
             0.0
@@ -210,12 +218,12 @@ fn towards((from, out): End, to: WorldPoint) -> Option<(Vec<WorldPoint>, WorldPo
         if off.abs() < 1e-6 {
             // Straight on, to within a piece.
             let pieces = (left / PIECE).ceil() - 1.0;
-            points.push(add(at, direction(way), pieces.max(1.0) * PIECE));
+            points.push(add(at, direction(angles, way), pieces.max(1.0) * PIECE));
             break;
         }
         let turn = needed.max(TURN).min(off.abs());
         way += turn * off.signum();
-        at = add(at, direction(way), PIECE);
+        at = add(at, direction(angles, way), PIECE);
         points.push(at);
         if points.len() > MOST_PIECES {
             return None;
@@ -226,14 +234,14 @@ fn towards((from, out): End, to: WorldPoint) -> Option<(Vec<WorldPoint>, WorldPo
         }
         left = now;
     }
-    Some((points, direction(way)))
+    Some((points, direction(angles, way)))
 }
 
 /// Joins two ends by an arc, a straight and an arc.
-fn join((from, out): End, (to, leaving): End) -> Option<Vec<WorldPoint>> {
+fn join(angles: Angles, (from, out): End, (to, leaving): End) -> Option<Vec<WorldPoint>> {
     let most = MOST_AROUND * distance(from, to);
     RADII.iter().find_map(|radius| {
-        let rest = bend_on(&[*radius], from, Some(out), to, Some(leaving))?;
+        let rest = bend_on(angles, &[*radius], [(from, Some(out)), (to, Some(leaving))])?;
         let mut points = vec![from];
         points.extend(rest);
         (path_length(&points) <= most).then_some(points)
@@ -250,22 +258,27 @@ pub struct Way {
 
 /// `None` where the halves cannot be joined.
 pub fn way(
+    angles: Angles,
     ends: [End; 2],
     height: &dyn Fn(WorldPoint) -> f64,
     water: &dyn Fn(WorldPoint) -> bool,
 ) -> Option<Way> {
     let [a, b] = ends;
-    let Some(bend) = bend(ends, height, water) else {
-        let points = join(a, b)?;
+    let Some(bend) = bend(angles, ends, height, water) else {
+        let points = join(angles, a, b)?;
         return Some(Way { points, bend: None });
     };
     if water(bend.at) {
         return None;
     }
     let (from, to) = if bend.first { (a, b) } else { (b, a) };
-    let (mut points, out) = towards(from, bend.at)?;
+    let (mut points, out) = towards(angles, from, bend.at)?;
     let mut along = path_length(&points);
-    points.extend(join((*points.last()?, out), to)?.into_iter().skip(1));
+    points.extend(
+        join(angles, (*points.last()?, out), to)?
+            .into_iter()
+            .skip(1),
+    );
     if !bend.first {
         points.reverse();
         along = path_length(&points) - along;
@@ -319,6 +332,8 @@ pub fn is_too_steep(points: &[WorldPoint], laid: &[(f64, f64)], world: &dyn Trac
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ANGLES: Angles = Angles::Rounded;
 
     fn cells(at: WorldPoint) -> WorldPoint {
         at.map(|part| part / CELL)
@@ -392,9 +407,9 @@ mod tests {
 
     #[test]
     fn it_bends_from_twelve_cells_on_and_where_the_ground_lies_best() {
-        assert_eq!(bend(apart(11.9), &flat, &dry), None);
-        assert_eq!(bend(apart(12.0), &flat, &dry).unwrap().part, 0.5);
-        assert_eq!(bend(apart(40.0), &flat, &dry).unwrap().part, 0.5);
+        assert_eq!(bend(ANGLES, apart(11.9), &flat, &dry), None);
+        assert_eq!(bend(ANGLES, apart(12.0), &flat, &dry).unwrap().part, 0.5);
+        assert_eq!(bend(ANGLES, apart(40.0), &flat, &dry).unwrap().part, 0.5);
         // The middle has 5 more favour than the two next to it. A hump of 3 there takes that,
         // with its slope, and one of 2 does not. The place before it looks up the hump.
         let hump = |height: f64| {
@@ -406,21 +421,27 @@ mod tests {
                 }
             }
         };
-        assert_eq!(bend(apart(40.0), &hump(3.0), &dry).unwrap().part, 0.55);
-        assert_eq!(bend(apart(40.0), &hump(2.0), &dry).unwrap().part, 0.5);
+        assert_eq!(
+            bend(ANGLES, apart(40.0), &hump(3.0), &dry).unwrap().part,
+            0.55
+        );
+        assert_eq!(
+            bend(ANGLES, apart(40.0), &hump(2.0), &dry).unwrap().part,
+            0.5
+        );
         let lake = |at: WorldPoint| (at[0] / CELL - 20.0).abs() < 1.0;
-        assert_eq!(bend(apart(40.0), &flat, &lake).unwrap().part, 0.45);
+        assert_eq!(bend(ANGLES, apart(40.0), &flat, &lake).unwrap().part, 0.45);
     }
 
     #[test]
     fn it_begins_at_the_lower_end_and_a_short_one_at_the_nearer() {
         let up = |at: WorldPoint| at[0] / 100.0;
         let down = |at: WorldPoint| -at[0] / 100.0;
-        assert!(bend(apart(40.0), &up, &dry).unwrap().first);
-        assert!(!bend(apart(40.0), &down, &dry).unwrap().first);
+        assert!(bend(ANGLES, apart(40.0), &up, &dry).unwrap().first);
+        assert!(!bend(ANGLES, apart(40.0), &down, &dry).unwrap().first);
         // Seven cells or less on a side: by the part alone, which is the middle.
-        assert!(bend(apart(14.0), &down, &dry).unwrap().first);
-        assert!(!bend(apart(14.0 + 1.1), &down, &dry).unwrap().first);
+        assert!(bend(ANGLES, apart(14.0), &down, &dry).unwrap().first);
+        assert!(!bend(ANGLES, apart(14.0 + 1.1), &down, &dry).unwrap().first);
     }
 
     #[test]
@@ -433,7 +454,7 @@ mod tests {
             &(|at: WorldPoint| at[0]) as &dyn Fn(WorldPoint) -> f64,
             &|at: WorldPoint| -at[0],
         ] {
-            let way = way(ends, height, &dry).unwrap();
+            let way = way(ANGLES, ends, height, &dry).unwrap();
             assert_eq!(way.points[0], ends[0].0);
             assert_eq!(*way.points.last().unwrap(), ends[1].0);
             let (along, first) = way.bend.unwrap();
@@ -450,8 +471,8 @@ mod tests {
     fn a_join_takes_the_wide_arc_then_the_narrow_one_and_no_long_way_round() {
         let to = |x: f64, z: f64| ([x * CELL, z * CELL], [-1.0, 0.0]);
         let from = ([0.0; 2], [1.0, 0.0]);
-        assert!(join(from, to(12.0, 6.0)).is_some());
+        assert!(join(ANGLES, from, to(12.0, 6.0)).is_some());
         // Straight behind: around in full circles.
-        assert_eq!(join(from, to(-3.0, 0.0)), None);
+        assert_eq!(join(ANGLES, from, to(-3.0, 0.0)), None);
     }
 }

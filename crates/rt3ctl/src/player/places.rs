@@ -235,7 +235,7 @@ impl Player {
         let mut known: BTreeMap<[i64; 2], Option<Building>> = BTreeMap::new();
         let mut all = |(at, heading): Site| -> Option<f64> {
             let [long, wide] = STATION_HALF_EXTENT.map(|half| (half / step).ceil() as i32);
-            let (sin, cos) = heading.sin_cos();
+            let (sin, cos) = engine::exact::rounded::sin_cos(heading);
             let mut found = BTreeMap::new();
             for (x, z) in (-long..=long).flat_map(|x| (-wide..=wide).map(move |z| (x, z))) {
                 let [x, z] = [x, z].map(|part| f64::from(part) * step);

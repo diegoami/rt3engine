@@ -19,7 +19,7 @@ use crate::industry::{
     check_site, IndustryRefusal, IndustryRules, IndustryType, BUILT_WORKS_BASE, SOLD_FOR,
 };
 use crate::prices::afford;
-use crate::site::rectangle;
+use crate::site::rectangle_by;
 use crate::track::{Footprint, Provenance, WorldPoint};
 
 /// How far below nothing the cash may fall by an upgrade, as in the original.
@@ -431,7 +431,7 @@ impl Session {
                         return None;
                     }
                     let label = format!("the {}", kind.label.to_lowercase());
-                    Some((label, rectangle(at, 0.0, kind.half)))
+                    Some((label, rectangle_by(self.angles, at, 0.0, kind.half)))
                 })
                 .collect()
         };
@@ -574,7 +574,7 @@ impl Session {
             slot: BUILT_WORKS_BASE + works,
             building_type: one.model,
             provenance: Provenance::Declared,
-            polygon: rectangle(at, heading, one.half),
+            polygon: rectangle_by(self.angles, at, heading, one.half),
         });
         self.buildings_changed();
         Ok(())

@@ -32,7 +32,7 @@ use crate::rng::SplitMix64;
 use crate::route::{self, Bounds};
 use crate::standing::{Building, Railway, Service};
 use crate::track::{
-    distance, path_length, pieces_of, station_polygon, station_track, BuildTrackPath, Footprint,
+    distance, path_length, pieces_of, station_polygon_by, station_track, BuildTrackPath, Footprint,
     Provenance, TrackWorld, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 
@@ -555,9 +555,9 @@ impl Session {
                 slot: id,
                 building_type: STATION_TYPE.to_string(),
                 provenance: Provenance::Declared,
-                polygon: station_polygon(at, heading),
+                polygon: station_polygon_by(self.angles, at, heading),
             });
-            self.network.record_station(id, at, heading);
+            self.network.record_station_by(self.angles, id, at, heading);
             stations.push((at, heading));
             ends.push(id);
         }

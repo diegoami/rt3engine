@@ -766,3 +766,26 @@ pub fn has_a_way_out(session: &Session, at: [f64; 2]) -> bool {
         is_clear(session, [end[0] + side * 5.0, end[1]], out)
     })
 }
+
+/// Puts what lies at `from` at `to` as well, without a copy of an installation's gigabyte.
+#[cfg(unix)]
+pub fn link(from: &std::path::Path, to: &std::path::Path) {
+    std::os::unix::fs::symlink(from, to).expect("a link");
+}
+
+/// The same on Windows, where only some may make a link: a folder is joined there, which all
+/// may, and a file is copied.
+#[cfg(windows)]
+pub fn link(from: &std::path::Path, to: &std::path::Path) {
+    if from.is_file() {
+        std::fs::copy(from, to).expect("a copy");
+        return;
+    }
+    // A joined folder is named by a plain path.
+    let from = from.display().to_string();
+    let from = from.trim_start_matches(r"\\?\");
+    let mut command = std::process::Command::new("cmd");
+    let made = command.args(["/C", "mklink", "/J"]).arg(to).arg(from);
+    let made = made.output().expect("a command");
+    assert!(made.status.success(), "{made:?}");
+}

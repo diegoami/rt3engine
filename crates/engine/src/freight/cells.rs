@@ -43,7 +43,7 @@ fn waste_rate(years: i32) -> f64 {
 /// into a game: of a cargo with this factor.
 pub fn spoils_in_a_year(years: i32, factor: f32) -> f64 {
     let kept = 1.0 - waste_rate(years) * f64::from(factor) / UPDATES;
-    1.0 - kept.max(0.0).powf(UPDATES)
+    1.0 - crate::exact::rounded::power(kept.max(0.0), UPDATES as u32)
 }
 
 /// The multiples of the current base price a price is held between

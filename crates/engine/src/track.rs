@@ -15,6 +15,7 @@ use rt3_kit::terrain::HeightGrid;
 use rt3_kit::trees::Trees;
 
 use crate::bridge::BridgeKind;
+use crate::exact::Angles;
 use crate::freight::{Covered, HALF_TRACK};
 use crate::laying::{self, As, Crossing, Deck, Laying};
 use crate::orders::{BUILD_STEP_UNITS, MAX_TRACK_LENGTH, MIN_TRACK_LENGTH};
@@ -146,13 +147,22 @@ pub const STATION_CATCHMENT: f64 = 4.0 * TERRAIN_CELL_UNITS;
 /// A station's footprint polygon: the declared rectangle about `at`, turned
 /// by `heading`.
 pub fn station_polygon(at: WorldPoint, heading: f64) -> Vec<WorldPoint> {
-    crate::site::rectangle(at, heading, STATION_HALF_EXTENT)
+    station_polygon_by(Angles::Rounded, at, heading)
+}
+
+/// The same by a game's own angles, as the others with this ending.
+pub(crate) fn station_polygon_by(angles: Angles, at: WorldPoint, heading: f64) -> Vec<WorldPoint> {
+    crate::site::rectangle_by(angles, at, heading, STATION_HALF_EXTENT)
 }
 
 /// A station's two connection points, on its axis: point 0 behind the
 /// centre, point 1 ahead of it, as the footprint's local X runs.
 pub fn station_points(at: WorldPoint, heading: f64) -> [WorldPoint; 2] {
-    let (sin, cos) = heading.sin_cos();
+    station_points_by(Angles::Rounded, at, heading)
+}
+
+pub(crate) fn station_points_by(angles: Angles, at: WorldPoint, heading: f64) -> [WorldPoint; 2] {
+    let (sin, cos) = angles.sin_cos(heading);
     let reach = STATION_HALF_EXTENT[0] + STATION_POINT_OFFSET;
     [-reach, reach].map(|along| [at[0] + along * cos, at[1] - along * sin])
 }
@@ -171,7 +181,11 @@ pub const STATION_TRACK_HALF_LENGTH: f64 = 120.0;
 /// building, parallel to its local X. The middle point is where a train
 /// stops; either end takes the player's track.
 pub fn station_track(at: WorldPoint, heading: f64) -> [WorldPoint; 3] {
-    let (sin, cos) = heading.sin_cos();
+    station_track_by(Angles::Rounded, at, heading)
+}
+
+pub(crate) fn station_track_by(angles: Angles, at: WorldPoint, heading: f64) -> [WorldPoint; 3] {
+    let (sin, cos) = angles.sin_cos(heading);
     let middle = [
         at[0] + STATION_TRACK_OFFSET * sin,
         at[1] + STATION_TRACK_OFFSET * cos,
@@ -274,7 +288,8 @@ pub fn check_station(
     heading: f64,
 ) -> Result<(), StationRefusal> {
     allows_stations(world)?;
-    check_site(world, at, heading, &station_points(at, heading), &[])?;
+    let points = station_points_by(world.angles(), at, heading);
+    check_site(world, at, heading, &points, &[])?;
     if world.build_bars().apart {
         return Err(StationRefusal::MustJoin);
     }
@@ -308,9 +323,9 @@ pub fn check_trackside_station(
     heading: f64,
 ) -> Result<(), StationRefusal> {
     allows_stations(world)?;
-    let track = station_track(at, heading);
+    let track = station_track_by(world.angles(), at, heading);
     check_site(world, at, heading, &track, &track)?;
-    let polygon = station_polygon(at, heading);
+    let polygon = station_polygon_by(world.angles(), at, heading);
     let across = |a: WorldPoint, b: WorldPoint| {
         segment_crosses_polygon(a, b, &polygon) || segments_intersect(a, b, track[0], track[2])
     };
@@ -344,7 +359,7 @@ fn check_site(
     if !at.iter().all(|value| value.is_finite()) || !heading.is_finite() {
         return Err(StationRefusal::BadPlacement);
     }
-    let polygon = station_polygon(at, heading);
+    let polygon = station_polygon_by(world.angles(), at, heading);
     let probes: Vec<WorldPoint> = std::iter::once(at)
         .chain(polygon.iter().copied())
         .chain(points.iter().copied())
@@ -555,6 +570,10 @@ pub struct SnapTarget {
 /// What track validation needs to know about the world. A session provides
 /// it ([`SessionTrackWorld`]); a client host drafting paths passes the same.
 pub trait TrackWorld {
+    /// Whose sines and angles the game goes by.
+    fn angles(&self) -> Angles {
+        Angles::Rounded
+    }
     /// Chain ends, interior pieces and the connection points of unattached
     /// stations, as of the session's current state.
     fn targets(&self) -> Vec<SnapTarget>;
@@ -906,6 +925,7 @@ enum Build {
         station: usize,
         at: WorldPoint,
         heading: f64,
+        angles: Angles,
     },
     /// A station on track that was there.
     Stand {
@@ -949,10 +969,18 @@ pub const STAND_FROM_END: f64 = 40.0;
 /// its heading. Its track side faces the line, as a trackside station's does;
 /// `flipped` puts it on the other side.
 pub fn station_on_track(spot: &TrackSpot, flipped: bool) -> (WorldPoint, f64) {
+    station_on_track_by(Angles::Rounded, spot, flipped)
+}
+
+pub(crate) fn station_on_track_by(
+    angles: Angles,
+    spot: &TrackSpot,
+    flipped: bool,
+) -> (WorldPoint, f64) {
     let way = if flipped { -1.0 } else { 1.0 };
     let [x, z] = spot.along.map(|part| part * way);
-    let heading = (-z).atan2(x);
-    let (sin, cos) = heading.sin_cos();
+    let heading = angles.atan2(-z, x);
+    let (sin, cos) = angles.sin_cos(heading);
     let at = [
         spot.at[0] - STATION_TRACK_OFFSET * sin,
         spot.at[1] - STATION_TRACK_OFFSET * cos,
@@ -988,9 +1016,9 @@ pub fn check_station_on_track(
         return Err(StationRefusal::TrackRaised);
     }
     // The point as the order names it, whatever finding it again made of it.
-    let (centre, heading) = station_on_track(&TrackSpot { at, ..spot }, flipped);
+    let (centre, heading) = station_on_track_by(world.angles(), &TrackSpot { at, ..spot }, flipped);
     check_site(world, centre, heading, &[at], &[])?;
-    let polygon = station_polygon(centre, heading);
+    let polygon = station_polygon_by(world.angles(), centre, heading);
     let across = |a: WorldPoint, b: WorldPoint| segment_crosses_polygon(a, b, &polygon);
     if let Some(path) = network.crossed_on_the_surface(across) {
         return Err(StationRefusal::OverlapsTrack { path });
@@ -1134,7 +1162,8 @@ impl Network {
                     station,
                     at,
                     heading,
-                } => network.record_station(*station, *at, *heading),
+                    angles,
+                } => network.record_station_by(*angles, *station, *at, *heading),
                 Build::Stand { station, path, at } => network.record_stand(*station, *path, *at),
                 Build::Service { building, path, at } => {
                     network.record_service(*building, *path, *at);
@@ -1381,9 +1410,19 @@ impl Network {
     /// Records the track a trackside station brings along: a path of its own
     /// with two free ends. It needs no join, unlike a path the player lays.
     pub fn record_station(&mut self, station: usize, at: WorldPoint, heading: f64) {
+        self.record_station_by(Angles::Rounded, station, at, heading);
+    }
+
+    pub(crate) fn record_station_by(
+        &mut self,
+        angles: Angles,
+        station: usize,
+        at: WorldPoint,
+        heading: f64,
+    ) {
         self.station_tracks.push((self.commits, station));
         let track = BuildTrackPath {
-            points: station_track(at, heading).to_vec(),
+            points: station_track_by(angles, at, heading).to_vec(),
             joins: [None, None],
         };
         self.add_path(&track, Laid::default());
@@ -1391,6 +1430,7 @@ impl Network {
             station,
             at,
             heading,
+            angles,
         });
     }
 
@@ -2386,6 +2426,8 @@ pub struct TrackSite {
 /// saved chain and its [`TrackSite`].
 #[derive(Debug, Clone, Copy)]
 pub struct SessionTrackWorld<'a> {
+    /// Whose sines and angles the game goes by.
+    pub angles: Angles,
     pub terrain: &'a HeightGrid,
     /// The saved chain's pieces in travel order, with their world points
     /// (the piece anchor `(+12, +16)` read as world `(x, z)`).
@@ -2546,6 +2588,9 @@ impl SessionTrackWorld<'_> {
 }
 
 impl TrackWorld for SessionTrackWorld<'_> {
+    fn angles(&self) -> Angles {
+        self.angles
+    }
     fn targets(&self) -> Vec<SnapTarget> {
         let last = self.chain.len().saturating_sub(1);
         let mut targets = self.site.stations.clone();
@@ -2794,7 +2839,7 @@ pub fn turn_degrees(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
     let v = [c[0] - b[0], c[1] - b[1]];
     let cross = u[0] * v[1] - u[1] * v[0];
     let dot = u[0] * v[0] + u[1] * v[1];
-    cross.atan2(dot).abs().to_degrees()
+    crate::exact::angle_between(cross, dot).to_degrees()
 }
 
 fn orientation(a: WorldPoint, b: WorldPoint, c: WorldPoint) -> f64 {
@@ -2913,6 +2958,7 @@ mod tests {
         let terrain = grid();
         let site = TrackSite::default();
         let world = SessionTrackWorld {
+            angles: Angles::Rounded,
             funds: None,
             bridges: None,
             rivers: None,
@@ -2954,6 +3000,7 @@ mod tests {
             terrain.heights[1] = f32::NAN;
             let site = TrackSite::default();
             let nan = SessionTrackWorld {
+                angles: Angles::Rounded,
                 funds: None,
                 bridges: None,
                 rivers: None,

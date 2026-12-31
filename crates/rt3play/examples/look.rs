@@ -77,6 +77,7 @@ fn main() -> Result<(), String> {
                         saved_consist: false,
                         saved_route: false,
                         saved_position: false,
+                        angles: Default::default(),
                     },
                 }
             } else {

@@ -65,7 +65,7 @@ impl Ground {
         let mut legs = round.filter_map(|one| self.0.get(&one)).flatten();
         legs.any(|[a, b]| {
             let turn = (way[0] * (b[0] - a[0]) + way[1] * (b[1] - a[1])) / distance(*a, *b);
-            turn.abs() > 30f64.to_radians().cos()
+            turn.abs() > engine::exact::rounded::cos(30f64.to_radians())
                 && distance(nearest_on_segment(at, *a, *b), at) <= BESIDE
         })
     }

@@ -382,6 +382,9 @@ pub fn find_route_with_rights(
 struct Open<'a>(&'a dyn TrackWorld);
 
 impl TrackWorld for Open<'_> {
+    fn angles(&self) -> crate::exact::Angles {
+        self.0.angles()
+    }
     fn targets(&self) -> Vec<SnapTarget> {
         self.0.targets()
     }

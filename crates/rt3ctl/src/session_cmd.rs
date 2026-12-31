@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use engine::carriage::{CarChoice, CargoChoice, Extras};
+use engine::exact::Angles;
 use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::Deal;
@@ -85,8 +86,12 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
     "state_sha256",
 ];
 
+/// Since this one sines and angles are the engine's own and the same everywhere.
+const ANGLES: &str = "angles";
+
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 42] = [
+const BOOT_FIELDS: [&str; 43] = [
+    ANGLES,
     LEVEL,
     COUNTS,
     "save",
@@ -732,6 +737,7 @@ where
                 saved_consist: boot.saved_consist,
                 saved_route: boot.saved_route,
                 saved_position: boot.saved_position,
+                angles: Angles::default(),
             };
             if import_state {
                 Action::ImportSave {
@@ -1532,6 +1538,10 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             value["boot"]["saved_position_basis"] = json!("lead_car");
         }
     }
+    // Absent in every game begun before there were angles of our own.
+    if boot.inputs.angles == Angles::Rounded {
+        value["boot"][ANGLES] = json!(engine::exact::ANGLES_VERSION);
+    }
     if let Some(profile) = &boot.profile {
         value["version"] = json!(PROFILE_CHECKPOINT_VERSION);
         value[PROFILE] = profile.json();
@@ -2021,6 +2031,10 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
             ))
         }
     };
+    let angles = match versioned(ANGLES, u64::from(engine::exact::ANGLES_VERSION))? {
+        None => Angles::Platform,
+        Some(_) => Angles::Rounded,
+    };
     let recorded = Recorded {
         session_id: digest_field(object, "session_id", "the checkpoint")?,
         log: log.to_string(),
@@ -2033,6 +2047,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
             saved_consist: bool_field(boot, "saved_consist", what)?,
             saved_route: bool_field(boot, "saved_route", what)?,
             saved_position,
+            angles,
         },
         saved_position_basis,
     };
@@ -3414,8 +3429,11 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                     &save,
                     &bytes,
                     *rules,
-                    recorded.inputs.months,
-                    recorded.inputs.seed,
+                    (
+                        recorded.inputs.months,
+                        recorded.inputs.seed,
+                        recorded.inputs.angles,
+                    ),
                 )
                 .map_err(|failure| Refusal::BootFailed(failure.message().to_string()));
             }
@@ -3475,6 +3493,7 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             recorded.inputs.months,
             recorded.inputs.seed,
             MapGame {
+                angles: recorded.inputs.angles,
                 costs: *costs,
                 rules: *rules,
                 bridges: *bridges,
@@ -4094,6 +4113,7 @@ fn new_map_game(
             saved_consist: false,
             saved_route: false,
             saved_position: false,
+            angles: Angles::default(),
         },
         saved_position_basis: SavedPositionBasis::TrainAnchor,
     })
@@ -4197,6 +4217,7 @@ pub fn saved_session(
             saved_consist: false,
             saved_route: false,
             saved_position: false,
+            angles: Angles::default(),
         },
         saved_position_basis: SavedPositionBasis::LeadCar,
     };
@@ -4315,7 +4336,8 @@ fn imported_session(
     let save = state_of(source.rules(), bytes).map_err(|why| named(&why))?;
     source.refuse_strange(&save, bytes, &label)?;
     let rules = ImportedRules::newest(source.rules(), &save, bytes).map_err(named)?;
-    import_session(source, path, &save, bytes, rules, months, seed)
+    let angles = Angles::default();
+    import_session(source, path, &save, bytes, rules, (months, seed, angles))
         .map_err(|why| why.message().to_string())
 }
 
