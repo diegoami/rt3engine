@@ -222,6 +222,13 @@ fn a_run_without_the_option_prints_what_it_always_did() {
     });
 }
 
+/// A listing with the profile's name for the folder's own, which a player's installation has
+/// (#757): the digests are of copies with that name.
+fn by_its_profiles_name(listed: &str, home: &Path, profile: Profile) -> String {
+    let folder = home.file_name().and_then(|name| name.to_str());
+    listed.replace(folder.expect("a name in UTF-8"), profile.id())
+}
+
 /// The listings, which do not ask whose folder it is, and those of a named
 /// profile, which say on standard error whose it was found to be.
 #[test]
@@ -232,7 +239,15 @@ fn a_listing_is_the_same_with_and_without_the_option() {
             let args = filled(args).expect("no save in it");
             let ran = run(&with(&args, &["--path", text(&home)]));
             assert_eq!((ran.code, &*ran.err), (Some(0), ""), "{profile} {args:?}");
-            assert_eq!(digest(&ran.out), expected[place], "{profile} {args:?}");
+            let listed = by_its_profiles_name(&ran.text(), &home, profile);
+            // What a player's own folder has beside the game is no list of ours.
+            if args[..] != ["inventory", "--excluded"] || home.ends_with(profile.id()) {
+                assert_eq!(
+                    digest(listed.as_bytes()),
+                    expected[place],
+                    "{profile} {args:?}"
+                );
+            }
 
             let named = with(&args, &["--profile", profile.id(), "--path", text(&home)]);
             let named = run(&named);
@@ -257,7 +272,9 @@ fn the_terrain_listing_is_the_same_too() {
         let Some(home) = home(profile) else { continue };
         let args = ["map", "terrain", "Germantown", "--path", text(&home)];
         let ran = run(&args);
+        // The path of the map is told as the system writes it.
         let cut = ran.text().replace(text(&home), "");
+        let cut = cut.replacen(r"\maps\", "/maps/", 1);
         assert_eq!(digest(cut.as_bytes()), expected, "{profile}");
         let named = run(&[&args[..], &["--profile", profile.id()]].concat());
         assert_eq!(named.out, ran.out, "{profile}: {}", named.err);

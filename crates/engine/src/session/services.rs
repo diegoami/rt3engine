@@ -105,7 +105,9 @@ impl Session {
     /// track, and on which side, the first that nothing refuses.
     pub fn service_spot(&self, serves: Serves, near: WorldPoint) -> Option<(TrackSpot, bool)> {
         let spot = self.network.spot_near(near)?;
-        let side = |flipped: bool| crate::track::distance(serves.beside(&spot, flipped).0, near);
+        let side = |flipped: bool| {
+            crate::track::distance(serves.beside_by(self.angles, &spot, flipped).0, near)
+        };
         let nearer = side(true) < side(false);
         let fits = |flipped: &bool| {
             let checked = self.check_service(serves, (spot.path, spot.at), *flipped);
@@ -184,7 +186,7 @@ impl Session {
             let Some((spot, flipped)) = fits(at) else {
                 continue;
             };
-            let centre = serves.beside(&spot, flipped).0;
+            let centre = serves.beside_by(self.angles, &spot, flipped).0;
             if between.as_ref().and_then(|parts| parts(centre)).is_none() {
                 return Some((spot, flipped));
             }
@@ -252,7 +254,7 @@ impl Session {
             slot,
             building_type: serves.building_type().to_string(),
             provenance: Provenance::Declared,
-            polygon: serves.polygon(centre, heading),
+            polygon: serves.polygon_by(self.angles, centre, heading),
         });
         self.network.record_service(index, path, at);
         self.player.cash -= paid;

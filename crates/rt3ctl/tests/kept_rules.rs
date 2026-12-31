@@ -121,6 +121,41 @@ fn a_kept_game_goes_on_by_each_of_its_rules() {
     );
 }
 
+/// New games go by sines and angles of ours (`angles` 1, #757). A game that was begun before has
+/// no word of it, goes on by the platform's, and gets none as it is kept again.
+#[test]
+fn a_game_says_whose_angles_it_goes_by() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping whose angles a game goes by");
+        return;
+    };
+    for map in ["Go West!", "Pacific Coastal"] {
+        let kept = Kept::new(&home, &map[..2]);
+        kept.run("init", &["--map", map, "--months", "12"])
+            .expect("a game");
+        let mut old = kept.record();
+        assert_eq!(old["boot"]["angles"], json!(1), "{map}");
+        kept.run("step", &["--ticks", "30"]).expect("on");
+        assert_eq!(kept.record()["boot"]["angles"], json!(1), "{map}");
+        old["boot"]["angles"] = json!(2);
+        kept.write(&old);
+        let refused = kept.run("resume", &["--json"]).expect_err("of tomorrow");
+        assert!(refused.contains("angles of version 2"), "{refused}");
+    }
+    let kept = Kept::new(&home, "before");
+    kept.run("init", &["--map", "Go West!", "--months", "12"])
+        .expect("a game");
+    let mut old = kept.record();
+    old["boot"]
+        .as_object_mut()
+        .expect("fields")
+        .remove("angles");
+    kept.write(&old);
+    kept.run("step", &["--ticks", "30"]).expect("on");
+    assert!(kept.record()["boot"].get("angles").is_none());
+    kept.run("resume", &["--json"]).expect("again");
+}
+
 /// Without costs there is nothing to offer and nobody to compete with; storms and a line that
 /// joins another there are.
 #[test]

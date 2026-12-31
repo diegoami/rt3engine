@@ -8,7 +8,7 @@ use super::*;
 use crate::freight::{Bodies, Covered, Wider, CELL_UNITS, TOWNS_VERSION};
 use crate::industry::check_site;
 use crate::industry::BUILT_WORKS_BASE;
-use crate::site::rectangle;
+use crate::site::rectangle_by;
 use crate::territory::piece_middles;
 use crate::track::{
     crossed_owner, distance, inside_polygon, polygons_overlap, segment_crosses_polygon,
@@ -293,6 +293,7 @@ impl Session {
         if allowed(&at) {
             return Some(at);
         }
+        let angles = self.angles;
         let rings = 1..=(most / RING) as usize;
         rings
             .flat_map(|ring| {
@@ -300,7 +301,8 @@ impl Session {
                 (0..around).map(move |nth| {
                     let turn = nth as f64 / around as f64 * std::f64::consts::TAU;
                     let far = ring as f64 * RING;
-                    [at[0] + turn.cos() * far, at[1] + turn.sin() * far]
+                    let (sin, cos) = angles.sin_cos(turn);
+                    [at[0] + cos * far, at[1] + sin * far]
                 })
             })
             .find(allowed)
@@ -391,7 +393,12 @@ impl Session {
         let clear = |kind: usize, at: [f64; 2]| {
             let (half, at_shore) = grounds[kind];
             let at = at.map(|at| at * CELL_UNITS);
-            let around = rectangle(at, 0.0, half.map(|half| half + CLEAR_OF_TRACK));
+            let around = rectangle_by(
+                world.angles,
+                at,
+                0.0,
+                half.map(|half| half + CLEAR_OF_TRACK),
+            );
             let across = |a: WorldPoint, b: WorldPoint| segment_crosses_polygon(a, b, &around);
             if self.network.crossed_on_the_surface(across).is_some()
                 || crossed_owner(&world, &around, across).is_some()
@@ -400,7 +407,7 @@ impl Session {
             }
             if at_shore {
                 // It stands in the water, which is no ground for another.
-                let ground = rectangle(at, 0.0, half);
+                let ground = rectangle_by(world.angles, at, 0.0, half);
                 let mut sites = self.live_site.footprints.iter();
                 return !sites.any(|site| polygons_overlap(&ground, &site.polygon));
             }

@@ -13,9 +13,9 @@ use crate::route::Lines;
 use crate::straight::{self, Bend, End, Stub};
 use crate::territory::piece_middles;
 use crate::track::{
-    distance, path_length, station_polygon, station_track, BuildTrackPath, Contact, Footprint,
-    Join, Provenance, TrackWorld, WorldPoint, MOST_ON_TRACK, STATION_TRACK_OFFSET, STATION_TYPE,
-    TERRAIN_CELL_UNITS as CELL,
+    distance, path_length, station_polygon_by, station_track_by, BuildTrackPath, Contact,
+    Footprint, Join, Provenance, TrackWorld, WorldPoint, MOST_ON_TRACK, STATION_TRACK_OFFSET,
+    STATION_TYPE, TERRAIN_CELL_UNITS as CELL,
 };
 
 /// How a computer lays track (`0x00402cb0`): on wood, with tunnels at *Average*, over the
@@ -62,6 +62,10 @@ impl Place {
         let best = self.ways.iter().max_by(|a, b| on(a).total_cmp(&on(b)));
         (self.at, *best.expect("track leaves some way"))
     }
+}
+
+fn squared(length: f64) -> f64 {
+    length * length
 }
 
 impl Session {
@@ -118,7 +122,7 @@ impl Session {
             return false;
         }
         let world = self.track_world();
-        let polygon = station_polygon(at, heading);
+        let polygon = station_polygon_by(self.angles, at, heading);
         let side = |axis: usize| {
             let all = polygon.iter().map(|corner| corner[axis] / CELL);
             let low = all.clone().fold(f64::INFINITY, f64::min);
@@ -137,7 +141,7 @@ impl Session {
             }
         }
         // Nor does it stand by a bridge, and its own track would need one (`0x00494240`).
-        let pieces = piece_middles(&station_track(at, heading));
+        let pieces = piece_middles(&station_track_by(self.angles, at, heading));
         if pieces.into_iter().any(|at| world.is_river(at)) {
             return false;
         }
@@ -178,7 +182,7 @@ impl Session {
             .map(|(at, join, out)| {
                 let shut = by_the_piece && self.is_at_a_town(at);
                 let ways = if shut { Vec::new() } else { vec![out] };
-                let cells = (distance(at, town) / CELL).powi(2);
+                let cells = squared(distance(at, town) / CELL);
                 (
                     cells * END_COUNTS[0] - END_COUNTS[1],
                     Place { at, join, ways },
@@ -198,7 +202,7 @@ impl Session {
                     let contact = Contact::Path { path, segment: 0 };
                     if let Some((at, join)) = self.network.branch_at(contact, at) {
                         let ways = self.network.branch_ways(path, at).to_vec();
-                        let cells = (distance(at, town) / CELL).powi(2);
+                        let cells = squared(distance(at, town) / CELL);
                         all.push((cells, Place { at, join, ways }));
                     }
                 }
@@ -209,10 +213,7 @@ impl Session {
                 continue;
             };
             let ways = self.network.branch_ways(path, at).to_vec();
-            all.push((
-                (distance(at, town) / CELL).powi(2),
-                Place { at, join, ways },
-            ));
+            all.push((squared(distance(at, town) / CELL), Place { at, join, ways }));
         }
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut taken: Vec<Place> = Vec::new();
@@ -345,9 +346,9 @@ impl Session {
                 slot: id,
                 building_type: STATION_TYPE.to_string(),
                 provenance: Provenance::Declared,
-                polygon: station_polygon(at, heading),
+                polygon: station_polygon_by(self.angles, at, heading),
             });
-            self.network.record_station(id, at, heading);
+            self.network.record_station_by(self.angles, id, at, heading);
             stations.push((at, heading));
             let path = self.network.track_of(id)?;
             let free = self.network.free_ends(path).into_iter();
@@ -369,13 +370,13 @@ impl Session {
             Ok(place) => {
                 // It leaves for the bend, and that lies by where it leaves.
                 let near = place.toward(to.end);
-                match straight::bend([near, last], &height, &wet) {
+                match straight::bend(self.angles, [near, last], &height, &wet) {
                     Some(Bend { at, .. }) => place.toward(at),
                     None => near,
                 }
             }
         };
-        let way = straight::way([first, last], &height, &wet)?;
+        let way = straight::way(self.angles, [first, last], &height, &wet)?;
         let mut points = way.points;
         let (mut joins, mut stub) = ([None, None], 0.0);
         joins[1] = ends.last().map(|(_, join)| *join);
@@ -423,6 +424,6 @@ impl Session {
 
     /// The price of the track that lies under a new station.
     pub(super) fn own_track(&self, (at, heading): (WorldPoint, f64)) -> f64 {
-        self.track_cost(&station_track(at, heading))
+        self.track_cost(&station_track_by(self.angles, at, heading))
     }
 }

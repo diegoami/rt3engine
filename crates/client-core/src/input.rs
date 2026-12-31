@@ -209,7 +209,7 @@ impl ClickRecogniser {
 }
 
 pub(crate) fn distance(a: WorldPoint, b: WorldPoint) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+    engine::track::distance(a, b)
 }
 
 #[cfg(test)]

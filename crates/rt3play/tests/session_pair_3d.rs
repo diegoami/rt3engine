@@ -67,6 +67,7 @@ fn init(temp: &Temp) -> (PathBuf, PathBuf, Option<PathBuf>) {
                 stations: Vec::new(),
                 saved_consist: false,
                 saved_position: false,
+                angles: Default::default(),
                 saved_route: false,
             },
         },

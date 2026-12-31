@@ -1683,8 +1683,8 @@ impl Player {
         let usual = distance(a.at, b.at) * if joined { 1.3 } else { 1.15 };
         let length = length.unwrap_or(usual);
         let same = |one: &&Service| one.ends == ends || one.ends == [ends[1], ends[0]];
-        let beside = self.services.iter().filter(same).count() as i32;
-        let lasting = 0.5 * 0.6_f64.powi(beside);
+        let beside = self.services.iter().filter(same).count() as u32;
+        let lasting = 0.5 * engine::exact::times(0.6, beside);
         let waits = &waits;
         let prices = self.session.prices().expect("a game with costs");
         let fixed = self.fixed(ends, joined);

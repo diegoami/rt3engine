@@ -49,7 +49,7 @@ pub struct Overlooked {
 pub(super) struct Passed(HashMap<[Key; 2], (u32, f64)>);
 
 fn faded(count: f64, months: u32) -> f64 {
-    count * STAYS.powi(i32::try_from(months).unwrap_or(i32::MAX))
+    count * crate::exact::times(STAYS, months)
 }
 
 impl Passed {

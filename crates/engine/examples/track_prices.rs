@@ -70,6 +70,7 @@ fn show(name: &str, bytes: &[u8]) -> Option<()> {
         );
     }
     let world = SessionTrackWorld {
+        angles: Default::default(),
         terrain: &grid,
         chain: &[],
         site: &TrackSite::default(),

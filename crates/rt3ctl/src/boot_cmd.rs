@@ -14,6 +14,7 @@ use std::process::ExitCode;
 
 use engine::carriage::{Extras, Opening, SavedTowns, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
+use engine::exact::Angles;
 use engine::industry::IndustryRules;
 use engine::level::Level;
 use engine::movement::Path;
@@ -226,6 +227,7 @@ pub fn run(boot: Boot, choice: &Choice) -> ExitCode {
         saved_consist: boot.saved_consist,
         saved_route: boot.saved_route,
         saved_position: boot.saved_position,
+        angles: Angles::default(),
     };
     let Started {
         mut session,
@@ -411,6 +413,15 @@ pub struct BootInputs {
     pub saved_route: bool,
     /// The boot trip starts at the saved train's position.
     pub saved_position: bool,
+    /// Whose sines and angles the game goes by: ours in every new one (`angles` 1).
+    pub angles: Angles,
+}
+
+fn by_angles(session: Session, angles: Angles) -> Option<Session> {
+    match angles {
+        Angles::Rounded => Some(session),
+        Angles::Platform => session.with_platform_angles(),
+    }
 }
 
 /// A booted session with what it took from the save.
@@ -482,8 +493,7 @@ pub(crate) fn import_session(
     save: &save::SaveGame,
     bytes: &[u8],
     rules: ImportedRules,
-    months: u32,
-    seed: u64,
+    (months, seed, angles): (u32, u64, Angles),
 ) -> Result<Session, StartFailure> {
     let ImportedRules {
         state,
@@ -519,7 +529,7 @@ pub(crate) fn import_session(
         .collect();
     let world = world::from_save(save, cargo);
     let places = map_places(bytes).ok_or_else(|| fail("the saved city markers do not read"))?;
-    let site = engine::site::site_from_save(bytes, &source.extents())
+    let site = engine::site::site_of(angles, bytes, &source.extents())
         .ok_or_else(|| fail("the saved building markers do not read"))?;
     let freight = Opening::from_saved_cells(
         path,
@@ -609,6 +619,7 @@ pub(crate) fn import_session(
     let bodies = (state >= OBSTACLES_SINCE).then(|| freight.bodies.clone());
     let bodies = bodies.flatten();
     Session::from_map(world, u32::from(calendar.start.year), rules)
+        .and_then(|session| by_angles(session, angles))
         .and_then(|session| session.with_saved_calendar(calendar))
         .and_then(|session| session.with_saved_economy(driven))
         .and_then(|session| session.with_prices(prices))
@@ -754,7 +765,7 @@ pub(crate) fn start_session(
         company: CompanyRules::default(),
         policy: CompetitorPolicy::default(),
     };
-    let site = engine::site::site_from_save(bytes, &source.extents()).ok_or_else(|| {
+    let site = engine::site::site_of(inputs.angles, bytes, &source.extents()).ok_or_else(|| {
         StartFailure::Other(format!("{label}: the save's building markers do not read"))
     })?;
     let started = match (stops, &saved) {
@@ -791,9 +802,12 @@ pub(crate) fn start_session(
             "{label}: cannot start a session from this save with the {declared}"
         )));
     };
-    let mut session = session.with_track_site(site).ok_or_else(|| {
-        StartFailure::Other(format!("{label}: a new session refused its track site"))
-    })?;
+    let session = by_angles(session, inputs.angles);
+    let mut session = session
+        .and_then(|session| session.with_track_site(site))
+        .ok_or_else(|| {
+            StartFailure::Other(format!("{label}: a new session refused its track site"))
+        })?;
     let placement = if inputs.saved_position {
         let placement = match saved_position_basis {
             SavedPositionBasis::LeadCar => session.start_at_saved_lead_car(save),
@@ -821,6 +835,7 @@ pub(crate) fn start_session(
 /// with other companies that do business, and with towns that change.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MapGame {
+    pub angles: Angles,
     pub costs: bool,
     pub rules: Option<u32>,
     pub bridges: Option<u32>,
@@ -876,6 +891,7 @@ pub(crate) fn start_map_session(
     months: u32,
     seed: u64,
     MapGame {
+        angles,
         costs,
         rules,
         bridges,
@@ -941,7 +957,7 @@ pub(crate) fn start_map_session(
         },
         policy: CompetitorPolicy::default(),
     };
-    let site = engine::site::site_from_save(bytes, &source.extents()).ok_or_else(|| {
+    let site = engine::site::site_of(angles, bytes, &source.extents()).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's building markers do not read"))
     })?;
     let places = map_places(bytes).ok_or_else(|| {
@@ -1073,6 +1089,7 @@ pub(crate) fn start_map_session(
             seats.into_iter().map(seat).collect()
         });
     Session::from_map(world, map.start_year(), rules)
+        .and_then(|session| by_angles(session, angles))
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
             None => Some(session),
