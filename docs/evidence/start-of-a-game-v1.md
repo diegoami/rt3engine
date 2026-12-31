@@ -1,0 +1,37 @@
+# The start of a game: its year, and what a sandbox asks (#764)
+
+Looked up in the original 1.05 on 2026-12-31, in the program and in five games of *Coast to Coast*. **Nothing of this is built yet**: a new game here begins in the year that the map proposes. The saves are private.
+
+## The year of a scenario
+
+| What | How it is known |
+|---|---|
+| A map has three years: the least, the most and the proposed one. 28 of the 41 shipped maps have one year three times, 13 leave a choice | read from the maps |
+| The year stands in the panel where the map is chosen, not on the setup before *Start* | seen |
+| The arrows go by 5 years and stop at the least and the most (`0x004f10d2`, `0x004f1108`): *Coast to Coast* 1895, 1900, then 1910, and down to 1880 | read and seen |
+| **Medals and losses count the years since the start** in all 13. *Tex-Mex* asks for the start year itself too, 1960 or later | read from the maps' events |
+| **Nothing of the calendar has happened before the first day.** The lead-in years look at no event (`+0x46c38`, `0x00432f66`). News of a date asks for *equal*, so what is past never comes. Two maps have *from* a date on (*Mississippi Valley* 1917, *New Beginnings* 1991 and 2002): that would be true at the first look | read. A game begun in 1910 has looked at two of the 67 events on its first day, 6 and 53, neither of them news of an earlier date: seen in its save |
+| The buildings of the start follow the year. With the year set to 1910 in a copy of the map, rt3engine places 2,508 as the original does, 2,500 of them alike. **The other 8 are not explained** | compared with a save |
+
+## A sandbox
+
+| What | How it is known |
+|---|---|
+| **It proposes 1930 on every map** (`0x00503732`), and again whenever the panel opens. Another map keeps the year that was set | read and seen |
+| The arrows go by 5 from **1805 to 2100** (`0x00503ae4`, `0x00503bbb`); the map's three years do not matter | read and seen, both ends |
+| It begins at once: no briefing, no company to found. There is one with money already, and the time of day stands where the cash does | seen |
+| **No event of the map is ever looked at** (`0x00432f72`), so there are no medals and no loss | read; and in a save of November 1932, 34 months on, the count of looks of all 67 events is as the map has it |
+| The buildings of the start are those of the year: 2,755 of 2,755 and 2,495 of 2,495 as rt3engine places them for 1930 | compared with two saves |
+| Its saves end in `.gmx` | seen |
+
+**Three boxes, all empty at first:**
+
+| Box | What it does | Where |
+|---|---|---|
+| *Allow locomotives from any time period* | the test whether a locomotive is on sale says yes before it looks at a year | `+0x247`, `0x0041d5a8` |
+| *Allow breakdown/crash for locomotives* | **without it no train breaks down** in a sandbox | `+0x243`, not 0 where the box is empty, `0x004ad7eb`, `0x004ada4b` |
+| *Disable building/city generation* | the monthly change of towns and buildings is left out | `+0x24b`, `0x0040a7e3` |
+
+That the boxes are there and empty was seen; **what they do was read, not seen at work.** The third does not change the start: with it and without, the buildings are those rt3engine places.
+
+**The three are settings of the program, not of the game** (`0x006cec74`, written to its settings by `0x00484910`): no save has them, a sandbox takes those that are set now, and a second place in the program switches them (`0x005000cc`). A game here has to replay by itself, so it must hold them; that will differ from the original.
