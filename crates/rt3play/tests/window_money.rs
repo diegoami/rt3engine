@@ -259,8 +259,7 @@ fn the_player_deals_in_shares_with_their_own_money() {
     assert_eq!(title, "They cost $55K, and you can spend $45K.");
     window.click_control(Control::LeaveAsking, 1_200);
     window.click_control(trade(false), 1_300);
-    let said = window.chrome.banner().unwrap_or_default().to_string();
-    assert!(said.starts_with("Sold 1,000 shares at about $5"), "{said}");
+    assert_eq!(window.chrome.wants_bank().1, None, "nothing is asked");
     assert_eq!(last(&window), SessionOrder::Deal(Deal::SellShares(1_000)));
     let purse = window.host.session().purse().unwrap().clone();
     assert_eq!(purse.shares, 1_000);

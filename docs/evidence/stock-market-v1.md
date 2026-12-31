@@ -21,4 +21,4 @@
 - *More* on the row of the company looked at leads to its own books.
 - The pages *Shares of others* and *Shares of this company* are gone: both are this window now.
 
-**Checked:** `window_exchange` (*France* with three others, more than three years on, at 640 x 480, 800 x 600, 1366 x 768 and 2560 x 1440: every button inside the window and none on another; a click, and one with Shift), `window_money`, `window_rivals`. The pictures were looked at (Track D's own session). Not tried in the real program with a real Shift key.
+**Checked:** `window_exchange` (*France* with three others, more than three years on, at 640 x 480, 800 x 600, 1366 x 768 and 2560 x 1440: every button inside the window and none on another; a click, and one with Shift), `window_money`, `window_rivals`. The pictures were looked at (Track D's own session). In the real program, on Linux: a sale at a click, and five purchases at one with Shift.

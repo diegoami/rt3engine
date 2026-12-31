@@ -64,7 +64,6 @@ use rt3_kit::profile::Profile;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
-use crate::host::Traded;
 use crate::log::Topic;
 use crate::novelty::{About, Novelty};
 use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
@@ -588,10 +587,11 @@ impl Control {
             Control::BankScroll(by) => chrome.scroll_bank(by),
             Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
             Control::ShareCurve(nth) => chrome.turn_curve(nth),
-            Control::Trade { company, buys } => match host.trade(company, buys, chrome.times()) {
-                Traded::Done(words) => chrome.announce(&words, now_ms),
-                Traded::Asks(deal) => chrome.ask_deal(Some(deal)),
-            },
+            // The figures and the log say that it is done.
+            Control::Trade { company, buys } => {
+                let asks = host.trade(company, buys, chrome.times());
+                chrome.ask_deal(asks);
+            }
             Control::LeaveAsking => chrome.ask_deal(None),
             Control::MakeDeal => {
                 if let Some(deal) = chrome.sure_deal() {

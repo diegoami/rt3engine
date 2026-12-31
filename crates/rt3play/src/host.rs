@@ -87,7 +87,7 @@ use crate::level;
 use crate::on_card::{self, Near, OnCard};
 pub(crate) use bank::{cents, count, done, shortened};
 pub(crate) use book::dollars;
-pub(crate) use exchange::{Traded, MANY};
+pub(crate) use exchange::MANY;
 
 use crate::railway::{
     BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,

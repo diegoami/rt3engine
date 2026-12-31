@@ -5,20 +5,11 @@
 
 use engine::money::{Deal, Quote};
 
-use super::{count, money, SessionHost};
+use super::{money, SessionHost};
 use crate::railway::{MarketRow, MarketView};
 
 /// How many times a click with the shift key deals.
 pub const MANY: usize = 5;
-
-/// What became of a click on *Buy* or *Sell*.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Traded {
-    /// It is done, in words.
-    Done(String),
-    /// It cannot be, or it means more than its price: the question before it says so.
-    Asks(Deal),
-}
 
 impl SessionHost {
     /// The market with a company looked at closely.
@@ -156,25 +147,17 @@ impl SessionHost {
     }
 
     /// Buys or sells so many times in a row, each at the price that the one before left, until
-    /// one cannot be made or is to be asked about.
-    pub fn trade(&mut self, company: Option<u32>, buys: bool, times: usize) -> Traded {
-        let (mut shares, mut sum) = (0, 0);
-        for _ in 0..times {
+    /// one cannot be made or is to be asked about. Where that is the first, the deal comes back:
+    /// the question before it says what it means, or why it cannot be.
+    pub fn trade(&mut self, company: Option<u32>, buys: bool, times: usize) -> Option<Deal> {
+        for nth in 0..times {
             let deal = self.next_deal(company, buys);
             let quote = self.session.quote(deal).ok();
-            let quote = quote.filter(|quote| !self.means_more(quote));
-            let made = quote.filter(|_| self.make_deal(deal).is_ok());
-            let Some(quote) = made else {
-                if shares == 0 {
-                    return Traded::Asks(deal);
-                }
-                break;
-            };
-            shares += quote.shares;
-            sum += quote.sum;
+            let clear = quote.is_some_and(|quote| !self.means_more(&quote));
+            if !clear || self.make_deal(deal).is_err() {
+                return (nth == 0).then_some(deal);
+            }
         }
-        let did = if buys { "Bought" } else { "Sold" };
-        let each = sum / shares.max(1);
-        Traded::Done(format!("{did} {} shares at about ${each}", count(shares)))
+        None
     }
 }
