@@ -473,6 +473,7 @@ fn maps_of_the_installation_ask_and_tell_with_the_mouse() {
         t += 400;
         settle(&mut window, t);
         assert!(t < 4_000_000, "news comes");
+        window.leave_new(t);
         if window.chrome.news_sheet().is_none() {
             continue;
         }

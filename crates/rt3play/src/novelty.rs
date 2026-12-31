@@ -40,13 +40,15 @@ pub struct Novelty {
     pub figures: Vec<[String; 3]>,
     /// How many trains of the company's are pulled by something slower.
     pub slower: usize,
+    /// Each locomotive that came on sale at once and what it costs, in a line.
+    pub on_sale: String,
 }
 
 impl Novelty {
     /// In a line, for where its window is not wanted.
     pub fn line(&self) -> String {
         match &self.about {
-            About::Engine(_) => format!("New locomotive: {}", self.title),
+            About::Engine(_) => format!("New locomotive: {}", self.on_sale),
             _ => self.words.join(" "),
         }
     }

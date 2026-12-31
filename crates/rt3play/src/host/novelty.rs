@@ -100,6 +100,7 @@ impl SessionHost {
                     words: Vec::new(),
                     figures: Vec::new(),
                     slower: 0,
+                    on_sale: String::new(),
                 });
             }
         }
@@ -108,9 +109,16 @@ impl SessionHost {
             // An event of the map can allow many at once: one window tells of them, about
             // the fastest.
             let mut fresh: Vec<&Offer> = fresh.collect();
+            let costs = self.session.prices().is_some();
+            let priced = fresh.iter().map(|offer| match costs {
+                true => format!("{}, {}", offer.title, money(offer.price)),
+                false => offer.title.clone(),
+            });
+            let on_sale = priced.collect::<Vec<_>>().join("; ");
             fresh.sort_by(|a, b| b.top_speed.total_cmp(&a.top_speed));
             if let Some((first, others)) = fresh.split_first() {
                 let mut one = self.new_engine(first);
+                one.on_sale = on_sale;
                 let others: Vec<&str> = others.iter().map(|one| one.title.trim()).collect();
                 if !others.is_empty() {
                     one.words
@@ -129,7 +137,7 @@ impl SessionHost {
             let mut words = vec![
                 // `RT3.lng`, 231.
                 format!(
-                    "{} has appeared for the first time near {near}.",
+                    "The first of its kind stands near {near}: {}.",
                     one_of(&one.label)
                 ),
             ];
@@ -146,6 +154,7 @@ impl SessionHost {
                 words,
                 figures: Vec::new(),
                 slower: 0,
+                on_sale: String::new(),
             });
         }
         let changed = trades.iter().filter(|(kind, trade)| {
@@ -168,6 +177,7 @@ impl SessionHost {
                 words,
                 figures: Vec::new(),
                 slower: 0,
+                on_sale: String::new(),
             });
         }
         // What is gone for a while is not new when it comes again.
@@ -254,6 +264,7 @@ impl SessionHost {
             words,
             figures,
             slower: slower.count(),
+            on_sale: String::new(),
         }
     }
 }
