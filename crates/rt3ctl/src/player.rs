@@ -75,7 +75,7 @@ use rt3_kit::events::kind::{Action, Measure, Period, TrainClass};
 use rt3_kit::events::scenario::{Comparison, EffectList, Operand};
 
 use crate::diary::Diary;
-use crate::goal::{goal_to_play as goal, Goal, Want, What};
+use crate::goal::{goal_to_play, Goal, Want, What};
 use crate::offers::offers;
 use engine::schedule::Consist;
 pub use handed::why_not;
@@ -962,7 +962,7 @@ impl Player {
                     cash: self.cash(),
                     personal_cash: self.session.purse().map(|p| p.cash),
                     share_price: self.session.share_price(),
-                    objective: goal(&self.session).unwrap_or_default().objective,
+                    objective: goal_to_play(&self.session).unwrap_or_default().objective,
                     towns: self
                         .session
                         .places()
@@ -994,7 +994,7 @@ impl Player {
             let year = self.year();
             self.wait(left.saturating_sub(1));
             left = whole;
-            if let Some(goal) = goal(&self.session) {
+            if let Some(goal) = goal_to_play(&self.session) {
                 steps = goal.steps;
             }
             // A year's account ends with the year.
@@ -2466,7 +2466,7 @@ impl Player {
                 ) / 12.0,
             )
         } else {
-            let goal = goal(&self.session).unwrap_or_default();
+            let goal = goal_to_play(&self.session).unwrap_or_default();
             let left = self.years_left(&goal);
             (goal, left)
         };
@@ -3499,7 +3499,7 @@ mod tests {
             return;
         };
         let session = new_map_session(&root, "Chicago to New York", 1200, 8, true).unwrap();
-        let goal = goal(&session).unwrap();
+        let goal = goal_to_play(&session).unwrap();
         assert_eq!((goal.first_year, goal.last_year), (None, None));
 
         let mut player = Player::new(session, Style::default(), 1905);
@@ -3511,7 +3511,7 @@ mod tests {
         // Here the scenario is lost as 1956 begins, which only the map's rules say: the window
         // says "Bronze from 1956".
         let session = new_map_session(&root, "Pacific NW", 1200, 8, true).unwrap();
-        let goal = super::goal(&session).unwrap();
+        let goal = super::goal_to_play(&session).unwrap();
         let mut player = Player::new(session, Style::default(), 1930);
         assert_eq!(player.years_left(&goal), 26.0);
         player.visible_objectives = true;

@@ -105,7 +105,7 @@ fn bound(one: &Standing) -> Option<[Option<i32>; 2]> {
 
 impl Relations {
     /// What the conditions of a medal ask, if it is such a one.
-    pub(super) fn asked(session: &Session, direct: &[Standing]) -> Option<Relations> {
+    pub(super) fn of_a_medal(session: &Session, direct: &[Standing]) -> Option<Relations> {
         let events = session.scenario_rules()?.rules.events();
         direct.iter().find_map(|one| {
             let number = variable(one.condition.measure, Owner::Game)?;
