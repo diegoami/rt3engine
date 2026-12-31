@@ -31,6 +31,8 @@
 - No boot number: a kept game is what its orders say.
 - **For a client:** `Session::may_found`, `own_money_to_found_with`, `rt3_kit::companies::Range::outside(own)`, `check_founding`, `company_name`, `emblem`. **There is no window yet, no emblem is drawn, and the name stands in the log alone.**
 
-**Not here:** founding a company later in a game, once one has none; reputation; a picture of one's own as emblem; the forty proposed names, whose numbers in `RT3.lng` stand in the program at `0x005f2c58`.
+**Later in a game,** once one has none: [without-a-company-v1.md](without-a-company-v1.md), with the reputation.
+
+**Not here:** a picture of one's own as emblem; the forty proposed names, whose numbers in `RT3.lng` stand in the program at `0x005f2c58`.
 
 Tests: `crates/rt3ctl/tests/founding.rs`, with the original's numbers, and on every map.

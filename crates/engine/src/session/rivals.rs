@@ -380,7 +380,35 @@ impl Rival {
     }
 }
 
+impl Rivals {
+    /// Nobody yet, of those that a game begins with.
+    fn of(start: rules::Rivals, seed: u64) -> Rivals {
+        Rivals {
+            start: Arc::new(start),
+            all: Vec::new(),
+            lone: Vec::new(),
+            railways: Vec::new(),
+            changes: 0,
+            stakes: Stakes::default(),
+            brokers: [0; 2],
+            votes: SplitMix64::new(seed),
+            chairs: Chairs::begin(seed),
+            refused: None,
+            held: Vec::new(),
+        }
+    }
+}
+
 impl Session {
+    /// Makes room for other companies in a game that began without: the one that the player
+    /// leaves is the first.
+    pub(super) fn know_others(&mut self) {
+        if self.rivals.is_none() {
+            let start = rules::Rivals::nobody(self.own_party().id as u32);
+            self.rivals = Some(Box::new(Rivals::of(start, self.rules.seed)));
+        }
+    }
+
     /// Lets the other companies of the map do business, a boot input: in a game with bonds
     /// and shares, before any order, or `None`.
     pub fn with_rivals(mut self, rivals: rules::Rivals) -> Option<Session> {
@@ -390,19 +418,7 @@ impl Session {
         if !self.orders.is_empty() || self.tick != 0 {
             return None;
         }
-        self.rivals = Some(Box::new(Rivals {
-            start: Arc::new(rivals),
-            all: Vec::new(),
-            lone: Vec::new(),
-            railways: Vec::new(),
-            changes: 0,
-            stakes: Stakes::default(),
-            brokers: [0; 2],
-            votes: SplitMix64::new(0),
-            chairs: Chairs::begin(0),
-            refused: None,
-            held: Vec::new(),
-        }));
+        self.rivals = Some(Box::new(Rivals::of(rivals, 0)));
         self.boot_digest.take();
         self.outcome = super::Outcome::Pending;
         self.start_rules();
@@ -1366,7 +1382,8 @@ impl Session {
     pub(super) fn own_party(&self) -> Party {
         Party {
             id: self.rivals.as_ref().map_or(1, |rivals| rivals.own()),
-            human: true,
+            // One that the player has lost is run by nobody.
+            human: self.company_lost().is_none() || !self.goes_on_without_a_company(),
         }
     }
 

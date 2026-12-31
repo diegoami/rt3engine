@@ -354,6 +354,8 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
             match outcome {
                 Outcome::Medal { medal, .. } => medal.name(),
                 Outcome::Lost { .. } => "loss",
+                // A play ends as its company is lost, though the scenario would go on.
+                Outcome::Pending if s.company_lost().is_some() => "loss",
                 Outcome::Pending => "pending",
             },
             Value::Null,
@@ -361,7 +363,7 @@ fn finish(s: &Session, ordinary: bool) -> Result<Value, String> {
     };
     let outcome_date = match outcome {
         Outcome::Medal { date, .. } | Outcome::Lost { date } => Some(date.to_string()),
-        Outcome::Pending => None,
+        Outcome::Pending => s.company_lost_on().map(|date| date.to_string()),
     };
     let mut objectives = serde_json::Map::new();
     if let Some(scenario) = s.scenario_rules() {

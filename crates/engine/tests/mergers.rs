@@ -9,13 +9,14 @@ use beside::*;
 use engine::money::{Deal, Loss, MoneyNews, MoneyRefusal};
 use engine::rivals::Rivals;
 use engine::session::{
-    CompanyNews, Outcome, Refusal, Session, SessionOrder, TakeDown, Voice, BUILT_STATION_BASE,
+    CompanyNews, FoundingRefusal, Outcome, Refusal, Session, SessionOrder, TakeDown, Voice,
+    BUILT_STATION_BASE,
 };
 use engine::standing::{Railway, Railways};
 use engine::track::{BuildTrackPath, Join, Stretch};
 use old_line::*;
 use ore::*;
-use rt3_kit::companies::{Bond, Line};
+use rt3_kit::companies::{Bond, Founding, Line, Range};
 use rt3_kit::events::kind::{Action, Measure};
 use rt3_kit::events::scenario::{Comparison, Effect, Operation, Trigger};
 use rt3_kit::money::Bars;
@@ -692,7 +693,8 @@ fn the_players_company_is_warned_and_wound_up() {
     ];
     assert_eq!(said, wanted);
     assert_eq!(session.purse().unwrap().shares, 0);
-    assert!(matches!(session.outcome(), Outcome::Lost { .. }));
+    // The scenario is not lost by it (`money` 6), and nothing else asks for more here.
+    assert_eq!(session.outcome(), Outcome::Pending);
     // Nobody takes orders for a company that is gone, and the clock runs on.
     let order = SessionOrder::BuildTracksideStation {
         at: MINE_AT,
@@ -757,7 +759,7 @@ fn the_player_is_dismissed_by_the_shareholders() {
     assert_eq!(session.company_lost(), Some(Loss::Dismissed));
     let date = session.company_lost_on().unwrap();
     assert_eq!((warned, date.month), (Some(date.year), 12), "a year before");
-    assert!(matches!(session.outcome(), Outcome::Lost { .. }));
+    assert_eq!(session.outcome(), Outcome::Pending);
     // The company goes on without them, and their shares are still theirs to sell.
     assert_eq!(session.trains().len(), 1);
     let (held, before) = (session.purse().unwrap().shares, cash(&session));
@@ -771,6 +773,110 @@ fn the_player_is_dismissed_by_the_shareholders() {
         Err(MoneyRefusal::NoCompany)
     );
     replays(&boot, &session);
+}
+
+/// A company that costs $3,000,000 a month is wound up in three years. `purse` is what its
+/// player has.
+fn wound_up(purse: i64) -> (Session, Session) {
+    let mut costs = event(
+        1,
+        Trigger::MonthBeginning,
+        always(Measure::CompanyCash),
+        vec![effect(Action::CompanyCash, -3_000_000)],
+    );
+    costs.companies = rt3_kit::events::scenario::Tested::Human;
+    let boot = begun_with(
+        (100_000, Bars::default()),
+        None,
+        Railways::default(),
+        vec![costs, {
+            let mut gift = event(
+                2,
+                Trigger::YearEnd,
+                always(Measure::CompanyCash),
+                vec![effect(Action::PlayerCash, purse as i32)],
+            );
+            gift.players = rt3_kit::events::scenario::Tested::Human;
+            gift
+        }],
+    );
+    let mut session = boot.clone();
+    while session.company_lost().is_none() {
+        session.step_ticks(TPM);
+        assert!(session.month() < 60, "never");
+    }
+    (boot, session)
+}
+
+/// Who has lost their company founds another with what they have, and runs it as the first
+/// (`docs/evidence/without-a-company-v1.md`).
+#[test]
+fn a_player_without_a_company_founds_another() {
+    let (boot, mut session) = wound_up(200_000);
+    let old = session.company_lost_on().expect("lost");
+    assert!(session.may_found());
+    let own = session.own_money_to_found_with().expect("enough");
+    let outside = Range::outside_for(own.most, session.reputation());
+    let order = |own: i64, outside: i64| SessionOrder::FoundCompany {
+        own,
+        outside,
+        name: "Second Try".to_string(),
+        emblem: 2,
+    };
+    let purse = session.purse().expect("a purse").cash;
+    let reputation = session.reputation();
+    // The public gives less to one who did badly than to somebody nobody knows.
+    assert!(session.reputation() < 0, "{}", session.reputation());
+    let first = Range::outside(own.most).most;
+    assert!(outside.most < first, "{outside:?} and {first}");
+    assert!(matches!(
+        session.apply(order(own.most, first)),
+        Err(Refusal::Founding(FoundingRefusal::NotOffered { .. }))
+    ));
+    session
+        .apply(order(own.most, outside.most))
+        .expect("a company");
+    assert_eq!(session.company_lost(), None);
+    assert_eq!(session.outcome(), Outcome::Pending);
+    assert_eq!(session.company_name(), Some("Second Try"));
+    assert!(!session.may_found(), "one at a time");
+    let books = session.books().expect("books");
+    let founding = Founding::chosen_by(purse, reputation, own.most, outside.most);
+    let founding = founding.expect("as it was offered");
+    assert_eq!(books.shares as i64, founding.shares);
+    assert_eq!(books.cash(), founding.cash as f64);
+    let now = session.purse().expect("a purse");
+    assert_eq!(
+        (now.cash, now.shares),
+        (purse - founding.paid, founding.founders)
+    );
+    // It builds, buys and earns as any does.
+    let built = SessionOrder::BuildTracksideStation {
+        at: MINE_AT,
+        heading: 0.0,
+        size: Default::default(),
+    };
+    session.apply(built).expect("a station of the new company");
+    session.step_ticks(2 * TPM);
+    assert_eq!(session.company_lost(), None);
+    assert!(session.date().expect("a date").year >= old.year);
+    replays(&boot, &session);
+}
+
+/// Without $80,000 nobody founds one, and by the rules before `money` 6 nobody at all.
+#[test]
+fn a_poor_player_founds_none_and_a_kept_game_ends() {
+    let (_, session) = wound_up(0);
+    assert!(session.purse().expect("a purse").cash < 80_000);
+    assert!(!session.may_found());
+    let order = SessionOrder::FoundCompany {
+        own: 80_000,
+        outside: 400_000,
+        name: String::new(),
+        emblem: 0,
+    };
+    let too_late = Refusal::Founding(FoundingRefusal::TooLate);
+    assert_eq!(session.clone().apply(order), Err(too_late));
 }
 
 fn refused_at(session: &Session, deal: Deal) -> MoneyRefusal {

@@ -82,7 +82,15 @@ impl Range {
     /// What the public puts in where the founder puts in so much (`0x0047bea0`): ten dollars
     /// for one of a founder nobody knows yet.
     pub fn outside(own: i64) -> Range {
-        let most = (own * 10).max(200_000 - own).clamp(50_000, 4_000_000);
+        Range::outside_for(own, 0)
+    }
+
+    /// The same for a founder of whom shareholders think so much, in percent (`0x00476950`).
+    pub fn outside_for(own: i64, reputation: i32) -> Range {
+        let for_one = (f64::from(100 + reputation) / 100.0 * 10.0).max(0.5) as f32;
+        let most = ((own as f32 * for_one) as i64)
+            .max(200_000 - own)
+            .clamp(50_000, 4_000_000);
         let step = step(most);
         let least = (most / 2).min(500_000 - own).max(0);
         let least = (least + step - 1) / step * step;
@@ -128,7 +136,13 @@ impl Founding {
     /// The company of a founder with so much money who chooses, or `None` for what the
     /// original's window does not offer.
     pub fn chosen(money: i64, own: i64, outside: i64) -> Option<Founding> {
-        let offered = Range::own(money).has(own) && Range::outside(own).has(outside);
+        Founding::chosen_by(money, 0, own, outside)
+    }
+
+    /// The same of a founder of whom shareholders think so much.
+    pub fn chosen_by(money: i64, reputation: i32, own: i64, outside: i64) -> Option<Founding> {
+        let offered = Range::outside_for(own, reputation).has(outside);
+        let offered = offered && Range::own(money).has(own);
         offered.then(|| Founding::by_a_person(own, outside))
     }
 

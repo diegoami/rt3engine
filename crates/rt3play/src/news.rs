@@ -446,6 +446,27 @@ pub(crate) fn joining(session: &Session) -> &'static str {
 /// What the board, the bank or the broker did (declared wording; the original has a
 /// dialog for each of these).
 fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
+    let goes_on = session.goes_on_without_a_company();
+    let lost = if goes_on {
+        ""
+    } else {
+        ", and the scenario is lost"
+    };
+    let another = session.bars().is_some_and(|bars| !bars.another);
+    let then = match (goes_on, another) {
+        (false, _) => {
+            "In this version you cannot found another, so a scenario that was not decided before \
+             is lost. You can watch how the others go on, open an earlier save, or begin again."
+        }
+        (true, true) => {
+            "The scenario goes on. With $80,000 to spend you can found another; what your \
+             shareholders thought of you decides how much others put into it."
+        }
+        (true, false) => {
+            "The scenario goes on, and this map lets nobody found a second company. With a tenth \
+             of the shares of another you can ask to be its chairman."
+        }
+    };
     let sum = |sum: i64| crate::host::money(sum as f64);
     let name_of = |company: u32| {
         let rivals = session.rivals();
@@ -548,20 +569,22 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
         ),
         MoneyNews::ShareholdersWarn => (
             Kind::Dialog,
-            "Your shareholders are angry: two bad years, one after the other. They give you one \
-             year to do better, or they dismiss you, and the scenario is lost.\n\nThey look at \
-             the profit and at the price of a share. Give up trains and track that lose money, \
-             and pay a dividend if you can. Nobody can dismiss you while you have half of all \
-             shares yourself."
-                .to_string(),
+            format!(
+                "Your shareholders are angry: two bad years, one after the other. They give you \
+                 one year to do better, or they dismiss you{lost}.\n\nThey look at the profit \
+                 and at the price of a share. Give up trains and track that lose money, and pay \
+                 a dividend if you can. Nobody can dismiss you while you have half of all shares \
+                 yourself."
+            ),
         ),
         MoneyNews::CreditorsWarn => (
             Kind::Dialog,
-            "Those you owe money lose patience: for two years your company had less than nothing, \
-             in cash and in all, and lost more. After one more year like that they wind it up, \
-             and the scenario is lost.\n\nEarn, sell what costs more than it brings, or go \
-             bankrupt while a judge allows it: that takes away half of the debt."
-                .to_string(),
+            format!(
+                "Those you owe money lose patience: for two years your company had less than \
+                 nothing, in cash and in all, and lost more. After one more year like that they \
+                 wind it up{lost}.\n\nEarn, sell what costs more than it brings, or go bankrupt \
+                 while a judge allows it: that takes away half of the debt."
+            ),
         ),
         MoneyNews::CompanyLost(loss) => {
             let (title, words) = match loss {
@@ -581,9 +604,7 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
                 date,
                 title: Some(title.to_string()),
                 words: format!(
-                    "{words}\n\nWithout a company you cannot build or run trains. In this version \
-                     you cannot found another, so a scenario that was not decided before is lost. \
-                     You can watch how the others go on, open an earlier save, or begin again."
+                    "{words}\n\nWithout a company you cannot build or run trains. {then}"
                 ),
                 ..Card::default()
             };

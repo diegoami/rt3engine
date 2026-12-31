@@ -15,6 +15,7 @@ use rt3_kit::companies::{
 
 use super::events::Moment;
 use super::{Assets, ScenarioDate, Session};
+use crate::builders::{FOUNDERS_CASH, MOST_COMPANIES};
 use crate::effects::{Concerns, Whose};
 use crate::money::{
     Bars, Deal, Loss, MoneyNews, MoneyRefusal, Opening, Purse, Quote, BETWEEN_BANKRUPTCIES,
@@ -45,6 +46,8 @@ pub(super) struct Money {
     of_the_player: bool,
     /// What the player chose to found the company with, in place of what is proposed.
     chosen: Option<Founding>,
+    /// What shareholders think of a player who has lost their company, in percent.
+    pub(super) reputation: i32,
 }
 
 /// Why a `FoundCompany` was refused, in the order the session checks.
@@ -94,6 +97,7 @@ impl Money {
             warned: 0,
             of_the_player: false,
             chosen: None,
+            reputation: 0,
         }
     }
 
@@ -265,6 +269,9 @@ impl Session {
     /// Whether the player can still say how their company is founded: before anything else, on
     /// a map or in a save where they have none.
     pub fn may_found(&self) -> bool {
+        if self.company_lost().is_some() {
+            return self.may_found_another();
+        }
         let founds = match self.saved_calendar {
             Some(_) => self.founds_a_company().is_some(),
             None => true,
@@ -274,11 +281,40 @@ impl Session {
         first && money.is_some_and(|money| money.opening.company.is_none())
     }
 
+    /// Whether a player who has lost their company can found another: where the map lets them,
+    /// and with more than $80,000 to spend (`0x00476d75`).
+    fn may_found_another(&self) -> bool {
+        let others = self.rivals.as_ref().map_or(0, |rivals| rivals.all.len());
+        self.goes_on_without_a_company()
+            && !self.bars().unwrap_or_default().another
+            && others + 1 < MOST_COMPANIES
+            && self.money_to_found_with() >= FOUNDERS_CASH
+    }
+
+    /// What the player has to spend on a company: their cash as a game begins, and later what
+    /// can be borrowed on their shares too.
+    fn money_to_found_with(&self) -> i64 {
+        match self.company_lost() {
+            None => self.money.as_ref().map_or(0, |money| money.opening.cash),
+            Some(Loss::Dismissed) => self.purchasing_power().unwrap_or(0),
+            Some(Loss::WoundUp) => {
+                let cash = self.purse().map_or(0, |purse| purse.cash);
+                cash + self.stakes_power(super::PLAYER.id)
+            }
+        }
+    }
+
+    /// What shareholders think of the player who founds a company, in percent: 0 of one whom
+    /// nobody knows.
+    pub fn reputation(&self) -> i32 {
+        self.money.as_ref().map_or(0, |money| money.reputation)
+    }
+
     /// What the player can put into their company themselves. For each sum the public offers
-    /// another range ([`Range::outside`]).
+    /// another range ([`Range::outside_for`], by [`Session::reputation`]).
     pub fn own_money_to_found_with(&self) -> Option<Range> {
-        let money = self.money.as_ref().filter(|_| self.may_found())?;
-        Some(Range::own(money.opening.cash))
+        self.may_found()
+            .then(|| Range::own(self.money_to_found_with()))
     }
 
     /// Checks a `FoundCompany` as [`Session::apply`] would, without applying it: what the
@@ -292,8 +328,8 @@ impl Session {
         if !self.may_found() {
             return Err(FoundingRefusal::TooLate);
         }
-        let cash = self.money.as_ref().map_or(0, |money| money.opening.cash);
-        let founding = Founding::chosen(cash, own, outside);
+        let money = self.money_to_found_with();
+        let founding = Founding::chosen_by(money, self.reputation(), own, outside);
         let founding = founding.ok_or(FoundingRefusal::NotOffered { own, outside })?;
         let name = super::names::check_name(name).map_err(FoundingRefusal::Name)?;
         let rivals = self.rivals();
@@ -309,6 +345,11 @@ impl Session {
     /// Founds the player's company as they chose, in place of the one that is proposed: the
     /// game begins once more with it.
     pub(super) fn found_company(&mut self, founding: Founding, name: String, emblem: u8) {
+        if self.company_lost().is_some() {
+            self.found_another(founding);
+            self.names.company = Some((name, emblem));
+            return;
+        }
         if let Some(money) = &mut self.money {
             money.chosen = Some(founding);
         }
@@ -915,6 +956,9 @@ impl Session {
         write_state(out, money, &books);
         if money.version >= 2 {
             writeln!(out, "warned {}", money.warned).unwrap();
+            if money.reputation != 0 {
+                writeln!(out, "reputation {}", money.reputation).unwrap();
+            }
             if money.of_the_player {
                 writeln!(out, "of the player before").unwrap();
             }
