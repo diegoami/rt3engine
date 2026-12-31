@@ -90,7 +90,7 @@ const WAY: Rgb = [255, 226, 96];
 const MOST_GOODS: usize = 4;
 
 /// How a control is drawn beside its picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Look {
     pub active: bool,
     pub hovered: bool,
@@ -512,6 +512,10 @@ impl Chrome {
         }
         if let Control::Priority(id) = placed.control {
             self.draw_priority(frame, id, r, look);
+            return;
+        }
+        if let Control::HeadFor(stop) = placed.control {
+            self.draw_way(frame, stop, r, look);
             return;
         }
         if let Control::Train(id) = placed.control {
@@ -1285,30 +1289,49 @@ impl Chrome {
         self.button(frame, &button, look);
     }
 
-    /// The active service: the train, what it is doing, and its stops in
-    /// order, the current one marked. A new draft is never shown here.
-    fn draw_service(&self, frame: &mut Frame) {
-        let railway = &self.railway;
+    /// Where the active service is told, beside the button for its priority.
+    fn told_room(&self) -> Rect {
         let room = self.service_room();
-        let button = railway.owned.and_then(|id| self.priority_button(id, room));
+        let button = (self.railway.owned).and_then(|id| self.priority_button(id, room));
         let before = button.map_or(0, |_| self.art(36.0));
-        let room = Rect {
+        Rect {
             x: room.x + before,
             w: room.w - before,
             ..room
-        };
+        }
+    }
+
+    /// Which stops of a long way are shown: so many, with the one it goes to among them.
+    fn stops_shown(&self) -> std::ops::Range<usize> {
+        const MOST: usize = 5;
+        let route = &self.railway.route;
+        let bound = route.iter().position(|stop| stop.current).unwrap_or(0);
+        let first = bound
+            .saturating_sub(1)
+            .min(route.len().saturating_sub(MOST));
+        first..route.len().min(first + MOST)
+    }
+
+    /// The active service: the train and what it is doing, its stops in order, each with room
+    /// for its arrow, and what else is to be said, as far as there is room; and which of the
+    /// lines are the stops.
+    fn service_lines(&self) -> (Vec<(String, Rgb)>, std::ops::Range<usize>) {
+        let railway = &self.railway;
         let mut lines = Vec::new();
+        let mut stops = 0..0;
         match (&railway.status, railway.owned) {
             (Some(status), _) => {
                 lines.push((status.clone(), NOTE));
+                let shown = self.stops_shown();
+                stops = lines.len()..lines.len() + shown.len();
+                for index in shown {
+                    let stop = &railway.route[index];
+                    let ink = if stop.current { INK } else { MUTED };
+                    lines.push((format!("{}) {}", index + 1, stop.name), ink));
+                }
                 lines.push((railway.consist.clone(), MUTED));
                 lines.extend(railway.pace.iter().map(|pace| (pace.clone(), INK)));
                 lines.extend(railway.takes.iter().map(|takes| (takes.clone(), INK)));
-                for (index, stop) in railway.route.iter().enumerate() {
-                    let mark = if stop.current { "> " } else { "   " };
-                    let ink = if stop.current { INK } else { MUTED };
-                    lines.push((format!("{mark}{}) {}", index + 1, stop.name), ink));
-                }
                 lines.extend(railway.earnings.iter().map(|line| (line.clone(), INK)));
                 if railway.following {
                     lines.push(("The view follows it.".to_string(), KEPT));
@@ -1324,6 +1347,99 @@ impl Chrome {
                 MUTED,
             )),
         }
+        (lines, stops)
+    }
+
+    /// How large the arrow before a stop is: as high as a line.
+    fn heading_size(&self) -> (i64, i64) {
+        let h = self.skin.line(&self.board, Face::Body) - self.art(4.0);
+        (h * 3 / 2, h)
+    }
+
+    /// The rows of that on the pane, as far as there is room: where each is, and which stop it
+    /// is of. A stop has one row, behind its arrow.
+    fn service_rows(&self) -> Vec<(Rect, String, Rgb, Option<usize>)> {
+        let (lines, stops) = self.service_lines();
+        let room = self.told_room();
+        let line = self.skin.line(&self.board, Face::Body);
+        let pad = self.art(16.0);
+        let behind = self.heading_size().0 + self.art(8.0);
+        let first = self.stops_shown().start;
+        let mut row = Rect {
+            x: room.x + pad,
+            y: room.y + self.art(6.0),
+            w: room.w - 2 * pad,
+            h: line,
+        };
+        let mut rows = Vec::new();
+        for (nth, (words, ink)) in lines.into_iter().enumerate() {
+            let stop = stops.contains(&nth).then(|| first + nth - stops.start);
+            let broken = match stop {
+                Some(_) => {
+                    let wide = row.w - behind;
+                    let short = self.skin.cut_short(&self.board, Face::Body, &words, wide);
+                    vec![short.into_owned()]
+                }
+                None => self.skin.wrap(&self.board, Face::Body, &words, row.w),
+            };
+            for words in broken {
+                if row.bottom() > room.bottom() {
+                    return rows;
+                }
+                rows.push((row, words, ink, stop));
+                row.y += line;
+            }
+        }
+        rows
+    }
+
+    /// The arrows before the stops of the train that is looked at, as in the original: a click
+    /// sends it there at once.
+    pub(super) fn heading_buttons(&self) -> Vec<Placed> {
+        let (w, h) = self.heading_size();
+        let rows = self.service_rows().into_iter();
+        rows.filter_map(|(row, _, _, stop)| {
+            Some(Placed {
+                control: Control::HeadFor(stop?),
+                rect: Rect {
+                    y: row.y + (row.h - h) / 2,
+                    w,
+                    h,
+                    ..row
+                },
+                label: String::new(),
+            })
+        })
+        .collect()
+    }
+
+    /// The arrow of a stop: green where the train goes, grey before the others.
+    fn draw_way(&self, frame: &mut Frame, stop: usize, r: Rect, look: Look) {
+        const ARROWS: &str = "TrainDetail.imb";
+        let bound = self.railway.route.get(stop).is_some_and(|one| one.current);
+        let picture = (ARROWS, usize::from(!bound));
+        let (at, size) = ((r.x, r.y), Some((r.w, r.h)));
+        if !self.skin.image(frame, &self.board, picture, at, size) {
+            let words = if bound { ">" } else { "-" };
+            self.centred(
+                frame,
+                Face::Body,
+                words,
+                r,
+                if bound { KEPT } else { MUTED },
+            );
+        }
+        if look.hovered && !bound {
+            wash(frame, r, KEPT, 110);
+        }
+    }
+
+    /// The active service, the current stop marked by its arrow. A new draft is never shown
+    /// here.
+    fn draw_service(&self, frame: &mut Frame) {
+        let railway = &self.railway;
+        let room = self.told_room();
+        let (lines, _) = self.service_lines();
         // The star of a train that set a record, at the end of its first line.
         let trains = railway.trains.iter();
         let mut famous = trains.filter(|train| Some(train.id) == railway.owned);
@@ -1337,7 +1453,18 @@ impl Chrome {
             };
             self.draw_star(frame, train, at);
         }
-        self.paragraphs(frame, room, &lines);
+        for (row, words, ink, stop) in self.service_rows() {
+            let behind = stop.map_or(0, |_| self.heading_size().0 + self.art(8.0));
+            let (at, end) = ((row.x + behind, row.y), room.right());
+            self.skin
+                .write(frame, &self.board, Face::Body, &words, at, ink, end);
+        }
+        // Also where they are no buttons: with one train, and for one who watches.
+        for placed in self.heading_buttons() {
+            if let Control::HeadFor(stop) = placed.control {
+                self.draw_way(frame, stop, placed.rect, Look::default());
+            }
+        }
     }
 
     /// The station's dial: its axis as the view shows it, its front end

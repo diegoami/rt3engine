@@ -510,6 +510,8 @@ pub enum Control {
     Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
+    /// Sends the train that is looked at to one of its stops, by its place among them.
+    HeadFor(usize),
     /// The newspaper before this one or after it.
     Issue(i32),
     CloseNews,
@@ -905,6 +907,12 @@ impl Control {
             Control::Priority(id) => {
                 // A refusal says itself why.
                 let _ = host.next_priority(id);
+            }
+            Control::HeadFor(stop) => {
+                if let Some(train) = chrome.railway.owned {
+                    // A refusal says itself why.
+                    let _ = host.send_to(train, stop);
+                }
             }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
@@ -3590,6 +3598,7 @@ impl Chrome {
                     let owned = self.railway.owned;
                     placed.extend(owned.and_then(|id| self.priority_button(id, room)));
                     placed.extend(self.turn_train_buttons(room));
+                    placed.extend(self.heading_buttons());
                     let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
                     let own = own.into_iter().chain([Control::PickTrain]);
                     let own = own.chain(self.railway.retirable.then_some(Control::Retire));

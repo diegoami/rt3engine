@@ -559,6 +559,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Station(_)
         | Control::Train(_)
         | Control::Priority(_)
+        | Control::HeadFor(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
@@ -1072,6 +1073,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
         Control::Priority(_) => ("Priority", "Click for the next one."),
+        // `RT3.lng` 907 says the first of it; what it costs is ours.
+        Control::HeadFor(_) => (
+            "Send it there now",
+            "Green is where it goes. Its goods lose worth, and those aboard then pay nothing.",
+        ),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",

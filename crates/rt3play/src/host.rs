@@ -2397,6 +2397,12 @@ impl SessionHost {
         })
     }
 
+    /// Sends a train at once to another of its stops, by its place among them.
+    pub fn send_to(&mut self, train: usize, stop: usize) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::HeadFor { train, stop })
+    }
+
     /// The button before a train of the list: the next priority for it, as in the original.
     pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
         let trains = self.session.trains();
@@ -3411,6 +3417,9 @@ impl SessionHost {
                     None => stops.len(),
                 }
                 .min(stops.len().saturating_sub(1));
+                // Which of them the train goes to, or goes to next from where it stands.
+                let bound = self.player_train().and_then(|id| session.bound_for(id));
+                let current = bound.unwrap_or(current);
                 // A train of several goes round its stops: the way back to the
                 // first is no stop of its own.
                 let ends = [stops.first(), stops.last()].map(|stop| stop.map(|s| s.station.slot));

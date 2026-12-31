@@ -151,7 +151,8 @@ impl Chrome {
             };
             all.push(place(Control::Emblem(nth), rect, ""));
         }
-        let sliders: [(fn(u8) -> Control, Rect); 2] = [
+        type Slider = (fn(u8) -> Control, Rect);
+        let sliders: [Slider; 2] = [
             (Control::OwnMoney, parts.own),
             (Control::OutsideMoney, parts.outside),
         ];

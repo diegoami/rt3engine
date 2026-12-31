@@ -224,6 +224,36 @@ fn a_record_of_speed_is_told_and_the_train_named() {
     settle(&mut window, now + 700);
     assert!(window.host.railway().trains[0].look.famous);
     shot(&mut window, "record-star");
+    // Its arrows: green where it goes, and a click on the other sends it there at once.
+    window.click_control(Control::Train(train), now + 800);
+    settle(&mut window, now + 900);
+    let bound = |window: &Window| window.host.session().bound_for(train).expect("a stop");
+    while window.host.session().trains()[0]
+        .trip
+        .is_some_and(|trip| trip.dwelling())
+    {
+        days(&mut window, &mut now);
+        window.leave_new(now);
+    }
+    settle(&mut window, now + 910);
+    let (to, orders) = (bound(&window), window.host.orders().len());
+    let route = window.host.railway().route;
+    assert_eq!(route.iter().position(|stop| stop.current), Some(to));
+    for size in [(640, 480), (1366, 768)] {
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        settle(&mut window, now + 920);
+        assert!(wander::on_each_other(&window.chrome).is_empty());
+        shot(&mut window, &format!("arrows-{}", size.0));
+    }
+    window.click_control(Control::HeadFor(1 - to), now + 950);
+    settle(&mut window, now + 1_000);
+    assert_eq!(bound(&window), 1 - to);
+    assert_eq!(window.host.orders().len(), orders + 1);
+    // Where it goes already a click does nothing.
+    window.click_control(Control::HeadFor(1 - to), now + 1_050);
+    settle(&mut window, now + 1_100);
+    assert_eq!(window.host.orders().len(), orders + 1);
+    shot(&mut window, "arrows-sent");
     // It is told once.
     let before = window.host.session().fames().len();
     for _ in 0..20 {
