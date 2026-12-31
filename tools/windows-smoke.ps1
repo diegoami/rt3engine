@@ -738,12 +738,20 @@ try {
             }
             # A plan's step rests until words that stand for a moment are gone.
             Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)
+            $counted = "| $($step.orders) order(s) |"
             if (-not $ran) { $after, $right, $told = Look-At $step }
+            else {
+                # A slow machine needs its time to lay a long line.
+                $end = (Get-Date).AddSeconds(20)
+                while (-not "$(Title) |".Contains($counted) -and (Get-Date) -lt $end) {
+                    Start-Sleep -Milliseconds 200
+                }
+            }
             $title = Title
             $outcome = if ($title -match "outcome: ([^|]*)") { $Matches[1].Trim() } else { "?" }
             # How long the clock ran is the machine's, so is the medal's date.
             $wanted = if ($ran) { ($step.outcome -split " in ")[0] } else { $step.outcome }
-            $good = "$title |".Contains("| $($step.orders) order(s) |") -and $outcome.StartsWith($wanted)
+            $good = "$title |".Contains($counted) -and $outcome.StartsWith($wanted)
             $words = "$name`: $($step.orders) orders, $outcome"
             if ($null -ne $step.open) {
                 $wanted = (@($step.open) -join ", ") -replace "\bnews \d+(?: again)?: ", "news: "
