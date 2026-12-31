@@ -671,12 +671,11 @@ fn the_full_patch_is_drawn_with_its_own_models() {
 
 /// The full patch's installation with a *Germantown* whose lists have three of
 /// its industries. No shipped map names one, so none has a new cargo either.
-#[cfg(unix)]
 fn with_new_industries(temp: &Temp, full: &Path) -> PathBuf {
     let root = temp.0.join("game");
     fs::create_dir_all(root.join("maps")).expect("a folder");
     let data = full.canonicalize().expect("a folder").join("Data");
-    std::os::unix::fs::symlink(data, root.join("Data")).expect("a link");
+    link(&data, &root.join("Data"));
     let map = |name: &str| fs::read(full.join("maps").join(name)).expect("a map");
     fs::write(root.join("maps/Go West!.gmp"), map("Go West!.gmp")).expect("written");
     let mut bytes = map("Germantown.gmp");
@@ -698,7 +697,6 @@ fn with_new_industries(temp: &Temp, full: &Path) -> PathBuf {
 
 /// No number of the language file stands before a name the player reads, where
 /// the patch's cargoes are made, wait, are carried and are chosen.
-#[cfg(unix)]
 #[test]
 fn new_cargoes_are_words() {
     use rt3play::chrome::List;

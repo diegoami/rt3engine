@@ -124,6 +124,25 @@ def differing(one, other, box=None):
     return unequal_pixels(one.convert("RGB").tobytes(), other.convert("RGB").tobytes())
 
 
+def wrong_pixels(after, expected, step):
+    """How many differ from the test's, but for the lines in the world's corner, which
+    fade by the clock on the wall."""
+    fades = differing(after, expected, step["fades"]) if "fades" in step else 0
+    return differing(after, expected) - fades
+
+
+def looked_at(screen, expected, step, seconds=8):
+    """The window's picture and how many pixels are wrong in it: as soon as none is, or
+    after so long, for a slow machine needs its time to lay a long line."""
+    end = time.time() + seconds
+    while True:
+        after = screen.picture()
+        wrong = wrong_pixels(after, expected, step)
+        if wrong <= TOLERANCE or time.time() > end:
+            return after, wrong
+        time.sleep(0.3)
+
+
 def until(what, seconds, check):
     """Waits for `check` to give something, or says what did not come."""
     end = time.time() + seconds
@@ -286,10 +305,11 @@ def main():
                 if step.get("launcher"):
                     screen.click(step["x"], step["y"])
                     time.sleep(0.6)
-                    after = screen.picture()
-                    after.save(out / f"{index:02}-{part}-{step['name']}.png")
+                    if step["name"] == "quit":
+                        continue
                     expected = Image.open(plan_dir / step["frame"]).convert("RGB")
-                    wrong = differing(after, expected)
+                    after, wrong = looked_at(screen, expected, step)
+                    after.save(out / f"{index:02}-{part}-{step['name']}.png")
                     check(wrong <= TOLERANCE,
                           f"{name}: {wrong} pixels differ from the test's")
                     continue
@@ -325,6 +345,9 @@ def main():
                     time.sleep(1.0)
                 # A plan's step rests until words that stand for a moment are gone.
                 time.sleep(0.6 + step.get("rest", 0))
+                if not ran:
+                    expected = Image.open(plan_dir / step["frame"]).convert("RGB")
+                    after, wrong = looked_at(screen, expected, step)
                 title = screen.title() or ""
                 outcome = re.search(r"outcome: ([^|]*)", title)
                 outcome = outcome[1].strip() if outcome else "?"
@@ -344,14 +367,13 @@ def main():
                         now = [one for one in now if not one.startswith("news: ")]
                     good = good and now == wanted
                     words += f", open: {', '.join(now) or 'nothing'}"
-                after = screen.picture()
+                if ran:
+                    after = screen.picture()
                 after.save(out / f"{index:02}-{part}-{step['name']}.png")
                 if ran:
                     changed = differing(before, after)
                     words += f"; {changed} pixels changed"
                 else:
-                    expected = Image.open(plan_dir / step["frame"]).convert("RGB")
-                    wrong = differing(after, expected)
                     good = good and wrong <= TOLERANCE
                     words += f"; {wrong} pixels differ from the test's"
                 check(good, words)

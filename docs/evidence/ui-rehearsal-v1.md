@@ -9,8 +9,9 @@ the check of C9 since the owner's decision of 2026-12-23
 ([the runs](m10-play-acceptance.md#automated-proof-2026-12-23)), and nothing here is
 an acceptance by a person.
 
-**It has not been run on Windows.** The script for that is ready; see
-[On Windows](#on-windows).
+**It has not been run on Windows.** Since 2026-12-31 one command does it:
+[windows-play.md](../windows-play.md), which also says what was wrong with the script
+as it is described [below](#on-windows).
 
 **A third game since #412**, *Eastern Canada* with costs, has its own section:
 [The opening years](#the-opening-years-of-eastern-canada-412).

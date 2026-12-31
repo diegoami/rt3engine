@@ -5,7 +5,7 @@
 
 use crate::bridge::{point_at, raised, vertex_distances, PIECE};
 use crate::curve::bend_on;
-use crate::exact::{times, Angles};
+use crate::exact::Angles;
 use crate::track::{distance, path_length, TrackWorld, WorldPoint, TERRAIN_CELL_UNITS as CELL};
 
 /// How far from the town's marker the middle of its station lies (`0x00401300`).
@@ -188,7 +188,7 @@ fn best_part(
         }
         let further = height(between(a, b, part + on));
         let slope = angles.atan((height(at) - further) / SLOPE_OVER).abs();
-        let off = off * times(1.0 + slope, 3);
+        let off = off * angles.cube(1.0 + slope);
         if slope <= MOST_SLOPE && off < least {
             (least, best) = (off, part);
         }

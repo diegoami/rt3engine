@@ -18,6 +18,7 @@ use engine::services::Serves;
 use engine::session::Outcome;
 use rt3play::chrome::{Control, List, Rect};
 use rt3play::clock::Speed;
+use rt3play::drawing::Renderer;
 use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
 use rt3play::railway::BankPage;
 use std::fmt::Write as _;
@@ -94,6 +95,7 @@ fn a_restart_after_the_medal_is_no_interruption_before_the_purchase() {
 /// The kinds of journey, as `tools/journey_proof.py` names them.
 const GO_WEST: &str = "go-west";
 const OPENING_YEARS: &str = "opening-years";
+const START_SCREEN: &str = "start-screen";
 
 /// The plan's one line per step, and where its pictures go.
 struct Plan {
@@ -104,6 +106,8 @@ struct Plan {
     size: (u32, u32),
     steps: String,
     count: usize,
+    /// Who draws the world, in the program's words; empty for the processor.
+    drawn: String,
 }
 
 impl Plan {
@@ -119,6 +123,7 @@ impl Plan {
             size,
             steps: String::new(),
             count: 0,
+            drawn: String::new(),
         }
     }
 
@@ -144,8 +149,8 @@ impl Plan {
         let Some(dir) = &self.dir else { return };
         let (w, h) = self.size;
         let text = format!(
-            "{{\n  \"kind\": \"{}\",\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
-            self.kind, self.steps
+            "{{\n  \"kind\": \"{}\",\n  \"drawn\": {:?},\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
+            self.kind, self.drawn, self.steps
         );
         std::fs::write(dir.join("plan.json"), text).expect("written");
     }
@@ -157,6 +162,8 @@ struct Process<'a> {
     plan: &'a mut Plan,
     part: &'static str,
     t_ms: u64,
+    /// Round all that stood in the world's corner so far: it fades by the clock on the wall.
+    corner: Option<Rect>,
 }
 
 impl<'a> Process<'a> {
@@ -202,7 +209,9 @@ impl<'a> Process<'a> {
             plan.step(part, name, &more, Some(&launcher.draw()));
         }
         let at = press(&mut launcher, target);
-        let Started { chrome, host, .. } = launcher
+        let Started {
+            chrome, mut host, ..
+        } = launcher
             .open(Play {
                 width,
                 height,
@@ -211,6 +220,13 @@ impl<'a> Process<'a> {
                 profile: Default::default(),
             })
             .unwrap_or_else(|| panic!("{target:?} opens: {:?}", launcher.words()));
+        // Whoever draws the real window: a graphics card has another camera, and so other
+        // pixels for a click into the world.
+        if let Some(name) = std::env::var_os("RT3_REHEARSAL_RENDERER") {
+            let renderer = name.to_str().map(str::parse::<Renderer>);
+            let renderer = renderer.expect("a name").expect("one who draws");
+            plan.drawn = renderer.draw(&mut host);
+        }
         let window = Window {
             chrome,
             host,
@@ -221,6 +237,7 @@ impl<'a> Process<'a> {
             plan,
             part,
             t_ms: 0,
+            corner: None,
         };
         let name = format!("{target:?}").to_lowercase();
         process.window.poll(&pointer(Some(at), false, 0.0, 1));
@@ -231,10 +248,31 @@ impl<'a> Process<'a> {
     /// Records a click that was made at `at`, and what it left.
     fn record(&mut self, name: &str, at: (f32, f32), more: &str, shown: bool) {
         let frame = (shown && self.plan.dir.is_some()).then(|| self.window.frame());
+        // Where the world is seen: a graphics card draws it in other pixels than the
+        // processor, which drew the picture.
+        let v = self.window.chrome.viewport();
+        let mut more = match &frame {
+            Some(_) => format!("{more}, \"world\": [{}, {}, {}, {}]", v.x, v.y, v.w, v.h),
+            None => more.to_string(),
+        };
+        for one in self.window.chrome.corner_rects() {
+            let all = self.corner.unwrap_or(one);
+            let (x, y) = (all.x.min(one.x), all.y.min(one.y));
+            self.corner = Some(Rect {
+                x,
+                y,
+                w: all.right().max(one.right()) - x,
+                h: all.bottom().max(one.bottom()) - y,
+            });
+        }
+        if let (Some(_), Some(all)) = (&frame, self.corner) {
+            let box_of = [all.x, all.y, all.w, all.h];
+            more += &format!(", \"fades\": {box_of:?}");
+        }
         let held = Held::of(&self.window);
         let open = self.window.chrome.open();
         let more = if self.plan.kind == GO_WEST {
-            more.to_string()
+            more
         } else {
             format!(", \"open\": {open:?}{more}")
         };
@@ -250,8 +288,9 @@ impl<'a> Process<'a> {
         self.t_ms += 1_000;
         self.window.click(at, self.t_ms);
         // What the click brought under the resting pointer lights up at the
-        // next poll, and may move what is under it once more.
-        for later in [80, 120] {
+        // next poll, and may move what is under it once more. It rests there as long as the
+        // real one does, and is told what it is on.
+        for later in [80, 120, 600] {
             let resting = pointer(Some(at), false, 0.0, self.t_ms + later);
             self.window.poll(&resting);
         }
@@ -506,6 +545,67 @@ fn a_sandbox_is_interrupted_before_the_purchase_and_won() {
     assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
     assert_eq!(runs[1].1.orders, 5);
     assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}
+
+/// The smallest window the release promises, for the journey on a real desktop
+/// (`tools/windows-play.ps1`).
+#[test]
+fn a_sandbox_is_won_in_the_smallest_window() {
+    let Some(runs) = journey((640, 480), false) else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal in the smallest window");
+        return;
+    };
+    assert_eq!(interrupted_before_the_purchase(&runs), Ok(()));
+    assert_eq!(runs[2].1.outcome, "gold in January 1840");
+}
+
+/// The start screen without an installation: what the real program can be asked with the
+/// system's pointer on a machine that has no game, as the project's own checks do on Windows.
+#[test]
+fn the_start_screen_is_clicked_through_without_an_installation() {
+    for size in [(640, 480), (800, 600), (1280, 720)] {
+        let name = format!("start-{}x{}", size.0, size.1);
+        let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // The screen names the folder of the saves, as it was given.
+        let shelf = Shelf::new(dir.clone(), "saves".to_string());
+        let mut screen = Launcher::start(size, Some(shelf), Default::default(), false);
+        let mut plan = Plan::new(START_SCREEN, &name, size);
+        for (name, target) in [
+            ("graphics", Target::Drawing),
+            ("graphics-again", Target::Drawing),
+            ("version", Target::Edition),
+            ("version-again", Target::Edition),
+            ("quit", Target::Quit),
+        ] {
+            let (x, y) = screen.rect_of(target).expect("it is shown").centre();
+            let at = (x as f32, y as f32);
+            let before = screen.draw();
+            for down in [false, true, false] {
+                screen.route(&pointer(Some(at), down, 0.0, 0));
+            }
+            if screen.opening().is_some() {
+                // Another version is looked for while its words stand.
+                let play = Play {
+                    width: size.0,
+                    height: size.1,
+                    projection: rt3play::Projection::ThreeD,
+                    boxes: false,
+                    profile: Default::default(),
+                };
+                assert!(screen.open(play).is_none());
+                screen.route(&pointer(Some(at), false, 0.0, 0));
+            }
+            let more = format!(", \"x\": {}, \"y\": {}, \"launcher\": true", at.0, at.1);
+            let after = screen.draw();
+            let quits = target == Target::Quit;
+            assert!(quits || after.rgba != before.rgba, "{name} does something");
+            assert_eq!(screen.quitting(), quits);
+            plan.step("start", name, &more, (!quits).then_some(&after));
+        }
+        plan.write();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// The kind of news on the open sheet, by what the program says of it.

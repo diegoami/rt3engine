@@ -408,7 +408,7 @@ impl Chrome {
     }
 
     /// Where the message and the latest events stand.
-    pub(super) fn corner_rects(&self) -> Vec<Rect> {
+    pub fn corner_rects(&self) -> Vec<Rect> {
         let lines = self.latest_lines().into_iter();
         let lines = lines.map(|(.., line)| line);
         self.corner_rect().into_iter().chain(lines).collect()

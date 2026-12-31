@@ -42,7 +42,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Build
-        run: cargo build -p rt3play
+        run: cargo build -p rt3play -p rt3ctl
       - name: Test the sound
         run: cargo test -p sound
+      # The real window with the system's pointer. Without the game: the start screen.
+      - name: Click through the start screen
+        shell: powershell
+        run: tools\windows-play.ps1 -StartOnly -Bin target\debug
+      # What needs an installation or a screen skips itself.
+      - name: Test the window and the tools
+        run: cargo test --no-fail-fast -p rt3play -p rt3ctl
+      # One command to a step: of several, the shell here asks the last alone how it ended.
+      - name: Test the engine
+        run: cargo test --no-fail-fast -p engine
+      - name: Test that every machine reckons the same
+        run: cargo test --release -p engine --test same_everywhere -- --nocapture

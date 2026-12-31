@@ -108,13 +108,11 @@ impl Offer {
             };
         }
         if let Some((medal, wins, runs)) = self.sample {
-            return format!("Best test: {} in {wins}/{runs}, easier level", medal.name());
+            return format!("Test: {} in {wins}/{runs}, easier level", medal.name());
         }
         let Some(medal) = self.reached else {
             return match self.unjudged {
-                _ if self.map == GOLD_OR_NOTHING => {
-                    "By the map's own fault only gold is given".to_string()
-                }
+                _ if self.map == GOLD_OR_NOTHING => "Only gold, by a fault of the map".to_string(),
                 _ if self.map == BY_ORDERS => "No building: give trains their orders".to_string(),
                 _ if self.map == SCENARIO => "Track, stations and trains cost money".to_string(),
                 "" => "Our test player won no medal here".to_string(),
@@ -124,7 +122,7 @@ impl Offer {
             };
         };
         match self.unjudged {
-            "" => format!("A test won {} here on an easier level", medal.name()),
+            "" => format!("A test won {}, on an easier level", medal.name()),
             GOLD => format!("No gold in this version; a test won {}", medal.name()),
             _ => format!("Only {} here; our test player won it", medal.name()),
         }
@@ -2932,6 +2930,7 @@ impl Launcher {
         };
         self.centred(frame, Face::Large, title, large, NOTE);
         let small = self.place([226, 300, 348, 26]);
+        let what = self.skin.cut_short(&self.board, Face::Body, &what, small.w);
         self.centred(frame, Face::Body, &what, small, INK);
         // The years before a game opens, or those it was played, are run here.
         let wait = match choice {
@@ -2941,11 +2940,11 @@ impl Launcher {
             Choice::New { .. } => "Its map is being read.",
             Choice::Campaign => "Its towns and their trade are being prepared.",
             Choice::Bot { .. } => "Its towns and their trade are being prepared.",
-            Choice::Edition(_) => "Its installation and its saved games are looked for.",
+            Choice::Edition(_) => "Its game and its saves are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",
             Choice::Watch(_) | Choice::Win => "It is shown from its beginning.",
             Choice::Look(_) => "The save is looked into.",
-            Choice::Begin => "The save is copied, and its railway taken over.",
+            Choice::Begin => "The save is copied, its railway taken over.",
         };
         let lower = self.place([226, 322, 348, 26]);
         let Some((part, year)) = self.so_far() else {
@@ -2953,7 +2952,7 @@ impl Launcher {
             return;
         };
         let words = match year {
-            Some(year) => format!("It is played again up to where you saved it: {year}"),
+            Some(year) => format!("Played again up to where you saved it: {year}"),
             None => wait.to_string(),
         };
         self.centred(frame, Face::Body, &words, lower, INK);
@@ -3057,7 +3056,23 @@ impl Launcher {
                 h: r.h - upper,
                 ..r
             };
-            write(frame, &placed.detail, lower, &[Face::Body, Face::Small]);
+            let faces = [Face::Body, Face::Small];
+            let mut detail = placed.detail.as_str();
+            // Of a kept game the last is said that has room: its name stands in the list.
+            if matches!(placed.target, Target::Continue | Target::Look) {
+                let room = [lower.w, lower.h];
+                while self
+                    .skin
+                    .brass_face(&self.board, detail, room, &faces)
+                    .is_none()
+                {
+                    let Some((_, rest)) = detail.split_once(", ") else {
+                        break;
+                    };
+                    detail = rest;
+                }
+            }
+            write(frame, detail, lower, &faces);
         }
     }
 

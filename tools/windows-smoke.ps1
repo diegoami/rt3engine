@@ -28,6 +28,18 @@
     program says that it is open, and a question the plan does not wait for fails
     the run.
 
+    A plan of the kind start-screen needs no installation: it clicks through the start
+    screen alone, as the project's own checks do on Windows.
+
+    Where a graphics card draws the world, the part of the window in which the world is
+    seen is not compared, for its sea moves. The rest is. A card has another camera than the
+    processor, so the plan must be made by the same: RT3_REHEARSAL_RENDERER=auto for the
+    test, as windows-play.ps1 does.
+
+    Windows enlarges a program like this one on a screen set to more than 100 %. The script
+    has it opened at its own size, so that a pixel is a pixel. Where Windows enlarges it all
+    the same, the clicks are placed by the window's real size and no picture is compared.
+
     It needs the installation (RT3_HOME, or -Install), the release binaries
     (-Bin: rt3play.exe and rt3ctl.exe) and a desktop session: it moves the
     mouse pointer and reads the window's pixels, so leave the mouse alone while
@@ -49,6 +61,7 @@ param(
     [string]$Record = "",
     [string]$Install = "",
     [int]$Scale = 1,
+    [string]$Renderer = "",
     [string]$PlayCmd = ""
 )
 
@@ -176,17 +189,27 @@ function Test-OpeningYears($processes) {
     $null
 }
 
+# Why the processes of a record are no start screen that was clicked through and left.
+function Test-StartScreen($processes) {
+    if ($processes.Count -ne 1) { return "$($processes.Count) process(es), not one" }
+    if ($processes[0].ended -ne 0) { return "the program ended with $($processes[0].ended)" }
+    if ($processes[0].steps -lt 4) { return "$($processes[0].steps) step(s), not four" }
+    $null
+}
+
 # Why the record is not the whole of a plan's kind, or nothing.
 function Test-Whole([string]$kind, $processes) {
     switch -CaseSensitive ($kind) {
         "go-west" { return Test-Journey $processes }
         "opening-years" { return Test-OpeningYears $processes }
+        "start-screen" { return Test-StartScreen $processes }
     }
     "no list for a journey of the kind '$kind'"
 }
 $wholes = @{
     "go-west" = "three processes, a medal, and the same game and medal in the last"
     "opening-years" = "all that belongs to opening-years"
+    "start-screen" = "the start screen was clicked through and left"
 }
 
 if ($Record) {
@@ -212,6 +235,9 @@ public static class Win32 {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -244,16 +270,22 @@ public static class Win32 {
 # Pixels are the screen's own, also where Windows enlarges programs.
 [Win32]::SetProcessDPIAware() | Out-Null
 
-if (-not $Install) { $Install = $env:RT3_HOME }
-if (-not $Install) {
+$journey = Get-Content (Join-Path $Plan "plan.json") -Raw | ConvertFrom-Json
+$steps = @($journey.steps)
+$kind = "$($journey.kind)"
+$startOnly = $kind -ceq "start-screen"
+if ($startOnly) {
+    # The plan's pictures are of a machine without the game.
+    foreach ($name in "RT3_HOME", "RT3_HOME_106", "RT3_HOME_106_FULL") {
+        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+} elseif (-not $Install) { $Install = $env:RT3_HOME }
+if (-not $Install -and -not $startOnly) {
     $found = Get-ChildItem "C:\Program Files*\GOG Galaxy\Games\*" -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -eq "Railroad Tycoon 3" } | Select-Object -First 1
     if (-not $found) { throw "No installation found; pass -Install." }
     $Install = $found.FullName
 }
-$journey = Get-Content (Join-Path $Plan "plan.json") -Raw | ConvertFrom-Json
-$steps = @($journey.steps)
-$kind = "$($journey.kind)"
 $size = $journey.size
 $w, $h = $size.Split("x") | ForEach-Object { [int]$_ }
 $folder = (Resolve-Path $Plan).Path
@@ -267,8 +299,13 @@ $Out = (Resolve-Path $Out).Path
 $saves = Join-Path $Out "saves"
 if ((Test-Path $saves) -and (Get-ChildItem $saves)) { throw "$saves holds games already; name a new -Out." }
 New-Item -ItemType Directory -Force -Path $saves | Out-Null
-$env:RT3_HOME = $Install
-$env:RT3_SAVES = $saves
+if (-not $startOnly) { $env:RT3_HOME = $Install }
+# The start screen names the folder: in the plan's pictures it is called so.
+$env:RT3_SAVES = if ($startOnly) { "saves" } else { $saves }
+# How many of the screen's pixels Windows makes of one of the program's.
+$real = 1.0
+# What the program says of who draws the world.
+$drawn = ""
 $script:failures = @()
 $processes = @()
 
@@ -304,21 +341,71 @@ function Month {
 function Picture {
     $at = New-Object Win32+POINT
     [Win32]::ClientToScreen($hwnd, [ref]$at) | Out-Null
-    $picture = New-Object System.Drawing.Bitmap(($w * $Scale), ($h * $Scale))
+    $wide = [int]($w * $Scale * $real); $high = [int]($h * $Scale * $real)
+    $picture = New-Object System.Drawing.Bitmap($wide, $high)
     $graphics = [System.Drawing.Graphics]::FromImage($picture)
-    $graphics.CopyFromScreen($at.X, $at.Y, 0, 0, $picture.Size)
-    $graphics.Dispose()
-    $picture
+    try { $graphics.CopyFromScreen($at.X, $at.Y, 0, 0, $picture.Size) }
+    catch { throw "REFUSED: the screen cannot be read here ($($_.Exception.InnerException.Message))" }
+    finally { $graphics.Dispose() }
+    if ($real -eq 1.0) { return $picture }
+    $own = New-Object System.Drawing.Bitmap($picture, ($w * $Scale), ($h * $Scale))
+    $picture.Dispose()
+    $own
+}
+
+# Whether a picture is the test's, and what to say of it. Where a card draws, the world's
+# part is the card's; where Windows enlarges the window, no pixel is the program's.
+function Compare-Frame($after, $step) {
+    if ($real -ne 1.0) { return $true, "not compared, Windows enlarges it" }
+    $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
+    $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
+    $words = "$wrong pixels differ from the test's"
+    if ($drawn -match "drawn on " -and $step.world) {
+        $v = $step.world
+        $inside = [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
+        $wrong -= $inside
+        $words = "$wrong pixels outside the world differ from the test's"
+    } elseif ($step.fades) {
+        # The lines in the world's corner fade by the clock on the wall.
+        $v = $step.fades
+        $wrong -= [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
+        $words = "$wrong pixels differ from the test's"
+    }
+    $expected.Dispose()
+    ($wrong -eq 0), $words
+}
+
+# The window's picture, whether it is the test's, and what to say of it: as soon as it is, or
+# after eight seconds, for a slow machine needs its time to lay a long line.
+function Look-At($step) {
+    $end = (Get-Date).AddSeconds(8)
+    while ($true) {
+        $after = Picture
+        $right, $words = Compare-Frame $after $step
+        if ($right -or (Get-Date) -gt $end) { return $after, $right, $words }
+        $after.Dispose()
+        Start-Sleep -Milliseconds 300
+    }
+}
+
+# Puts the pointer somewhere, and makes sure that it is there.
+function Point([int]$x, [int]$y) {
+    [Win32]::SetCursorPos($x, $y) | Out-Null
+    $now = New-Object Win32+POINT
+    $known = [Win32]::GetCursorPos([ref]$now)
+    if (-not $known -or [Math]::Abs($now.X - $x) -gt 1 -or [Math]::Abs($now.Y - $y) -gt 1) {
+        throw "REFUSED: the pointer cannot be moved here (asked for $x, $y; it is at $($now.X), $($now.Y))"
+    }
 }
 
 function Click($x, $y) {
     if ([Win32]::GetForegroundWindow() -ne $hwnd) { throw "The window is not in front; not clicking." }
     $at = New-Object Win32+POINT
     [Win32]::ClientToScreen($hwnd, [ref]$at) | Out-Null
-    [Win32]::SetCursorPos(($at.X + [Math]::Floor($x * $Scale)), ($at.Y + [Math]::Floor($y * $Scale))) | Out-Null
-    foreach ($kind in 0x0002, 0x0004) {
+    Point ($at.X + [Math]::Floor($x * $Scale * $real)) ($at.Y + [Math]::Floor($y * $Scale * $real))
+    foreach ($press in 0x0002, 0x0004) {
         Start-Sleep -Milliseconds 150
-        [Win32]::mouse_event($kind, 0, 0, 0, [UIntPtr]::Zero)
+        [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
     }
 }
 
@@ -419,14 +506,20 @@ try {
         $stdout = Join-Path $Out "$part.txt"
         $stderr = Join-Path $Out "$part.errors.txt"
         $own = @(Get-Process rt3play -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+        # At its own size, whatever the screen is set to.
+        $layer = $env:__COMPAT_LAYER
+        $env:__COMPAT_LAYER = "HighDpiAware"
+        $given = @("--size", $size, "--scale", "$Scale")
+        if ($Renderer) { $given += "--renderer", $Renderer }
         if ($PlayCmd) {
             $started = Start-Process $PlayCmd -WindowStyle Minimized -PassThru `
                 -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         } else {
             $started = Start-Process (Join-Path $Bin "rt3play.exe") -PassThru `
-                -ArgumentList "--size", $size, "--scale", $Scale `
+                -ArgumentList $given -WorkingDirectory $Out `
                 -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         }
+        $env:__COMPAT_LAYER = $layer
         # Asking for the handle keeps the exit code readable.
         $null = $started.Handle
         Wait-Until "${part}: the window" 60 {
@@ -439,13 +532,24 @@ try {
         Wait-Until "${part}: the launcher" 60 { (Said) -match "launcher:" }
         [Win32]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 0, 0, 0x0041) | Out-Null
         Start-Sleep -Milliseconds 700
+        $client = New-Object Win32+RECT
+        [Win32]::GetClientRect($hwnd, [ref]$client) | Out-Null
+        $real = $client.Right / ($w * $Scale)
+        if ([Math]::Abs($real - 1) -lt 0.01) { $real = 1.0 }
+        else { Write-Host "     ${part}: Windows shows the window $real times as large" }
         # Bring it to the front with a click on its title bar.
         $edge = New-Object Win32+RECT
         [Win32]::GetWindowRect($hwnd, [ref]$edge) | Out-Null
-        [Win32]::SetCursorPos([int](($edge.Left + $edge.Right) / 2), ($edge.Top + 14)) | Out-Null
-        foreach ($kind in 0x0002, 0x0004) {
+        # The screens together, in pixels.
+        $right = [Win32]::GetSystemMetrics(76) + [Win32]::GetSystemMetrics(78)
+        $bottom = [Win32]::GetSystemMetrics(77) + [Win32]::GetSystemMetrics(79)
+        if ($edge.Right -gt $right -or $edge.Bottom -gt $bottom) {
+            throw "the screen has no room for a window of $size"
+        }
+        Point ([int](($edge.Left + $edge.Right) / 2)) ($edge.Top + 14)
+        foreach ($press in 0x0002, 0x0004) {
             Start-Sleep -Milliseconds 150
-            [Win32]::mouse_event($kind, 0, 0, 0, [UIntPtr]::Zero)
+            [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
         }
         Start-Sleep -Milliseconds 700
 
@@ -454,13 +558,12 @@ try {
             $name = "$part`: $($step.name)"
             if ($step.launcher) {
                 Click $step.x $step.y
+                if ($step.name -eq "quit") { continue }
                 Start-Sleep -Milliseconds 700
-                $after = Picture
+                $after, $right, $words = Look-At $step
                 $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
-                $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
-                $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
-                $expected.Dispose(); $after.Dispose()
-                Check ($wrong -eq 0) "$name`: $wrong pixels differ from the test's"
+                $after.Dispose()
+                Check $right "$name`: $words"
                 continue
             }
             if ($step.read -and $step.until) {
@@ -494,9 +597,16 @@ try {
                 $first = $false
                 Wait-Until $name 60 { (Said) -match "opened " }
                 Start-Sleep -Milliseconds 1000
+                $drawn = [regex]::Match((Said), "the 3D view is drawn[^\r\n]*").Value
+                Write-Host "     ${part}: $drawn"
+                $card = $drawn -match "drawn on "
+                if ($card -ne ("$($journey.drawn)" -match "drawn on ")) {
+                    throw "the plan was made with another camera; see RT3_REHEARSAL_RENDERER"
+                }
             }
             # A plan's step rests until words that stand for a moment are gone.
             Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)
+            if (-not $ran) { $after, $right, $told = Look-At $step }
             $title = Title
             $outcome = if ($title -match "outcome: ([^|]*)") { $Matches[1].Trim() } else { "?" }
             # How long the clock ran is the machine's, so is the medal's date.
@@ -514,16 +624,13 @@ try {
                 $good = $good -and $now -ceq $wanted
                 $words += ", open: $(if ($now) { $now } else { 'nothing' })"
             }
-            $after = Picture
+            if ($ran) { $after = Picture }
             $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
             if ($ran) {
                 $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed"
             } else {
-                $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
-                $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
-                $expected.Dispose()
-                $good = $good -and $wrong -eq 0
-                $words += "; $wrong pixels differ from the test's"
+                $good = $good -and $right
+                $words += "; $told"
             }
             $before.Dispose(); $after.Dispose()
             Check $good $words
@@ -532,6 +639,12 @@ try {
         if (-not $started.WaitForExit(60000)) { throw "$part`: the program did not end after Quit." }
         Check ($started.ExitCode -eq 0) "$part`: the process ended with $($started.ExitCode)"
         $process = $null
+        if ($startOnly) {
+            $processes += [pscustomobject]@{
+                part = $part; ended = $started.ExitCode; steps = $steps.Count
+            }
+            continue
+        }
         $held = Held
         if ($held.Count -lt 2) { throw "$part`: the program did not say what it opened and closed." }
         $game = Get-ChildItem $saves -Filter *.json | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -572,12 +685,15 @@ try {
         "the journey without its last start is not the whole"
 } catch {
     Check $false "stopped: $_"
+    $refused = "$_" -match "REFUSED|not in front"
 } finally {
     if ($process -and -not $process.HasExited) { $process.Kill() }
     [pscustomobject]@{
-        plan = Split-Path $folder -Leaf; kind = $kind; scale = $Scale; windows = [Environment]::OSVersion.VersionString
+        plan = Split-Path $folder -Leaf; kind = $kind; scale = $Scale; enlarged = $real
+        drawn = $drawn; windows = [Environment]::OSVersion.VersionString
         playCmd = [bool]$PlayCmd; processes = $processes; failures = @($script:failures)
     } | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "record.json") -Encoding ASCII
 }
+if ($refused) { "this desktop lets no program move the pointer or read the screen"; exit 2 }
 if ($script:failures.Count) { "$($script:failures.Count) check(s) failed"; exit 1 }
 "all checks passed"
