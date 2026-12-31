@@ -97,11 +97,14 @@ fn wander_through(
             "{size:?}: sheets on each other: {sheets:?}"
         );
         for (sheet, rect) in sheets {
-            // The ledger is a book, and has a cover of its own.
+            // The ledger is a book with a cover of its own, the papers are printed on theirs,
+            // and the stock market stands in place of the panes.
             let book = window.chrome.controls();
-            let book = book
-                .iter()
-                .any(|(control, _)| matches!(control, Control::TurnLedger(_)));
+            let book = book.iter().any(|(control, _)| {
+                matches!(control, Control::TurnLedger(_) | Control::Trade { .. })
+            });
+            let paper = window.chrome.open();
+            let book = book || paper.iter().any(|words| words.ends_with("newspaper"));
             if !book && seen.insert(sheet) {
                 has_its_frame(window, &frame, rect, sheet);
                 framed.insert(sheet);

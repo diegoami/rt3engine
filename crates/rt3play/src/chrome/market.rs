@@ -23,8 +23,8 @@ const INKS: [Rgb; 5] = [
 const GRID: Rgb = [138, 160, 148];
 /// So many lines the grid has over its lowest.
 const STEPS: i64 = 4;
-/// The longest that stands in a row's columns, and its links.
-const LONGEST: [&str; 3] = ["$888", "-888K", "$88,888K"];
+/// What a row's columns have room for at the least, and its links.
+const LEAST: [&str; 3] = ["$88", "88K", "$888K"];
 const LINKS: [&str; 4] = ["Buy", "Sell", "View", "More"];
 
 /// The parts of the window.
@@ -195,7 +195,14 @@ impl Chrome {
         let brackets = self.width_of(Face::Body, "()");
         let view = place(view.max(more));
         let links = [place(sell + brackets), place(buy + brackets)];
-        let [price, held, worth] = LONGEST.map(|words| self.width_of(Face::Body, words));
+        // As wide as what stands in them in any row, so that nothing moves as they are rolled.
+        let rows = self.market().map_or(&[][..], |view| view.rows.as_slice());
+        let figures: Vec<[String; 3]> = rows.iter().map(Chrome::market_figures).collect();
+        let [price, held, worth] = [0, 1, 2].map(|nth| {
+            let words = figures.iter().map(|all| all[nth].as_str());
+            let wide = words.map(|words| self.width_of(Face::Body, words)).max();
+            wide.unwrap_or(0).max(self.width_of(Face::Body, LEAST[nth]))
+        });
         let figures = [place(worth), place(held), place(price)];
         let emblem = Rect {
             x: row.x + pad,
@@ -368,6 +375,20 @@ impl Chrome {
             .image(frame, &self.board, emblem_of(company), at, Some((r.w, r.h)));
     }
 
+    /// The price of a share, how many the player has, and what those are worth.
+    fn market_figures(row: &MarketRow) -> [String; 3] {
+        let held = match row.held {
+            0 => "-".to_string(),
+            held if held % 1_000 == 0 => format!("{}K", held / 1_000),
+            held => count(held),
+        };
+        let worth = match row.held {
+            0 => String::new(),
+            held => money((held * row.price) as f64),
+        };
+        [format!("${}", row.price), held, worth]
+    }
+
     fn draw_market_row(&self, frame: &mut Frame, view: &MarketView, row: &MarketRow, r: Rect) {
         if row.company == view.shown {
             paint::wash(frame, r, paint::CHOSEN_EDGE, 40);
@@ -385,16 +406,7 @@ impl Chrome {
                 .into_owned();
             self.put(frame, &words, (name.x, y), INK, name.right());
         }
-        let held = match row.held {
-            0 => "-".to_string(),
-            held if held % 1_000 == 0 => format!("{}K", held / 1_000),
-            held => count(held),
-        };
-        let worth = match row.held {
-            0 => String::new(),
-            held => money((held * row.price) as f64),
-        };
-        let figures = [format!("${}", row.price), held, worth];
+        let figures = Chrome::market_figures(row);
         for (words, place) in figures.iter().zip(columns.figures) {
             let ink = if words.starts_with('-') && words.len() > 1 {
                 REFUSED
