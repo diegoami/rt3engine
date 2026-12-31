@@ -93,6 +93,14 @@ impl Angles {
         }
     }
 
+    /// The third power. The older games' is a constant one, which a compiler multiplies out.
+    pub fn cube(self, base: f64) -> f64 {
+        match self {
+            Angles::Rounded => times(base, 3),
+            Angles::Platform => base.powi(3),
+        }
+    }
+
     pub fn length(self, x: f64, y: f64) -> f64 {
         match self {
             Angles::Rounded => hypot(x, y),
@@ -101,7 +109,8 @@ impl Angles {
     }
 }
 
-/// `base` to a whole power by multiplying alone, as the compiler's own has it everywhere.
+/// `base` to a whole power by multiplying alone. The compiler's own is the same but on Windows:
+/// there, where the power is no constant, the library's answers in its place.
 pub fn times(base: f64, power: u32) -> f64 {
     let (mut all, mut square, mut left) = (1.0, base, power);
     loop {
@@ -208,16 +217,20 @@ mod tests {
         assert!(hypot(f64::NAN, 1.0).is_nan());
     }
 
-    /// The compiler's own whole power is the same multiplications, and older games had it.
+    /// The same bits everywhere, and the compiler's own but where the library of MSVC answers.
     #[test]
     fn a_whole_power_is_the_compilers() {
         let mut draws = SplitMix64::new(757);
+        let mut sum = 0_u64;
         for power in 0..400_u32 {
             for base in [0.97, 0.6, 1.0 + draws.unit(), draws.unit()] {
                 let (own, theirs) = (times(base, power), base.powi(power as i32));
-                assert_eq!(own.to_bits(), theirs.to_bits(), "{base} {power}");
+                let near = own.to_bits().abs_diff(theirs.to_bits());
+                assert!(near == 0 || cfg!(target_env = "msvc"), "{base} {power}");
+                sum = (sum ^ own.to_bits()).wrapping_mul(0x100_0000_01b3);
             }
         }
+        assert_eq!(sum, 4_733_721_408_391_454_528);
     }
 
     /// The turn between two pieces of track, which is held against 45 and 90 degrees.
