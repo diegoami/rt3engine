@@ -6,7 +6,7 @@ For claim C8 of milestone 10b: somebody with a Windows PC and *Railroad Tycoon 3
 powershell -ExecutionPolicy Bypass -File tools\windows-play.ps1 -Install "C:\the folder of the game"
 ```
 
-Needs Rust, a desktop that is unlocked, and a screen with room for a window of 1280 x 960 at its own pixels. `-Install` can be left out where `RT3_HOME` names the folder or the game is in GOG's place. **Leave the mouse alone while it runs**, some ten minutes with the building. The original is only read; the games it plays are kept in the run's own folder.
+Needs Rust, a desktop that is unlocked, and a screen with room for a window of 1280 x 960 at its own pixels. `-Install` can be left out where `RT3_HOME` names the folder or the game is in GOG's place. **Leave the mouse alone while it runs**, some ten minutes with the building; a bump does no harm, for a window that was moved, resized, covered or left is put back, and so is the pointer. One game alone is played again with `-Only costs-800x600`. The original is only read; the games it plays are kept in the run's own folder.
 
 ## What it does
 
