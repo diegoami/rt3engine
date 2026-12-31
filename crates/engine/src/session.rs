@@ -98,6 +98,7 @@ pub use fleet::{
 };
 pub use haulage::Haulage;
 pub use industry::{BuiltIndustry, IndustryView, Trade};
+pub use money::{FoundingRefusal, EMBLEMS};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
 pub use overview::{train_share, works_share, Overlook, Overlooked};
@@ -1266,6 +1267,14 @@ pub enum SessionOrder {
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
+    /// Founds the player's company before anything else, in place of the one that is proposed:
+    /// what they put in and what the public does, its name or an empty one, and its emblem.
+    FoundCompany {
+        own: i64,
+        outside: i64,
+        name: String,
+        emblem: u8,
+    },
     /// Sends a train at once to another of its stops, by its place among them. What it has
     /// aboard loses by it ([`crate::carriage::Carriage::send_elsewhere`]).
     HeadFor { train: usize, stop: usize },
@@ -1432,6 +1441,12 @@ impl SessionOrder {
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
             }
+            SessionOrder::FoundCompany {
+                own,
+                outside,
+                name,
+                emblem,
+            } => format!("found-company {own} {outside} {emblem} {}", escape(name)),
             SessionOrder::HeadFor { train, stop } => format!("head-for {train} {stop}"),
             SessionOrder::NameTrain { train, name } => {
                 format!("name-train {train} {}", escape(name))
@@ -1665,6 +1680,8 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// `ReplaceLocomotive` was refused, for the named reason.
     Replace(ReplaceRefusal),
+    /// `FoundCompany` was refused, for the named reason.
+    Founding(FoundingRefusal),
     /// `HeadFor` was refused, for the named reason.
     Head(HeadRefusal),
     /// `NameTrain` or `NameStation` was refused, for the named reason.
@@ -1703,6 +1720,7 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::Replace(reason) => reason.name(),
+            Refusal::Founding(reason) => reason.name(),
             Refusal::Head(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
@@ -4287,10 +4305,12 @@ impl Session {
                 | SessionOrder::BuildTracksideStation { .. }
         );
         // The original's clock and player wait before a choice. Raising the horizon
-        // is no move of the game.
+        // is no move of the game, and a company is founded before the game asks.
         let waits = !matches!(
             order,
-            SessionOrder::AnswerChoice { .. } | SessionOrder::SetHorizon { .. }
+            SessionOrder::AnswerChoice { .. }
+                | SessionOrder::SetHorizon { .. }
+                | SessionOrder::FoundCompany { .. }
         );
         if let Some(asked) = self.asked().filter(|_| waits) {
             let event = asked.event.id;
@@ -4561,6 +4581,17 @@ impl Session {
             SessionOrder::SetPriority { train, priority } => {
                 self.has_train(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
+            }
+            SessionOrder::FoundCompany {
+                own,
+                outside,
+                ref name,
+                emblem,
+            } => {
+                let (founding, name) = self
+                    .check_founding((own, outside), name, emblem)
+                    .map_err(Refusal::Founding)?;
+                self.found_company(founding, name, emblem);
             }
             SessionOrder::HeadFor { train, stop } => {
                 self.head_for(train, stop).map_err(Refusal::Head)?;

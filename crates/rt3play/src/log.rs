@@ -416,6 +416,16 @@ impl Log {
                 }
                 (Topic::Trains, words, None, of)
             }
+            SessionOrder::FoundCompany { own, outside, .. } => {
+                let name = session.company_name().unwrap_or("Your company");
+                let (own, outside) = (
+                    rt3ctl::goal::money(*own as f64),
+                    rt3ctl::goal::money(*outside as f64),
+                );
+                let words =
+                    format!("{name} is founded with {own} of yours and {outside} of others");
+                (Topic::Money, words, None, Of::Other)
+            }
             SessionOrder::HeadFor { train, stop } => {
                 let name = train_called(session, *train);
                 let found = session.trains().into_iter().find(|one| one.id == *train);

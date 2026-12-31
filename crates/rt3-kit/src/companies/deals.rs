@@ -40,6 +40,64 @@ pub(super) const LINE_DIVIDENDS_PAID: usize = 35;
 pub(super) const LINE_PERFORMANCE: usize = 41;
 const LINE_SALARY: usize = 42;
 
+/// The most a founder puts in (`0x0047c070`).
+const MOST_OWN: i64 = 100_000_000;
+/// The least, as long as there is not a million.
+const LEAST_OWN: i64 = 80_000;
+
+/// The steps a sum of money goes by in the window.
+fn step(sum: i64) -> i64 {
+    match sum {
+        ..100_000 => 1_000,
+        100_000..1_000_000 => 10_000,
+        1_000_000..10_000_000 => 100_000,
+        10_000_000..100_000_000 => 1_000_000,
+        _ => 10_000_000,
+    }
+}
+
+/// The sums that a slider of the original's window for a new company offers: from the least by
+/// steps to the most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Range {
+    pub least: i64,
+    pub most: i64,
+    pub step: i64,
+}
+
+impl Range {
+    /// What a founder with so much money can put in themselves (`0x0047c070`).
+    pub fn own(money: i64) -> Range {
+        let money = money.clamp(0, MOST_OWN);
+        let step = step(money.max(100_000));
+        let most = money - money % step;
+        let least = if money < 1_000_000 { LEAST_OWN } else { step };
+        Range {
+            least: least.min(most),
+            most,
+            step,
+        }
+    }
+
+    /// What the public puts in where the founder puts in so much (`0x0047bea0`): ten dollars
+    /// for one of a founder nobody knows yet.
+    pub fn outside(own: i64) -> Range {
+        let most = (own * 10).max(200_000 - own).clamp(50_000, 4_000_000);
+        let step = step(most);
+        let least = (most / 2).min(500_000 - own).max(0);
+        let least = (least + step - 1) / step * step;
+        Range {
+            least,
+            most: (most - most % step).max(least + step),
+            step,
+        }
+    }
+
+    pub fn has(&self, sum: i64) -> bool {
+        (self.least..=self.most).contains(&sum) && (sum - self.least) % self.step == 0
+    }
+}
+
 /// What a new company is founded with (`0x0047bea0`, `0x00428420`, `0x0047d080`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Founding {
@@ -61,22 +119,20 @@ impl Founding {
     /// The company of a founder with so much money, who puts in all of it and takes
     /// all the public offers: what the original's window stands at when it opens.
     pub fn of(money: i64) -> Founding {
-        let step = |sum: i64| match sum {
-            ..100_000 => 1_000,
-            100_000..1_000_000 => 10_000,
-            1_000_000..10_000_000 => 100_000,
-            10_000_000..100_000_000 => 1_000_000,
-            _ => 10_000_000,
-        };
-        let own = money.clamp(0, 100_000_000);
+        let own = money.clamp(0, MOST_OWN);
         // Less than a hundred thousand goes by ten thousands too.
         let own = own - own % step(own.max(100_000));
-        // Ten dollars for one of a founder nobody knows yet.
-        let most = (own * 10).max(200_000 - own).clamp(50_000, 4_000_000);
-        let by = step(most);
-        let least = (most / 2).min(500_000 - own).max(0);
-        let least = (least + by - 1) / by * by;
-        let outside = (most - most % by).max(least + by);
+        Founding::by_a_person(own, Range::outside(own).most)
+    }
+
+    /// The company of a founder with so much money who chooses, or `None` for what the
+    /// original's window does not offer.
+    pub fn chosen(money: i64, own: i64, outside: i64) -> Option<Founding> {
+        let offered = Range::own(money).has(own) && Range::outside(own).has(outside);
+        offered.then(|| Founding::by_a_person(own, outside))
+    }
+
+    fn by_a_person(own: i64, outside: i64) -> Founding {
         Founding::with(own, outside, |price| (own / price + 500) / 1_000 * 1_000)
     }
 

@@ -32,10 +32,15 @@ impl Given {
 pub(super) struct Names {
     pub trains: Given,
     pub stations: Given,
+    /// What the player called their company as they founded it, and its emblem.
+    pub company: Option<(String, u8)>,
 }
 
 impl Names {
     pub fn write(&self, out: &mut String) {
+        if let Some((name, emblem)) = &self.company {
+            writeln!(out, "named company {emblem} {}", escape(name)).unwrap();
+        }
         for (what, given) in [("train", &self.trains), ("station", &self.stations)] {
             for (id, name) in &given.0 {
                 writeln!(out, "named {what} {id} {}", escape(name)).unwrap();
@@ -75,7 +80,7 @@ impl NameRefusal {
     }
 }
 
-fn check_name(name: &str) -> Result<String, NameRefusal> {
+pub(super) fn check_name(name: &str) -> Result<String, NameRefusal> {
     let name = name.trim();
     if name.chars().count() > LONGEST_NAME {
         return Err(NameRefusal::TooLong { most: LONGEST_NAME });
@@ -115,6 +120,17 @@ impl Session {
     pub fn train_name(&self, train: usize) -> Option<&str> {
         let given = self.names.trains.get(train);
         given.or_else(|| self.fleet.as_ref()?.fame(train))
+    }
+
+    /// The name the player gave their company as they founded it.
+    pub fn company_name(&self) -> Option<&str> {
+        let (name, _) = self.names.company.as_ref()?;
+        (!name.is_empty()).then_some(name.as_str())
+    }
+
+    /// The emblem they chose for it, from 0.
+    pub fn emblem(&self) -> Option<u8> {
+        self.names.company.as_ref().map(|(_, emblem)| *emblem)
     }
 
     /// The name the player gave a station.

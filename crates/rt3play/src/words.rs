@@ -5,9 +5,9 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, HeadRefusal, Mishap,
-    NameRefusal, Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus,
-    UndoRefusal, WireRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, FoundingRefusal,
+    HeadRefusal, Mishap, NameRefusal, Pace, Refusal, ReplaceRefusal, RetireRefusal,
+    TakeDownRefusal, TrainStatus, UndoRefusal, WireRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -377,6 +377,18 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Founding(reason) => {
+            return said(match reason {
+                FoundingRefusal::TooLate => (
+                    "Your company is founded",
+                    "How is said before anything else in a game.",
+                ),
+                FoundingRefusal::NotOffered { .. } => ("Nobody offers that sum", ""),
+                FoundingRefusal::Name(_) => ("The name cannot be written", "Take another."),
+                FoundingRefusal::NameTaken => ("Another company has that name", "Take another."),
+                FoundingRefusal::NoSuchEmblem { .. } => ("There is no such emblem", ""),
+            })
+        }
         Refusal::Head(reason) => {
             return said(match reason {
                 HeadRefusal::OneTrain | HeadRefusal::UnknownTrain { .. } => {
