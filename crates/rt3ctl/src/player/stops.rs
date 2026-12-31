@@ -253,7 +253,9 @@ impl Player {
             let gains = |from, to, names: &BTreeSet<&String>, made: &[(String, f64)]| {
                 let all = lots(from, to).into_iter().map(|mut lot| {
                     let known = made.iter().find(|one| one.0 == lot.cargo);
-                    lot.a_year = known.map_or(lot.a_year, |one| lot.a_year.max(one.1));
+                    lot.made = known.map_or(0.0, |one| one.1);
+                    // For a train that calls once a month: what is told of it, no more.
+                    lot.a_year = lot.comes(12.0);
                     lot
                 });
                 let all = all.filter(|lot| names.iter().any(|name| *name == lot.cargo));
