@@ -325,6 +325,8 @@ pub struct Pair {
     note: PathBuf,
     /// The name the player gave it, for one that was kept under one.
     title: PathBuf,
+    /// The views the player kept in it.
+    views: PathBuf,
     /// The checkpoint's name without its ending.
     pub name: String,
 }
@@ -336,6 +338,7 @@ impl Pair {
             log: dir.join(format!("{name}{LOG}")),
             note: dir.join(format!("{name}.note")),
             title: dir.join(format!("{name}.name")),
+            views: dir.join(format!("{name}.views")),
             name: name.to_string(),
         }
     }
@@ -355,6 +358,16 @@ impl Pair {
         Some(title.trim().to_string()).filter(|title| !title.is_empty())
     }
 
+    /// The views that were kept in it, as [`SessionHost::views_text`] has them.
+    pub fn views(&self) -> String {
+        fs::read_to_string(&self.views).unwrap_or_default()
+    }
+
+    /// Keeps them. That they cannot be written is no failure of the game.
+    pub fn keep_views(&self, text: &str) {
+        let _ = fs::write(&self.views, text);
+    }
+
     /// Takes a state away whose name was given to another.
     fn take_away(&self) {
         self.forget_its_sign();
@@ -362,6 +375,7 @@ impl Pair {
         let diary = path_beside(&self.checkpoint);
         let files = [
             &self.title,
+            &self.views,
             &self.note,
             &self.checkpoint,
             &self.log,

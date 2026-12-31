@@ -1321,6 +1321,8 @@ fn play_in(
         Some(pair) => pair.is_played_by_you(&host),
         None => chrome.tell_only_opened(),
     }
+    host.read_views(&pair.map(Pair::views).unwrap_or_default());
+    let mut views = host.views_text();
     // How a game of the campaign ended stands on its page, once.
     let campaign = pair.filter(|pair| pair.is_of_the_campaign());
     let mut marked = None;
@@ -1424,6 +1426,10 @@ fn play_in(
         if now != noted {
             note(&host);
             noted = now;
+        }
+        if let Some(pair) = pair.filter(|_| host.views_text() != views) {
+            views = host.views_text();
+            pair.keep_views(&views);
         }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, the trains between two ticks, the

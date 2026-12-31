@@ -13,6 +13,8 @@ pub enum Named {
     Station(usize),
     /// The game as it is now, to be kept beside itself.
     State,
+    /// Nothing: a town is looked for by its first letters.
+    Town,
 }
 
 /// The box while it is open.
@@ -22,6 +24,31 @@ pub(super) struct Naming {
     pub text: String,
     /// The names of that kind there are, each with its date.
     pub taken: Vec<(String, String)>,
+}
+
+impl Naming {
+    /// The towns that begin with what was typed, or else have it in their names.
+    fn towns(&self) -> Vec<&str> {
+        let typed = self.text.trim().to_lowercase();
+        if typed.is_empty() {
+            return Vec::new();
+        }
+        let names = || self.taken.iter().map(|one| one.0.as_str());
+        let begin: Vec<&str> = names()
+            .filter(|name| name.to_lowercase().starts_with(&typed))
+            .collect();
+        match begin.is_empty() {
+            true => names()
+                .filter(|name| name.to_lowercase().contains(&typed))
+                .collect(),
+            false => begin,
+        }
+    }
+
+    /// The first of them.
+    pub fn found(&self) -> Option<&str> {
+        self.towns().first().copied()
+    }
 }
 
 /// What was typed since the last look.
@@ -74,6 +101,13 @@ impl Chrome {
             .map(|(control, by)| {
                 let mut placed = self.sheet_button(sheet, control);
                 placed.rect.x += by;
+                let town = self
+                    .naming
+                    .as_ref()
+                    .is_some_and(|one| one.what == Named::Town);
+                if town && control == Control::NameNow {
+                    placed.label = "Go there".to_string();
+                }
                 placed
             })
             .collect()
@@ -90,6 +124,17 @@ impl Chrome {
             Named::Station(_) => (
                 "A name for this station".to_string(),
                 "With none it goes by the name it was built with.".to_string(),
+            ),
+            // `RT3.lng` has nearly these words for it.
+            Named::Town => (
+                "The first letters of the town you look for".to_string(),
+                match naming.towns().as_slice() {
+                    [] if naming.text.trim().is_empty() => String::new(),
+                    [] => "No town is called so.".to_string(),
+                    [one] => (*one).to_string(),
+                    [one, more @ ..] if more.len() < 4 => format!("{one}, {}", more.join(", ")),
+                    [one, more @ ..] => format!("{one}, and {} more", more.len()),
+                },
             ),
             Named::State => {
                 let same = naming.taken.iter().find(|one| one.0 == naming.text.trim());

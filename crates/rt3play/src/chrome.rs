@@ -347,6 +347,11 @@ pub enum Control {
     NewLook,
     NewTrains,
     LeaveNew,
+    /// Goes to the next or the one before of what the pane is about.
+    Beside(i32),
+    /// Goes back to a view the player kept under a figure, or keeps the one now.
+    LookAgain(usize),
+    KeepView(usize),
     /// Asks for a name, gives it, or not.
     Name(Named),
     NameNow,
@@ -772,6 +777,20 @@ impl Control {
                 }
                 _ => {}
             },
+            Control::Beside(by) => match chrome.next_one(by) {
+                Some(control) => control.apply(host, clock, chrome, now_ms),
+                None => chrome.announce("Look at a train, a station or a company first", now_ms),
+            },
+            Control::LookAgain(nth) => {
+                if !host.look_again(nth) {
+                    let words = format!("No view is kept under {nth}: Shift+{nth} keeps one");
+                    chrome.announce(&words, now_ms);
+                }
+            }
+            Control::KeepView(nth) => {
+                host.keep_view(nth);
+                chrome.announce(&format!("This view is kept: {nth} goes back to it"), now_ms);
+            }
             Control::NewTrains => {
                 chrome.leave_new();
                 Control::List(List::Trains).apply(host, clock, chrome, now_ms);
@@ -881,9 +900,21 @@ impl Control {
                 let text = host.given_name(what);
                 let taken = match what {
                     Named::State => host.states(),
+                    Named::Town => host.town_names(),
                     _ => Vec::new(),
                 };
                 chrome.naming = Some(Naming { what, text, taken });
+            }
+            Control::NameNow if naming.as_ref().is_some_and(|one| one.what == Named::Town) => {
+                let found = naming.as_ref().and_then(Naming::found);
+                match found.map(str::to_string) {
+                    Some(town) => {
+                        host.find_town(&town);
+                        chrome.announce(&town, now_ms);
+                    }
+                    // It stays to be changed.
+                    None => chrome.naming = naming,
+                }
             }
             Control::NameNow => {
                 // One that is refused stays to be changed; the refusal says itself why.
@@ -3087,6 +3118,37 @@ impl Chrome {
         (trains.len() > 1).then(|| trains[next as usize].id)
     }
 
+    /// What the key for the next one leads to, where the pane or the bank's page is about one of
+    /// several: a train, a station of the player's or a company.
+    fn next_one(&self, by: i32) -> Option<Control> {
+        fn next<T: PartialEq + Copy>(all: &[T], now: T, by: i32) -> Option<T> {
+            let at = all.iter().position(|one| *one == now)? as i64;
+            let next = (at + i64::from(by)).rem_euclid(all.len() as i64);
+            (all.len() > 1).then(|| all[next as usize])
+        }
+        let company = match self.wants_bank() {
+            (Some(BankPage::Company), None) => Some(None),
+            (Some(BankPage::Other(id)), None) => Some(Some(id)),
+            _ => None,
+        };
+        if let Some(company) = company {
+            return next(&self.companies_listed(), company, by).map(Control::Firm);
+        }
+        match self.showing() {
+            Pane::Service => self.train_beside(by).map(|_| Control::TurnTrain(by)),
+            Pane::Stations => {
+                let all = self.stations_listed();
+                // None is looked at yet: the first is.
+                match self.inspected {
+                    Some(one) => next(&all, one, by),
+                    None => all.first().copied(),
+                }
+                .map(Control::Station)
+            }
+            _ => None,
+        }
+    }
+
     /// The arrows to those beside it, under the button for its priority, as the original's
     /// window about a train has them.
     fn turn_train_buttons(&self, room: Rect) -> Vec<Placed> {
@@ -3716,6 +3778,20 @@ impl Chrome {
         }
         if poll.keys.contains(&crate::HostKey::Log) && !covered {
             clicks.push(Control::Log);
+        }
+        for key in &poll.keys {
+            // In the train window the figures are stops.
+            let free = !self.file && !self.briefing && !menu && self.watching.is_none();
+            let control = match *key {
+                crate::HostKey::FindTown if !covered => Control::Name(Named::Town),
+                crate::HostKey::Beside(by) if !covered => Control::Beside(by),
+                crate::HostKey::LookAgain(nth) if free && !self.drafting() => {
+                    Control::LookAgain(nth)
+                }
+                crate::HostKey::KeepView(nth) if free => Control::KeepView(nth),
+                _ => continue,
+            };
+            clicks.push(control);
         }
         if poll.keys.contains(&crate::HostKey::Panels) && !self.file && !self.briefing && !menu {
             clicks.push(Control::Panels);

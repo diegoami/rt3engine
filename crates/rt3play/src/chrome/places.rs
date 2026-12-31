@@ -483,6 +483,9 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::CopyNow => "Buy",
         Control::KeepTrain => "Keep it",
         // Its window has other words for some.
+        Control::Beside(_) => "Next",
+        Control::LookAgain(_) => "Kept view",
+        Control::KeepView(_) => "Keep this view",
         Control::NewLook => "Look at it",
         Control::NewTrains => "Your trains",
         Control::LeaveNew => "Close",
@@ -971,6 +974,9 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
         ),
+        Control::Beside(_) => ("Next", "The train, station or company beside this one."),
+        Control::LookAgain(_) => ("Kept view", "Go back to a view you kept."),
+        Control::KeepView(_) => ("Keep this view", "A figure goes back to it."),
         Control::NewLook => ("Look at it", "See more of what is new."),
         Control::NewTrains => (
             "Your trains",

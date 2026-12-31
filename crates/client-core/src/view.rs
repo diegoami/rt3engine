@@ -35,7 +35,8 @@ impl ZoomLevel {
         ZoomLevel::Street,
     ];
 
-    fn index(self) -> i32 {
+    /// Its place among them, the farthest first.
+    pub fn index(self) -> i32 {
         ZoomLevel::ALL
             .iter()
             .position(|level| *level == self)

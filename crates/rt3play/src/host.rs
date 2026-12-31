@@ -42,6 +42,7 @@ mod signs;
 mod standing;
 mod takedown;
 mod trains;
+mod views;
 mod works;
 
 use std::cell::RefCell;
@@ -390,6 +391,8 @@ pub struct SessionHost {
     cars: Option<usize>,
     mishap: Option<Option<(u64, usize)>>,
     known: Option<novelty::Known>,
+    /// The views the player kept.
+    views: [Option<views::KeptView>; views::VIEWS],
     /// What the map said, in words.
     written: news::Written,
     /// Whether the choice of a train's cargo is open in the window.
@@ -755,6 +758,7 @@ impl SessionHost {
             cars: None,
             mishap: None,
             known: None,
+            views: [None; views::VIEWS],
             written: news::Written::default(),
             choosing: false,
             line: RefCell::default(),
@@ -2402,7 +2406,7 @@ impl SessionHost {
         let name = match what {
             Named::Train(train) => self.session.train_name(train),
             Named::Station(station) => self.session.station_name(station),
-            Named::State => None,
+            Named::State | Named::Town => None,
         };
         name.unwrap_or_default().to_string()
     }
@@ -2420,8 +2424,18 @@ impl SessionHost {
         self.apply(match what {
             Named::Train(train) => SessionOrder::NameTrain { train, name },
             Named::Station(station) => SessionOrder::NameStation { station, name },
-            Named::State => return Ok(()),
+            Named::State | Named::Town => return Ok(()),
         })
+    }
+
+    /// The towns of the map from A on, for the search. The second of each is for the kept games.
+    pub fn town_names(&self) -> Vec<(String, String)> {
+        let places = self.session.places().iter();
+        let mut all: Vec<_> = places
+            .map(|one| (one.name.clone(), String::new()))
+            .collect();
+        all.sort();
+        all
     }
 
     /// What a train is called: the name the player gave it, or its number.

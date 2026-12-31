@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use minifb::{InputCallback, Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 
 use crate::chrome::{Chrome, Typed};
-use crate::keys::{self, Act};
+use crate::keys::{self, Act, Held};
 use crate::sounds::Sounds;
 use crate::{HostKey, PointerState, Poll};
 
@@ -39,7 +39,7 @@ struct Input {
     /// Keys that went down, and those that are held and repeat.
     fresh: Vec<Key>,
     repeats: Vec<Key>,
-    ctrl: bool,
+    held: Held,
     /// Those that are down.
     down: Vec<Key>,
     /// The letters they wrote, by the keyboard the player has.
@@ -77,7 +77,7 @@ impl Queue {
         match self.waits.back_mut() {
             Some((run, false)) if !input.fresh.iter().any(|key| run.fresh.contains(key)) => {
                 run.at = input.at;
-                run.ctrl = input.ctrl;
+                run.held = input.held;
                 run.down.clone_from(&input.down);
                 run.wheel += input.wheel;
                 run.fresh.extend(input.fresh);
@@ -340,7 +340,10 @@ fn look(window: &Window, heard: &Rc<RefCell<Heard>>) -> Input {
             true => window.get_keys(),
             false => Vec::new(),
         },
-        ctrl: window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl),
+        held: Held {
+            ctrl: window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl),
+            shift: window.is_key_down(Key::LeftShift) || window.is_key_down(Key::RightShift),
+        },
     }
 }
 
@@ -377,11 +380,8 @@ impl Screen {
         let again: Vec<Key> = (input.fresh.iter().chain(&input.repeats))
             .copied()
             .collect();
-        let host = |act| match act {
-            Act::Host(key) => Some(key),
-            _ => None,
-        };
-        let acts = keys::acts(&again, &input.fresh, input.ctrl);
+        let host = keys::polled;
+        let acts = keys::acts(&again, &input.fresh, input.held);
         let [primary, middle, secondary] = input.buttons;
         let pressed = |key: Key| input.fresh.contains(&key);
         let backs = again.iter().filter(|key| **key == Key::Backspace);
@@ -392,7 +392,7 @@ impl Screen {
             text: input.text,
         };
         self.fresh = input.fresh;
-        self.down = keys::acts(&input.down, &[], input.ctrl)
+        self.down = keys::acts(&input.down, &[], input.held)
             .into_iter()
             .filter_map(host)
             .collect();
@@ -436,7 +436,7 @@ impl Screen {
 
     /// What they are for that do something once a press.
     pub fn asked(&self) -> Vec<Act> {
-        keys::acts(&[], &self.fresh, false)
+        keys::acts(&[], &self.fresh, Held::default())
     }
 
     /// Has the window show a picture, and keeps the pace.
