@@ -553,6 +553,18 @@ fn the_start_screen_is_clicked_through_without_an_installation() {
             for down in [false, true, false] {
                 screen.route(&pointer(Some(at), down, 0.0, 0));
             }
+            if screen.opening().is_some() {
+                // Another version is looked for while its words stand.
+                let play = Play {
+                    width: size.0,
+                    height: size.1,
+                    projection: rt3play::Projection::ThreeD,
+                    boxes: false,
+                    profile: Default::default(),
+                };
+                assert!(screen.open(play).is_none());
+                screen.route(&pointer(Some(at), false, 0.0, 0));
+            }
             let more = format!(", \"x\": {}, \"y\": {}, \"launcher\": true", at.0, at.1);
             let after = screen.draw();
             let quits = target == Target::Quit;
