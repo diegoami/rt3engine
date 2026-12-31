@@ -493,9 +493,14 @@ impl SessionHost {
                 (None, _) => "-".to_string(),
             };
             let [cash, shares] = [one.cash, one.shares].map(|sum| sum as f64);
+            let face = match (&rival, one.player) {
+                (_, None) => self.own_face(),
+                (Some(rival), _) => self.face_of(rival),
+                (None, _) => 0,
+            };
             LedgerLine {
                 id,
-                picture: None,
+                picture: Some(LedgerPicture::Portrait(face)),
                 cells: vec![
                     words(name),
                     words(runs),

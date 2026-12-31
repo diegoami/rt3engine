@@ -19,6 +19,8 @@ const EMBLEMS: &str = "CompanyLogo.imb";
 const KINDS: u32 = 18;
 /// The original's paintings of buildings are so wide for their height.
 pub(super) const PAINTING: f64 = 393.0 / 171.0;
+/// A portrait is so wide for its height.
+pub(super) const FACE: f64 = 51.0 / 60.0;
 /// So many years show as bars.
 const BARS: usize = 9;
 
@@ -201,6 +203,20 @@ pub(super) fn emblem_of(company: Option<u32>) -> (&'static str, usize) {
 }
 
 impl Chrome {
+    /// A character's portrait, as high as its place, at its left. How wide it is: nothing
+    /// without the installation's art.
+    pub(super) fn draw_face(&self, frame: &mut Frame, face: u8, r: Rect) -> i64 {
+        let Some(portrait) = self.skin.portrait(face) else {
+            return 0;
+        };
+        let wide = (r.h as f64 * FACE).round() as i64;
+        let (at, size) = ((r.x, r.y), Some((wide, r.h)));
+        match self.skin.image(frame, &self.board, portrait, at, size) {
+            true => wide,
+            false => 0,
+        }
+    }
+
     /// The industries of the page that shows, in their order.
     pub(super) fn works_listed(&self) -> Vec<&WorksRow> {
         let all = self.works_of(self.works_page);

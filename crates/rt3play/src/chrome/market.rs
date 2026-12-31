@@ -415,13 +415,30 @@ impl Chrome {
             ("Together", total),
             ("Can spend", view.power),
         ];
-        let title = Rect {
+        // The player's portrait over it, as high as the lines leave room for.
+        let step = line + self.art(2.0);
+        let top = Rect {
+            x: r.x + pad,
             y: r.y + pad / 2,
-            h: line,
-            ..r
+            w: r.w - 2 * pad,
+            h: (r.h - lines.len() as i64 * step - 2 * pad).max(line),
         };
-        self.centred(frame, Face::Body, "Your own money", title, NOTE);
-        let mut y = title.bottom() + pad / 2;
+        let wide = self.draw_face(frame, view.face, top);
+        let beside = Rect {
+            x: top.x + wide,
+            w: top.w - wide,
+            ..top
+        };
+        let title = (self.skin).wrap(&self.board, Face::Body, "Your own money", beside.w);
+        for (nth, words) in title.iter().enumerate() {
+            let row = Rect {
+                y: beside.y + (beside.h - title.len() as i64 * line) / 2 + nth as i64 * line,
+                h: line,
+                ..beside
+            };
+            self.centred(frame, Face::Body, words, row, NOTE);
+        }
+        let mut y = top.bottom() + pad / 2;
         for (nth, (what, sum)) in lines.into_iter().enumerate() {
             let row = Rect {
                 x: r.x + pad,
@@ -435,7 +452,7 @@ impl Chrome {
             self.put(frame, what, (row.x, y), INK, row.right());
             let ink = if sum < 0 { REFUSED } else { INK };
             self.put_right(frame, &money(sum as f64), row, ink);
-            y += line + self.art(2.0);
+            y += step;
         }
     }
 
@@ -548,13 +565,19 @@ impl Chrome {
         let few = view.holders.len() <= room;
         let named = if few { room } else { room - 1 };
         let mut lines: Vec<(String, i64)> = view.holders.iter().take(named).cloned().collect();
+        let mut faces: Vec<u8> = view.faces.iter().take(named).copied().collect();
+        // The others and the public are a shadow, as there.
+        faces.resize(room + 1, 0);
         let rest = view.holders.iter().skip(named);
         if !few {
             lines.push(("Others".to_string(), rest.map(|(_, held)| held).sum()));
         }
         lines.push(("The public".to_string(), view.public));
         for (nth, (name, held)) in lines.into_iter().enumerate() {
-            let row = place(nth + 1);
+            let mut row = place(nth + 1);
+            let wide = self.draw_face(frame, faces[nth], row);
+            let beside = wide + self.art(8.0).min(wide);
+            (row.x, row.w) = (row.x + beside, row.w - beside);
             let held = count(held);
             let end = row.right() - self.width_of(Face::Body, &held) - pad;
             let name = self

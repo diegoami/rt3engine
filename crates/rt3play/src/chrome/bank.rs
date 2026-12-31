@@ -261,6 +261,14 @@ impl Chrome {
                 h: self.steps_top(page) - page.y,
                 ..page
             };
+            if let Some(face) = view.face {
+                let place = Rect {
+                    y: room.y - self.art(6.0),
+                    h: line + self.art(14.0),
+                    ..room
+                };
+                self.draw_face(frame, face, place);
+            }
             let title = Rect { h: line, ..room };
             self.centred(frame, Face::Body, &view.title, title, paint::NOTE);
             room.y += line + self.art(8.0);

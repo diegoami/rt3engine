@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 
 use raster2d::Frame;
 
-use super::lists::{emblem_of, PAINTING};
+use super::lists::{emblem_of, FACE, PAINTING};
 use super::paint::{self, DARK};
 use super::*;
 use crate::railway::{LedgerLine, LedgerPage, LedgerPicture};
@@ -315,6 +315,10 @@ impl Chrome {
                 sized(emblem_of(*company))?;
                 (high, high)
             }
+            LedgerPicture::Portrait(face) => {
+                sized(self.skin.portrait(*face)?)?;
+                ((high as f64 * FACE).round() as i64, high)
+            }
             LedgerPicture::Building(model) => {
                 self.skin.building(model)?;
                 ((high as f64 * PAINTING).round() as i64, high)
@@ -343,6 +347,9 @@ impl Chrome {
                 let (at, size) = ((row.x, y), Some((h, h)));
                 let emblem = emblem_of(*company);
                 self.skin.image(frame, &self.board, emblem, at, size);
+            }
+            LedgerPicture::Portrait(face) => {
+                self.draw_face(frame, *face, Rect { y, h, ..row });
             }
             LedgerPicture::Building(model) => {
                 if let Some(painting) = self.skin.building(model) {

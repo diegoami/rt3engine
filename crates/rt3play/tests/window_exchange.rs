@@ -9,7 +9,7 @@ use common::*;
 use engine::money::Deal;
 use engine::session::SessionOrder;
 use rt3play::chrome::{Control, Rect};
-use rt3play::railway::{BankPage, MarketView};
+use rt3play::railway::{BankPage, LedgerPage, MarketView};
 
 const MARKET: Control = Control::Bank(BankPage::Exchange);
 
@@ -19,6 +19,10 @@ fn trade(company: Option<u32>, buys: bool) -> Control {
 
 fn market(window: &Window) -> MarketView {
     window.host.railway().exchange.expect("the market is open")
+}
+
+fn market_shows(window: &Window) -> Option<u32> {
+    market(window).shown
 }
 
 fn shot(window: &mut Window, name: &str) {
@@ -126,6 +130,33 @@ fn every_company_is_dealt_in_from_its_row() {
         }
         window.click_control(Control::TurnTo(BankPage::Exchange), t + 1_300);
         t += 2_000;
+    }
+    // Everybody has a face of their own, in the market as in the ledger and on their page.
+    window.click_control(Control::TurnTo(BankPage::Stock(other)), t);
+    settle(&mut window, t + 100);
+    let shown = market(&window);
+    assert_eq!(shown.faces.len(), shown.holders.len());
+    let mut faces = shown.faces.clone();
+    faces.push(shown.face);
+    assert!(faces.iter().all(|face| *face != 0), "{faces:?}");
+    faces.sort_unstable();
+    faces.dedup();
+    assert_eq!(faces.len(), shown.faces.len() + 1);
+    for size in [(640, 480), (1366, 768)] {
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        if market_shows(&window) != Some(other) {
+            window.click_control(Control::TurnTo(BankPage::Stock(other)), t + 150);
+        }
+        window.click_control(Control::TurnTo(BankPage::Other(other)), t + 200);
+        settle(&mut window, t + 300);
+        shot(&mut window, &format!("page-{}", size.0));
+        window.click_control(Control::Ledger, t + 400);
+        window.click_control(Control::TurnLedger(LedgerPage::Players), t + 500);
+        settle(&mut window, t + 600);
+        shot(&mut window, &format!("players-{}", size.0));
+        window.click_control(Control::LeaveCargo, t + 700);
+        window.click_control(MARKET, t + 800);
+        t += 1_000;
     }
     // What the player has goes at a click; with the shift key five times as much.
     let held = |window: &Window| window.host.session().purse().expect("a purse").shares;

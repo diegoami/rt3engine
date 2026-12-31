@@ -649,6 +649,18 @@ impl Skin {
         Some(text.trim_matches('"').to_string())
     }
 
+    /// The portrait of a character: its bag and its place in it.
+    pub fn portrait(&self, character: u8) -> Option<(&'static str, usize)> {
+        const PORTRAITS: &str = "Portrait.imb";
+        let bag = self
+            .art
+            .as_ref()?
+            .bags
+            .get(&PORTRAITS.to_ascii_lowercase())?;
+        let there = usize::from(character) < bag.images.len();
+        Some((PORTRAITS, if there { usize::from(character) } else { 0 }))
+    }
+
     /// The size of an image on the board, in window pixels.
     pub fn size(&self, board: &Board, bag: &str, index: usize) -> Option<(i64, i64)> {
         let bag = self.art.as_ref()?.bags.get(&bag.to_ascii_lowercase())?;

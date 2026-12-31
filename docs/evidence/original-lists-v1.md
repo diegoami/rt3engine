@@ -89,7 +89,7 @@ The panel of the overview has five tabs at its left (cargo; holdings by company;
 - **Stations:** what waits there as pictures, what there is most of first; the loads; and how many of the company's trains stop there, in red where a load or more waits and none comes.
 - **What can be built** (the station pane's *other buildings*): painting, name and what it does, its cargoes and its price, grey where it is more than the company has.
 - **Companies:** emblem, trains, stations, miles and the price of a share.
-- **The ledger** has the cargoes' pictures as the original, and besides those the paintings and the emblems. A loss is red. The original has portraits on its list of players; ours has none, for which one a chairman has was not looked for.
+- **The ledger** has the cargoes' pictures as the original, and besides those the paintings and the emblems. A loss is red. The original has portraits on its list of players; ours too since 2026-12-31 ([portraits-v1.md](portraits-v1.md)).
 - *Declared:* **which emblem is whose.** The player has the first of `CompanyLogo.imb`, and the others go by their numbers.
 
 **The scrollbar** is the original's art (`GameWindow.imb`: arrows 50 to 53, plate 54, shaft 67; the smaller one 110 to 114 and 122). The plate can be dragged, a click beside it goes a page on, and at an end the arrow there is dim and cannot be clicked. Where all fits there is none. *Declared:* the original's plate has one length;

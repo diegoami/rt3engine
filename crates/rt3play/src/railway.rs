@@ -476,6 +476,8 @@ pub enum LedgerPicture {
     Emblem(Option<u32>),
     /// The painting of a building, by its model.
     Building(String),
+    /// The portrait of a player, by their character.
+    Portrait(u8),
 }
 
 /// A row of such a list: a train or a station by its number.
@@ -534,6 +536,8 @@ pub struct BankView {
     pub rows: Vec<[String; 2]>,
     pub words: Vec<String>,
     pub steps: Vec<(Step, String)>,
+    /// The portrait of who runs the company that it is of.
+    pub face: Option<u8>,
 }
 
 /// A company in the stock market.
@@ -581,6 +585,9 @@ pub struct MarketView {
     pub gone: f64,
     /// Those who have most, and how many shares; then the public.
     pub holders: Vec<(String, i64)>,
+    /// Their portraits in the same order, and the player's own.
+    pub faces: Vec<u8>,
+    pub face: u8,
     pub public: i64,
 }
 

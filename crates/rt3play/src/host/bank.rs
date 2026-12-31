@@ -122,6 +122,7 @@ impl SessionHost {
             title: "Your company".to_string(),
             rows,
             steps,
+            face: Some(self.own_face()),
             ..BankView::default()
         })
     }
@@ -160,6 +161,7 @@ impl SessionHost {
             rows,
             words: vec![words],
             steps,
+            face: None,
         })
     }
 
@@ -205,6 +207,7 @@ impl SessionHost {
             rows,
             words: vec![words.to_string()],
             steps,
+            face: None,
         })
     }
 
@@ -251,6 +254,7 @@ impl SessionHost {
             rows,
             words: vec![words.to_string()],
             steps,
+            face: None,
         })
     }
 
@@ -331,6 +335,7 @@ impl SessionHost {
             rows,
             words: vec![words],
             steps,
+            face: None,
         })
     }
 

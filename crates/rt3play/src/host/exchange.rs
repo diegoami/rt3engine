@@ -72,12 +72,21 @@ impl SessionHost {
             let name = runs.and_then(|one| self.chairman(one));
             name.unwrap_or_else(|| "A chairman".to_string())
         };
+        let face = |player: &Option<i32>| match player {
+            None => self.own_face(),
+            Some(player) => {
+                let runs = others.iter().find(|one| one.player == Some(*player));
+                runs.map_or(0, |one| self.face_of(one))
+            }
+        };
+        let mut faces: Vec<u8> = players.iter().map(|(player, _)| face(player)).collect();
         let players = players.into_iter();
         let mut holders: Vec<(String, i64)> =
             players.map(|(player, held)| (name(player), held)).collect();
         if holders.is_empty() && shown.is_none() {
             holders.extend((purse.shares > 0).then(|| ("You".to_string(), purse.shares)));
             public = all - purse.shares;
+            faces = vec![self.own_face(); holders.len()];
         }
         let power = session.purchasing_power()?;
         let stock = rows.iter().map(|row| row.held * row.price).sum();
@@ -107,6 +116,8 @@ impl SessionHost {
             years: years.into_iter().rev().collect(),
             gone: (f64::from(date.month) - 1.0) / 12.0,
             holders,
+            faces,
+            face: self.own_face(),
             public,
             rows,
         })

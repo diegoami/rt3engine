@@ -7,8 +7,8 @@
 | a row for each company: emblem, price, shares held, their worth, *Buy*, *Sell*, *View* | the same, and its name where there is room |
 | *(Buy)* in brackets where it cannot be | the same; a click on it says why |
 | one company closely: the figures of a share, each with a box that shows its curve | price, book value, revenue, profit and dividend, each with its box; the price's is shown at first |
-| the largest holders with their portraits, and all others | the three largest and the public, by name |
-| the player's portrait, cash, stock, total and purchasing power | the same without the portrait, which is no. 10 |
+| the largest holders with their portraits, and all others | the three largest and the public, with theirs |
+| the player's portrait, cash, stock, total and purchasing power | the same |
 | a click deals at once, with Shift 5,000 shares | the same |
 
 **Shift gives five deals after each other,** each at the price that the one before left, and stops at the first that cannot be. Each is as many shares as change hands at once: a thousand, or more for one who has very many. Whether the original's Shift is five deals or one was not seen.

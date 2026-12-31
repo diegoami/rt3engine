@@ -883,6 +883,13 @@ impl Session {
         (names.collect(), public)
     }
 
+    /// The character that the map gives the player's own seat, nought where it gives none.
+    pub fn own_character(&self) -> Option<u8> {
+        let seats = self.rivals.as_ref()?.start.map.players.iter();
+        let mut own = seats.filter(|one| one.id as i32 == YOU);
+        own.next().map(|one| one.character)
+    }
+
     /// The same by the players' numbers, `None` for the one who plays.
     pub fn players_with(&self, company: u32) -> (Vec<(Option<i32>, i64)>, i64) {
         let (Some(rivals), Some(one)) = (&self.rivals, self.listed(company)) else {
