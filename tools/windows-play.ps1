@@ -14,6 +14,8 @@
     -Install names the folder of Railroad Tycoon 3 where RT3_HOME does not and it is not
     in GOG's place. -Bin takes programs that are built already. -StartOnly clicks through
     the start screen alone, which needs no game. -Renderer cpu has the processor draw.
+    -Only plays one of the games again, as -Only sandbox-640x480 (or costs-800x600,
+    sandbox-1280x960). A window that is moved or covered by accident is put back.
 
     Exit code 0: all checks passed. 1: some failed. 2: this desktop lets no program move
     the pointer or read the screen, as in a sandbox or a locked session; then it prints the
@@ -26,7 +28,9 @@ param(
     [string]$Bin = "",
     [string]$Out = "",
     [string]$Renderer = "",
-    [switch]$StartOnly
+    [string]$Only = "",
+    [switch]$StartOnly,
+    [switch]$Disturb
 )
 
 $ErrorActionPreference = "Stop"
@@ -97,6 +101,10 @@ try {
 
 $names = @("start-640x480", "start-800x600")
 if (-not $StartOnly) { $names += "sandbox-640x480", "costs-800x600", "sandbox-1280x960" }
+if ($Only) {
+    if ($Only -notin $names) { throw "-Only is one of: $($names -join ', ')" }
+    $names = @($Only)
+}
 $results = @()
 foreach ($name in $names) {
     Write-Host ""
@@ -105,6 +113,7 @@ foreach ($name in $names) {
     $given = @{ Bin = $Bin; Plan = (Join-Path $plans $name); Out = $run }
     if ($Install) { $given.Install = $Install }
     if ($Renderer) { $given.Renderer = $Renderer }
+    if ($Disturb) { $given.Disturb = $true }
     $before = $env:RT3_HOME, $env:RT3_SAVES
     & (Join-Path $PSScriptRoot "windows-smoke.ps1") @given | Write-Host
     $code = $LASTEXITCODE
