@@ -62,6 +62,14 @@ pub fn character(record: &PlayerRecord) -> Option<u8> {
     record.data.get(CHARACTER_AT).copied()
 }
 
+/// Whether the broker has called for money and waits for it: by when (`0x004771e0`).
+pub fn has_a_margin_call(record: &PlayerRecord) -> bool {
+    let until = record.data.get(CALLED_UNTIL..CALLED_UNTIL + 4);
+    until.is_some_and(|until| until.iter().any(|byte| *byte != 0))
+}
+
+const CALLED_UNTIL: usize = 0x296;
+
 /// Companies a chairman can hold shares of, indexed by company id.
 pub const HOLDING_SLOTS: usize = 32;
 /// Yearly rows of the personal history.

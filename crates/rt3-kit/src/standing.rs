@@ -30,6 +30,11 @@ const PACE_AT: usize = 0x18e;
 /// and each fare is a fifth more by it (`0x004679b6`).
 const TRAIN_NAME_AT: usize = 0x69;
 const FAMOUS_AT: usize = 0x1a1;
+/// Its priority, 0 for one that the player has stopped, and what it is doing. It is broken
+/// down or crashed with one of these numbers (`0x004a71d0`).
+const PRIORITY_AT: usize = 0xd8;
+const DOING_AT: usize = 0xe8;
+const BROKEN_DOWN: [i32; 5] = [0x0b, 0x0c, 0x0d, 0x11, 0x12];
 /// A train's accounts of ten years, this one first: what it brought, its upkeep and its fuel
 /// (`0x004a7270`), and what the years before came to of each (`0x004a72b0`).
 const TRAIN_YEARS_AT: [usize; 3] = [0x109, 0x131, 0x159];
@@ -158,6 +163,9 @@ pub struct Train {
     /// Its name, if a speed record has made it famous. Every train has a name; that of others
     /// is a number.
     pub famous: Option<String>,
+    /// 0 stopped by the player, 1 low, 2 normal, 3 high.
+    pub priority: i32,
+    pub broken_down: bool,
 }
 
 /// What a car holds (`docs/evidence/train-cargo-v1.md`).
@@ -393,6 +401,8 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             before: TRAIN_BEFORE_AT.map(|at| view(data, at)),
             pace: view(data, PACE_AT),
             famous: famous(data),
+            priority: word(data, PRIORITY_AT)?,
+            broken_down: BROKEN_DOWN.contains(&word(data, DOING_AT)?),
         });
     }
     Some(trains)

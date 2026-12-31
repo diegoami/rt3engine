@@ -39,6 +39,7 @@ mod rivals;
 mod services;
 mod signs;
 mod standing;
+pub(crate) use standing::left_out;
 mod takedown;
 mod trains;
 mod works;

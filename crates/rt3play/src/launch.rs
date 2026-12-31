@@ -2818,13 +2818,22 @@ impl Launcher {
         let [x, y, w, _] = PAGE_OF_A_SAVE;
         let mut line = self.place([x + MARGIN, y + 48, w - 2 * MARGIN, 0]);
         line.h = self.skin.line(&self.board, Face::Body);
+        let paragraphs = self.words_of_a_page(page).into_iter();
+        let paragraphs: Vec<_> = paragraphs
+            .map(|(words, ink)| (self.wrap(&words, line.w), ink))
+            .collect();
+        // Half a line between two paragraphs, or less where a save has much to say.
+        let count: usize = paragraphs.iter().map(|(lines, _)| lines.len()).sum();
+        let gaps = paragraphs.len().saturating_sub(1).max(1) as i64;
+        let free = self.place(BEGIN).y - line.y - count as i64 * line.h;
+        let gap = (free / gaps).clamp(0, line.h / 2);
         let mut lines = Vec::new();
-        for (words, ink) in self.words_of_a_page(page) {
-            for text in self.wrap(&words, line.w) {
+        for (texts, ink) in paragraphs {
+            for text in texts {
                 lines.push((text, line, ink));
                 line.y += line.h;
             }
-            line.y += line.h / 2;
+            line.y += gap;
         }
         lines
     }
@@ -2860,13 +2869,17 @@ impl Launcher {
             ),
             (look.company.clone(), NOTE),
             (
-                "You go on from there: the railway, its trains and books, the towns and their \
-                 goods, the other companies, and the scenario's goals, news and questions."
+                "You go on from there: railway, books, towns, other companies, and the \
+                 scenario's goals, news and questions."
                     .to_string(),
                 INK,
             ),
             (originals::LEFT_OUT.to_string(), INK),
         ];
+        if !look.left.is_empty() {
+            let left = look.left.join("; ");
+            words.push((format!("Nor of this save: {left}."), NOTE));
+        }
         if let Some(lost) = originals::no_longer_famous(&look.famous) {
             words.push((lost, NOTE));
         }
@@ -2883,7 +2896,7 @@ impl Launcher {
         }
         words.push((
             format!(
-                "Your save is only read. A copy of it, {}, is kept beside your game.",
+                "Your save is only read. A copy, {}, is kept beside your game.",
                 originals::size(look.bytes)
             ),
             INK,

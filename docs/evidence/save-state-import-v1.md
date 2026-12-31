@@ -181,22 +181,23 @@ Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on
 | Its name | `+0x69`; the name of every other train is *Train* and a number. A name that was typed can end in `\|`, the mark of the original's text field, which the page leaves out | seen in the saves and in the original's list |
 | It is famous | the byte `+0x1a1` | static: the window of the record sets it (`0x0051284c`), and the fare is multiplied by 1.2 where it is set (`0x004679b6`). **Corroborated:** in 24 saves of four maps it is 1 in all 6 trains with such a name, and 0 in the 307 others |
 
-Tests: `the_longest_page_has_room` and `each_famous_train_is_named`, on a save of *Germantown* in which a train of another company is famous.
+Tests: `the_longest_page_has_room`, `the_page_names_what_this_save_loses` and `each_famous_train_is_named`, on a save of *Germantown* in which a train of another company is famous and one of *British Isles*.
 
 **A train that is taken over between two stops** said *Waiting for the track to clear* until the clock ran, whatever was before it: whether its line is free is looked at in the first tick. It says nothing until then. After that the words stand where a train does wait, as in the original (`RT3.lng` 903): in a save of *Britain* of July 1845, 3 of 21 trains after the first tick and 1 after ten; before, 17 at the start.
 
 ## What else a save holds that is not taken over
 
-Read from what the import takes against what the records have, 2026-12-31. The page names the first two; **the others it does not name.**
+Read from what the import takes against what the records have, 2026-12-31. **The page before the game names each of them:** the first two and the last two for every save, the others where the save has them.
 
 | What | What the player meets | Known by |
 | --- | --- | --- |
-| Where passengers on their way would change trains | the page says it | [express-v1.md](express-v1.md) |
-| A question that was open | the page says it; the original loses it too | played |
+| Where passengers on their way would change trains | they find their way anew | [express-v1.md](express-v1.md) |
+| A question that was open | it is not asked again; nor is it in the original | played |
 | **A train's priority**, `+0xd8` | every train is *normal*. One that was stopped sets off | static, and tried on a save that was changed |
 | **A breakdown**, `+0xe8` | a train that stood broken down goes on at once | static, and tried on two saves that have one |
-| **A margin call** that was open | it is forgotten; a new one comes if the debt stays | static |
+| **A margin call** that was open, the player's `+0x296` | it is forgotten; a new one comes if the debt stays | static |
 | The player's worth in past years | what they were worth as last year ended is not told until a year has ended | seen: ten years in the save, none here |
+| Stops at a bare point of the track, locomotives that the game does not know, and the like | the train goes without the stop, or is not there. The first card says it too | counted by the import |
 | The chairman's name | it is *The Chairman* | static |
 | The newspapers of before | the log begins with the save | static |
 

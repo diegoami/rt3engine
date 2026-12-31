@@ -20,6 +20,9 @@ You go on with the railway, its trains and books, the towns and their goods, the
 
 - where passengers on their way would change to another train. Those aboard pay their fare at the next stop;
 - **a question of the scenario that was open as you saved.** It is not asked again and has no answer. The original does not ask it again either. If you can, answer it there and save once more;
+- **famous trains:** rt3engine does not know them yet. Each loses its name, its star and the 20 % more that its passengers pay. The page names them;
+- **what you told a train about its priority.** All go by normal priority, and one that you had stopped sets off again. A train that stood broken down runs again at once;
+- a margin call that was open, though a new one comes if the debt stays; what you were worth in past years; the chairman's name; older newspapers;
 - **a save of 1.05 played as 1.06: a locomotive that an event put on sale is another one.** *Germantown*'s Firefly becomes the F3. 1.06 itself does the same.
 
 ## What it cannot take
