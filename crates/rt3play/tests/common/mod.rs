@@ -315,7 +315,7 @@ impl Window {
         }
         let of_the_new = matches!(
             control,
-            Control::NewLook | Control::NewTrains | Control::LeaveNew
+            Control::NewLook | Control::NewTrains | Control::NewName | Control::LeaveNew
         );
         if !of_the_new {
             self.leave_new(t_ms);

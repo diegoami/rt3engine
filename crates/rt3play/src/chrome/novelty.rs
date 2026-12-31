@@ -22,6 +22,7 @@ impl Chrome {
                 About::Engine(_) => set.new_engines,
                 About::Industry { .. } => set.new_industry,
                 About::Recipes => set.new_recipes,
+                About::Record(_) => set.records,
                 // Its line is in the log already.
                 About::Year(_) if !set.yearly_ledger || !self.has_ledger() => continue,
                 About::Year(_) => true,
@@ -104,6 +105,10 @@ impl Chrome {
                 }
             }
             About::Industry { .. } => all.push((Control::NewLook, "Go there")),
+            About::Record(_) => {
+                all.push((Control::NewLook, "Look at it"));
+                all.push((Control::NewName, "Name it"));
+            }
             About::Recipes | About::Year(_) => {}
         }
         all.push((Control::LeaveNew, "Close"));

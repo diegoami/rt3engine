@@ -78,6 +78,7 @@ fn what_is_new_opens_a_window_at_every_size() {
                 About::Industry { .. } => "industry",
                 About::Recipes => "recipes",
                 About::Year(_) => "year",
+                About::Record(_) => "record",
             };
             kinds.insert(kind);
             shot(&mut window, &format!("{}-{shown}-{kind}", size.0));
@@ -137,33 +138,111 @@ fn a_new_locomotive_is_looked_at_and_not_bought() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A station at each of two towns, and the line between them.
+fn joined(window: &mut Window, towns: [&str; 2]) {
+    let places = window.host.session().places();
+    let of = |name: &str| {
+        let one = places.iter().find(|one| one.name == name);
+        one.expect("a town").at
+    };
+    let towns = towns.map(of);
+    let mut now = 100;
+    while days(window, &mut now) && window.host.session().tick() == 0 {}
+    window.click_control(Control::Tool(Tool::Station), 1_600);
+    for at in towns {
+        window.host.look_at(at);
+        settle(window, 1_700);
+        let pixel = common::in_view(window, at, true);
+        window.click(pixel, 1_800);
+    }
+    window.click_control(Control::Tool(Tool::Track), 1_850);
+    window.click_control(Control::Route, 1_900);
+}
+
+/// A train that sets a record of speed: its window comes on the day, names it and leads to
+/// it; its star stands in the list, and its name can be changed at once.
+#[test]
+fn a_record_of_speed_is_told_and_the_train_named() {
+    let Some((mut window, dir)) = open("record", "Germantown", (1366, 768)) else {
+        return;
+    };
+    joined(&mut window, ["Springfield", "St. Louis"]);
+    // Somebody waits by then.
+    let mut now = 2_000;
+    let start = window.host.session().month() + 5;
+    while window.host.session().month() < start {
+        days(&mut window, &mut now);
+        window.leave_new(now);
+    }
+    window.click_control(Control::Tool(Tool::Train), now + 200);
+    let sold = window.host.session().on_sale().expect("a market");
+    let fast = sold
+        .iter()
+        .max_by(|a, b| a.top_speed.total_cmp(&b.top_speed));
+    let fast = fast.expect("one is on sale").name.clone();
+    window.host.choose_engine(&fast);
+    window.click_control(Control::Buy, now + 300);
+    for stop in window.host.railway().stations {
+        window.click_control(Control::AddStop(stop.id), now + 400);
+    }
+    // Only a train with passengers, mail or troops sets a record.
+    window.click_control(Control::Cargo, now + 420);
+    window.click_control(Control::TakeExpress, now + 440);
+    window.click_control(Control::TakeAtMost(1), now + 450);
+    window.click_control(Control::LeaveCargo, now + 460);
+    window.click_control(Control::Dispatch, now + 500);
+    let train = window.host.session().trains()[0].id;
+    now += 1_000;
+    loop {
+        match until_new(&mut window, &mut now, 60).expect("a record") {
+            About::Record(of) => break assert_eq!(of, train),
+            _ => drop(window.click_control(Control::LeaveNew, now + 100)),
+        }
+    }
+    let name = window
+        .host
+        .session()
+        .train_name(train)
+        .expect("a name")
+        .to_string();
+    for size in [(640, 480), (1366, 768), (2560, 1440)] {
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        settle(&mut window, now + 200);
+        assert!(window.chrome.novelty_spare() >= Some(0));
+        shot(&mut window, &format!("record-{}", size.0));
+        let cut = window.chrome.skin().cut();
+        assert!(cut.is_empty(), "{cut:?}");
+    }
+    let words = window.chrome.novelty().expect("open").words.join(" ");
+    assert!(words.contains(&name), "{words}");
+    window.click_control(Control::NewName, now + 300);
+    settle(&mut window, now + 400);
+    assert!(window.chrome.is_typing());
+    shot(&mut window, "record-name");
+    window.click_control(Control::LeaveName, now + 500);
+    window.click_control(Control::List(List::Trains), now + 600);
+    settle(&mut window, now + 700);
+    assert!(window.host.railway().trains[0].look.famous);
+    shot(&mut window, "record-star");
+    // It is told once.
+    let before = window.host.session().fames().len();
+    for _ in 0..20 {
+        days(&mut window, &mut now);
+        assert!(window.chrome.novelty().is_none_or(|one| {
+            !matches!(one.about, About::Record(_)) || window.host.session().fames().len() > before
+        }));
+    }
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Beside the player's own, with the way to the trains it could serve, the oldest first.
 #[test]
 fn a_new_locomotive_stands_beside_ones_own() {
     let Some((mut window, dir)) = open("own", "France", (640, 480)) else {
         return;
     };
-    // Paris and Amiens, as the bar says.
-    let places = window.host.session().places();
-    let of = |name: &str| {
-        places
-            .iter()
-            .find(|one| one.name == name)
-            .expect("a town")
-            .at
-    };
-    let towns = ["Paris", "Amiens"].map(of);
-    let mut now = 100;
-    while days(&mut window, &mut now) && window.host.session().tick() == 0 {}
-    window.click_control(Control::Tool(Tool::Station), 1_600);
-    for at in towns {
-        window.host.look_at(at);
-        settle(&mut window, 1_700);
-        let pixel = common::in_view(&window, at, true);
-        window.click(pixel, 1_800);
-    }
-    window.click_control(Control::Tool(Tool::Track), 1_850);
-    window.click_control(Control::Route, 1_900);
+    joined(&mut window, ["Paris", "Amiens"]);
     window.click_control(Control::Tool(Tool::Train), 2_000);
     let slowest = window.host.railway().engines;
     let slowest = slowest.last().expect("one is on sale").name.clone();
@@ -171,7 +250,7 @@ fn a_new_locomotive_stands_beside_ones_own() {
     window.click_control(Control::Buy, 2_100);
     assert_eq!(window.host.session().trains().len(), 1);
     window.click_control(Control::LeaveTrain, 2_200);
-    now = 3_000;
+    let mut now = 3_000;
     loop {
         match until_new(&mut window, &mut now, 240).expect("one comes") {
             About::Engine(_) => break,
@@ -262,6 +341,7 @@ fn a_switch_leaves_it_to_the_corner() {
         new_industry: false,
         new_recipes: false,
         yearly_ledger: false,
+        records: false,
         ..Options::default()
     });
     let mut now = 1_000;

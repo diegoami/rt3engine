@@ -119,7 +119,12 @@ impl Chrome {
         let (asks, empty) = match naming.what {
             Named::Train(train) => (
                 format!("A name for train {train}"),
-                "With none it goes by its number.".to_string(),
+                match self.railway.trains.iter().find(|one| one.id == train) {
+                    Some(one) if one.look.famous => {
+                        "With none it goes by the name its record gave it.".to_string()
+                    }
+                    _ => "With none it goes by its number.".to_string(),
+                },
             ),
             Named::Station(_) => (
                 "A name for this station".to_string(),

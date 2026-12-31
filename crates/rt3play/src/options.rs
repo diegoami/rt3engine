@@ -85,6 +85,8 @@ pub struct Options {
     pub yearly_ledger: bool,
     pub new_industry: bool,
     pub new_recipes: bool,
+    /// A train that sets a record of speed.
+    pub records: bool,
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -140,6 +142,7 @@ impl Default for Options {
             yearly_ledger: true,
             new_industry: true,
             new_recipes: true,
+            records: true,
             sounds: 100,
             speech: 100,
         }
@@ -171,6 +174,7 @@ impl Options {
                 "yearly-ledger" => options.yearly_ledger = value != "stays-shut",
                 "new-industry" => options.new_industry = value != "line",
                 "new-recipes" => options.new_recipes = value != "line",
+                "speed-record" => options.records = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
@@ -208,7 +212,7 @@ impl Options {
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nyearly-ledger {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -225,6 +229,7 @@ impl Options {
             window(self.new_engines),
             window(self.new_industry),
             window(self.new_recipes),
+            window(self.records),
             if self.yearly_ledger {
                 "opens"
             } else {
@@ -292,6 +297,7 @@ mod tests {
             yearly_ledger: false,
             new_industry: false,
             new_recipes: false,
+            records: false,
             sounds: 0,
             speech: 30,
         };

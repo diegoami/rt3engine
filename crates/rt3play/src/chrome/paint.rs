@@ -1324,6 +1324,19 @@ impl Chrome {
                 MUTED,
             )),
         }
+        // The star of a train that set a record, at the end of its first line.
+        let trains = railway.trains.iter();
+        let mut famous = trains.filter(|train| Some(train.id) == railway.owned);
+        if let (Some(train), Some((words, _))) = (famous.next(), lines.first()) {
+            let line = self.skin.line(&self.board, Face::Body);
+            let wide = self.skin.width(&self.board, Face::Body, words) + self.art(8.0);
+            let at = Rect {
+                x: (room.x + wide).min(room.right() - line),
+                h: line,
+                ..room
+            };
+            self.draw_star(frame, train, at);
+        }
         self.paragraphs(frame, room, &lines);
     }
 

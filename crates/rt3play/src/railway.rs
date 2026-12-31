@@ -90,8 +90,10 @@ pub struct TrainRecord {
 /// What a train's row draws, as the original's list has it (#693).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainLook {
-    /// The name the player gave it.
+    /// The name the player gave it, or its record.
     pub name: Option<String>,
+    /// Whether it set a record of speed.
+    pub famous: bool,
     /// Who goes first, in a game where it can be told to.
     pub priority: Option<Priority>,
     /// Where it goes or stands, and what else is to be said of that.

@@ -21,6 +21,8 @@ pub(super) struct Known {
     /// The kinds of industry that ever stood while this window was open, with what they work
     /// from and to.
     trades: BTreeMap<String, Trade>,
+    /// How many records of speed its trains had set.
+    records: usize,
 }
 
 /// The names of some cargoes, as they stand in a sentence.
@@ -68,7 +70,7 @@ impl SessionHost {
             .as_ref()
             .is_some_and(|known| known.month == month)
         {
-            return Vec::new();
+            return self.new_records();
         }
         let year = self.session.date().map(|date| date.year);
         let offers = self.session.on_sale();
@@ -87,10 +89,11 @@ impl SessionHost {
                 year,
                 engines,
                 trades,
+                records: self.session.fames().len(),
             });
             return Vec::new();
         };
-        let mut new = Vec::new();
+        let mut new = self.records_since(before.records);
         if let (Some(year), true) = (year, self.session.books().is_some()) {
             if before.year.is_some_and(|before| before < year) {
                 new.push(Novelty {
@@ -188,12 +191,56 @@ impl SessionHost {
             year,
             engines,
             trades: all,
+            records: self.session.fames().len(),
         });
         // One who runs no company any more has no use for it.
         if matches!(self.session.outcome(), Outcome::Lost { .. }) {
             new.clear();
         }
         new
+    }
+
+    /// The records of speed since this was asked last: those are told on their day.
+    fn new_records(&mut self) -> Vec<Novelty> {
+        let all = self.session.fames().len();
+        let Some(known) = self.known.as_mut() else {
+            return Vec::new();
+        };
+        let before = std::mem::replace(&mut known.records, all);
+        self.records_since(before)
+    }
+
+    fn records_since(&self, before: usize) -> Vec<Novelty> {
+        let fames = self.session.fames().iter().skip(before);
+        let record = |fame: &engine::session::Fame| {
+            let trains = self.session.trains();
+            let train = trains.iter().find(|train| train.id == fame.train);
+            let engine = train.map(|train| train.consist.locomotive.clone());
+            let title = engine.as_deref().map(|name| self.engine_title(name));
+            let of = title.map_or(String::new(), |title| format!(", a {}", title.trim()));
+            let speed = format!("{:.1}", fame.speed);
+            Novelty {
+                about: About::Record(fame.train),
+                title: "A record of speed".to_string(),
+                painting: engine.map(Painting::Engine),
+                words: vec![
+                    format!(
+                        "Train {}{of}, came in with a mean of {speed} miles an hour. No train of \
+                         yours was ever as fast.",
+                        fame.train
+                    ),
+                    format!(
+                        "People call it the {}. Passengers who board it pay a fifth more from \
+                         now on.",
+                        fame.name
+                    ),
+                ],
+                figures: Vec::new(),
+                slower: 0,
+                on_sale: format!("Record of speed: {}, {speed} miles an hour", fame.name),
+            }
+        };
+        fames.map(record).collect()
     }
 
     fn new_engine(&self, offer: &Offer) -> Novelty {

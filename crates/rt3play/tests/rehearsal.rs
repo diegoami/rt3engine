@@ -765,6 +765,7 @@ fn canada() -> Option<Vec<(Held, Held)>> {
         ("no-window-for-a-locomotive", MenuDo::NewEngines),
         ("none-for-industry", MenuDo::NewIndustry),
         ("none-for-its-ways", MenuDo::NewRecipes),
+        ("none-for-a-record", MenuDo::Records),
         ("to-the-menu", MenuDo::Show(MenuPage::Main)),
         ("go-on", MenuDo::GoOn),
     ] {

@@ -66,6 +66,7 @@ pub enum MenuDo {
     YearlyLedger,
     NewIndustry,
     NewRecipes,
+    Records,
     Darker,
     Brighter,
     Quieter,
@@ -284,6 +285,9 @@ impl Chrome {
             MenuDo::NewIndustry => {
                 self.menu.options.new_industry = !self.menu.options.new_industry;
             }
+            MenuDo::Records => {
+                self.menu.options.records = !self.menu.options.records;
+            }
             MenuDo::NewRecipes => {
                 self.menu.options.new_recipes = !self.menu.options.new_recipes;
             }
@@ -481,6 +485,7 @@ impl Chrome {
                 MenuDo::NewRecipes,
                 set.new_recipes,
             ),
+            line("A record of speed", MenuDo::Records, set.records),
         ]
     }
 

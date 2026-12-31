@@ -14,6 +14,8 @@ pub enum About {
     Industry { works: usize, at: WorldPoint },
     /// Industry that works otherwise.
     Recipes,
+    /// A train of the company's that set a record of speed, by its number.
+    Record(usize),
     /// The books of a year are closed.
     Year(i32),
 }
@@ -40,7 +42,8 @@ pub struct Novelty {
     pub figures: Vec<[String; 3]>,
     /// How many trains of the company's are pulled by something slower.
     pub slower: usize,
-    /// Each locomotive that came on sale at once and what it costs, in a line.
+    /// It in a line, where that is not its words: each locomotive that came on sale at once
+    /// and what it costs, or the record.
     pub on_sale: String,
 }
 
@@ -49,6 +52,7 @@ impl Novelty {
     pub fn line(&self) -> String {
         match &self.about {
             About::Engine(_) => format!("New locomotive: {}", self.on_sale),
+            About::Record(_) => self.on_sale.clone(),
             _ => self.words.join(" "),
         }
     }

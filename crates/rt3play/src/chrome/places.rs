@@ -488,6 +488,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::KeepView(_) => "Keep this view",
         Control::NewLook => "Look at it",
         Control::NewTrains => "Your trains",
+        Control::NewName => "Name it",
         Control::LeaveNew => "Close",
         Control::Name(_) => "Rename",
         Control::NameNow => "OK",
@@ -981,6 +982,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LookAgain(_) => ("Kept view", "Go back to a view you kept."),
         Control::KeepView(_) => ("Keep this view", "A figure goes back to it."),
         Control::NewLook => ("Look at it", "See more of what is new."),
+        Control::NewName => ("Name it", "Give the train a name of your own."),
         Control::NewTrains => (
             "Your trains",
             "The oldest first. Click one, then New locomotive.",

@@ -348,6 +348,8 @@ pub enum Control {
     /// closes the window.
     NewLook,
     NewTrains,
+    /// Gives a name to the train that set a record.
+    NewName,
     LeaveNew,
     /// Goes to the next or the one before of what the pane is about.
     Beside(i32),
@@ -788,6 +790,9 @@ impl Control {
                     chrome.engine_page = None;
                 }
                 Some(About::Industry { works, .. }) => host.show_industry(works),
+                Some(About::Record(train)) => {
+                    Control::Train(train).apply(host, clock, chrome, now_ms);
+                }
                 Some(About::Year(_)) => {
                     Control::Ledger.apply(host, clock, chrome, now_ms);
                     chrome.cargo.waits = true;
@@ -807,6 +812,11 @@ impl Control {
             Control::KeepView(nth) => {
                 host.keep_view(nth);
                 chrome.announce(&format!("This view is kept: {nth} goes back to it"), now_ms);
+            }
+            Control::NewName => {
+                if let Some(About::Record(train)) = chrome.leave_new() {
+                    Control::Name(Named::Train(train)).apply(host, clock, chrome, now_ms);
+                }
             }
             Control::NewTrains => {
                 chrome.leave_new();
@@ -2179,6 +2189,7 @@ impl Chrome {
             Some(vec![
                 Control::NewLook,
                 Control::NewTrains,
+                Control::NewName,
                 Control::LeaveNew,
             ])
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
