@@ -243,6 +243,7 @@ public static class Win32 {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
@@ -368,7 +369,12 @@ function Put-Back {
             $place.Right - $place.Left, $place.Bottom - $place.Top, 0x0040) | Out-Null
         $amiss = $true
     }
-    if ([Win32]::GetForegroundWindow() -ne $hwnd) {
+    $front = [Win32]::GetForegroundWindow()
+    if ($front -ne $hwnd) {
+        [uint32]$id = 0
+        [Win32]::GetWindowThreadProcessId($front, [ref]$id) | Out-Null
+        $whose = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+        Write-Host "     a window of '$whose' came to the front"
         [Win32]::SetForegroundWindow($hwnd) | Out-Null
         Start-Sleep -Milliseconds 300
         if ([Win32]::GetForegroundWindow() -ne $hwnd) {
@@ -445,6 +451,18 @@ function Compare-Frame($after, $step) {
         $wrong -= [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
         $words = "$wrong pixels differ from the test's"
     }
+    # Windows 11 rounds a window's lower corners off, and what lies behind it shows there.
+    $round = 0
+    if ($wrong -gt 0) {
+        $c = [int][Math]::Ceiling(12 / $Scale)
+        foreach ($x in 0, ($w - $c)) {
+            $round += [Win32]::Differing($after, $Scale, $expected, 1, $x, ($h - $c), $c, $c)
+        }
+    }
+    if ($round) {
+        $wrong = [Math]::Max(0, $wrong - $round)
+        $words = "$wrong pixels differ from the test's, beside $round in the window's two rounded corners"
+    }
     $expected.Dispose()
     ($wrong -eq 0), $words
 }
@@ -453,10 +471,11 @@ function Compare-Frame($after, $step) {
 # after eight seconds, for a slow machine needs its time to lay a long line.
 function Look-At($step) {
     if ($Disturb) { Bump }
+    $again = 0
     $end = (Get-Date).AddSeconds(8)
     while ($true) {
-        # Time that a hand took away is given back.
-        if (Put-Back) { $end = (Get-Date).AddSeconds(8) }
+        # Time that a hand took away is given back, but not without end.
+        if ((Put-Back) -and ++$again -lt 20) { $end = (Get-Date).AddSeconds(8) }
         $after = Picture
         $right, $words = Compare-Frame $after $step
         if ($right -or (Get-Date) -gt $end) { return $after, $right, $words }
@@ -612,7 +631,8 @@ try {
         $hwnd = $process.MainWindowHandle
         $place = $null; $rests = $null
         Wait-Until "${part}: the launcher" 60 { (Said) -match "launcher:" }
-        [Win32]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 0, 0, 0x0041) | Out-Null
+        # Before all others (-1), so that nothing that opens meanwhile covers it.
+        [Win32]::SetWindowPos($hwnd, [IntPtr](-1), 40, 40, 0, 0, 0x0041) | Out-Null
         Start-Sleep -Milliseconds 700
         $client = New-Object Win32+RECT
         [Win32]::GetClientRect($hwnd, [ref]$client) | Out-Null
