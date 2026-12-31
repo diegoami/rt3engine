@@ -35,6 +35,7 @@ patiently than anybody would**: 46 towns on the first day of *Texas Tea*, and ag
 
 `shown`: a person reads the same in the window. `partly`: something of it, or by a way round. `none`: not at all, or far less. `no sight`: tells nothing of the map or decides nothing.
 A test (`crates/rt3ctl/tests/fair_play.rs`) fails when the bot calls something of the session that has no row here, or a row has no call.
+Since 2026-12-31 (#761) it goes by the names of the session's own methods too, whatever they are called on: until then it looked for the word `session`, and a review showed that a new question asked of the same game under another name passed. **No such question was found in the bot:** all it asks was in the table. It is a reading of the source and no lock of the compiler's: what a listed call returns can hold more than its row tells, and is looked at by a person.
 
 | Call | What the bot takes from it | Where a person has it in our window | | In the original |
 | --- | --- | --- | --- | --- |

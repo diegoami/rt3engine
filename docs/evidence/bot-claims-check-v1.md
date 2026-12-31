@@ -57,6 +57,8 @@ cargo test --release -p rt3ctl --test fair_play
 
 It reads the bot's source, collects every question that it asks of the game, and compares them with [fair-play-v1.md](fair-play-v1.md), where each has a line: what it is, where a person sees it, and whether they do. A question that is not on the page fails the test, and so does a line for one that is not asked. **It proves that the list is complete, and not that what the list says is right:** that is for a reader.
 
+**That it can fail:** in `Player::new` in `crates/rt3ctl/src/player.rs`, begin with `let inspection = &session; let _ = inspection.news();` and run it again. It names `news`. Until 2026-12-31 it did not, as a review found (#761): it knew the game by the word `session` alone.
+
 **Where to press.** These are known, and stand on that page or here:
 
 - 9 lines of the page say *partly*: a person sees less, or has to do more for it.
