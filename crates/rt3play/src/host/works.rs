@@ -532,6 +532,11 @@ impl SessionHost {
         (shelf.all).sort_by(|(_, a), (_, b)| (&a.label, &a.town).cmp(&(&b.label, &b.town)));
     }
 
+    /// The name of the model that a kind of industry stands as.
+    pub(super) fn industry_model(&self, kind: &str) -> Option<String> {
+        Some(self.session.industry_rules()?.get(kind)?.model.clone())
+    }
+
     /// What is to be said of an industry, whoever has it.
     fn works_row(&self, one: &IndustryView, year: i32) -> WorksRow {
         let rules = self.session.industry_rules();
@@ -791,7 +796,7 @@ impl SessionHost {
 
     /// What a type of industry makes, or what a house does for a station, in a sentence
     /// without its stop.
-    fn does(&self, kind: &str, made: &Trade) -> String {
+    pub(super) fn does(&self, kind: &str, made: &Trade) -> String {
         match kind {
             "Hotel" => "Lives by passengers, most where they change trains",
             "Restaurant" => "Lives by the passengers of a station",
@@ -862,7 +867,7 @@ impl SessionHost {
         town.map_or(String::new(), |town| format!(" near {town}"))
     }
 
-    fn town_near(&self, at: WorldPoint) -> Option<&str> {
+    pub(super) fn town_near(&self, at: WorldPoint) -> Option<&str> {
         let away = |town: &&engine::session::Place| distance(town.at, at);
         let towns = self.session.places().iter();
         let town = towns.min_by(|a, b| away(a).total_cmp(&away(b)))?;

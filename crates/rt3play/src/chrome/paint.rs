@@ -404,7 +404,7 @@ impl Chrome {
     }
 
     /// How a control looks now.
-    fn look(&self, control: Control, state: &ChromeState) -> Look {
+    pub(super) fn look(&self, control: Control, state: &ChromeState) -> Look {
         let active = match control {
             Control::Tool(Tool::Select) => false,
             Control::Tool(tool) => state.tool == tool,
@@ -1990,6 +1990,7 @@ impl Chrome {
             let words = [(asks, NOTE), (name, INK), (empty, MUTED)];
             self.page(frame, self.sheet_page(sheet), &words);
         }
+        self.draw_novelty(frame, state);
         if let Some(sheet) = self.rights_rect() {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.rights_words());

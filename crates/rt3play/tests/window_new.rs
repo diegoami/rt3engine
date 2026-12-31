@@ -1,0 +1,234 @@
+//! The window that tells of a new locomotive, a new kind of industry and industry that works
+//! in another way (#764). With `RT3_NEW_SHOTS=<folder>` it leaves pictures there. They hold
+//! the original's art: look at them, never commit them.
+
+mod common;
+
+use client_core::Tool;
+use common::{settle, wander, Installed, Window};
+use rt3play::chrome::{Control, List};
+use rt3play::novelty::About;
+use rt3play::options::Options;
+
+/// A few days, with the first answer to what the map asks and its news read. `false` at the
+/// end of the game.
+fn days(window: &mut Window, now: &mut u64) -> bool {
+    *now += 400;
+    settle(window, *now);
+    for close in [Control::CloseNews, Control::Continue, Control::Answer(0)] {
+        if window.chrome.rect_of(close).is_some() {
+            window.click_control(close, *now + 50);
+            return true;
+        }
+    }
+    let before = window.host.session().tick();
+    if window.chrome.novelty_rect().is_none() {
+        window.host.advance(10);
+    }
+    window.chrome.novelty_rect().is_some() || window.host.session().tick() > before
+}
+
+/// The clock runs until something new is told; `None` when nothing was for so many months.
+fn until_new(window: &mut Window, now: &mut u64, months: u32) -> Option<About> {
+    let end = window.host.session().month() + months;
+    while window.host.session().month() < end && days(window, now) {
+        if let Some(new) = window.chrome.novelty() {
+            return Some(new.about.clone());
+        }
+    }
+    None
+}
+
+fn shot(window: &mut Window, name: &str) {
+    if let Some(dir) = std::env::var_os("RT3_NEW_SHOTS") {
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        std::fs::write(path, raster2d::png(&window.frame())).expect("written");
+    }
+}
+
+fn open(name: &str, map: &str, size: (u32, u32)) -> Option<(Window, std::path::PathBuf)> {
+    let dir = std::env::temp_dir().join(format!("rt3play-new-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let window = Installed::open_map(&dir, map, size, true);
+    if window.is_none() {
+        eprintln!("RT3_HOME unset; skipping what is new");
+    }
+    let mut window = window?;
+    window.click_control(Control::Start, 10);
+    Some((window, dir))
+}
+
+/// Each window as it comes: whole, by itself, with its frame's buttons, and the clock waits.
+#[test]
+fn what_is_new_opens_a_window_at_every_size() {
+    let sizes = [(640, 480), (800, 600), (1366, 768), (2560, 1440)];
+    let mut kinds = std::collections::BTreeSet::new();
+    for (nth, size) in sizes.into_iter().enumerate() {
+        let map = ["France", "Mississippi Valley"][nth % 2];
+        let Some((mut window, dir)) = open(&format!("{}", size.0), map, size) else {
+            return;
+        };
+        let mut now = 1_000;
+        for shown in 0..6 {
+            let Some(about) = until_new(&mut window, &mut now, 120) else {
+                break;
+            };
+            let kind = match about {
+                About::Engine(_) => "engine",
+                About::Industry { .. } => "industry",
+                About::Recipes => "recipes",
+            };
+            kinds.insert(kind);
+            shot(&mut window, &format!("{}-{shown}-{kind}", size.0));
+            let _ = window.frame();
+            let cut = window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{size:?}: cut off: {cut:?}");
+            let cramped = window.chrome.skin().cramped();
+            assert!(cramped.is_empty(), "{size:?}: no room: {cramped:?}");
+            assert!(wander::on_each_other(&window.chrome).is_empty());
+            let spare = window.chrome.novelty_spare().expect("it is open");
+            assert!(spare >= 0, "{size:?}: {spare}");
+            assert!(window.chrome.holds_the_clock());
+            let rect = window.chrome.novelty_rect().expect("it is open");
+            assert!(
+                rect.y >= 0 && rect.bottom() <= i64::from(size.1),
+                "{rect:?}"
+            );
+            window.click_control(Control::LeaveNew, now + 100);
+        }
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert!(kinds.contains("engine"), "{kinds:?}");
+}
+
+/// Its button opens the train window with that locomotive chosen, and buys nothing.
+#[test]
+fn a_new_locomotive_is_looked_at_and_not_bought() {
+    let Some((mut window, dir)) = open("look", "France", (1024, 768)) else {
+        return;
+    };
+    let mut now = 1_000;
+    let name = loop {
+        match until_new(&mut window, &mut now, 240).expect("one comes") {
+            About::Engine(name) => break name,
+            _ => drop(window.click_control(Control::LeaveNew, now + 100)),
+        }
+    };
+    let orders = window.host.orders().len();
+    assert!(
+        window.chrome.rect_of(Control::NewTrains).is_none(),
+        "none to replace"
+    );
+    window.click_control(Control::NewLook, now + 100);
+    settle(&mut window, now + 200);
+    assert!(window.chrome.novelty_rect().is_none());
+    assert_eq!(window.chrome.tool(), Tool::Train);
+    let engines = window.host.railway().engines;
+    let chosen = engines.iter().find(|one| one.chosen).expect("one");
+    assert_eq!(chosen.name, name);
+    assert_eq!(window.host.orders().len(), orders);
+    shot(&mut window, "looked-at");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Beside the player's own, with the way to the trains it could serve, the oldest first.
+#[test]
+fn a_new_locomotive_stands_beside_ones_own() {
+    let Some((mut window, dir)) = open("own", "France", (640, 480)) else {
+        return;
+    };
+    // Paris and Amiens, as the bar says.
+    let places = window.host.session().places();
+    let of = |name: &str| {
+        places
+            .iter()
+            .find(|one| one.name == name)
+            .expect("a town")
+            .at
+    };
+    let towns = ["Paris", "Amiens"].map(of);
+    let mut now = 100;
+    while days(&mut window, &mut now) && window.host.session().tick() == 0 {}
+    window.click_control(Control::Tool(Tool::Station), 1_600);
+    for at in towns {
+        window.host.look_at(at);
+        settle(&mut window, 1_700);
+        let pixel = common::in_view(&window, at, true);
+        window.click(pixel, 1_800);
+    }
+    window.click_control(Control::Tool(Tool::Track), 1_850);
+    window.click_control(Control::Route, 1_900);
+    window.click_control(Control::Tool(Tool::Train), 2_000);
+    let slowest = window.host.railway().engines;
+    let slowest = slowest.last().expect("one is on sale").name.clone();
+    window.host.choose_engine(&slowest);
+    window.click_control(Control::Buy, 2_100);
+    assert_eq!(window.host.session().trains().len(), 1);
+    window.click_control(Control::LeaveTrain, 2_200);
+    now = 3_000;
+    loop {
+        match until_new(&mut window, &mut now, 240).expect("one comes") {
+            About::Engine(_) => break,
+            _ => drop(window.click_control(Control::LeaveNew, now + 100)),
+        }
+    }
+    shot(&mut window, "beside");
+    let cut = window.chrome.skin().cut();
+    assert!(cut.is_empty(), "{cut:?}");
+    assert!(window.chrome.novelty_spare() >= Some(0));
+    let new = window.chrome.novelty().expect("open").clone();
+    assert_eq!(new.slower, 1, "{new:?}");
+    assert!(
+        new.figures.iter().all(|[_, _, own]| !own.is_empty()),
+        "{new:?}"
+    );
+    window.click_control(Control::NewTrains, now + 100);
+    settle(&mut window, now + 200);
+    assert_eq!(window.chrome.list(), Some(List::Trains));
+    assert!(window.chrome.novelty_rect().is_none());
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Where no window is wanted a line says it, and nothing waits.
+#[test]
+fn a_switch_leaves_it_to_the_corner() {
+    let Some((mut window, dir)) = open("line", "France", (1024, 768)) else {
+        return;
+    };
+    window.chrome.set_options(Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        ..Options::default()
+    });
+    let mut now = 1_000;
+    let mut told = false;
+    while !told && days(&mut window, &mut now) {
+        assert!(window.chrome.novelty_rect().is_none());
+        let banner = window.chrome.banner().unwrap_or_default();
+        told = banner.starts_with("New locomotive: ");
+    }
+    assert!(told);
+    // The page of the options that says so, whole at the smallest size.
+    use rt3play::chrome::{MenuDo, MenuPage};
+    rt3play::launch::resize(&mut window.chrome, &mut window.host, (640, 480));
+    window.click_control(Control::File, now + 100);
+    window.click_control(Control::Settings, now + 200);
+    let show = |page| Control::Menu(MenuDo::Show(page));
+    window.click_control(show(MenuPage::Options), now + 300);
+    settle(&mut window, now + 350);
+    let menu = window.chrome.menu_rect().expect("the options");
+    assert!(menu.y >= 0 && menu.bottom() <= 480, "{menu:?}");
+    shot(&mut window, "options");
+    window.click_control(show(MenuPage::Windows), now + 400);
+    settle(&mut window, now + 450);
+    shot(&mut window, "windows");
+    window.click_control(Control::Menu(MenuDo::NewEngines), now + 500);
+    assert!(window.chrome.options().new_engines);
+    assert_ne!(window.chrome.list(), Some(List::Trains));
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}

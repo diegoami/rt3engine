@@ -56,6 +56,7 @@ impl Chrome {
             add(deal.is_some(), "question of money");
         }
         add(self.result_open(), "result");
+        add(self.novelty_rect().is_some(), "something new");
         add(self.retire_rect().is_some(), "question to retire");
         add(self.rights_rect().is_some(), "rights");
         if self.industry_rect().is_some() {

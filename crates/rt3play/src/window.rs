@@ -120,10 +120,8 @@ pub fn poll(
         host.advance(due);
     }
     chrome.set_news(host.news(chrome.wants_status()), poll.t_ms);
-    for words in [host.new_engines(), host.new_mishaps()]
-        .into_iter()
-        .flatten()
-    {
+    chrome.tell_new(host.new_things(), poll.t_ms);
+    if let Some(words) = host.new_mishaps() {
         chrome.announce_news(&words, poll.t_ms);
     }
     // Trains are drawn between the last tick and the one before it, as far as

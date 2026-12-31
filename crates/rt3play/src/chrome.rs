@@ -39,6 +39,7 @@ mod log;
 mod menu;
 mod naming;
 mod news;
+mod novelty;
 mod open;
 mod paint;
 mod places;
@@ -47,7 +48,7 @@ mod routes;
 mod rows;
 mod watch;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use client_core::roster::Field;
@@ -63,6 +64,7 @@ use rt3_kit::profile::Profile;
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
+use crate::novelty::{About, Novelty};
 use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
@@ -340,6 +342,11 @@ pub enum Control {
     Copy,
     CopyNow,
     KeepTrain,
+    /// Of the window that tells of something new: goes to it, to the trains it could serve, or
+    /// closes the window.
+    NewLook,
+    NewTrains,
+    LeaveNew,
     /// Asks for a name, gives it, or not.
     Name(Named),
     NameNow,
@@ -751,6 +758,23 @@ impl Control {
                 if tool == Tool::Train {
                     host.pick_idle_train();
                 }
+            }
+            Control::NewLook => match chrome.leave_new() {
+                Some(About::Engine(name)) => {
+                    Control::Tool(Tool::Train).apply(host, clock, chrome, now_ms);
+                    host.choose_engine(&name);
+                    chrome.engine_page = None;
+                }
+                Some(About::Industry { works, .. }) => host.show_industry(works),
+                _ => {}
+            },
+            Control::NewTrains => {
+                chrome.leave_new();
+                Control::List(List::Trains).apply(host, clock, chrome, now_ms);
+                chrome.oldest_trains();
+            }
+            Control::LeaveNew => {
+                chrome.leave_new();
             }
             Control::LeaveTrain => {
                 let replacing = chrome.railway.replacing.is_some();
@@ -1304,6 +1328,7 @@ pub struct Shown {
     map: routes::MapView,
     engines: Option<usize>,
     news: DeskShown,
+    novelty: Option<Novelty>,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
     tip: bool,
@@ -1429,6 +1454,8 @@ pub struct Chrome {
     rested: Option<(Control, u64)>,
     tip: bool,
     /// The bar of a window that watches.
+    /// What is new and was not told yet.
+    novelties: VecDeque<Novelty>,
     watching: Option<Watching>,
     /// Whether one who watches has the objective's pane open. Else the strip is one line of
     /// what is asked for, and the world has its room.
@@ -1655,6 +1682,7 @@ impl Chrome {
             bank: bank::BankDesk::default(),
             rested: None,
             tip: false,
+            novelties: VecDeque::new(),
             watching: None,
             unfolded: false,
             bare: false,
@@ -1794,6 +1822,11 @@ impl Chrome {
     /// Where the world is drawn, and the size of the frame its host draws.
     pub fn viewport(&self) -> Rect {
         self.viewport
+    }
+
+    /// How many of the window's pixels one of the art is.
+    fn art_scale(&self) -> f64 {
+        self.board.scale()
     }
 
     /// Art pixels as window pixels.
@@ -1967,6 +2000,7 @@ impl Chrome {
         placed.extend(self.back_to_the_campaign());
         placed.extend(self.retire_buttons());
         placed.extend(self.name_buttons());
+        placed.extend(self.novelty_buttons());
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
         placed.extend(self.take_buttons());
@@ -2084,6 +2118,12 @@ impl Chrome {
             ])
         } else if self.name_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::NameNow, Control::LeaveName])
+        } else if self.novelty_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![
+                Control::NewLook,
+                Control::NewTrains,
+                Control::LeaveNew,
+            ])
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.rights_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
@@ -2135,6 +2175,7 @@ impl Chrome {
             self.result_rect(),
             self.retire_rect(),
             self.name_rect(),
+            self.novelty_rect(),
             self.rights_rect(),
             self.industry_rect(),
             self.take_rect(),
@@ -2499,6 +2540,7 @@ impl Chrome {
             map: self.map,
             engines: self.engine_page,
             news: self.news_shown(),
+            novelty: self.novelty().cloned(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
             tip: self.tip,

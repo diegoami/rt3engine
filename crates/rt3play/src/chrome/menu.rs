@@ -22,6 +22,8 @@ pub enum MenuPage {
     Main,
     Options,
     Sound,
+    /// Which windows open by themselves.
+    Windows,
     Shortcuts,
     /// The question whether to give up a game of the campaign.
     Resign,
@@ -60,6 +62,9 @@ pub enum MenuDo {
     Weather,
     Trees,
     Edge,
+    NewEngines,
+    NewIndustry,
+    NewRecipes,
     Darker,
     Brighter,
     Quieter,
@@ -269,6 +274,15 @@ impl Chrome {
             MenuDo::Trees => {
                 self.menu.options.trees_aside = !self.menu.options.trees_aside;
             }
+            MenuDo::NewEngines => {
+                self.menu.options.new_engines = !self.menu.options.new_engines;
+            }
+            MenuDo::NewIndustry => {
+                self.menu.options.new_industry = !self.menu.options.new_industry;
+            }
+            MenuDo::NewRecipes => {
+                self.menu.options.new_recipes = !self.menu.options.new_recipes;
+            }
             MenuDo::Edge => self.menu.options.edge = !self.menu.options.edge,
             MenuDo::Weather => {
                 self.menu.options.weather = options::next_weather(self.menu.options.weather);
@@ -332,6 +346,7 @@ impl Chrome {
             (self.result_open(), Control::Continue),
             (self.retire_rect().is_some(), Control::KeepTrain),
             (self.name_rect().is_some(), Control::LeaveName),
+            (self.novelty_rect().is_some(), Control::LeaveNew),
             (self.rights_rect().is_some(), Control::LeaveRights),
             (self.industry_rect().is_some(), Control::LeaveDeal),
             (self.take_rect().is_some(), Control::LeaveTake),
@@ -423,6 +438,36 @@ impl Chrome {
                     },
                 ),
             ),
+            (
+                "Windows that open by themselves".to_string(),
+                one(MenuDo::Show(MenuPage::Windows), "Choose"),
+            ),
+        ]
+    }
+
+    /// The lines of the page for the windows that open by themselves.
+    fn window_settings(&self) -> Vec<Setting> {
+        let set = &self.menu.options;
+        let line = |what: &str, act: MenuDo, opens: bool| {
+            let words = if opens {
+                "A window"
+            } else {
+                "A line in the corner"
+            };
+            (what.to_string(), vec![(act, words.to_string())])
+        };
+        vec![
+            line("A new locomotive", MenuDo::NewEngines, set.new_engines),
+            line(
+                "A new kind of industry",
+                MenuDo::NewIndustry,
+                set.new_industry,
+            ),
+            line(
+                "Industry works otherwise",
+                MenuDo::NewRecipes,
+                set.new_recipes,
+            ),
         ]
     }
 
@@ -473,6 +518,7 @@ impl Chrome {
     fn settings_of(&self, page: MenuPage) -> Vec<Setting> {
         match page {
             MenuPage::Sound => self.sound_settings(),
+            MenuPage::Windows => self.window_settings(),
             _ => self.settings(),
         }
     }
@@ -558,6 +604,7 @@ impl Chrome {
             MenuPage::Main => "The game waits",
             MenuPage::Options => "Options",
             MenuPage::Sound => "Sound",
+            MenuPage::Windows => "Windows that open by themselves",
             MenuPage::Shortcuts => "Shortcuts",
             MenuPage::Resign => "Resign this scenario?",
         }
@@ -596,7 +643,9 @@ impl Chrome {
         let page = self.menu.page?;
         let (w, rows) = match page {
             MenuPage::Main => (560.0, self.entries().len()),
-            MenuPage::Options | MenuPage::Sound => (1_080.0, self.settings_of(page).len() + 1),
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
+                (1_080.0, self.settings_of(page).len() + 1)
+            }
             MenuPage::Shortcuts => (1_060.0, 0),
             MenuPage::Resign => (760.0, self.words_of(page).len() + 1),
             MenuPage::Bot => (BOT_WIDE, self.words_of(page).len() + 1),
@@ -651,7 +700,7 @@ impl Chrome {
                 }
                 return placed;
             }
-            MenuPage::Options | MenuPage::Sound => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
                 // The values stand under each other, at the right.
                 let value = self.art(370.0);
                 let x = wide.right() - value;
@@ -747,7 +796,7 @@ impl Chrome {
                     y += h + gap;
                 }
             }
-            MenuPage::Options | MenuPage::Sound => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
                 for (words, _) in self.settings_of(page) {
                     write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;

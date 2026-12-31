@@ -34,6 +34,7 @@ mod laying;
 mod motion;
 mod news;
 mod next;
+mod novelty;
 mod overlook;
 mod rivals;
 mod services;
@@ -73,7 +74,7 @@ use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3_kit::typed::Power;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -388,7 +389,7 @@ pub struct SessionHost {
     /// down when that was told last.
     cars: Option<usize>,
     mishap: Option<Option<(u64, usize)>>,
-    sold: Option<(u32, BTreeSet<String>)>,
+    known: Option<novelty::Known>,
     /// What the map said, in words.
     written: news::Written,
     /// Whether the choice of a train's cargo is open in the window.
@@ -753,7 +754,7 @@ impl SessionHost {
             engine: None,
             cars: None,
             mishap: None,
-            sold: None,
+            known: None,
             written: news::Written::default(),
             choosing: false,
             line: RefCell::default(),
@@ -804,7 +805,7 @@ impl SessionHost {
         self.leave_out(Vec::new(), None);
         self.news_read();
         // What came on sale and what broke down while one watched is no news now.
-        self.new_engines();
+        self.new_things();
         self.new_mishaps();
     }
 
@@ -2607,31 +2608,6 @@ impl SessionHost {
         let fresh = fresh.take_while(|one| Some((one.tick, one.train)) != known);
         let words: Vec<String> = fresh.map(words::mishap).collect();
         (!words.is_empty()).then(|| words.join(" "))
-    }
-
-    /// The locomotives that came on sale since this was asked last, in words for a
-    /// banner. The first time there is nothing new.
-    pub fn new_engines(&mut self) -> Option<String> {
-        let month = self.session.month();
-        if self.sold.as_ref().is_some_and(|(asked, _)| *asked == month) {
-            return None;
-        }
-        let offers = self.session.on_sale()?;
-        let costs = self.session.prices().is_some();
-        let known = self.sold.take();
-        let fresh: Vec<String> = offers
-            .iter()
-            .filter(|offer| {
-                let known = known.as_ref();
-                known.is_some_and(|(_, known)| !known.contains(&offer.name))
-            })
-            .map(|offer| match costs {
-                true => format!("{}, {}", offer.title, money(offer.price)),
-                false => offer.title.clone(),
-            })
-            .collect();
-        self.sold = Some((month, offers.into_iter().map(|offer| offer.name).collect()));
-        (!fresh.is_empty()).then(|| format!("New locomotive: {}", fresh.join("; ")))
     }
 
     /// What a train like the one the window is on is made of.

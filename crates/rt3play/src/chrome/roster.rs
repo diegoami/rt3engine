@@ -32,6 +32,13 @@ impl Roster {
     pub fn close(&mut self) {
         self.page = None;
     }
+
+    /// Every train, the oldest first.
+    pub fn by_age(&mut self) {
+        self.filter = Filter::default();
+        self.filter
+            .choose(Field::Sort, Some(Value::By(Sort::Oldest)));
+    }
 }
 
 /// A row of the trains' list or of its pages.

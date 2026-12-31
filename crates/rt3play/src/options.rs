@@ -78,6 +78,11 @@ pub struct Options {
     pub music: u32,
     /// The view moves while the pointer rests at the window's edge.
     pub edge: bool,
+    /// A window tells of a new locomotive, of a new kind of industry, and of industry that
+    /// works in another way; else a line in the corner does.
+    pub new_engines: bool,
+    pub new_industry: bool,
+    pub new_recipes: bool,
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -129,6 +134,9 @@ impl Default for Options {
             trees_aside: false,
             music: 100,
             edge: true,
+            new_engines: true,
+            new_industry: true,
+            new_recipes: true,
             sounds: 100,
             speech: 100,
         }
@@ -156,6 +164,9 @@ impl Options {
                 "frame-times" => options.times = value == "yes",
                 "light" => options.noon = value == "noon",
                 "edge" => options.edge = value != "still",
+                "new-locomotive" => options.new_engines = value != "line",
+                "new-industry" => options.new_industry = value != "line",
+                "new-recipes" => options.new_recipes = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
@@ -191,8 +202,9 @@ impl Options {
     pub fn to_text(self) -> String {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
+        let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -205,7 +217,10 @@ impl Options {
             self.music,
             self.sounds,
             self.speech,
-            if self.edge { "moves" } else { "still" }
+            if self.edge { "moves" } else { "still" },
+            window(self.new_engines),
+            window(self.new_industry),
+            window(self.new_recipes)
         )
     }
 }
@@ -264,6 +279,9 @@ mod tests {
             trees_aside: true,
             music: 30,
             edge: false,
+            new_engines: false,
+            new_industry: false,
+            new_recipes: false,
             sounds: 0,
             speech: 30,
         };

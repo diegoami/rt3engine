@@ -46,6 +46,7 @@ mod level;
 mod live;
 pub mod log;
 pub mod news;
+pub mod novelty;
 pub mod on_card;
 pub mod options;
 pub mod originals;

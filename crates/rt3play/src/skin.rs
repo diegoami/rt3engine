@@ -82,6 +82,8 @@ type Named = (String, usize);
 struct Sides {
     /// By the file of the locomotive, in lower case.
     engines: HashMap<String, Named>,
+    /// The short name and the id of its body, by which its painting is called.
+    painted: HashMap<String, (String, String)>,
     /// The kind of car, the years it is loaded in and its picture, in the order in which the
     /// rules look for the car a cargo is loaded into.
     cars: Vec<(String, [u32; 2], Named)>,
@@ -102,6 +104,11 @@ impl Sides {
         let place = |body: &CarType| (body.tail_name.clone(), body.tail_u32s[0] as usize);
         let engines = bodies.iter().filter(|(_, body)| body.flag == ENGINE);
         let engines = engines.map(|(_, body)| (body.lco_name.to_ascii_lowercase(), place(body)));
+        let painted = bodies.iter().filter(|(_, body)| body.flag == ENGINE);
+        let painted = painted.map(|(_, body)| {
+            let names = (body.short_name.clone(), body.id_name.clone());
+            (body.lco_name.to_ascii_lowercase(), names)
+        });
         let cars = bodies.iter().filter(|(_, body)| body.flag == CARGO_CAR);
         let cars = cars.filter_map(|(file, body)| {
             let (_, holds) = holds.iter().find(|(name, _)| stem(name) == stem(file))?;
@@ -113,6 +120,7 @@ impl Sides {
         });
         Sides {
             engines: engines.collect(),
+            painted: painted.collect(),
             cars: cars.collect(),
             kinds: kinds.collect(),
         }
@@ -709,6 +717,21 @@ impl Skin {
         let bags = self.art.as_ref().map(|art| &art.bags);
         let bag = bags.and_then(|bags| bags.get(&bag.to_ascii_lowercase()));
         bag.is_some_and(|bag| bag.screen_size(place).is_some())
+    }
+
+    /// The original's painting of a locomotive, by its name in the catalogue.
+    pub fn engine_painting(&self, locomotive: &str) -> Option<String> {
+        let art = self.art.as_ref()?;
+        let (short, id) = art.sides.painted.get(&locomotive.to_ascii_lowercase())?;
+        let known = |bag: &String| art.bags.contains_key(&bag.to_ascii_lowercase());
+        let own = [
+            format!("{short}L_NE.imb"),
+            format!("{short}_NE.imb"),
+            format!("{id}_NE.imb"),
+            // As the one that has none of its own.
+            "GenericSteamL_NE.imb".to_string(),
+        ];
+        own.into_iter().find(known)
     }
 
     /// The car that a cargo is loaded into in a year, from the side.

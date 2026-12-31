@@ -234,6 +234,9 @@ fn button(control: Control) -> Button {
         | Control::KeepTrain
         | Control::ReplaceNow
         | Control::UpgradeNow
+        | Control::NewLook
+        | Control::NewTrains
+        | Control::LeaveNew
         | Control::NameNow
         | Control::LeaveName => Button::Dialog,
         Control::Train(_)

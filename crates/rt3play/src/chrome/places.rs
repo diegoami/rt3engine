@@ -482,6 +482,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Copy => "Copy train",
         Control::CopyNow => "Buy",
         Control::KeepTrain => "Keep it",
+        // Its window has other words for some.
+        Control::NewLook => "Look at it",
+        Control::NewTrains => "Your trains",
+        Control::LeaveNew => "Close",
         Control::Name(_) => "Rename",
         Control::NameNow => "OK",
         Control::LeaveName => "Cancel",
@@ -966,6 +970,15 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::RetireNow => (
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
+        ),
+        Control::NewLook => ("Look at it", "Go to what is new. Nothing is bought yet."),
+        Control::NewTrains => (
+            "Your trains",
+            "The oldest first. Click one, then New locomotive.",
+        ),
+        Control::LeaveNew => (
+            "Close",
+            "The options say which such windows open by themselves.",
         ),
         Control::AllTrains => ("All trains", "Go back to the list."),
         Control::SortTrains(true) => (

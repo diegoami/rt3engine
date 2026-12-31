@@ -233,7 +233,7 @@ fn a_game_goes_to_the_bot_and_back_as_often_as_one_likes() {
     assert!(first > own.len(), "the bot did something");
 
     // What came on sale while one watched is no news.
-    assert_eq!(window.host.new_engines(), None);
+    assert!(window.host.new_things().is_empty());
     // It is a player's window again: time runs, orders are taken, and it can be handed over.
     let back = window.host.session().tick();
     window.clock.run(Speed::VeryFast, now);
