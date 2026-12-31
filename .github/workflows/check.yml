@@ -4,7 +4,7 @@ name: check
 # adapted for the Rust workspace: fmt + clippy + make test.
 on:
   push:
-    branches: [main, claude/track-d-graphics]
+    branches: [main]
   pull_request:
 
 jobs:
