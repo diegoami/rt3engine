@@ -813,6 +813,9 @@ fn wound_up(purse: i64) -> (Session, Session) {
 #[test]
 fn a_player_without_a_company_founds_another() {
     let (boot, mut session) = wound_up(200_000);
+    // As a kept game has it, whose state is written down before each order: what the game
+    // began with is in the digest, and not what the new company did.
+    session.state_digest();
     let old = session.company_lost_on().expect("lost");
     assert!(session.may_found());
     let own = session.own_money_to_found_with().expect("enough");

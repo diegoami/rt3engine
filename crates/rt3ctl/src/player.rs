@@ -223,6 +223,15 @@ pub struct Play {
 }
 
 impl Play {
+    /// How it ended, in words. It ends with the company, and is lost then, though the scenario
+    /// would go on (`money` 6): `lost its company in January 1881`.
+    pub fn ended(&self) -> String {
+        match (self.outcome, self.session.company_lost_on()) {
+            (Outcome::Pending, Some(date)) => format!("lost its company in {date}"),
+            (outcome, _) => outcome.describe(),
+        }
+    }
+
     pub fn orders(&self) -> &[TimedOrder] {
         self.session.orders()
     }

@@ -505,6 +505,90 @@ fn a_train_sent_to_another_stop_turns_and_its_load_loses() {
     }
 }
 
+/// Who is dismissed goes on without a company, and the report says so, with what is open to
+/// them (#764): in a save of *Crossing the Alps* of 1880, whose map lets them found another, and
+/// in one of *Britain* of 1854, whose map does not. Who sees the report alone has enough to go
+/// on by: the numbers in it are taken by the order that it names.
+#[test]
+fn the_report_says_that_there_is_no_company_and_what_is_open() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    for (name, lost) in [("p4-1880", "December 1880"), ("b5-1854", "December 1854")] {
+        let path = runs.join(format!("first-line/{name}.gms"));
+        if !path.is_file() || !installed(VANILLA) {
+            eprintln!("first-line/{name}.gms is not there; skipping");
+            continue;
+        }
+        let pair = Pair::new(&format!("without-{name}"), VANILLA);
+        let save = path.canonicalize().expect("the save");
+        let save = save.to_str().expect("UTF-8");
+        // As `openings.rs` has them, where the original dismissed the player in the same year.
+        let begun = [
+            "init",
+            "--save",
+            save,
+            "--import-state",
+            "--months",
+            "24",
+            "--seed",
+            "7",
+        ];
+        assert!(pair.output(&begun).status.success());
+        let mut report = pair.run(&["resume", "--json"]);
+        assert!(report["without_a_company"].is_null(), "it has one");
+        for _ in 0..24 {
+            if !report["company_lost"].is_null() {
+                break;
+            }
+            report = pair.run(&["step", "--ticks", "30"]);
+        }
+        assert_eq!(report["company_lost"], lost);
+        // The scenario is open: nothing but the company is lost.
+        assert_eq!(report["outcome"], "pending");
+        let without = &report["without_a_company"];
+        assert_eq!(without["since"], lost);
+        assert_eq!(without["how"], "dismissed by the shareholders");
+        assert_eq!(without["wait"], "the scenario is judged on");
+        assert_eq!(without["deal_in_shares"], true);
+        let chairs = without["chairs"].as_array().expect("a list");
+        let rivals = report["rivals"].as_array().map_or(0, |all| {
+            // One that was wound up before the save has no chair to ask for.
+            let goes_on =
+                |one: &&Value| one["wound_up"].is_null() && one["inactive_at_import"] != true;
+            all.iter().filter(goes_on).count()
+        });
+        assert_eq!(chairs.len(), rivals);
+        for chair in chairs {
+            let [shares, needed] = ["shares", "needed_to_ask"].map(|name| chair[name].as_i64());
+            assert_eq!(needed.unwrap(), (shares.unwrap() + 9) / 10);
+            // Nobody has a tenth of one for nothing.
+            assert!(chair["not_now"].as_str().unwrap().contains("FewShares"));
+        }
+        // An order for a company is refused by name.
+        let refused = pair.output(&["order", "--order", r#"{"issue-bond":{}}"#]);
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            !refused.status.success() && said.contains("NoCompany"),
+            "{said}"
+        );
+        let found = &without["found"];
+        if name == "b5-1854" {
+            assert_eq!(found, "the map lets nobody found a second company");
+            continue;
+        }
+        let order = json!({found["order"].as_str().unwrap(): {
+            "own": found["own"]["most"],
+            "outside": found["outside_for_the_most"]["most"],
+            "name": "Second Try",
+            "emblem": 1,
+        }});
+        let report = pair.run(&["order", "--order", &order.to_string()]);
+        assert!(report["without_a_company"].is_null() && report["company_lost"].is_null());
+        assert!(report["cash"].as_f64().is_none_or(|cash| cash > 0.0));
+        assert_eq!(pair.open().company_name(), Some("Second Try"));
+    }
+}
+
 /// One kept game of each kind goes on to the state it came to when it was made.
 #[test]
 fn kept_games_from_saves_go_on_as_they_were() {

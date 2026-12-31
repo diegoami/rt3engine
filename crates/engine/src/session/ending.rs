@@ -11,8 +11,24 @@ use rt3_kit::companies::Confidence;
 use rt3_kit::companies::Finance;
 
 use super::fleet::Fleet;
-use super::{Outcome, ScenarioDate, Session, SessionOrder};
-use crate::money::{Deal, Loss, MoneyNews, GOES_ON_VERSION};
+use super::{ChairOutlook, Outcome, ScenarioDate, Session, SessionOrder};
+use crate::money::{Deal, Loss, MoneyNews, MoneyRefusal, GOES_ON_VERSION};
+
+/// What a player has before them who has lost their company and goes on without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WithoutCompany {
+    pub since: ScenarioDate,
+    pub loss: Loss,
+    /// Whether they can found another now ([`Session::own_money_to_found_with`]).
+    pub may_found: bool,
+    /// The map lets nobody found a second company, however much they have.
+    pub founding_barred: bool,
+    /// The companies whose chair they could ask for: each with what can be said of the vote,
+    /// and why they cannot call for it now. None where the map bars it.
+    pub chairs: Vec<(u32, ChairOutlook, Option<MoneyRefusal>)>,
+    /// Whether they can deal in shares.
+    pub may_trade: bool,
+}
 
 impl Session {
     /// How the player lost their company, if they did.
@@ -29,6 +45,29 @@ impl Session {
     pub fn goes_on_without_a_company(&self) -> bool {
         let money = self.money.as_deref();
         money.is_some_and(|money| money.version() >= GOES_ON_VERSION)
+    }
+
+    /// That the player has no company, and what is open to them: to found one, to stand for the
+    /// chair of another, to deal in shares, or to wait. `None` for one who has a company, and in
+    /// a game that ends with it.
+    pub fn without_a_company(&self) -> Option<WithoutCompany> {
+        let (since, loss) = self.lost.filter(|_| self.goes_on_without_a_company())?;
+        let bars = self.bars().unwrap_or_default();
+        let others = self.rivals().into_iter().filter(|one| one.ended.is_none());
+        let others = others.filter(|_| !bars.takeover);
+        let chair = |company: u32| {
+            let outlook = self.chair_outlook(company)?;
+            let refused = self.quote(Deal::TakeOver { company }).err();
+            Some((company, outlook, refused))
+        };
+        Some(WithoutCompany {
+            since,
+            loss,
+            may_found: self.may_found(),
+            founding_barred: bars.another,
+            chairs: others.filter_map(|one| chair(one.id)).collect(),
+            may_trade: !bars.trading,
+        })
     }
 
     /// Whether an order can be given by somebody without a company.

@@ -197,6 +197,8 @@ impl Session {
     /// Lets the player run the company at a place of the list, and leaves the one they ran
     /// there without a chairman (`0x00428a30`, `0x00427c70`).
     fn change_chairs(&mut self, index: usize) {
+        // What the game began with is asked of the player's place, which another gets now.
+        self.boot_input_digest();
         let lost = self.lost.take();
         let reputation = self.reputation();
         self.settle_what_is_made(index);
@@ -326,6 +328,8 @@ impl Session {
 
     /// Founds another company for a player who has lost theirs, and gives them its chair.
     pub(in crate::session) fn found_another(&mut self, founding: Founding) {
+        // As in `change_chairs`, before there are others in a game that began without.
+        self.boot_input_digest();
         self.know_others();
         let (Some(date), Some(rivals)) = (self.date(), self.rivals.as_ref()) else {
             return;
