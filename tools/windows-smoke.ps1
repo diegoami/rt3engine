@@ -135,7 +135,8 @@ function Test-OpeningYears($processes) {
            orders = "issue-bond", "build-trackside-station", "build-trackside-station", "build-track-path"
            seen = "bonds", "briefing", "company money", "news: newspaper", "question of money" }
         @{ part = "play"
-           orders = "buy-train", "choose-cargo", "assign-schedule", "buy-industry"
+           orders = "buy-train", "choose-cargo", "assign-schedule", "build-service",
+               "build-service", "build-service", "buy-industry"
            seen = "cargo choice", "company money", "industry", "ledger", "news: question",
                "question of industry", "train window" }
         @{ part = "answer"; orders = @("answer-choice"); seen = "news: newspaper", "news: question" }
@@ -759,6 +760,7 @@ try {
                 $now = @((States)[-1])
                 if (-not $step.frame -and -not $step.pauses -and $now -cnotcontains "file menu") {
                     $now = @($now | Where-Object { -not $_.StartsWith("news: ") })
+                    $wanted = (@($wanted -split ", ") | Where-Object { -not $_.StartsWith("news: ") }) -join ", "
                 }
                 $now = $now -join ", "
                 $good = $good -and $now -ceq $wanted

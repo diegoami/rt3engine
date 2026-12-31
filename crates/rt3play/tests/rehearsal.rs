@@ -192,13 +192,16 @@ impl<'a> Process<'a> {
         let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
         let mut launcher =
             Launcher::new((width, height), skin, Some(shelf), Ok(home.to_path_buf()));
+        // As the program does when it starts: another scenario has a row more.
+        launcher.offer_the_last();
         let press = |launcher: &mut Launcher, target: Target| {
             let (x, y) = launcher
                 .rect_of(target)
                 .unwrap_or_else(|| panic!("{target:?} is shown"))
                 .centre();
             let at = (x as f32, y as f32);
-            for down in [false, true, false] {
+            // The pointer rests there, on what the click brought.
+            for down in [false, true, false, false] {
                 launcher.route(&pointer(Some(at), down, 0.0, 0));
             }
             at
