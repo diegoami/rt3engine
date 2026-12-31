@@ -40,7 +40,7 @@
 
 ## C5: Windows
 
-`rt3ctl.exe` for 64-bit Windows (`x86_64-pc-windows-gnu`) under Wine 9.0. The 30 recordings of version 10 of the bot (16 gold, 7 silver, 7 bronze) resume to their digest. A new game of the bot, *Italy* with seed 5 over 20 years, has the same digest at each point as on Linux. *Not covered:* Windows itself.
+`rt3ctl.exe` for 64-bit Windows (`x86_64-pc-windows-gnu`) under Wine 9.0. The 30 recordings of version 10 of the bot (16 gold, 7 silver, 7 bronze) resume to their digest. A new game of the bot, *Italy* with seed 5 over 20 years, has the same digest at each point as on Linux. *Not covered:* Windows itself. **And this could not have shown the fault that was found there** ([same-on-every-machine-v1.md](same-on-every-machine-v1.md)): the `gnu` target brings its own sines and angles, and those of MSVC, which the released program is built with, differ from them in a last digit now and then.
 
 ## C1 and C2
 

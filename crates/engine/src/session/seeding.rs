@@ -163,13 +163,14 @@ impl Session {
     /// with so many seeders, the last of its cars, behind the others. Where it turns round its
     /// cars are beyond the place, on the rest of the track there.
     pub(super) fn sow_along(&mut self, path: &Path, [from, to]: [f64; 2], seeders: usize) {
+        let angles = self.angles;
         let Some(seeding) = self.seeding.as_mut().filter(|_| seeders > 0) else {
             return;
         };
         let points = &path.points;
         let way = |a: usize, b: usize| {
             let by = [points[b][0] - points[a][0], points[b][1] - points[a][1]];
-            let long = by[0].hypot(by[1]).max(1e-9);
+            let long = angles.length(by[0], by[1]).max(1e-9);
             by.map(|part| part / long)
         };
         // The middles of the first seeder and the last.

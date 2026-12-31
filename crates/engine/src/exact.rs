@@ -4,6 +4,8 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+pub mod rounded;
+
 /// The length of a vector, to the bit as glibc 2.35 to 2.39 have it (C. F. Borges, *An improved
 /// algorithm for hypot(a, b)*), which older games made on Linux were measured with. The
 /// library that programs for Windows are linked with differs from it in one length of eight,
@@ -33,6 +35,108 @@ pub(crate) fn hypot(x: f64, y: f64) -> f64 {
         )
     };
     length - (a + b) / (2.0 * length)
+}
+
+/// Whose sines and angles a game goes by. What reaches a kept game has to be the same on every
+/// machine, and what a system's library makes of them is not (#757): not on Windows and Linux,
+/// and not on two processors under one library.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Angles {
+    /// The nearest number to the true value ([`rounded`]): of games since `angles` 1.
+    #[default]
+    Rounded,
+    /// The platform's, whatever they are: of games that were begun before.
+    Platform,
+}
+
+/// The version of these that a new game is started with.
+pub const ANGLES_VERSION: u32 = 1;
+
+impl Angles {
+    pub fn sin_cos(self, angle: f64) -> (f64, f64) {
+        match self {
+            Angles::Rounded => rounded::sin_cos(angle),
+            Angles::Platform => angle.sin_cos(),
+        }
+    }
+
+    pub fn sin(self, angle: f64) -> f64 {
+        self.sin_cos(angle).0
+    }
+
+    pub fn tan(self, angle: f64) -> f64 {
+        match self {
+            Angles::Rounded => rounded::tan(angle),
+            Angles::Platform => angle.tan(),
+        }
+    }
+
+    pub fn atan(self, slope: f64) -> f64 {
+        match self {
+            Angles::Rounded => rounded::atan(slope),
+            Angles::Platform => slope.atan(),
+        }
+    }
+
+    pub fn asin(self, part: f64) -> f64 {
+        match self {
+            Angles::Rounded => rounded::asin(part),
+            Angles::Platform => part.asin(),
+        }
+    }
+
+    /// The angle of the point `(x, y)`.
+    pub fn atan2(self, y: f64, x: f64) -> f64 {
+        match self {
+            Angles::Rounded => rounded::atan2(y, x),
+            Angles::Platform => y.atan2(x),
+        }
+    }
+
+    pub fn length(self, x: f64, y: f64) -> f64 {
+        match self {
+            Angles::Rounded => hypot(x, y),
+            Angles::Platform => x.hypot(y),
+        }
+    }
+}
+
+/// `base` to a whole power by multiplying alone, as the compiler's own has it everywhere.
+pub fn times(base: f64, power: u32) -> f64 {
+    let (mut all, mut square, mut left) = (1.0, base, power);
+    loop {
+        if left % 2 == 1 {
+            all *= square;
+        }
+        left /= 2;
+        if left == 0 {
+            return all;
+        }
+        square *= square;
+    }
+}
+
+/// The angle between two directions by their cross and dot products, from 0 to half a turn:
+/// to some 1e-15, and by a right angle to the bit. It is held against limits alone.
+pub(crate) fn angle_between(cross: f64, dot: f64) -> f64 {
+    let (y, x) = (cross.abs(), dot.abs());
+    if x <= y * 1e-6 || y == 0.0 {
+        return rounded::atan2(y, dot);
+    }
+    let (long, short) = if y > x { (y, x) } else { (x, y) };
+    let part = short / long;
+    let mut near = part * (std::f64::consts::FRAC_PI_4 + 0.273 * (1.0 - part));
+    for _ in 0..2 {
+        let [sine, cosine] = sine_and_cosine(near);
+        let off = (short * cosine - long * sine) / (long * cosine + short * sine);
+        near += off - off * off * off / 3.0;
+    }
+    let near = if y > x { FRAC_PI_2 - near } else { near };
+    if dot < 0.0 {
+        std::f64::consts::PI - near
+    } else {
+        near
+    }
 }
 
 /// What a quarter turn has beyond its nearest `f64`.
@@ -102,6 +206,42 @@ mod tests {
         assert_eq!(hypot(3.0, -4.0), 5.0);
         assert_eq!((hypot(0.0, 0.0), hypot(-7.5, 0.0)), (0.0, 7.5));
         assert!(hypot(f64::NAN, 1.0).is_nan());
+    }
+
+    /// The compiler's own whole power is the same multiplications, and older games had it.
+    #[test]
+    fn a_whole_power_is_the_compilers() {
+        let mut draws = SplitMix64::new(757);
+        for power in 0..400_u32 {
+            for base in [0.97, 0.6, 1.0 + draws.unit(), draws.unit()] {
+                let (own, theirs) = (times(base, power), base.powi(power as i32));
+                assert_eq!(own.to_bits(), theirs.to_bits(), "{base} {power}");
+            }
+        }
+    }
+
+    /// The turn between two pieces of track, which is held against 45 and 90 degrees.
+    #[test]
+    fn an_angle_between_two_directions_is_right_and_square_ones_are_to_the_bit() {
+        let mut draws = SplitMix64::new(90);
+        for turn in 0..300_000 {
+            let scale = [1.0, 300.0, 1e-3][turn % 3];
+            let cross = (draws.unit() - 0.5) * scale;
+            let dot = (draws.unit() - 0.5) * [1.0, 40_000.0][turn % 2];
+            let (own, true_one) = (angle_between(cross, dot), rounded::atan2(cross.abs(), dot));
+            assert!(
+                (own - true_one).abs() < 2e-15,
+                "{cross} {dot}: {own} {true_one}"
+            );
+            assert_eq!(own > FRAC_PI_2, true_one > FRAC_PI_2, "{cross} {dot}");
+        }
+        for cross in [1.0, -250.0, 1e-9] {
+            assert_eq!(angle_between(cross, 0.0).to_degrees(), 90.0);
+            assert!(angle_between(cross, -cross.abs() * 1e-15).to_degrees() > 90.0);
+        }
+        assert_eq!(angle_between(0.0, 5.0), 0.0);
+        assert_eq!(angle_between(0.0, -5.0), std::f64::consts::PI);
+        assert_eq!(angle_between(0.0, 0.0), 0.0);
     }
 
     /// Beside those of the platform the test runs on, in the single precision that a game

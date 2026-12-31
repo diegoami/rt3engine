@@ -28,6 +28,7 @@ use crate::carriage::{
 };
 use crate::company::{Company, CompanyRules, CompetitorPolicy};
 use crate::economy::{CargoState, Economy, ModelRules};
+use crate::exact::Angles;
 use crate::freight::Unhashed;
 use crate::industry::IndustryRefusal;
 use crate::level::Level;
@@ -42,10 +43,10 @@ use crate::territory::{
     piece_middles, AccessRefusal, NoRights, Rights, Territories, Territory, Way,
 };
 use crate::track::{
-    check_station, check_station_on_track, check_trackside_station, station_points,
-    station_polygon, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Laid, Network, OpenWater,
-    Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget, StationRefusal,
-    Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
+    check_station, check_station_on_track, check_trackside_station, station_points_by,
+    station_polygon_by, BuildTrackPath, Chain, ChainPoint, Footprint, Join, Laid, Network,
+    OpenWater, Provenance, Refusal as TrackRefusal, Rivers, SessionTrackWorld, SnapTarget,
+    StationRefusal, Stretch, TargetKind, TrackSite, WorldPoint, STATION_CATCHMENT, STATION_TYPE,
 };
 use crate::weather::{Spell, Weather, WEATHER_VERSION};
 use crate::world::World;
@@ -416,6 +417,8 @@ pub struct Session {
     obstacles: Option<Obstacles>,
     /// Whether track may join another company's.
     shared_track: bool,
+    /// Whose sines and angles it goes by.
+    angles: Angles,
     /// What cities offer to who connects them, in a game where they do.
     offers: Option<Box<bonus::Offers>>,
     /// The weather now and as the game began, in a game where it slows trains.
@@ -1986,6 +1989,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            angles: Angles::default(),
             offers: None,
             weather: None,
             first_weather: None,
@@ -2093,6 +2097,7 @@ impl Session {
             steep_ground: false,
             obstacles: None,
             shared_track: false,
+            angles: Angles::default(),
             offers: None,
             weather: None,
             first_weather: None,
@@ -2161,6 +2166,21 @@ impl Session {
     /// The scenario's objective, if it has one.
     pub fn objective(&self) -> Option<&Objective> {
         self.objective.as_ref()
+    }
+
+    /// Goes by the platform's own sines and angles, a boot input: before any order, or `None`.
+    /// So did every game that was begun before there were ours (#757).
+    pub fn with_platform_angles(mut self) -> Option<Session> {
+        if !self.orders.is_empty() || self.tick != 0 {
+            return None;
+        }
+        self.angles = Angles::Platform;
+        Some(self)
+    }
+
+    /// Whose sines and angles it goes by.
+    pub fn angles(&self) -> Angles {
+        self.angles
     }
 
     /// Judges the session by the map's own rules, a boot input like the places:
@@ -2855,6 +2875,7 @@ impl Session {
     /// drafts paths (the client core's `TrackWorld`).
     pub fn track_world(&self) -> SessionTrackWorld<'_> {
         SessionTrackWorld {
+            angles: self.angles,
             terrain: &self.world.terrain,
             chain: &self.chain,
             site: &self.live_site,
@@ -3171,7 +3192,7 @@ impl Session {
             slot: id,
             building_type: STATION_TYPE.to_string(),
             provenance: Provenance::Declared,
-            polygon: station_polygon(at, heading),
+            polygon: station_polygon_by(self.angles, at, heading),
         });
         self.stations.push(BuiltStation {
             id,
@@ -4350,7 +4371,10 @@ impl Session {
                 let paid = self.station_cost().unwrap_or(0.0);
                 self.note_station(id, paid);
                 self.player.cash -= paid;
-                for (point, target) in station_points(at, heading).into_iter().enumerate() {
+                for (point, target) in station_points_by(self.angles, at, heading)
+                    .into_iter()
+                    .enumerate()
+                {
                     self.live_site.stations.push(SnapTarget {
                         at: target,
                         kind: TargetKind::StationPoint {
@@ -4591,7 +4615,7 @@ impl Session {
         self.check_trackside_station(at, heading)?;
         let price = self.price_of_larger(size)?;
         let id = self.build_station(at, heading, size.index());
-        self.network.record_station(id, at, heading);
+        self.network.record_station_by(self.angles, id, at, heading);
         self.pay_for_station(id, price);
         Ok(())
     }
@@ -4682,7 +4706,7 @@ impl Session {
     ) -> Result<(), StationRefusal> {
         self.check_trackside_station(at, heading)?;
         let id = self.build_station(at, heading, size.unwrap_or(0));
-        self.network.record_station(id, at, heading);
+        self.network.record_station_by(self.angles, id, at, heading);
         let price = size.map(|size| self.price_of_size(size));
         self.pay_for_station(id, price);
         Ok(())

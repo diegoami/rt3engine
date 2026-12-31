@@ -9,6 +9,7 @@
 
 use std::f64::consts::{PI, TAU};
 
+use crate::exact::Angles;
 use crate::track::{distance, is_built_over, validate_prefix, TrackWorld, WorldPoint};
 
 /// Declared: the radii tried, the widest first, in world units.
@@ -24,12 +25,13 @@ fn add(a: WorldPoint, b: WorldPoint, scale: f64) -> WorldPoint {
     [a[0] + b[0] * scale, a[1] + b[1] * scale]
 }
 
-fn angle(direction: WorldPoint) -> f64 {
-    direction[1].atan2(direction[0])
+fn angle(angles: Angles, direction: WorldPoint) -> f64 {
+    angles.atan2(direction[1], direction[0])
 }
 
-fn direction(angle: f64) -> WorldPoint {
-    [angle.cos(), angle.sin()]
+fn direction(angles: Angles, angle: f64) -> WorldPoint {
+    let (sin, cos) = angles.sin_cos(angle);
+    [cos, sin]
 }
 
 /// An angle within half a rounding of a full turn counts as none.
@@ -44,16 +46,21 @@ fn positive(angle: f64) -> f64 {
 
 /// An arc's vertices after its start: from `at`, running `heading`, turning
 /// by `turn` radians to the side `side` (1 or -1) on radius `radius`.
-fn arc(at: WorldPoint, heading: f64, side: f64, turn: f64, radius: f64) -> Vec<WorldPoint> {
+fn arc(
+    angles: Angles,
+    (at, heading): (WorldPoint, f64),
+    (side, turn): (f64, f64),
+    radius: f64,
+) -> Vec<WorldPoint> {
     if turn * radius < 1e-6 {
         return Vec::new();
     }
-    let centre = add(at, direction(heading + side * PI / 2.0), radius);
+    let centre = add(at, direction(angles, heading + side * PI / 2.0), radius);
     let steps = (turn.to_degrees() / ARC_STEP_DEGREES).ceil().max(1.0) as usize;
     (1..=steps)
         .map(|step| {
             let turned = heading + side * turn * step as f64 / steps as f64;
-            add(centre, direction(turned - side * PI / 2.0), radius)
+            add(centre, direction(angles, turned - side * PI / 2.0), radius)
         })
         .collect()
 }
@@ -61,14 +68,18 @@ fn arc(at: WorldPoint, heading: f64, side: f64, turn: f64, radius: f64) -> Vec<W
 /// The arc, straight and arc from `(from, h0)` to `(to, h1)` turning to the
 /// sides `s0` and `s1`: how far each arc turns, and the straight's length.
 fn legs(
+    angles: Angles,
     (from, h0): (WorldPoint, f64),
     (to, h1): (WorldPoint, f64),
     (s0, s1): (f64, f64),
     radius: f64,
 ) -> Option<(f64, f64, f64)> {
-    let c0 = add(from, direction(h0 + s0 * PI / 2.0), radius);
-    let c1 = add(to, direction(h1 + s1 * PI / 2.0), radius);
-    let (between, apart) = (angle([c1[0] - c0[0], c1[1] - c0[1]]), distance(c0, c1));
+    let c0 = add(from, direction(angles, h0 + s0 * PI / 2.0), radius);
+    let c1 = add(to, direction(angles, h1 + s1 * PI / 2.0), radius);
+    let (between, apart) = (
+        angle(angles, [c1[0] - c0[0], c1[1] - c0[1]]),
+        distance(c0, c1),
+    );
     let (heading, straight) = if s0 == s1 {
         (between, apart)
     } else {
@@ -77,7 +88,10 @@ fn legs(
         if straight.is_nan() {
             return None;
         }
-        (between + s0 * (2.0 * radius).atan2(straight), straight)
+        (
+            between + s0 * angles.atan2(2.0 * radius, straight),
+            straight,
+        )
     };
     let first = positive(s0 * (heading - h0));
     let last = positive(s1 * (h1 - heading));
@@ -86,13 +100,19 @@ fn legs(
 
 /// The arc and straight from `(from, heading)` to `to`, turning to `side`:
 /// how far the arc turns. `None` where `to` is inside the turning circle.
-fn toward(from: WorldPoint, heading: f64, to: WorldPoint, side: f64, radius: f64) -> Option<f64> {
-    let centre = add(from, direction(heading + side * PI / 2.0), radius);
+fn toward(
+    angles: Angles,
+    (from, heading): (WorldPoint, f64),
+    to: WorldPoint,
+    (side, radius): (f64, f64),
+) -> Option<f64> {
+    let centre = add(from, direction(angles, heading + side * PI / 2.0), radius);
     let away = distance(centre, to);
     if away < radius {
         return None;
     }
-    let line = angle([to[0] - centre[0], to[1] - centre[1]]) + side * (radius / away).asin();
+    let line =
+        angle(angles, [to[0] - centre[0], to[1] - centre[1]]) + side * angles.asin(radius / away);
     Some(positive(side * (line - heading)))
 }
 
@@ -107,29 +127,27 @@ pub fn bend(
     to: WorldPoint,
     meeting: Option<WorldPoint>,
 ) -> Option<Vec<WorldPoint>> {
-    bend_on(&RADII, from, leaving, to, meeting)
+    bend_on(Angles::Rounded, &RADII, [(from, leaving), (to, meeting)])
 }
 
 /// The same with the radii to try, in their order.
 pub(crate) fn bend_on(
+    angles: Angles,
     radii: &[f64],
-    from: WorldPoint,
-    leaving: Option<WorldPoint>,
-    to: WorldPoint,
-    meeting: Option<WorldPoint>,
+    [(from, leaving), (to, meeting)]: [(WorldPoint, Option<WorldPoint>); 2],
 ) -> Option<Vec<WorldPoint>> {
     let (Some(start), end) = (leaving, meeting) else {
         // Only the far end has a direction: the same bend walked backwards.
         let Some(out) = meeting else {
             return Some(vec![to]);
         };
-        let mut back = bend_on(radii, to, Some(out), from, None)?;
+        let mut back = bend_on(angles, radii, [(to, Some(out)), (from, None)])?;
         back.pop();
         back.reverse();
         back.push(to);
         return Some(back);
     };
-    let h0 = angle(start);
+    let h0 = angle(angles, start);
     let sides = [1.0, -1.0];
     for &radius in radii {
         let mut best: Option<(f64, Vec<WorldPoint>)> = None;
@@ -141,13 +159,13 @@ pub(crate) fn bend_on(
         match end {
             None => {
                 for side in sides {
-                    let Some(turn) = toward(from, h0, to, side, radius) else {
+                    let Some(turn) = toward(angles, (from, h0), to, (side, radius)) else {
                         continue;
                     };
                     if turn > MOST_TURN {
                         continue;
                     }
-                    let mut points = arc(from, h0, side, turn, radius);
+                    let mut points = arc(angles, (from, h0), (side, turn), radius);
                     let last = points.last().copied().unwrap_or(from);
                     offer(turn * radius + distance(last, to), {
                         points.push(to);
@@ -156,25 +174,25 @@ pub(crate) fn bend_on(
                 }
             }
             Some(out) => {
-                let h1 = angle([-out[0], -out[1]]);
+                let h1 = angle(angles, [-out[0], -out[1]]);
                 for s0 in sides {
                     for s1 in sides {
                         let Some((first, straight, last)) =
-                            legs((from, h0), (to, h1), (s0, s1), radius)
+                            legs(angles, (from, h0), (to, h1), (s0, s1), radius)
                         else {
                             continue;
                         };
                         if first > MOST_TURN || last > MOST_TURN {
                             continue;
                         }
-                        let mut points = arc(from, h0, s0, first, radius);
+                        let mut points = arc(angles, (from, h0), (s0, first), radius);
                         let turned = points.last().copied().unwrap_or(from);
                         let heading = h0 + s0 * first;
-                        let ahead = add(turned, direction(heading), straight);
+                        let ahead = add(turned, direction(angles, heading), straight);
                         if straight > 1e-6 {
                             points.push(ahead);
                         }
-                        points.extend(arc(ahead, heading, s1, last, radius));
+                        points.extend(arc(angles, (ahead, heading), (s1, last), radius));
                         // The end exactly, whatever the rounding made of it.
                         points.pop();
                         points.push(to);
@@ -252,13 +270,14 @@ fn round_by(
                 !world.is_water(middle) && !world.is_water(pair[1])
             })
     };
+    let angles = world.angles();
     let mut line = points.to_vec();
     if let Some(out) = leaving {
-        line = eased(&line, out, &clear);
+        line = eased(angles, &line, out, &clear);
     }
     if let Some(out) = meeting {
         line.reverse();
-        line = eased(&line, out, &clear);
+        line = eased(angles, &line, out, &clear);
         line.reverse();
     }
     let mut rounded = vec![line[0]];
@@ -266,8 +285,8 @@ fn round_by(
         let [a, b, c] = [corner[0], corner[1], corner[2]];
         let (before, after) = (distance(a, b), distance(b, c));
         let (h0, h1) = (
-            angle([b[0] - a[0], b[1] - a[1]]),
-            angle([c[0] - b[0], c[1] - b[1]]),
+            angle(angles, [b[0] - a[0], b[1] - a[1]]),
+            angle(angles, [c[0] - b[0], c[1] - b[1]]),
         );
         let left = positive(h1 - h0);
         let (side, turn) = if left <= PI {
@@ -277,11 +296,11 @@ fn round_by(
         };
         let reach = before.min(after) / 2.0;
         let bent = (turn.to_degrees() > ARC_STEP_DEGREES * 1.5 && turn < PI * 0.9).then(|| {
-            let radius = (reach / (turn / 2.0).tan()).min(RADII[0]);
-            let tangent = radius * (turn / 2.0).tan();
-            let start = add(b, direction(h0), -tangent);
+            let radius = (reach / angles.tan(turn / 2.0)).min(RADII[0]);
+            let tangent = radius * angles.tan(turn / 2.0);
+            let start = add(b, direction(angles, h0), -tangent);
             let mut piece = vec![start];
-            piece.extend(arc(start, h0, side, turn, radius));
+            piece.extend(arc(angles, (start, h0), (side, turn), radius));
             piece
         });
         match bent.filter(|piece| clear(piece)) {
@@ -301,6 +320,7 @@ fn round_by(
 /// nearest point of a later leg that a bend reaches takes the place of what
 /// lies before it.
 fn eased(
+    angles: Angles,
     line: &[WorldPoint],
     out: WorldPoint,
     clear: &dyn Fn(&[WorldPoint]) -> bool,
@@ -313,7 +333,8 @@ fn eased(
             let on = add(a, along, length * part);
             // The rest of the line leads out of `on` backwards for `bend`.
             let back = [-along[0], -along[1]];
-            let Some(tail) = bend(line[0], Some(out), on, Some(back)) else {
+            let ends = [(line[0], Some(out)), (on, Some(back))];
+            let Some(tail) = bend_on(angles, &RADII, ends) else {
                 continue;
             };
             let mut piece = vec![line[0]];
@@ -331,6 +352,8 @@ fn eased(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ANGLES: Angles = Angles::Rounded;
     use crate::track::turn_degrees;
 
     const EAST: WorldPoint = [1.0, 0.0];
@@ -348,7 +371,7 @@ mod tests {
         for degrees in (-150..=150).step_by(15) {
             let to = add(
                 [0.0, 0.0],
-                direction(f64::from(degrees).to_radians()),
+                direction(ANGLES, f64::from(degrees).to_radians()),
                 900.0,
             );
             let points = bend([0.0, 0.0], Some(EAST), to, None).expect("reached");
@@ -372,7 +395,7 @@ mod tests {
     #[test]
     fn a_bend_meets_other_track_along_its_way() {
         for degrees in (0..360).step_by(30) {
-            let out = direction(f64::from(degrees).to_radians());
+            let out = direction(ANGLES, f64::from(degrees).to_radians());
             let to = [1500.0, 700.0];
             let points = bend([0.0, 0.0], Some(EAST), to, Some(out)).expect("reached");
             let mut line = vec![[0.0, 0.0]];

@@ -3,7 +3,8 @@
 //! them a station gives a train nothing; before, every station served.
 
 use crate::bridge::PIECE;
-use crate::site::rectangle;
+use crate::exact::Angles;
+use crate::site::rectangle_by;
 use crate::standing::Service;
 use crate::track::{
     building_under, crossed_owner, distance, polygons_overlap, segment_crosses_polygon, Network,
@@ -102,15 +103,34 @@ impl Serves {
     }
 
     pub fn polygon(self, at: WorldPoint, heading: f64) -> Vec<WorldPoint> {
-        rectangle(at, heading, self.half_extent())
+        self.polygon_by(Angles::Rounded, at, heading)
+    }
+
+    /// The same by a game's own angles, as the next with this ending.
+    pub(crate) fn polygon_by(
+        self,
+        angles: Angles,
+        at: WorldPoint,
+        heading: f64,
+    ) -> Vec<WorldPoint> {
+        rectangle_by(angles, at, heading, self.half_extent())
     }
 
     /// Its centre and heading beside a place on the track, or on the other side.
     pub fn beside(self, spot: &TrackSpot, flipped: bool) -> (WorldPoint, f64) {
+        self.beside_by(Angles::Rounded, spot, flipped)
+    }
+
+    pub(crate) fn beside_by(
+        self,
+        angles: Angles,
+        spot: &TrackSpot,
+        flipped: bool,
+    ) -> (WorldPoint, f64) {
         let way = if flipped { -1.0 } else { 1.0 };
         let [x, z] = spot.along.map(|part| part * way);
-        let heading = (-z).atan2(x);
-        let (sin, cos) = heading.sin_cos();
+        let heading = angles.atan2(-z, x);
+        let (sin, cos) = angles.sin_cos(heading);
         let off = self.track_offset();
         let at = [spot.at[0] - off * sin, spot.at[1] - off * cos];
         (at, heading)
@@ -203,8 +223,8 @@ pub fn check_service(
     if taken.iter().any(near) || network.junctions().iter().any(near) {
         return Err(StationRefusal::NearAnother);
     }
-    let (centre, heading) = serves.beside(&TrackSpot { at, ..spot }, flipped);
-    let polygon = serves.polygon(centre, heading);
+    let (centre, heading) = serves.beside_by(world.angles(), &TrackSpot { at, ..spot }, flipped);
+    let polygon = serves.polygon_by(world.angles(), centre, heading);
     let probes: Vec<WorldPoint> = polygon.iter().copied().chain([centre, at]).collect();
     if probes.iter().any(|point| !world.inside_map(*point)) {
         return Err(StationRefusal::OutsideMap);

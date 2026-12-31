@@ -12,7 +12,7 @@ use rt3_kit::trade;
 use rt3_kit::typed::{plain_name, BuildingType, TypedError};
 
 use crate::prices::Shortfall;
-use crate::site::{rectangle, Extents};
+use crate::site::{rectangle_by, Extents};
 use crate::territory::NoRights;
 use crate::track::{
     building_under, polygons_overlap, segment_crosses_polygon, Network, SessionTrackWorld,
@@ -294,7 +294,7 @@ pub(crate) fn check_site(
     if !at.iter().all(|value| value.is_finite()) || !heading.is_finite() {
         return Err(IndustryRefusal::BadPlacement);
     }
-    let polygon = rectangle(at, heading, half);
+    let polygon = rectangle_by(world.angles, at, heading, half);
     // Points half a terrain cell apart or less, the corners with them.
     let steps = half.map(|half| (4.0 * half / TERRAIN_CELL_UNITS).ceil().max(1.0) as usize);
     let across = |a: WorldPoint, b: WorldPoint, part: f64| {

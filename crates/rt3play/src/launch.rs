@@ -871,6 +871,7 @@ impl Shelf {
                     saved_consist: false,
                     saved_route: false,
                     saved_position: false,
+                    angles: Default::default(),
                 },
             },
         };
