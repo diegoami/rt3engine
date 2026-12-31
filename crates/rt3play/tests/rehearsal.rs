@@ -158,6 +158,8 @@ struct Process<'a> {
     plan: &'a mut Plan,
     part: &'static str,
     t_ms: u64,
+    /// Round all that stood in the world's corner so far: it fades by the clock on the wall.
+    corner: Option<Rect>,
 }
 
 impl<'a> Process<'a> {
@@ -222,6 +224,7 @@ impl<'a> Process<'a> {
             plan,
             part,
             t_ms: 0,
+            corner: None,
         };
         let name = format!("{target:?}").to_lowercase();
         process.window.poll(&pointer(Some(at), false, 0.0, 1));
@@ -235,10 +238,24 @@ impl<'a> Process<'a> {
         // Where the world is seen: a graphics card draws it in other pixels than the
         // processor, which drew the picture.
         let v = self.window.chrome.viewport();
-        let more = match &frame {
+        let mut more = match &frame {
             Some(_) => format!("{more}, \"world\": [{}, {}, {}, {}]", v.x, v.y, v.w, v.h),
             None => more.to_string(),
         };
+        for one in self.window.chrome.corner_rects() {
+            let all = self.corner.unwrap_or(one);
+            let (x, y) = (all.x.min(one.x), all.y.min(one.y));
+            self.corner = Some(Rect {
+                x,
+                y,
+                w: all.right().max(one.right()) - x,
+                h: all.bottom().max(one.bottom()) - y,
+            });
+        }
+        if let (Some(_), Some(all)) = (&frame, self.corner) {
+            let box_of = [all.x, all.y, all.w, all.h];
+            more += &format!(", \"fades\": {box_of:?}");
+        }
         let held = Held::of(&self.window);
         let open = self.window.chrome.open();
         let more = if self.plan.kind == GO_WEST {
@@ -258,8 +275,9 @@ impl<'a> Process<'a> {
         self.t_ms += 1_000;
         self.window.click(at, self.t_ms);
         // What the click brought under the resting pointer lights up at the
-        // next poll, and may move what is under it once more.
-        for later in [80, 120] {
+        // next poll, and may move what is under it once more. It rests there as long as the
+        // real one does, and is told what it is on.
+        for later in [80, 120, 600] {
             let resting = pointer(Some(at), false, 0.0, self.t_ms + later);
             self.window.poll(&resting);
         }

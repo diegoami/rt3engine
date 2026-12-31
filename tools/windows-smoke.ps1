@@ -363,9 +363,27 @@ function Compare-Frame($after, $step) {
         $inside = [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
         $wrong -= $inside
         $words = "$wrong pixels outside the world differ from the test's"
+    } elseif ($step.fades) {
+        # The lines in the world's corner fade by the clock on the wall.
+        $v = $step.fades
+        $wrong -= [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
+        $words = "$wrong pixels differ from the test's"
     }
     $expected.Dispose()
     ($wrong -eq 0), $words
+}
+
+# The window's picture, whether it is the test's, and what to say of it: as soon as it is, or
+# after eight seconds, for a slow machine needs its time to lay a long line.
+function Look-At($step) {
+    $end = (Get-Date).AddSeconds(8)
+    while ($true) {
+        $after = Picture
+        $right, $words = Compare-Frame $after $step
+        if ($right -or (Get-Date) -gt $end) { return $after, $right, $words }
+        $after.Dispose()
+        Start-Sleep -Milliseconds 300
+    }
 }
 
 # Puts the pointer somewhere, and makes sure that it is there.
@@ -540,9 +558,8 @@ try {
                 Click $step.x $step.y
                 if ($step.name -eq "quit") { continue }
                 Start-Sleep -Milliseconds 700
-                $after = Picture
+                $after, $right, $words = Look-At $step
                 $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
-                $right, $words = Compare-Frame $after $step
                 $after.Dispose()
                 Check $right "$name`: $words"
                 continue
@@ -583,6 +600,7 @@ try {
             }
             # A plan's step rests until words that stand for a moment are gone.
             Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)
+            if (-not $ran) { $after, $right, $told = Look-At $step }
             $title = Title
             $outcome = if ($title -match "outcome: ([^|]*)") { $Matches[1].Trim() } else { "?" }
             # How long the clock ran is the machine's, so is the medal's date.
@@ -600,12 +618,11 @@ try {
                 $good = $good -and $now -ceq $wanted
                 $words += ", open: $(if ($now) { $now } else { 'nothing' })"
             }
-            $after = Picture
+            if ($ran) { $after = Picture }
             $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
             if ($ran) {
                 $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed"
             } else {
-                $right, $told = Compare-Frame $after $step
                 $good = $good -and $right
                 $words += "; $told"
             }

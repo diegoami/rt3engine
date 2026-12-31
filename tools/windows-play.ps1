@@ -77,7 +77,7 @@ foreach ($card in Get-CimInstance Win32_VideoController) {
 $kept = $env:RT3_HOME, $env:RT3_REHEARSAL
 Push-Location $here
 try {
-    $profileOf = @("--release")
+    [string[]]$profileOf = "--release"
     if ($Bin) { $Bin = (Resolve-Path $Bin).Path; $profileOf = @() }
     else {
         Run "building" { cargo build --release -p rt3play -p rt3ctl }
@@ -85,8 +85,9 @@ try {
     }
     $env:RT3_REHEARSAL = $plans
     if (-not $StartOnly) { $env:RT3_HOME = $Install }
-    $tests = if ($StartOnly) { @("start_screen") } else { @("start_screen", "won") }
-    Run "rehearsing" { cargo test @profileOf -p rt3play --test rehearsal -- @tests }
+    [string[]]$tests = @()
+    if ($StartOnly) { $tests += "start_screen" }
+    Run "rehearsing" { cargo test @profileOf -p rt3play --test rehearsal @tests }
 } finally {
     Pop-Location
     $env:RT3_HOME, $env:RT3_REHEARSAL = $kept
