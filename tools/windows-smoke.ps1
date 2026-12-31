@@ -183,7 +183,10 @@ function Test-OpeningYears($processes) {
     if ((Get-Months $play.date) -ne (Get-Months "January 1895")) {
         return "play: closed in $($play.date), not as January 1895 asks"
     }
-    if (@($play.shown[-1]) -cnotcontains "news: question") { return "play: not closed at the question" }
+    # Under the file menu, by which one quits, the question waits (#769).
+    $before = $null
+    foreach ($state in $play.shown) { if ("$state" -cne "file menu") { $before = @($state) } }
+    if ($before -cnotcontains "news: question") { return "play: not closed at the question" }
     if (@($answer.shown[0]) -cnotcontains "news: question") { return "answer: the question did not come back" }
     if (@($answer.ordered)[0].tick -ne $answer.opened.tick) {
         return "answer: the clock ran before the question was answered"
