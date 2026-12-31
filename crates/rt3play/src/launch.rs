@@ -2880,9 +2880,6 @@ impl Launcher {
             let left = look.left.join("; ");
             words.push((format!("Nor of this save: {left}."), NOTE));
         }
-        if let Some(lost) = originals::no_longer_famous(&look.famous) {
-            words.push((lost, NOTE));
-        }
         if look.other_locomotive {
             words.push((
                 "A locomotive that an event put on sale in 1.05 is another one in 1.06, as in \

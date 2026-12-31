@@ -343,6 +343,105 @@ fn what_holds_a_train_of_a_save_holds_it_here() {
     }
 }
 
+/// A train that comes to its stop faster than its company's record allows gets a name, and its
+/// passengers pay a fifth more from then on (#764): in a save of *Britain* of 1854 with 32
+/// trains, whose record is set low or high in a copy. The two games are one until then.
+#[test]
+fn a_record_makes_a_train_famous_and_its_passengers_pay_more() {
+    use engine::session::{Session, SessionOrder};
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let path = runs.join("first-line/b5-1854.gms");
+    if !path.is_file() || !installed(VANILLA) {
+        eprintln!("first-line/b5-1854.gms is not there; skipping");
+        return;
+    }
+    let plain = fs::read(&path).expect("the save");
+    let save = rt3_kit::save::from_bytes_or_why(&plain).expect("a save");
+    let place = |record: &[u8]| {
+        let mut found = plain.windows(record.len());
+        found.position(|bytes| bytes == record).expect("it")
+    };
+    let standing = rt3_kit::standing::read(&plain).expect("its railways");
+    let player = standing.player.expect("a company");
+    let mut companies = save.companies.records.iter();
+    let own = companies.find(|one| one.data[..4] == player.to_le_bytes());
+    let company = place(&own.expect("its record").data);
+    let begin = |tag: &str, bytes: &[u8]| {
+        let pair = Pair::new(&format!("fame-{tag}"), VANILLA);
+        let copy = pair.dir.join("fame.gms");
+        fs::write(&copy, bytes).expect("a copy");
+        assert!(pair.begin(&copy).status.success());
+        pair.open()
+    };
+    let with = |tag: &str, record: f32| {
+        let mut bytes = plain.clone();
+        bytes[company + 0x347..company + 0x34b].copy_from_slice(&record.to_le_bytes());
+        begin(tag, &bytes)
+    };
+    let famous = |session: &Session| session.trains().iter().filter(|one| one.famous).count();
+    let known = standing.trains.iter().filter(|one| one.owner == player);
+    let known = known.filter(|one| one.famous.is_some()).count();
+    let (mut low, mut high) = (with("low", 12.0), with("high", 90.0));
+    assert_eq!(low.speed_record(), Some(12.0));
+    assert_eq!([famous(&low), famous(&high)], [known; 2]);
+    let mut ticks = 0;
+    while low.fames().is_empty() {
+        assert!(ticks < 200, "no record in all that time");
+        assert_eq!(low.player().revenue, high.player().revenue);
+        low.step();
+        high.step();
+        ticks += 1;
+    }
+    let fame = low.fames()[0].clone();
+    let train = fame.train;
+    assert!(fame.speed > 17.0, "{fame:?}");
+    let words = ["Bullet", "Zephyr", "Rocket", "Cannonball", "Flyer"];
+    let last = fame.name.rsplit(' ').next().expect("a word");
+    assert!(words.contains(&last), "{}", fame.name);
+    assert_eq!(low.train_name(train), Some(fame.name.as_str()));
+    assert!(high.fames().is_empty() && high.speed_record() == Some(90.0));
+    assert_eq!(famous(&high), known);
+    // Those who board such a train pay a fifth more, on the same day and way. The first record
+    // may be of a train that goes on with mail or freight, so any will do.
+    let passengers = |session: &Session, train: usize| {
+        let aboard = session.aboard_train(train).into_iter();
+        let mut found = aboard.filter(|line| line.cargo == "Passengers");
+        found.next().map(|line| (line.loads, line.dollars))
+    };
+    let mut more = None;
+    for _ in 0..500 {
+        more = low.fames().iter().find_map(|fame| {
+            let one = passengers(&low, fame.train)?;
+            let other = passengers(&high, fame.train)?;
+            (one.0 == other.0).then_some(one.1 / other.1)
+        });
+        if more.is_some() {
+            break;
+        }
+        low.step();
+        high.step();
+    }
+    let more = more.expect("somebody boards");
+    assert!((more - 1.2).abs() < 1e-3, "{more}");
+    // The player may name it anew.
+    let name = "Night Mail".to_string();
+    low.apply(SessionOrder::NameTrain { train, name })
+        .expect("a name");
+    assert_eq!(low.train_name(train), Some("Night Mail"));
+
+    // One that is famous in the save is so here, by its name there.
+    let one = standing.trains.iter().position(|one| one.owner == player);
+    let one = place(&save.trains.records[one.expect("a train")].data);
+    let mut bytes = plain.clone();
+    bytes[one + 0x1a1] = 1;
+    bytes[one + 0x69..one + 0x75].copy_from_slice(b"Bath Flyer|\0");
+    let session = begin("named", &bytes);
+    let first = session.trains()[0].id;
+    assert!(session.trains()[0].famous);
+    assert_eq!(session.train_name(first), Some("Bath Flyer"));
+}
+
 /// One kept game of each kind goes on to the state it came to when it was made.
 #[test]
 fn kept_games_from_saves_go_on_as_they_were() {

@@ -172,16 +172,16 @@ They were refused as "not a supported version-9701 save", for two reasons. The m
 
 Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on with for five years with three seeds each: $832,000 of revenue on average, from 673 to 1,066. The original took $642,000, $895,000 and $892,000.
 
-## Famous trains, which are not known here yet
+## Famous trains
 
-2026-12-31, [#763](https://github.com/diegoami/rt3engine/issues/763). A train that sets a speed record gets a name from the player and a star, and its passengers pay a fifth more. rt3engine has no such rule, so a game from a save loses all three. **The page before such a game now names each of these trains, the player's first, and says what it loses.** Other companies have them too.
+2026-12-31, [#763](https://github.com/diegoami/rt3engine/issues/763). A train that sets a speed record gets a name and a star, and its passengers pay a fifth more. Since `trains` 11 such a train is famous here too, with its name ([famous-trains-v1.md](famous-trains-v1.md)). Between the two the page before the game named them as lost.
 
 | What | In a train's record | Level |
 | --- | --- | --- |
 | Its name | `+0x69`; the name of every other train is *Train* and a number. A name that was typed can end in `\|`, the mark of the original's text field, which the page leaves out | seen in the saves and in the original's list |
 | It is famous | the byte `+0x1a1` | static: the window of the record sets it (`0x0051284c`), and the fare is multiplied by 1.2 where it is set (`0x004679b6`). **Corroborated:** in 24 saves of four maps it is 1 in all 6 trains with such a name, and 0 in the 307 others |
 
-Tests: `the_longest_page_has_room`, `the_page_names_what_this_save_loses` and `each_famous_train_is_named`, on a save of *Germantown* in which a train of another company is famous and one of *British Isles*.
+Tests of the page: `the_longest_page_has_room` and `the_page_names_what_this_save_loses`, on saves of *Germantown* and *British Isles*.
 
 **A train that is taken over between two stops** said *Waiting for the track to clear* until the clock ran, whatever was before it: whether its line is free is looked at in the first tick. It says nothing until then. After that the words stand where a train does wait, as in the original (`RT3.lng` 903): in a save of *Britain* of July 1845, 3 of 21 trains after the first tick and 1 after ten; before, 17 at the start.
 

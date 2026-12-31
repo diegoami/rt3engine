@@ -408,6 +408,10 @@ pub struct Train {
     /// What the player told it of who goes first, and a breakdown that it is in.
     pub priority: Priority,
     pub trouble: Option<Trouble>,
+    /// The name that a record gave it, and its mean speed in miles an hour since it came to a
+    /// stop.
+    pub famous: Option<String>,
+    pub mean: f64,
 }
 
 /// What a train did before the game began: what it brought, its upkeep and its fuel, both less
@@ -448,6 +452,8 @@ impl Train {
             goods: _,
             priority: _,
             trouble: _,
+            famous: _,
+            mean: _,
         } = self;
         writeln!(
             out,
@@ -520,6 +526,8 @@ pub struct Railway {
     /// The loads that came to each of them and left, and what they were paid, in the year the
     /// game begins in and the one before. A view, not in the digest.
     pub building_moved: Vec<[[f64; 4]; 2]>,
+    /// The company's record of speed in miles an hour, 0 where it is not known.
+    pub record: f64,
 }
 
 /// How many of each kind of piece a railway has, a double one once.
@@ -679,6 +687,9 @@ pub struct Railways {
     /// Where an end of its own lines joins another company's track: the line, which end, and
     /// the company. Without the rule for such track they are left out.
     pub joints: Vec<(usize, u8, u32)>,
+    /// The record of speed of the player's company, whether it has a railway or not; 0 where it
+    /// is not known.
+    pub record: f64,
 }
 
 impl Railways {
@@ -745,6 +756,9 @@ pub fn read(bytes: &[u8], catalogue: &dyn Catalogue) -> Option<Railways> {
     let books = rt3_kit::money::read(bytes).and_then(|start| start.company);
     for company in &map.companies {
         let own = map.player == Some(company.id);
+        if own {
+            standing.record = company.record;
+        }
         let mut laid = Laid::default();
         let mut railway = railway(&map, company, catalogue, &mut laid);
         if railway.is_empty() {
@@ -902,6 +916,7 @@ fn railway(
             .collect(),
         building_paid: stations.iter().map(|one| one.paid).collect(),
         building_moved: stations.iter().map(|one| one.moved).collect(),
+        record: company.record,
     }
 }
 
@@ -1008,6 +1023,8 @@ fn taken_over(
             runs_out: one.runs_out,
             stands: one.stands,
         }),
+        famous: train.famous.clone(),
+        mean: train.mean.max(0.0),
     }
 }
 

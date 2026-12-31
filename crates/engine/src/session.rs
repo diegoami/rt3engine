@@ -59,6 +59,7 @@ mod destroy;
 mod double;
 mod ending;
 mod events;
+mod famous;
 mod fleet;
 mod haulage;
 mod industry;
@@ -90,6 +91,7 @@ pub use double::{
     TRACK_LIMIT_VERSION,
 };
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
+pub use famous::Fame;
 pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
     TRAINS_VERSION, VEHICLE_SPACE,

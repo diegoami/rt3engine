@@ -13,6 +13,7 @@
 
 use std::cell::{OnceCell, RefCell};
 
+use super::famous::Mean;
 use super::overview::{Passed, YEARS_OF_TRAINS};
 use super::pull::{Pulled, Rule};
 use super::quick::{HashMap, HashSet};
@@ -32,8 +33,11 @@ use crate::track::Roads;
 /// at the stop it stands at, 8 since one that comes in empty takes no time to unload, and one
 /// that is low stands at a tower as it comes onto its piece of track, 9 since one can be
 /// told how many cars it leaves a stop with at the least, 10 since a build does not set one back
-/// that is where two points of the track lie on one place.
-pub const TRAINS_VERSION: u32 = 10;
+/// that is where two points of the track lie on one place, 11 since one that beats its company's
+/// record of speed is famous ([`super::famous`]).
+pub const TRAINS_VERSION: u32 = 11;
+/// The first version with famous trains.
+const SETS_RECORDS: u32 = 11;
 /// The first version with both of the third.
 const BY_THE_WEEK: u32 = 3;
 /// The first version with the shorter way to brake over.
@@ -443,6 +447,10 @@ pub(super) struct Owned {
     /// It leaves its first stop with a car or not at all: another company's by the rules
     /// of 1.06, since it was given stops there.
     waits: bool,
+    /// The name that a record gave it: it is famous from then on, whoever has it.
+    fame: Option<String>,
+    /// Its mean speed since it came to a stop, in a game that knows records.
+    mean: Mean,
 }
 
 /// The way of a train since its last stop (`0x004a6e70`): all of it, and what of it lay on
@@ -502,6 +510,10 @@ pub(super) struct Fleet {
     /// The stretches of other companies' lines its trains may run over, with whose they are.
     /// It follows from the networks.
     theirs: Legs,
+    /// The company's record of speed in miles an hour, from its first tick on.
+    record: Option<f64>,
+    /// The records set in this game. A view, not in the digest.
+    fames: Vec<Fame>,
 }
 
 /// Money credited and direct operating costs charged to a train this game year.
@@ -540,6 +552,8 @@ pub struct TrainStatus<'a> {
     pub moved: f64,
     /// Stopped for another train to pass.
     pub waiting: bool,
+    /// It holds a record of speed: passengers pay a fifth more to board it.
+    pub famous: bool,
     /// Who goes first, in a game where it can be told to.
     pub priority: Option<Priority>,
     /// It stands because the player stopped it.
@@ -692,6 +706,7 @@ impl Owned {
             drawn: self.trip.as_ref(),
             moved: self.moved,
             waiting: self.state == State::Waiting && !self.untried,
+            famous: self.fame.is_some(),
             priority: Some(self.priority),
             stopped: self.state == State::Stopped,
             work: self.work(),
@@ -888,6 +903,23 @@ impl Fleet {
             double: Double::default(),
             passed: Passed::default(),
             theirs: Legs::default(),
+            record: None,
+            fames: Vec::new(),
+        }
+    }
+
+    pub fn record(&self) -> Option<f64> {
+        self.record
+    }
+
+    pub fn fames(&self) -> &[Fame] {
+        &self.fames
+    }
+
+    /// Takes over the record that the company has as the game begins.
+    pub fn has_record(&mut self, record: f64) {
+        if self.version >= SETS_RECORDS && record > 0.0 {
+            self.record = Some(record);
         }
     }
 
@@ -986,6 +1018,11 @@ impl Fleet {
         let waits = self.version >= WAITS_FOR_CARS;
         let trains = self.trains.iter();
         trains.map(|train| train.status(waits)).collect()
+    }
+
+    /// The name that a record gave a train.
+    pub(super) fn fame(&self, id: usize) -> Option<&str> {
+        self.get(id)?.fame.as_deref()
     }
 
     pub(super) fn aboard(&self, id: usize) -> Option<&Aboard> {
@@ -1805,6 +1842,7 @@ impl Session {
                 drawn: self.player_train.as_ref().or(self.ended.as_ref()),
                 moved: self.moved[0],
                 waiting: false,
+                famous: false,
                 priority: None,
                 stopped: false,
                 work: None,
@@ -2232,6 +2270,8 @@ impl Session {
                 past: Vec::new(),
                 pace: (0.0, month),
                 waits: false,
+                fame: None,
+                mean: Mean::default(),
             });
         }
     }
@@ -2263,6 +2303,23 @@ impl Session {
             let owned = fleet.trains.last_mut().expect("just bought");
             owned.stands = train.at;
             owned.priority = train.priority;
+            if fleet.version() >= SETS_RECORDS {
+                let owned = fleet.trains.last_mut().expect("just bought");
+                owned.fame.clone_from(&train.famous);
+                // So many ticks as it took at that speed to come so far.
+                let a_tick = self
+                    .carriage
+                    .as_ref()
+                    .map_or(0.0, |one| one.a_tick(train.mean));
+                if a_tick > 0.0 && train.run > 0.0 {
+                    let ticks = (train.run * crate::bridge::PIECE / a_tick).ceil();
+                    owned.mean = Mean {
+                        sum: train.mean * ticks,
+                        ticks: ticks as u32,
+                    };
+                }
+            }
+            let owned = fleet.trains.last_mut().expect("just bought");
             if let Some(pulled) = &mut owned.pulled {
                 let haul = &mut pulled.haul;
                 (haul.bought, haul.water) = (train.bought, train.water);
@@ -2588,6 +2645,7 @@ impl Session {
             return;
         };
         let choices = &train.choices;
+        train.aboard.famous = train.fame.is_some();
         self.with_aboard(&mut train.aboard, |session| {
             session.load_goods(trip, at, false, choices)
         });
@@ -2697,6 +2755,20 @@ impl Session {
             &self.line_of_others(&fleet),
         );
         let month = self.month();
+        let records = fleet.version >= SETS_RECORDS && rule.is_some();
+        if records && fleet.record.is_none() {
+            fleet.record = Some(self.first_record());
+        }
+        if let Some(rule) = rule.as_ref().filter(|_| records) {
+            for train in &mut fleet.trains {
+                let trip = train.trip.as_ref();
+                let on_the_way = trip.is_some_and(|trip| !trip.dwelling() && !trip.finished());
+                // The tick in which it arrives is not a whole one.
+                if train.moved > 0.0 && on_the_way {
+                    train.mean.add(rule.mph(train.moved));
+                }
+            }
+        }
         for train in &mut fleet.trains {
             fleet.passed.count(train, month);
             train.end_month(month, rule.as_ref());
@@ -2747,6 +2819,17 @@ impl Session {
                 continue;
             };
             let mut aboard = std::mem::take(&mut train.aboard);
+            if calls(&trip).0 != before.0 {
+                let mean = std::mem::take(&mut train.mean).speed();
+                let known = mean.zip(fleet.record).filter(|_| train.fame.is_none());
+                let fame = known.and_then(|known| self.new_fame(train.id, known, &aboard, &trip));
+                if let Some(fame) = fame {
+                    fleet.record = Some(fame.speed);
+                    train.fame = Some(fame.name.clone());
+                    fleet.fames.push(fame);
+                }
+            }
+            aboard.famous = train.fame.is_some();
             if let Some(carriage) = &self.carriage {
                 let speed = week_ends.then_some(trip.movement.speed);
                 carriage.move_on(&mut aboard, self.tick, train.moved, speed);
@@ -3258,6 +3341,9 @@ impl Fleet {
     /// Their state as text. In a game with a market it says what each cost.
     pub(super) fn write(&self, out: &mut String, priced: bool) {
         writeln!(out, "trains {}", self.trains.len()).unwrap();
+        if let Some(record) = self.record {
+            writeln!(out, "record {:x}", record.to_bits()).unwrap();
+        }
         for train in &self.trains {
             write!(
                 out,
@@ -3320,6 +3406,13 @@ impl Fleet {
             }
             if train.waits {
                 write!(out, " waits").unwrap();
+            }
+            if let Some(name) = &train.fame {
+                write!(out, " famous {}", escape(name)).unwrap();
+            }
+            if train.mean != Mean::default() {
+                let Mean { sum, ticks } = train.mean;
+                write!(out, " mean {:x} {ticks}", sum.to_bits()).unwrap();
             }
             writeln!(out, " {:?}", train.state).unwrap();
             write_trip(out, &format!("{}", train.id), train.trip.as_ref());

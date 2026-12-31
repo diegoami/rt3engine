@@ -74,6 +74,8 @@ pub(crate) const WITHOUT_A_LEVEL: f64 = 1.37;
 const COMFORT: [f32; 4] = [0.9, 1.0, 1.1, 1.2];
 /// What passengers pay on a train with a dining car, of what they would without.
 const DINING: f64 = 1.2;
+/// What they pay to board a famous train, of what they would another (`0x004679b6`).
+const FAMOUS: f64 = 1.2;
 /// Where somebody goes who goes to no town: a farm or a mine.
 pub const COUNTRY: &str = "the country";
 /// The version of the rules of passengers, mail and troops a new game is started with
@@ -648,6 +650,8 @@ pub struct Aboard {
     /// The place of the town it last stopped in, in a game where towns' sizes change.
     town: Option<usize>,
     paid: BTreeMap<usize, (f64, f64)>,
+    /// Its train is famous. It follows from the train, and is not in its words here.
+    pub famous: bool,
     /// How the leg goes, in a game that judges speeds.
     gait: Option<Gait>,
 }
@@ -1498,6 +1502,7 @@ impl Carriage {
             return;
         }
         let terms = self.terms(from, to, year);
+        let fame = if self.aboard.famous { FAMOUS } else { 1.0 };
         let looks = self.opening.looks.get(leg.locomotive);
         let looks = looks.map_or(1.0, |looks| COMFORT[*looks.min(&3) as usize]);
         let wants = |choice: &CargoChoice| {
@@ -1532,6 +1537,7 @@ impl Carriage {
                 return;
             }
             let comfort = if kind == 0 { looks } else { 1.0 };
+            let terms = if kind == 0 { terms * fame } else { terms };
             let (value, boarded) = freight.board((from, to), kind, 1.0 - car.loads, comfort);
             if boarded.is_empty() {
                 return;
@@ -1779,6 +1785,22 @@ impl Carriage {
     /// The loads a train carries.
     pub fn loads_of(&self, aboard: &Aboard) -> f64 {
         aboard.cars.iter().map(|car| f64::from(car.loads)).sum()
+    }
+
+    /// Whether a train has a car of passengers, mail or troops.
+    pub(crate) fn has_an_express_car(&self, aboard: &Aboard) -> bool {
+        let cargo = &self.opening.freight.map().cargo;
+        let mut cars = aboard.cars.iter().filter(|car| car.loads > 0.0);
+        cars.any(|car| cargo[car.cargo].express)
+    }
+
+    /// The town nearest to a place, in a game that has them.
+    pub(crate) fn nearest_town(&self, at: [f64; 2]) -> Option<String> {
+        self.freight.get().nearest_town(at)
+    }
+
+    pub(crate) fn has_slow_date(&self) -> bool {
+        self.freight.get().has_slow_date()
     }
 
     /// As [`Carriage::aboard`], of any train's goods.

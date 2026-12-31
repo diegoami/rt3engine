@@ -87,6 +87,7 @@ pub fn old_line() -> Railway {
         works: Vec::new(),
         building_paid: Vec::new(),
         building_moved: Vec::new(),
+        record: 0.0,
     }
 }
 
@@ -111,6 +112,8 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         goods: Vec::new(),
         priority: Default::default(),
         trouble: None,
+        famous: None,
+        mean: 0.0,
         books: Default::default(),
     }
 }

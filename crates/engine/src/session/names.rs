@@ -23,7 +23,7 @@ impl Given {
         };
     }
 
-    fn get(&self, id: usize) -> Option<&str> {
+    pub fn get(&self, id: usize) -> Option<&str> {
         self.0.get(&id).map(String::as_str)
     }
 }
@@ -111,9 +111,10 @@ impl Session {
         check_name(name)
     }
 
-    /// The name the player gave a train.
+    /// The name the player gave a train, or the one that its record gave it.
     pub fn train_name(&self, train: usize) -> Option<&str> {
-        self.names.trains.get(train)
+        let given = self.names.trains.get(train);
+        given.or_else(|| self.fleet.as_ref()?.fame(train))
     }
 
     /// The name the player gave a station.

@@ -30,6 +30,10 @@ const PACE_AT: usize = 0x18e;
 /// and each fare is a fifth more by it (`0x004679b6`).
 const TRAIN_NAME_AT: usize = 0x69;
 const FAMOUS_AT: usize = 0x1a1;
+/// Its mean speed since it came to a stop.
+const MEAN_AT: usize = 0x199;
+/// A company's record of speed.
+const RECORD_AT: usize = 0x347;
 /// Its priority, 0 for one that the player has stopped; what it is doing, and for how many
 /// minutes still.
 const PRIORITY_AT: usize = 0xd8;
@@ -78,6 +82,8 @@ pub struct Owner {
     pub name: String,
     /// False once it was wound up. What it built still stands.
     pub active: bool,
+    /// Its record of speed in miles an hour (`+0x347`).
+    pub record: f64,
 }
 
 /// A piece of track.
@@ -165,6 +171,8 @@ pub struct Train {
     /// Its name, if a speed record has made it famous. Every train has a name; that of others
     /// is a number.
     pub famous: Option<String>,
+    /// Its mean speed in miles an hour since it came to a stop.
+    pub mean: f64,
     /// 0 stopped by the player, 1 low, 2 normal, 3 high.
     pub priority: i32,
     pub breakdown: Option<Breakdown>,
@@ -304,6 +312,7 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
                 id: finance.id,
                 name: companies::name(record).unwrap_or_default().to_string(),
                 active: finance.active,
+                record: view(&record.data, RECORD_AT),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -430,6 +439,7 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             before: TRAIN_BEFORE_AT.map(|at| view(data, at)),
             pace: view(data, PACE_AT),
             famous: famous(data),
+            mean: view(data, MEAN_AT),
             priority: word(data, PRIORITY_AT)?,
             breakdown: breakdown(word(data, DOING_AT)?, view(data, MINUTES_AT)),
         });

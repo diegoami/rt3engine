@@ -46,8 +46,6 @@ pub struct Look {
     pub other_locomotive: bool,
     /// What else the save has that is not taken over.
     pub left: Vec<String>,
-    /// The names of the famous trains: of the player's company, and of others.
-    pub famous: [Vec<String>; 2],
 }
 
 impl Original {
@@ -77,7 +75,6 @@ impl Original {
             digest: sha256(&bytes),
             bytes: bytes.len(),
             left: left_behind(&session, &bytes),
-            famous: famous(&bytes),
             other_locomotive: of_1_05
                 && sums
                     .any(|(what, ..)| what.starts_with("available ") || what.starts_with("cost ")),
@@ -263,37 +260,6 @@ pub fn explain(refusal: &str) -> String {
     }
 }
 
-fn famous(bytes: &[u8]) -> [Vec<String>; 2] {
-    let mut found = [Vec::new(), Vec::new()];
-    let Some(standing) = rt3_kit::standing::read(bytes) else {
-        return found;
-    };
-    for train in standing.trains {
-        let whose = usize::from(Some(train.owner) != standing.player);
-        found[whose].extend(train.famous);
-    }
-    found
-}
-
-/// What the famous trains of a save lose here, each by its name, or `None` without one.
-pub fn no_longer_famous([own, others]: &[Vec<String>; 2]) -> Option<String> {
-    let row = |names: &[String]| match names {
-        [] => None,
-        [one] => Some(one.clone()),
-        [most @ .., last] => Some(format!("{} and {last}", most.join(", "))),
-    };
-    let own = row(own).map(|names| format!("of yours {names}"));
-    let others = row(others).map(|names| format!("of other companies {names}"));
-    let whose: Vec<_> = own.into_iter().chain(others).collect();
-    (!whose.is_empty()).then(|| {
-        format!(
-            "Famous trains lose their name, their star and the 20 % more that passengers pay: \
-             {}.",
-            whose.join("; ")
-        )
-    })
-}
-
 /// What a game begun from any save goes without, for the page before it starts.
 pub const LEFT_OUT: &str = "Not taken over: where passengers would change trains, the \
      chairman's name, and older newspapers. A question that was open as you saved is not asked \
@@ -392,21 +358,5 @@ mod tests {
     fn a_size_is_never_told_too_small() {
         assert_eq!(size(15_100_000), "16 MB");
         assert_eq!(size(1), "1 MB");
-    }
-
-    #[test]
-    fn a_famous_train_is_told_by_name_with_what_it_loses() {
-        let names = |names: &[&str]| names.iter().map(|one| one.to_string()).collect::<Vec<_>>();
-        let said = |own: &[&str], others: &[&str]| no_longer_famous(&[names(own), names(others)]);
-        assert_eq!(said(&[], &[]), None);
-        assert_eq!(
-            said(&["Tupelo Cannonball"], &[]).as_deref(),
-            Some(
-                "Famous trains lose their name, their star and the 20 % more that passengers pay: \
-                 of yours Tupelo Cannonball."
-            )
-        );
-        let both = said(&["A", "B", "C"], &["D", "E"]).expect("words");
-        assert!(both.contains(": of yours A, B and C; of other companies D and E."));
     }
 }
