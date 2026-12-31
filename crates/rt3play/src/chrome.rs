@@ -2796,7 +2796,7 @@ impl Chrome {
     }
 
     /// The sheets that the player opens, and whether each is open.
-    fn own_sheets(&self) -> [bool; 7] {
+    fn own_sheets(&self) -> [bool; 8] {
         [
             self.briefing,
             self.bank_rect().is_some(),
@@ -2805,17 +2805,19 @@ impl Chrome {
             self.rights || self.asking.is_some(),
             self.reads_news(),
             self.founding.is_some(),
+            self.file,
         ]
     }
 
     /// Closes what was open before another sheet was opened: two of them would lie on each
     /// other, with their buttons.
-    fn keep_the_newest(&mut self, before: [bool; 7]) {
+    fn keep_the_newest(&mut self, before: [bool; 8]) {
         let now = self.own_sheets();
         let opened = (0..now.len()).find(|sheet| now[*sheet] && !before[*sheet]);
         if let Some(opened) = opened {
             self.close_sheets(Some(opened));
-            self.result = false;
+            // Under the file menu the outcome waits, and is there again after it.
+            self.result &= self.file;
         }
     }
 
@@ -2842,6 +2844,9 @@ impl Chrome {
         }
         if closes(6) {
             self.founding = None;
+        }
+        if closes(7) {
+            self.file = false;
         }
     }
 

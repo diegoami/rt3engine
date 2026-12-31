@@ -121,6 +121,7 @@ impl Chrome {
             self.rights_rect(),
             self.industry_rect(),
             self.take_rect(),
+            self.file_rect(),
         ]
         .iter()
         .any(Option::is_some)

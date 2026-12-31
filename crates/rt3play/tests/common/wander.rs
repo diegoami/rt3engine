@@ -80,6 +80,8 @@ pub fn sheets(chrome: &Chrome) -> Vec<(&'static str, Rect)> {
         ("founding", chrome.founding_rect()),
         ("news", chrome.news_rect()),
         ("something new", chrome.novelty_rect()),
+        ("question to take down", chrome.take_rect()),
+        ("file menu", chrome.file_rect()),
     ];
     let open = all.into_iter();
     open.filter_map(|(name, rect)| Some((name, rect?)))

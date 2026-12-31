@@ -164,6 +164,11 @@ class Years(unittest.TestCase):
             tick=1))
         self.refused("not as January 1895", lambda all: all[1].update(date="May 1894"))
         self.refused("not closed at the question", lambda all: all[1]["shown"].append([]))
+        self.refused("not closed at the question",
+                     lambda all: all[1]["shown"].extend([[], ["file menu"]]))
+        waits = years()
+        waits[1]["shown"][-1] = ["file menu"]
+        self.assertIsNone(not_the_opening_years(waits))
         self.refused("did not come back", lambda all: all[2]["shown"].insert(0, []))
         self.refused("asked again", lambda all: all[3]["shown"].append(["news: question"]))
         self.refused("when it did not run",

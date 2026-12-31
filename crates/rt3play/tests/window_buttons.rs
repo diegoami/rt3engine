@@ -105,7 +105,9 @@ fn wander_through(
             });
             let paper = window.chrome.open();
             let book = book || paper.iter().any(|words| words.ends_with("newspaper"));
-            if !book && seen.insert(sheet) {
+            // The file menu is a picture of its own in the original's art.
+            let own = book || sheet == "file menu";
+            if !own && seen.insert(sheet) {
                 has_its_frame(window, &frame, rect, sheet);
                 framed.insert(sheet);
             }

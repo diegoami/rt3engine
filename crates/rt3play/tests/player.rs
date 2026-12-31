@@ -85,10 +85,14 @@ fn a_game_without_a_level_is_played_as_it_was() {
         .collect();
     println!("{} {digest}", play.outcome.describe());
     assert!(play.orders().len() > before + 50, "{}", play.orders().len());
-    assert_eq!(
-        digest,
-        "40f1bd35680e814d2171ca381f2dc641341d69e5f286c177c121abb138b9e3be"
-    );
+    // Such a game reckons by the platform's sines, as when it was begun: played on, it comes to
+    // a state of its own on another system (docs/evidence/same-on-every-machine-v1.md, #768).
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            digest,
+            "40f1bd35680e814d2171ca381f2dc641341d69e5f286c177c121abb138b9e3be"
+        );
+    }
 }
 
 /// *Eastern Canada* for its gold, with industry bought on the way, and played again

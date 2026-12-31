@@ -50,6 +50,9 @@ jobs:
         run: cargo build -p rt3play -p rt3ctl
       - name: Test the sound
         run: cargo test -p sound
+      # Windows has a program that acts as a graphics card.
+      - name: Test the 3D picture
+        run: cargo test --no-fail-fast -p gpu3d -- --nocapture
       # The real window with the system's pointer. Without the game: the start screen.
       - name: Click through the start screen
         shell: powershell

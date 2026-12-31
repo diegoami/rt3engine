@@ -282,6 +282,22 @@ fn the_briefing_takes_the_place_of_the_outcomes_sheet() {
     assert_eq!(window.chrome.result_rect(), None, "it was seen");
 }
 
+/// The file menu takes the place of the outcome's sheet too, which is there again after it (#769).
+#[test]
+fn the_file_menu_stands_alone_over_the_outcome() {
+    let (mut window, _pair) = Window::kept();
+    railway_and_train(&mut window);
+    assert!(window.chrome.result_open());
+    window.click_control(Control::File, 1_500);
+    assert!(window.chrome.file_open());
+    assert_eq!(window.chrome.result_rect(), None);
+    assert_eq!(window.chrome.open(), ["file menu"]);
+    window.click_control(Control::CloseFile, 1_600);
+    assert_eq!(window.chrome.open(), ["result"]);
+    window.click_control(Control::Continue, 1_700);
+    assert_eq!(window.chrome.result_rect(), None);
+}
+
 /// Quit saves and closes. When the save fails the window stays and says
 /// why, and only a second click on Quit leaves without the railway.
 #[test]
