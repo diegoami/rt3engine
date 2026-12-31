@@ -195,6 +195,7 @@ impl Chrome {
             control: match step {
                 Step::Page(page) => Control::TurnTo(*page),
                 Step::Deal(deal) => Control::AskDeal(*deal),
+                Step::Found => Control::Found,
                 Step::Find(company) => Control::FindCompany(*company),
             },
             rect: Rect {

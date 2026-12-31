@@ -117,6 +117,7 @@ impl Chrome {
             self.cargo_desk_rect(),
             self.retire_rect(),
             self.name_rect(),
+            self.founding_rect(),
             self.rights_rect(),
             self.industry_rect(),
             self.take_rect(),

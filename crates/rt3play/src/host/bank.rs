@@ -115,11 +115,14 @@ impl SessionHost {
             page(BankPage::Shares, "Shares"),
             page(BankPage::Dividend, "Dividend"),
         ];
+        if self.may_found() {
+            steps.push((Step::Found, "Found it".to_string()));
+        }
         if !bars.bankruptcy && session.quote(Deal::Bankruptcy).is_ok() {
             steps.push(deal(Deal::Bankruptcy, "Go bankrupt".to_string()));
         }
         Some(BankView {
-            title: "Your company".to_string(),
+            title: self.own_name(),
             rows,
             steps,
             face: Some(self.own_face()),

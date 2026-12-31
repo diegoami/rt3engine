@@ -160,6 +160,7 @@ pub(crate) fn tell(
     host.read_overlook(chrome.overlooked());
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
+    host.read_founding(chrome.wants_founding());
     chrome.set_railway(host.railway(), host.inspected());
     let mut state = host.chrome_state(clock.paused());
     state.speed = clock.speed();

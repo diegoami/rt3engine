@@ -443,6 +443,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Settings => "Settings",
         Control::Resign => "Resign",
         Control::Start => "Start",
+        Control::Found => "Your company",
+        Control::FoundNow => "Found it",
+        Control::LeaveFounding => "Not now",
+        Control::OtherName => "Another",
         Control::TurnStation(steps) => {
             if steps < 0 {
                 "<"
@@ -570,6 +574,9 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AskDeal(_)
         | Control::Trade { .. }
         | Control::Issue(_)
+        | Control::OwnMoney(_)
+        | Control::OutsideMoney(_)
+        | Control::Emblem(_)
         | Control::ShareCurve(_)
         | Control::MakeDeal
         | Control::AskRights(_) => "",
@@ -1321,6 +1328,22 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Go back to the map. Nothing is bought or sold by it.",
         ),
         Control::BankScroll(_) => ("Read on", "More of these. The wheel does it too."),
+        Control::Found => (
+            "Found your company",
+            "Choose its money, its name and its emblem. Start takes what is proposed.",
+        ),
+        Control::OwnMoney(_) => (
+            "Your own money",
+            "What you put in yourself. The more it is, the more the investors offer.",
+        ),
+        Control::OutsideMoney(_) => (
+            "The investors' money",
+            "More cash for the company, and a smaller part of it for you.",
+        ),
+        Control::Emblem(_) => ("Its emblem", "Your company has it in every list."),
+        Control::OtherName => ("Another name", "Proposes one. You can also type your own."),
+        Control::FoundNow => ("Found it", "The game begins with this company. (Enter)"),
+        Control::LeaveFounding => ("Not now", "Nothing is founded: go back."),
         Control::Trade { buys: true, .. } => (
             "Buy shares",
             "At once, with your own money: the price then rises. With Shift five times.",

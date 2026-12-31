@@ -80,11 +80,7 @@ impl SessionHost {
     fn books_of_the_page(&self) -> Option<(String, Finance, Option<i64>)> {
         let session = &self.session;
         let Some(company) = self.ledger_of else {
-            return Some((
-                "Your company".to_string(),
-                session.books()?,
-                session.share_price(),
-            ));
+            return Some((self.own_name(), session.books()?, session.share_price()));
         };
         let one = self.rival(company)?;
         Some((
@@ -247,7 +243,7 @@ impl SessionHost {
         };
         let own = session.books().map(|books| {
             let miles = session.track_count(None).pieces / 2;
-            line(0, None, "Your company".to_string(), &books, miles)
+            line(0, None, self.own_name(), &books, miles)
         });
         let others = session.rivals().into_iter();
         let others = others.filter(|one| one.ended.is_none());
@@ -488,7 +484,7 @@ impl SessionHost {
                 (None, _) => "Somebody else".to_string(),
             };
             let runs = match (&rival, one.player) {
-                (_, None) => "Your company".to_string(),
+                (_, None) => self.own_name(),
                 (Some(rival), _) => shortened(rival.name),
                 (None, _) => "-".to_string(),
             };

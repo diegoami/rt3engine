@@ -30,6 +30,7 @@ mod book;
 mod bursts;
 mod clearing;
 mod exchange;
+mod founding;
 mod in_the_way;
 mod laying;
 mod motion;
@@ -368,6 +369,8 @@ pub struct SessionHost {
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
+    /// How the company is to be founded, while the window for it is open.
+    drafted: Option<crate::railway::Draft>,
     /// Whether the window lists the companies.
     companies: bool,
     /// The borders on the ground: the map's, which do not change.
@@ -749,6 +752,7 @@ impl SessionHost {
             overlook: None,
             overlooked: 0,
             bank: (None, None),
+            drafted: None,
             companies: false,
             borders,
             dealing: works::Dealing::default(),
@@ -3514,6 +3518,9 @@ impl SessionHost {
             companies: self.company_rows(),
             bank: self.bank_view(),
             exchange: self.open_market(),
+            founding: self.founding_view(),
+            may_found: self.may_found(),
+            emblem: session.emblem(),
             deal: self.deal_card(),
             rights: self.rights_for_sale(),
             wanted: self.wanted,

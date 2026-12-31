@@ -33,6 +33,7 @@ mod bank;
 mod bars;
 mod cargo;
 mod cargomap;
+mod founding;
 mod ledger;
 mod lists;
 mod log;
@@ -67,7 +68,9 @@ use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
 use crate::novelty::{About, Novelty};
-use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
+use crate::railway::{
+    BankPage, CargoSheet, Draft, Larger, LedgerPage, Railway, RightsView, WorksPage,
+};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 pub use bars::{Bar, Roll};
@@ -483,6 +486,15 @@ pub enum Control {
         company: Option<u32>,
         buys: bool,
     },
+    /// The window in which the company is founded, and what is in it: its sums by the place on
+    /// the slider, its emblem, another name, and the two ways out.
+    Found,
+    OwnMoney(u8),
+    OutsideMoney(u8),
+    Emblem(u8),
+    OtherName,
+    FoundNow,
+    LeaveFounding,
     /// Shows or hides a curve of the stock market.
     ShareCurve(usize),
     /// Asks about a deal with bonds or shares, makes it, or closes the question.
@@ -592,6 +604,34 @@ impl Control {
             Control::BankScroll(by) => chrome.scroll_bank(by),
             Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
             Control::ShareCurve(nth) => chrome.turn_curve(nth),
+            Control::Found => {
+                chrome.open_founding(host.propose_founding());
+                chrome.open_bank(None);
+            }
+            Control::OwnMoney(place) => chrome.slide_founding(true, place),
+            Control::OutsideMoney(place) => chrome.slide_founding(false, place),
+            Control::Emblem(nth) => {
+                if let Some(draft) = &mut chrome.founding {
+                    draft.emblem = nth;
+                }
+            }
+            Control::OtherName => {
+                if let Some(draft) = &mut chrome.founding {
+                    draft.names += 1;
+                    if let Some(name) = host.proposed_name(draft.names) {
+                        draft.name = name;
+                    }
+                }
+            }
+            Control::FoundNow => {
+                if let Some(draft) = chrome.founding.clone() {
+                    if host.found_company(&draft).is_ok() {
+                        chrome.founding = None;
+                        chrome.announce(&format!("{} is founded", host.own_name()), now_ms);
+                    }
+                }
+            }
+            Control::LeaveFounding => chrome.leave_founding(),
             // The figures and the log say that it is done.
             Control::Trade { company, buys } => {
                 let asks = host.trade(company, buys, chrome.times());
@@ -1394,6 +1434,7 @@ pub struct Shown {
     novelty: Option<Novelty>,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
+    founding: Option<Draft>,
     many: bool,
     tip: bool,
     watching: (Option<Watching>, bool),
@@ -1513,6 +1554,10 @@ pub struct Chrome {
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
     bank: bank::BankDesk,
+    /// How the company is to be founded, while the window for it is open, and whether the
+    /// briefing led there.
+    founding: Option<Draft>,
+    briefs: bool,
     /// Whether the shift key is held.
     many: bool,
     /// The picture the pointer rests on, since when, and whether for long enough to be told
@@ -1746,6 +1791,8 @@ impl Chrome {
             book: log::Book::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
+            founding: None,
+            briefs: false,
             many: false,
             rested: None,
             tip: false,
@@ -2060,6 +2107,7 @@ impl Chrome {
             );
         }
         placed.extend(self.start());
+        placed.extend(self.founding_buttons());
         placed.extend(self.news_buttons());
         placed.extend(self.cargo_buttons());
         placed.extend(self.bank_buttons());
@@ -2162,7 +2210,7 @@ impl Chrome {
         let sheet = if self.file {
             Some(self.file_controls().to_vec())
         } else if self.briefing && self.briefing_rect().contains(x, y) {
-            Some(vec![Control::Start])
+            Some(vec![Control::Start, Control::Found])
         } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.news_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
@@ -2183,6 +2231,9 @@ impl Chrome {
                 Control::CopyNow,
                 Control::KeepTrain,
             ])
+        } else if self.founding_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.founding_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.name_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::NameNow, Control::LeaveName])
         } else if self.novelty_rect().is_some_and(|rect| rect.contains(x, y)) {
@@ -2243,6 +2294,7 @@ impl Chrome {
             self.result_rect(),
             self.retire_rect(),
             self.name_rect(),
+            self.founding_rect(),
             self.novelty_rect(),
             self.rights_rect(),
             self.industry_rect(),
@@ -2611,6 +2663,7 @@ impl Chrome {
             novelty: self.novelty().cloned(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
+            founding: self.founding.clone(),
             many: self.many,
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
@@ -2686,9 +2739,18 @@ impl Chrome {
     }
 
     /// The briefing's Start button, while the briefing is shown.
-    fn start(&self) -> Option<Placed> {
-        self.briefing
-            .then(|| self.sheet_button(self.briefing_rect(), Control::Start))
+    fn start(&self) -> Vec<Placed> {
+        if !self.briefing {
+            return Vec::new();
+        }
+        let start = self.sheet_button(self.briefing_rect(), Control::Start);
+        if !self.railway.may_found {
+            return vec![start];
+        }
+        // Beside it the way to the window in which the company is founded. Start stays where it
+        // is on every map.
+        let found = self.sheet_button(self.briefing_rect(), Control::Found);
+        vec![start, self.beside(found, 185.0)]
     }
 
     /// Tells the chrome how the scenario stands (#314): its headline, once
@@ -2726,7 +2788,7 @@ impl Chrome {
     }
 
     /// The sheets that the player opens, and whether each is open.
-    fn own_sheets(&self) -> [bool; 6] {
+    fn own_sheets(&self) -> [bool; 7] {
         [
             self.briefing,
             self.bank_rect().is_some(),
@@ -2734,12 +2796,13 @@ impl Chrome {
             self.retiring.is_some() || self.naming.is_some(),
             self.rights || self.asking.is_some(),
             self.reads_news(),
+            self.founding.is_some(),
         ]
     }
 
     /// Closes what was open before another sheet was opened: two of them would lie on each
     /// other, with their buttons.
-    fn keep_the_newest(&mut self, before: [bool; 6]) {
+    fn keep_the_newest(&mut self, before: [bool; 7]) {
         let now = self.own_sheets();
         let opened = (0..now.len()).find(|sheet| now[*sheet] && !before[*sheet]);
         if let Some(opened) = opened {
@@ -2768,6 +2831,9 @@ impl Chrome {
         }
         if closes(5) && self.reads_news() {
             self.read_news(None);
+        }
+        if closes(6) {
+            self.founding = None;
         }
     }
 

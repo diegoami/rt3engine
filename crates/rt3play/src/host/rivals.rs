@@ -68,7 +68,10 @@ impl SessionHost {
             name: match own {
                 _ if session.runs_another() => format!("{}, yours", session.player().name),
                 Some(own) => format!("{}, yours", own.name),
-                None => "Your company".to_string(),
+                None => match session.company_name() {
+                    Some(name) => format!("{name}, yours"),
+                    None => self.own_name(),
+                },
             },
             about: String::new(),
             counts: Some(CompanyCounts {

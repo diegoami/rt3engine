@@ -77,6 +77,7 @@ pub fn sheets(chrome: &Chrome) -> Vec<(&'static str, Rect)> {
         ("rights", chrome.rights_rect()),
         ("train's question", chrome.retire_rect()),
         ("name", chrome.name_rect()),
+        ("founding", chrome.founding_rect()),
         ("news", chrome.news_rect()),
         ("something new", chrome.novelty_rect()),
     ];

@@ -529,6 +529,8 @@ pub enum Step {
     Deal(Deal),
     /// The railway of another company, on the map.
     Find(u32),
+    /// The window in which it is founded.
+    Found,
 }
 
 /// A page: what there is and how much, what to say of it, and its buttons.
@@ -540,6 +542,28 @@ pub struct BankView {
     pub steps: Vec<(Step, String)>,
     /// The portrait of who runs the company that it is of.
     pub face: Option<u8>,
+}
+
+/// How the player's company is to be founded, as chosen so far in the window for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Draft {
+    pub own: i64,
+    pub outside: i64,
+    pub name: String,
+    pub emblem: u8,
+    /// How many of the proposed names were passed over.
+    pub names: u64,
+}
+
+/// What comes of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundingView {
+    /// What the two sliders offer.
+    pub own: rt3_kit::companies::Range,
+    pub outside: rt3_kit::companies::Range,
+    /// What the company begins with, or why it cannot be founded so.
+    pub words: String,
+    pub stands: bool,
 }
 
 /// A company in the stock market.
@@ -681,6 +705,11 @@ pub struct Railway {
     /// The companies on the map, the player's first, while they are listed.
     pub companies: Vec<CompanyRow>,
     pub bank: Option<BankView>,
+    /// The window for founding the company, while it is open; whether it can be; and the emblem
+    /// the player's company has.
+    pub founding: Option<FoundingView>,
+    pub may_found: bool,
+    pub emblem: Option<u8>,
     /// The stock market, while it is open.
     pub exchange: Option<MarketView>,
     pub deal: Option<DealCard>,

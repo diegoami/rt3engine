@@ -830,7 +830,7 @@ fn the_other_overviews_are_opened_beside_the_cargoes() {
     assert_eq!(open(&mut window, Overlook::Traffic).0, "Traffic");
     // One's own first, and with another click the other company's.
     let (_, words) = open(&mut window, Overlook::Holdings(None));
-    assert!(words.starts_with("Your company: "), "{words}");
+    assert!(words.starts_with("Old Line: "), "{words}");
     let own = window.frame();
     let (_, words) = open(&mut window, Overlook::Holdings(Some(2)));
     assert!(words.starts_with("Rival & Sons: "), "{words}");

@@ -5,7 +5,6 @@
 
 use raster2d::Frame;
 
-use super::lists::emblem_of;
 use super::paint::{self, FELT, INK, MUTED, NOTE, REFUSED, WOOD, WOOD_EDGE};
 use super::*;
 use crate::host::{count, dollars, money, MANY};
@@ -371,8 +370,13 @@ impl Chrome {
 
     fn draw_emblem(&self, frame: &mut Frame, company: Option<u32>, r: Rect) {
         let at = (r.x, r.y);
-        self.skin
-            .image(frame, &self.board, emblem_of(company), at, Some((r.w, r.h)));
+        self.skin.image(
+            frame,
+            &self.board,
+            self.emblem_of(company),
+            at,
+            Some((r.w, r.h)),
+        );
     }
 
     /// The price of a share, how many the player has, and what those are worth.

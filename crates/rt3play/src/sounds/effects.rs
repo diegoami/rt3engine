@@ -239,6 +239,9 @@ fn button(control: Control) -> Button {
         | Control::NewName
         | Control::LeaveNew
         | Control::NameNow
+        | Control::FoundNow
+        | Control::LeaveFounding
+        | Control::Found
         | Control::LeaveName => Button::Dialog,
         Control::Train(_)
         | Control::Works(_)

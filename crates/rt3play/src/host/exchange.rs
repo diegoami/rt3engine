@@ -20,7 +20,7 @@ impl SessionHost {
         let able = |deal: Deal| !bars.trading && session.quote(deal).is_ok();
         let mut rows = vec![MarketRow {
             company: None,
-            name: "Your company".to_string(),
+            name: self.own_name(),
             price,
             held: purse.shares,
             buys: able(self.next_deal(None, true)),

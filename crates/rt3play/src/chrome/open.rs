@@ -17,6 +17,7 @@ impl Chrome {
         add(self.menu_open(), "menu");
         add(self.file, "file menu");
         add(self.name_rect().is_some(), "name");
+        add(self.founding_rect().is_some(), "founding");
         add(self.briefing, "briefing");
         let news = match self.news_sheet() {
             None => String::new(),

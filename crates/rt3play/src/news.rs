@@ -20,6 +20,15 @@ const COMPANY: &str = "Your Railroad";
 const PLAYER: &str = "The Chairman";
 const UNKNOWN: &str = "(not known)";
 
+/// The name of the player's company: the one they gave it, or that of the railway they took
+/// over. Another has none.
+pub(crate) fn own_name(session: &Session) -> Option<&str> {
+    let taken = || session.railways().and_then(|all| all.own.as_ref());
+    session
+        .company_name()
+        .or_else(|| taken().map(|own| own.name.as_str()))
+}
+
 /// What kind of thing was said.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -169,10 +178,7 @@ fn written(
         };
         let now = values.next().flatten();
         let name = match measure {
-            Measure::Name(Owner::Company) => {
-                let own = session.railways().and_then(|all| all.own.as_ref());
-                own.map_or_else(|| COMPANY.to_string(), |own| own.name.clone())
-            }
+            Measure::Name(Owner::Company) => own_name(session).unwrap_or(COMPANY).to_string(),
             Measure::Name(Owner::Player) => PLAYER.to_string(),
             Measure::Name(Owner::Territory) => {
                 let map = session.territories();
@@ -371,11 +377,7 @@ fn of_city(date: String, news: CityNews, session: &Session, skin: Option<&Skin>)
             words.replace(&format!("%{}", at + 1), part)
         })
     };
-    // A company that was not taken over has no name of its own.
-    let own_railway = session.railways().and_then(|all| all.own.as_ref());
-    let mine = own_railway
-        .map_or("Your company", |own| &own.name)
-        .to_string();
+    let mine = own_name(session).unwrap_or("Your company").to_string();
     let (kind, words) = match news {
         CityNews::Offers { city, sum: offered } => (
             Kind::Message,

@@ -66,19 +66,26 @@ pub struct Typed {
 impl Chrome {
     /// Whether the keys write a name now.
     pub fn is_typing(&self) -> bool {
-        self.name_rect().is_some()
+        self.name_rect().is_some() || self.founding.is_some()
     }
 
     /// Writes in the box, and says which of its buttons the keys stand for, if any.
     pub fn type_name(&mut self, typed: &Typed) -> Option<Control> {
-        let naming = self.naming.as_mut()?;
+        let founds = self.naming.is_none();
+        let text = match (&mut self.naming, &mut self.founding) {
+            (Some(naming), _) => &mut naming.text,
+            (None, Some(draft)) => &mut draft.name,
+            (None, None) => return None,
+        };
         for _ in 0..typed.back {
-            naming.text.pop();
+            text.pop();
         }
-        let room = LONGEST_NAME.saturating_sub(naming.text.chars().count());
+        let room = LONGEST_NAME.saturating_sub(text.chars().count());
         let letters = typed.text.chars().filter(|one| !one.is_control());
-        naming.text.extend(letters.take(room));
+        text.extend(letters.take(room));
         match (typed.gives_up, typed.done) {
+            (true, _) if founds => Some(Control::LeaveFounding),
+            (_, true) if founds => Some(Control::FoundNow),
             (true, _) => Some(Control::LeaveName),
             (_, true) => Some(Control::NameNow),
             _ => None,
