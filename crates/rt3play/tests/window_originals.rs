@@ -419,5 +419,56 @@ fn the_longest_page_has_room() {
             .any(|words| words.contains("is another one in 1.06")),
         "{said:?}"
     );
+    // A train of another company holds the record there (#763).
+    let famous = "Famous trains are not known here yet: of other companies Madison Bullet. Each \
+                  loses its name, its star and the 20 % more that its passengers pay.";
+    assert!(said.contains(&famous), "{said:?}");
+    assert!(launcher.has_room_for(page));
+}
+
+/// The save of `the_longest_page_has_room` with the record's mark on more trains, as the
+/// original's window sets it: each is named, the player's own first, and there is room.
+#[test]
+fn each_famous_train_is_named() {
+    let runs = folder("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| root().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let from = runs.join("germantown/g1/month-120.gms");
+    let Some(ground) = ground("famous").filter(|_| from.is_file()) else {
+        eprintln!("the saves of germantown/g1 are not there; skipping");
+        return;
+    };
+    let mut bytes = fs::read(from).expect("the save");
+    let trains = rt3_kit::rail::trains(&bytes).expect("trains").records;
+    let player = rt3_kit::standing::read(&bytes).expect("a railway").player;
+    let mut others = 0;
+    for train in &trains {
+        let found = bytes.windows(train.data.len());
+        let mut found = found.enumerate().filter(|(_, bytes)| *bytes == train.data);
+        let (at, _) = found.next().expect("the record");
+        assert!(found.next().is_none());
+        if others < 3 && train.data[0x1a1] == 0 && Some(u32::from(train.data[0x51])) != player {
+            others += 1;
+            // With the mark that the original's text field leaves.
+            let name = format!("Upper Sandusky Cannonball {others}|\0");
+            bytes[at + 0x69..at + 0x69 + name.len()].copy_from_slice(name.as_bytes());
+            bytes[at + 0x1a1] = 1;
+        }
+    }
+    assert_eq!(others, 3);
+    let save = ground.saves.join("famous.gms");
+    fs::write(&save, &bytes).expect("a save");
+    let mut launcher = ground.launcher(VANILLA, Some(save));
+    assert!(launcher.open(play(VANILLA)).is_none());
+    picture("10-famous-trains", &launcher.draw());
+    let page = launcher.page().expect("a page");
+    let words = launcher.words_of_a_page(page);
+    let said = words.iter().map(|(words, _)| words.as_str());
+    let said: Vec<_> = said.filter(|words| words.starts_with("Famous")).collect();
+    assert_eq!(said.len(), 1);
+    for name in ["1", "2", "3"].map(|one| format!("Upper Sandusky Cannonball {one}")) {
+        assert!(said[0].contains(&name), "{said:?}");
+    }
+    assert!(said[0].contains("Madison Bullet"), "{said:?}");
+    assert!(!said[0].contains('|'), "{said:?}");
     assert!(launcher.has_room_for(page));
 }

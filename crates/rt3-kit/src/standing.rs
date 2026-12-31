@@ -26,6 +26,10 @@ const SPEED_AT: usize = 0xcc;
 const RUN_AT: usize = 0x39;
 /// Its mean speed, to which each month's end adds a tenth (`0x004a8ec0`).
 const PACE_AT: usize = 0x18e;
+/// Its name, and whether it is famous: the window of a speed record sets that (`0x0051284c`),
+/// and each fare is a fifth more by it (`0x004679b6`).
+const TRAIN_NAME_AT: usize = 0x69;
+const FAMOUS_AT: usize = 0x1a1;
 /// A train's accounts of ten years, this one first: what it brought, its upkeep and its fuel
 /// (`0x004a7270`), and what the years before came to of each (`0x004a72b0`).
 const TRAIN_YEARS_AT: [usize; 3] = [0x109, 0x131, 0x159];
@@ -151,6 +155,9 @@ pub struct Train {
     pub before: [f64; 3],
     /// Its mean speed in miles an hour.
     pub pace: f64,
+    /// Its name, if a speed record has made it famous. Every train has a name; that of others
+    /// is a number.
+    pub famous: Option<String>,
 }
 
 /// What a car holds (`docs/evidence/train-cargo-v1.md`).
@@ -238,6 +245,13 @@ fn view(data: &[u8], at: usize) -> f64 {
 fn text(bytes: &[u8]) -> String {
     let used = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
     String::from_utf8_lossy(used).into_owned()
+}
+
+/// The original leaves the mark of its text field in a name that was typed.
+fn famous(train: &[u8]) -> Option<String> {
+    let marked = train.get(FAMOUS_AT).is_some_and(|mark| *mark != 0);
+    let name = text(train.get(TRAIN_NAME_AT..)?);
+    marked.then(|| name.trim_end_matches('|').to_string())
 }
 
 /// Reads what stands on a map. `None` where a part of it does not read: a railway is taken
@@ -378,6 +392,7 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             years: std::array::from_fn(|ago| TRAIN_YEARS_AT.map(|at| view(data, at + 4 * ago))),
             before: TRAIN_BEFORE_AT.map(|at| view(data, at)),
             pace: view(data, PACE_AT),
+            famous: famous(data),
         });
     }
     Some(trains)

@@ -2867,6 +2867,9 @@ impl Launcher {
             ),
             (originals::LEFT_OUT.to_string(), INK),
         ];
+        if let Some(lost) = originals::no_longer_famous(&look.famous) {
+            words.push((lost, NOTE));
+        }
         if look.other_locomotive {
             words.push((
                 "A locomotive that an event put on sale in 1.05 is another one in 1.06, as in \

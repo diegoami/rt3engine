@@ -411,6 +411,9 @@ pub(super) struct Owned {
     /// What its locomotive makes of its cars and the line, in a game where they differ.
     pub pulled: Option<Pulled>,
     state: State,
+    /// It was taken over between two stops, and no tick has said yet whether its line is free.
+    /// A view, not in the digest.
+    untried: bool,
     /// How far it came in the last tick. A view, not in the digest.
     moved: f64,
     aboard: Aboard,
@@ -688,7 +691,7 @@ impl Owned {
             trip: self.trip.as_ref(),
             drawn: self.trip.as_ref(),
             moved: self.moved,
-            waiting: self.state == State::Waiting,
+            waiting: self.state == State::Waiting && !self.untried,
             priority: Some(self.priority),
             stopped: self.state == State::Stopped,
             work: self.work(),
@@ -1060,6 +1063,7 @@ impl Fleet {
                 }
             };
             self.trains[index].state = state;
+            self.trains[index].untried = false;
         }
         // Where each running train goes, if it is let.
         let mut nexts: Vec<Option<(f64, f64)>> = self
@@ -2213,6 +2217,7 @@ impl Session {
                 stands: None,
                 pulled,
                 state: State::Standing,
+                untried: false,
                 moved: 0.0,
                 aboard: Aboard::default(),
                 choices: CargoChoices::default(),
@@ -2340,6 +2345,7 @@ impl Session {
             if owned.trip.as_ref().is_some_and(|trip| !trip.dwelling()) {
                 self.leave_a_stop(owned);
                 owned.state = State::Waiting;
+                owned.untried = true;
             }
             self.fleet = Some(fleet);
         }
