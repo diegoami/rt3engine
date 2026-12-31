@@ -424,6 +424,19 @@ impl Chrome {
                 .image(frame, &self.board, (TOOLS, index), (x + dx, y + dy), None);
         }
         let railway = &self.railway;
+        if framed && railway.replacing.is_some() {
+            // The stops are not in question then: their buttons are closed, for the frame has
+            // bare plates in their places.
+            for control in [Control::AddNext, Control::RemoveStop, Control::Cargo] {
+                let place = places::original(control).zip(self.bound(control, self.train_corner()));
+                if let Some((place, placed)) = place {
+                    let (own, rect) = ((place.window, place.id), placed.rect);
+                    self.skin
+                        .control(frame, &self.board, own, rect.array(), false);
+                    paint::wash(frame, rect, paint::WOOD_EDGE, 120);
+                }
+            }
+        }
         let mut lines = vec![(railway.consist.clone(), paint::NOTE)];
         // Another train beside those there are, or the first.
         let owned = railway

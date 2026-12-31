@@ -8,7 +8,9 @@ use engine::session::{Outcome, Place, Session};
 use engine::territory::{NoRights, Way};
 use engine::track::{distance, WorldPoint};
 use rt3_kit::events::kind::{Action, Haul, Measure, Medal, Period, TrainClass};
-use rt3_kit::events::scenario::{Comparison, Join, Operand, Operation};
+use rt3_kit::events::scenario::{
+    Comparison, Condition, Join, Operand, Operation, ScenarioEvent, Trigger,
+};
 use rt3_kit::typed::plain_name;
 
 /// A scenario's goal as it stands.
@@ -659,7 +661,14 @@ fn sum(one: &Standing, session: &Session, counts: bool) -> Option<Sum> {
     let (target, now) = (i64::from(target), one.value.unwrap_or(0));
     let money = |what: &str, wanted: What| Sum {
         asked: format!("{what} {}", dollars(target)),
-        order: format!("Reach a {what} of {}", dollars(target)),
+        order: {
+            let article = if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!("Reach {article} {what} of {}", dollars(target))
+        },
         step: format!("{} {} of {}", capital(what), dollars(now), dollars(target)),
         done,
         territory: None,
@@ -839,18 +848,59 @@ fn connect(lines: &[Line]) -> String {
     }
 }
 
-/// The first year from which a scenario is lost by its date, whatever else stands.
+/// The first year in which a scenario is lost by its date, whatever else stands.
 fn lost_from(session: &Session, start: i32) -> Option<i32> {
     let standing = session.standing(Verdict::Lost);
-    let direct: Vec<&Standing> = standing.iter().filter(|one| one.direct).collect();
-    let alone = |one: &&&Standing| {
-        let same = direct.iter().filter(|two| two.event.id == one.event.id);
-        same.count() == 1 && !session.is_shut(one.event)
+    let direct = standing.iter().filter(|one| one.direct);
+    let events: Vec<&ScenarioEvent> = direct
+        .map(|one| one.event)
+        .filter(|event| !session.is_shut(event))
+        .collect();
+    let lost = |year: &i32| {
+        events
+            .iter()
+            .any(|event| holds_by_date(event, start, *year))
     };
-    let years = direct.iter().filter(alone);
-    let years = years.filter_map(|one| deadline(one, start));
-    let first = |[first, last]: [i32; 2]| (first > start && last == i32::MAX).then_some(first);
-    years.filter_map(|(_, years)| first(years)).min()
+    (start + 1..=start + LATEST).find(lost)
+}
+
+/// How many years ahead a loss is looked for: longer than any scenario goes on.
+const LATEST: i32 = 200;
+
+/// Whether an event holds in a year by its conditions on the date alone, joined in their
+/// order as the rules do: what the others say is not known.
+fn holds_by_date(event: &ScenarioEvent, start: i32, year: i32) -> bool {
+    let months = match event.trigger {
+        Trigger::YearBeginning => 1..=1,
+        Trigger::YearEnd => 12..=12,
+        _ => 1..=12,
+    };
+    let by_date = |condition: &Condition, month: i32| {
+        let Operand::Value(value) = condition.operand else {
+            return None;
+        };
+        let now = match condition.measure {
+            Measure::CurrentYear => year,
+            Measure::YearsElapsed => year - start,
+            Measure::CurrentYearMonth => year * 100 + month,
+            _ => return None,
+        };
+        condition.effective_comparison().holds(now, value)
+    };
+    months.into_iter().any(|month| {
+        let mut all = None;
+        for (index, condition) in event.conditions.iter().enumerate() {
+            let one = by_date(condition, month);
+            all = match (index, condition.join) {
+                (0, _) | (_, Join::Start) => one,
+                (_, Join::And) if all == Some(false) || one == Some(false) => Some(false),
+                (_, Join::Or) if all == Some(true) || one == Some(true) => Some(true),
+                (_, Join::And | Join::Or) => all.and(one),
+                (_, Join::Unknown(_)) => return false,
+            };
+        }
+        all == Some(true)
+    })
 }
 
 /// A condition on the year in words, and the first and last year it can hold in.

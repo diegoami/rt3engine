@@ -184,6 +184,11 @@ impl Chrome {
         self.menu.left
     }
 
+    /// Whether the game is one of the campaign that goes on, and the player's own.
+    pub(super) fn can_resign(&self) -> bool {
+        self.menu.campaign == Some(false) && self.watching.is_none()
+    }
+
     /// Whether the end of the game can lead back to the campaign.
     pub(super) fn leads_back(&self) -> bool {
         self.menu.campaign == Some(true) && self.watching.is_none()

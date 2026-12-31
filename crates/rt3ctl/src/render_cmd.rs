@@ -102,6 +102,10 @@ where
 /// steps on a `view` line before it. The 2D report is as milestone 9
 /// recorded it.
 pub fn render_to(render: &Render, out: &mut impl Write) -> Result<(), String> {
+    if let Some(path) = &render.png {
+        crate::durable::refuse_file_in_an_installation(None, path)
+            .map_err(|error| format!("render: {error}"))?;
+    }
     let (name, text) = match &render.scenario {
         Some(path) => {
             let text = std::fs::read_to_string(path)

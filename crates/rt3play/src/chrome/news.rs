@@ -35,6 +35,9 @@ pub(super) struct Desk {
     given: bool,
     /// How many cards were shown.
     seen: usize,
+    /// How many cards there are with the answer to the player's own deal, which is told at
+    /// once.
+    answered: usize,
     /// What the player reads again.
     reads: Option<Sheet>,
     /// The first line or row that shows.
@@ -108,8 +111,10 @@ impl Chrome {
     }
 
     /// Whether a sheet of the player's own is open that is drawn over the news.
-    fn is_asked(&self) -> bool {
+    pub(super) fn is_asked(&self) -> bool {
         [
+            self.bank_rect(),
+            self.cargo_desk_rect(),
             self.retire_rect(),
             self.name_rect(),
             self.rights_rect(),
@@ -171,6 +176,22 @@ impl Chrome {
     /// The sheet over the world.
     pub fn news_rect(&self) -> Option<Rect> {
         self.news_sheet().map(|_| self.sheet(310.0))
+    }
+
+    /// The player's own deal has an answer among so many cards.
+    pub(super) fn await_answer(&mut self, cards: usize) {
+        self.desk.answered = cards;
+    }
+
+    /// Whether that answer is still to be read: the bank's page makes way for it, and is there
+    /// again after it.
+    pub(super) fn has_an_answer(&self) -> bool {
+        self.desk.seen < self.desk.answered && self.desk.seen < self.desk.news.cards.len()
+    }
+
+    /// Whether the player reads news again that was shown.
+    pub(super) fn reads_news(&self) -> bool {
+        self.desk.reads.is_some()
     }
 
     /// Opens the list, or a row of it.

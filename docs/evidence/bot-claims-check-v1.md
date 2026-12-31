@@ -35,11 +35,11 @@ for one in ../rt3engine-lab/medals-version-*/*/; do
 done
 ```
 
-Each has to print a medal and a date. One game takes a quarter of a minute to two minutes, all thirty took 16 minutes beside other work. **All thirty came to the end that the list says,** 16 gold, 7 silver and 7 bronze.
+Each has to print a medal and a date. One game takes a quarter of a minute to two minutes, all thirty took 16 minutes beside other work. **All thirty of version 10 came to the end that the list said,** 16 gold, 7 silver and 7 bronze. Those of version 11, which took their place on 2026-12-30 (18 gold, 8 silver, 4 bronze), were resumed to their recorded state at once, all thirty.
 
 **That it can fail:** take one `buy-train` line out of a copy of an `orders.jsonl`. It ends with `LogMismatch: log line 191: seq 192 where 191 was expected` and no outcome. Without the game it says `InstallMissing`.
 
-**3. To see one:** `target/release/rt3play --watch ../rt3engine-lab/medals-version-10/russia --size 1024x768`
+**3. To see one:** `target/release/rt3play --watch ../rt3engine-lab/medals-version-11/russia --size 1024x768`
 
 **4. That the bot and not somebody else gave the orders.** Let it play a game anew; the same number gives the same orders and the same end, on every machine:
 

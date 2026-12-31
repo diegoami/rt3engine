@@ -599,6 +599,8 @@ fn only_looks(control: Control) -> bool {
             | Control::CloseFile
             | Control::Quit
             | Control::Briefing
+            | Control::Settings
+            | Control::Resign
             | Control::Start
             | Control::Focus(_)
             | Control::FindNext

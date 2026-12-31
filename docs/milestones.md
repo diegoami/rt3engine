@@ -20,7 +20,7 @@ gate — including owner acceptance where named — plus the release process in
 | 8 | **Original-save entry** | Boot a bounded original `.sav` into the native sim; capability/gaps report | Bounded save continues; differences visible and documented |
 | 9 | **Playable client, first slice** | Route decided: 2D first, native Windows, 3D later (decision 0005); declared building orientation; client core; interactive track laying and trains on an original map; checkpoint save/resume | Owner plays and saves/resumes on the native Windows client |
 | 10 | **Native 3D play and one shipped scenario** (3D-first by owner direction, 2026-12-16, decision [0007](decisions/0007-m10-native-3d-first.md); the row was *Campaign breadth*) | 3D view with real assets over the M9 loop; scenario start from a map; stations; one scenario's objective | One shipped scenario played end-to-end in 3D |
-| 10b | **Campaign breadth** (moved out of 10 by decision 0007; scoped when opened) | Industry upgrades; stock market; competitor depth; wider scenario coverage | scoped when opened |
+| 10b | **Campaign breadth** (moved out of 10 by decision 0007; scope fixed 2026-12-30, [below](#milestone-10b--v0120-many-scenarios-a-whole-economy-and-a-bot-that-plays-scope-fixed-2026-12-30)) | 41 scenarios with money, freight, industry, shares and rivals; the bot; sound; the graphics card | C1 to C12 met on the candidate; milestone review |
 | 11 | **MCP stage 1 — headless read-only** | `rt3ctl mcp`: installation/map/save inspection, headless campaign runs, observer queries; bounded roots; read-only filesystem; byte-identical to CLI | An external assistant inspects and runs a campaign via MCP |
 | 12 | **MCP stages 2–3** | Client-attached advisory (filtered view, pending decisions); headless experimental agent play (validated, recorded orders) | Advisory survives reconnect; agent runs replay without the agent |
 | 13 | **Original save write** | Export `.sav` from native state | Original (oracle) loads/re-saves our output; differential evidence retained |
@@ -634,6 +634,60 @@ C2-C9 are met; C1 is partly met, graded non-blocking (#418). #418 and #422
 are fixed on `main` after the tagged commit. The release has no recorded run
 on native Windows (#349) and no person's playthrough (C9, owner decision of
 2026-12-23).
+
+## Milestone 10b — `v0.12.0`: many scenarios, a whole economy, and a bot that plays (scope fixed 2026-12-30)
+
+*Opened and agreed by the owner on 2026-12-30, in conversation, on the proposal in [#750](https://github.com/diegoami/rt3engine/issues/750): "Agree to the scope". The claims are fixed by the merge that brings this section.*
+
+> **Written after the work, not before it.** `PRINCIPLES.md` asks that a release's claims are fixed before its work starts. Milestone 10b was never opened; the work since `v0.11.0` (24 December 2026) went by the owner's directions, one after the other. These claims were written on 30 December over work that was there. A reviewer cannot take them as a promise that was kept, only as statements to be tested, and should ask what was left out of them. The next milestone's claims are to be fixed first.
+
+**Promise.** From your own copy of *Railroad Tycoon 3* 1.05 you can start any of 41 of its scenarios and play it to the medal or the loss that the map's own rules give; 40 of them with money, freight, industry, shares and rivals, as far as the map lets you build, and *Go West!* by the simpler rules it was released with in `v0.11.0`. It looks and sounds like the original, drawn by the graphics card where there is one. You can hand your game to a bot and take it back, or watch the bot from the start. What you play is kept, and goes on the same after an update.
+
+### Claims
+
+| | Claim | Check |
+|---|---|---|
+| **C1** | **41 scenarios start** from the start screen, with their date, money, goals and briefing. What a map asks and this version cannot judge is said there | `other_scenarios::every_offered_scenario_starts_and_says_what_it_cannot_judge`; `…every_scenario_starts_with_costs_as_the_table_has_it…` against `docs/evidence/scenario-starts-v1.tsv` |
+| **C2** | **Medals are given by each map's own events,** and so is every loss but one, which is ours: whoever loses their company, to the shareholders or the creditors, has lost the scenario. News is shown and choices are asked | `scenario_start`, `goal_dates`, `war_effort_gold`; the medals of rt3engine-lab's recordings against the years that the maps' events name; `docs/evidence/scenario-rules-v1.md` |
+| **C3** | **A person can win with the mouse alone:** *Eastern Canada* with costs, by what the window says next, and *Go West!* with costs and as a sandbox, closed and opened again on the way | `eastern_canada_is_won_with_the_mouse…`, `mouse_journey`, `rehearsal` |
+| **C4** | **A kept game goes on the same after an update.** Games kept by older versions, and every recording in [rt3engine-lab](https://github.com/diegoami/rt3engine-lab), come to the state they were recorded with | `kept_rules`, `rivals_start`, `trains_sent_elsewhere`, `trains_taken_over`, `session_identity`, `tools/profile-baseline.py --check`; games begun with the released `v0.11.0` go on in the candidate to the same state; all recordings replayed on the candidate, with the list |
+| **C5** | **The same orders give the same game,** on Linux and on Windows | replay tests; one recording of each medal replayed on native Windows, with its digest |
+| **C6** | **A game can begin from a save of the original** 1.05, which is only read; the page before it says what is carried over and what is not | `window_originals`, `state_of_saves` |
+| **C7** | **Version 1.05 is the default, and nothing takes its place unasked.** The community's 1.06 can be chosen; a game is never opened under another version than its own | `profiles`, `profile_matrix`, `profile_option` |
+| **C8** | **It runs on native Windows,** drawn by a real graphics card: it is built, started, a bot's game is watched for two minutes and a game is played, with no crash and nothing that covers something else | a run on the owner's PC, recorded in `docs/evidence/`, with card, driver and milliseconds a picture. **Open: no such run is recorded yet** |
+| **C9** | **The window is whole at every size** from 640x480 to 2560x1440: every button's words have room and no two buttons overlap, with and without an installation | `window_buttons`, `launcher`, which measure places and words; the pictures looked at one by one: `docs/evidence/window-looked-at-v1.md` |
+| **C10** | **The bot plays by a player's orders alone.** It wins a medal in at least 25 of the 41 scenarios in recorded games that anybody can replay; what it knows that a player is not shown is listed | the recordings and `results/scoreboard.tsv` of rt3engine-lab; `fair_play`; how to check it: `docs/evidence/bot-claims-check-v1.md`; `docs/evidence/fair-play-v1.md`, `docs/experiments-fair-play.md` |
+| **C11** | **A game goes to the bot and back** as often as one likes, stays one kept game, and replays to the same state | `handed_to_the_bot`, `handed_over` |
+| **C12** | **No file, picture, sound, map or text file of the original is in the repository or in a release,** and the installation is never written to. What was read out of the original's program, the numbers and tables of its rules, stands in our source with the address it came from, and so do some of its short labels, as the names of its options and campaign cases; pages quote single sentences and name its maps, towns, cargoes and locomotives | a search of the whole history since `v0.11.0` for the original's formats and bytes; `own_words`; `install_root` |
+
+*Corrected 2026-12-30, before the candidate; three claims were wrong as first written, found by testing them. **The promise and C1** said that any of the 41 is played with money, freight, industry, shares and rivals: *Go West!* has one train, its own fares and none of the rest. **C2** said that no loss is ours. **C12** said that nothing of the original is in the repository: no file of it is, but tables and numbers of its rules are, read out of `RT3.exe`, and so are quotations.*
+
+### Not in this release
+
+- **That a win here is a win in the original.** Two scenarios, *Crossing the Alps* and *Britain*, were won there by a script that followed the bot's plan, in a few starts. The bot itself has won no game there.
+- **That it plays like the original in every number.** What was measured, and what is *declared* instead, stands in `docs/evidence/`.
+- To go on without a company, and found another, after losing one: the original allows it, here the scenario is lost.
+- The goal of *Alternate USA* told in full: its loads count anew each year for a standing with nine countries, of which gold asks ten points; the window lists the loads as if once were enough. It is judged as the map has it.
+- *Go West!* with the whole economy: it keeps the rules of `v0.11.0`.
+- That a bot can win every scenario: it cannot play *Go West!* and *War Effort*, and has no medal yet on nine others.
+- That its pictures equal the original's.
+- That sounds and music were judged by ear; they are tested by measure alone.
+- Smooth drawing without a graphics card.
+- Tutorial, high scores, multiplayer, map editor, a save written for the original, MCP.
+- Stations that the bot builds at industries (its version 12).
+
+### What goes in before the candidate, and nothing else
+
+1. The bot's version 11 (it reuses its own track; judged better in 27 and worse in 7 of 136 pairs) with `trains` 10 (a train no longer jumps back when track is laid).
+2. The list of wins made anew with that bot.
+3. What the run on Windows (C8) shows to be broken.
+4. Pages that are out of date: the README's status, the backlog's 10b.
+
+### The review
+
+- By the project's rules the **owner starts it**, with a model of a family that built none of the range. The range is Claude's, and parts of it were taken over from a Codex session.
+- 1,600 commits are much for one sitting. Three parts, one verdict: **(A)** the rules and kept games: C1, C2, C4, C5, C7; **(B)** the window and Windows: C3, C6, C8, C9, C12; **(C)** the bot and its claims: C10, C11, and the list *Not in this release*.
+- Many checks need the game's files and skip themselves without them; the reviewer has to have an installation, or say *could not test*.
 
 ## Selection and completion rules
 

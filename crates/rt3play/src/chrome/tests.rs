@@ -543,6 +543,10 @@ fn a_closed_control_explains_itself_and_every_control_has_help() {
             "{words}"
         );
     }
+    chrome.file = true;
+    let (title, words) = help(&mut chrome, Control::Closed(Closed::Resign));
+    assert!(title.contains("Resign") && words == "Only in the campaign.");
+    chrome.file = false;
     // The dimming: a closed control's face is darker than an open one's.
     chrome.route(&Poll::default());
     let frame = shown(&chrome, &scenario());

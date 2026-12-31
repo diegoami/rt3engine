@@ -335,6 +335,12 @@ pub fn run(inspect: SimInspect, choice: &Choice) -> ExitCode {
 
 /// Runs `rt3ctl sim run`.
 pub fn run_simulation(run: SimRun, choice: &Choice) -> ExitCode {
+    let outside =
+        |dump: &PathBuf| crate::durable::refuse_file_in_an_installation(run.path.as_deref(), dump);
+    if let Some(Err(message)) = run.dump.as_ref().map(outside) {
+        eprintln!("rt3ctl: {message}");
+        return ExitCode::from(2);
+    }
     let source = match choice.open(run.path.clone()) {
         Ok(source) => source,
         Err(none) => {

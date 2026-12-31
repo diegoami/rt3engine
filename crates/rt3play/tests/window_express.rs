@@ -1252,6 +1252,31 @@ fn the_menu_leads_back_to_the_campaign() {
     assert_eq!(window.chrome.leaves_for_the_campaign(), Some(true));
 }
 
+/// The folder's sheet asks the same question in a game of the campaign that goes on. In any
+/// other its button is closed.
+#[test]
+fn the_folder_gives_up_a_game_of_the_campaign_alone() {
+    use rt3play::chrome::{Closed, MenuDo, MenuPage};
+    let mut window = game(0);
+    window.click_control(Control::Start, 100);
+    window.click_control(Control::File, 200);
+    settle(&mut window, 250);
+    let closed = Control::Closed(Closed::Resign);
+    for campaign in [None, Some(true)] {
+        window.chrome.tell_campaign(campaign);
+        assert!(has(&window, closed) && !has(&window, Control::Resign));
+    }
+    window.chrome.tell_campaign(Some(false));
+    assert!(has(&window, Control::Resign) && !has(&window, closed));
+    window.click_control(Control::Resign, 300);
+    settle(&mut window, 350);
+    assert!(window.chrome.file_rect().is_none());
+    assert!(has(&window, Control::Menu(MenuDo::Resign)), "it is asked");
+    window.click_control(Control::Menu(MenuDo::Show(MenuPage::Main)), 400);
+    settle(&mut window, 450);
+    assert!(!window.chrome.quitting(), "nothing was given up");
+}
+
 /// Every page of the ledger in the installed *Britain*, some years on: what it says is what
 /// the books say, no two columns lie on each other, and a further click on a page that is of
 /// one company goes to the next.

@@ -16,6 +16,7 @@ use rt3_kit::standing::Standing;
 use serde_json::{json, Map, Value};
 
 use crate::diary;
+use crate::durable::refuse_file_in_an_installation;
 
 mod carry;
 use crate::player::shunned::{undone, word, Shunned};
@@ -1128,6 +1129,9 @@ enum Found {
 pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String> {
     match command {
         Command::Next(next) => {
+            if let Some(path) = &next.memory {
+                refuse_file_in_an_installation(next.path.as_deref(), path)?;
+            }
             let mut memory = match &next.memory {
                 Some(path) => Memory::read(path)?,
                 None => Memory::default(),
@@ -1166,6 +1170,9 @@ pub fn run(command: &Command, choice: &Choice) -> Result<(String, bool), String>
         }
         Command::Play(play) => {
             let path = play.path.as_deref();
+            if let Some(answers) = &play.answers {
+                refuse_file_in_an_installation(path, answers)?;
+            }
             let saved =
                 crate::session_cmd::saved_session(choice, path, &play.save, LONG, play.seed);
             let (mut game, _) = saved?;

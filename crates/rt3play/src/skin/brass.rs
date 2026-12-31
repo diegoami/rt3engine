@@ -235,6 +235,12 @@ impl Skin {
         self.cramped.borrow().iter().cloned().collect()
     }
 
+    /// The words, wherever they stood, that lost their end for want of room since the art was
+    /// read. What is shortened on purpose ends in dots and is not among them.
+    pub fn cut(&self) -> Vec<String> {
+        self.cut.borrow().iter().cloned().collect()
+    }
+
     /// Words that end in dots where there is no room for all of them.
     pub fn cut_short<'a>(
         &self,
