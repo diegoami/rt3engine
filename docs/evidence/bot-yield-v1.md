@@ -36,3 +36,23 @@ Played as `--controller objective-13`: version 12, and
 3. **The guard:** medals worse in no more than two pairs more than better; points (3, 2, 1) no more than 3 % fewer; no more than one company more lost.
 
 Told beside it: loads from industry and to it each for itself; how many of the stations lose money, and how many hauled none of the cargo they were built for; how many such stations a game gets; the time a game takes.
+
+## What came out: missed
+
+2026-12-31, 272 games at 92f905b6 ([table](bot-trials/2026-12-31-yield-seeds-457-460.tsv)).
+
+| 136 pairs | Version 11 | Version 13 | Condition |
+| --- | ---: | ---: | --- |
+| Loads from industry and to it, a year of play | 77.0 | **101.7** | a tenth more at least: **holds**, 32 % |
+| What the stations at industry brought in two years, of what they and their trains cost | – | 124 % | 24 % at least: **holds** |
+| Medals better / worse | – | 23 / 30 | two more worse are allowed: **missed** |
+| Points | 194 | 182, 6.2 % fewer | 3 % fewer are allowed: **missed** |
+| Companies lost | 9 | 9 | one more is allowed: **holds** |
+
+**So it stays out, and version 12 with it.** 23 against 30 comes by chance in four such trials of ten; that it does no harm was to be shown, and was not.
+
+Told beside it: 5.2 stations at industry a game; 4 % of those with two full years lost money, 11 % hauled none of the cargo they were built for (25 % and 28 % with version 12); $89,000 a year promised and $78,000 come; games with a medal 87 and 86; the bot thinks 15 % longer.
+
+**Where the points went,** as far as it was looked into, afterwards and so no proof. The bot promises itself more of freight now, and lays a line on the first day where it bought farms before: the first train runs in the first year in **114 of the 136 games, where it did in 25**. In *Louisiana* 457 that line cost $732,000 of the $1,100,000 that the company begins with, towers and a shed took $285,000 more, the line did not carry that, and nothing was ever built again. In 15 of the 114 the company had less than $100,000 and fewer than six trains after four years; these have 4 points where version 11 has 20 in the same games, and that is more than all that is missing. That the bot thought too little of freight had kept its money together at the start, by accident.
+
+**What that says for the next:** the reckoning with what is made is right, and a railway from the first year on is what one likes to watch. But the first line must not be a throw of all there is.
