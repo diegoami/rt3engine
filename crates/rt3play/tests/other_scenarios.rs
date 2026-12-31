@@ -39,6 +39,19 @@ fn start(launcher: &mut Launcher, target: Target) -> Window {
     start_with(launcher, target, false)
 }
 
+/// A game of the map without costs and with its goal, as *Play sandbox* began one before it
+/// had the original's sandbox, which has none: lines are laid in it without a care for money.
+fn without_costs(dir: &Path, home: &Path, map: &str) -> (Launcher, Window) {
+    let _ = std::fs::remove_dir_all(dir);
+    let shelf = Shelf::new(dir.to_path_buf(), "the saves folder".to_string());
+    shelf.create(home, map, false).expect("a game");
+    let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
+    let root = Ok(home.to_path_buf());
+    let mut launcher = Launcher::new((WIDTH, HEIGHT), skin, Some(shelf), root);
+    let window = start(&mut launcher, Target::Continue);
+    (launcher, window)
+}
+
 /// The same, with declared `boxes` for the models where nobody looks at the world.
 fn start_with(launcher: &mut Launcher, target: Target, boxes: bool) -> Window {
     press(launcher, target);
@@ -188,7 +201,7 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
     for offer in OFFERS {
         let label = launcher.targets()[0].label.clone();
         assert_eq!(label, format!("Play {}", offer.map));
-        let mut window = start(&mut launcher, Target::Sandbox);
+        let (_, mut window) = without_costs(&dir.join("one"), &home, offer.map);
         let session = window.host.session();
         assert_eq!(session.outcome(), Outcome::Pending, "{}", offer.map);
         if session.scenario_rules().is_some() {
@@ -260,6 +273,54 @@ fn every_offered_scenario_starts_and_says_what_it_cannot_judge() {
         launcher.targets()[0].label.ends_with("Go West!"),
         "round again"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// *Play sandbox* begins the original's on every map but *Go West!*: in 1930, at once, and with
+/// nothing that is asked for. Every one is drawn.
+#[test]
+fn every_scenario_can_be_played_as_a_sandbox() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the sandboxes");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rt3play-sandboxes-{}", std::process::id()));
+    let check = |part: usize| {
+        let dir = dir.join(part.to_string());
+        let mut launcher = launcher(&dir, &home);
+        for (nth, offer) in OFFERS.iter().enumerate() {
+            if nth % 3 == part {
+                let mut window = start_with(&mut launcher, Target::Sandbox, true);
+                let of_old = offer.map == rt3play::launch::SCENARIO;
+                assert_eq!(window.chrome.briefing_open(), of_old, "{}", offer.map);
+                settle(&mut window, 10);
+                shot(&mut window, &format!("sandbox-{}", offer.map));
+                let session = window.host.session();
+                assert_eq!(session.sandbox().is_none(), of_old, "{}", offer.map);
+                assert_eq!(window.host.goal().is_some(), of_old, "{}", offer.map);
+                if !of_old {
+                    let date = session.date().expect("a date").to_string();
+                    assert_eq!(date, "January 1930", "{}", offer.map);
+                    assert!(window.host.railway().founding.is_none());
+                    assert!(!window.host.railway().may_found, "{}", offer.map);
+                    let cut = window.chrome.skin().cut();
+                    assert!(cut.is_empty(), "{}: {cut:?}", offer.map);
+                    window.host.advance(40);
+                    settle(&mut window, 1_000);
+                    let outcome = window.host.session().outcome();
+                    assert_eq!(outcome, Outcome::Pending, "{}", offer.map);
+                    assert!(!window.chrome.result_open());
+                }
+            }
+            another(&mut launcher);
+        }
+    };
+    std::thread::scope(|scope| {
+        let check = &check;
+        for part in 0..3 {
+            scope.spawn(move || check(part));
+        }
+    });
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -336,9 +397,7 @@ fn eastern_canada_is_won_with_the_mouse_by_what_the_window_says_next() {
         return;
     };
     let dir = std::env::temp_dir().join(format!("rt3play-canada-{}", std::process::id()));
-    let mut launcher = launcher(&dir, &home);
-    another(&mut launcher);
-    let mut window = start(&mut launcher, Target::Sandbox);
+    let (_, mut window) = without_costs(&dir, &home, "Eastern Canada");
     let goal = window.host.goal().expect("a goal");
     assert_eq!(
         goal.objective,
@@ -418,13 +477,7 @@ fn italys_lines_are_laid_with_the_mouse_over_water() {
         return;
     };
     let dir = std::env::temp_dir().join(format!("rt3play-italy-{}", std::process::id()));
-    let mut launcher = launcher(&dir, &home);
-    let turns = OFFERS.iter().position(|offer| offer.map == "Italy");
-    for _ in 0..turns.expect("Italy is offered") {
-        another(&mut launcher);
-    }
-    assert_eq!(launcher.targets()[0].label, "Play Italy");
-    let mut window = start(&mut launcher, Target::Sandbox);
+    let (_, mut window) = without_costs(&dir, &home, "Italy");
     let steps = window.host.goal().expect("a goal").steps;
     let lines: Vec<&str> = steps[..3].iter().map(|(words, _)| words.as_str()).collect();
     for town in ["Milan", "Venice", "Palermo"] {

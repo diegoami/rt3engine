@@ -721,6 +721,8 @@ pub struct Railway {
     pub wanted: Option<i32>,
     /// The company's cash.
     pub cash: String,
+    /// The rules of a sandbox, which the player can change in the options.
+    pub sandbox: Option<engine::session::Sandbox>,
     /// Whether the company can own industry in this game, and whether the station
     /// pane is placing one.
     pub industry: bool,

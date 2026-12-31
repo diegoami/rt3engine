@@ -1106,6 +1106,7 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
             map,
             level: Default::default(),
             computer_players: 0,
+            start_year: None,
             seed: options.seed.unwrap_or_else(any_seed),
         };
         println!("the bot plays {}, --seed {}", setup.map, setup.seed);
@@ -1357,8 +1358,9 @@ fn play_in(
 
     let clock = Instant::now();
     let mut edge = Edge::default();
-    let mut session_clock =
-        SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
+    // The player says when a game begins, of a sandbox too, which has no goal.
+    let waits = host.goal().is_some() || host.session().sandbox().is_some();
+    let mut session_clock = SessionClock::new(options.tick_ms.unwrap_or(500), waits);
     let paused = session_clock.paused();
     session_clock.run(set.speed, 0);
     session_clock.set_paused(paused, 0);

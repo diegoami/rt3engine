@@ -6,6 +6,7 @@ use rt3ctl::player;
 
 use super::*;
 use crate::keys;
+use crate::launch::{ANY_LOCOMOTIVE, BREAKDOWNS, NO_GROWTH};
 use crate::options::{self, Options};
 use crate::sounds::Told;
 
@@ -24,6 +25,8 @@ pub enum MenuPage {
     Sound,
     /// Which windows open by themselves.
     Windows,
+    /// The rules of a sandbox.
+    Sandbox,
     Shortcuts,
     /// The question whether to give up a game of the campaign.
     Resign,
@@ -70,6 +73,9 @@ pub enum MenuDo {
     NewIndustry,
     NewRecipes,
     Records,
+    AnyLocomotive,
+    Breakdowns,
+    NoGrowth,
     Darker,
     Brighter,
     Quieter,
@@ -301,6 +307,19 @@ impl Chrome {
             MenuDo::Records => {
                 self.menu.options.records = !self.menu.options.records;
             }
+            MenuDo::AnyLocomotive | MenuDo::Breakdowns | MenuDo::NoGrowth => {
+                let Some(mut chosen) = host.session().sandbox() else {
+                    return;
+                };
+                let one = match what {
+                    MenuDo::AnyLocomotive => &mut chosen.any_locomotive,
+                    MenuDo::Breakdowns => &mut chosen.breakdowns,
+                    _ => &mut chosen.no_growth,
+                };
+                *one = !*one;
+                // Where it cannot be kept the message bar says why.
+                let _ = host.set_sandbox(chosen);
+            }
             MenuDo::NewRecipes => {
                 self.menu.options.new_recipes = !self.menu.options.new_recipes;
             }
@@ -412,7 +431,7 @@ impl Chrome {
             true => "The graphics card",
             false => "The processor",
         };
-        vec![
+        let mut rows = vec![
             (
                 "Who draws the world".to_string(),
                 one(MenuDo::Drawer, drawer),
@@ -471,6 +490,28 @@ impl Chrome {
                 "Windows that open by themselves".to_string(),
                 one(MenuDo::Show(MenuPage::Windows), "Choose"),
             ),
+        ];
+        // They are the player's to change, and not a watcher's.
+        if self.railway.sandbox.is_some() && self.watching.is_none() {
+            rows.push((
+                "The rules of this sandbox".to_string(),
+                one(MenuDo::Show(MenuPage::Sandbox), "Choose"),
+            ));
+        }
+        rows
+    }
+
+    /// The lines of the page for the rules of a sandbox.
+    fn sandbox_settings(&self) -> Vec<Setting> {
+        let set = self.railway.sandbox.unwrap_or_default();
+        let line = |what: &str, act: MenuDo, on: bool| {
+            let words = if on { "Yes" } else { "No" };
+            (what.to_string(), vec![(act, words.to_string())])
+        };
+        vec![
+            line(ANY_LOCOMOTIVE, MenuDo::AnyLocomotive, set.any_locomotive),
+            line(BREAKDOWNS, MenuDo::Breakdowns, set.breakdowns),
+            line(NO_GROWTH, MenuDo::NoGrowth, set.no_growth),
         ]
     }
 
@@ -558,6 +599,7 @@ impl Chrome {
         match page {
             MenuPage::Sound => self.sound_settings(),
             MenuPage::Windows => self.window_settings(),
+            MenuPage::Sandbox => self.sandbox_settings(),
             _ => self.settings(),
         }
     }
@@ -644,6 +686,7 @@ impl Chrome {
             MenuPage::Options => "Options",
             MenuPage::Sound => "Sound",
             MenuPage::Windows => "Windows that open by themselves",
+            MenuPage::Sandbox => "The rules of this sandbox",
             MenuPage::Shortcuts => "Shortcuts",
             MenuPage::Resign => "Resign this scenario?",
         }
@@ -682,7 +725,7 @@ impl Chrome {
         let page = self.menu.page?;
         let (w, rows) = match page {
             MenuPage::Main => (560.0, self.entries().len()),
-            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
                 (1_080.0, self.settings_of(page).len() + 1)
             }
             MenuPage::Shortcuts => (1_060.0, 0),
@@ -739,7 +782,7 @@ impl Chrome {
                 }
                 return placed;
             }
-            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
                 // The values stand under each other, at the right.
                 let value = self.art(370.0);
                 let x = wide.right() - value;
@@ -835,7 +878,7 @@ impl Chrome {
                     y += h + gap;
                 }
             }
-            MenuPage::Options | MenuPage::Sound | MenuPage::Windows => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
                 for (words, _) in self.settings_of(page) {
                     write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;

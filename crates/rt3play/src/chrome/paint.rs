@@ -1517,6 +1517,13 @@ impl Chrome {
             y - step
         };
         let Some(objective) = &state.objective else {
+            if self.railway.sandbox.is_some() {
+                let free = "A sandbox: build and run as you like, for nothing costs anything.";
+                write(frame, free, room.x, INK, edge);
+                let none = "The map asks for nothing, and there is no medal to win.";
+                write(frame, none, room.x, MUTED, edge);
+                return;
+            }
             write(
                 frame,
                 "No objective: build and run as you like.",

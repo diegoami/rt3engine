@@ -247,6 +247,7 @@ fn of_the_bot(
         map,
         level: Default::default(),
         computer_players: 0,
+        start_year: None,
         seed,
     };
     let skin = Rc::new(Skin::of(Some(root), false));

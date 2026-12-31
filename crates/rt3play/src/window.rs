@@ -15,8 +15,9 @@ use crate::host::SessionHost;
 use crate::Poll;
 
 /// Open an objective scenario over the first of its towns at the play zoom,
-/// so that the town, its shore and a site to build on are in view (V1), and
-/// another session at the map's centre.
+/// so that the town, its shore and a site to build on are in view (V1), a
+/// sandbox over the town nearest to the map's centre, and another session at
+/// that centre.
 pub fn opening_view(session: &Session) -> ViewState {
     let town = goal::goal(session).and_then(|goal| {
         let name = goal.pair.first()?;
@@ -30,6 +31,14 @@ pub fn opening_view(session: &Session) -> ViewState {
         grid.cols as f64 * TERRAIN_CELL_UNITS / 2.0,
         grid.rows as f64 * TERRAIN_CELL_UNITS / 2.0,
     ];
+    if session.sandbox().is_some() {
+        let far = |at: [f64; 2]| engine::track::distance(at, centre);
+        let places = session.places().iter();
+        let town = places.min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
+        if let Some(town) = town {
+            return ViewState::new(town.at, 1);
+        }
+    }
     let mut view = ViewState::new(centre, 1);
     view.zoom(-1, centre);
     view

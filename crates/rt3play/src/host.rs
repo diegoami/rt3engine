@@ -1941,9 +1941,10 @@ impl SessionHost {
         if self.core.tool() != Tool::Track || self.taking_down() {
             return;
         }
-        let Some(goal) = self.goal() else {
+        if !self.plays_a_map() {
             return;
-        };
+        }
+        let pair = self.goal().map_or_else(Vec::new, |goal| goal.pair);
         self.route_notice = None;
         if self.core.track().draft().is_some() {
             self.route_notice =
@@ -1957,7 +1958,7 @@ impl SessionHost {
             return;
         }
         // A scenario that asks for goods or money names no towns to join.
-        if goal.pair.len() != 2 {
+        if pair.len() != 2 {
             self.route_notice = Some(match self.session.built_stations().len() {
                 0 | 1 => "Build two stations first, then Route joins them".to_string(),
                 _ => "Every station has its track".to_string(),
@@ -1965,7 +1966,7 @@ impl SessionHost {
             return;
         }
         let mut endpoints = [0; 2];
-        for (number, name) in endpoints.iter_mut().zip(&goal.pair) {
+        for (number, name) in endpoints.iter_mut().zip(&pair) {
             let Some(index) = self
                 .session
                 .built_stations()
@@ -3551,6 +3552,7 @@ impl SessionHost {
             rights: self.rights_for_sale(),
             wanted: self.wanted,
             cash: money(session.player().cash),
+            sandbox: session.sandbox(),
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
             services: session.has_services(),
@@ -4827,8 +4829,10 @@ impl SessionHost {
                 Some(date) => date.to_string(),
                 None => format!("tick {} month {}", session.tick(), session.month()),
             }),
-            // A sandbox has no use for money, and a save's is not decoded.
+            // A sandbox has no use for money, and a save's is not decoded. The original shows
+            // the time of day in its place.
             cash: Some(match (session.prices(), session.scenario_start()) {
+                (None, Some(_)) if session.sandbox().is_some() => self.time_of_day(),
                 (None, Some(_)) => "Sandbox".to_string(),
                 // Who has no company has their own money left.
                 _ if session.without_a_company().is_some() => {
@@ -5180,6 +5184,24 @@ impl SessionHost {
     fn grade(&self) -> Option<f64> {
         let strength = self.session.weather()?.strength();
         Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
+    }
+
+    /// The time of day that the light is of, in steps of ten minutes: `07:10`.
+    fn time_of_day(&self) -> String {
+        let hour = self.glow.hour(self.months_run().unwrap_or(0.0));
+        let tens = (hour * 6.0).round() as u32 % (24 * 6);
+        format!("{:02}:{}0", tens / 6, tens % 6)
+    }
+
+    /// Whether a scenario is played, or a sandbox on its map, which asks for nothing.
+    fn plays_a_map(&self) -> bool {
+        self.session.sandbox().is_some() || self.goal().is_some()
+    }
+
+    /// Changes the rules of a sandbox.
+    pub fn set_sandbox(&mut self, chosen: engine::session::Sandbox) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::SetSandbox(chosen))
     }
 
     /// How many months the game has run, between two ticks too.
@@ -5551,7 +5573,8 @@ impl SessionHost {
         let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();
-        if let Some(goal) = self.goal().filter(|_| !flies) {
+        if self.plays_a_map() && !flies {
+            let cities = self.goal().map_or_else(Vec::new, |goal| goal.cities);
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
             // away the objective's come first and the others have what room
@@ -5559,7 +5582,7 @@ impl SessionHost {
             let detail = f64::from(view.px_per_cell()) * self.lens;
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
-            let of_goal = |place: &&Place| goal.cities.contains(&place.name);
+            let of_goal = |place: &&Place| cities.contains(&place.name);
             // Nor is one far to seek that pays who connects it.
             let offers: BTreeMap<&str, i64> = self
                 .session

@@ -146,6 +146,14 @@ fn every_word_has_room_in_the_originals_letters() {
         drop(window);
         let _ = std::fs::remove_dir_all(&dir);
     }
+    // A sandbox has neither a goal nor money, and every button of its own.
+    for size in [(640, 480), (1920, 1080)] {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let window = Installed::open_sandbox(&dir, "Germany", size);
+        let kinds = wander_through(&mut window.expect("a sandbox"), 170, size, &mut framed);
+        assert!(kinds > 40, "{size:?}: {kinds} kinds of control");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     // The kinds of sheet whose frame was held against the installation's.
     for sheet in [
         "briefing",
