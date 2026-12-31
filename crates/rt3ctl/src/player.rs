@@ -3348,7 +3348,7 @@ fn find_answer<'a>(answers: impl Iterator<Item = &'a [u8]>, preference: &str) ->
 #[cfg(test)]
 mod tests {
     use super::{
-        comes_a_year, controlled_with_objectives, find_answer, goal, haul, held_for,
+        comes_a_year, controlled_with_objectives, find_answer, goal_to_play, haul, held_for,
         new_map_session, Lot, Options, Planning, Player, Sight, Style,
     };
 
