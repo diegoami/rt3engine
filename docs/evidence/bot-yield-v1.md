@@ -84,3 +84,27 @@ Told beside it: 5.2 stations at industry a game; 4 % of those with two full year
 Told beside it: **in how many games a train runs in the first two years,** for the owner wants a railway to look at; how many such stations a game gets and how many lose; what lines were to bring and what came.
 
 **If it misses, no version 15 follows without a word of the orchestrator.**
+
+## What came out: it holds
+
+2026-12-31, 272 games at 632b9a5d ([table](bot-trials/2026-12-31-later-seeds-461-464.tsv)). Nothing was looked at before all of them were played.
+
+| 136 pairs | Version 11 | Version 14 | Condition |
+| --- | ---: | ---: | --- |
+| Loads from industry and to it, a year of play | 73.0 | **96.3** | a tenth more at least: **holds**, 32 % |
+| What the stations at industry brought in two years, of what they and their trains cost | – | 165 % | 24 % at least: **holds** |
+| Medals better / worse | – | 25 / 24 | two more worse are allowed: **holds** |
+| Points | 199 | 200 | 3 % fewer are allowed: **holds** |
+| Companies lost | 10 | 7 | one more is allowed: **holds** |
+
+**It is no better at winning, and that is not claimed.** 25 against 24 is chance. What is shown is that a third more is hauled for industry, and that the guard finds no harm.
+
+Told beside it:
+
+- **A train runs in the first two years in 71 of the 136 games, where it did in 31;** in the first year in 68, where it did in 25.
+- 2.7 stations at industry a game. Of the 356 with two full years 1 % lost money, 7 % hauled none of the cargo they were built for. $60,000 a year were promised and $102,000 came. Of the cargo itself less came than was promised, 1.8 loads a year for 3.0.
+- 1,817 new lines: $149,000 a train were reckoned for every later year, and $182,000, $147,000 and $147,000 came in the second, third and fourth.
+- **The first line still starves some companies:** by the same count as above, 10 games with less than $100,000 and fewer than six trains after four years, 15 with version 13. They have 9 points, version 11 has 18 in the same games.
+- Games with a medal 88 and 92. Stations without a line at the end 3 and 5, in all games together. The bot thinks 23 % longer.
+
+It was the third version tried for the same wish, each on new games. That one of several holds by luck is more likely than for one alone; of the loads, 32 % more in both trials, it cannot be said, of the medals it can.

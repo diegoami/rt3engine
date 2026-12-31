@@ -27,8 +27,8 @@ use serde_json::{json, Value};
 /// `docs/evidence/bot-branch-v1.md`). 12 is 11 that puts stations at industry by its own track
 /// (`stops.rs`, `docs/evidence/bot-stops-v1.md`), and held its trial narrowly. 13 is 12 that
 /// reckons with what industry makes (`makers.rs`, `docs/evidence/bot-yield-v1.md`), and missed its
-/// trial. 14 is 13 that reckons that a load gains half as much from the second year on, and is on
-/// trial.
+/// trial. 14 is 13 that reckons that a load gains half as much from the second year on, and held
+/// its trial.
 pub(crate) const BOT_VERSION: u32 = 11;
 
 /// The others that can be played, as `objective-10` and so on: for comparison, and for a trial.
