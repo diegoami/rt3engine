@@ -30,11 +30,13 @@ const PACE_AT: usize = 0x18e;
 /// and each fare is a fifth more by it (`0x004679b6`).
 const TRAIN_NAME_AT: usize = 0x69;
 const FAMOUS_AT: usize = 0x1a1;
-/// Its priority, 0 for one that the player has stopped, and what it is doing. It is broken
-/// down or crashed with one of these numbers (`0x004a71d0`).
+/// Its priority, 0 for one that the player has stopped; what it is doing, and for how many
+/// minutes still.
 const PRIORITY_AT: usize = 0xd8;
 const DOING_AT: usize = 0xe8;
-const BROKEN_DOWN: [i32; 5] = [0x0b, 0x0c, 0x0d, 0x11, 0x12];
+const MINUTES_AT: usize = 0xec;
+/// For how long it stands once it has run out (`0x004b1b2b`).
+const STANDS: f64 = 23_040.0;
 /// A train's accounts of ten years, this one first: what it brought, its upkeep and its fuel
 /// (`0x004a7270`), and what the years before came to of each (`0x004a72b0`).
 const TRAIN_YEARS_AT: [usize; 3] = [0x109, 0x131, 0x159];
@@ -165,7 +167,17 @@ pub struct Train {
     pub famous: Option<String>,
     /// 0 stopped by the player, 1 low, 2 normal, 3 high.
     pub priority: i32,
-    pub broken_down: bool,
+    pub breakdown: Option<Breakdown>,
+}
+
+/// A train that has broken down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Breakdown {
+    /// It will not run again.
+    pub crash: bool,
+    /// The minutes it has still to run out, and then to stand.
+    pub runs_out: f64,
+    pub stands: f64,
 }
 
 /// What a car holds (`docs/evidence/train-cargo-v1.md`).
@@ -253,6 +265,23 @@ fn view(data: &[u8], at: usize) -> f64 {
 fn text(bytes: &[u8]) -> String {
     let used = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
     String::from_utf8_lossy(used).into_owned()
+}
+
+/// Which of the numbers of `0x004a71d0` a train is at, from the breakdown on: it runs out
+/// (17, or 18 before a crash, `0x004ad922`, `0x004adb82`), stands (11, 12), and is gone (13).
+fn breakdown(doing: i32, left: f64) -> Option<Breakdown> {
+    let left = left.clamp(0.0, STANDS);
+    let (crash, runs_out, stands) = match doing {
+        17 | 18 => (doing == 18, left, STANDS),
+        11 | 12 => (doing == 12, 0.0, left),
+        13 => (true, 0.0, 0.0),
+        _ => return None,
+    };
+    Some(Breakdown {
+        crash,
+        runs_out,
+        stands,
+    })
 }
 
 /// The original leaves the mark of its text field in a name that was typed.
@@ -402,7 +431,7 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             pace: view(data, PACE_AT),
             famous: famous(data),
             priority: word(data, PRIORITY_AT)?,
-            broken_down: BROKEN_DOWN.contains(&word(data, DOING_AT)?),
+            breakdown: breakdown(word(data, DOING_AT)?, view(data, MINUTES_AT)),
         });
     }
     Some(trains)

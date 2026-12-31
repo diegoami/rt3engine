@@ -68,6 +68,8 @@ fn railway() -> Railway {
             extras: Vec::new(),
             along: Default::default(),
             goods: Vec::new(),
+            priority: Default::default(),
+            trouble: None,
             books: Default::default(),
         }],
         ..Railway::default()

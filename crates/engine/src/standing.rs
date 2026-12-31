@@ -12,6 +12,8 @@ use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
 use crate::carriage::{CarChoice, Extras};
+use crate::pull::Trouble;
+use crate::session::Priority;
 use crate::track::{distance, nearest_on_segment, WorldPoint};
 
 /// The version of these rules a new game is started with.
@@ -403,6 +405,9 @@ pub struct Train {
     pub goods: Vec<Goods>,
     /// Its accounts before the game began. A view, not in the digest.
     pub books: TrainBooks,
+    /// What the player told it of who goes first, and a breakdown that it is in.
+    pub priority: Priority,
+    pub trouble: Option<Trouble>,
 }
 
 /// What a train did before the game began: what it brought, its upkeep and its fuel, both less
@@ -441,6 +446,8 @@ impl Train {
             run: _,
             books: _,
             goods: _,
+            priority: _,
+            trouble: _,
         } = self;
         writeln!(
             out,
@@ -703,6 +710,15 @@ pub trait Catalogue {
 }
 
 impl Railways {
+    /// Has all trains go by normal priority, and none broken down, as the games do that were
+    /// begun before these were read.
+    pub fn forget_what_holds_trains(&mut self) {
+        let all = self.own.iter_mut().chain(&mut self.others);
+        for train in all.flat_map(|railway| &mut railway.trains) {
+            (train.priority, train.trouble) = (Priority::default(), None);
+        }
+    }
+
     /// Leaves it open whether stops where each car is chosen by itself stay so. Without that
     /// they take any cargo, and are counted among what is left out.
     pub fn choose_by_car(&mut self, keeps: bool) {
@@ -981,6 +997,17 @@ fn taken_over(
             pace: train.pace,
         },
         goods: goods.collect(),
+        priority: match train.priority {
+            0 => Priority::Stopped,
+            1 => Priority::Low,
+            3 => Priority::High,
+            _ => Priority::Normal,
+        },
+        trouble: train.breakdown.map(|one| Trouble {
+            crash: one.crash,
+            runs_out: one.runs_out,
+            stands: one.stands,
+        }),
     }
 }
 

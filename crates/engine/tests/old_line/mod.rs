@@ -109,6 +109,8 @@ pub fn train_to_town(at: Option<WorldPoint>) -> Train {
         extras: Vec::new(),
         along: Default::default(),
         goods: Vec::new(),
+        priority: Default::default(),
+        trouble: None,
         books: Default::default(),
     }
 }

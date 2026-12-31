@@ -35,7 +35,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, CARS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
-    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
+    HELD_SINCE, OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -563,6 +563,9 @@ pub(crate) fn import_session(
     let mut railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
     railways.choose_by_car(state >= CARS_SINCE);
+    if state < HELD_SINCE {
+        railways.forget_what_holds_trains();
+    }
     if state < EXTRAS_SINCE {
         let all = railways.own.iter_mut().chain(&mut railways.others);
         let trains = all.flat_map(|railway| &mut railway.trains);
@@ -1024,6 +1027,8 @@ pub(crate) fn start_map_session(
             // No map of the installation has such a stop.
             if let Some(railways) = &mut read {
                 railways.choose_by_car(false);
+                // Two trains of *Japan Trembles* are stopped on it.
+                railways.forget_what_holds_trains();
             }
             read.ok_or("the railways that stand on it do not read".to_string())
         })

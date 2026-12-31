@@ -247,6 +247,102 @@ fn the_train_of_a_save_of_9801_runs() {
     );
 }
 
+/// A train that the player stopped stays, and one that has broken down stands for the time it has
+/// left, or is gone: what the original has at `+0xd8`, `+0xe8` and `+0xec` of a train, written
+/// into copies of a save. A game begun before that goes on as if none of it were there.
+#[test]
+fn what_holds_a_train_of_a_save_holds_it_here() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let plain = fs::read(&path).expect("the save");
+    let record = &rt3_kit::rail::trains(&plain).expect("trains").records[0].data;
+    let at = plain
+        .windows(record.len())
+        .position(|bytes| bytes == record.as_slice())
+        .expect("the train");
+    let with = |tag: &str, priority: i32, doing: Option<(i32, f32)>| {
+        let mut bytes = plain.clone();
+        bytes[at + 0xd8..at + 0xdc].copy_from_slice(&priority.to_le_bytes());
+        if let Some((doing, minutes)) = doing {
+            bytes[at + 0xe8..at + 0xec].copy_from_slice(&doing.to_le_bytes());
+            bytes[at + 0xec..at + 0xf0].copy_from_slice(&minutes.to_le_bytes());
+            // One that has run out has no speed, in the three saves at hand with one.
+            if doing != 17 {
+                bytes[at + 0xcc..at + 0xd0].copy_from_slice(&0_f32.to_le_bytes());
+            }
+        }
+        let pair = Pair::new(&format!("held-{tag}"), VANILLA);
+        let save = pair.dir.join("held.gms");
+        fs::write(&save, bytes).expect("a copy");
+        let begun = pair.begin(&save);
+        let said = String::from_utf8_lossy(&begun.stderr).into_owned();
+        assert!(begun.status.success(), "{tag}: {said}");
+        pair
+    };
+    let moves = |session: &mut engine::session::Session, ticks: u64| {
+        let mut far = 0.0;
+        for _ in 0..ticks {
+            session.step();
+            far += session.trains().iter().map(|one| one.moved).sum::<f64>();
+        }
+        far
+    };
+    use engine::session::Priority;
+    let plain = with("plain", 2, None);
+    assert!(moves(&mut plain.open(), 60) > 0.0);
+    let stopped = with("stopped", 0, None);
+    let mut session = stopped.open();
+    assert_eq!(session.trains()[0].priority, Some(Priority::Stopped));
+    assert_eq!(moves(&mut session, 60), 0.0);
+    for (number, priority) in [(1, Priority::Low), (3, Priority::High)] {
+        let session = with(priority.word(), number, None).open();
+        assert_eq!(session.trains()[0].priority, Some(priority));
+    }
+
+    // Three days and a half to stand, of 1,440 minutes each.
+    let broken = with("broken", 2, Some((11, 5_040.0)));
+    let mut session = broken.open();
+    let trouble = |session: &engine::session::Session| {
+        let trains = session.trains();
+        trains[0].haul.expect("what it pulls").trouble
+    };
+    let begun = trouble(&session).expect("it is broken down");
+    assert_eq!(
+        (begun.crash, begun.runs_out, begun.stands),
+        (false, 0.0, 5_040.0)
+    );
+    assert_eq!(moves(&mut session, 1), 0.0);
+    let mut ticks = 1;
+    while trouble(&session).is_some() {
+        assert!(ticks < 60, "it stands on");
+        assert_eq!(moves(&mut session, 1), 0.0);
+        ticks += 1;
+    }
+    assert!(moves(&mut session, 60) > 0.0, "and goes on");
+    // Running out: it stands for its time after that.
+    let runs_out = with("runs-out", 2, Some((17, 900.0)));
+    let begun = trouble(&runs_out.open()).expect("trouble");
+    assert_eq!((begun.runs_out, begun.stands), (900.0, 23_040.0));
+    let mut crashed = with("crashed", 2, Some((12, 900.0))).open();
+    assert_eq!(crashed.trains().len(), 1);
+    crashed.step_ticks(10);
+    assert!(crashed.trains().is_empty(), "a crashed train is gone");
+
+    // The first eleven versions of an import took none of it.
+    let first = plain.checkpoint()["state_sha256"].clone();
+    for pair in [stopped, runs_out] {
+        let mut kept = pair.checkpoint();
+        assert_ne!(kept["state_sha256"], first);
+        assert_eq!(kept["boot"]["save_state"], 12);
+        kept["boot"]["save_state"] = json!(11);
+        kept["state_sha256"] = first.clone();
+        let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
+        fs::write(&pair.files()[0], text).expect("written");
+        assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], first);
+    }
+}
+
 /// One kept game of each kind goes on to the state it came to when it was made.
 #[test]
 fn kept_games_from_saves_go_on_as_they_were() {

@@ -452,7 +452,7 @@ fn the_page_names_what_this_save_loses() {
     let plain = said(&ground, &from, (WIDTH, HEIGHT));
     assert!(plain.iter().any(|one| one.contains("the chairman's name")));
     assert!(
-        !plain.iter().any(|one| one.contains("your stop of")),
+        !plain.iter().any(|one| one.contains("margin call")),
         "{plain:?}"
     );
 
@@ -466,9 +466,7 @@ fn the_page_names_what_this_save_loses() {
     let train = place(&bytes, &trains[0].data);
     let you = rt3_kit::players::read(&bytes).expect("players").records;
     let you = place(&bytes, &you[0].data);
-    // Stopped, broken down and famous; a call of the broker's; a year that is over.
-    bytes[train + 0xd8..train + 0xdc].copy_from_slice(&0_i32.to_le_bytes());
-    bytes[train + 0xe8..train + 0xec].copy_from_slice(&0x0b_i32.to_le_bytes());
+    // Famous; a call of the broker's; a year that is over.
     bytes[train + 0x1a1] = 1;
     bytes[you + 0x296..you + 0x29a].copy_from_slice(&1_i32.to_le_bytes());
     bytes[you + 0x1e9..you + 0x1f1].copy_from_slice(&5_000.0_f64.to_le_bytes());
@@ -479,8 +477,6 @@ fn the_page_names_what_this_save_loses() {
         let nor = said.iter().find(|one| one.starts_with("Nor of this save"));
         let nor = nor.expect("what it loses");
         for part in [
-            "your stop of 1 train (off again)",
-            "the breakdown of 1 train (running again)",
             "the broker's margin call",
             "what you were worth in past years",
         ] {
@@ -488,15 +484,6 @@ fn the_page_names_what_this_save_loses() {
         }
         assert!(said.iter().any(|one| one.contains("of yours Train ")));
     }
-    // One with another priority than normal is told apart from one that is stopped.
-    bytes[train + 0xd8] = 3;
-    fs::write(&save, &bytes).expect("a save");
-    let high = said(&ground, &save, (WIDTH, HEIGHT)).join(" ");
-    assert!(
-        high.contains("the priority of 1 train (now normal)"),
-        "{high}"
-    );
-    assert!(!high.contains("your stop of"), "{high}");
 }
 
 /// The save of `the_longest_page_has_room` with the record's mark on more trains, as the

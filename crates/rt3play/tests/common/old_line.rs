@@ -68,6 +68,8 @@ pub fn game_over(session: Session) -> Session {
         extras: Vec::new(),
         along: Default::default(),
         goods: Vec::new(),
+        priority: Default::default(),
+        trouble: None,
         books: Default::default(),
     };
     let own = Railway {

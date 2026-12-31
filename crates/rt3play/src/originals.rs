@@ -301,34 +301,7 @@ pub const LEFT_OUT: &str = "Not taken over: where passengers would change trains
 
 /// What else this save has that a game begun from it goes without, each in a few words.
 fn left_behind(session: &Session, bytes: &[u8]) -> Vec<String> {
-    let trains = |count: usize| match count {
-        1 => "1 train".to_string(),
-        count => format!("{count} trains"),
-    };
-    let standing = rt3_kit::standing::read(bytes);
-    let own = standing.as_ref().map_or(Vec::new(), |standing| {
-        let all = standing.trains.iter();
-        all.filter(|one| Some(one.owner) == standing.player)
-            .collect()
-    });
-    let count =
-        |has: &dyn Fn(&rt3_kit::standing::Train) -> bool| own.iter().filter(|one| has(one)).count();
     let mut left = Vec::new();
-    let stopped = count(&|one| one.priority == 0);
-    if stopped > 0 {
-        left.push(format!("your stop of {} (off again)", trains(stopped)));
-    }
-    let other = count(&|one| one.priority == 1 || one.priority == 3);
-    if other > 0 {
-        left.push(format!("the priority of {} (now normal)", trains(other)));
-    }
-    let broken = count(&|one| one.broken_down);
-    if broken > 0 {
-        left.push(format!(
-            "the breakdown of {} (running again)",
-            trains(broken)
-        ));
-    }
     let players = rt3_kit::players::read(bytes);
     let you = players.and_then(|players| players.records.into_iter().next());
     if let Some(you) = you {

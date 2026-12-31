@@ -2262,10 +2262,12 @@ impl Session {
             };
             let owned = fleet.trains.last_mut().expect("just bought");
             owned.stands = train.at;
+            owned.priority = train.priority;
             if let Some(pulled) = &mut owned.pulled {
                 let haul = &mut pulled.haul;
                 (haul.bought, haul.water) = (train.bought, train.water);
                 (haul.sand, haul.oil) = (train.sand, train.oil);
+                haul.trouble = train.trouble;
             }
             if self.saved_calendar.is_some() {
                 owned.keep_accounts(&train.books, year);

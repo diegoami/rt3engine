@@ -193,13 +193,25 @@ Read from what the import takes against what the records have, 2026-12-31. **The
 | --- | --- | --- |
 | Where passengers on their way would change trains | they find their way anew | [express-v1.md](express-v1.md) |
 | A question that was open | it is not asked again; nor is it in the original | played |
-| **A train's priority**, `+0xd8` | every train is *normal*. One that was stopped sets off | static, and tried on a save that was changed |
-| **A breakdown**, `+0xe8` | a train that stood broken down goes on at once | static, and tried on two saves that have one |
 | **A margin call** that was open, the player's `+0x296` | it is forgotten; a new one comes if the debt stays | static |
 | The player's worth in past years | what they were worth as last year ended is not told until a year has ended | seen: ten years in the save, none here |
 | Stops at a bare point of the track, locomotives that the game does not know, and the like | the train goes without the stop, or is not there. The first card says it too | counted by the import |
 | The chairman's name | it is *The Chairman* | static |
 | The newspapers of before | the log begins with the save | static |
+
+## What holds a train
+
+Since `save_state` 12 (2026-12-31). A train keeps its priority, and one that the player had stopped stays where it is. One that has broken down stands for the time it has left. Until now all went by normal priority and all ran.
+
+| What | In a train's record | Level |
+| --- | --- | --- |
+| Its priority | `+0xd8`: 0 stopped, 1 low, 2 normal, 3 high ([train-priority-v1.md](train-priority-v1.md)) | read and seen |
+| A breakdown | `+0xe8`: 17 it runs out, then 11 it stands; 18 and 12 the same before it is gone, 13 it is gone | static, `0x004a71d0`, `0x004ad922`, `0x004adb82`, `0x004b1b16`, `0x004b1c32` |
+| The minutes left of that | `+0xec`, from 18,720 to run out and from 23,040 to stand | static. **Corroborated:** 5,659, 16,815 and 18,292 in three trains that stand, all with a speed of 0; 16,537 in one that runs out before a crash, still at 9.6 miles an hour |
+
+These are the numbers that the engine has for its own breakdowns ([train-movement-v1.md](train-movement-v1.md#breakdowns)). Test: `what_holds_a_train_of_a_save_holds_it_here`. A game kept with an earlier version goes on without, to its own states.
+
+**Games of a map are as they were.** Two trains of *Japan Trembles* are stopped on the map itself; here they run.
 
 ## A stop where each car is chosen by itself
 
