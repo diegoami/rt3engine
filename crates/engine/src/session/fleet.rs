@@ -1299,7 +1299,7 @@ struct Wear {
 fn wear(
     fleet: &mut Fleet,
     rule: &Rule,
-    draws: Option<SplitMix64>,
+    (draws, breaks): (Option<SplitMix64>, bool),
     bills: bool,
     has_costs: bool,
 ) -> Wear {
@@ -1337,7 +1337,11 @@ fn wear(
                 .trip
                 .as_ref()
                 .is_some_and(|trip| is_among(&trip.movement.path, head, &fleet.theirs));
-            let draw = || wear.draws.unit();
+            // Where none breaks down nothing is drawn for it.
+            let draw = || match breaks {
+                true => wear.draws.unit(),
+                false => f64::INFINITY,
+            };
             let when = (when.0, when.1, on_theirs);
             haul.pass(&puller, &pulled.load, &pulled.way.slopes, way, when, draw);
         }
@@ -2854,7 +2858,7 @@ impl Session {
             let after = wear(
                 &mut fleet,
                 &rule,
-                self.draws(),
+                (self.draws(), self.trains_break_down()),
                 week_ends && !by_the_week,
                 self.prices.is_some(),
             );

@@ -31,8 +31,8 @@ use engine::laying::{BridgeChoice, Laying, Tunnels};
 use engine::level::Level;
 use engine::money::{Deal, Loss, MoneyRefusal};
 use engine::session::{
-    ChairOutlook, Look, NoWay, Priority, Refusal as OrderRefusal, SavedPositionBasis, Session,
-    SessionOrder, StationSize, TimedOrder, SESSION_VERSION,
+    ChairOutlook, Look, NoWay, Priority, Refusal as OrderRefusal, Sandbox, SavedPositionBasis,
+    Session, SessionOrder, StationSize, TimedOrder, SESSION_VERSION,
 };
 use engine::site::{station_marks, StationMark};
 use engine::track::{BuildTrackPath, Join, Stretch};
@@ -88,9 +88,15 @@ const CHECKPOINT_FIELDS: [&str; 13] = [
 
 /// Since this one sines and angles are the engine's own and the same everywhere.
 const ANGLES: &str = "angles";
+/// The year a game begins in, where it is not the one its map proposes.
+const START_YEAR: &str = "start_year";
+/// What was chosen of a sandbox as it began, with the version of its rules.
+const SANDBOX: &str = "sandbox";
 
 /// The fields of the checkpoint's `boot` object.
-const BOOT_FIELDS: [&str; 43] = [
+const BOOT_FIELDS: [&str; 45] = [
+    START_YEAR,
+    SANDBOX,
     ANGLES,
     LEVEL,
     COUNTS,
@@ -229,6 +235,14 @@ pub enum Action {
         seed: u64,
         costs: bool,
         computer_players: u8,
+    },
+    /// A new game with everything that can be chosen of it.
+    InitMapChosen {
+        map: String,
+        months: u32,
+        seed: u64,
+        costs: bool,
+        choices: Choices,
     },
     Step {
         ticks: u64,
@@ -435,6 +449,8 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused a `ReplaceLocomotive`.
     ReplaceRefused(String),
+    /// The engine refused a `SetSandbox`.
+    SandboxRefused(String),
     /// The engine refused a `FoundCompany`.
     FoundingRefused(String),
     /// The engine refused a `HeadFor`.
@@ -477,6 +493,7 @@ impl fmt::Display for Refusal {
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::ReplaceRefused(detail) => ("ReplaceRefused", detail),
+            Refusal::SandboxRefused(detail) => ("SandboxRefused", detail),
             Refusal::FoundingRefused(detail) => ("FoundingRefused", detail),
             Refusal::HeadRefused(detail) => ("HeadRefused", detail),
             Refusal::NameRefused(detail) => ("NameRefused", detail),
@@ -535,6 +552,8 @@ where
     let mut computer_players = None;
     let mut level = None;
     let mut opening = None;
+    let mut start_year = None;
+    let mut sandbox: Option<Sandbox> = None;
     let mut order = None;
     let mut route_from: Option<usize> = None;
     let mut route_to: Option<usize> = None;
@@ -621,6 +640,22 @@ where
                     format!("{command}: --level needs easy, normal, hard or expert, got {text}")
                 })?);
             }
+            "--start-year" if name == "init" => {
+                let text = value(&mut args, "--start-year")?;
+                start_year =
+                    Some(text.parse::<u32>().map_err(|_| {
+                        format!("{command}: --start-year needs a year, got {text}")
+                    })?);
+            }
+            "--sandbox" if name == "init" => sandbox = Some(sandbox.unwrap_or_default()),
+            "--any-locomotive" | "--breakdowns" | "--no-growth" if name == "init" => {
+                let chosen = sandbox.get_or_insert_default();
+                match arg.as_str() {
+                    "--any-locomotive" => chosen.any_locomotive = true,
+                    "--breakdowns" => chosen.breakdowns = true,
+                    _ => chosen.no_growth = true,
+                }
+            }
             "--opening" if name == "init" => {
                 let text = value(&mut args, "--opening")?;
                 let (least, most) = engine::freight::OPENING_NUMBERS;
@@ -695,6 +730,22 @@ where
                 Some(_) if !costs => {
                     return Err(format!("{command}: --level goes with --costs"));
                 }
+                _ if sandbox.is_some() && costs => {
+                    return Err(format!("{command}: --sandbox goes without --costs"));
+                }
+                _ if start_year.is_some() || sandbox.is_some() => Action::InitMapChosen {
+                    map,
+                    months,
+                    seed,
+                    costs,
+                    choices: Choices {
+                        computer_players,
+                        level,
+                        opening,
+                        start_year,
+                        sandbox,
+                    },
+                },
                 _ if opening.is_some() => Action::InitMapOpened {
                     number: opening.expect("checked"),
                     level,
@@ -722,6 +773,11 @@ where
         }
         "init" if level.is_some() => {
             return Err(format!("{command}: --level goes with --map alone"));
+        }
+        "init" if start_year.is_some() || sandbox.is_some() => {
+            return Err(format!(
+                "{command}: --start-year and --sandbox go with --map alone"
+            ));
         }
         "init" if opening.is_some() => {
             return Err(format!("{command}: --opening goes with --map alone"));
@@ -833,9 +889,9 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             *costs,
-            Setup {
+            Choices {
                 computer_players: *computer_players,
-                ..Setup::default()
+                ..Choices::default()
             },
             report,
         ),
@@ -851,10 +907,10 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             true,
-            Setup {
+            Choices {
                 computer_players: *computer_players,
                 level: Some(*level),
-                opening: None,
+                ..Choices::default()
             },
             report,
         ),
@@ -872,13 +928,21 @@ pub(crate) fn dispatch(
             *months,
             *seed,
             *costs,
-            Setup {
+            Choices {
                 computer_players: *computer_players,
                 level: *level,
                 opening: Some(*number),
+                ..Choices::default()
             },
             report,
         ),
+        Action::InitMapChosen {
+            map,
+            months,
+            seed,
+            costs,
+            choices,
+        } => init_map(&command, map, *months, *seed, *costs, *choices, report),
         Action::Step { ticks } => step(&command, *ticks),
         Action::SetHorizon { months } => {
             commit_order(&command, SessionOrder::SetHorizon { months: *months })
@@ -976,6 +1040,7 @@ fn require_log_directory(command: &Job) -> Result<(), Refusal> {
         Action::Init { .. }
             | Action::InitMap { .. }
             | Action::InitMapOn { .. }
+            | Action::InitMapChosen { .. }
             | Action::ImportSave { .. }
     ) {
         return Ok(());
@@ -1094,16 +1159,25 @@ enum BootSource {
         opening_number: Option<u32>,
         community: Option<u32>,
         level: Option<Level>,
+        /// Absent where it is the year the map proposes.
+        start_year: Option<u32>,
+        sandbox: Option<Sandbox>,
     },
 }
 
 /// What is chosen of a new game beside its map, seed and length.
-#[derive(Debug, Clone, Copy, Default)]
-struct Setup {
-    computer_players: u8,
-    level: Option<Level>,
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub computer_players: u8,
+    pub level: Option<Level>,
     /// The number its towns are drawn from, else the seed's.
-    opening: Option<u32>,
+    pub opening: Option<u32>,
+    /// The year it begins in, else the one that is proposed: the map's, and for a sandbox
+    /// [`engine::session::SANDBOX_YEAR`].
+    pub start_year: Option<u32>,
+    /// Makes a game without costs a sandbox as the original has it, which looks at no event of
+    /// the map. Without it one without costs has the map's goal, as such games always had.
+    pub sandbox: Option<Sandbox>,
 }
 
 /// The versions of the rules that a game begun from a save's state is played by.
@@ -1461,6 +1535,8 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             opening_number,
             community,
             level,
+            start_year,
+            sandbox,
         } => {
             value["boot"]["map"] = json!(name);
             value["boot"]["map_sha256"] = json!(sha256);
@@ -1577,6 +1653,17 @@ fn checkpoint_value(boot: &Recorded, session: &Session, log: &[u8], state_sha256
             // Absent in a sandbox, and in every game made before there were levels.
             if let Some(level) = level {
                 value["boot"][LEVEL] = json!(level.number());
+            }
+            // Absent in the year the map proposes, and in every game made before there was a
+            // choice. The session's digest has the year of them all.
+            if let Some(year) = start_year {
+                value["boot"][START_YEAR] = json!(year);
+            }
+            // Absent with costs, and in games without them from before.
+            if let Some(chosen) = sandbox {
+                let mut chosen = sandbox_json(*chosen);
+                chosen["version"] = json!(engine::session::SANDBOX_VERSION);
+                value["boot"][SANDBOX] = chosen;
             }
         }
     }
@@ -1823,6 +1910,8 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 COMPUTER_PLAYERS,
                 OPENING,
                 OPENING_NUMBER,
+                START_YEAR,
+                SANDBOX,
             ];
             // A game begun from a save's state names the rest too.
             let of_a_state = [
@@ -1983,6 +2072,15 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                     )))
                 }
             };
+            let start_year = match boot.contains_key(START_YEAR) {
+                true => Some(u32_field(boot, START_YEAR, what)?),
+                false => None,
+            };
+            let sandbox = boot.get(SANDBOX).map(|kept| kept_sandbox(kept, what));
+            let sandbox = sandbox.transpose()?;
+            if sandbox.is_some() && costs {
+                return Err(corrupt(format!("{what} is of a sandbox with costs")));
+            }
             BootSource::Map {
                 name: name.to_string(),
                 sha256: digest_field(boot, "map_sha256", what)?,
@@ -2047,6 +2145,8 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 opening_number,
                 community,
                 level,
+                start_year,
+                sandbox,
             }
         }
         _ => {
@@ -2220,6 +2320,7 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::SetPriority { train, priority } => {
             json!({"set-priority": {"priority": priority.word(), "train": train}})
         }
+        SessionOrder::SetSandbox(chosen) => json!({"set-sandbox": sandbox_json(*chosen)}),
         SessionOrder::FoundCompany {
             own,
             outside,
@@ -2786,6 +2887,24 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                     format!("bad priority {priority}: stopped, low, normal or high")
                 })?,
             })
+        }
+        "set-sandbox" => {
+            let names = ["any_locomotive", "breakdowns", "no_growth"];
+            let mut found = [false; 3];
+            for ((value, called), found) in members(fields, &names, name)?
+                .iter()
+                .zip(names)
+                .zip(&mut found)
+            {
+                let given = value.as_bool();
+                *found = given.ok_or_else(|| format!("bad {called} {value}: true or false"))?;
+            }
+            let [any_locomotive, breakdowns, no_growth] = found;
+            Ok(SessionOrder::SetSandbox(Sandbox {
+                any_locomotive,
+                breakdowns,
+                no_growth,
+            }))
         }
         "found-company" => {
             let [emblem, called, outside, own] =
@@ -3575,6 +3694,8 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
             opening_number,
             community,
             level,
+            start_year,
+            sandbox,
         } => start_map_session(
             &source,
             name,
@@ -3614,6 +3735,8 @@ fn boot(recorded: &Recorded, source: Option<Source>) -> Result<Session, Refusal>
                 }),
                 community: *community,
                 level: *level,
+                start_year: *start_year,
+                sandbox: *sandbox,
             },
         )
         .map_err(|failure| match failure {
@@ -3787,6 +3910,10 @@ fn summary(recorded: &Recorded, session: &Session) -> Value {
             "cash": purse.cash,
             "net_worth": session.net_worth(),
         });
+    }
+    if let Some(chosen) = session.sandbox() {
+        value[SANDBOX] = sandbox_json(chosen);
+        value["date"] = json!(session.date().map(|date| date.to_string()));
     }
     if let Some(lost) = session.company_lost_on() {
         value["company_lost"] = json!(lost.to_string());
@@ -4049,7 +4176,7 @@ fn init_map(
     months: u32,
     seed: u64,
     costs: bool,
-    setup: Setup,
+    setup: Choices,
     report: bool,
 ) -> Result<(), Refusal> {
     if same_file_path(&command.checkpoint, &command.log) {
@@ -4095,11 +4222,13 @@ fn new_map_game(
     months: u32,
     seed: u64,
     costs: bool,
-    Setup {
+    Choices {
         computer_players,
         level,
         opening,
-    }: Setup,
+        start_year,
+        sandbox,
+    }: Choices,
     (session_id, log): (String, String),
 ) -> Result<Recorded, Refusal> {
     let bytes = read_map(root, map)?;
@@ -4131,6 +4260,11 @@ fn new_map_game(
         )
         .into());
     }
+    if sandbox.is_some() && (costs || !whole) {
+        return Err(format!("init: {map} with costs or fares of its own is no sandbox").into());
+    }
+    let years = years_of(&bytes, map)?;
+    let start_year = chosen_year(map, start_year, years, sandbox.is_some())?;
     let rivals = if whole && costs {
         let version = engine::rivals::RIVALS_VERSION;
         let start = rt3_kit::rivals::read_start(&bytes, computer_players);
@@ -4197,6 +4331,8 @@ fn new_map_game(
             community: None,
             // A sandbox has no costs, and *Go West!* fares of its own.
             level: (whole && costs).then(|| level.unwrap_or_default()),
+            start_year,
+            sandbox,
         },
         inputs: BootInputs {
             months,
@@ -4208,6 +4344,105 @@ fn new_map_game(
             angles: Angles::default(),
         },
         saved_position_basis: SavedPositionBasis::TrainAnchor,
+    })
+}
+
+/// The years a game can begin in, and the one that is proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartYears {
+    pub least: u32,
+    pub most: u32,
+    pub proposed: u32,
+}
+
+impl StartYears {
+    /// Of a sandbox, on every map.
+    pub const SANDBOX: StartYears = StartYears {
+        least: engine::session::SANDBOX_YEARS[0],
+        most: engine::session::SANDBOX_YEARS[1],
+        proposed: engine::session::SANDBOX_YEAR,
+    };
+
+    /// The year one step of the original's arrows from another, later or earlier. It stops at
+    /// the ends.
+    pub fn step(self, year: u32, later: bool) -> u32 {
+        let step = engine::session::YEAR_STEP;
+        match later {
+            true => year.saturating_add(step).min(self.most),
+            false => year.saturating_sub(step).max(self.least),
+        }
+    }
+}
+
+fn years_of(bytes: &[u8], map: &str) -> Result<StartYears, Refusal> {
+    let read = rt3_kit::map::year_words_of(bytes);
+    let unread = || Refusal::BootFailed(format!("{map}: its years do not read"));
+    let [least, most, proposed] = read.ok_or_else(unread)?;
+    Ok(StartYears {
+        least,
+        most,
+        proposed,
+    })
+}
+
+/// The years a scenario of the installation leaves open. A sandbox's are
+/// [`StartYears::SANDBOX`].
+pub fn map_start_years(root: &Path, map: &str) -> Result<StartYears, Refusal> {
+    let name = map_name(map).map_err(Refusal::Failed)?;
+    years_of(&read_map(root, &name)?, &name)
+}
+
+/// What a new game records of its year: nothing where it is the one its map proposes, so that
+/// it is the same game whether that was named or not.
+fn chosen_year(
+    map: &str,
+    named: Option<u32>,
+    of_the_map: StartYears,
+    sandbox: bool,
+) -> Result<Option<u32>, Refusal> {
+    let open = match sandbox {
+        true => StartYears::SANDBOX,
+        false => of_the_map,
+    };
+    let year = named.unwrap_or(open.proposed);
+    if named.is_some() && !(open.least..=open.most).contains(&year) {
+        let kind = if sandbox { "a sandbox on " } else { "" };
+        return Err(format!(
+            "init: {kind}{map} begins from {} to {}, not in {year}",
+            open.least, open.most
+        )
+        .into());
+    }
+    Ok((year != of_the_map.proposed).then_some(year))
+}
+
+/// What is chosen of a sandbox, as reports, kept games and orders have it.
+fn sandbox_json(chosen: Sandbox) -> Value {
+    json!({
+        "any_locomotive": chosen.any_locomotive,
+        "breakdowns": chosen.breakdowns,
+        "no_growth": chosen.no_growth,
+    })
+}
+
+fn kept_sandbox(kept: &Value, what: &str) -> Result<Sandbox, Refusal> {
+    let version = u64::from(engine::session::SANDBOX_VERSION);
+    let what = &format!("{what}'s sandbox");
+    let fields = kept
+        .as_object()
+        .ok_or_else(|| corrupt(format!("{what} is not an object")))?;
+    let named = u64_field(fields, "version", what)?;
+    if named != version {
+        return Err(Refusal::CheckpointVersion(format!(
+            "{what} is of version {named}; this rt3ctl reads version {version}"
+        )));
+    }
+    let all = ["version", "any_locomotive", "breakdowns", "no_growth"];
+    only_fields(fields, &all, what)?;
+    Ok(Sandbox {
+        any_locomotive: bool_field(fields, "any_locomotive", what)?,
+        breakdowns: bool_field(fields, "breakdowns", what)?,
+        no_growth: bool_field(fields, "no_growth", what)?,
     })
 }
 
@@ -4230,7 +4465,19 @@ pub fn new_map_session(
     seed: u64,
     costs: bool,
 ) -> Result<Session, String> {
-    map_session(root, map, months, seed, costs, Setup::default())
+    map_session(root, map, months, seed, costs, Choices::default())
+}
+
+/// [`new_map_session`] with everything that can be chosen.
+pub fn new_map_session_chosen(
+    root: &Path,
+    map: &str,
+    months: u32,
+    seed: u64,
+    costs: bool,
+    choices: Choices,
+) -> Result<Session, String> {
+    map_session(root, map, months, seed, costs, choices)
 }
 
 /// [`new_map_session`] with the towns drawn from a named number, as those of an original
@@ -4243,9 +4490,9 @@ pub fn new_map_session_opened(
     costs: bool,
     number: u32,
 ) -> Result<Session, String> {
-    let setup = Setup {
+    let setup = Choices {
         opening: Some(number),
-        ..Setup::default()
+        ..Choices::default()
     };
     map_session(root, map, months, seed, costs, setup)
 }
@@ -4256,7 +4503,7 @@ fn map_session(
     months: u32,
     seed: u64,
     costs: bool,
-    setup: Setup,
+    setup: Choices,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
     new_map_game(root, map, months, seed, costs, setup, no_files)
@@ -4325,7 +4572,7 @@ pub fn new_map_session_of_money(
     version: u32,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    let begun = new_map_game(root, map, 6_000, seed, true, Choices::default(), no_files);
     begun
         .and_then(|mut recorded| {
             if let BootSource::Map { money, .. } = &mut recorded.source {
@@ -4345,7 +4592,7 @@ pub fn new_map_session_but_for(
     rule: &str,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, months, seed, true, Setup::default(), no_files);
+    let begun = new_map_game(root, map, months, seed, true, Choices::default(), no_files);
     let mut recorded = begun.map_err(|refusal| refusal.to_string())?;
     if let BootSource::Map {
         shared_track,
@@ -4372,7 +4619,7 @@ pub fn new_map_session_of_rivals(
     version: u32,
 ) -> Result<Session, String> {
     let no_files = (String::new(), String::new());
-    let begun = new_map_game(root, map, 6_000, seed, true, Setup::default(), no_files);
+    let begun = new_map_game(root, map, 6_000, seed, true, Choices::default(), no_files);
     begun
         .and_then(|mut recorded| {
             if let BootSource::Map { rivals, .. } = &mut recorded.source {
@@ -4447,9 +4694,9 @@ pub(crate) fn experiment_session(
         months,
         seed,
         true,
-        Setup {
+        Choices {
             computer_players: computers,
-            ..Setup::default()
+            ..Choices::default()
         },
         Default::default(),
     )
@@ -4587,6 +4834,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
         OrderRefusal::Replace(refusal) => Refusal::ReplaceRefused(format!("{refusal:?}")),
+        OrderRefusal::Sandbox(refusal) => Refusal::SandboxRefused(format!("{refusal:?}")),
         OrderRefusal::Founding(refusal) => Refusal::FoundingRefused(format!("{refusal:?}")),
         OrderRefusal::Head(refusal) => Refusal::HeadRefused(format!("{refusal:?}")),
         OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
@@ -5879,6 +6127,11 @@ mod tests {
                 priority: Priority::Stopped,
             },
             SessionOrder::HeadFor { train: 3, stop: 1 },
+            SessionOrder::SetSandbox(Sandbox {
+                any_locomotive: true,
+                breakdowns: false,
+                no_growth: true,
+            }),
             SessionOrder::FoundCompany {
                 own: 80_000,
                 outside: 420_000,
@@ -6269,6 +6522,14 @@ mod tests {
                     priority: Priority::High,
                 },
                 r#"{"set-priority":{"priority":"high","train":2}}"#,
+            ),
+            (
+                SessionOrder::SetSandbox(Sandbox {
+                    any_locomotive: false,
+                    breakdowns: true,
+                    no_growth: false,
+                }),
+                r#"{"set-sandbox":{"any_locomotive":false,"breakdowns":true,"no_growth":false}}"#,
             ),
             (
                 SessionOrder::HeadFor { train: 2, stop: 1 },

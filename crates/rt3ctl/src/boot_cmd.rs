@@ -880,6 +880,9 @@ pub(crate) struct MapGame {
     pub community: Option<u32>,
     /// On a level of difficulty, else as before there were any.
     pub level: Option<Level>,
+    /// In another year than the map proposes.
+    pub start_year: Option<u32>,
+    pub sandbox: Option<engine::session::Sandbox>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -923,6 +926,8 @@ pub(crate) fn start_map_session(
         opening,
         community,
         level,
+        start_year,
+        sandbox,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -992,6 +997,7 @@ pub(crate) fn start_map_session(
                     slots: of_freight >= engine::carriage::SLOTS_VERSION,
                     upgrades: map_upgrades,
                     first_loads,
+                    year: start_year,
                 },
             )
         })
@@ -1093,8 +1099,12 @@ pub(crate) fn start_map_session(
             };
             seats.into_iter().map(seat).collect()
         });
-    Session::from_map(world, map.start_year(), rules)
+    Session::from_map(world, start_year.unwrap_or(map.start_year()), rules)
         .and_then(|session| by_angles(session, angles))
+        .and_then(|session| match sandbox {
+            Some(chosen) => session.with_sandbox(chosen),
+            None => Some(session),
+        })
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
             None => Some(session),

@@ -365,10 +365,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Access(reason) => return access(reason),
         Refusal::Industry(reason) => return industry(reason),
         Refusal::Money(reason) => return deal(reason),
-        Refusal::NoCompany => (
-            "You have no company any more",
-            "The scenario is lost. Open an earlier save, or begin again.",
-        ),
+        Refusal::NoCompany => ("You have no company any more", "That is for who runs one."),
         Refusal::Choice(ChoiceRefusal::Open { .. }) => (
             "You are asked something",
             "Answer it first: the clock waits for you.",
@@ -377,6 +374,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Sandbox(_) => ("This is no sandbox", ""),
         Refusal::Founding(reason) => {
             return said(match reason {
                 FoundingRefusal::TooLate => (

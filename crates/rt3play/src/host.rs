@@ -4498,6 +4498,7 @@ impl SessionHost {
                 Priority::Stopped => format!("stopped train {train}"),
                 _ => format!("gave train {train} a {} priority", priority.word()),
             },
+            SessionOrder::SetSandbox(_) => "changed the sandbox".to_string(),
             SessionOrder::FoundCompany { .. } => "founded your company".to_string(),
             SessionOrder::HeadFor { train, .. } => format!("sent train {train} to another stop"),
             SessionOrder::NameTrain { train, .. } => format!("named train {train}"),

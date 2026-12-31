@@ -1,6 +1,6 @@
 # The start of a game: its year, and what a sandbox asks (#764)
 
-Looked up in the original 1.05 on 2026-12-31, in the program and in five games of *Coast to Coast*. **Nothing of this is built yet**: a new game here begins in the year that the map proposes. The saves are private.
+Looked up in the original 1.05 on 2026-12-31, in the program and in five games of *Coast to Coast*. [What is built of it](#here) stands at the end. The saves are private.
 
 ## The year of a scenario
 
@@ -35,3 +35,11 @@ Looked up in the original 1.05 on 2026-12-31, in the program and in five games o
 That the boxes are there and empty was seen; **what they do was read, not seen at work.** The third does not change the start: with it and without, the buildings are those rt3engine places.
 
 **The three are settings of the program, not of the game** (`0x006cec74`, written to its settings by `0x00484910`): no save has them, a sandbox takes those that are set now, and a second place in the program switches them (`0x005000cc`). A game here has to replay by itself, so it must hold them; that will differ from the original.
+
+## Here
+
+- **A year:** `sim session init --map <map> --costs --start-year <year>`, `Choices::start_year`. Any year from the least to the most, not in steps of 5 alone; another is refused with both named. The record of a game has `start_year` where it is not the proposed one, so that a game is the same whether the proposed year was named or not. The digest has the year of every game, as it always had (`scenario-start`). `map_start_years` says what a map leaves open, `StartYears::step` goes as the arrows do.
+- **A sandbox:** `--sandbox`, with `--any-locomotive`, `--breakdowns` and `--no-growth`; `Choices::sandbox`, `Session::sandbox`. Rules `sandbox` 1: the year 1930 where none is named, no event looked at, no goal and no outcome. The record has the choices as the game began. **The order `set-sandbox` changes all three in the running game.**
+- **Its company is there from the first day,** as in the original. It has no cash to show, for nothing costs anything.
+- **What stays as it was:** *Go West!*, every kept game, and a map begun without `--costs` and without `--sandbox`, which has the map's goal and events. The window's *Play sandbox* still begins that kind.
+- **Declared:** a train that has broken down when breakdowns are switched off is repaired as usual. The hour and the weather cannot be held still.

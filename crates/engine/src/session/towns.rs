@@ -357,6 +357,9 @@ impl Session {
 
     /// A month has begun.
     pub(super) fn change_towns(&mut self) {
+        if self.sandbox().is_some_and(|chosen| chosen.no_growth) {
+            return;
+        }
         let Some(carriage) = &self.carriage else {
             return;
         };
