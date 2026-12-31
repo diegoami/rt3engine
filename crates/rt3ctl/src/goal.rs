@@ -3,6 +3,12 @@
 //! objective (*Go West!*) or from the map's own rules
 //! (`docs/evidence/scenario-rules-v1.md`).
 
+mod losses;
+mod relations;
+
+pub use losses::Loss;
+pub use relations::{Need, Partner, Relations, Yearly};
+
 use engine::rules::{Standing, Verdict};
 use engine::session::{Outcome, Place, Session};
 use engine::territory::{NoRights, Way};
@@ -45,6 +51,12 @@ pub struct Goal {
     pub decided: Option<i32>,
     /// The first year in which the date alone loses it, if it is still open then.
     pub lost: Option<i32>,
+    /// Every other way in which the map loses it, as long as no medal is won.
+    pub losses: Vec<Loss>,
+    /// Where a medal asks for a standing with many countries, which each year moves.
+    pub relations: Option<Relations>,
+    /// What is hauled for that standing, in place of `wants`, for one who hauls it.
+    pub(crate) hauls: Vec<Want>,
 }
 
 /// A condition of the medal within reach, and how it stands.
@@ -88,6 +100,17 @@ pub enum What {
     Highest,
     /// No other company but the player's.
     Alone,
+    /// Years that ended with something missing, and how many of them there may be.
+    Missed {
+        now: i64,
+        most: i64,
+    },
+    /// Points with a country, which what is hauled in a year moves.
+    Points {
+        count: i64,
+        now: i64,
+        territory: i32,
+    },
     Loads {
         count: i64,
         now: i64,
@@ -102,7 +125,7 @@ impl What {
     /// Whether it is about places that can be shown on the map.
     pub fn has_places(&self) -> bool {
         match self {
-            What::Line(_) | What::Joined { .. } => true,
+            What::Line(_) | What::Joined { .. } | What::Points { .. } => true,
             What::Loads { cargo, at, .. } => cargo.is_some() || at.is_some(),
             _ => false,
         }
@@ -140,6 +163,7 @@ pub fn places(session: &Session, what: &What) -> Vec<(WorldPoint, String)> {
         What::Joined { place, territory } => {
             town(place).into_iter().chain(land(*territory)).collect()
         }
+        What::Points { territory, .. } => land(*territory).into_iter().collect(),
         What::Loads { cargo, at, .. } => {
             let mut found: Vec<(WorldPoint, String)> = Vec::new();
             let from = at.filter(|(way, _)| *way == Way::From).map(|(_, id)| id);
@@ -200,6 +224,16 @@ pub fn goal(session: &Session) -> Option<Goal> {
     goal_for(session, None)
 }
 
+/// The same for one who plays by it: where a standing with countries is asked, `wants` has the
+/// loads that raise it.
+pub fn goal_to_play(session: &Session) -> Option<Goal> {
+    let mut goal = goal(session)?;
+    if goal.relations.is_some() {
+        goal.wants = std::mem::take(&mut goal.hauls);
+    }
+    Some(goal)
+}
+
 /// Read the same objective pane for a specified medal, even after it expires.
 pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Goal> {
     if let Some(objective) = session.objective() {
@@ -222,6 +256,9 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             first_year: None,
             decided: None,
             lost: None,
+            losses: Vec::new(),
+            relations: None,
+            hauls: Vec::new(),
         });
     }
     let scenario = session.scenario_rules()?;
@@ -259,7 +296,11 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
     let mut never: Vec<&str> = Vec::new();
     // The best medal that can be judged and whose date has not passed.
     let mut within: Option<Asked> = None;
+    let losses = losses::losses(session, start);
+    // Those that would come at the end of a year that begins with the loss.
+    let mut late: Vec<&str> = Vec::new();
     let mut decided: Option<i32> = None;
+    let mut partners: Option<Relations> = None;
     for (medal, name) in MEDALS {
         let verdict = Verdict::Won(medal);
         if !offered.contains(&verdict) {
@@ -290,9 +331,31 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         let mut before = None;
         for one in &standing {
             let counts = one.direct || session.has_events() && sets_what_is_asked(one, &direct);
-            let Some(sum) = sum(one, session, counts) else {
+            if let Some((words, [now, most])) =
+                losses::missed(one, session, start).filter(|_| one.direct)
+            {
+                let missed = Sum {
+                    asked: words.clone(),
+                    order: format!("Have {words}"),
+                    step: format!("{now} so far, {words}"),
+                    done: one.holds == Some(true),
+                    territory: None,
+                    haul: None,
+                    what: What::Missed { now, most },
+                };
+                sums.push((missed, false));
+                continue;
+            }
+            let Some(mut sum) = sum(one, session, counts) else {
                 continue;
             };
+            // What a variable stands for can have a last year of its own.
+            let of_event = |other: &&Standing| !one.direct && other.event.id == one.event.id;
+            let mut others = standing.iter().filter(of_event);
+            if let Some(year) = others.find_map(|other| losses::last_year(other, start)) {
+                sum.asked.push_str(&format!(" by {year}"));
+                sum.step.push_str(&format!(" by {year}"));
+            }
             // The same amount can be asked by several events.
             if sums.iter().all(|(other, _)| other.step != sum.step) {
                 let or = one.condition.join == Join::Or && before == Some(one.event.id);
@@ -314,8 +377,20 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         if sums.iter().any(|(sum, _)| sum.what == What::Alone) {
             alone.push(name);
         }
-        let money = asks(&sums);
-        medals.push((format!("{name}{when}{money}"), asked.clone()));
+        let relations = Relations::asked(session, &direct);
+        let money = match &relations {
+            // What is hauled for them counts anew each year, and is told apart.
+            Some(relations) => format!(", {}", relations.asked_in_words()),
+            None => asks(&sums),
+        };
+        let from = standing.iter().filter_map(|one| deadline(one, start));
+        let from = from.map(|(_, [first, _])| first).max();
+        let sure = losses.iter().filter(|loss| loss.sure);
+        let lost = sure.filter_map(|loss| loss.first).min();
+        match lost.zip(from).is_some_and(|(lost, from)| lost <= from) {
+            true => late.push(name),
+            false => medals.push((format!("{name}{when}{money}"), asked.clone())),
+        }
         let year = session.date().map_or(start, |date| date.year as i32);
         let years = || standing.iter().filter_map(|one| deadline(one, start));
         let first = years().map(|(_, [first, _])| first).max();
@@ -341,6 +416,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
                 last.filter(|year| *year < i32::MAX),
             ];
             within = Some((asked, sums, years));
+            partners = relations;
         }
     }
     let (within, sums, [first_year, last_year]) = within.unwrap_or_default();
@@ -413,6 +489,28 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             None => words,
         });
     }
+    if let Some(year) = losses
+        .iter()
+        .find(|loss| loss.sure)
+        .and_then(|loss| loss.first)
+    {
+        if !late.is_empty() {
+            let medals = late.iter().map(|name| name.to_string());
+            let why = format!("never come: without a medal the map is lost as {year} begins.");
+            let words = format!("{} {why}", list(medals.collect()));
+            unjudged = Some(match unjudged {
+                Some(other) => format!("{other} {words}"),
+                None => words,
+            });
+        }
+    }
+    if let Some(relations) = &partners {
+        let hint = relations.hint();
+        unjudged = Some(match unjudged {
+            Some(other) => format!("{hint} {other}"),
+            None => hint,
+        });
+    }
     let mut cities: Vec<String> = Vec::new();
     for name in within.iter().flat_map(|(towns, _)| towns) {
         if !cities.contains(name) {
@@ -439,7 +537,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
     regions.sort_unstable();
     regions.dedup();
     let many = within.len() + sums.len() > 4;
-    Some(Goal {
+    let mut goal = Goal {
         cities,
         pair,
         objective: match connect(&within) {
@@ -486,7 +584,17 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
             .collect(),
         rights,
         regions,
-    })
+        losses,
+        relations: None,
+        hauls: Vec::new(),
+    };
+    if let Some(relations) = partners {
+        goal.hauls = std::mem::replace(&mut goal.wants, relations.wants());
+        goal.steps = relations.steps();
+        goal.objective = relations.order();
+        goal.relations = Some(relations);
+    }
+    Some(goal)
 }
 
 /// Something a medal asks an amount of, and how much of it is there.

@@ -12,5 +12,5 @@ It was looked through by hand. **`compared` is *yes* for eight maps** of which w
 
 - *Go West!* has no level, and its own fares: it keeps the rules of v0.11.0.
 - *Eastern Canada*, *Rhodes Unfinished*, *Poland*, *Japan Trembles*, *Greenland Growing* and *War Effort* begin with a railway that stands or with money of their own, so their sums are not round.
-- *Germany*, *Mexico* and *Southern Pacific* are lost by the year and something else, and *Alternate USA* by a year that never comes: no year is told.
-- **The goal of *Alternate USA* is told too shortly.** Its loads count for each year anew and raise the company's standing with nine countries by a point; gold is for ten points in all of them. The two amounts of milk to Arizona, and of livestock to Pacifica, are the usual one and one that counts from 1937 to 1944 alone. **Open.**
+- *Germany*, *Mexico* and *Southern Pacific* are lost by the year and something else, and *Alternate USA* by a year that never comes: no year stands in the last column. What else loses a map is in [goals-in-full-v1.md](goals-in-full-v1.md).
+- **Four lines were made anew on 2026-12-31** (#754): *Japan Trembles*, *Mexico*, *Southern Pacific* and *Alternate USA* asked for more than was said.
