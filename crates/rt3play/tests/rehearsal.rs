@@ -204,7 +204,8 @@ impl<'a> Process<'a> {
                 .unwrap_or_else(|| panic!("{target:?} is shown"))
                 .centre();
             let at = (x as f32, y as f32);
-            for down in [false, true, false] {
+            // The pointer rests there, on what the click brought.
+            for down in [false, true, false, false] {
                 launcher.route(&pointer(Some(at), down, 0.0, 0));
             }
             at
