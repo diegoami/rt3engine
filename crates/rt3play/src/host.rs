@@ -5178,9 +5178,9 @@ impl SessionHost {
 
     /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
     /// so many percent brighter. A grade of weather, 0 clear to 8 storms, may be held too.
-    pub fn set_light(&mut self, noon: bool, brighter: u32, weather: Option<u32>) {
+    pub fn set_light(&mut self, hour: Option<u32>, brighter: u32, weather: Option<u32>) {
         let held = weather.map(f64::from);
-        self.glow.set(noon, f64::from(brighter) / 100.0, held);
+        self.glow.set(hour, f64::from(brighter) / 100.0, held);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.

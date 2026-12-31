@@ -54,7 +54,10 @@ pub enum MenuDo {
     Drawer,
     Times,
     Lines,
+    /// Holds the light at noon, or lets it go by; an hour earlier, and one later.
     Light,
+    Earlier,
+    Later,
     Slower,
     Faster,
     Smaller,
@@ -272,7 +275,17 @@ impl Chrome {
                 self.menu.options.music = (self.menu.options.music + 10).min(100);
             }
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
-            MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
+            MenuDo::Light => {
+                let options = &mut self.menu.options;
+                options.hour = match options.hour {
+                    Some(_) => None,
+                    None => Some(options::NOON),
+                };
+            }
+            MenuDo::Earlier | MenuDo::Later => {
+                let by = if what == MenuDo::Later { 1 } else { -1 };
+                self.menu.options.hour = options::hour_beside(self.menu.options.hour, by);
+            }
             MenuDo::Trees => {
                 self.menu.options.trees_aside = !self.menu.options.trees_aside;
             }
@@ -379,7 +392,7 @@ impl Chrome {
             lines,
             times,
             speed,
-            noon,
+            hour,
             night,
             weather,
             trees_aside,
@@ -421,8 +434,15 @@ impl Chrome {
                 one(MenuDo::Lines, lines.words()),
             ),
             (
-                "Time cycles".to_string(),
-                one(MenuDo::Light, options::light_words(noon)),
+                format!("Time cycles: {}", options::light_words(hour)),
+                vec![
+                    (MenuDo::Earlier, "-".to_string()),
+                    (
+                        MenuDo::Light,
+                        if hour.is_some() { "Cycle" } else { "Noon" }.to_string(),
+                    ),
+                    (MenuDo::Later, "+".to_string()),
+                ],
             ),
             (
                 "Weather cycles".to_string(),

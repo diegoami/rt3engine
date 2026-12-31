@@ -213,6 +213,8 @@ fn button(control: Control) -> Button {
             MenuDo::Slower
             | MenuDo::Faster
             | MenuDo::Smaller
+            | MenuDo::Earlier
+            | MenuDo::Later
             | MenuDo::Larger
             | MenuDo::Darker
             | MenuDo::Brighter

@@ -393,6 +393,19 @@ fn a_switch_leaves_it_to_the_corner() {
     let menu = window.chrome.menu_rect().expect("the options");
     assert!(menu.y >= 0 && menu.bottom() <= 480, "{menu:?}");
     shot(&mut window, "options");
+    // The light can be held at any hour, round the clock.
+    window.click_control(Control::Menu(MenuDo::Light), now + 360);
+    assert_eq!(window.chrome.options().hour, Some(12));
+    for _ in 0..13 {
+        window.click_control(Control::Menu(MenuDo::Later), now + 370);
+    }
+    assert_eq!(window.chrome.options().hour, Some(1));
+    settle(&mut window, now + 380);
+    shot(&mut window, "hour");
+    let cut = window.chrome.skin().cut();
+    assert!(cut.is_empty(), "{cut:?}");
+    window.click_control(Control::Menu(MenuDo::Light), now + 390);
+    assert_eq!(window.chrome.options().hour, None);
     window.click_control(show(MenuPage::Windows), now + 400);
     settle(&mut window, now + 450);
     shot(&mut window, "windows");

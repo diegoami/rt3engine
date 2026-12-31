@@ -835,7 +835,7 @@ fn settle(
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, clock.1);
     let set = chrome.options();
-    host.set_light(set.noon, set.night, set.weather);
+    host.set_light(set.hour, set.night, set.weather);
     host.set_trees_aside(set.trees_aside);
     kept.keep(chrome.options());
 }

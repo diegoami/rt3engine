@@ -62,7 +62,7 @@ its light at noon, trees 0.34, a river 0.30, and two buildings 0.55 and 0.72. So
 ## The settings
 
 The original's *Time Cycles* has *Normal day/night cycling* and *Frozen at* any full hour (`RT3.lng`, 1906 and 2694 to 2718), and *Brighter Nights* apart from it (3133). Here
-*Esc*, *Options*, *Time cycles* has the first and *Frozen at noon*.
+*Esc*, *Options*, *Time cycles* has the same since 2026-12-31 ([#764](https://github.com/diegoami/rt3engine/issues/764), no. 9): *-* and *+* go an hour back and on, round the clock, and the button between them holds noon or lets the hours go by. It is for every game and not for a sandbox alone, and only the graphics card's picture has light and night. Looked at on Linux at 6am, noon, 6pm and midnight. An older program reads every hour but noon as cycling.
 
 Its *Night Extra Brightness* goes from 0 % ("Darkest possible night") to 100 % in steps of 10 %, and ours does the same. Most of this note was measured at 0 %. *Brighter Nights*, a box beside it, was not looked at.
 
