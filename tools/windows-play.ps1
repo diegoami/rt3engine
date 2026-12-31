@@ -74,7 +74,7 @@ $plans = Join-Path $Out "plans"
 foreach ($card in Get-CimInstance Win32_VideoController) {
     Write-Host "     card: $($card.Name), driver $($card.DriverVersion)"
 }
-$kept = $env:RT3_HOME, $env:RT3_REHEARSAL
+$kept = $env:RT3_HOME, $env:RT3_REHEARSAL, $env:RT3_REHEARSAL_RENDERER
 Push-Location $here
 try {
     [string[]]$profileOf = "--release"
@@ -84,13 +84,15 @@ try {
         $Bin = Join-Path $here "target\release"
     }
     $env:RT3_REHEARSAL = $plans
+    # The card has another camera than the processor: who draws the game makes the plan.
+    $env:RT3_REHEARSAL_RENDERER = if ($Renderer) { $Renderer } else { "auto" }
     if (-not $StartOnly) { $env:RT3_HOME = $Install }
     [string[]]$tests = @()
     if ($StartOnly) { $tests += "start_screen" }
     Run "rehearsing" { cargo test @profileOf -p rt3play --test rehearsal @tests }
 } finally {
     Pop-Location
-    $env:RT3_HOME, $env:RT3_REHEARSAL = $kept
+    $env:RT3_HOME, $env:RT3_REHEARSAL, $env:RT3_REHEARSAL_RENDERER = $kept
 }
 
 $names = @("start-640x480", "start-800x600")

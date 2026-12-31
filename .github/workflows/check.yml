@@ -59,3 +59,7 @@ jobs:
       # What needs an installation or a screen skips itself.
       - name: Test the window and the tools
         run: cargo test --no-fail-fast -p rt3play -p rt3ctl
+      - name: Test the engine
+        run: |
+          cargo test -p engine
+          cargo test --release -p engine --test same_everywhere -- --nocapture

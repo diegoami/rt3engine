@@ -32,7 +32,9 @@
     screen alone, as the project's own checks do on Windows.
 
     Where a graphics card draws the world, the part of the window in which the world is
-    seen is not compared, for the card's pixels are not the processor's. The rest is.
+    seen is not compared, for its sea moves. The rest is. A card has another camera than the
+    processor, so the plan must be made by the same: RT3_REHEARSAL_RENDERER=auto for the
+    test, as windows-play.ps1 does.
 
     Windows enlarges a program like this one on a screen set to more than 100 %. The script
     has it opened at its own size, so that a pixel is a pixel. Where Windows enlarges it all
@@ -597,6 +599,10 @@ try {
                 Start-Sleep -Milliseconds 1000
                 $drawn = [regex]::Match((Said), "the 3D view is drawn[^\r\n]*").Value
                 Write-Host "     ${part}: $drawn"
+                $card = $drawn -match "drawn on "
+                if ($card -ne ("$($journey.drawn)" -match "drawn on ")) {
+                    throw "the plan was made with another camera; see RT3_REHEARSAL_RENDERER"
+                }
             }
             # A plan's step rests until words that stand for a moment are gone.
             Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)

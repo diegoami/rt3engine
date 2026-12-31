@@ -18,6 +18,7 @@ use engine::services::Serves;
 use engine::session::Outcome;
 use rt3play::chrome::{Control, List, Rect};
 use rt3play::clock::Speed;
+use rt3play::drawing::Renderer;
 use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
 use rt3play::railway::BankPage;
 use std::fmt::Write as _;
@@ -105,6 +106,8 @@ struct Plan {
     size: (u32, u32),
     steps: String,
     count: usize,
+    /// Who draws the world, in the program's words; empty for the processor.
+    drawn: String,
 }
 
 impl Plan {
@@ -120,6 +123,7 @@ impl Plan {
             size,
             steps: String::new(),
             count: 0,
+            drawn: String::new(),
         }
     }
 
@@ -145,8 +149,8 @@ impl Plan {
         let Some(dir) = &self.dir else { return };
         let (w, h) = self.size;
         let text = format!(
-            "{{\n  \"kind\": \"{}\",\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
-            self.kind, self.steps
+            "{{\n  \"kind\": \"{}\",\n  \"drawn\": {:?},\n  \"size\": \"{w}x{h}\",\n  \"steps\": [\n{}\n  ]\n}}\n",
+            self.kind, self.drawn, self.steps
         );
         std::fs::write(dir.join("plan.json"), text).expect("written");
     }
@@ -205,7 +209,9 @@ impl<'a> Process<'a> {
             plan.step(part, name, &more, Some(&launcher.draw()));
         }
         let at = press(&mut launcher, target);
-        let Started { chrome, host, .. } = launcher
+        let Started {
+            chrome, mut host, ..
+        } = launcher
             .open(Play {
                 width,
                 height,
@@ -214,6 +220,13 @@ impl<'a> Process<'a> {
                 profile: Default::default(),
             })
             .unwrap_or_else(|| panic!("{target:?} opens: {:?}", launcher.words()));
+        // Whoever draws the real window: a graphics card has another camera, and so other
+        // pixels for a click into the world.
+        if let Some(name) = std::env::var_os("RT3_REHEARSAL_RENDERER") {
+            let renderer = name.to_str().map(str::parse::<Renderer>);
+            let renderer = renderer.expect("a name").expect("one who draws");
+            plan.drawn = renderer.draw(&mut host);
+        }
         let window = Window {
             chrome,
             host,
