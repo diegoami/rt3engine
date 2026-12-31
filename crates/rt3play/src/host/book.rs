@@ -521,7 +521,7 @@ impl SessionHost {
 }
 
 /// What a share stood for, in dollars and cents where it is little.
-fn dollars(sum: f64) -> String {
+pub(crate) fn dollars(sum: f64) -> String {
     let sign = if sum < 0.0 { "-" } else { "" };
     match sum.abs() {
         sum if sum < 9.995 => format!("{sign}${sum:.2}"),

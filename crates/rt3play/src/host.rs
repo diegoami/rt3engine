@@ -29,6 +29,7 @@ pub(crate) use cargomap::colour as on_scale;
 mod book;
 mod bursts;
 mod clearing;
+mod exchange;
 mod in_the_way;
 mod laying;
 mod motion;
@@ -84,7 +85,9 @@ use crate::goal::{self, Goal};
 use crate::landmarks::Style;
 use crate::level;
 use crate::on_card::{self, Near, OnCard};
-pub(crate) use bank::{cents, count, done};
+pub(crate) use bank::{cents, count, done, shortened};
+pub(crate) use book::dollars;
+pub(crate) use exchange::{Traded, MANY};
 
 use crate::railway::{
     BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
@@ -3509,6 +3512,7 @@ impl SessionHost {
             money: session.has_money(),
             companies: self.company_rows(),
             bank: self.bank_view(),
+            exchange: self.open_market(),
             deal: self.deal_card(),
             rights: self.rights_for_sale(),
             wanted: self.wanted,

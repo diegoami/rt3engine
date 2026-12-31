@@ -638,6 +638,7 @@ fn only_looks(control: Control) -> bool {
             | Control::TurnTo(_)
             | Control::CloseBank
             | Control::BankScroll(_)
+            | Control::ShareCurve(_)
             | Control::Log
             | Control::Panels
             | Control::Menu(_)

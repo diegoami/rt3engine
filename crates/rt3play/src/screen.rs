@@ -147,6 +147,7 @@ pub struct Screen {
     /// What was typed by the last poll.
     typed: Typed,
     fresh: Vec<Key>,
+    shifted: bool,
     down: Vec<HostKey>,
     /// What the window lets be heard.
     pub sounds: Sounds,
@@ -194,6 +195,7 @@ pub fn run<T: Send>(
         last: Instant::now(),
         typed: Typed::default(),
         fresh: Vec::new(),
+        shifted: false,
         down: Vec::new(),
         sounds: Sounds::open(),
     };
@@ -374,6 +376,11 @@ impl Screen {
         Chrome::fitting(side(width), side(height))
     }
 
+    /// Whether the shift key was held at the last [`Screen::poll`].
+    pub fn shifted(&self) -> bool {
+        self.shifted
+    }
+
     /// What the mouse and the keys did next, for a picture of this size.
     pub fn poll(&mut self, clock: &Instant, size: (u32, u32)) -> Poll {
         let input = lock(&self.link).queue.next();
@@ -392,6 +399,7 @@ impl Screen {
             text: input.text,
         };
         self.fresh = input.fresh;
+        self.shifted = input.held.shift;
         self.down = keys::acts(&input.down, &[], input.held)
             .into_iter()
             .filter_map(host)

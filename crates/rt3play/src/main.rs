@@ -1398,6 +1398,7 @@ fn play_in(
             (&poll.pointer, poll.t_ms),
             screen.is_active(),
         );
+        chrome.hold_many(screen.shifted());
         let (routed, state) = window::poll(
             &mut chrome,
             &mut host,

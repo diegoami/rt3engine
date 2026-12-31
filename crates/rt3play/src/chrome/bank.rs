@@ -17,20 +17,41 @@ use crate::railway::{BankPage, Step};
 const MOST_ROWS: usize = 4;
 
 /// The state of the sheets.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct BankDesk {
     page: Option<BankPage>,
     asked: Option<Deal>,
     /// The first row of buttons that shows.
     pub(super) first: usize,
+    /// The curves that the stock market shows: the price's at first.
+    pub(super) curves: [bool; 5],
+}
+
+impl Default for BankDesk {
+    fn default() -> BankDesk {
+        BankDesk {
+            page: None,
+            asked: None,
+            first: 0,
+            curves: [true, false, false, false, false],
+        }
+    }
 }
 
 impl Chrome {
     /// Opens a page; `None` closes the sheets.
     pub(super) fn open_bank(&mut self, page: Option<BankPage>) {
+        let market = |page| matches!(page, Some(BankPage::Exchange | BankPage::Stock(_)));
+        // From one company of the market to another the rows stay where they are.
+        let first = match market(page) && market(self.bank.page) {
+            true => self.bank.first,
+            false => 0,
+        };
         self.bank = BankDesk {
             page,
-            ..BankDesk::default()
+            asked: None,
+            first,
+            ..self.bank
         };
     }
 
@@ -59,6 +80,9 @@ impl Chrome {
         self.wants_bank().0?;
         if self.has_an_answer() {
             return None;
+        }
+        if self.market_of().is_some() {
+            return Some(self.market_rect());
         }
         let asked = self.bank.asked.is_some();
         Some(self.sheet(if asked { 190.0 } else { self.bank_height() }))
@@ -130,6 +154,9 @@ impl Chrome {
         let Some(sheet) = self.bank_rect() else {
             return Vec::new();
         };
+        if self.market_of().is_some() {
+            return self.market_buttons();
+        }
         if self.bank.asked.is_some() {
             let mut leave = self.sheet_button(sheet, Control::LeaveAsking);
             let word = self
@@ -186,6 +213,9 @@ impl Chrome {
     /// there are.
     pub(super) fn steps_room(&self) -> Option<(Rect, usize, usize, usize)> {
         let sheet = self.bank_rect().filter(|_| self.bank.asked.is_none())?;
+        if self.market_of().is_some() {
+            return self.market_room();
+        }
         self.railway.bank.as_ref()?;
         let page = self.sheet_page(sheet);
         let top = self.steps_top(page);
@@ -200,7 +230,10 @@ impl Chrome {
 
     /// Scrolls the buttons of the page by rows, no further than its end.
     pub(super) fn scroll_bank(&mut self, by: i32) {
-        let (rows, shown) = self.step_rows();
+        let (rows, shown) = match self.market_room() {
+            Some((_, _, shown, all)) => (all, shown),
+            None => self.step_rows(),
+        };
         let first = self.bank.first.saturating_add_signed(by as isize);
         self.bank.first = first.min(rows - shown);
     }
@@ -210,6 +243,9 @@ impl Chrome {
         let Some(sheet) = self.bank_rect() else {
             return;
         };
+        if self.market_of().is_some() {
+            return self.draw_market(frame, state);
+        }
         self.draw_frame(frame, sheet);
         let page = self.sheet_page(sheet);
         if self.bank.asked.is_some() {

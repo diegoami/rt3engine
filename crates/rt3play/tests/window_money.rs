@@ -90,6 +90,8 @@ fn tidy(window: &Window) {
                 | Control::MakeDeal
                 | Control::LeaveAsking
                 | Control::BankScroll(_)
+                | Control::Trade { .. }
+                | Control::ShareCurve(_)
                 | Control::TurnTo(_)
         )
     };
@@ -241,27 +243,30 @@ fn the_player_deals_in_shares_with_their_own_money() {
     window.click_control(MARKET, 1_000);
     tidy(&window);
     plain(&window);
-    assert_eq!(row(&window, "Your own cash"), "-$10K");
-    assert_eq!(row(&window, "Your 2,000 shares at $55"), "$110K");
-    assert_eq!(row(&window, "You are worth"), "$100K");
-    assert_eq!(row(&window, "You can spend"), "$45K");
-    window.click_control(Control::AskDeal(Deal::BuyShares(1_000)), 1_100);
+    let trade = |buys: bool| Control::Trade {
+        company: None,
+        buys,
+    };
+    let market = window.host.railway().exchange.expect("the market");
+    assert_eq!((market.cash, market.stock), (-10_000, 110_000));
+    assert_eq!((market.power, market.rows[0].price), (45_000, 55));
+    assert_eq!(market.holders, [("You".to_string(), 2_000)]);
+    assert_eq!(market.public, 18_000);
+    let row = &market.rows[0];
+    assert!(!row.buys && row.sells, "{row:?}");
+    window.click_control(trade(true), 1_100);
     let (title, _) = asked(&window);
     assert_eq!(title, "They cost $55K, and you can spend $45K.");
     window.click_control(Control::LeaveAsking, 1_200);
-    window.click_control(Control::AskDeal(Deal::SellShares(1_000)), 1_300);
-    let (title, words) = asked(&window);
-    assert!(title.starts_with("Sell 1,000 shares at $5"), "{title}");
-    assert!(
-        words.contains("You still own 5.0% of the company"),
-        "{words}"
-    );
-    window.click_control(Control::MakeDeal, 1_400);
+    window.click_control(trade(false), 1_300);
+    let said = window.chrome.banner().unwrap_or_default().to_string();
+    assert!(said.starts_with("Sold 1,000 shares at about $5"), "{said}");
+    assert_eq!(last(&window), SessionOrder::Deal(Deal::SellShares(1_000)));
     let purse = window.host.session().purse().unwrap().clone();
     assert_eq!(purse.shares, 1_000);
     assert!(purse.cash > 0);
     // With what they borrow: half of the shares they have secures it.
-    window.click_control(Control::AskDeal(Deal::BuyShares(1_000)), 1_500);
+    window.click_control(trade(true), 1_500);
     let (title, words) = asked(&window);
     assert!(title.starts_with("Buy 1,000 shares at"), "{title}");
     assert!(
@@ -293,12 +298,9 @@ fn a_scenario_that_bars_deals_says_so_and_an_older_game_has_none() {
     };
     let mut window = opened(bars);
     window.click_control(MARKET, 1_000);
-    let page = window.host.railway().bank.expect("a page");
-    assert!(page.steps.is_empty());
-    assert_eq!(
-        page.words,
-        ["This scenario lets nobody buy or sell shares."]
-    );
+    let page = window.host.railway().exchange.expect("the market");
+    assert!(page.rows.iter().all(|row| !row.buys && !row.sells));
+    assert_eq!(page.words, "This scenario lets nobody buy or sell shares.");
     for (page, words) in [
         (BankPage::Bonds, "This scenario lets no company borrow."),
         (BankPage::Shares, "This scenario lets no company sell"),
@@ -484,10 +486,13 @@ fn texas_tea_borrows_and_deals_with_the_mouse_and_keeps_it() {
     click(&mut window, MARKET);
     tidy(&window);
     shot(&mut window, "market");
-    click(&mut window, Control::AskDeal(Deal::SellShares(1_000)));
-    shot(&mut window, "sell-question");
-    click(&mut window, Control::MakeDeal);
-    click(&mut window, Control::AskDeal(Deal::BuyShares(1_000)));
+    let trade = |buys: bool| Control::Trade {
+        company: None,
+        buys,
+    };
+    click(&mut window, trade(false));
+    shot(&mut window, "sold");
+    click(&mut window, trade(true));
     tidy(&window);
     shot(&mut window, "buy-question");
     click(&mut window, Control::LeaveAsking);

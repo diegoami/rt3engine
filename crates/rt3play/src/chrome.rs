@@ -36,6 +36,7 @@ mod cargomap;
 mod ledger;
 mod lists;
 mod log;
+mod market;
 mod menu;
 mod naming;
 mod news;
@@ -63,6 +64,7 @@ use rt3_kit::profile::Profile;
 
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
+use crate::host::Traded;
 use crate::log::Topic;
 use crate::novelty::{About, Novelty};
 use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
@@ -474,6 +476,13 @@ pub enum Control {
     TurnTo(BankPage),
     CloseBank,
     BankScroll(i32),
+    /// Buys or sells shares of a company, the player's for `None`, at once.
+    Trade {
+        company: Option<u32>,
+        buys: bool,
+    },
+    /// Shows or hides a curve of the stock market.
+    ShareCurve(usize),
     /// Asks about a deal with bonds or shares, makes it, or closes the question.
     AskDeal(Deal),
     MakeDeal,
@@ -578,6 +587,11 @@ impl Control {
             }
             Control::BankScroll(by) => chrome.scroll_bank(by),
             Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
+            Control::ShareCurve(nth) => chrome.turn_curve(nth),
+            Control::Trade { company, buys } => match host.trade(company, buys, chrome.times()) {
+                Traded::Done(words) => chrome.announce(&words, now_ms),
+                Traded::Asks(deal) => chrome.ask_deal(Some(deal)),
+            },
             Control::LeaveAsking => chrome.ask_deal(None),
             Control::MakeDeal => {
                 if let Some(deal) = chrome.sure_deal() {
@@ -1366,6 +1380,7 @@ pub struct Shown {
     novelty: Option<Novelty>,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
+    many: bool,
     tip: bool,
     watching: (Option<Watching>, bool),
     bare: [bool; 2],
@@ -1484,6 +1499,8 @@ pub struct Chrome {
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
     bank: bank::BankDesk,
+    /// Whether the shift key is held.
+    many: bool,
     /// The picture the pointer rests on, since when, and whether for long enough to be told
     /// what it is.
     rested: Option<(Control, u64)>,
@@ -1715,6 +1732,7 @@ impl Chrome {
             book: log::Book::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
+            many: false,
             rested: None,
             tip: false,
             novelties: VecDeque::new(),
@@ -2578,6 +2596,7 @@ impl Chrome {
             novelty: self.novelty().cloned(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
+            many: self.many,
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
             bare: [self.bare, self.way_back],

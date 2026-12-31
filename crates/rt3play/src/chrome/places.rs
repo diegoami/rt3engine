@@ -567,6 +567,8 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Lasting
         | Control::Answer(_)
         | Control::AskDeal(_)
+        | Control::Trade { .. }
+        | Control::ShareCurve(_)
         | Control::MakeDeal
         | Control::AskRights(_) => "",
         Control::Bank(BankPage::Company) => "Firm",
@@ -1300,13 +1302,9 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Look at this company",
                 "What it has, owes and earns, and what became of it.",
             ),
-            BankPage::Others => (
-                "Shares of others",
-                "Every other company, what its shares cost and how many you have.",
-            ),
             BankPage::Stock(_) => (
                 "Shares of this company",
-                "Buy and sell them for yourself, with your own money.",
+                "What they stand for, and who has them.",
             ),
             BankPage::Offer(..) => (
                 "An offer to merge",
@@ -1318,6 +1316,15 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Go back to the map. Nothing is bought or sold by it.",
         ),
         Control::BankScroll(_) => ("Read on", "More of these. The wheel does it too."),
+        Control::Trade { buys: true, .. } => (
+            "Buy shares",
+            "At once, with your own money: the price then rises. With Shift five times.",
+        ),
+        Control::Trade { buys: false, .. } => (
+            "Sell shares",
+            "At once, for yourself: the price then falls. With Shift five times.",
+        ),
+        Control::ShareCurve(_) => ("Its curve", "Shows it year by year, or no more."),
         Control::AskDeal(_) => (
             "Ask about this",
             "See what it costs and what it means. You are asked once more before it is done.",

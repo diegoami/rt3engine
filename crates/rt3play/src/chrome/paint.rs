@@ -710,6 +710,11 @@ impl Chrome {
             .control(frame, &self.board, ("Game", id), r.array(), down)
     }
 
+    /// The original's felt over a rectangle.
+    pub(super) fn felt(&self, frame: &mut Frame, r: Rect) -> bool {
+        self.game_image(frame, FELT_SHEET, r)
+    }
+
     fn game_image(&self, frame: &mut Frame, index: usize, r: Rect) -> bool {
         self.skin.image(
             frame,

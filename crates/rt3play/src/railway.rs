@@ -511,9 +511,7 @@ pub enum BankPage {
     Exchange,
     /// What another company has, by its number.
     Other(u32),
-    /// The shares of other companies, which the player can deal in too.
-    Others,
-    /// Those of one of them.
+    /// The same with another company looked at closely.
     Stock(u32),
     /// An offer to buy all of one, at so many dollars a share.
     Offer(u32, u32),
@@ -536,6 +534,54 @@ pub struct BankView {
     pub rows: Vec<[String; 2]>,
     pub words: Vec<String>,
     pub steps: Vec<(Step, String)>,
+}
+
+/// A company in the stock market.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarketRow {
+    /// Its number; `None` for the player's.
+    pub company: Option<u32>,
+    pub name: String,
+    pub price: i64,
+    /// The player's shares of it: less than nothing where they sold what they did not have.
+    pub held: i64,
+    /// Whether the player can buy some, and sell some, just now.
+    pub buys: bool,
+    pub sells: bool,
+}
+
+/// What a share of a company stands for, as a figure and as a curve: the price, the book
+/// value, what came in, what was left and what is paid.
+pub const SHARE_FIGURES: [&str; 5] = ["Price", "Book value", "Revenue", "Profit", "Dividend"];
+
+/// The stock market: the player's own money, every company, and one of them closely.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MarketView {
+    pub cash: i64,
+    /// What all of the player's shares are worth.
+    pub stock: i64,
+    /// What they can spend on shares.
+    pub power: i64,
+    /// What there is to say: that nobody may trade here, or that the broker wants money.
+    pub words: String,
+    /// That it is pressing.
+    pub presses: bool,
+    pub rows: Vec<MarketRow>,
+    /// The one that is looked at closely.
+    pub shown: Option<u32>,
+    pub title: String,
+    /// The year that is over, which the revenue and the profit are of; `None` while the first
+    /// one runs.
+    pub year: Option<i32>,
+    /// As [`SHARE_FIGURES`], in dollars.
+    pub figures: [f64; 5],
+    /// Each year that is over, the first one first, with the same five.
+    pub years: Vec<(i32, [f64; 5])>,
+    /// How much of the running year is gone.
+    pub gone: f64,
+    /// Those who have most, and how many shares; then the public.
+    pub holders: Vec<(String, i64)>,
+    pub public: i64,
 }
 
 /// The question before a deal, or why there is none.
@@ -626,6 +672,8 @@ pub struct Railway {
     /// The companies on the map, the player's first, while they are listed.
     pub companies: Vec<CompanyRow>,
     pub bank: Option<BankView>,
+    /// The stock market, while it is open.
+    pub exchange: Option<MarketView>,
     pub deal: Option<DealCard>,
     /// The rights the company can buy, and the territory something was refused in
     /// for want of them, while the tool that wanted it is chosen.

@@ -286,15 +286,20 @@ fn a_company_is_bought_with_the_mouse() {
     let stock = BankPage::Stock(OTHER);
     click(&mut window, Control::TurnTo(stock));
     tidy(&window);
-    assert_eq!(row(&window, "Yours"), "0");
-    assert_eq!(row(&window, "Jay Doe"), "2,000");
-    assert_eq!(row(&window, "The public"), "18,000");
-    // The first thousand.
+    let held = |window: &Window| window.host.session().shares_of(OTHER);
+    let market = |window: &Window| window.host.railway().exchange.expect("the market");
+    let shown = market(&window);
+    assert_eq!((shown.shown, shown.rows.len()), (Some(OTHER), 2));
+    assert_eq!(shown.holders, [("Jay Doe".to_string(), 2_000)]);
+    assert_eq!((shown.public, held(&window)), (18_000, 0));
+    // The first thousand. It would be paid with borrowed money, which is asked about.
     let buy = Deal::BuySharesOf {
         company: OTHER,
         shares: 1_000,
     };
-    click(&mut window, Control::AskDeal(buy));
+    let company = Some(OTHER);
+    let trade = |buys: bool| Control::Trade { company, buys };
+    click(&mut window, trade(true));
     tidy(&window);
     let card = window.host.railway().deal.expect("a question");
     assert!(card.title.starts_with("Buy 1,000 shares at $"), "{card:?}");
@@ -304,31 +309,27 @@ fn a_company_is_bought_with_the_mouse() {
         window.host.orders().is_empty(),
         "nothing is bought by asking"
     );
-    click(&mut window, Control::AskDeal(buy));
+    click(&mut window, trade(true));
     click(&mut window, Control::MakeDeal);
     assert_eq!(last(&window), Some(SessionOrder::Deal(buy)));
-    assert_eq!(row(&window, "Yours"), "1,000");
-    // The market lists it, and leads to the same page.
+    assert_eq!(held(&window), 1_000);
+    // The market opens with the player's own company, and lists this one.
     click(&mut window, Control::Bank(BankPage::Exchange));
     tidy(&window);
-    assert!(rows(&window)
-        .iter()
-        .any(|row| row[0] == "Your shares of others"));
-    click(&mut window, Control::TurnTo(BankPage::Others));
-    tidy(&window);
-    assert_eq!(row(&window, "Companies"), "1");
+    assert_eq!(market(&window).shown, None);
+    assert_eq!(market(&window).rows[1].held, 1_000);
     click(&mut window, Control::TurnTo(stock));
     let sell = Deal::SellSharesOf {
         company: OTHER,
         shares: 1_000,
     };
-    click(&mut window, Control::AskDeal(sell));
-    tidy(&window);
-    click(&mut window, Control::MakeDeal);
-    assert_eq!(row(&window, "Yours"), "0");
+    click(&mut window, trade(false));
+    assert_eq!(last(&window), Some(SessionOrder::Deal(sell)), "at once");
+    assert_eq!(held(&window), 0);
 
     // The same button sells what the player does not have, after a question that says so.
-    click(&mut window, Control::AskDeal(sell));
+    click(&mut window, trade(false));
+    assert_eq!(held(&window), 0);
     tidy(&window);
     picture(&mut window, "short-question");
     let card = window.host.railway().deal.expect("a question");
@@ -338,14 +339,10 @@ fn a_company_is_bought_with_the_mouse() {
     click(&mut window, Control::MakeDeal);
     tidy(&window);
     picture(&mut window, "short-page");
-    assert_eq!(row(&window, "You sold short"), "1,000");
-    click(&mut window, Control::AskDeal(buy));
-    tidy(&window);
-    let card = window.host.railway().deal.expect("a question");
-    assert!(card.title.starts_with("Buy back 1,000 shares"), "{card:?}");
-    assert_eq!(card.lines[1], "You then owe none any more.");
-    click(&mut window, Control::MakeDeal);
-    assert_eq!(row(&window, "Yours"), "0");
+    assert_eq!(held(&window), -1_000);
+    click(&mut window, trade(true));
+    assert_eq!(last(&window), Some(SessionOrder::Deal(buy)));
+    assert_eq!(held(&window), 0);
 
     // An offer: first at the least there can be, which nobody takes.
     let page = |window: &Window| match window.chrome.wants_bank().0 {
@@ -481,13 +478,17 @@ fn a_chair_is_taken_with_the_mouse() {
     click(&mut window, Control::LeaveAsking);
     click(&mut window, Control::TurnTo(BankPage::Stock(OTHER)));
     while window.host.session().shares_of(OTHER) <= 10_000 {
-        let shares = window.host.session().lot_to_buy_of(OTHER);
-        let company = OTHER;
+        let company = Some(OTHER);
         click(
             &mut window,
-            Control::AskDeal(Deal::BuySharesOf { company, shares }),
+            Control::Trade {
+                company,
+                buys: true,
+            },
         );
-        click(&mut window, Control::MakeDeal);
+        if window.chrome.wants_bank().1.is_some() {
+            click(&mut window, Control::MakeDeal);
+        }
     }
     let held = window.host.session().shares_of(OTHER);
     click(&mut window, Control::TurnTo(BankPage::Other(OTHER)));
@@ -586,15 +587,18 @@ fn an_idle_player_is_warned_and_dismissed() {
     let sell = Deal::SellShares(1_000);
     window.click_control(Control::Bank(BankPage::Exchange), t + 400);
     settle(&mut window, t + 450);
-    window.click_control(Control::AskDeal(Deal::BuyShares(1_000)), t + 500);
+    let trade = |buys: bool| Control::Trade {
+        company: None,
+        buys,
+    };
+    window.click_control(trade(true), t + 500);
     settle(&mut window, t + 550);
     let card = window.host.railway().deal.expect("why not");
     assert_eq!(card.title, "You have no company any more.");
     assert_eq!(card.word, None);
     window.click_control(Control::LeaveAsking, t + 600);
-    window.click_control(Control::AskDeal(sell), t + 700);
+    window.click_control(trade(false), t + 700);
     settle(&mut window, t + 750);
-    window.click_control(Control::MakeDeal, t + 800);
     let last = window.host.orders().last().expect("an order");
     assert_eq!(last.order, SessionOrder::Deal(sell));
 }

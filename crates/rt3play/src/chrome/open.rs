@@ -48,7 +48,6 @@ impl Chrome {
                 BankPage::Dividend => "dividend",
                 BankPage::Exchange => "stock market",
                 BankPage::Other(_) => "another company",
-                BankPage::Others => "shares of others",
                 BankPage::Stock(_) => "shares of another company",
                 BankPage::Offer(..) => "offer to merge",
             };

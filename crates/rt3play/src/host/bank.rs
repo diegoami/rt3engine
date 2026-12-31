@@ -54,7 +54,16 @@ impl SessionHost {
         Ok(())
     }
 
-    /// The open page.
+    /// The stock market, while it is open and nothing is asked.
+    pub(super) fn open_market(&self) -> Option<crate::railway::MarketView> {
+        match self.bank {
+            (Some(BankPage::Exchange), None) => self.market_view(None),
+            (Some(BankPage::Stock(company)), None) => self.market_view(Some(company)),
+            _ => None,
+        }
+    }
+
+    /// The page that is open, unless it is the market's.
     pub(super) fn bank_view(&self) -> Option<BankView> {
         let books = self.session.books()?;
         Some(match self.bank.0? {
@@ -62,10 +71,8 @@ impl SessionHost {
             BankPage::Bonds => self.bonds_page(&books)?,
             BankPage::Shares => self.shares_page(&books)?,
             BankPage::Dividend => self.dividend_page(&books)?,
-            BankPage::Exchange => self.exchange_page(&books)?,
             BankPage::Other(company) => self.rivals_page(company)?,
-            BankPage::Others => self.others_page()?,
-            BankPage::Stock(company) => self.stock_page(company)?,
+            BankPage::Exchange | BankPage::Stock(_) => return None,
             BankPage::Offer(company, price) => self.offer_page(company, i64::from(price))?,
         })
     }
@@ -247,177 +254,9 @@ impl SessionHost {
         })
     }
 
-    fn exchange_page(&self, books: &Finance) -> Option<BankView> {
-        let session = &self.session;
-        let (purse, bars) = (session.purse()?, session.bars()?);
-        let price = session.share_price()?;
-        let mut rows = vec![
-            row("Your own cash", money(purse.cash as f64)),
-            row(
-                &format!("Your {} shares at ${price}", count(purse.shares)),
-                money(purse.stock(price) as f64),
-            ),
-        ];
-        let others: i64 = (session.stakes().iter())
-            .map(|(_, shares, price)| shares * price)
-            .sum();
-        if others > 0 {
-            rows.push(row("Your shares of others", money(others as f64)));
-        }
-        rows.push(row(
-            "You are worth",
-            money((purse.net_worth(price) + others) as f64),
-        ));
-        // With a call of the broker's, and with shares of others, there is more to say here.
-        let short = purse.called.is_some();
-        if let Some([cash, stock]) = purse.years.first().filter(|_| others == 0 && !short) {
-            rows.push(row("As last year ended", money((cash + stock) as f64)));
-        }
-        let year = f64::from(books.dividend_rate) * purse.shares as f64;
-        if !short {
-            rows.push(row("Dividends to you, a year", money(year)));
-            rows.push(row(
-                "Your salary, a year",
-                money(f64::from(books.chairman_salary)),
-            ));
-        }
-        rows.push(row(
-            "You can spend on shares",
-            money(session.purchasing_power()?.max(0) as f64),
-        ));
-        let mut words = Vec::new();
-        if purse.called.is_some() {
-            words.push(format!(
-                "Your broker wants {} back by the end of next month. Sell shares, or the broker \
-                 does it for you.",
-                money(-session.purchasing_power()? as f64)
-            ));
-        } else if bars.trading {
-            words.push("This scenario lets nobody buy or sell shares.".to_string());
-        } else {
-            words.push(
-                "This is your own money, apart from the company's. Buying makes the price rise, \
-                 and selling makes it fall."
-                    .to_string(),
-            );
-        }
-        let mut steps = Vec::new();
-        if !bars.trading {
-            let lot = session.lot_to_buy();
-            steps.push(deal(Deal::BuyShares(lot), format!("Buy {}", count(lot))));
-            if purse.shares > 0 {
-                let lot = purse.lot().min(purse.shares);
-                steps.push(deal(Deal::SellShares(lot), format!("Sell {}", count(lot))));
-            }
-            let goes_on = |one: &engine::session::RivalView| one.ended.is_none();
-            if session.deals_in_others() && session.rivals().iter().any(goes_on) {
-                steps.push(page(BankPage::Others, "Others"));
-            }
-        }
-        Some(BankView {
-            title: "The stock market".to_string(),
-            rows,
-            words,
-            steps,
-        })
-    }
-
     /// The number of the player's company.
     fn own_company(&self) -> u32 {
         self.session.own_number()
-    }
-
-    /// Every other company whose shares can be had, each with its price on a button.
-    fn others_page(&self) -> Option<BankView> {
-        let session = &self.session;
-        let all = session.rivals();
-        let all: Vec<_> = all.iter().filter(|one| one.ended.is_none()).collect();
-        let held: i64 = (session.stakes().iter())
-            .map(|(_, shares, price)| shares * price)
-            .sum();
-        let mut steps: Vec<(Step, String)> = (all.iter())
-            .map(|one| {
-                let label = format!("{} ${}", shortened(one.name), one.share_price);
-                page(BankPage::Stock(one.id), &label)
-            })
-            .collect();
-        steps.push(page(BankPage::Exchange, "Back"));
-        Some(BankView {
-            title: "Shares of other companies".to_string(),
-            rows: vec![
-                row("Companies", all.len().to_string()),
-                row("Your shares of them", money(held as f64)),
-            ],
-            words: vec!["Choose one to see who has its shares, and to buy or sell.".to_string()],
-            steps,
-        })
-    }
-
-    /// The shares of another company: who has them, and what the player can do.
-    fn stock_page(&self, company: u32) -> Option<BankView> {
-        let session = &self.session;
-        let one = self.rival(company)?;
-        if one.ended.is_some() {
-            return self.rivals_page(company);
-        }
-        let (purse, bars) = (session.purse()?, session.bars()?);
-        let shares = i64::from(one.books.shares);
-        let held = session.shares_of(company);
-        let (holders, public) = session.holders_of(company);
-        let mut rows = vec![
-            row("Price of a share", format!("${}", one.share_price)),
-            row("Shares there are", count(shares)),
-            match held < 0 {
-                true => row("You sold short", count(-held)),
-                false => row("Yours", count(held)),
-            },
-        ];
-        let others: Vec<&(String, i64)> =
-            holders.iter().filter(|(name, _)| name != "You").collect();
-        // Those who have most by name.
-        for (name, held) in others.iter().take(2) {
-            rows.push(row(name, count(*held)));
-        }
-        let more: i64 = others.iter().skip(2).map(|(_, held)| held).sum();
-        if more > 0 {
-            rows.push(row("Other chairmen", count(more)));
-        }
-        rows.push(row("The public", count(public)));
-        rows.push(row("Your own cash", money(purse.cash as f64)));
-        rows.push(row(
-            "You can spend on shares",
-            money(session.purchasing_power()?.max(0) as f64),
-        ));
-        let short = -held;
-        let owed = "You owe these shares. If the price falls you buy them back for less. If it \
-                    rises, or the company pays a dividend, you pay.";
-        let words = match bars.trading {
-            true => "This scenario lets nobody buy or sell shares.",
-            false if short > 0 => owed,
-            false => {
-                "They pay you its dividend, and count for you when your company offers to buy it."
-            }
-        };
-        let mut steps = Vec::new();
-        if !bars.trading {
-            let shares = session.lot_to_buy_of(company);
-            let buy = Deal::BuySharesOf { company, shares };
-            steps.push(deal(buy, format!("Buy {}", count(shares))));
-            let shares = session.lot_to_sell_of(company);
-            let sell = Deal::SellSharesOf { company, shares };
-            if held > 0 {
-                steps.push(deal(sell, format!("Sell {}", count(shares))));
-            } else if session.can_sell_short() {
-                steps.push(deal(sell, format!("Short {}", count(shares))));
-            }
-        }
-        steps.push(page(BankPage::Other(company), "Back"));
-        Some(BankView {
-            title: one.name.to_string(),
-            rows,
-            words: vec![words.to_string()],
-            steps,
-        })
     }
 
     /// An offer for all shares of another company: what it comes to, and who may be for it.
@@ -841,7 +680,7 @@ impl SessionHost {
 
 /// A company's name as short as a button takes it: without the word all of them have, and
 /// both towns cut where they are long.
-pub(super) fn shortened(name: &str) -> String {
+pub(crate) fn shortened(name: &str) -> String {
     const ROOM: usize = 16;
     let name = name.strip_suffix(" Railway").unwrap_or(name);
     if name.chars().count() <= ROOM {
