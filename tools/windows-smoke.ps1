@@ -19,6 +19,9 @@
     Each process starts at the launcher (through play.cmd, with -PlayCmd). While
     the clock has not run, the window's pixels are compared with the test's
     picture: they say what was lettered and drawn, whatever the title says.
+    After it the pictures differ by the day and what goes with it: how many pixels do is
+    written down and not judged, and the last lines and record.json name each picture that
+    was not compared. What stands open over the world is compared at every click.
     A game must be opened with exactly what it was closed with. Whatever the
     plan asks for, the record must hold all that belongs to its kind, as in
     journey_proof.py. Go West!: closed once with three orders and no medal
@@ -38,7 +41,8 @@
 
     Windows enlarges a program like this one on a screen set to more than 100 %. The script
     has it opened at its own size, so that a pixel is a pixel. Where Windows enlarges it all
-    the same, the clicks are placed by the window's real size and no picture is compared.
+    the same, the clicks are placed by the window's real size, no picture can be compared, and
+    the run fails for that: set the screen to 100 % for it.
 
     It needs the installation (RT3_HOME, or -Install), the release binaries
     (-Bin: rt3play.exe and rt3ctl.exe) and a desktop session: it moves the
@@ -222,6 +226,11 @@ if ($Record) {
     $why = Test-Whole $kind @($made.processes)
     if ($why) { "FAIL not the whole journey: $why"; exit 1 }
     "ok   $($wholes[$kind])"
+    if ($made.PSObject.Properties["pictures"]) {
+        foreach ($one in @($made.pictures | Where-Object { -not $_.compared })) {
+            "     not compared with the test's: $($one.picture), $($one.told)"
+        }
+    } else { "     it does not say which pictures were compared: after the clock ran none was" }
     exit 0
 }
 if (-not ($Bin -and $Plan -and $Out)) { throw "Give -Bin, -Plan and -Out, or -Record." }
@@ -320,6 +329,15 @@ $processes = @()
 function Check([bool]$good, [string]$words) {
     if ($good) { Write-Host "ok   $words" }
     else { Write-Host "FAIL $words"; $script:failures += $words }
+}
+
+# Each picture that was taken, and whether it was held against the test's. One that was not
+# is told at the end: it has shown nothing yet (#770).
+$pictures = @()
+function Keep($after, $step, [string]$part, $compared, [string]$told) {
+    $file = "{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1)
+    $after.Save((Join-Path $Out $file), [System.Drawing.Imaging.ImageFormat]::Png)
+    $script:pictures += [pscustomobject]@{ picture = $file; compared = [bool]$compared; told = $told }
 }
 
 function Wait-Until([string]$what, [int]$seconds, [scriptblock]$check) {
@@ -439,12 +457,14 @@ function Compare-Frame($after, $step) {
     if ($real -ne 1.0) { return $true, "not compared, Windows enlarges it" }
     $expected = New-Object System.Drawing.Bitmap (Join-Path $folder $step.frame)
     $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
+    $of = "pixels"
     $words = "$wrong pixels differ from the test's"
     if ($drawn -match "drawn on " -and $step.world) {
         $v = $step.world
         $inside = [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
         $wrong -= $inside
-        $words = "$wrong pixels outside the world differ from the test's"
+        $of = "pixels outside the world"
+        $words = "$wrong $of differ from the test's"
     } elseif ($step.fades) {
         # The lines in the world's corner fade by the clock on the wall.
         $v = $step.fades
@@ -461,7 +481,7 @@ function Compare-Frame($after, $step) {
     }
     if ($round) {
         $wrong = [Math]::Max(0, $wrong - $round)
-        $words = "$wrong pixels differ from the test's, beside $round in the window's two rounded corners"
+        $words = "$wrong $of differ from the test's, beside $round in the window's two rounded corners"
     }
     $expected.Dispose()
     ($wrong -eq 0), $words
@@ -598,6 +618,7 @@ function Pause-Clock($step) {
 }
 
 $process = $null
+$enlargedTold = $false
 # Whether the clock ran in an earlier process.
 $late = $false
 try {
@@ -638,7 +659,10 @@ try {
         [Win32]::GetClientRect($hwnd, [ref]$client) | Out-Null
         $real = $client.Right / ($w * $Scale)
         if ([Math]::Abs($real - 1) -lt 0.01) { $real = 1.0 }
-        else { Write-Host "     ${part}: Windows shows the window $real times as large" }
+        elseif (-not $enlargedTold) {
+            $enlargedTold = $true
+            Check $false "Windows shows the window $real times as large, so no picture can be compared: set the screen to 100 %"
+        }
         # Bring it to the front with a click on its title bar.
         $edge = New-Object Win32+RECT
         [Win32]::GetWindowRect($hwnd, [ref]$edge) | Out-Null
@@ -665,7 +689,7 @@ try {
                 if ($step.name -eq "quit") { continue }
                 Start-Sleep -Milliseconds 700
                 $after, $right, $words = Look-At $step
-                $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
+                Keep $after $step $part ($real -eq 1.0) $words
                 $after.Dispose()
                 Check $right "$name`: $words"
                 continue
@@ -729,10 +753,15 @@ try {
                 $good = $good -and $now -ceq $wanted
                 $words += ", open: $(if ($now) { $now } else { 'nothing' })"
             }
-            if ($ran) { $null = Put-Back; $after = Picture }
-            $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
             if ($ran) {
-                $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed"
+                $null = Put-Back
+                $after = Picture
+                $told = "the clock ran"
+                if ($step.frame) { $told += ", $((Compare-Frame $after $step)[1])" }
+            }
+            Keep $after $step $part (-not $ran -and $real -eq 1.0) $told
+            if ($ran) {
+                $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed; NOT COMPARED: $told"
             } else {
                 $good = $good -and $right
                 $words += "; $told"
@@ -796,9 +825,13 @@ try {
     [pscustomobject]@{
         plan = Split-Path $folder -Leaf; kind = $kind; scale = $Scale; enlarged = $real
         drawn = $drawn; windows = [Environment]::OSVersion.VersionString
-        playCmd = [bool]$PlayCmd; processes = $processes; failures = @($script:failures)
+        playCmd = [bool]$PlayCmd; processes = $processes; pictures = @($pictures)
+        failures = @($script:failures)
     } | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "record.json") -Encoding ASCII
 }
+$unseen = @($pictures | Where-Object { -not $_.compared })
+"$($pictures.Count - $unseen.Count) of $($pictures.Count) pictures were compared with the test's"
+if ($unseen) { "NOT compared, look at them: $(@($unseen | ForEach-Object { $_.picture }) -join ', ')" }
 if ($refused) { "this desktop lets no program move the pointer or read the screen"; exit 2 }
 if ($script:failures.Count) { "$($script:failures.Count) check(s) failed"; exit 1 }
-"all checks passed"
+"every check that was made passed"

@@ -300,7 +300,11 @@ fn folders_are_found_and_remembered_by_profile() {
         words.contains("The remembered folder holds RT3 1.06"),
         "{words}"
     );
-    assert!(words.contains("--path and the game's folder") || cfg!(windows));
+    let how = match cfg!(windows) {
+        true => "Drop the game's folder (the one with RT3.exe) on tools\\play.cmd",
+        false => "Start rt3play once with --path and the game's folder",
+    };
+    assert!(words.contains(how), "{words}");
     change(&mut screen, CORE);
     let (words, _) = screen.words();
     assert!(words.contains("holds RT3 1.05, not RT3 1.06"), "{words}");

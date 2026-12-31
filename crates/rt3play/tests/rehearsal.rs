@@ -270,12 +270,10 @@ impl<'a> Process<'a> {
             more += &format!(", \"fades\": {box_of:?}");
         }
         let held = Held::of(&self.window);
+        let sheets = wander::sheets(&self.window.chrome);
+        assert!(sheets.len() < 2, "{name}: on each other: {sheets:?}");
         let open = self.window.chrome.open();
-        let more = if self.plan.kind == GO_WEST {
-            more
-        } else {
-            format!(", \"open\": {open:?}{more}")
-        };
+        let more = format!(", \"open\": {open:?}{more}");
         let more = format!(
             ", \"x\": {}, \"y\": {}, \"orders\": {}, \"outcome\": \"{}\"{more}",
             at.0, at.1, held.orders, held.outcome

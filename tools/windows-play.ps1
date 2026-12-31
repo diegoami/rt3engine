@@ -17,7 +17,8 @@
     -Only plays one of the games again, as -Only sandbox-640x480 (or costs-800x600,
     sandbox-1280x960). A window that is moved or covered by accident is put back.
 
-    Exit code 0: all checks passed. 1: some failed. 2: this desktop lets no program move
+    Exit code 0: every check that was made passed; the pictures that were not
+    compared are named. 1: some failed. 2: this desktop lets no program move
     the pointer or read the screen, as in a sandbox or a locked session; then it prints the
     same journey in ten steps for a hand.
 
@@ -127,6 +128,14 @@ foreach ($name in $names) {
 Write-Host ""
 foreach ($one in $results) {
     Write-Host "$(if ($one.passed) { 'ok  ' } else { 'FAIL' }) $($one.name)"
+}
+foreach ($name in $names) {
+    $record = Join-Path $Out "$name\record.json"
+    if (Test-Path $record) {
+        $all = @((Get-Content $record -Raw | ConvertFrom-Json).pictures)
+        $held = @($all | Where-Object { $_.compared }).Count
+        Write-Host "     ${name}: $held of $($all.Count) pictures compared with the test's, the others by eye"
+    }
 }
 Write-Host "Look at the pictures, one after every click: $Out"
 Write-Host "Is a word cut, does a thing cover another? They show the original's art: keep them private."
