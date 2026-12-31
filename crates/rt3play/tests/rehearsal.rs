@@ -16,10 +16,11 @@ use common::*;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::Outcome;
-use rt3play::chrome::{Control, List, Rect};
+use rt3play::chrome::{Control, List, MenuDo, MenuPage, Rect};
 use rt3play::clock::Speed;
 use rt3play::drawing::Renderer;
 use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
+use rt3play::options::Options;
 use rt3play::railway::BankPage;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -108,6 +109,8 @@ struct Plan {
     count: usize,
     /// Who draws the world, in the program's words; empty for the processor.
     drawn: String,
+    /// What the player set in an earlier process, as the program keeps it beside the games.
+    options: Options,
 }
 
 impl Plan {
@@ -124,6 +127,7 @@ impl Plan {
             steps: String::new(),
             count: 0,
             drawn: String::new(),
+            options: Options::default(),
         }
     }
 
@@ -192,6 +196,8 @@ impl<'a> Process<'a> {
         let skin = std::rc::Rc::new(rt3play::skin::Skin::load(home).expect("the art"));
         let mut launcher =
             Launcher::new((width, height), skin, Some(shelf), Ok(home.to_path_buf()));
+        // As the program does when it starts: another scenario has a row more.
+        launcher.offer_the_last();
         let press = |launcher: &mut Launcher, target: Target| {
             let (x, y) = launcher
                 .rect_of(target)
@@ -210,7 +216,9 @@ impl<'a> Process<'a> {
         }
         let at = press(&mut launcher, target);
         let Started {
-            chrome, mut host, ..
+            mut chrome,
+            mut host,
+            ..
         } = launcher
             .open(Play {
                 width,
@@ -227,6 +235,7 @@ impl<'a> Process<'a> {
             let renderer = renderer.expect("a name").expect("one who draws");
             plan.drawn = renderer.draw(&mut host);
         }
+        chrome.set_options(plan.options);
         let window = Window {
             chrome,
             host,
@@ -649,6 +658,8 @@ impl Process<'_> {
             settle(&mut self.window, self.t_ms);
             let date = self.window.host.session().date().expect("a date");
             let month = date.year * 12 + u32::from(date.month);
+            let new = self.window.chrome.novelty_rect();
+            assert_eq!(new, None, "{name}: the plan has no click for it");
             match news_kind(&self.window).as_deref() {
                 Some("question") => {
                     assert!(asks, "{name}: nothing is asked before {until}, at {month}");
@@ -742,6 +753,24 @@ fn canada() -> Option<Vec<(Held, Held)>> {
     let (x, y) = rect_of(&game.window.chrome, Control::CloseNews).centre();
     let close = (x as f32, y as f32);
     game.control("read-what-is-taken-over", Control::CloseNews);
+    assert!(game.open().is_empty(), "{:?}", game.open());
+    // A plan knows no day on which something new comes, and one pixel to close what does: the
+    // player wants no window that opens by itself but the papers.
+    game.file("settings", Control::Settings);
+    for (name, act) in [
+        ("options", MenuDo::Show(MenuPage::Options)),
+        ("windows", MenuDo::Show(MenuPage::Windows)),
+        ("the-ledger-stays-shut", MenuDo::YearlyLedger),
+        ("no-window-for-a-locomotive", MenuDo::NewEngines),
+        ("none-for-industry", MenuDo::NewIndustry),
+        ("none-for-its-ways", MenuDo::NewRecipes),
+        ("to-the-menu", MenuDo::Show(MenuPage::Main)),
+        ("go-on", MenuDo::GoOn),
+    ] {
+        game.control(name, Control::Menu(act));
+    }
+    game.plan.options = game.window.chrome.options();
+    assert!(!game.plan.options.new_engines && !game.plan.options.yearly_ledger);
     assert!(game.open().is_empty(), "{:?}", game.open());
     game.control("money", Control::Bank(BankPage::Company));
     game.control("bonds", Control::TurnTo(BankPage::Bonds));
