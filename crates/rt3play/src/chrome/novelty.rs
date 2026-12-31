@@ -55,7 +55,7 @@ impl Chrome {
             // As tall as what it says, between a short one and what the window has room for.
             let page = self.sheet_page(self.sheet(0.0));
             let needs = self.novelty_height(new, page.w) - page.h;
-            self.sheet((needs as f64 / self.art_scale() + 4.0).clamp(160.0, 480.0))
+            self.sheet((needs as f64 / self.art_scale() + 4.0).clamp(40.0, 480.0))
         })
     }
 

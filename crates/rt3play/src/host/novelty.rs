@@ -140,7 +140,7 @@ impl SessionHost {
             let mut words = vec![
                 // `RT3.lng`, 231.
                 format!(
-                    "The first of its kind stands near {near}: {}.",
+                    "{} stands near {near}, the first of its kind.",
                     one_of(&one.label)
                 ),
             ];
