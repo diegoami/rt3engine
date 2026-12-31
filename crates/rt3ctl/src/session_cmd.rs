@@ -435,6 +435,8 @@ pub enum Refusal {
     RetireRefused(String),
     /// The engine refused a `ReplaceLocomotive`.
     ReplaceRefused(String),
+    /// The engine refused a `FoundCompany`.
+    FoundingRefused(String),
     /// The engine refused a `HeadFor`.
     HeadRefused(String),
     /// The engine refused a `NameTrain` or a `NameStation`.
@@ -475,6 +477,7 @@ impl fmt::Display for Refusal {
             Refusal::UndoRefused(detail) => ("UndoRefused", detail),
             Refusal::RetireRefused(detail) => ("RetireRefused", detail),
             Refusal::ReplaceRefused(detail) => ("ReplaceRefused", detail),
+            Refusal::FoundingRefused(detail) => ("FoundingRefused", detail),
             Refusal::HeadRefused(detail) => ("HeadRefused", detail),
             Refusal::NameRefused(detail) => ("NameRefused", detail),
             Refusal::TakeDownRefused(detail) => ("TakeDownRefused", detail),
@@ -2177,6 +2180,17 @@ pub(crate) fn order_json(order: &SessionOrder) -> Value {
         SessionOrder::SetPriority { train, priority } => {
             json!({"set-priority": {"priority": priority.word(), "train": train}})
         }
+        SessionOrder::FoundCompany {
+            own,
+            outside,
+            name,
+            emblem,
+        } => json!({"found-company": {
+            "emblem": emblem,
+            "name": name,
+            "outside": outside,
+            "own": own,
+        }}),
         SessionOrder::HeadFor { train, stop } => {
             json!({"head-for": {"stop": stop, "train": train}})
         }
@@ -2731,6 +2745,23 @@ fn order_from_json(value: &Value) -> Result<SessionOrder, String> {
                 priority: found.ok_or_else(|| {
                     format!("bad priority {priority}: stopped, low, normal or high")
                 })?,
+            })
+        }
+        "found-company" => {
+            let [emblem, called, outside, own] =
+                members(fields, &["emblem", "name", "outside", "own"], name)?[..]
+            else {
+                unreachable!("four members")
+            };
+            let dollars = |sum: &Value, what: &str| {
+                let whole = sum.as_i64();
+                whole.ok_or_else(|| format!("bad {what} {sum}: whole dollars"))
+            };
+            Ok(SessionOrder::FoundCompany {
+                own: dollars(own, "own")?,
+                outside: dollars(outside, "outside")?,
+                name: called.as_str().ok_or("a name is text")?.to_string(),
+                emblem: whole(emblem, "emblem")?,
             })
         }
         "head-for" => {
@@ -4513,6 +4544,7 @@ fn order_refusal(refusal: OrderRefusal) -> Refusal {
         OrderRefusal::Undo(refusal) => Refusal::UndoRefused(format!("{refusal:?}")),
         OrderRefusal::Retire(refusal) => Refusal::RetireRefused(format!("{refusal:?}")),
         OrderRefusal::Replace(refusal) => Refusal::ReplaceRefused(format!("{refusal:?}")),
+        OrderRefusal::Founding(refusal) => Refusal::FoundingRefused(format!("{refusal:?}")),
         OrderRefusal::Head(refusal) => Refusal::HeadRefused(format!("{refusal:?}")),
         OrderRefusal::Name(refusal) => Refusal::NameRefused(format!("{refusal:?}")),
         OrderRefusal::Double(refusal) => {
@@ -5804,6 +5836,12 @@ mod tests {
                 priority: Priority::Stopped,
             },
             SessionOrder::HeadFor { train: 3, stop: 1 },
+            SessionOrder::FoundCompany {
+                own: 80_000,
+                outside: 420_000,
+                name: "Grand \"Northern\"".to_string(),
+                emblem: 35,
+            },
             SessionOrder::NameTrain {
                 train: 3,
                 name: "The \"Flyer\" | 1".to_string(),
@@ -6192,6 +6230,15 @@ mod tests {
             (
                 SessionOrder::HeadFor { train: 2, stop: 1 },
                 r#"{"head-for":{"stop":1,"train":2}}"#,
+            ),
+            (
+                SessionOrder::FoundCompany {
+                    own: 80_000,
+                    outside: 420_000,
+                    name: "Grand Northern".to_string(),
+                    emblem: 3,
+                },
+                r#"{"found-company":{"emblem":3,"name":"Grand Northern","outside":420000,"own":80000}}"#,
             ),
             (
                 SessionOrder::NameStation {

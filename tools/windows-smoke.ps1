@@ -43,7 +43,9 @@
     It needs the installation (RT3_HOME, or -Install), the release binaries
     (-Bin: rt3play.exe and rt3ctl.exe) and a desktop session: it moves the
     mouse pointer and reads the window's pixels, so leave the mouse alone while
-    it runs (two to six minutes). The captures in -Out show the installation's
+    it runs (two to six minutes). A bump does no harm: a window that was moved, resized,
+    covered or left is put back, the pointer too, and the step is looked at again.
+    -Disturb does all that to it at each step, to show that it holds. The captures in -Out show the installation's
     art: keep them private. It is no acceptance by a person.
 
 .EXAMPLE
@@ -62,7 +64,8 @@ param(
     [string]$Install = "",
     [int]$Scale = 1,
     [string]$Renderer = "",
-    [string]$PlayCmd = ""
+    [string]$PlayCmd = "",
+    [switch]$Disturb
 )
 
 $ErrorActionPreference = "Stop"
@@ -241,6 +244,11 @@ public static class Win32 {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
@@ -339,6 +347,78 @@ function Month {
     } else { 0 }
 }
 
+# Where the window stood as its part began, and where the pointer was put last.
+$place = $null
+$rests = $null
+
+# Puts the window back where it was, as large as it was and before all others, if somebody
+# moved, resized, covered or left it. True if anything was amiss.
+function Put-Back {
+    if (-not $place) { return $false }
+    $amiss = $false
+    if ([Win32]::IsIconic($hwnd) -or [Win32]::IsZoomed($hwnd)) {
+        [Win32]::ShowWindow($hwnd, 9) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $amiss = $true
+    }
+    $now = New-Object Win32+RECT
+    [Win32]::GetWindowRect($hwnd, [ref]$now) | Out-Null
+    if ($now.Left -ne $place.Left -or $now.Top -ne $place.Top -or
+        $now.Right -ne $place.Right -or $now.Bottom -ne $place.Bottom) {
+        # Before all others (-1), at its place and size, and shown.
+        [Win32]::SetWindowPos($hwnd, [IntPtr](-1), $place.Left, $place.Top,
+            $place.Right - $place.Left, $place.Bottom - $place.Top, 0x0040) | Out-Null
+        $amiss = $true
+    }
+    $front = [Win32]::GetForegroundWindow()
+    if ($front -ne $hwnd) {
+        [uint32]$id = 0
+        [Win32]::GetWindowThreadProcessId($front, [ref]$id) | Out-Null
+        $whose = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+        Write-Host "     a window of '$whose' came to the front"
+        [Win32]::SetForegroundWindow($hwnd) | Out-Null
+        Start-Sleep -Milliseconds 300
+        if ([Win32]::GetForegroundWindow() -ne $hwnd) {
+            # Windows lets a program not always take the front; a click on the title does.
+            Point ([int](($place.Left + $place.Right) / 2)) ($place.Top + 14)
+            foreach ($press in 0x0002, 0x0004) {
+                Start-Sleep -Milliseconds 150
+                [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
+            }
+        }
+        $amiss = $true
+    }
+    if ($amiss) {
+        Write-Host "     the window was moved, resized or left: put back"
+        Start-Sleep -Milliseconds 700
+    }
+    if ($rests) {
+        $at = New-Object Win32+POINT
+        [Win32]::GetCursorPos([ref]$at) | Out-Null
+        # What lies under the pointer is lit: it goes back to where the step left it.
+        if ([Math]::Abs($at.X - $rests[0]) -gt 1 -or [Math]::Abs($at.Y - $rests[1]) -gt 1) {
+            [Win32]::SetCursorPos($rests[0], $rests[1]) | Out-Null
+            Start-Sleep -Milliseconds 200
+            $amiss = $true
+        }
+    }
+    $amiss
+}
+
+# What a hand could do by accident, for -Disturb: each step another thing.
+$bumps = 0
+function Bump {
+    $script:bumps++
+    switch ($script:bumps % 4) {
+        0 { [Win32]::SetWindowPos($hwnd, [IntPtr]::Zero, 90, 70, 0, 0, 0x0015) | Out-Null }
+        1 { [Win32]::SetCursorPos($place.Left + 60, $place.Top + 90) | Out-Null }
+        2 { [Win32]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40,
+                $place.Right - $place.Left + 70, $place.Bottom - $place.Top + 50, 0x0014) | Out-Null }
+        3 { [Win32]::ShowWindow($hwnd, 6) | Out-Null }
+    }
+    Start-Sleep -Milliseconds 400
+}
+
 function Picture {
     $at = New-Object Win32+POINT
     [Win32]::ClientToScreen($hwnd, [ref]$at) | Out-Null
@@ -372,6 +452,18 @@ function Compare-Frame($after, $step) {
         $wrong -= [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
         $words = "$wrong pixels differ from the test's"
     }
+    # Windows 11 rounds a window's lower corners off, and what lies behind it shows there.
+    $round = 0
+    if ($wrong -gt 0) {
+        $c = [int][Math]::Ceiling(12 / $Scale)
+        foreach ($x in 0, ($w - $c)) {
+            $round += [Win32]::Differing($after, $Scale, $expected, 1, $x, ($h - $c), $c, $c)
+        }
+    }
+    if ($round) {
+        $wrong = [Math]::Max(0, $wrong - $round)
+        $words = "$wrong pixels differ from the test's, beside $round in the window's two rounded corners"
+    }
     $expected.Dispose()
     ($wrong -eq 0), $words
 }
@@ -379,8 +471,12 @@ function Compare-Frame($after, $step) {
 # The window's picture, whether it is the test's, and what to say of it: as soon as it is, or
 # after eight seconds, for a slow machine needs its time to lay a long line.
 function Look-At($step) {
+    if ($Disturb) { Bump }
+    $again = 0
     $end = (Get-Date).AddSeconds(8)
     while ($true) {
+        # Time that a hand took away is given back, but not without end.
+        if ((Put-Back) -and ++$again -lt 20) { $end = (Get-Date).AddSeconds(8) }
         $after = Picture
         $right, $words = Compare-Frame $after $step
         if ($right -or (Get-Date) -gt $end) { return $after, $right, $words }
@@ -400,10 +496,12 @@ function Point([int]$x, [int]$y) {
 }
 
 function Click($x, $y) {
+    $null = Put-Back
     if ([Win32]::GetForegroundWindow() -ne $hwnd) { throw "The window is not in front; not clicking." }
     $at = New-Object Win32+POINT
     [Win32]::ClientToScreen($hwnd, [ref]$at) | Out-Null
-    Point ($at.X + [Math]::Floor($x * $Scale * $real)) ($at.Y + [Math]::Floor($y * $Scale * $real))
+    $script:rests = [int]($at.X + [Math]::Floor($x * $Scale * $real)), [int]($at.Y + [Math]::Floor($y * $Scale * $real))
+    Point $script:rests[0] $script:rests[1]
     foreach ($press in 0x0002, 0x0004) {
         Start-Sleep -Milliseconds 150
         [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
@@ -468,6 +566,8 @@ function Play-On($step) {
     while ((Get-Date) -lt $end) {
         $month = Month
         $asked = Read-News $step.read $step.wait
+        # Two pictures of the window at one place are compared.
+        if (Put-Back) { if ($seen) { $seen.Dispose(); $seen = $null } }
         if (-not $moved -and -not (News)) {
             $now = Picture
             # News that came meanwhile may be in the picture.
@@ -530,8 +630,10 @@ try {
             $null -ne $script:process
         }
         $hwnd = $process.MainWindowHandle
+        $place = $null; $rests = $null
         Wait-Until "${part}: the launcher" 60 { (Said) -match "launcher:" }
-        [Win32]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 0, 0, 0x0041) | Out-Null
+        # Before all others (-1), so that nothing that opens meanwhile covers it.
+        [Win32]::SetWindowPos($hwnd, [IntPtr](-1), 40, 40, 0, 0, 0x0041) | Out-Null
         Start-Sleep -Milliseconds 700
         $client = New-Object Win32+RECT
         [Win32]::GetClientRect($hwnd, [ref]$client) | Out-Null
@@ -553,6 +655,8 @@ try {
             [Win32]::mouse_event($press, 0, 0, 0, [UIntPtr]::Zero)
         }
         Start-Sleep -Milliseconds 700
+        $place = New-Object Win32+RECT
+        [Win32]::GetWindowRect($hwnd, [ref]$place) | Out-Null
 
         $ran = $late; $first = $true; $outcome = "pending"
         foreach ($step in $steps | Where-Object { $_.part -eq $part }) {
@@ -574,6 +678,7 @@ try {
                 Check ($moved -gt 0) "$name`: $moved pixels of the train's part of the map moved$came"
                 continue
             }
+            $null = Put-Back
             $before = Picture
             if ($step.until) {
                 # The month after, so that the whole month has passed.
@@ -625,7 +730,7 @@ try {
                 $good = $good -and $now -ceq $wanted
                 $words += ", open: $(if ($now) { $now } else { 'nothing' })"
             }
-            if ($ran) { $after = Picture }
+            if ($ran) { $null = Put-Back; $after = Picture }
             $after.Save((Join-Path $Out ("{0:00}-$part-$($step.name).png" -f ($steps.IndexOf($step) + 1))), [System.Drawing.Imaging.ImageFormat]::Png)
             if ($ran) {
                 $words += "; $([Win32]::Differing($before, $Scale, $after, $Scale, 0, 0, $w, $h)) pixels changed"

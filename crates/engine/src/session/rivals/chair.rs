@@ -226,7 +226,9 @@ impl Session {
             // that has it says what it is called.
             let known = one.seat.standing.as_ref().and_then(|all| all.own.as_ref());
             let known = known.map(|own| own.name.as_str());
-            let name = known.filter(|name| !name.is_empty()).unwrap_or(FIRST);
+            let given = self.names.company.take().map(|(name, _)| name);
+            let given = given.as_deref().or(known).filter(|name| !name.is_empty());
+            let name = given.unwrap_or(FIRST);
             one.seat.company.name = name.to_string();
         }
         one.name.clone_from(&one.seat.company.name);

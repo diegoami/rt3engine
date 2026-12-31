@@ -9,8 +9,8 @@
 use std::fmt::Write;
 
 use rt3_kit::companies::{
-    Dividend, Finance, Line, Market, BOND, BOND_FEE, BOND_YEARS, BUY_BACK_FEE, ISSUE_FEE,
-    LEAST_ISSUE_PRICE, LEAST_RATING, MONTH_MINUTES, MOST_BONDS,
+    Dividend, Finance, Founding, Line, Market, Range, BOND, BOND_FEE, BOND_YEARS, BUY_BACK_FEE,
+    ISSUE_FEE, LEAST_ISSUE_PRICE, LEAST_RATING, MONTH_MINUTES, MOST_BONDS,
 };
 
 use super::events::Moment;
@@ -25,6 +25,8 @@ use crate::rng::SplitMix64;
 
 /// The money's own stream of random numbers: whether a chairman gets a bonus.
 const DRAWS: u64 = 0x6d6f_6e65_792d_6472;
+/// So many emblems the original has for companies, beside a player's own (`0x0047d14e`).
+pub const EMBLEMS: u8 = 36;
 /// How many years the player's worth is kept.
 const YEARS_KEPT: usize = 10;
 
@@ -41,6 +43,37 @@ pub(super) struct Money {
     warned: u32,
     /// The player ran the company before the game began too: it goes on from a save.
     of_the_player: bool,
+    /// What the player chose to found the company with, in place of what is proposed.
+    chosen: Option<Founding>,
+}
+
+/// Why a `FoundCompany` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FoundingRefusal {
+    /// The company stands: one is founded before anything else, and not in a game without
+    /// money or with a company from the start.
+    TooLate,
+    /// The window does not offer such sums.
+    NotOffered { own: i64, outside: i64 },
+    /// The name is none.
+    Name(super::NameRefusal),
+    /// Another company has it.
+    NameTaken,
+    /// There are only so many.
+    NoSuchEmblem { emblem: u8 },
+}
+
+impl FoundingRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            FoundingRefusal::TooLate => "TooLateToFound",
+            FoundingRefusal::NotOffered { .. } => "SumNotOffered",
+            FoundingRefusal::Name(reason) => reason.name(),
+            FoundingRefusal::NameTaken => "NameTaken",
+            FoundingRefusal::NoSuchEmblem { .. } => "NoSuchEmblem",
+        }
+    }
 }
 
 impl Money {
@@ -60,7 +93,20 @@ impl Money {
             draws: SplitMix64::new(seed ^ DRAWS),
             warned: 0,
             of_the_player: false,
+            chosen: None,
         }
+    }
+
+    /// The same with what the player chose to put in and to take.
+    fn founded_with(mut self, founding: Founding, year: u16) -> Money {
+        let first = ScenarioDate {
+            year: u32::from(year),
+            month: 1,
+        };
+        self.books = Finance::founded(1, year, minutes(first, 1), &founding);
+        self.purse = Purse::of(self.opening.cash - founding.paid, founding.founders);
+        self.chosen = Some(founding);
+        self
     }
 
     /// A saved company keeps the books it had when the player saved.
@@ -201,13 +247,73 @@ impl Session {
     pub(super) fn restart_money(&mut self) {
         if let Some(money) = self.money.take() {
             let of_the_player = money.of_the_player;
+            let chosen = money.chosen;
             let mut fresh = self.fresh_money(money.version, money.opening);
             if of_the_player {
                 fresh.warned_as_saved();
             }
-            self.money = Some(Box::new(fresh));
             self.player.cash = self.rules.company.initial_cash;
+            if let Some(founding) = chosen {
+                let year = self.start.map_or(0, |start| start.year) as u16;
+                fresh = fresh.founded_with(founding, year);
+                self.player.cash = founding.cash as f64;
+            }
+            self.money = Some(Box::new(fresh));
         }
+    }
+
+    /// Whether the player can still say how their company is founded: before anything else, on
+    /// a map or in a save where they have none.
+    pub fn may_found(&self) -> bool {
+        let founds = match self.saved_calendar {
+            Some(_) => self.founds_a_company().is_some(),
+            None => true,
+        };
+        let money = self.money.as_ref().filter(|_| founds);
+        let first = self.tick == 0 && self.orders.is_empty() && self.guest.is_none();
+        first && money.is_some_and(|money| money.opening.company.is_none())
+    }
+
+    /// What the player can put into their company themselves. For each sum the public offers
+    /// another range ([`Range::outside`]).
+    pub fn own_money_to_found_with(&self) -> Option<Range> {
+        let money = self.money.as_ref().filter(|_| self.may_found())?;
+        Some(Range::own(money.opening.cash))
+    }
+
+    /// Checks a `FoundCompany` as [`Session::apply`] would, without applying it: what the
+    /// company is founded with, and its name as it is kept.
+    pub fn check_founding(
+        &self,
+        (own, outside): (i64, i64),
+        name: &str,
+        emblem: u8,
+    ) -> Result<(Founding, String), FoundingRefusal> {
+        if !self.may_found() {
+            return Err(FoundingRefusal::TooLate);
+        }
+        let cash = self.money.as_ref().map_or(0, |money| money.opening.cash);
+        let founding = Founding::chosen(cash, own, outside);
+        let founding = founding.ok_or(FoundingRefusal::NotOffered { own, outside })?;
+        let name = super::names::check_name(name).map_err(FoundingRefusal::Name)?;
+        let rivals = self.rivals();
+        if !name.is_empty() && rivals.iter().any(|one| one.name == name) {
+            return Err(FoundingRefusal::NameTaken);
+        }
+        if emblem >= EMBLEMS {
+            return Err(FoundingRefusal::NoSuchEmblem { emblem });
+        }
+        Ok((founding, name))
+    }
+
+    /// Founds the player's company as they chose, in place of the one that is proposed: the
+    /// game begins once more with it.
+    pub(super) fn found_company(&mut self, founding: Founding, name: String, emblem: u8) {
+        if let Some(money) = &mut self.money {
+            money.chosen = Some(founding);
+        }
+        self.start_rules();
+        self.names.company = Some((name, emblem));
     }
 
     /// Whether the game has bonds, shares and a purse for its player.
