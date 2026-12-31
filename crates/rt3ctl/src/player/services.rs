@@ -35,6 +35,7 @@ impl Player {
                     if price > most(self) || self.order(order).is_err() {
                         break;
                     }
+                    self.tell_first_line_of_service(price);
                     self.note(format!("built a {}", serves.title().to_lowercase()));
                 }
             }

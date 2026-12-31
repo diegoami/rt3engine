@@ -498,6 +498,8 @@ impl Player {
         let [out, into] = self.haul.loads.map(|loads| (loads * 10.0).round() / 10.0);
         json!({
             "stops": stops.collect::<Vec<_>>(),
+            "first_line": self.record_of_first_line(),
+            "lines": self.record_of_lines(),
             "loads_from_works": out,
             "loads_to_works": into,
         })

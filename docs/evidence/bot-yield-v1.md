@@ -56,3 +56,31 @@ Told beside it: 5.2 stations at industry a game; 4 % of those with two full year
 **Where the points went,** as far as it was looked into, afterwards and so no proof. The bot promises itself more of freight now, and lays a line on the first day where it bought farms before: the first train runs in the first year in **114 of the 136 games, where it did in 25**. In *Louisiana* 457 that line cost $732,000 of the $1,100,000 that the company begins with, towers and a shed took $285,000 more, the line did not carry that, and nothing was ever built again. In 15 of the 114 the company had less than $100,000 and fewer than six trains after four years; these have 4 points where version 11 has 20 in the same games, and that is more than all that is missing. That the bot thought too little of freight had kept its money together at the start, by accident.
 
 **What that says for the next:** the reckoning with what is made is right, and a railway from the first year on is what one likes to watch. But the first line must not be a throw of all there is.
+
+# Version 14: the second year
+
+**The first guess was wrong.** After version 13 missed, 15 games were seen in which nearly all the money had gone into the first line, and it was to be a reserve that keeps the company alive. That was measured before it was built (34 maps, seeds 441 and 442, version 13), and it is not so: the first line brought in its first year 1.9 times what was promised, in no case less than half, and those that went broke had the largest reserves left after it. There is no such reserve in version 14.
+
+**What it is.** Every new line of versions 11 and 13 in these games, 1,878 of them, what a train on it was to take in and what it took in, a year, the one in the middle:
+
+| | Reckoned, first year | Came | Reckoned, every later year | Came in the 2nd, 3rd, 4th |
+| --- | ---: | ---: | ---: | ---: |
+| Version 11 | $384K | $358K | $153K | $177K, $134K, $122K |
+| Version 13 | $322K | $324K | **$198K** | $153K, $140K, $128K |
+| Version 13, lines of the first day (67) | $480K | $242K | **$287K** | $104K, $98K, $115K |
+
+**Version 11 had two faults that made up for each other:** it reckoned with too few loads, and with too much for each of them later. Version 13 mended the one.
+
+**The other, measured by itself** (`crates/rt3ctl/examples/price_gap.rs`, seed 441): for 4,341 goods that were worth more at the other end on the day the first train ran, the gain of a load was 51 % of that after a year, 33 % after two and 27 % after three, while the loads that were taken stayed nearly the same, 3.3, 2.9 and 2.6 a year. It is so whether many are hauled or few. Prices at two places come together, and those that lay furthest apart on the day somebody looked are the first to do so.
+
+**Version 14** (`--controller objective-14`) is version 13, and reckons that a load of goods gains half as much from the second year on. It is a half and not a third since other goods come to gain meanwhile. The half is measured on seed 441, and the idea is from games that were played before: only new ones can judge it.
+
+## The trial of version 14
+
+*Written before any game of version 14 was played, not even one to look at.* Version 11 by `objective` against `objective-14`, the same commit, 34 maps, seeds 461 to 464: 136 pairs ([the list](bot-trials/later-games.txt)). The maps with seeds 441 and 442 are looked at for defects before it begins.
+
+**It comes into use, with versions 12 and 13 in it, if all of this holds,** as for version 13: loads from and to industry for a year of play up by a tenth at least; the stations at industry bring 24 % of their cost in two years at least; medals worse in no more than two pairs more than better, points no more than 3 % fewer, no more than one company more lost.
+
+Told beside it: **in how many games a train runs in the first two years,** for the owner wants a railway to look at; how many such stations a game gets and how many lose; what lines were to bring and what came.
+
+**If it misses, no version 15 follows without a word of the orchestrator.**

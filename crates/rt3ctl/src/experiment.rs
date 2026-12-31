@@ -129,7 +129,7 @@ impl Config {
                     "objective-1" => Strategy::ObjectiveSeeing,
                     "freight" => Strategy::Freight,
                     _ => return Err(
-                        "choose scripted, objective, objective-1, objective-8, objective-10, objective-12, objective-13, freight or investor"
+                        "choose scripted, objective, objective-1, objective-8, objective-10, objective-12, objective-13, objective-14, freight or investor"
                             .into(),
                     ),
                 },
@@ -531,7 +531,7 @@ fn guide_candidate(v: &Value) -> bool {
 pub fn run(args: &[String], mut choice: Choice) -> Result<Value, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "help")) {
         return Ok(
-            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-10|objective-12|objective-13|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
+            json!({"commands":["run","bench","batch","pack"],"pack":"FOLDER|GAME.json FILE.rt3game","common":["--scenario NAME","--path ROOT","--profile ID","--seed N","--months N | --ordinary-years N","--computer-players N","--controller scripted|objective|objective-1|objective-8|objective-10|objective-12|objective-13|objective-14|freight|investor","--prefer-answer TEXT","--record --output DIR"],"train_settings":["--trains N","--cars N","--locomotive NAME"],"bench":["--repeat N"],"batch":["--all | --scenario NAME ...","--seed 7,8,9","--workers N","--output DIR","--keep N | --record"],"manual":"docs/experiments.md"}),
         );
     }
     let (mode, args) = args

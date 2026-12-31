@@ -42,6 +42,7 @@ mod bank;
 mod branch;
 mod buyout;
 mod double;
+mod first;
 mod handed;
 mod idle;
 mod joined;
@@ -379,6 +380,12 @@ struct Player {
     /// Whether it reckons with what industry makes, and not with what lies there alone
     /// (`makers.rs`): version 13.
     knows_makers: bool,
+    /// Whether it reckons that prices come together where trains run: version 14.
+    gains_fade: bool,
+    /// The first line of all, for the record.
+    first_line: Option<first::First>,
+    /// Every new line with what it was to bring and what came, for the record.
+    lines: Vec<first::Line>,
     /// Nobody who travels counts in what is reckoned now.
     goods_alone: bool,
     /// The industries as their cards were read last, and when that was.
@@ -621,6 +628,7 @@ pub(crate) fn controlled_with_objectives(
     player.branches_off = version >= 11;
     player.stops_at_works = version >= 12;
     player.knows_makers = version >= 13;
+    player.gains_fade = version >= 14;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
@@ -707,6 +715,8 @@ struct Lot<'a> {
     a_year: f64,
     /// So many industry in reach makes in a year, where that is known.
     made: f64,
+    /// What part of its gain a load has left from the second year on.
+    lasts: f64,
 }
 
 impl Lot<'_> {
@@ -716,6 +726,11 @@ impl Lot<'_> {
         self.a_year.max(self.made.min(self.loads * trips))
     }
 }
+
+/// *Measured*: a year after the first train ran between two stations a load of goods gains half of
+/// what it gained on the first day, over 4,341 gains on 34 maps, and less after that; but other
+/// goods come to gain meanwhile (`docs/evidence/bot-yield-v1.md`).
+const LASTS: f64 = 0.5;
 
 /// The weeks of a year.
 const WEEKS_A_YEAR: f64 = 48.0;
@@ -767,6 +782,7 @@ fn lots<'a>(from: &'a [Goods], to: &[Goods]) -> Vec<Lot<'a>> {
             loads: one.loads,
             a_year: comes_a_year(&one.cargo, one.loads),
             made: 0.0,
+            lasts: 1.0,
         })
     });
     gains.collect()
@@ -891,6 +907,9 @@ impl Player {
             branches_off: false,
             stops_at_works: false,
             knows_makers: false,
+            gains_fade: false,
+            first_line: None,
+            lines: Vec::new(),
             goods_alone: false,
             makers: (0, Vec::new()),
             stops: (None, Vec::new()),
@@ -1067,6 +1086,9 @@ impl Player {
         again.branches_off = self.branches_off;
         again.stops_at_works = self.stops_at_works;
         again.knows_makers = self.knows_makers;
+        again.gains_fade = self.gains_fade;
+        again.first_line = self.first_line.take();
+        again.lines = std::mem::take(&mut self.lines);
         again.stops = std::mem::take(&mut self.stops);
         again.told_stops = std::mem::take(&mut self.told_stops);
         again.haul = std::mem::take(&mut self.haul);
@@ -1529,7 +1551,7 @@ impl Player {
     /// which a year ends is not seen.
     fn read_accounts(&mut self) {
         let now = self.now();
-        let mut brought = Vec::new();
+        let (mut brought, mut gross) = (Vec::new(), Vec::new());
         for train in self.session.trains() {
             let service = self.services.iter_mut().find(|one| one.train == train.id);
             let (Some(service), Some(of)) = (service, train.operating) else {
@@ -1542,8 +1564,12 @@ impl Player {
             let line = (now, stands.0 - from.0, stands.1 - from.1);
             service.account.push(line);
             brought.push((service.ends, line.1 - line.2));
+            gross.push((service.ends, line.1));
             service.stood = stands;
         }
+        let all = brought.iter().map(|one| one.1).sum();
+        self.tell_first_line_of_trains(all);
+        self.tell_lines_of_gross(&gross);
         for (ends, sum) in brought {
             self.tell_of_stops(ends, sum);
         }
@@ -1603,6 +1629,7 @@ impl Player {
         let last = self.receipts().last();
         self.trips_seen = last.map_or(self.trips_seen, |trip| trip.trip);
         self.count_works_loads();
+        self.tell_lines_of_trains();
     }
 
     /// What a train brought in the last year.
@@ -1766,16 +1793,26 @@ impl Player {
         let new = self.services.iter().filter(same);
         let new = new.filter(|one| one.since + 360 > now).count() as f64;
         let hauls = trips * cars as f64;
-        let of = |there: &dyn Fn(&Lot) -> f64| -> f64 {
+        let of = |waits: &[Vec<Lot>; 2], there: &dyn Fn(&Lot) -> f64| -> f64 {
             let each = waits
                 .iter()
                 .map(|lots| haul(lots, there, new * hauls, hauls));
             each.sum()
         };
-        [
-            of(&|lot| lot.loads + lot.comes(trips)),
-            of(&|lot| lot.comes(trips)),
-        ]
+        let first = of(waits, &|lot| lot.loads + lot.comes(trips));
+        if !self.gains_fade {
+            return [first, of(waits, &|lot| lot.comes(trips))];
+        }
+        // From the second year on a load gains less, and other goods may be the dearest then.
+        let later = [0, 1].map(|end| {
+            let lots = waits[end].iter().cloned();
+            let lots = lots.map(|mut lot| {
+                lot.gain *= lot.lasts;
+                lot
+            });
+            lots.collect::<Vec<Lot>>()
+        });
+        [first, of(&later, &|lot| lot.comes(trips))]
     }
 
     /// What the track and the stations of a line between two towns should cost.
@@ -1956,6 +1993,9 @@ impl Player {
         for lot in &mut found {
             let made = here.made.iter().find(|one| one.0 == lot.cargo);
             lot.made = made.map_or(0.0, |one| one.1);
+            if self.gains_fade {
+                lot.lasts = LASTS;
+            }
         }
         if self.goods_alone {
             return found;
@@ -1983,6 +2023,7 @@ impl Player {
             loads,
             a_year: comes_a_year(cargo, loads),
             made: 0.0,
+            lasts: 1.0,
         }));
         found
     }
@@ -2418,6 +2459,7 @@ impl Player {
             .map(|town| self.towns[town].name.clone())
             .join(" to ");
         let price = plan.price;
+        let before = self.cash();
         let mut train = plan;
         if !plan.joined {
             let most = (plan.cost - price) * 1.5;
@@ -2448,6 +2490,10 @@ impl Player {
         }
         let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
         let sent = self.run_train(&train, asked);
+        if sent && !plan.joined {
+            self.tell_of_first_line(&train, before);
+            self.tell_of_line(&train);
+        }
         if plan.joined {
             self.note(format!("another train from {names}"));
         }
@@ -3402,6 +3448,7 @@ mod tests {
             loads,
             a_year: comes_a_year(cargo, loads),
             made: 0.0,
+            lasts: 1.0,
         };
         let lots = [lot("Milk", 10.0, 10.0), lot("Passengers", 20.0, 6.0)];
         assert_eq!(lots[0].a_year, 3.0);
