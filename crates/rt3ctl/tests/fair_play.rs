@@ -12,8 +12,11 @@ use std::path::{Path, PathBuf};
 
 fn sources() -> Vec<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let parts = std::fs::read_dir(src.join("player")).expect("the parts of the player");
-    let mut all: Vec<PathBuf> = parts.map(|one| one.expect("a file").path()).collect();
+    let parts = ["player", "goal"].into_iter().flat_map(|part| {
+        let part = std::fs::read_dir(src.join(part)).expect("the parts of the player");
+        part.map(|one| one.expect("a file").path())
+    });
+    let mut all: Vec<PathBuf> = parts.collect();
     all.extend(["player.rs", "goal.rs"].map(|name| src.join(name)));
     all
 }

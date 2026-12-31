@@ -377,7 +377,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
         if sums.iter().any(|(sum, _)| sum.what == What::Alone) {
             alone.push(name);
         }
-        let relations = Relations::asked(session, &direct);
+        let relations = Relations::of_a_medal(session, &direct);
         let money = match &relations {
             // What is hauled for them counts anew each year, and is told apart.
             Some(relations) => format!(", {}", relations.asked_in_words()),

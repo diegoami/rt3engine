@@ -1,7 +1,7 @@
 # What the bot sees and does, and where a person sees it (v1)
 
 2026-12-27, [#556](https://github.com/diegoami/rt3engine/issues/556), its first criterion. Read from the source of `objective`
-(`crates/rt3ctl/src/player.rs`, `player/*.rs`, `goal.rs`). It takes the place of the audit
+(`crates/rt3ctl/src/player.rs`, `player/*.rs`, `goal.rs`, `goal/*.rs`). It takes the place of the audit
 of 820c0f4, which was made before the bot bought mines first, judged trains by their account, and built towers, sheds and larger stations.
 
 **What it compares with** is the window of this project, and in the last column the original's own, as far as Track C has looked at it
@@ -131,6 +131,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `slopes_over` | `objective-1` and `scripted` alone: slopes and bends over every line between two towns that is not laid | the preview of track shows them for one line at a time, once it has something to start from | partly | the grade of track that is laid |
 | `speed` | for the yearly record; the goal pane for a medal | the goal pane | shown |  |
 | `standing` | how each condition of a medal stands; that of the loss is read by `scripted` alone | the goal pane is made by the same code | shown |  |
+| `standing_of` | the points with countries and the losses that a map's events name (#754), for the goal in words; the player does not decide by them | the goal pane shows the points, and the briefing the losses | shown |  |
 | `station_places` | which of its stations hang together | the map | shown |  |
 | `station_price` | what a station of a size costs | the pane that builds them | shown | the preview gives the cost |
 | `station_reach` | how many houses a station at a place would reach | the preview of a station counts them | shown | the preview shows the reach and the buildings in it |
@@ -178,7 +179,7 @@ then the game holds the same orders as if they had been given there.
 | Function | What for |
 | --- | --- |
 | `first_train` | the first idea of a train; see `sensible` |
-| `goal` | the goal pane is made by the same function |
+| `goal_to_play` | the goal pane is made by the same function; where a map asks for points with countries (#754), this one has the loads that raise them, which the pane's own list of countries has too |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
 | `look` | its own trains: the locomotive and the stops of each, to know them again; for its memory |
 | `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |
