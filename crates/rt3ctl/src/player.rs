@@ -46,6 +46,7 @@ mod handed;
 mod idle;
 mod joined;
 pub(crate) mod kept;
+mod makers;
 pub(crate) mod mirrored;
 mod places;
 mod services;
@@ -252,6 +253,8 @@ struct Town {
     shut: bool,
     /// The territory whose rights it takes, and their price.
     closed: Option<(i32, f64)>,
+    /// The loads of each cargo that industry in reach of its station makes in a year.
+    made: Vec<(String, f64)>,
     /// It is no town but a station at an industry by the bot's own track (`stops.rs`): which.
     works: Option<usize>,
 }
@@ -373,6 +376,13 @@ struct Player {
     branches_off: bool,
     /// Whether it puts stations at industry by its own track (`stops.rs`): version 12.
     stops_at_works: bool,
+    /// Whether it reckons with what industry makes, and not with what lies there alone
+    /// (`makers.rs`): version 13.
+    knows_makers: bool,
+    /// Nobody who travels counts in what is reckoned now.
+    goods_alone: bool,
+    /// The industries as their cards were read last, and when that was.
+    makers: (u64, Vec<makers::Maker>),
     /// Those it could build, and the month it looked in.
     stops: (Option<u32>, Vec<stops::Stop>),
     /// What those that it built brought, and what its trains haul for industry: for the record.
@@ -610,6 +620,7 @@ pub(crate) fn controlled_with_objectives(
     player.leaves_nothing = version >= 10;
     player.branches_off = version >= 11;
     player.stops_at_works = version >= 12;
+    player.knows_makers = version >= 13;
     player.preferred_answer = preferred_answer.map(str::to_owned);
     let (years, steps) = match options.mirrored {
         true => player.run_mirrored(),
@@ -694,6 +705,16 @@ struct Lot<'a> {
     loads: f64,
     /// So many more come in a year, that nobody fetches yet.
     a_year: f64,
+    /// So many industry in reach makes in a year, where that is known.
+    made: f64,
+}
+
+impl Lot<'_> {
+    /// How many come in a year for a train that calls so often: what lies there each time, but no
+    /// more than is made (`docs/evidence/bot-yield-v1.md`). Where nobody makes it, as before.
+    fn comes(&self, trips: f64) -> f64 {
+        self.a_year.max(self.made.min(self.loads * trips))
+    }
 }
 
 /// The weeks of a year.
@@ -745,6 +766,7 @@ fn lots<'a>(from: &'a [Goods], to: &[Goods]) -> Vec<Lot<'a>> {
             gain,
             loads: one.loads,
             a_year: comes_a_year(&one.cargo, one.loads),
+            made: 0.0,
         })
     });
     gains.collect()
@@ -844,6 +866,7 @@ impl Player {
             shut: false,
             closed: None,
             works: None,
+            made: Vec::new(),
         };
         let places = session.places().iter();
         let mut towns: Vec<Town> = places.map(|place| town(&place.name, place.at)).collect();
@@ -867,6 +890,9 @@ impl Player {
             leaves_nothing: false,
             branches_off: false,
             stops_at_works: false,
+            knows_makers: false,
+            goods_alone: false,
+            makers: (0, Vec::new()),
             stops: (None, Vec::new()),
             told_stops: Vec::new(),
             haul: stops::Haul::default(),
@@ -1040,6 +1066,7 @@ impl Player {
         again.leaves_nothing = self.leaves_nothing;
         again.branches_off = self.branches_off;
         again.stops_at_works = self.stops_at_works;
+        again.knows_makers = self.knows_makers;
         again.stops = std::mem::take(&mut self.stops);
         again.told_stops = std::mem::take(&mut self.told_stops);
         again.haul = std::mem::take(&mut self.haul);
@@ -1330,6 +1357,7 @@ impl Player {
 
     fn read_lists(&mut self, town: usize, id: usize) {
         self.towns[town].goods = self.session.goods(id);
+        self.read_makers(town, id);
         self.count_houses(town, id);
         let headings = self.told_of(id).into_iter().filter_map(|one| {
             Some(Heading {
@@ -1744,7 +1772,10 @@ impl Player {
                 .map(|lots| haul(lots, there, new * hauls, hauls));
             each.sum()
         };
-        [of(&|lot| lot.loads + lot.a_year), of(&|lot| lot.a_year)]
+        [
+            of(&|lot| lot.loads + lot.comes(trips)),
+            of(&|lot| lot.comes(trips)),
+        ]
     }
 
     /// What the track and the stations of a line between two towns should cost.
@@ -1922,6 +1953,13 @@ impl Player {
     fn lots(&self, [from, to]: [usize; 2], chains: &[Option<usize>]) -> Vec<Lot<'_>> {
         let mut found = lots(&self.towns[from].goods, &self.towns[to].goods);
         let here = &self.towns[from];
+        for lot in &mut found {
+            let made = here.made.iter().find(|one| one.0 == lot.cargo);
+            lot.made = made.map_or(0.0, |one| one.1);
+        }
+        if self.goods_alone {
+            return found;
+        }
         let mut kinds: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
         for one in &here.travellers {
             let end = one.to;
@@ -1944,6 +1982,7 @@ impl Player {
             gain: sum / loads,
             loads,
             a_year: comes_a_year(cargo, loads),
+            made: 0.0,
         }));
         found
     }
@@ -3362,6 +3401,7 @@ mod tests {
             gain,
             loads,
             a_year: comes_a_year(cargo, loads),
+            made: 0.0,
         };
         let lots = [lot("Milk", 10.0, 10.0), lot("Passengers", 20.0, 6.0)];
         assert_eq!(lots[0].a_year, 3.0);

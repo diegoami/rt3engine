@@ -1,0 +1,38 @@
+# What industry gives a train, and the bot that reckons with it (v1)
+
+*The owner, 2026-12-30: "bringing wares out where they might be needed, or supplying them with raw materials".* Version 12 put stations at industry by the bot's own track, and its trains hauled no more for industry than before ([bot-stops-v1.md](bot-stops-v1.md)). This is why, and what is done about it.
+
+## What was measured
+
+Every station of version 11 on 34 maps, seed 441, year by year, for each cargo that an industry in its reach makes (`crates/rt3ctl/examples/works_yield.rs`): 11,380 lines in which a train called there.
+
+| The loads that left by train in a year | In all | How far off for one line, in the mean | How well it goes along (1 is perfect) |
+| --- | ---: | ---: | ---: |
+| counted | **27,698** | | |
+| as the bot reckons till now: three tenths of what lies there | 6,331 | 2.34 | 0.26 |
+| **what lies there each time a train calls, and no more than the industry makes in the year** | **31,045** | **1.98** | **0.57** |
+
+- **The bot expected less than a quarter of what came.** It took what lies at a farm on the day it looks, and let three tenths of it come anew in a year, which is right for a pile that nobody adds to. But a farm makes its goods all year, and they move on by themselves if no train is there.
+- Nothing in the new rule is fitted. It is still some 12 % too much, and one line can be far off.
+- What an industry makes is on its card: what it sold for last year, by the price of a load.
+
+## Version 13
+
+Played as `--controller objective-13`: version 12, and
+
+1. **What industry in reach of a station makes in a year is reckoned so,** at every station, that of a town as well (`crates/rt3ctl/src/player/makers.rs`). That weighs in every line, every further train and every station at an industry.
+2. **At a station by an industry nobody who travels is counted** as it is weighed. They came from there in few cases, for stations near by take them too, and of the stations that never hauled their own cargo it was that which had been promised.
+
+**Not done, and why:** a rule of its own for the case that all trains are given out. A new station has to be worth more for the dollar than another train on any line there is, and, where all trains are given out, two and a half times what the least one brings. With what the trains really find this compares rightly.
+
+## The trial
+
+*Written before any game was looked at but* Ireland, Germany *and* Crossing the Alps *with seed 441.* Version 11 by `objective`, which is in use, against version 13 by `objective-13`, the same commit; 34 maps, seeds 457 to 460: 136 pairs ([the list](bot-trials/yield-games.txt)). The 34 maps with seeds 441 and 442 are looked at for defects before it begins.
+
+**Version 13 comes into use, and version 12 in it, if all of this holds:**
+
+1. **More goods:** the loads that its trains take from industry and bring to it, together and for a year of play, over all games, rise by a tenth at least.
+2. **The stations pay:** those at industry that have stood for two full years bring in these at least 24 % of what they and their trains cost.
+3. **The guard:** medals worse in no more than two pairs more than better; points (3, 2, 1) no more than 3 % fewer; no more than one company more lost.
+
+Told beside it: loads from industry and to it each for itself; how many of the stations lose money, and how many hauled none of the cargo they were built for; how many such stations a game gets; the time a game takes.

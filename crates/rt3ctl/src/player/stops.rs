@@ -233,6 +233,9 @@ impl Player {
         let kept = std::mem::replace(&mut self.session, tried);
         let name = self.name_of(works);
         let new = self.add_stop(name.clone(), at, works.works);
+        // Those who travel from there are taken by the stations near by as well.
+        self.goods_alone = self.knows_makers;
+        let made = self.towns[new].made.clone();
         let chains = self.chains();
         type Found = (Plan, (f64, String, [f64; 3]), bool);
         let mut best: Option<Found> = None;
@@ -247,8 +250,12 @@ impl Player {
                 continue;
             }
             let [here, there] = [new, other].map(|town| &self.towns[town].goods);
-            let gains = |from, to, names: &BTreeSet<&String>| {
-                let all = lots(from, to).into_iter();
+            let gains = |from, to, names: &BTreeSet<&String>, made: &[(String, f64)]| {
+                let all = lots(from, to).into_iter().map(|mut lot| {
+                    let known = made.iter().find(|one| one.0 == lot.cargo);
+                    lot.a_year = known.map_or(lot.a_year, |one| lot.a_year.max(one.1));
+                    lot
+                });
                 let all = all.filter(|lot| names.iter().any(|name| *name == lot.cargo));
                 let best = all.max_by(|a, b| (a.gain * a.a_year).total_cmp(&(b.gain * b.a_year)));
                 best.map(|lot| {
@@ -256,8 +263,13 @@ impl Player {
                     (lot.gain * lot.a_year, lot.cargo.to_string(), what)
                 })
             };
-            let made = gains(here, there, &works.trade.makes.iter().collect());
-            let taken = gains(there, here, &works.trade.ways.iter().flatten().collect());
+            let made = gains(here, there, &works.trade.makes.iter().collect(), &made);
+            let taken = gains(
+                there,
+                here,
+                &works.trade.ways.iter().flatten().collect(),
+                &self.towns[other].made,
+            );
             let (cargo, out) = match (made, taken) {
                 (Some(a), Some(b)) if a.0 >= b.0 => (a, true),
                 (_, Some(b)) => (b, false),
@@ -269,6 +281,7 @@ impl Player {
                 best = Some((plan, cargo, out));
             }
         }
+        self.goods_alone = false;
         self.session = kept;
         self.take_stop_off(new);
         let (plan, (_, cargo, [lies, a_year, gain]), out) = best?;
@@ -365,6 +378,7 @@ impl Player {
             shut: false,
             closed: None,
             works: Some(works),
+            made: Vec::new(),
         });
         if let Some(sight) = &mut self.sight {
             sight.houses.push(0.0);

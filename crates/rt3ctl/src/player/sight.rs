@@ -25,11 +25,12 @@ use serde_json::{json, Value};
 /// stations back with a line it does not keep (`docs/evidence/bot-stations-v1.md`).
 /// 11 is 10 whose new lines leave its own track where that is worth it (`branch.rs`,
 /// `docs/evidence/bot-branch-v1.md`). 12 is 11 that puts stations at industry by its own track
-/// (`stops.rs`, `docs/evidence/bot-stops-v1.md`), and is on trial.
+/// (`stops.rs`, `docs/evidence/bot-stops-v1.md`), and held its trial narrowly. 13 is 12 that
+/// reckons with what industry makes (`makers.rs`, `docs/evidence/bot-yield-v1.md`), and is on trial.
 pub(crate) const BOT_VERSION: u32 = 11;
 
 /// The others that can be played, as `objective-10` and so on: for comparison, and for a trial.
-pub(crate) const BOT_OTHERS: [u32; 3] = [8, 10, 12];
+pub(crate) const BOT_OTHERS: [u32; 4] = [8, 10, 12, 13];
 
 /// Loads that wait at one place for another, for a thousand pairs of houses, by the way
 /// between them: the mean of the first day of 32 maps with seeds 1 and 2.
