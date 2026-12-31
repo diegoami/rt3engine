@@ -1,6 +1,6 @@
 # What the maps ask for, told in full (#754)
 
-2026-12-31. All 41 maps' events of a game alone were gone through for two things: a medal that hangs on something the window did not say, and a way to lose that is more than a year. The events were read; no game was played for it.
+2026-12-31. All 41 maps' events of a game alone were gone through for two things: a medal that hangs on something the window did not say, and a way to lose that is more than a year. The events were read. One thing was played in the original: [the medals of *Southern Pacific*](#what-was-told-too-shortly).
 
 ## What was told too shortly
 
@@ -17,7 +17,14 @@
 
 The other 27 say all that they ask, by this reading. *Mexico*'s bronze is for the line alone in 1890, and is given before the loss is looked at.
 
-That *Southern Pacific*'s two medals never come follows from the original's order as a year ends: the end of a year is looked at before the date advances ([scenario-events-v1.md](scenario-events-v1.md)). **It was not played in the original.** The map's own page says "until the end of 1884".
+**That *Southern Pacific*'s two medals never come was seen in the original 1.05** on 2026-12-31. The end of a year is looked at before the date advances ([scenario-events-v1.md](scenario-events-v1.md)), so a medal "from 1885" at a year's end first asks as 1885 ends, and the map loses as it begins. Two copies of the map that begin in 1884, with one number changed so that bronze asks for the line to Wichita to be *missing*: nothing but the date stood in its way.
+
+| Bronze from | January 1885 |
+|---|---|
+| 1885, as the map has it | "You've lost." |
+| 1884, to try the copy | bronze |
+
+Silver has the same date and moment by the map's events; it was not tried apart. The map's own page says "until the end of 1884".
 
 ## As data
 
