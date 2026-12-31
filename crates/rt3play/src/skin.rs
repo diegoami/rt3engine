@@ -224,6 +224,12 @@ pub enum Face {
     PlateLarge,
     /// The letters that stand out of the start screen's largest buttons.
     Raised,
+    /// The newspaper's name.
+    Masthead,
+    /// Its headline.
+    Headline,
+    /// Its article.
+    Article,
 }
 
 impl Face {
@@ -237,6 +243,9 @@ impl Face {
             Face::PlateSmall => "copp_20",
             Face::PlateLarge => "copp_30",
             Face::Raised => "arial3d_44",
+            Face::Masthead => "algerian_88",
+            Face::Headline => "baskerville_80",
+            Face::Article => "century_50",
         }
     }
 
@@ -245,6 +254,7 @@ impl Face {
         let unit = ((w / 800.0).floor() as i64).max(1);
         match self {
             Face::Large | Face::Raised | Face::PlateLarge => 2 * unit,
+            Face::Masthead | Face::Headline => 2 * unit,
             _ => unit,
         }
     }

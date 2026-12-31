@@ -568,6 +568,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Answer(_)
         | Control::AskDeal(_)
         | Control::Trade { .. }
+        | Control::Issue(_)
         | Control::ShareCurve(_)
         | Control::MakeDeal
         | Control::AskRights(_) => "",
@@ -1178,6 +1179,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "What waiting, spoiling, age and stops come to, in numbers.",
         ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
+        Control::Issue(by) if by < 0 => ("The issue before", "What the papers said earlier."),
+        Control::Issue(_) => ("The next issue", "What the papers said later."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
         Control::Cargo | Control::TakesOn => (
             "Adjust the cargo",

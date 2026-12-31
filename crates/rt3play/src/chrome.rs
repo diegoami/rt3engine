@@ -43,6 +43,7 @@ mod news;
 mod novelty;
 mod open;
 mod paint;
+mod paper;
 mod places;
 mod roster;
 mod routes;
@@ -495,6 +496,8 @@ pub enum Control {
     Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
+    /// The newspaper before this one or after it.
+    Issue(i32),
     CloseNews,
     /// Gives the nth answer to the map's question.
     Answer(usize),
@@ -978,6 +981,7 @@ impl Control {
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
             Control::Lasting => chrome.read_news(Some(Sheet::Lasting)),
             Control::NewsScroll(by) => chrome.scroll_news(by),
+            Control::Issue(by) => chrome.turn_issue(by),
             Control::CloseNews => chrome.close_news(),
             Control::Answer(answer) => {
                 if host.answer(answer).is_ok() {

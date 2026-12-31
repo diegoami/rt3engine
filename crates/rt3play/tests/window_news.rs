@@ -494,6 +494,33 @@ fn maps_of_the_installation_ask_and_tell_with_the_mouse() {
     window.click_control(Control::NewsStatus, t + 400);
     settle(&mut window, t + 500);
     shot(&mut window, "how-it-stands");
+    // The papers are turned to the issue before and back, at every size.
+    window.click_control(Control::News, t + 600);
+    let cards = window.host.news(false).cards;
+    let papers = (0..cards.len()).filter(|nth| cards[*nth].kind == Kind::Newspaper);
+    let papers: Vec<usize> = papers.collect();
+    let [before, last] = papers[papers.len() - 2..] else {
+        panic!("two papers: {papers:?}");
+    };
+    window.click_control(Control::NewsRow(last), t + 700);
+    for size in [(640, 480), (800, 600), (1366, 768), (2560, 1440)] {
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        settle(&mut window, t + 800);
+        let sheet = window.chrome.news_rect().expect("the paper");
+        assert!(sheet.x >= 0 && sheet.bottom() <= i64::from(size.1));
+        assert!(!has(&window, Control::Issue(1)), "the last issue");
+        shot(&mut window, &format!("paper-{}", size.0));
+        window.click_control(Control::Issue(-1), t + 900);
+        settle(&mut window, t + 1_000);
+        assert_eq!(window.chrome.news_sheet(), Some(Sheet::Card(before)));
+        shot(&mut window, &format!("paper-before-{}", size.0));
+        window.click_control(Control::Issue(1), t + 1_100);
+        assert_eq!(window.chrome.news_sheet(), Some(Sheet::Card(last)));
+        t += 1_000;
+    }
+    window.click_control(Control::CloseNews, t + 200);
+    settle(&mut window, t + 300);
+    assert_eq!(window.chrome.news_sheet(), None);
     drop(window);
 
     // The southern route's question of the first week is one of the longest texts of
