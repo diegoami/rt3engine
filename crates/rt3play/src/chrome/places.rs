@@ -12,7 +12,7 @@ use engine::services::Serves;
 use engine::session::Overlook;
 use engine::session::StationSize;
 
-use super::{Control, List, MapMove, MenuDo, MenuPage, Viewing};
+use super::{Control, List, MapMove, MenuDo, MenuPage, PlanDo, Viewing, Who};
 use crate::clock::Speed;
 use crate::railway::{BankPage, LedgerPage, WorksPage};
 use crate::Projection;
@@ -583,7 +583,10 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AskRights(_) => "",
         Control::Bank(BankPage::Company) => "Firm",
         Control::Bank(BankPage::Exchange) => "Stock",
-        Control::Bank(_) | Control::TurnTo(_) => "",
+        Control::Bank(_) | Control::TurnTo(_) | Control::Plan(_) => "",
+        Control::Who(Who::Player) => "I play",
+        Control::Who(Who::Together) => "Together",
+        Control::Who(Who::Bot) => "Bot plays",
         Control::CloseBank => "Close",
         Control::Log => "Log",
         Control::Panels => "Hide",
@@ -1301,6 +1304,43 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::CargoScroll(_) | Control::TableScroll(_) => {
             ("Read on", "More of this list. The wheel does it too.")
         }
+        Control::Who(who) => match who {
+            Who::Player => ("I play", "You do everything, and the bot is silent."),
+            Who::Together => (
+                "Together",
+                "The bot asks before the large things and does the small ones. You can build too.",
+            ),
+            Who::Bot => ("The bot plays", "It does everything, and you watch."),
+        },
+        Control::Plan(what) => match what {
+            PlanDo::Show(_) => ("Look at this one", "See it on the map, and what it is for."),
+            PlanDo::Take => (
+                "Do it",
+                "The bot builds and buys it now, with your money. (Enter)",
+            ),
+            PlanDo::Change => (
+                "Change it",
+                "Another locomotive, other cars, one track or two: what it costs and earns follows.",
+            ),
+            PlanDo::Less(_) | PlanDo::More(_) => ("Another one", "The figures follow at once."),
+            PlanDo::None => (
+                "None of these",
+                "The bot leaves them alone and thinks on from there. (X)",
+            ),
+            PlanDo::Myself => (
+                "I do it myself",
+                "Gives you the tool for it with the towns set. The bot waits until Go on.",
+            ),
+            PlanDo::TakeAll => (
+                "Take all this month",
+                "The bot decides the rest of this month by itself.",
+            ),
+            PlanDo::GoOn => ("Go on", "The bot looks at the railway again and plays on. (J)"),
+            PlanDo::Fold => (
+                "Look at the map first",
+                "Nothing is decided: the clock waits, and the bot too.",
+            ),
+        },
         Control::Bank(page) | Control::TurnTo(page) => match page {
             BankPage::Company => (
                 "Company detail",

@@ -130,6 +130,20 @@ pub(crate) fn sign(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
     }
 }
 
+/// A round plate with a dark edge, large enough for a figure.
+pub(crate) fn badge(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
+    let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+    for row in -11..=11_i64 {
+        for col in -11..=11_i64 {
+            let away = row * row + col * col;
+            if away <= 125 {
+                let ink = if away > 90 { EDGE } else { colour };
+                plot(frame, x + col, y + row, ink);
+            }
+        }
+    }
+}
+
 /// A load that lies somewhere: a dark box, as wide as it is full.
 pub(crate) fn box_of(frame: &mut Frame, at: (f64, f64), full: f32) {
     let (x, y) = (at.0.round() as i64, at.1.round() as i64);

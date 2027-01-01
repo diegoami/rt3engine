@@ -40,6 +40,7 @@ mod news;
 mod next;
 mod novelty;
 mod overlook;
+pub mod planned;
 mod rivals;
 mod services;
 mod signs;
@@ -371,6 +372,8 @@ pub struct SessionHost {
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
+    /// What the plan of the month would build, and which of it is in hand.
+    planned: (Vec<planned::Planned>, Option<usize>),
     /// How the company is to be founded, while the window for it is open.
     drafted: Option<crate::railway::Draft>,
     /// Whether the window lists the companies.
@@ -754,6 +757,7 @@ impl SessionHost {
             overlook: None,
             overlooked: 0,
             bank: (None, None),
+            planned: (Vec::new(), None),
             drafted: None,
             companies: false,
             borders,
@@ -4266,6 +4270,7 @@ impl SessionHost {
     /// would serve; the Track tool's join points and the point a click
     /// would snap to.
     fn draw_previews(&self, frame: &mut Frame) {
+        self.draw_planned(frame);
         self.draw_banks(frame);
         self.draw_in_the_way(frame);
         self.draw_industry(frame);

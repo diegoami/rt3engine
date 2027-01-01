@@ -150,7 +150,7 @@ impl Chrome {
     /// Where words stand over the world, from its own corner: names in the world give way there.
     pub fn captions(&self) -> Vec<[i64; 4]> {
         let v = self.viewport;
-        let all = [self.banner_rect(), self.watch_rect()];
+        let all = [self.banner_rect(), self.watch_rect(), self.plan_rect()];
         let all = all.into_iter().flatten().chain(self.corner_rects());
         all.map(|r| [r.x - v.x, r.y - v.y, r.w, r.h]).collect()
     }

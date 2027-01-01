@@ -1,0 +1,141 @@
+//! The options of the plan of the month on the map (#776): the one in hand in bright bands with
+//! its stations and what they reach, the others fainter, each with its number.
+
+use engine::track::WorldPoint;
+use raster2d::{Frame, Rgb};
+
+use super::SessionHost;
+use crate::Ground;
+use crate::{overlay, text};
+
+/// What an option would build, where.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Planned {
+    /// Its track, line by line.
+    pub lines: Vec<Vec<WorldPoint>>,
+    /// Its stations.
+    pub stations: Vec<WorldPoint>,
+    /// The building it is about.
+    pub building: Option<WorldPoint>,
+}
+
+const IN_HAND: Rgb = [255, 226, 96];
+const OTHER: Rgb = [222, 228, 236];
+const NUMBER: Rgb = [12, 14, 18];
+/// How much of another option's line shows, of 256.
+const FAINT: u32 = 150;
+
+impl SessionHost {
+    /// Shows these on the map, with the one in hand; nothing of the game changes.
+    pub fn show_planned(&mut self, all: Vec<Planned>, in_hand: Option<usize>) {
+        self.planned = (all, in_hand);
+    }
+
+    /// Moves the view so that all of them lie in this part of the world's picture, nearer or
+    /// farther as that needs.
+    pub fn look_over_planned(&mut self, [x, y, w, h]: [f64; 4]) {
+        let of = |one: &Planned| {
+            let lines = one.lines.iter().flatten().chain(&one.stations);
+            lines.copied().chain(one.building).collect::<Vec<_>>()
+        };
+        let all: Vec<WorldPoint> = self.planned.0.iter().flat_map(of).collect();
+        let Some(first) = all.first().copied() else {
+            return;
+        };
+        // From near to far: the card's camera has every distance, the processor's some.
+        let steps: Vec<f64> = match self.in_perspective() {
+            true => (0..14).map(|step| 5.5 - 0.25 * f64::from(step)).collect(),
+            false => vec![5.0, 3.0],
+        };
+        for zoom in steps {
+            self.look_from(first, zoom);
+            for _ in 0..4 {
+                let seen: Vec<(f64, f64)> = all.iter().filter_map(|at| self.screen(*at)).collect();
+                let side = |of: fn(&(f64, f64)) -> f64| {
+                    let least = seen.iter().map(of).fold(f64::INFINITY, f64::min);
+                    let most = seen.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
+                    [least, most]
+                };
+                let ([left, right], [top, foot]) = (side(|at| at.0), side(|at| at.1));
+                if left >= x && right <= x + w && top >= y && foot <= y + h {
+                    return;
+                }
+                let Ok(ground) = self.ground() else { return };
+                let now = ground.world((left + right) / 2.0, (top + foot) / 2.0);
+                let wanted = ground.world(x + w / 2.0, y + h / 2.0);
+                let Some((now, wanted)) = now.zip(wanted) else {
+                    break;
+                };
+                let centre = self.view().centre();
+                self.look_at([
+                    centre[0] + now[0] - wanted[0],
+                    centre[1] + now[1] - wanted[1],
+                ]);
+            }
+        }
+    }
+
+    pub(super) fn draw_planned(&self, frame: &mut Frame) {
+        let (all, in_hand) = &self.planned;
+        let others = (0..all.len()).filter(|nth| Some(*nth) != *in_hand);
+        for nth in others.chain(*in_hand) {
+            if let Some(one) = all.get(nth) {
+                self.draw_option(frame, nth, one, Some(nth) == *in_hand);
+            }
+        }
+    }
+
+    fn draw_option(&self, frame: &mut Frame, nth: usize, one: &Planned, in_hand: bool) {
+        let ink = if in_hand { IN_HAND } else { OTHER };
+        for line in &one.lines {
+            for ends in line.windows(2) {
+                let (Some(from), Some(to)) = (self.screen(ends[0]), self.screen(ends[1])) else {
+                    continue;
+                };
+                match in_hand {
+                    true => overlay::band(frame, from, to, ink),
+                    false => {
+                        for by in [0.0, 1.0] {
+                            let shifted = |(x, y): (f64, f64)| (x, y + by);
+                            overlay::faint(frame, shifted(from), shifted(to), ink, FAINT);
+                        }
+                    }
+                }
+            }
+        }
+        for at in &one.stations {
+            if in_hand {
+                overlay::outline(frame, &self.ring(*at, None), ink);
+            }
+            if let Some(at) = self.screen(*at) {
+                overlay::mark(frame, at, ink);
+            }
+        }
+        // Its number stands in the middle of its line, or at its building.
+        let middle = one.lines.first().and_then(|line| line.get(line.len() / 2));
+        let Some(at) = one
+            .building
+            .or(middle.copied())
+            .and_then(|at| self.screen(at))
+        else {
+            return;
+        };
+        // A building and its coin are not covered.
+        let at = match one.building {
+            Some(_) => (at.0 - 26.0, at.1 - 22.0),
+            None => at,
+        };
+        overlay::badge(frame, at, ink);
+        let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+        let digit = (nth + 1).to_string();
+        text::draw(
+            frame,
+            &digit,
+            x - 4,
+            y - 6,
+            2,
+            NUMBER,
+            i64::from(frame.width),
+        );
+    }
+}

@@ -1,0 +1,646 @@
+//! The plan of the month (#776): what the bot proposes to one who plays together with it, in a
+//! panel at the right of the world. Each option is a row, so that what they cost and earn stands
+//! under each other; the one in hand is opened as a card.
+//!
+//! So far nothing fills it but a test with a made-up proposal: it is the design
+//! (`docs/evidence/plan-of-the-month-design-v1.md`).
+
+use raster2d::{Frame, Rgb};
+
+use super::paint::{self, Look, INK, MUTED, NOTE, PAID, WOOD_EDGE};
+use super::{Chrome, Control, Placed, Rect};
+use crate::skin::Face;
+
+/// How wide the panel is at the most, in pixels of the art.
+const WIDE: f64 = 690.0;
+
+/// What is to be decided, one at a time.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlanView {
+    /// `March 1851`.
+    pub when: String,
+    /// What is asked, and what there is for it.
+    pub ask: String,
+    /// The how-manieth this month.
+    pub nth: usize,
+    pub options: Vec<PlanOption>,
+}
+
+/// One way to decide it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlanOption {
+    pub what: String,
+    /// What it costs, should earn a year, and in how long that pays for it. None for waiting.
+    pub figures: Option<[String; 3]>,
+    /// The same as it was before it was changed.
+    pub before: Option<[String; 3]>,
+    /// What it does for the medal.
+    pub medal: String,
+    pub why: String,
+    /// The bot would take this one.
+    pub of_the_bot: bool,
+    /// Its train, where it has one: the locomotive, what it is called, what its cars carry, and
+    /// how many such trains.
+    pub train: Option<(String, String, Vec<String>, usize)>,
+    /// The building that it buys or builds: its model, and what it is called.
+    pub building: Option<[String; 2]>,
+    /// What of it can be changed, and how that is now.
+    pub knobs: Vec<[String; 2]>,
+}
+
+/// What a click in it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanDo {
+    /// Takes an option in hand, by its place.
+    Show(usize),
+    Take,
+    Change,
+    /// Turns one of its knobs back or on.
+    Less(usize),
+    More(usize),
+    None,
+    Myself,
+    TakeAll,
+    GoOn,
+    /// Makes the panel a strip, and the strip a panel.
+    Fold,
+}
+
+/// Who plays: the three ways stand beside each other in the bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Who {
+    Player,
+    Together,
+    Bot,
+}
+
+/// How it is looked at.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PlanDesk {
+    pub open: usize,
+    pub changing: bool,
+    pub folded: bool,
+    /// The player builds this one themselves, and the bot waits.
+    pub mine: bool,
+    /// The player took an option in hand, so that Enter takes it.
+    pub chosen: bool,
+}
+
+/// Where everything of the panel stands.
+struct Parts {
+    panel: Rect,
+    ask: Vec<(String, i64)>,
+    /// The line over the figures.
+    heads: i64,
+    rows: Vec<Rect>,
+    card: Rect,
+    /// The lines of the card's words.
+    words: Vec<(String, Rgb, i64)>,
+    picture: Option<Rect>,
+    buttons: Vec<Placed>,
+}
+
+impl Chrome {
+    /// Shows what is to be decided, or nothing any more. The bot's own choice is in hand.
+    pub fn set_plan(&mut self, plan: Option<PlanView>) {
+        let own = plan.as_ref().and_then(|plan| {
+            let mut all = plan.options.iter();
+            all.position(|one| one.of_the_bot)
+        });
+        self.plan_desk = PlanDesk {
+            open: own.unwrap_or(0),
+            folded: self.plan_desk.folded,
+            ..PlanDesk::default()
+        };
+        self.plan = plan;
+    }
+
+    /// The option in hand, for what is drawn on the map.
+    pub fn planned(&self) -> Option<usize> {
+        self.plan.as_ref()?;
+        Some(match self.hover {
+            // The one under the pointer is looked at before it is taken in hand.
+            Some(Control::Plan(PlanDo::Show(nth))) => nth,
+            _ => self.plan_desk.open,
+        })
+    }
+
+    /// What to do next while the bot asks.
+    pub(super) fn plan_hint(&self) -> Option<String> {
+        self.plan.as_ref().filter(|_| !self.plan_desk.mine)?;
+        Some("The bot asks. Take one of these, or play yourself.".to_string())
+    }
+
+    /// Does what can be done here; the rest is for who asks.
+    pub(super) fn do_in_plan(&mut self, what: PlanDo) {
+        let desk = &mut self.plan_desk;
+        match what {
+            PlanDo::Show(nth) => {
+                (desk.open, desk.chosen, desk.changing) = (nth, true, false);
+            }
+            PlanDo::Change => desk.changing = !desk.changing,
+            PlanDo::Fold => (desk.folded, desk.mine) = (!desk.folded && !desk.mine, false),
+            PlanDo::Myself => desk.mine = true,
+            _ => {}
+        }
+    }
+
+    /// The panel, or its strip.
+    pub fn plan_rect(&self) -> Option<Rect> {
+        self.plan_parts().map(|parts| parts.panel)
+    }
+
+    fn plan_parts(&self) -> Option<Parts> {
+        let plan = self.plan.as_ref().filter(|_| !self.bare())?;
+        let v = self.viewport;
+        let (pad, gap) = (self.art(14.0), self.art(8.0));
+        let line = self.skin.line(&self.board, Face::Body);
+        let h = line + self.art(10.0);
+        let wide = |label: &str| self.brass_width(label, h);
+        let button = |what, label: &str, x, y| Placed {
+            control: Control::Plan(what),
+            rect: Rect {
+                x,
+                y,
+                w: wide(label),
+                h,
+            },
+            label: label.to_string(),
+        };
+        let bottom = match self.folds() {
+            true => v.bottom() - pad,
+            false => self.pane().y - self.art(56.0),
+        };
+        if self.plan_desk.mine {
+            // The tool is in hand, and the map is free for it.
+            let y = v.y + pad;
+            let on = button(PlanDo::GoOn, "Go on", 0, y);
+            let back = button(PlanDo::Fold, "Back to the plan", 0, y);
+            let own = Rect {
+                x: v.right() - pad - on.rect.w,
+                ..on.rect
+            };
+            let other = Rect {
+                x: own.x - gap - back.rect.w,
+                ..back.rect
+            };
+            let one = plan.options.get(self.plan_desk.open)?;
+            let words = format!("You build {}. The bot waits.", one.what);
+            let w = self.skin.width(&self.board, Face::Body, &words) + 2 * pad;
+            let w = w.max(own.right() - other.x).min(v.w / 2);
+            let under = own.bottom() + gap;
+            return Some(Parts {
+                panel: Rect {
+                    x: own.right() - w,
+                    w,
+                    h: under + line + gap - own.y,
+                    ..own
+                },
+                ask: Vec::new(),
+                heads: 0,
+                rows: Vec::new(),
+                card: Rect {
+                    x: own.right() - w,
+                    y: under,
+                    w,
+                    h: line + gap,
+                },
+                words: vec![(words, NOTE, under + gap / 2)],
+                picture: None,
+                buttons: vec![
+                    Placed { rect: own, ..on },
+                    Placed {
+                        rect: other,
+                        ..back
+                    },
+                ],
+            });
+        }
+        if self.plan_desk.folded {
+            let words = format!("{} to decide", plan.options.len().min(1));
+            let open = button(
+                PlanDo::Fold,
+                &format!("{}: {words}", plan.when),
+                0,
+                v.y + pad,
+            );
+            let rect = Rect {
+                x: v.right() - pad - open.rect.w,
+                ..open.rect
+            };
+            return Some(Parts {
+                panel: rect,
+                ask: Vec::new(),
+                heads: 0,
+                rows: Vec::new(),
+                card: rect,
+                words: Vec::new(),
+                picture: None,
+                buttons: vec![Placed { rect, ..open }],
+            });
+        }
+        let w = self.art(WIDE).min(v.w * 46 / 100);
+        let panel = Rect {
+            x: v.right() - pad - w,
+            y: v.y + pad,
+            w,
+            h: 0,
+        };
+        let inner = w - 2 * pad;
+        let left = panel.x + pad;
+        let mut buttons = Vec::new();
+        let fold = button(PlanDo::Fold, "Look at the map", 0, panel.y + pad / 2);
+        buttons.push(Placed {
+            rect: Rect {
+                x: panel.right() - pad - fold.rect.w,
+                ..fold.rect
+            },
+            ..fold
+        });
+        let mut y = panel.y + pad / 2 + h + gap / 2;
+        let mut ask = Vec::new();
+        for words in self.skin.wrap(&self.board, Face::Body, &plan.ask, inner) {
+            ask.push((words, y));
+            y += line;
+        }
+        let heads = y + gap / 2;
+        y = heads + line;
+        let mut rows = Vec::new();
+        for nth in 0..plan.options.len() {
+            let row = Rect {
+                x: panel.x + pad / 2,
+                y,
+                w: w - pad,
+                h: line + self.art(8.0),
+            };
+            buttons.push(Placed {
+                control: Control::Plan(PlanDo::Show(nth)),
+                rect: row,
+                label: String::new(),
+            });
+            y = row.bottom();
+            rows.push(row);
+        }
+        let one = plan.options.get(self.plan_desk.open)?;
+        let mut card = Rect {
+            x: panel.x + pad / 2,
+            y: y + gap / 2,
+            w: w - pad,
+            h: 0,
+        };
+        y = card.y + gap / 2;
+        let mut picture = None;
+        let mut words = Vec::new();
+        if one.train.is_some() || one.building.is_some() {
+            let high = match one.building {
+                Some(_) => self.art(86.0),
+                None => self.art(44.0),
+            };
+            picture = Some(Rect {
+                x: left,
+                y,
+                w: inner,
+                h: high,
+            });
+            y += high + gap / 2;
+        }
+        let mut write = |text: &str, ink: Rgb, most: usize, y: &mut i64| {
+            let mut lines = self.skin.wrap(&self.board, Face::Body, text, inner);
+            lines.truncate(most);
+            for words_ in lines {
+                words.push((words_, ink, *y));
+                *y += line;
+            }
+        };
+        if self.plan_desk.changing {
+            let sign = wide("-").max(h);
+            for (nth, _) in one.knobs.iter().enumerate() {
+                let less = Rect {
+                    x: panel.right() - pad - 2 * sign - gap / 2,
+                    y,
+                    w: sign,
+                    h,
+                };
+                let more = Rect {
+                    x: less.right() + gap / 2,
+                    ..less
+                };
+                for (what, rect, label) in [
+                    (PlanDo::Less(nth), less, "-"),
+                    (PlanDo::More(nth), more, "+"),
+                ] {
+                    buttons.push(Placed {
+                        control: Control::Plan(what),
+                        rect,
+                        label: label.to_string(),
+                    });
+                }
+                y += h + self.art(4.0);
+            }
+        } else {
+            write(&one.medal, NOTE, 2, &mut y);
+            write(&one.why, INK, 3, &mut y);
+        }
+        y += gap / 2;
+        // Take stands large at the left, and what else can be done with this one beside it.
+        let mut x = left;
+        let change = match self.plan_desk.changing {
+            true => "Done",
+            false => "Change",
+        };
+        let own: &[(PlanDo, &str)] = match (one.figures.is_some(), one.knobs.is_empty()) {
+            (false, _) => &[(PlanDo::Take, "Wait")],
+            (true, true) => &[
+                (PlanDo::Take, "Take it"),
+                (PlanDo::Myself, "I do it myself"),
+            ],
+            (true, false) => &[
+                (PlanDo::Take, "Take it"),
+                (PlanDo::Change, change),
+                (PlanDo::Myself, "I do it myself"),
+            ],
+        };
+        for (what, label) in own {
+            let placed = button(*what, label, x, y);
+            x = placed.rect.right() + gap;
+            buttons.push(placed);
+        }
+        y += h + gap / 2;
+        card.h = y - card.y;
+        y += gap;
+        let mut x = left;
+        for (what, label) in [
+            (PlanDo::None, "None of these"),
+            (PlanDo::TakeAll, "Take all this month"),
+        ] {
+            let placed = button(what, label, x, y);
+            x = placed.rect.right() + gap;
+            buttons.push(placed);
+        }
+        y += h + pad / 2;
+        Some(Parts {
+            panel: Rect {
+                h: (y - panel.y).min(bottom - panel.y),
+                ..panel
+            },
+            ask,
+            heads,
+            rows,
+            card,
+            words,
+            picture,
+            buttons,
+        })
+    }
+
+    pub(super) fn plan_buttons(&self) -> Vec<Placed> {
+        self.plan_parts().map_or(Vec::new(), |parts| parts.buttons)
+    }
+
+    /// The right ends of the three columns of figures in a row.
+    fn figure_ends(&self, row: Rect) -> [i64; 3] {
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let gap = self.art(18.0);
+        let last = row.right() - self.art(10.0);
+        let second = last - wide("10 years") - gap;
+        [second - wide("$1,888K") - gap, second, last]
+    }
+
+    /// Draws a row's words: none for its button, which draws nothing itself.
+    fn draw_option(&self, frame: &mut Frame, nth: usize, one: &PlanOption, row: Rect) {
+        let open = nth == self.plan_desk.open;
+        let over = self.hover == Some(Control::Plan(PlanDo::Show(nth)));
+        self.draw_ground(
+            frame,
+            row,
+            Look {
+                active: open,
+                hovered: over,
+                pressed: false,
+            },
+        );
+        let ink = if open { NOTE } else { INK };
+        let y = row.y + (row.h - self.skin.line(&self.board, Face::Body)) / 2;
+        let ends = self.figure_ends(row);
+        let write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb, end: i64| {
+            self.skin
+                .write(frame, &self.board, Face::Body, words, (x, y), ink, end);
+        };
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let mut x = row.x + self.art(10.0);
+        let number = format!("{}", nth + 1);
+        write(frame, &number, x, MUTED, row.right());
+        x += wide("8");
+        // The bot's own choice is marked, whichever is in hand.
+        if one.of_the_bot {
+            write(frame, "*", x, PAID, row.right());
+        }
+        x += wide("*") + self.art(8.0);
+        let room = ends[0] - wide("$1,888K") - self.art(10.0) - x;
+        let what = (self.skin).cut_short(&self.board, Face::Body, &one.what, room);
+        write(frame, &what, x, ink, row.right());
+        for (nth, end) in ends.into_iter().enumerate() {
+            let words = one.figures.as_ref().map_or("-", |all| all[nth].as_str());
+            write(frame, words, end - wide(words), ink, row.right());
+        }
+    }
+
+    pub(super) fn draw_plan(&self, frame: &mut Frame) {
+        let (Some(parts), Some(plan)) = (self.plan_parts(), self.plan.as_ref()) else {
+            return;
+        };
+        let plain = |what: &PlanDo| !matches!(what, PlanDo::Show(_));
+        if !self.plan_desk.folded && !self.plan_desk.mine {
+            let panel = parts.panel;
+            if !self.felt(frame, panel) {
+                paint::fill(frame, panel, paint::FELT);
+            }
+            paint::edge(frame, panel, WOOD_EDGE);
+            let pad = self.art(14.0);
+            let line = self.skin.line(&self.board, Face::Body);
+            let write = |frame: &mut Frame, words: &str, x: i64, y: i64, ink: Rgb| {
+                let end = panel.right() - pad / 2;
+                self.skin
+                    .write(frame, &self.board, Face::Body, words, (x, y), ink, end);
+            };
+            let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+            let head = match plan.nth {
+                0 | 1 => format!("The bot asks, {}", plan.when),
+                nth => format!("The bot asks, {}: no. {nth}", plan.when),
+            };
+            write(frame, &head, panel.x + pad, panel.y + pad * 3 / 4, NOTE);
+            for (words, y) in &parts.ask {
+                write(frame, words, panel.x + pad, *y, INK);
+            }
+            if let Some(row) = parts.rows.first() {
+                write(
+                    frame,
+                    "* the bot's choice",
+                    panel.x + pad,
+                    parts.heads,
+                    PAID,
+                );
+                let heads = ["costs", "a year", "paid in"];
+                for (words, end) in heads.into_iter().zip(self.figure_ends(*row)) {
+                    write(frame, words, end - wide(words), parts.heads, MUTED);
+                }
+            }
+            for (nth, (one, row)) in plan.options.iter().zip(&parts.rows).enumerate() {
+                self.draw_option(frame, nth, one, *row);
+            }
+            paint::shade(frame, parts.card);
+            paint::edge(frame, parts.card, WOOD_EDGE);
+            for (words, ink, y) in &parts.words {
+                write(frame, words, panel.x + pad, *y, *ink);
+            }
+            let Some(one) = plan.options.get(self.plan_desk.open) else {
+                return;
+            };
+            if let Some(picture) = parts.picture {
+                self.draw_of_option(frame, one, picture);
+            }
+            if self.plan_desk.changing {
+                let knobs = parts
+                    .buttons
+                    .iter()
+                    .filter_map(|placed| match placed.control {
+                        Control::Plan(PlanDo::Less(nth)) => Some((nth, placed.rect)),
+                        _ => None,
+                    });
+                for (nth, less) in knobs {
+                    let Some([what, now]) = one.knobs.get(nth) else {
+                        continue;
+                    };
+                    let y = less.y + (less.h - line) / 2;
+                    write(frame, what, panel.x + pad, y, MUTED);
+                    let end = less.x - self.art(10.0);
+                    write(frame, now, end - wide(now), y, INK);
+                }
+            }
+            if let (Some(before), Some(row)) = (&one.before, parts.rows.get(self.plan_desk.open)) {
+                self.draw_before(frame, before, *row, parts.heads);
+            }
+        }
+        if self.plan_desk.mine {
+            paint::shade(frame, parts.card);
+            for (words, ink, y) in &parts.words {
+                let row = Rect {
+                    y: *y,
+                    h: self.skin.line(&self.board, Face::Body),
+                    ..parts.card
+                };
+                self.centred(frame, Face::Body, words, row, *ink);
+            }
+        }
+        for placed in &parts.buttons {
+            if let Control::Plan(what) = placed.control {
+                if plain(&what) {
+                    let look = Look {
+                        active: what == PlanDo::Change && self.plan_desk.changing,
+                        hovered: self.hover == Some(placed.control),
+                        pressed: false,
+                    };
+                    self.button(frame, placed, look);
+                }
+            }
+        }
+    }
+
+    /// What a changed option was before, in place of the columns' heads.
+    fn draw_before(&self, frame: &mut Frame, before: &[String; 3], row: Rect, y: i64) {
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let line = self.skin.line(&self.board, Face::Body);
+        let ends = self.figure_ends(row);
+        let x = row.x + self.art(8.0);
+        let over = Rect {
+            x,
+            y,
+            w: row.right() - x,
+            h: line,
+        };
+        paint::fill(frame, over, paint::FELT);
+        let as_it_was = (
+            "as the bot had it".to_string(),
+            x + wide("as the bot had it"),
+        );
+        let all = before.iter().cloned().zip(ends);
+        for (words, end) in std::iter::once(as_it_was).chain(all) {
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                &words,
+                (end - wide(&words), y),
+                MUTED,
+                row.right(),
+            );
+        }
+    }
+
+    /// The train of an option as the list of trains draws one, or the painting of a building,
+    /// with its words beside it.
+    fn draw_of_option(&self, frame: &mut Frame, one: &PlanOption, r: Rect) {
+        let line = self.skin.line(&self.board, Face::Body);
+        let write = |frame: &mut Frame, words: &str, x: i64, y: i64| {
+            let words = self
+                .skin
+                .cut_short(&self.board, Face::Body, words, r.right() - x);
+            self.skin.write(
+                frame,
+                &self.board,
+                Face::Body,
+                &words,
+                (x, y),
+                INK,
+                r.right(),
+            );
+        };
+        if let Some([model, label]) = &one.building {
+            let w = r.h * 4 / 3;
+            if let Some(painting) = self.skin.building(model) {
+                let place = [r.x, r.y, w, r.h];
+                self.skin.middle_of(frame, (&painting, 0), place, 4.0 / 3.0);
+                paint::edge(frame, Rect { w, ..r }, WOOD_EDGE);
+            }
+            write(
+                frame,
+                label,
+                r.x + w + self.art(12.0),
+                r.y + (r.h - line) / 2,
+            );
+        }
+        let Some((engine, title, cars, trains)) = &one.train else {
+            return;
+        };
+        let year = self.plan.as_ref().and_then(|plan| {
+            let (_, year) = plan.when.rsplit_once(' ')?;
+            year.parse::<i32>().ok()
+        });
+        let engine = self.skin.engine_side(engine);
+        let cars_ = cars
+            .iter()
+            .filter_map(|cargo| self.skin.car_side(cargo, year.unwrap_or(1850)));
+        let all = engine.into_iter().chain(cars_);
+        let all = all.filter_map(|one| Some((one, self.skin.size(&self.board, one.0, one.1)?)));
+        let all: Vec<_> = all.collect();
+        // Larger than in the list of trains, as far as the picture's row and half of it allow.
+        let high = all.iter().map(|(_, (_, h))| *h).max().unwrap_or(1).max(1);
+        let long: i64 = all.iter().map(|(_, (w, _))| w).sum();
+        let scale = (r.h as f64 / high as f64)
+            .min(r.w as f64 * 0.55 / long.max(1) as f64)
+            .clamp(1.0, 2.0);
+        let mut x = r.x;
+        for ((bag, place), (w, h)) in all {
+            let [w, h] = [w, h].map(|size| (size as f64 * scale).round() as i64);
+            let at = (x, r.bottom() - h);
+            self.skin
+                .image(frame, &self.board, (bag, place), at, Some((w, h)));
+            x += w;
+        }
+        let words = match trains {
+            1 => title.clone(),
+            many => format!("{many} trains, {title}"),
+        };
+        write(frame, &words, x + self.art(12.0), r.y + (r.h - line) / 2);
+    }
+}

@@ -256,6 +256,7 @@ impl Chrome {
         }
         self.draw_watching(frame, state);
         self.draw_log(frame, state);
+        self.draw_plan(frame);
         self.draw_sheets(frame, state);
         if let Some(placed) = self.way_back() {
             self.draw_control(frame, &placed, state);
@@ -413,6 +414,7 @@ impl Chrome {
             Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
+            Control::Who(who) => who == super::Who::Together,
             Control::Log => self.log_open(),
             Control::Focus(index) => self.selected == Some(index),
             Control::Only(_) => true,
@@ -891,6 +893,8 @@ impl Chrome {
         let words =
             both.find(|words| self.skin.width(&self.board, Face::Body, words) <= right - left);
         let words = words.unwrap_or_else(|| next.clone());
+        // While the bot asks, that is what to do next.
+        let words = self.plan_hint().unwrap_or(words);
         let (face, lines) = self.next_lines(&words);
         let line = self.skin.line(&self.board, face);
         let mut y = (self.viewport.y - line * lines.len() as i64) / 2;

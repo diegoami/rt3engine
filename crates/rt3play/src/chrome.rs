@@ -46,6 +46,7 @@ mod open;
 mod paint;
 mod paper;
 mod places;
+mod plan;
 mod roster;
 mod routes;
 mod rows;
@@ -81,6 +82,7 @@ use naming::Naming;
 pub use naming::{Named, Typed};
 pub use news::{DeskShown, Sheet};
 pub use places::{Closed, Only};
+pub use plan::{PlanDo, PlanOption, PlanView, Who};
 pub use watch::{Viewing, Watching};
 
 /// The two that hand a game from one to the other.
@@ -478,6 +480,10 @@ pub enum Control {
     /// Opens the company's money or the player's, from the strip; turns to another page of
     /// it, closes it, and scrolls its buttons.
     Bank(BankPage),
+    /// What is done in the plan of the month.
+    Plan(PlanDo),
+    /// Who plays from now on.
+    Who(Who),
     TurnTo(BankPage),
     CloseBank,
     BankScroll(i32),
@@ -593,6 +599,8 @@ impl Control {
                 chrome.open_cargo(None);
                 chrome.open_bank(Some(page));
             }
+            Control::Plan(what) => chrome.do_in_plan(what),
+            Control::Who(_) => {}
             Control::CloseBank => chrome.open_bank(None),
             Control::Firm(company) => {
                 let page = company.map_or(BankPage::Company, BankPage::Other);
@@ -1467,6 +1475,9 @@ pub struct Chrome {
     towns: Vec<Town>,
     /// Which conditions of the goal have places to show.
     findable: Vec<bool>,
+    /// What the bot proposes to one who plays together with it.
+    plan: Option<PlanView>,
+    plan_desk: plan::PlanDesk,
     overview: Option<Overview>,
     /// The borders of the map's territories.
     borders: Vec<[WorldPoint; 2]>,
@@ -1754,6 +1765,8 @@ impl Chrome {
             },
             towns: Vec::new(),
             findable: Vec::new(),
+            plan: None,
+            plan_desk: Default::default(),
             overview: None,
             borders: Vec::new(),
             briefing: false,
@@ -2026,7 +2039,18 @@ impl Chrome {
             Control::Panels,
             Control::Menu(MenuDo::Show(MenuPage::Main)),
             whose,
+            Control::Who(Who::Bot),
+            Control::Who(Who::Together),
+            Control::Who(Who::Player),
         ] {
+            // The three stand in place of the one button for who plays together with the bot.
+            let of_three = matches!(control, Control::Who(_));
+            if of_three != self.plan.is_some() && (of_three || control == whose) {
+                continue;
+            }
+            if of_three && self.width < WIDE_ENOUGH {
+                continue;
+            }
             // What to do next has to have its room; `Esc` opens the menu all the same, which has
             // the bot's too.
             if matches!(control, Control::Menu(_)) && self.width < WIDE_ENOUGH {
@@ -2047,6 +2071,7 @@ impl Chrome {
                 | Control::View(_)
                 | Control::Log
                 | Control::Panels
+                | Control::Who(_)
                 | Control::Menu(_) => wide(label),
                 _ => h,
             };
@@ -2148,6 +2173,7 @@ impl Chrome {
         placed.extend(self.table_buttons());
         placed.extend(self.watch_buttons());
         placed.extend(self.log_buttons());
+        placed.extend(self.plan_buttons());
         placed
     }
 
@@ -2275,6 +2301,9 @@ impl Chrome {
                 Control::TakeWhole,
                 Control::LeaveTake,
             ])
+        } else if self.plan_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.plan_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.log_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.log_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
