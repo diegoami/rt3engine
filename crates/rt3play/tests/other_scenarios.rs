@@ -119,7 +119,7 @@ const COMPARED: [&str; 8] = [
 
 /// The maps that are lost by more than a year without a medal, and what of it the briefing
 /// says (#754).
-const LOSSES: [(&str, &str); 6] = [
+const LOSSES: [(&str, &str); 14] = [
     (
         "Mexico",
         "Without a medal it is lost as 1890 ends, without industry profit",
@@ -140,6 +140,20 @@ const LOSSES: [(&str, &str); 6] = [
     (
         "Alternate USA",
         "10 points with each of 9 countries at once",
+    ),
+    (
+        "California Island",
+        "as a year begins, if you run no company",
+    ),
+    ("Dutchlantis", "as a year begins, if you run no company"),
+    ("Italy", "as 1948 begins, if you run no company"),
+    ("Orient Express", "from 1881, if you run no company"),
+    ("Poland", "as a year begins, if you run no company"),
+    ("Third Republic", "from 1876, if you run no company"),
+    ("Central Pacific", "as a year begins, if no company is left"),
+    (
+        "Rhodes Unfinished",
+        "as a year begins, if no company is left",
     ),
 ];
 

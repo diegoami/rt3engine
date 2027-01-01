@@ -9,24 +9,14 @@ use super::bank::count;
 use super::SessionHost;
 use crate::railway::{BankPage, BankView, Step};
 
-/// When the map loses the scenario for one who runs no company: `from 1881, if you run no
-/// company`, and `within a month` once that year is there. Such a map looks each month: *Orient
-/// Express* as it ends, *Third Republic* as it begins, and then nothing is left to say. `None` where it does not, or where it is
-/// decided.
-pub(crate) fn lost_without_a_company(session: &Session) -> Option<String> {
+/// When the map loses the scenario for one who runs no company: `as this month ends`. `None`
+/// where it does not, or where it is decided.
+pub(crate) fn lost_without_one(session: &Session) -> Option<String> {
     if session.outcome() != Outcome::Pending {
         return None;
     }
-    let mut losses = goal::goal(session)?.losses.into_iter();
-    let ends = ["if you run no company", "if no company is left"];
-    let loss = losses.find(|loss| ends.iter().any(|end| loss.words.ends_with(end)))?;
-    let year = session.date()?.year as i32;
-    Some(match loss.words.split_once(", ") {
-        Some((when, rest)) if when.starts_with("from ") && loss.first <= Some(year) => {
-            format!("within a month, {rest}")
-        }
-        _ => loss.words,
-    })
+    let year = session.date().map_or(0, |date| date.year as i32);
+    super::lost_without_a_company(&goal::goal(session)?, year)
 }
 
 /// What a year's end does, and how this year stands to it, on the page of `country`.

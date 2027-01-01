@@ -5,7 +5,7 @@ use engine::money::Loss;
 use rt3_kit::companies::Range;
 
 use super::bank::shortened;
-use super::countries::lost_without_a_company;
+use super::countries::lost_without_one;
 use super::{count, money, SessionHost};
 use crate::railway::{BankPage, BankView, Step};
 
@@ -41,8 +41,8 @@ impl SessionHost {
             rows.push(row(&format!("To ask for {}", name(*company)), votes));
         }
         let mut words = Vec::new();
-        if let Some(lost) = lost_without_a_company(session) {
-            words.push(format!("Without a medal the scenario is lost {lost}."));
+        if let Some(lost) = lost_without_one(session) {
+            words.push(format!("Without one this map is lost {lost}."));
         }
         words.push(if alone.may_found {
             let own = session.own_money_to_found_with().map_or(0, |own| own.most);

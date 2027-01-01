@@ -38,7 +38,7 @@ The scripted player has the loads as before (`goal_to_play`), so its games are t
 
 ## In the window
 
-The briefing says each way to lose, after the medals. **Not the eight whose loss is to run no company:** in `v0.12.0` whoever loses their company has lost the scenario at once, on every map.
+The briefing says each way to lose, after the medals. In a game of `money` 5 or less, as in `v0.12.0`, **not the eight whose loss is to run no company or that none is left:** whoever loses their company has lost the scenario at once there, on every map. From `money` 6 on the scenario goes on ([without-a-company-v1.md](without-a-company-v1.md)), and these eight are said too. Who has lost their company on one of the six maps that ask for one is told when the scenario is lost by it.
 
 **On *Alternate USA* a click on a country in the pane** opens its page: its points, whether years count there yet, what a year's loads give and take and how many there are so far, *Find it*, and the way to the next one. Eight places have room in the pane; the last one, *and 2 more*, opens the eighth country. It needs a game with costs. `window_countries` goes through all nine at three sizes.
 

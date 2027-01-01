@@ -589,10 +589,10 @@ fn of_money(date: String, news: MoneyNews, session: &Session) -> Card {
             ),
         ),
         MoneyNews::CompanyLost(loss) => {
-            let lost = crate::host::countries::lost_without_a_company(session);
+            let lost = crate::host::countries::lost_without_one(session);
             let lost = lost.filter(|_| goes_on);
             let lost = lost.map_or(String::new(), |lost| {
-                format!(" But without a medal this map is lost {lost}.")
+                format!(" But without a company this map is lost {lost}.")
             });
             let (title, words) = match loss {
                 Loss::WoundUp => (
