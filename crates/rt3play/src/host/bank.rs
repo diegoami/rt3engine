@@ -65,6 +65,9 @@ impl SessionHost {
 
     /// The page that is open, unless it is the market's.
     pub(super) fn bank_view(&self) -> Option<BankView> {
+        if let Some(BankPage::Country(index)) = self.bank.0 {
+            return self.country_page(index);
+        }
         let books = self.session.books()?;
         Some(match self.bank.0? {
             BankPage::Company => match self.alone_page() {
@@ -75,7 +78,7 @@ impl SessionHost {
             BankPage::Shares => self.shares_page(&books)?,
             BankPage::Dividend => self.dividend_page(&books)?,
             BankPage::Other(company) => self.rivals_page(company)?,
-            BankPage::Exchange | BankPage::Stock(_) => return None,
+            BankPage::Exchange | BankPage::Stock(_) | BankPage::Country(_) => return None,
             BankPage::Offer(company, price) => self.offer_page(company, i64::from(price))?,
         })
     }

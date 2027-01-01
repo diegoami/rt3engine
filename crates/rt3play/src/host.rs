@@ -26,6 +26,7 @@ mod alone;
 mod bank;
 mod cargo;
 mod cargomap;
+pub(crate) mod countries;
 pub(crate) use cargomap::colour as on_scale;
 mod book;
 mod bursts;
@@ -3553,6 +3554,7 @@ impl SessionHost {
             wanted: self.wanted,
             cash: money(session.player().cash),
             sandbox: session.sandbox(),
+            countries: self.countries(),
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
             services: session.has_services(),

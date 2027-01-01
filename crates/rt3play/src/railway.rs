@@ -519,6 +519,8 @@ pub enum BankPage {
     Stock(u32),
     /// An offer to buy all of one, at so many dollars a share.
     Offer(u32, u32),
+    /// What a year gives and takes with a country, by its place among the conditions.
+    Country(u8),
 }
 
 /// What a button of such a page leads to.
@@ -531,6 +533,8 @@ pub enum Step {
     Find(u32),
     /// The window in which it is founded.
     Found,
+    /// The place that a condition of the goal is about, on the map.
+    Goal(usize),
 }
 
 /// A page: what there is and how much, what to say of it, and its buttons.
@@ -721,6 +725,8 @@ pub struct Railway {
     pub wanted: Option<i32>,
     /// The company's cash.
     pub cash: String,
+    /// How many of the goal's conditions are countries with a page of their own.
+    pub countries: usize,
     /// The rules of a sandbox, which the player can change in the options.
     pub sandbox: Option<engine::session::Sandbox>,
     /// Whether the company can own industry in this game, and whether the station

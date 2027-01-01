@@ -1103,6 +1103,7 @@ impl Control {
                 }
             }
             Control::FindGoal(index) => {
+                chrome.open_bank(None);
                 if let Some(words) = host.find_for_goal(index) {
                     chrome.announce(&words, now_ms);
                 }
@@ -3420,15 +3421,25 @@ impl Chrome {
         }
     }
 
+    /// What a click on a condition does: a country has a page of its own, and the others are
+    /// found on the map.
+    fn of_condition(&self, index: usize) -> Control {
+        match index < self.railway.countries {
+            true => Control::Bank(BankPage::Country(index as u8)),
+            false => Control::FindGoal(index),
+        }
+    }
+
     fn goal_controls(&self) -> Vec<Placed> {
         let count = self.findable.len();
         let rows = self
             .findable
             .iter()
             .enumerate()
-            .filter(|(_, there)| **there);
+            .filter(|(_, there)| **there)
+            .take_while(|(index, _)| *index < paint::ROOM_FOR_STEPS);
         rows.map(|(index, _)| Placed {
-            control: Control::FindGoal(index),
+            control: self.of_condition(index),
             rect: self.step_rect(index, count),
             label: String::new(),
         })

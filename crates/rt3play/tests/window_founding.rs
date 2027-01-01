@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use engine::money::Deal;
-use engine::session::SessionOrder;
+use engine::session::{Outcome, SessionOrder};
 use rt3play::chrome::{Control, List, Typed};
 use rt3play::railway::BankPage;
 use rt3play::{window, Poll};
@@ -164,16 +164,19 @@ fn a_quick_start_is_one_click() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// On *France*, beside three others: a player who squanders what the company has is dismissed, sees what is open
-/// to them, founds another company and has the clock run with it.
-#[test]
-fn who_lost_their_company_founds_another() {
-    let dir = std::env::temp_dir().join(format!("rt3play-founding-again-{}", std::process::id()));
+/// A game beside so many others whose player squanders what the company has, until it is lost:
+/// where it is kept, and when that is.
+fn without_a_company(
+    tag: &str,
+    map: &str,
+    computer_players: u8,
+) -> Option<(Window, std::path::PathBuf, u64)> {
+    let dir = std::env::temp_dir().join(format!("rt3play-alone-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a folder");
     let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
         eprintln!("RT3_HOME unset; skipping a second company");
-        return;
+        return None;
     };
     let _ = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
         checkpoint: dir.join("session.json"),
@@ -181,11 +184,11 @@ fn who_lost_their_company_founds_another() {
         path: Some(home),
         json: false,
         action: rt3ctl::session_cmd::Action::InitMap {
-            map: "France".to_string(),
+            map: map.to_string(),
             months: 400,
             seed: 7,
             costs: true,
-            computer_players: 3,
+            computer_players,
         },
     });
     let mut window = Installed::resume(&dir, WIDTH, HEIGHT).expect("the installation");
@@ -207,6 +210,16 @@ fn who_lost_their_company_founds_another() {
         assert!(window.host.session().month() < 20 * 12, "never");
     }
     window.read_on(t + 100);
+    Some((window, dir, t))
+}
+
+/// On *France*, beside three others: a player who squanders what the company has is dismissed, sees what is open
+/// to them, founds another company and has the clock run with it.
+#[test]
+fn who_lost_their_company_founds_another() {
+    let Some((mut window, dir, mut t)) = without_a_company("france", "France", 3) else {
+        return;
+    };
     for size in [(640, 480), (1366, 768)] {
         t += 1_000;
         rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
@@ -229,11 +242,47 @@ fn who_lost_their_company_founds_another() {
     assert!(window.host.session().company_lost().is_none());
     assert_ne!(window.host.session().purse().expect("a purse"), &purse);
     let before = window.host.session().tick();
+    let month = u64::from(window.host.session().rules().ticks_per_month);
     window.host.advance(month);
     assert!(window.host.session().tick() > before);
     window.click_control(Control::Bank(BankPage::Exchange), t + 800);
     settle(&mut window, t + 900);
     shot(&mut window, "alone-then-market");
+    drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// *Orient Express* is lost from 1881 on by who runs no company: the news of the loss says so,
+/// and the page for one without.
+#[test]
+fn a_map_that_asks_for_a_company_says_so() {
+    let Some((mut window, dir, t)) = without_a_company("asked", "Orient Express", 0) else {
+        return;
+    };
+    assert_eq!(window.host.session().outcome(), Outcome::Pending);
+    let cards = window.host.news(false).cards;
+    let mut cards = cards
+        .iter()
+        .filter(|card| card.words.contains("Without a company"));
+    let told = &cards.next().expect("the news of it").words;
+    let lost = "without a medal this map is lost if you run no company.";
+    assert!(told.ends_with(lost), "{told}");
+    window.click_control(Control::Bank(BankPage::Company), t + 100);
+    settle(&mut window, t + 200);
+    shot(&mut window, "alone-asked");
+    let words = window.host.railway().bank.expect("a page").words;
+    let lost = "Without a medal the scenario is lost if you run no company.";
+    assert_eq!(words[0], lost);
+    // It is so within days.
+    window.host.advance(100);
+    assert!(matches!(
+        window.host.session().outcome(),
+        Outcome::Lost { .. }
+    ));
+    window.click_control(Control::Bank(BankPage::Company), t + 1_000);
+    settle(&mut window, t + 1_100);
+    let words = window.host.railway().bank.expect("a page").words;
+    assert_ne!(words[0], lost);
     drop(window);
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -50,6 +50,7 @@ impl Chrome {
                 BankPage::Exchange => "stock market",
                 BankPage::Other(_) => "another company",
                 BankPage::Stock(_) => "shares of another company",
+                BankPage::Country(_) => "standing with a country",
                 BankPage::Offer(..) => "offer to merge",
             };
             add(true, words);

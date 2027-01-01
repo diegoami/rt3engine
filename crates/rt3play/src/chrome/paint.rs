@@ -225,7 +225,7 @@ pub(super) fn take_words(card: &TakeCard) -> Vec<(String, Rgb)> {
 }
 
 /// Conditions of a medal that the objective's pane has room for.
-const ROOM_FOR_STEPS: usize = 8;
+pub(super) const ROOM_FOR_STEPS: usize = 8;
 
 impl Chrome {
     /// The window's frame: the world's frame in the viewport, with the
@@ -502,7 +502,13 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, ink);
             return;
         }
-        if matches!(placed.control, Control::FindGoal(_) | Control::Fold(false)) {
+        if matches!(
+            placed.control,
+            Control::FindGoal(_)
+                | Control::Bank(crate::railway::BankPage::Country(_))
+                | Control::Fold(false)
+        ) && placed.label.is_empty()
+        {
             // The objective's pane writes the row, and the line of it itself.
             return;
         }
@@ -1598,7 +1604,7 @@ impl Chrome {
             let mut at = 0;
             for (column, (words, done)) in row.iter().enumerate() {
                 let x = room.x + column as i64 * room.w / columns as i64;
-                let find = Control::FindGoal(line * columns + column);
+                let find = self.of_condition(line * columns + column);
                 let ink = match (self.hover == Some(find), *done) {
                     (true, _) => NOTE,
                     (false, true) => INK,

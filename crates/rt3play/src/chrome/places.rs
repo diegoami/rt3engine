@@ -1324,6 +1324,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Shares of this company",
                 "What they stand for, and who has them.",
             ),
+            BankPage::Country(_) => (
+                "How it stands with this country",
+                "What a year's loads give and take, and how many there are so far.",
+            ),
             BankPage::Offer(..) => (
                 "An offer to merge",
                 "Your company offers a price for all shares. Those who have them vote on it.",

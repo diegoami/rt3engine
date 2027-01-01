@@ -7,6 +7,7 @@
 - since when they run none, and how it came to that; their own cash, their shares, and what they can spend;
 - whether they can found another company, with how much of their own and of investors, or why not: the map bars a second one, or it takes $80,000;
 - for each company how many shares they have of those that it takes to ask for its chair;
+- on a map that is lost by who runs no company, that it is ([goals-in-full-v1.md](goals-in-full-v1.md)); the news of the loss says it too. On *Orient Express* it comes within days from 1881 on, so that one has to found another before the clock runs;
 - buttons to the founding window, to the stock market and to each company, where *Run it* calls for the vote.
 
 The words above the map lead there. In place of the company's cash the panel shows the player's own. The old company is *Your old company* in the stock market.

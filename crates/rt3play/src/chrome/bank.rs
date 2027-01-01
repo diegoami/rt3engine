@@ -125,11 +125,8 @@ impl Chrome {
         };
         let words = view.words.iter().map(|words| (words.clone(), paint::NOTE));
         let spare = self.spare(room, &words.collect::<Vec<_>>());
-        if spare >= 0 {
-            return 0.0;
-        }
         // With a little air over the buttons.
-        (-spare as f64 / self.art_scale() + 14.0).min(MOST)
+        (14.0 - spare as f64 / self.art_scale()).clamp(0.0, MOST)
     }
 
     /// How many of the page's buttons stand beside each other: two, or all three where
@@ -225,6 +222,7 @@ impl Chrome {
                 Step::Page(page) => Control::TurnTo(*page),
                 Step::Deal(deal) => Control::AskDeal(*deal),
                 Step::Found => Control::Found,
+                Step::Goal(index) => Control::FindGoal(*index),
                 Step::Find(company) => Control::FindCompany(*company),
             },
             rect: Rect {
