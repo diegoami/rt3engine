@@ -702,7 +702,7 @@ impl Together {
         choices.push(wait());
         deeds.push(None);
         let proposal = Proposal {
-            id: self.id(format!("{step:?}: {}", choices[0].words)),
+            id: self.id(format!("{}: {}", step.title(), choices[0].words)),
             area,
             title: step.title().to_string(),
             choices,
@@ -779,8 +779,8 @@ impl Together {
             waited.own = Some(self.try_step(step));
             // What was taken can be had still: nothing but the answer is another.
             return match self.decide(*waited, taken) {
-                Err((_, why)) => {
-                    eprintln!("the map's question left nothing to take: {why:?}");
+                // With that answer it cannot be had any more: then the step is left out.
+                Err(_) => {
                     self.step = self.bot.pass_over(step, &mut self.month, false);
                     Ok(())
                 }
