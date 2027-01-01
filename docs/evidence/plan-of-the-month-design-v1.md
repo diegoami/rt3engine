@@ -1,6 +1,6 @@
 # The plan of the month: how a player meets the bot (design, v1)
 
-2027-01-01, for stage 2 of [#776](https://github.com/diegoami/rt3engine/issues/776). **The bot itself is not behind it yet.** The panel, the map and the way of an answer are there (`chrome/plan.rs`, `host/planned.rs`, `together.rs`), with the types that `rt3ctl::player::together` is going to have. Who proposes is made up by a test (`window_plan`). Its lines and their prices are the game's own, its earnings are invented. The pictures show the original's art, so they are not in Git.
+2027-01-01, for stage 2 of [#776](https://github.com/diegoami/rt3engine/issues/776). **The bot itself is behind it** ([together-v1.md](together-v1.md)): `together.rs` has it think on a thread of its own and carries orders and answers; `chrome/plan.rs` is the panel and `host/planned.rs` the map. `window_plan` plays with it, and with a partner that a test makes up for what has to come at a certain time.
 
 ## Who plays: three buttons in one place
 
@@ -12,7 +12,7 @@ Where *Let the bot play* stands in the bar: **I play | Together | Bot plays**, a
 | **Together** | The bot asks before the large things and does the small ones. You can build too | the same, and the panel when it asks |
 | **Bot plays** | It does everything, and you watch | the recorder's keys, as today |
 
-*Take over* becomes *I play*, *Let the bot play* becomes *Bot plays*. Below 1,000 pixels the bar has no room, as today: there the three are in the menu (`Esc`), and the panel's head says *The bot asks*. Where the bot cannot play, the two are closed, and the button says why.
+Below 1,000 pixels, or where the bar has no room, *Play together with the bot* and *Play alone* are in the menu (`Esc`). Where the bot cannot play the two buttons are not there. While the bot plays alone its bar has *Take over*, as before.
 
 ## When it asks
 
@@ -72,4 +72,8 @@ At the right of the world, where the log opens; the log waits while it is there.
 
 1. Whether *I play* keeps the trains that the bot looked after: *Mine* and the division of work are stage 3.
 
-Looked at in the processor's view and the graphics card's (drawn by llvmpipe) at 640 x 480 and 1366 x 768, and at 2560 x 1440. The card's camera is raised to 55 degrees for a plan, for from its usual height the lines lie on each other at the horizon. By mouse and keys in `window_plan`: a line changed, refused a change, taken and built; folded, done by oneself, refused; and a plan that waits while two months pass. **Not there yet:** the three buttons do nothing; a question of the map still opens its own window; a game that is closed comes back without the bot beside it.
+Looked at in the processor's view and the graphics card's (drawn by llvmpipe) at 640 x 480 and 1366 x 768, and at 2560 x 1440. The card's camera is raised to 55 degrees for a plan, for from its usual height the lines lie on each other at the horizon. By mouse and keys in `window_plan`: a line changed, refused a change, taken and built; folded, done by oneself, refused; a plan that waits while two months pass; and **the first five years of *British Isles* with the bot,** 26 questions, each answered by the mouse, every panel whole at 640 x 480, 800 x 600 and 1366 x 768. Two to four years of *Germany*, *France* and *Dutchlantis* went the same way. In the program itself (Linux, Xvfb): *Together*, a line taken by keys, *I play*.
+
+What was learned from real proposals: a row names a line by its two towns and a purchase by what is bought, and the card says the rest where the row is too short; money that comes in has a plus; a yearly loss is red; choices that lie too far from each other for one view are looked at one by one, as they are taken in hand; news of the map lies over the panel and is read first.
+
+**Not there yet:** a game that is closed comes back without the bot beside it, and a *No* is forgotten then; from watching the bot one comes to playing together only by *Take over*.

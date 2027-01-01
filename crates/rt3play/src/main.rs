@@ -20,7 +20,10 @@ use client_core::Tool;
 use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
 use rt3ctl::durable::refuse_file_in_an_installation;
+use rt3ctl::player;
+use rt3play::chrome::Who;
 use rt3play::edge::Edge;
+use rt3play::together::Beside;
 use rt3play::{
     apply_to_view,
     chrome::{Chrome, Wish},
@@ -1367,6 +1370,8 @@ fn play_in(
     let mut shown = 0u64;
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Pixels::default();
+    chrome.tell_partner(player::why_not(host.session()).is_none());
+    let mut beside: Option<Beside> = None;
     let mut drawn = None;
     let mut sea = 0;
     let mut title = String::new();
@@ -1408,6 +1413,25 @@ fn play_in(
             &poll,
             &mut |host| buttons(&asked, host),
         );
+        match chrome.take_who() {
+            Some(Who::Player) => {
+                beside = None;
+                chrome.play_together(false);
+                host.show_planned(Vec::new(), None);
+                chrome.announce("You play alone", poll.t_ms);
+            }
+            Some(Who::Together) if beside.is_none() => match Beside::of_the_bot(host.session()) {
+                Ok(bot) => {
+                    beside = Some(bot);
+                    chrome.announce("The bot plays along", poll.t_ms);
+                }
+                Err(why) => chrome.announce_news(why, poll.t_ms),
+            },
+            _ => {}
+        }
+        if let Some(beside) = &mut beside {
+            beside.step(&mut chrome, &mut host, &mut session_clock, poll.t_ms);
+        }
         let ended = mark(&host, false);
         chrome.tell_campaign(campaign.map(|_| ended));
         if chrome.hands_to_the_bot() {

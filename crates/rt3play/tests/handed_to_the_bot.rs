@@ -441,6 +441,6 @@ fn the_button_is_always_to_be_seen() {
         );
         window.chrome.set_watching(None);
         let label = window.chrome.label_of(ASK);
-        assert_eq!(label.as_deref(), Some("Let the bot play"));
+        assert_eq!(label.as_deref(), Some("Bot plays"));
     }
 }

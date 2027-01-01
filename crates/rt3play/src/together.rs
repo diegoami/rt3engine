@@ -2,15 +2,18 @@
 //! goes into the plan of the month, and what the player answers goes back. Its orders are given
 //! to the game as the player's own are.
 //!
-//! The types are those that `rt3ctl::player::together` is going to have; until then a partner
-//! is whoever implements [`Partner`], which so far a test does.
+//! A partner is whoever implements [`Partner`]: the bot ([`Together`]), or one that a test
+//! makes up.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 use client_core::Tool;
-use engine::session::{Session, SessionOrder, StationSize};
-use engine::track::WorldPoint;
+use engine::session::{Session, SessionOrder};
+use rt3ctl::player;
+use rt3ctl::player::together::{
+    Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn,
+};
 
 use crate::chrome::{Chrome, Control, List, PlanDo, PlanOption, PlanView};
 use crate::clock::SessionClock;
@@ -19,107 +22,6 @@ use crate::host::planned::Planned;
 use crate::railway::BankPage;
 use crate::SessionHost;
 
-/// Which decision it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Id {
-    pub month: u32,
-    pub place: u32,
-    pub about: String,
-}
-
-/// What a decision is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Area {
-    Lines,
-    Trains,
-    Service,
-    Industry,
-    Money,
-    Companies,
-    Goal,
-    MapQuestion,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Proposal {
-    pub id: Id,
-    pub area: Area,
-    pub title: String,
-    /// The first is what the bot would do by itself.
-    pub choices: Vec<Choice>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Own,
-    MostProfit,
-    Cheapest,
-    ForTheMedal,
-    Wait,
-    /// An answer to a question of the map, by its place.
-    Answer(usize),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct TrainOf {
-    pub locomotive: String,
-    pub cars: usize,
-    pub carries: Vec<String>,
-    pub trains: usize,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Choice {
-    pub kind: Kind,
-    pub words: String,
-    pub why: String,
-    pub price: f64,
-    pub a_year: Option<f64>,
-    pub years_back: Option<f64>,
-    pub medal: Option<String>,
-    pub train: Option<TrainOf>,
-    pub ends: Option<[(String, WorldPoint); 2]>,
-    pub place: Option<WorldPoint>,
-    pub orders: Vec<SessionOrder>,
-    /// Every single change that can be asked for.
-    pub nudges: Vec<Nudge>,
-}
-
-/// One change to a choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Nudge {
-    Locomotive(String),
-    Cars(usize),
-    /// `None` for what pays best.
-    Cargo(Option<String>),
-    Trains(usize),
-    Stations(StationSize),
-    SecondTrack(bool),
-    Ends([String; 2]),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Answer {
-    Take(usize),
-    Changed(usize, Vec<Nudge>),
-    No,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refused {
-    /// The game has gone on, and it is no decision any more.
-    Gone,
-    NoSuchChoice,
-    CannotBe(String),
-}
-
-/// What the bot does now, and what it asks then. Without a proposal the month is done.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Turn {
-    pub orders: Vec<SessionOrder>,
-    pub proposal: Option<Proposal>,
-}
-
 /// Who plays beside the player.
 pub trait Partner {
     /// On the first of each month, and after the player's own orders.
@@ -127,6 +29,20 @@ pub trait Partner {
     /// What a changed choice comes to. Decides nothing.
     fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused>;
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused>;
+}
+
+impl Partner for Together {
+    fn go_on(&mut self, session: &Session) -> Turn {
+        Together::go_on(self, session)
+    }
+
+    fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+        Together::nudge(self, id, choice, nudges)
+    }
+
+    fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused> {
+        Together::answer(self, session, id, answer)
+    }
 }
 
 enum Ask {
@@ -154,29 +70,28 @@ const KNOBS: [&str; 7] = [
     "Between",
 ];
 
-impl Nudge {
-    fn knob(&self) -> usize {
-        match self {
-            Nudge::Locomotive(_) => 0,
-            Nudge::Cars(_) => 1,
-            Nudge::Cargo(_) => 2,
-            Nudge::Trains(_) => 3,
-            Nudge::Stations(_) => 4,
-            Nudge::SecondTrack(_) => 5,
-            Nudge::Ends(_) => 6,
-        }
+/// Which knob a change turns.
+fn knob_of(nudge: &Nudge) -> usize {
+    match nudge {
+        Nudge::Locomotive(_) => 0,
+        Nudge::Cars(_) => 1,
+        Nudge::Cargo(_) => 2,
+        Nudge::Trains(_) => 3,
+        Nudge::Stations(_) => 4,
+        Nudge::SecondTrack(_) => 5,
+        Nudge::Ends(_) => 6,
     }
+}
 
-    fn words(&self, host: &SessionHost) -> String {
-        match self {
-            Nudge::Locomotive(name) => host.engine_title(name),
-            Nudge::Cars(many) | Nudge::Trains(many) => many.to_string(),
-            Nudge::Cargo(None) => "What pays best".to_string(),
-            Nudge::Cargo(Some(cargo)) => cargo.clone(),
-            Nudge::Stations(size) => format!("{size:?}"),
-            Nudge::SecondTrack(two) => if *two { "Yes" } else { "No" }.to_string(),
-            Nudge::Ends([from, to]) => format!("{from} - {to}"),
-        }
+fn words_of(nudge: &Nudge, host: &SessionHost) -> String {
+    match nudge {
+        Nudge::Locomotive(name) => host.engine_title(name),
+        Nudge::Cars(many) | Nudge::Trains(many) => many.to_string(),
+        Nudge::Cargo(None) => "What pays best".to_string(),
+        Nudge::Cargo(Some(cargo)) => cargo.clone(),
+        Nudge::Stations(size) => format!("{size:?}"),
+        Nudge::SecondTrack(two) => if *two { "Yes" } else { "No" }.to_string(),
+        Nudge::Ends([from, to]) => format!("{from} - {to}"),
     }
 }
 
@@ -209,22 +124,24 @@ struct Open {
     proposal: Proposal,
     /// The choices that were changed: what each is now, and what was asked for it.
     changed: BTreeMap<usize, (Choice, Vec<Nudge>)>,
+    /// What the knobs of a choice stand at, where that is not reckoned yet.
+    wanted: BTreeMap<usize, Vec<Nudge>>,
     /// What is being reckoned.
-    asked: Vec<Nudge>,
+    sent: Option<(usize, Vec<Nudge>)>,
 }
 
 impl Open {
     /// The values of a knob, the one now among them, and its place there.
     fn values(&self, nth: usize, knob: usize) -> Option<(Vec<Nudge>, usize)> {
         let choice = self.proposal.choices.get(nth)?;
-        let all = choice.nudges.iter().filter(|one| one.knob() == knob);
+        let all = choice.nudges.iter().filter(|one| knob_of(one) == knob);
         let mut all: Vec<Nudge> = all.cloned().collect();
         if all.is_empty() {
             return None;
         }
         let first = as_it_is(choice)
             .into_iter()
-            .find(|one| one.knob() == knob)?;
+            .find(|one| knob_of(one) == knob)?;
         if !all.contains(&first) {
             all.insert(0, first.clone());
         }
@@ -234,11 +151,16 @@ impl Open {
                 _ => 0,
             });
         }
-        let changed = self.changed.get(&nth);
-        let changed = changed.and_then(|(_, asked)| asked.iter().find(|one| one.knob() == knob));
+        let changed = self.nudges(nth).iter().find(|one| knob_of(one) == knob);
         let now = changed.unwrap_or(&first);
         let at = all.iter().position(|one| one == now)?;
         Some((all, at))
+    }
+
+    /// What was changed of a choice, reckoned or not.
+    fn nudges(&self, nth: usize) -> &[Nudge] {
+        let done = self.changed.get(&nth).map(|(_, asked)| asked);
+        self.wanted.get(&nth).or(done).map_or(&[], Vec::as_slice)
     }
 
     /// The knobs that a choice has, by their places in [`KNOBS`].
@@ -273,6 +195,9 @@ pub struct Beside {
     nth: usize,
     /// The choice that is bright on the map.
     drawn: Option<usize>,
+    /// The choices lie too far from each other for one view, and the one that is looked at.
+    apart: bool,
+    seen: Option<usize>,
 }
 
 impl Beside {
@@ -308,7 +233,26 @@ impl Beside {
             did: Vec::new(),
             nth: 0,
             drawn: None,
+            apart: false,
+            seen: None,
         }
+    }
+
+    /// Has the bot play beside the player from where the game is, or says why it cannot.
+    pub fn of_the_bot(session: &Session) -> Result<Beside, &'static str> {
+        if let Some(why) = player::why_not(session) {
+            return Err(why);
+        }
+        let session = session.clone();
+        Ok(Beside::with(move || {
+            Together::begin(&session).expect("it was asked whether it can")
+        }))
+    }
+
+    /// Whether a change is being reckoned.
+    pub fn reckons(&self) -> bool {
+        let open = self.open.as_ref();
+        open.is_some_and(|open| open.sent.is_some())
     }
 
     /// Whether it thinks.
@@ -343,6 +287,16 @@ impl Beside {
         if let Some(what) = chrome.take_plan_answer() {
             self.answer(what, chrome, host, clock, now_ms);
         }
+        // What the map asks is asked in the plan too, on any day.
+        let asked = host.session().asked().is_some();
+        let known = self.open.as_ref().is_some_and(|open| {
+            let all = &open.proposal.choices;
+            all.iter().any(|one| matches!(one.kind, Kind::Answer(_)))
+        });
+        if asked && !known && !self.waits && !chrome.waits_for_the_player() {
+            self.show(None, chrome, host);
+            self.look_again(host);
+        }
         let month = host.session().month();
         if self.month != Some(month) && !self.waits && !chrome.waits_for_the_player() {
             // A proposal of the last month that the game has overtaken goes by itself.
@@ -354,6 +308,11 @@ impl Beside {
         // Whoever builds while it asks plays, and it waits.
         if self.open.is_some() && !self.waits && host.session().orders().len() > self.orders {
             chrome.player_builds();
+        }
+        let hand = chrome.plan_in_hand();
+        if self.apart && self.open.is_some() && hand != self.seen {
+            host.look_over_planned(chrome.beside_the_plan(), hand);
+            self.seen = hand;
         }
         if chrome.planned() != self.drawn {
             self.draw_on_the_map(chrome, host);
@@ -408,7 +367,8 @@ impl Beside {
         let open = turn.proposal.map(|proposal| Open {
             proposal,
             changed: BTreeMap::new(),
-            asked: Vec::new(),
+            wanted: BTreeMap::new(),
+            sent: None,
         });
         if open.is_some() {
             self.nth += 1;
@@ -418,12 +378,11 @@ impl Beside {
             let session = Box::new(host.session().clone());
             return self.send(Ask::Answer(session, id, Answer::Take(0)));
         }
-        let asks = open.is_some();
         self.show(open, chrome, host);
-        if asks {
-            let free = chrome.beside_the_plan();
-            host.look_over_planned(free);
-        }
+        // All of them in one view, or else the one in hand, and then each that is taken in hand.
+        let free = chrome.beside_the_plan();
+        self.apart = self.open.is_some() && !host.look_over_planned(free, None);
+        self.seen = None;
     }
 
     fn take_choice(
@@ -434,18 +393,43 @@ impl Beside {
         host: &mut SessionHost,
         now_ms: u64,
     ) {
-        self.waits = false;
         let Some(open) = &mut self.open else {
             return;
         };
+        let Some((_, asked)) = open.sent.take() else {
+            return;
+        };
+        let last = open.wanted.get(&nth).is_none_or(|wanted| *wanted == asked);
         match choice {
             Ok(choice) => {
-                let asked = std::mem::take(&mut open.asked);
                 open.changed.insert(nth, (choice, asked));
-                self.refresh(chrome, host);
             }
-            Err(Refused::CannotBe(why)) => chrome.announce_news(&why, now_ms),
-            Err(_) => self.look_again(host),
+            Err(Refused::CannotBe(why)) if last => chrome.announce_news(&why, now_ms),
+            Err(Refused::CannotBe(_)) => {}
+            Err(_) => return self.look_again(host),
+        }
+        if last {
+            // Where it could not be had the knob goes back to what was reckoned.
+            open.wanted.remove(&nth);
+        }
+        self.reckon();
+        self.refresh(chrome, host);
+    }
+
+    /// Has the next change reckoned, if one waits: of a knob that is turned quickly only where
+    /// it came to rest.
+    fn reckon(&mut self) {
+        let Some(open) = self.open.as_mut().filter(|open| open.sent.is_none()) else {
+            return;
+        };
+        let Some((nth, wanted)) = open.wanted.first_key_value() else {
+            return;
+        };
+        let (nth, wanted) = (*nth, wanted.clone());
+        open.sent = Some((nth, wanted.clone()));
+        let id = open.proposal.id.clone();
+        if self.ask.send(Ask::Nudge(id, nth, wanted)).is_err() {
+            open.sent = None;
         }
     }
 
@@ -474,9 +458,9 @@ impl Beside {
             return;
         };
         let answer = match what {
-            PlanDo::Take => match open.changed.get(&nth) {
-                Some((_, asked)) if !asked.is_empty() => Answer::Changed(nth, asked.clone()),
-                _ => Answer::Take(nth),
+            PlanDo::Take => match open.nudges(nth) {
+                [] => Answer::Take(nth),
+                changed => Answer::Changed(nth, changed.to_vec()),
             },
             PlanDo::None => Answer::No,
             PlanDo::TakeAll => {
@@ -489,7 +473,8 @@ impl Beside {
                 } else {
                     -1
                 };
-                return self.turn_knob(&open, nth, row, by);
+                self.turn_knob(&open, nth, row, by);
+                return self.refresh(chrome, host);
             }
             PlanDo::Myself => {
                 let tool = match open.proposal.area {
@@ -517,14 +502,13 @@ impl Beside {
         let Some(wanted) = at.checked_add_signed(by).and_then(|at| values.get(at)) else {
             return;
         };
-        let before = open.changed.get(&nth);
-        let mut asked = before.map_or(Vec::new(), |(_, asked)| asked.clone());
-        asked.retain(|one| one.knob() != knob);
+        let mut asked = open.nudges(nth).to_vec();
+        asked.retain(|one| knob_of(one) != knob);
         asked.push(wanted.clone());
         if let Some(open) = &mut self.open {
-            open.asked = asked.clone();
+            open.wanted.insert(nth, asked);
         }
-        self.send(Ask::Nudge(open.proposal.id.clone(), nth, asked));
+        self.reckon();
     }
 
     /// Shows a proposal, or none.
@@ -571,17 +555,21 @@ impl Beside {
             let (first, now) = (open.proposal.choices.get(nth)?, open.now(nth)?);
             let knobs = open.knobs(nth).into_iter().filter_map(|knob| {
                 let (values, at) = open.values(nth, knob)?;
-                Some([KNOBS[knob].to_string(), values[at].words(host)])
+                Some([KNOBS[knob].to_string(), words_of(&values[at], host)])
             });
             let changed = open.changed.contains_key(&nth);
+            let reckons = open.wanted.contains_key(&nth);
             Some(PlanOption {
-                what: now.words.clone(),
+                what: short_words(now),
+                full: now.words.clone(),
+                reckons,
                 figures: figures(now),
                 late: now.years_back.is_some_and(|years| years > left),
                 before: figures(first).filter(|_| changed),
                 medal: now.medal.clone().unwrap_or_default(),
                 why: now.why.clone(),
                 of_the_bot: nth == 0,
+                answers: matches!(now.kind, Kind::Answer(_)),
                 train: now.train.as_ref().map(|train| {
                     let title = host.engine_title(&train.locomotive);
                     let (name, cars) = (train.locomotive.clone(), cars_of(train));
@@ -597,16 +585,34 @@ impl Beside {
                 .map_or_else(String::new, |date| date.to_string()),
             ask: match open.proposal.area {
                 Area::MapQuestion => open.proposal.title.clone(),
-                _ => format!(
-                    "{} You have {}.",
-                    open.proposal.title,
-                    money(session.player().cash)
-                ),
+                _ => {
+                    let title = &open.proposal.title;
+                    let end = if title.ends_with(['.', '?', '!']) {
+                        ""
+                    } else {
+                        "."
+                    };
+                    let cash = money(session.player().cash);
+                    format!("{title}{end} You have {cash}.")
+                }
             },
             nth: self.nth,
             cash: money(session.player().cash),
             options: options.collect(),
         })
+    }
+}
+
+/// The name of a choice that has room in a row: a line by its two towns.
+fn short_words(choice: &Choice) -> String {
+    let Some([(from, _), (to, _)]) = &choice.ends else {
+        // What is bought is known by what it costs.
+        let bought = choice.words.strip_prefix("Buy the ");
+        return bought.map_or(choice.words.clone(), |one| crate::host::capital(one.trim()));
+    };
+    match choice.words.starts_with("A line") {
+        true => format!("{from} - {to}"),
+        false => format!("Train {from} - {to}"),
     }
 }
 
@@ -630,7 +636,11 @@ fn figures(choice: &Choice) -> Option<[String; 3]> {
             many => format!("{many} years"),
         });
     Some([
-        money(choice.price),
+        // What brings money has its sign.
+        match choice.price < 0.0 {
+            true => format!("+{}", money(-choice.price)),
+            false => money(choice.price),
+        },
         choice.a_year.map_or_else(none, money),
         years,
     ])

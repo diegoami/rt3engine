@@ -49,6 +49,8 @@ pub enum MenuDo {
     Leave,
     /// Gives up a game of the campaign, and goes back to its page.
     Resign,
+    /// Has the bot play beside the player, or not any more.
+    Together,
     /// Hands the game to the bot, which plays on from there.
     LetTheBot,
     /// Goes back there from one that has ended.
@@ -234,6 +236,13 @@ impl Chrome {
                 if self.menu.page.take().is_some() {
                     clock.set_paused(self.menu.paused, now_ms);
                 }
+            }
+            MenuDo::Together => {
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                self.who_wanted = Some(match self.together {
+                    true => Who::Player,
+                    false => Who::Together,
+                });
             }
             MenuDo::LetTheBot => {
                 self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
@@ -727,6 +736,13 @@ impl Chrome {
         }
         if self.watching.is_none() {
             entries.insert(1, (MenuDo::Show(MenuPage::Bot), "Let the bot play"));
+            if self.partner {
+                let words = match self.together {
+                    true => "Play alone",
+                    false => "Play together with the bot",
+                };
+                entries.insert(1, (MenuDo::Together, words));
+            }
         }
         // A game that is watched is not the watcher's to save.
         let of_player = [MenuDo::Save, MenuDo::SaveAs, MenuDo::Load];

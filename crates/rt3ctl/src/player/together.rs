@@ -1057,7 +1057,7 @@ impl Together {
             }
         };
         choice.a_year = Some(a_year);
-        choice.years_back = (a_year > 0.0).then(|| price / a_year);
+        choice.years_back = (a_year > 0.0).then_some(price / a_year);
         let beside_lines = matches!((step, deed), (Step::Grow(_), Deed::Works(_)));
         choice.why = match beside_lines {
             true => "What it earns stays, and a line brings less from its second year on.",

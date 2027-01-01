@@ -600,7 +600,7 @@ impl Control {
                 chrome.open_bank(Some(page));
             }
             Control::Plan(what) => chrome.do_in_plan(what),
-            Control::Who(_) => {}
+            Control::Who(who) => chrome.who_wanted = Some(who),
             Control::CloseBank => chrome.open_bank(None),
             Control::Firm(company) => {
                 let page = company.map_or(BankPage::Company, BankPage::Other);
@@ -1484,6 +1484,9 @@ pub struct Chrome {
     plan_answer: Option<PlanDo>,
     /// The player plays together with the bot.
     together: bool,
+    /// The bot can play along in this game.
+    partner: bool,
+    who_wanted: Option<Who>,
     overview: Option<Overview>,
     /// The borders of the map's territories.
     borders: Vec<[WorldPoint; 2]>,
@@ -1776,6 +1779,8 @@ impl Chrome {
             plan_did: Vec::new(),
             plan_answer: None,
             together: false,
+            partner: false,
+            who_wanted: None,
             overview: None,
             borders: Vec::new(),
             briefing: false,
@@ -2034,6 +2039,8 @@ impl Chrome {
             Some(_) => TAKE_OVER,
             None => LET_THE_BOT,
         };
+        let partner = self.partner || self.plan.is_some();
+        let mut three = partner && self.watching.is_none() && self.width >= WIDE_ENOUGH;
         for control in [
             Control::View(Projection::ThreeD),
             Control::View(Projection::Planar),
@@ -2048,17 +2055,11 @@ impl Chrome {
             Control::Panels,
             Control::Menu(MenuDo::Show(MenuPage::Main)),
             whose,
-            Control::Who(Who::Bot),
             Control::Who(Who::Together),
             Control::Who(Who::Player),
         ] {
-            // The three stand in place of the one button for who plays together with the bot.
-            let of_three = matches!(control, Control::Who(_));
-            if of_three != (self.plan.is_some() || self.together) && (of_three || control == whose)
-            {
-                continue;
-            }
-            if of_three && self.width < WIDE_ENOUGH {
+            // Beside the button for the bot alone stand two more, where it can play along.
+            if matches!(control, Control::Who(_)) && !three {
                 continue;
             }
             // What to do next has to have its room; `Esc` opens the menu all the same, which has
@@ -2074,6 +2075,7 @@ impl Chrome {
             let wide = |label| self.brass_width(label, h);
             let w = match control {
                 // The two are as wide as each other, and stand in one place.
+                control if control == whose && three => wide(places::label(control)),
                 control if control == whose => {
                     wide(places::label(LET_THE_BOT)).max(wide(places::label(TAKE_OVER)))
                 }
@@ -2088,7 +2090,15 @@ impl Chrome {
             // What to do next leads a player: its words come before that button.
             let tight = x - w - hint_from < self.art(HINT);
             if tight && control == LET_THE_BOT {
+                three = false;
                 continue;
+            }
+            if control == Control::Who(Who::Together) {
+                let both = w + gap + wide(places::label(Control::Who(Who::Player)));
+                if x - both - hint_from < self.art(HINT) {
+                    three = false;
+                    continue;
+                }
             }
             x -= w;
             placed.push(Placed {

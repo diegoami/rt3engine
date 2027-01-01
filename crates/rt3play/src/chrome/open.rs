@@ -19,6 +19,7 @@ impl Chrome {
         add(self.name_rect().is_some(), "name");
         add(self.founding_rect().is_some(), "founding");
         add(self.briefing, "briefing");
+        add(self.plan_opens(), "plan of the month");
         let news = match self.news_sheet() {
             None => String::new(),
             Some(Sheet::Status) => "how it stands".to_string(),

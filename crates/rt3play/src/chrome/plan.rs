@@ -34,6 +34,12 @@ pub struct PlanView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlanOption {
     pub what: String,
+    /// The same in full, which the card says where the row has no room for it.
+    pub full: String,
+    /// Its figures are being reckoned anew.
+    pub reckons: bool,
+    /// It answers a question of the map.
+    pub answers: bool,
     /// What it costs, should earn a year, and in how long that pays for it. None for waiting.
     pub figures: Option<[String; 3]>,
     /// The same as it was before it was changed.
@@ -79,7 +85,6 @@ pub enum PlanDo {
 pub enum Who {
     Player,
     Together,
-    Bot,
 }
 
 /// How it is looked at.
@@ -141,7 +146,23 @@ impl Chrome {
 
     /// Tells the window that the player and the bot play together.
     pub fn play_together(&mut self, together: bool) {
+        if self.together && !together {
+            (self.plan, self.plan_answer) = (None, None);
+            self.plan_desk = PlanDesk::default();
+            self.plan_did.clear();
+            self.ask_again();
+        }
         self.together = together;
+    }
+
+    /// Tells the window whether the bot can play along here, for the buttons that say who plays.
+    pub fn tell_partner(&mut self, can: bool) {
+        self.partner = can;
+    }
+
+    /// Who is to play from now on, once the player has said so.
+    pub fn take_who(&mut self) -> Option<Who> {
+        self.who_wanted.take()
     }
 
     pub fn plays_together(&self) -> bool {
@@ -412,7 +433,7 @@ impl Chrome {
         }
         let heads = y + gap / 2;
         // A question of the map has answers without figures, which may be long.
-        let asks = plan.options.iter().all(|one| one.figures.is_none());
+        let asks = plan.options.iter().any(|one| one.answers);
         y = if asks { heads } else { heads + line };
         let mut rows = Vec::new();
         for (nth, one) in plan.options.iter().enumerate() {
@@ -491,6 +512,13 @@ impl Chrome {
                 y += h + self.art(4.0);
             }
         } else {
+            // What the row has no room for stands here in full.
+            let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
+            let cut = !asks
+                && self.skin.width(&self.board, Face::Body, &one.what) > self.room_for_name(row);
+            if cut && !one.full.is_empty() {
+                write(&one.full, MUTED, 2, &mut y);
+            }
             write(&one.medal, NOTE, 2, &mut y);
             write(&one.why, INK, 3, &mut y);
         }
@@ -695,6 +723,13 @@ impl Chrome {
         ]
     }
 
+    /// How wide an option's name can be in its row.
+    fn room_for_name(&self, row: Rect) -> i64 {
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let before = self.art(28.0) + wide("8*") + wide("$1,888K");
+        self.figure_ends(row)[0] - row.x - before
+    }
+
     /// Draws a row's words: none for its button, which draws nothing itself.
     fn draw_option(&self, frame: &mut Frame, nth: usize, one: &PlanOption, row: Rect) {
         let open = nth == self.plan_desk.open;
@@ -711,7 +746,7 @@ impl Chrome {
         let ink = if open { NOTE } else { INK };
         let line = self.skin.line(&self.board, Face::Body);
         let plan = self.plan.as_ref();
-        let asks = plan.is_some_and(|plan| plan.options.iter().all(|one| one.figures.is_none()));
+        let asks = plan.is_some_and(|plan| plan.options.iter().any(|one| one.answers));
         let y = match asks {
             true => row.y + self.art(4.0),
             false => row.y + (row.h - line) / 2,
@@ -739,12 +774,15 @@ impl Chrome {
             }
             return;
         }
-        let room = ends[0] - wide("$1,888K") - self.art(10.0) - x;
+        let room = self.room_for_name(row);
         let what = (self.skin).cut_short(&self.board, Face::Body, &one.what, room);
         write(frame, &what, x, ink, row.right());
         for (nth, end) in ends.into_iter().enumerate() {
             let words = one.figures.as_ref().map_or("-", |all| all[nth].as_str());
-            let ink = match nth == 2 && one.late {
+            // While it is reckoned anew the forecast is open.
+            let words = if one.reckons && nth > 0 { "..." } else { words };
+            let loses = nth == 1 && words.starts_with('-') && words.len() > 1;
+            let ink = match nth == 2 && one.late || loses {
                 true => paint::REFUSED,
                 false => ink,
             };
@@ -797,7 +835,7 @@ impl Chrome {
                 write(frame, words, panel.x + pad, *y, INK);
             }
             if let Some(row) = parts.rows.first() {
-                let asks = plan.options.iter().all(|one| one.figures.is_none());
+                let asks = plan.options.iter().any(|one| one.answers);
                 let yearly = self.yearly_head(*row);
                 let heads = ["costs", yearly, "paid in"];
                 let heads = heads.into_iter().zip(self.figure_ends(*row));

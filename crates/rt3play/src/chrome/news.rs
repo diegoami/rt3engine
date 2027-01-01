@@ -67,6 +67,8 @@ impl Chrome {
     /// Tells the chrome what the map said so far. What is new is shown, one after
     /// another; a message goes to the corner of the world.
     pub fn set_news(&mut self, news: News, now_ms: u64) {
+        // The bot has the map's questions in its plan.
+        let together = self.together;
         let desk = &mut self.desk;
         if !desk.given || news.cards.len() < desk.seen {
             *desk = Desk {
@@ -77,6 +79,10 @@ impl Chrome {
         }
         desk.news = news;
         while let Some(card) = desk.news.cards.get(desk.seen) {
+            if together && card.kind == Kind::Choice {
+                desk.seen += 1;
+                continue;
+            }
             if card.kind != Kind::Message {
                 break;
             }
@@ -244,6 +250,13 @@ impl Chrome {
     /// All that was said counts as shown.
     pub(super) fn pass_all_news(&mut self) {
         self.desk.seen = self.desk.news.cards.len();
+    }
+
+    /// A question that nobody answered yet is asked in a window again.
+    pub(super) fn ask_again(&mut self) {
+        if self.desk.news.asks {
+            self.desk.seen = self.desk.seen.min(self.desk.news.cards.len() - 1);
+        }
     }
 
     /// The open choice was answered.

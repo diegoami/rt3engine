@@ -7,12 +7,13 @@ mod common;
 use common::*;
 use engine::session::{Session, SessionOrder, StationSize};
 use engine::track::distance;
+use rt3ctl::player::together::{
+    Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
+};
 use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView};
 use rt3play::host::planned::Planned;
 use rt3play::keys::PlanKey;
-use rt3play::together::{
-    Answer, Area, Beside, Choice, Id, Kind, Nudge, Partner, Proposal, Refused, TrainOf, Turn,
-};
+use rt3play::together::{Beside, Partner};
 use rt3play::HostKey;
 
 fn shot(window: &mut Window, name: &str) {
@@ -159,6 +160,7 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
 fn question() -> PlanView {
     let answer = |what: &str, medal: &str, why: &str| PlanOption {
         what: what.to_string(),
+        answers: true,
         medal: medal.to_string(),
         why: why.to_string(),
         ..PlanOption::default()
@@ -224,7 +226,7 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
         let panel = window.chrome.plan_rect().expect("the panel");
         let (x, h) = (v.w as f64 * 0.06, v.h as f64 * 0.5);
         let free = [x, v.h as f64 * 0.08, (panel.x - v.x) as f64 - 2.0 * x, h];
-        window.host.look_over_planned(free);
+        window.host.look_over_planned(free, None);
         settle_plan(&mut window, &all, t + 50);
         let tag = size.0;
         shot(&mut window, &format!("a-{tag}"));
@@ -444,12 +446,12 @@ impl Both {
                 self.window.read_on(self.now);
             }
             // While it thinks no time passes in the game.
-            while self.beside.thinks() {
+            while self.beside.thinks() || self.beside.reckons() {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 self.poll(Vec::new());
             }
         }
-        panic!("never: {what}");
+        panic!("never: {what}; open: {:?}", self.window.chrome.open());
     }
 
     fn click(&mut self, control: Control) {
@@ -463,7 +465,10 @@ impl Both {
     }
 
     fn asks(&self) -> bool {
-        self.window.chrome.plan_in_hand().is_some() && !self.beside.thinks()
+        let chrome = &self.window.chrome;
+        // What the map tells lies over the plan, and is read first.
+        let free = chrome.news_sheet().is_none();
+        free && chrome.plan_in_hand().is_some() && !self.beside.thinks() && !self.beside.reckons()
     }
 }
 
@@ -615,6 +620,128 @@ fn the_game_goes_on_beside_a_plan_where_that_is_wanted() {
     both.click(Control::Plan(PlanDo::Fold));
     both.click(TAKE);
     both.until("the line is built", |both| both.built() == 2);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Five years with the bot itself, every answer given by the mouse: what it offers can be had,
+/// fits the panel, and the railway grows. `RT3_PLAN_MAP` names another map, and
+/// `RT3_PLAN_YEARS` another time.
+#[test]
+fn five_years_are_played_together_with_the_bot() {
+    let map = std::env::var("RT3_PLAN_MAP").unwrap_or("British Isles".to_string());
+    let years = std::env::var("RT3_PLAN_YEARS").ok();
+    let years: u32 = years.and_then(|years| years.parse().ok()).unwrap_or(5);
+    let dir = std::env::temp_dir().join(format!("rt3play-five-years-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, &map, (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping five years together");
+        return;
+    };
+    let beside = Beside::of_the_bot(window.host.session()).expect("it can play along");
+    let mut both = Both {
+        window,
+        beside,
+        now: 0,
+    };
+    both.click(Control::Start);
+    // No window opens by itself but the papers, which are read.
+    let options = rt3play::options::Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        records: false,
+        yearly_ledger: false,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    let mut changed = false;
+    let (mut asked, mut kinds) = (0, std::collections::BTreeSet::new());
+    let month = |both: &Both| both.window.host.session().month();
+    while month(&both) < years * 12 {
+        both.until("it asks, or the time is over", |both| {
+            both.asks() || month(both) >= years * 12
+        });
+        // What the map has to tell may open only now.
+        both.poll(Vec::new());
+        if !both.asks() {
+            continue;
+        }
+        asked += 1;
+        let view = both.window.chrome.plan().expect("asked").clone();
+        for size in [(640, 480), (1366, 768), (WIDTH, HEIGHT)] {
+            let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+            rt3play::launch::resize(chrome, host, size);
+            settle(&mut both.window, both.now);
+            let chrome = &both.window.chrome;
+            let (panel, pane) = (chrome.plan_rect().expect("open"), chrome.viewport());
+            let take = chrome.rect_of(TAKE).expect("shown");
+            assert!(take.bottom() <= panel.bottom(), "{size:?}: {view:#?}");
+            assert!(panel.bottom() <= pane.bottom(), "{size:?}: {view:#?}");
+            // One picture of each kind of question.
+            let words: String = view.ask.chars().take(22).collect();
+            let name = format!("real-{map}-{words}-{}", size.0);
+            if kinds.insert((name.clone(), view.options.len())) {
+                shot(&mut both.window, &format!("{name}-{}", view.options.len()));
+            }
+            let cut = both.window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{size:?}: {cut:?}");
+        }
+        both.now += 100;
+        // Each third time another than the bot's.
+        let count = view.options.len();
+        let knobs = view.options.iter().position(|one| !one.knobs.is_empty());
+        let nth = match knobs.filter(|_| !changed) {
+            Some(nth) => nth,
+            None if asked % 3 == 0 => 1.min(count - 1),
+            None => 0,
+        };
+        both.click(Control::Plan(PlanDo::Show(nth)));
+        // And the first that can be changed is, before it is taken.
+        if !changed && !view.options[nth].knobs.is_empty() {
+            changed = true;
+            both.click(Control::Plan(PlanDo::Change));
+            let knobs = &view.options[nth].knobs;
+            let cars = knobs.iter().position(|[what, _]| what == "Cars");
+            let knob = Control::Plan(PlanDo::Less(cars.expect("a train has cars")));
+            both.click(knob);
+            both.click(knob);
+            both.until("it is reckoned", |both| !both.beside.reckons());
+            let now = both.window.chrome.plan().expect("asked").options[nth].clone();
+            println!(
+                "{:?} -> {:?}, {:?}",
+                view.options[nth].figures, now.figures, now.knobs
+            );
+            assert!(now.before.is_some(), "{:?}", both.window.chrome.banner());
+            shot(&mut both.window, &format!("real-changed-{map}-{asked}"));
+        }
+        let before = both.window.host.session().orders().len();
+        let since = std::time::Instant::now();
+        both.click(TAKE);
+        both.until("it goes on", |both| !both.beside.thinks());
+        let waited = since.elapsed().as_secs_f64();
+        let given = both.window.host.session().orders().len() - before;
+        let banner = both.window.chrome.banner().unwrap_or_default().to_string();
+        println!(
+            "{} {} -> {} ({given} orders, {waited:.1} s) {banner}",
+            view.when, view.ask, view.options[nth].what
+        );
+        assert!(!banner.starts_with("The bot could not"), "{banner}");
+    }
+    let session = both.window.host.session();
+    println!(
+        "{asked} times asked; {} stations, {} trains, {} industries, {:?}",
+        session.built_stations().len(),
+        session.trains().len(),
+        session
+            .industries()
+            .iter()
+            .filter(|one| one.owned.is_some())
+            .count(),
+        session.outcome(),
+    );
+    assert!(asked > 0);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

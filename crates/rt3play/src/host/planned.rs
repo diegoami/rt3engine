@@ -38,16 +38,18 @@ impl SessionHost {
         &self.planned.0
     }
 
-    /// Moves the view so that all of them lie in this part of the world's picture, nearer or
-    /// farther as that needs.
-    pub fn look_over_planned(&mut self, [x, y, w, h]: [f64; 4]) {
+    /// Moves the view so that all of them, or one, lie in this part of the world's picture, nearer or
+    /// farther as that needs. Whether there is such a view.
+    pub fn look_over_planned(&mut self, [x, y, w, h]: [f64; 4], only: Option<usize>) -> bool {
         let of = |one: &Planned| {
             let lines = one.lines.iter().flatten().chain(&one.stations);
             lines.copied().chain(one.building).collect::<Vec<_>>()
         };
-        let all: Vec<WorldPoint> = self.planned.0.iter().flat_map(of).collect();
+        let chosen = self.planned.0.iter().enumerate();
+        let chosen = chosen.filter(|(nth, _)| only.is_none_or(|only| only == *nth));
+        let all: Vec<WorldPoint> = chosen.flat_map(|(_, one)| of(one)).collect();
         let Some(first) = all.first().copied() else {
-            return;
+            return true;
         };
         if self.in_perspective() {
             // From higher up than one looks at a train, so that lines lie beside each other.
@@ -60,6 +62,10 @@ impl SessionHost {
             false => vec![5.0, 3.0],
         };
         for zoom in steps {
+            // A building alone is looked at with the towns about it.
+            if all.len() == 1 && zoom > 4.0 {
+                continue;
+            }
             self.look_from(first, zoom);
             for _ in 0..4 {
                 let seen: Vec<(f64, f64)> = all.iter().filter_map(|at| self.screen(*at)).collect();
@@ -70,9 +76,11 @@ impl SessionHost {
                 };
                 let ([left, right], [top, foot]) = (side(|at| at.0), side(|at| at.1));
                 if left >= x && right <= x + w && top >= y && foot <= y + h {
-                    return;
+                    return true;
                 }
-                let Ok(ground) = self.ground() else { return };
+                let Ok(ground) = self.ground() else {
+                    return false;
+                };
                 let now = ground.world((left + right) / 2.0, (top + foot) / 2.0);
                 let wanted = ground.world(x + w / 2.0, y + h / 2.0);
                 let Some((now, wanted)) = now.zip(wanted) else {
@@ -85,6 +93,7 @@ impl SessionHost {
                 ]);
             }
         }
+        false
     }
 
     pub(super) fn draw_planned(&self, frame: &mut Frame) {

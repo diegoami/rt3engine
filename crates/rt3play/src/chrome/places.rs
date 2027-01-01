@@ -586,11 +586,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Bank(_) | Control::TurnTo(_) | Control::Plan(_) => "",
         Control::Who(Who::Player) => "I play",
         Control::Who(Who::Together) => "Together",
-        Control::Who(Who::Bot) => "Bot plays",
         Control::CloseBank => "Close",
         Control::Log => "Log",
         Control::Panels => "Hide",
-        Control::Menu(MenuDo::Show(MenuPage::Bot)) => "Let the bot play",
+        Control::Menu(MenuDo::Show(MenuPage::Bot)) => "Bot plays",
         Control::Menu(_) => "Menu",
         // The panel writes them itself.
         Control::LogTopic(_) | Control::LogRow(_) | Control::LogScroll(_) => "",
@@ -1310,7 +1309,6 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Together",
                 "The bot asks before the large things and does the small ones. You can build too.",
             ),
-            Who::Bot => ("The bot plays", "It does everything, and you watch."),
         },
         Control::Plan(what) => match what {
             PlanDo::Show(_) => ("Look at this one", "See it on the map, and what it is for."),

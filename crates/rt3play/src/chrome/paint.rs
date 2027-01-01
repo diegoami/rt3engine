@@ -414,7 +414,7 @@ impl Chrome {
             Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
-            Control::Who(who) => who == super::Who::Together,
+            Control::Who(who) => (who == super::Who::Together) == self.together,
             Control::Log => self.log_open(),
             Control::Focus(index) => self.selected == Some(index),
             Control::Only(_) => true,
@@ -2062,7 +2062,8 @@ impl Chrome {
         let words = self.banner()?;
         let v = self.viewport;
         let pad = self.art(14.0);
-        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let beside = self.log_rect().or(self.plan_rect());
+        let end = beside.map_or(v.right(), |panel| panel.x);
         let face = Face::Large;
         let room = end - v.x - 4 * pad;
         let lines = self.skin.wrap(&self.board, face, words, room);
