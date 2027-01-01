@@ -144,6 +144,37 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
     (view, all)
 }
 
+/// A question as a map asks it, in words of our own.
+fn question() -> PlanView {
+    let answer = |what: &str, medal: &str, why: &str| PlanOption {
+        what: what.to_string(),
+        medal: medal.to_string(),
+        why: why.to_string(),
+        ..PlanOption::default()
+    };
+    let mut options = vec![
+        answer(
+            "Yes. Pay the council $80K for the right to build there.",
+            "Medal: one of its four towns lies there.",
+            "The right costs $150K otherwise, and the third line needs it.",
+        ),
+        answer(
+            "No. We have other plans this year, and the money is needed elsewhere.",
+            "Medal: nothing now.",
+            "Keeps $80K, which a second train would use at once.",
+        ),
+    ];
+    options[0].of_the_bot = true;
+    PlanView {
+        when: "March 1834".to_string(),
+        ask: "The council of the next county offers you the right to build there at half its \
+              price. It wants an answer before the month is over."
+            .to_string(),
+        nth: 2,
+        options,
+    }
+}
+
 fn settle_plan(window: &mut Window, all: &[Planned], t: u64) {
     window
         .host
@@ -210,6 +241,15 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
         settle_plan(&mut window, &all, t + 700);
         shot(&mut window, &format!("folded-{tag}"));
         window.click_control(Control::Plan(PlanDo::Fold), t + 800);
+        // A question of the map in the same window, and the strip while the bot thinks.
+        window.chrome.set_plan(Some(question()));
+        settle_plan(&mut window, &[], t + 900);
+        shot(&mut window, &format!("question-{tag}"));
+        window.chrome.set_plan(None);
+        window.chrome.bot_thinks(true);
+        settle_plan(&mut window, &[], t + 950);
+        shot(&mut window, &format!("thinks-{tag}"));
+        window.chrome.bot_thinks(false);
         let cut = window.chrome.skin().cut();
         assert!(cut.is_empty(), "{size:?}: {cut:?}");
     }

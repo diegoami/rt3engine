@@ -80,6 +80,8 @@ pub(super) struct PlanDesk {
     pub open: usize,
     pub changing: bool,
     pub folded: bool,
+    /// The bot thinks: nothing can be answered until it has done so.
+    pub thinks: bool,
     /// The player builds this one themselves, and the bot waits.
     pub mine: bool,
     /// The player took an option in hand, so that Enter takes it.
@@ -125,6 +127,11 @@ impl Chrome {
         })
     }
 
+    /// Says that the bot thinks, or that it has done so. Without a proposal a strip says it.
+    pub fn bot_thinks(&mut self, thinks: bool) {
+        self.plan_desk.thinks = thinks;
+    }
+
     /// What to do next while the bot asks.
     pub(super) fn plan_hint(&self) -> Option<String> {
         self.plan.as_ref().filter(|_| !self.plan_desk.mine)?;
@@ -151,7 +158,12 @@ impl Chrome {
     }
 
     fn plan_parts(&self) -> Option<Parts> {
-        let plan = self.plan.as_ref().filter(|_| !self.bare())?;
+        if self.bare() {
+            return None;
+        }
+        let Some(plan) = self.plan.as_ref() else {
+            return self.plan_desk.thinks.then(|| self.thinking());
+        };
         let v = self.viewport;
         let (pad, gap) = (self.art(14.0), self.art(8.0));
         let line = self.skin.line(&self.board, Face::Body);
@@ -264,14 +276,20 @@ impl Chrome {
             y += line;
         }
         let heads = y + gap / 2;
-        y = heads + line;
+        // A question of the map has answers without figures, which may be long.
+        let asks = plan.options.iter().all(|one| one.figures.is_none());
+        y = if asks { heads } else { heads + line };
         let mut rows = Vec::new();
-        for nth in 0..plan.options.len() {
+        for (nth, one) in plan.options.iter().enumerate() {
+            let lines = match asks {
+                true => self.lines_of_answer(one, w - pad).len() as i64,
+                false => 1,
+            };
             let row = Rect {
                 x: panel.x + pad / 2,
                 y,
                 w: w - pad,
-                h: line + self.art(8.0),
+                h: lines * line + self.art(8.0),
             };
             buttons.push(Placed {
                 control: Control::Plan(PlanDo::Show(nth)),
@@ -349,6 +367,7 @@ impl Chrome {
             false => "Change",
         };
         let own: &[(PlanDo, &str)] = match (one.figures.is_some(), one.knobs.is_empty()) {
+            (false, _) if asks => &[(PlanDo::Take, "Answer so")],
             (false, _) => &[(PlanDo::Take, "Wait")],
             (true, true) => &[
                 (PlanDo::Take, "Take it"),
@@ -369,10 +388,13 @@ impl Chrome {
         card.h = y - card.y;
         y += gap;
         let mut x = left;
-        for (what, label) in [
-            (PlanDo::None, "None of these"),
-            (PlanDo::TakeAll, "Take all this month"),
-        ] {
+        let all = (PlanDo::TakeAll, "Take all this month");
+        // A question has to be answered.
+        let foot: &[(PlanDo, &str)] = match asks {
+            true => &[all],
+            false => &[(PlanDo::None, "None of these"), all],
+        };
+        for (what, label) in foot.iter().copied() {
             let placed = button(what, label, x, y);
             x = placed.rect.right() + gap;
             buttons.push(placed);
@@ -393,8 +415,39 @@ impl Chrome {
         })
     }
 
+    /// The strip that says so, where there is nothing else to show.
+    fn thinking(&self) -> Parts {
+        let (v, pad) = (self.viewport, self.art(14.0));
+        let line = self.skin.line(&self.board, Face::Body);
+        let words = "The bot thinks...".to_string();
+        let w = self.skin.width(&self.board, Face::Body, &words) + 2 * pad;
+        let card = Rect {
+            x: v.right() - pad - w,
+            y: v.y + pad,
+            w,
+            h: line + pad,
+        };
+        Parts {
+            panel: card,
+            ask: Vec::new(),
+            heads: 0,
+            rows: Vec::new(),
+            card,
+            words: vec![(words, NOTE, card.y + pad / 2)],
+            picture: None,
+            buttons: Vec::new(),
+        }
+    }
+
     pub(super) fn plan_buttons(&self) -> Vec<Placed> {
         self.plan_parts().map_or(Vec::new(), |parts| parts.buttons)
+    }
+
+    /// An answer to a question of the map, in lines as wide as its row has room for.
+    fn lines_of_answer(&self, one: &PlanOption, row: i64) -> Vec<String> {
+        let before = self.skin.width(&self.board, Face::Body, "8*") + self.art(30.0);
+        let room = row - before - self.art(10.0);
+        self.skin.wrap(&self.board, Face::Body, &one.what, room)
     }
 
     /// The right ends of the three columns of figures in a row.
@@ -420,7 +473,13 @@ impl Chrome {
             },
         );
         let ink = if open { NOTE } else { INK };
-        let y = row.y + (row.h - self.skin.line(&self.board, Face::Body)) / 2;
+        let line = self.skin.line(&self.board, Face::Body);
+        let plan = self.plan.as_ref();
+        let asks = plan.is_some_and(|plan| plan.options.iter().all(|one| one.figures.is_none()));
+        let y = match asks {
+            true => row.y + self.art(4.0),
+            false => row.y + (row.h - line) / 2,
+        };
         let ends = self.figure_ends(row);
         let write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb, end: i64| {
             self.skin
@@ -436,6 +495,14 @@ impl Chrome {
             write(frame, "*", x, PAID, row.right());
         }
         x += wide("*") + self.art(8.0);
+        if asks {
+            for (nth, words) in self.lines_of_answer(one, row.w).iter().enumerate() {
+                let at = (x, y + nth as i64 * line);
+                self.skin
+                    .write(frame, &self.board, Face::Body, words, at, ink, row.right());
+            }
+            return;
+        }
         let room = ends[0] - wide("$1,888K") - self.art(10.0) - x;
         let what = (self.skin).cut_short(&self.board, Face::Body, &one.what, room);
         write(frame, &what, x, ink, row.right());
@@ -446,7 +513,14 @@ impl Chrome {
     }
 
     pub(super) fn draw_plan(&self, frame: &mut Frame) {
-        let (Some(parts), Some(plan)) = (self.plan_parts(), self.plan.as_ref()) else {
+        let Some(parts) = self.plan_parts() else {
+            return;
+        };
+        let Some(plan) = self.plan.as_ref() else {
+            paint::shade(frame, parts.card);
+            for (words, ink, _) in &parts.words {
+                self.centred(frame, Face::Body, words, parts.card, *ink);
+            }
             return;
         };
         let plain = |what: &PlanDo| !matches!(what, PlanDo::Show(_));
@@ -473,15 +547,20 @@ impl Chrome {
                 write(frame, words, panel.x + pad, *y, INK);
             }
             if let Some(row) = parts.rows.first() {
-                write(
-                    frame,
-                    "* the bot's choice",
-                    panel.x + pad,
-                    parts.heads,
-                    PAID,
-                );
+                let asks = plan.options.iter().all(|one| one.figures.is_none());
                 let heads = ["costs", "a year", "paid in"];
-                for (words, end) in heads.into_iter().zip(self.figure_ends(*row)) {
+                let heads = heads.into_iter().zip(self.figure_ends(*row));
+                let heads: Vec<_> = heads.filter(|_| !asks).collect();
+                if !asks {
+                    write(
+                        frame,
+                        "* the bot's choice",
+                        panel.x + pad,
+                        parts.heads,
+                        PAID,
+                    );
+                }
+                for (words, end) in heads {
                     write(frame, words, end - wide(words), parts.heads, MUTED);
                 }
             }
@@ -496,6 +575,16 @@ impl Chrome {
             let Some(one) = plan.options.get(self.plan_desk.open) else {
                 return;
             };
+            if self.plan_desk.thinks {
+                // What it reckons anew comes at once as a rule; else the card says so.
+                let row = Rect {
+                    y: parts.card.bottom() - line - self.art(8.0),
+                    h: line,
+                    x: parts.card.x + parts.card.w * 3 / 4,
+                    w: parts.card.w / 4,
+                };
+                self.centred(frame, Face::Body, "reckoning...", row, NOTE);
+            }
             if let Some(picture) = parts.picture {
                 self.draw_of_option(frame, one, picture);
             }
