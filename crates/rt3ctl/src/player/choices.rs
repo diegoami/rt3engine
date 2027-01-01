@@ -174,8 +174,10 @@ impl Player {
         let Some(Deed::Line(laid, _)) = self.beside.did.take() else {
             return Err("No train was bought.".to_string());
         };
+        let mut net = laid.net;
         let asked = wish.cargo.as_ref().map(|cargo| (cargo.clone(), plan.loads));
         for _ in 0..wish.more_trains {
+            net += self.plan_anew(laid.ends, wish.cargo.as_deref()).net;
             if !self.run_train(&laid, asked.clone()) {
                 return Err("There is no money for so many trains.".to_string());
             }
@@ -186,11 +188,14 @@ impl Player {
             if stretches.is_empty() {
                 return Err("Nothing new was laid that could have a second track.".to_string());
             }
+            let before = self.cash();
             if self.order(SessionOrder::DoubleTrack { stretches }).is_err() {
                 return Err("A second track cannot be had there.".to_string());
             }
+            let upkeep = self.session.prices().map_or(0.0, |one| one.upkeep_per_year);
+            net -= (before - self.cash()) * upkeep;
         }
-        self.beside.did = Some(Deed::Line(laid, wish.clone()));
+        self.beside.did = Some(Deed::Line(Plan { net, ..laid }, wish.clone()));
         Ok(())
     }
 

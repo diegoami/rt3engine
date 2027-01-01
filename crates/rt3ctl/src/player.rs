@@ -57,6 +57,7 @@ pub mod shunned;
 mod sight;
 mod stops;
 pub mod together;
+mod together_kept;
 mod wire;
 mod works;
 
@@ -1017,12 +1018,16 @@ impl Player {
     fn in_use(session: Session, style: Style) -> Player {
         let start = session.date().map_or(0, |date| date.year as i32);
         let mut player = Player::new(session, style, start);
-        player.trace = true;
-        player.visible_only = true;
-        player.visible_objectives = true;
         player.sight = Some(Sight::new(player.towns.len()));
-        player.play_as(BOT_VERSION);
+        player.become_the_one_in_use();
         player
+    }
+
+    fn become_the_one_in_use(&mut self) {
+        self.trace = true;
+        self.visible_only = true;
+        self.visible_objectives = true;
+        self.play_as(BOT_VERSION);
     }
 
     /// The company by year, and how the goal stood in the last month before it

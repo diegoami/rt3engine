@@ -16,11 +16,11 @@ pub(super) struct Month {
     /// The years that are left for it.
     pub left: f64,
     /// What is kept for what the map offers, and for the goal.
-    offered: f64,
-    kept: f64,
+    pub offered: f64,
+    pub kept: f64,
     /// All that is kept.
     pub saving: f64,
-    grew: bool,
+    pub grew: bool,
     /// Nothing is there to lay or to buy a train for.
     pub idle: bool,
 }
@@ -180,6 +180,56 @@ impl Player {
 }
 
 impl Step {
+    /// Its name and its number, for what is written down.
+    pub fn word(self) -> (String, usize) {
+        let (name, nth) = match self {
+            Step::Goal(nth) => ("Goal", nth),
+            Step::Grow(nth) => ("Grow", nth),
+            Step::Industry(nth) => ("Industry", nth),
+            _ => {
+                let at = Step::ONCE.iter().position(|one| *one == self);
+                return (format!("step {}", at.expect("one that is once")), 0);
+            }
+        };
+        (name.to_string(), nth)
+    }
+
+    pub fn of_word(name: &str, nth: usize) -> Option<Step> {
+        Some(match name {
+            "Goal" => Step::Goal(nth),
+            "Grow" => Step::Grow(nth),
+            "Industry" => Step::Industry(nth),
+            _ => *Step::ONCE.get(name.strip_prefix("step ")?.parse::<usize>().ok()?)?,
+        })
+    }
+
+    /// Those that come once in a month. A new one goes to the end.
+    const ONCE: [Step; 23] = [
+        Step::Start,
+        Step::Turn,
+        Step::Handed,
+        Step::Stand,
+        Step::Finish,
+        Step::Engines,
+        Step::Serve,
+        Step::Look,
+        Step::Rights,
+        Step::Track,
+        Step::Offers,
+        Step::Feed,
+        Step::Move,
+        Step::Renew,
+        Step::Idle,
+        Step::Companies,
+        Step::Borrow,
+        Step::Second,
+        Step::Wire,
+        Step::Votes,
+        Step::Money,
+        Step::Sell,
+        Step::Close,
+    ];
+
     /// What it is about, for who decides it; `None` for what orders nothing that stays, and where
     /// trains for the goal are let go since that is reached.
     pub fn area(self, month: &Month) -> Option<Area> {
