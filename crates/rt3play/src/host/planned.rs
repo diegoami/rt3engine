@@ -1,6 +1,7 @@
 //! The options of the plan of the month on the map (#776): the one in hand in bright bands with
 //! its stations and what they reach, the others fainter, each with its number.
 
+use client_core::view::PITCH_DEGREES;
 use engine::track::WorldPoint;
 use raster2d::{Frame, Rgb};
 
@@ -19,6 +20,8 @@ pub struct Planned {
     pub building: Option<WorldPoint>,
 }
 
+/// How high the view of a plan stands over the ground, in degrees.
+const FROM_ABOVE: f64 = 55.0;
 const IN_HAND: Rgb = [255, 226, 96];
 const OTHER: Rgb = [222, 228, 236];
 const NUMBER: Rgb = [12, 14, 18];
@@ -46,6 +49,11 @@ impl SessionHost {
         let Some(first) = all.first().copied() else {
             return;
         };
+        if self.in_perspective() {
+            // From higher up than one looks at a train, so that lines lie beside each other.
+            let preset = PITCH_DEGREES[usize::from(self.view().pitch())];
+            self.set_lean([self.lean()[0], FROM_ABOVE - f64::from(preset)]);
+        }
         // From near to far: the card's camera has every distance, the processor's some.
         let steps: Vec<f64> = match self.in_perspective() {
             true => (0..14).map(|step| 5.5 - 0.25 * f64::from(step)).collect(),

@@ -28,7 +28,9 @@ At the right of the world, where the log opens; the log waits while it is there.
 2. What is asked, and the money there is.
 3. **The options as rows, and their figures under each other:** costs, a year, paid in. So four are compared at a glance, at 640 x 480 too, where four cards beside each other have no room. The bot's own choice has a star and is in hand at first.
 4. **The one in hand as a card:** its train as the list of trains draws it, or the painting of the building; what it does for the medal; why, in one sentence or two; **Take it**, **Change**, **I do it myself**. Waiting is an option like the others, with *Wait*.
-5. **None of these**, and **Take all this month**.
+5. **None of these**, and **Take all this month**. Nobody has seen yet what the later decisions cost, so that one is asked for twice: the button then says *Yes, all: up to $1,100K*, which is the money there is.
+
+*A year* is a forecast: the head says *hopes a year* where the names leave room. Years until it is paid back are red beyond 15, or beyond the year in which the game is decided.
 
 **On the map** the option in hand is yellow, with its stations and what they reach; the others are thin and white. Each has its number there as in the list. The one under the pointer is shown as if it were in hand, without a click.
 
@@ -69,6 +71,5 @@ At the right of the world, where the log opens; the log waits while it is there.
 ## Open, to be decided
 
 1. Whether *I play* keeps the trains that the bot looked after: *Mine* and the division of work are stage 3.
-2. A forecast is the bot's: the head over the figures could say *it reckons*. Left out for want of room at 640 x 480; the help of the panel says it.
 
-Looked at in the processor's view at 640 x 480, 1366 x 768 and 2560 x 1440. By mouse and keys in `window_plan`: a line changed, refused a change, taken and built; folded, done by oneself, refused; and a plan that waits while two months pass. Not tried: the graphics card's view. **Not there yet:** the three buttons do nothing; a question of the map still opens its own window; a game that is closed comes back without the bot beside it.
+Looked at in the processor's view and the graphics card's (drawn by llvmpipe) at 640 x 480 and 1366 x 768, and at 2560 x 1440. The card's camera is raised to 55 degrees for a plan, for from its usual height the lines lie on each other at the horizon. By mouse and keys in `window_plan`: a line changed, refused a change, taken and built; folded, done by oneself, refused; and a plan that waits while two months pass. **Not there yet:** the three buttons do nothing; a question of the map still opens its own window; a game that is closed comes back without the bot beside it.

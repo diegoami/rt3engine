@@ -129,6 +129,7 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
             medal: "Medal: nothing by itself.".to_string(),
             why: "Needs no line: it earned $19K last year, and a line past it would bring it more."
                 .to_string(),
+            late: true,
             building: Some([works.kind.clone(), works.label.clone()]),
             ..PlanOption::default()
         },
@@ -143,6 +144,7 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
         when: session.date().expect("a date").to_string(),
         ask: "Where shall the first line go? You have $1,100K.".to_string(),
         nth: 1,
+        cash: "$1,100K".to_string(),
         options,
     };
     let of_works = Planned {
@@ -180,6 +182,7 @@ fn question() -> PlanView {
               price. It wants an answer before the month is over."
             .to_string(),
         nth: 2,
+        cash: "$640K".to_string(),
         options,
     }
 }
@@ -204,6 +207,11 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
     window.click_control(Control::Start, 20);
     window.read_on(50);
     let (view, all) = proposal(window.host.session());
+    // The graphics card has another camera; RT3_PLAN_RENDERER=software draws without one.
+    if let Ok(name) = std::env::var("RT3_PLAN_RENDERER") {
+        let renderer: rt3play::drawing::Renderer = name.parse().expect("one who draws");
+        println!("{}", renderer.draw(&mut window.host));
+    }
     println!("{view:#?}");
     let mut t = 1_000;
     for size in [(640, 480), (1366, 768), (2560, 1440)] {
@@ -571,6 +579,16 @@ fn the_keys_answer_and_nothing_is_bought_by_accident() {
     both.poll(vec![HostKey::Plan(PlanKey::GoOn)]);
     both.until("it asks again", Both::asks);
     assert_eq!(both.window.chrome.plan_in_hand(), Some(0));
+    // All of the month is asked for twice, and something else between takes it back.
+    let all = Control::Plan(PlanDo::TakeAll);
+    both.click(all);
+    assert!(both.asks() && both.built() == 0);
+    let label = both.window.chrome.label_of(all).expect("shown");
+    assert_eq!(label, "Yes, all: up to $1,100K");
+    shot(&mut both.window, "wired-sure");
+    both.click(Control::Plan(PlanDo::Show(0)));
+    let label = both.window.chrome.label_of(all).expect("shown");
+    assert_eq!(label, "Take all this month");
     both.poll(vec![HostKey::Plan(PlanKey::None)]);
     both.until("it is done", |both| both.window.chrome.plan().is_none());
     assert_eq!(both.built(), 0);

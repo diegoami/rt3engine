@@ -140,6 +140,9 @@ enum Told {
     Choice(usize, Box<Result<Choice, Refused>>),
 }
 
+/// What is paid back in more years than these is no good business.
+const LATE: f64 = 15.0;
+
 /// The knobs of a choice, in the order they stand in, by what they change.
 const KNOBS: [&str; 7] = [
     "Locomotive",
@@ -458,6 +461,8 @@ impl Beside {
             return;
         }
         if what == PlanDo::GoOn {
+            // It asks the same decision again, and not one more.
+            self.nth = self.nth.saturating_sub(1);
             self.open = None;
             self.show(None, chrome, host);
             return self.look_again(host);
@@ -555,6 +560,12 @@ impl Beside {
     fn view(&self, host: &SessionHost) -> Option<PlanView> {
         let open = self.open.as_ref()?;
         let session = host.session();
+        let goal = host.goal();
+        let last = goal.and_then(|goal| goal.last_year.or(goal.decided).or(goal.lost));
+        let left = last.zip(session.date());
+        let left = left.map_or(LATE, |(last, date)| {
+            LATE.min(f64::from(last - date.year as i32))
+        });
         let all = 0..open.proposal.choices.len();
         let options = all.filter_map(|nth| {
             let (first, now) = (open.proposal.choices.get(nth)?, open.now(nth)?);
@@ -566,6 +577,7 @@ impl Beside {
             Some(PlanOption {
                 what: now.words.clone(),
                 figures: figures(now),
+                late: now.years_back.is_some_and(|years| years > left),
                 before: figures(first).filter(|_| changed),
                 medal: now.medal.clone().unwrap_or_default(),
                 why: now.why.clone(),
@@ -592,6 +604,7 @@ impl Beside {
                 ),
             },
             nth: self.nth,
+            cash: money(session.player().cash),
             options: options.collect(),
         })
     }

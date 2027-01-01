@@ -14,7 +14,7 @@ use super::{Chrome, Control, Placed, Rect};
 use crate::skin::Face;
 
 /// How wide the panel is at the most, in pixels of the art.
-const WIDE: f64 = 690.0;
+const WIDE: f64 = 750.0;
 
 /// What is to be decided, one at a time.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -25,6 +25,8 @@ pub struct PlanView {
     pub ask: String,
     /// The how-manieth this month.
     pub nth: usize,
+    /// The money there is, which is the most that all of this month can cost.
+    pub cash: String,
     pub options: Vec<PlanOption>,
 }
 
@@ -36,6 +38,8 @@ pub struct PlanOption {
     pub figures: Option<[String; 3]>,
     /// The same as it was before it was changed.
     pub before: Option<[String; 3]>,
+    /// It is paid back late, or not before the game is decided.
+    pub late: bool,
     /// What it does for the medal.
     pub medal: String,
     pub why: String,
@@ -88,6 +92,8 @@ pub(super) struct PlanDesk {
     pub thinks: bool,
     /// What it did by itself is listed.
     pub lists: bool,
+    /// All of this month was asked for once: the next click does it.
+    pub sure: bool,
     /// The player builds this one themselves, and the bot waits.
     pub mine: bool,
     /// The player took an option in hand, so that Enter takes it.
@@ -253,6 +259,11 @@ impl Chrome {
     /// Does what can be done here; the rest is for who asks.
     pub(super) fn do_in_plan(&mut self, what: PlanDo) {
         let desk = &mut self.plan_desk;
+        // What nobody has seen is not paid by one click.
+        let sure = std::mem::replace(&mut desk.sure, what == PlanDo::TakeAll);
+        if what == PlanDo::TakeAll && !sure {
+            return;
+        }
         match what {
             PlanDo::Show(nth) => {
                 (desk.open, desk.chosen, desk.changing) = (nth, true, false);
@@ -512,7 +523,11 @@ impl Chrome {
         card.h = y - card.y;
         y += gap;
         let mut x = left;
-        let all = (PlanDo::TakeAll, "Take all this month");
+        let all = match self.plan_desk.sure {
+            true => format!("Yes, all: up to {}", plan.cash),
+            false => "Take all this month".to_string(),
+        };
+        let all = (PlanDo::TakeAll, all.as_str());
         // A question has to be answered.
         let foot: &[(PlanDo, &str)] = match asks {
             true => &[all],
@@ -647,13 +662,37 @@ impl Chrome {
         self.skin.wrap(&self.board, Face::Body, &one.what, room)
     }
 
+    /// What stands over the yearly figures. They are a forecast, and that is said where the
+    /// options' names leave room for it.
+    fn yearly_head(&self, row: Rect) -> &'static str {
+        const HOPES: &str = "hopes a year";
+        let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+        let first = self.ends_with(row, HOPES)[0];
+        let names = self.plan.iter().flat_map(|plan| &plan.options);
+        let longest = names.map(|one| wide(&one.what)).max().unwrap_or(0);
+        let before = self.art(28.0) + wide("8*") + wide("$1,888K");
+        match first - row.x - before >= longest {
+            true => HOPES,
+            false => "a year",
+        }
+    }
+
     /// The right ends of the three columns of figures in a row.
     fn figure_ends(&self, row: Rect) -> [i64; 3] {
+        self.ends_with(row, self.yearly_head(row))
+    }
+
+    /// The same with this over the second.
+    fn ends_with(&self, row: Rect, yearly: &str) -> [i64; 3] {
         let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
         let gap = self.art(18.0);
         let last = row.right() - self.art(10.0);
         let second = last - wide("10 years") - gap;
-        [second - wide("$1,888K") - gap, second, last]
+        [
+            second - wide("$1,888K").max(wide(yearly)) - gap,
+            second,
+            last,
+        ]
     }
 
     /// Draws a row's words: none for its button, which draws nothing itself.
@@ -705,6 +744,10 @@ impl Chrome {
         write(frame, &what, x, ink, row.right());
         for (nth, end) in ends.into_iter().enumerate() {
             let words = one.figures.as_ref().map_or("-", |all| all[nth].as_str());
+            let ink = match nth == 2 && one.late {
+                true => paint::REFUSED,
+                false => ink,
+            };
             write(frame, words, end - wide(words), ink, row.right());
         }
     }
@@ -755,7 +798,8 @@ impl Chrome {
             }
             if let Some(row) = parts.rows.first() {
                 let asks = plan.options.iter().all(|one| one.figures.is_none());
-                let heads = ["costs", "a year", "paid in"];
+                let yearly = self.yearly_head(*row);
+                let heads = ["costs", yearly, "paid in"];
                 let heads = heads.into_iter().zip(self.figure_ends(*row));
                 let heads: Vec<_> = heads.filter(|_| !asks).collect();
                 if !asks {
