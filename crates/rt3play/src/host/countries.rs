@@ -10,7 +10,8 @@ use super::SessionHost;
 use crate::railway::{BankPage, BankView, Step};
 
 /// When the map loses the scenario for one who runs no company: `from 1881, if you run no
-/// company`, and without the year once that is there. `None` where it does not, or where it is
+/// company`, and `within a month` once that year is there. Such a map looks each month: *Orient
+/// Express* as it ends, *Third Republic* as it begins, and then nothing is left to say. `None` where it does not, or where it is
 /// decided.
 pub(crate) fn lost_without_a_company(session: &Session) -> Option<String> {
     if session.outcome() != Outcome::Pending {
@@ -22,7 +23,7 @@ pub(crate) fn lost_without_a_company(session: &Session) -> Option<String> {
     let year = session.date()?.year as i32;
     Some(match loss.words.split_once(", ") {
         Some((when, rest)) if when.starts_with("from ") && loss.first <= Some(year) => {
-            rest.to_string()
+            format!("within a month, {rest}")
         }
         _ => loss.words,
     })

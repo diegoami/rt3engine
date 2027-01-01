@@ -265,16 +265,19 @@ fn a_map_that_asks_for_a_company_says_so() {
         .iter()
         .filter(|card| card.words.contains("Without a company"));
     let told = &cards.next().expect("the news of it").words;
-    let lost = "without a medal this map is lost if you run no company.";
+    let lost = "without a medal this map is lost within a month, if you run no company.";
     assert!(told.ends_with(lost), "{told}");
     window.click_control(Control::Bank(BankPage::Company), t + 100);
     settle(&mut window, t + 200);
     shot(&mut window, "alone-asked");
     let words = window.host.railway().bank.expect("a page").words;
-    let lost = "Without a medal the scenario is lost if you run no company.";
+    let lost = "Without a medal the scenario is lost within a month, if you run no company.";
     assert_eq!(words[0], lost);
-    // It is so within days.
-    window.host.advance(100);
+    // The map looks as the month ends, and not before.
+    let month = u64::from(window.host.session().rules().ticks_per_month);
+    window.host.advance(month - 1);
+    assert_eq!(window.host.session().outcome(), Outcome::Pending);
+    window.host.advance(1);
     assert!(matches!(
         window.host.session().outcome(),
         Outcome::Lost { .. }
