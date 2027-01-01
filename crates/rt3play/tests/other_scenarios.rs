@@ -117,6 +117,32 @@ const COMPARED: [&str; 8] = [
     "South East USA",
 ];
 
+/// The maps that are lost by more than a year without a medal, and what of it the briefing
+/// says (#754).
+const LOSSES: [(&str, &str); 6] = [
+    (
+        "Mexico",
+        "Without a medal it is lost as 1890 ends, without industry profit",
+    ),
+    ("Mexico", "industry profit $7,500K by 1890"),
+    (
+        "Southern Pacific",
+        "Without a medal it is lost as 1881 begins, without a line between",
+    ),
+    (
+        "Germany",
+        "Without a medal it is lost as 1902 ends, with fewer than 50 towns",
+    ),
+    (
+        "Spanish Mainline",
+        "lost in 1902; the 6th time that a year from 1881 on begins",
+    ),
+    (
+        "Alternate USA",
+        "10 points with each of 9 countries at once",
+    ),
+];
+
 /// A line of that table: the map, whether it was compared, the date, the cash, the level, what
 /// is to be done, the medals and the year it is lost in.
 fn start_of(window: &Window, map: &str) -> String {
@@ -159,6 +185,12 @@ fn every_scenario_starts_with_costs_as_the_table_has_it_and_no_briefing_is_cut()
                 assert!(window.host.chrome_state(true).costs, "{}", offer.map);
                 assert_eq!(window.host.session().world().map_name, offer.map);
                 briefing_fits(&mut window, offer.map);
+                let state = window.host.chrome_state(true);
+                let words = window.chrome.briefing_text(&state);
+                let told = LOSSES.iter().filter(|(map, _)| *map == offer.map);
+                for (map, loss) in told {
+                    assert!(words.contains(loss), "{map}: {words}");
+                }
                 let line = start_of(&window, offer.map);
                 starts.lock().expect("no other failed").insert(nth, line);
             }

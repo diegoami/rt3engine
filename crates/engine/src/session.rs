@@ -2364,6 +2364,27 @@ impl Session {
         scenario.rules.standing(verdict, &facts, &self.rules_state)
     }
 
+    /// How each condition of one of the map's events stands now, for everybody and every place
+    /// it is tested for ([`rules::Rules::standing_of`]).
+    pub fn standing_of(&self, event: usize) -> Vec<Vec<Standing<'_>>> {
+        let (Some(scenario), Some(start), Some(date)) =
+            (self.scenario_rules(), self.start, self.date())
+        else {
+            return Vec::new();
+        };
+        let facts = At {
+            session: self,
+            version: scenario.version,
+            cities: &scenario.cities,
+            territories: &scenario.territories,
+            start: start.year,
+            date,
+            draws: None,
+        };
+        let rules = &scenario.rules;
+        rules.standing_of(event, &facts, &self.rules_state)
+    }
+
     /// Whether two different stations, one serving each city, hang together
     /// by track (`0x004815d0`): no train is needed.
     pub fn cities_joined(&self, from: &str, to: &str) -> bool {
