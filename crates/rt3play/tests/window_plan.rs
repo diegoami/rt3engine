@@ -686,11 +686,15 @@ fn five_years_are_played_together_with_the_bot() {
             let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
             rt3play::launch::resize(chrome, host, size);
             settle(&mut both.window, both.now);
+            let free = both.window.chrome.beside_the_plan();
+            both.window.host.leave_room(free);
             let chrome = &both.window.chrome;
             let (panel, pane) = (chrome.plan_rect().expect("open"), chrome.viewport());
             let take = chrome.rect_of(TAKE).expect("shown");
             assert!(take.bottom() <= panel.bottom(), "{size:?}: {view:#?}");
             assert!(panel.bottom() <= pane.bottom(), "{size:?}: {view:#?}");
+            let cut = chrome.names_cut();
+            assert!(cut.is_empty(), "{size:?}: {cut:?}");
             // One picture of each kind of question.
             let words: String = view.ask.chars().take(22).collect();
             let name = format!("real-{map}-{words}-{}", size.0);

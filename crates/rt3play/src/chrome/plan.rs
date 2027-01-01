@@ -139,6 +139,22 @@ impl Chrome {
         };
         self.plan = plan;
         self.plan_answer = None;
+        // What the clock said last does not belong to a question.
+        let of_the_clock = |words: &str| words == "Paused" || words.starts_with("Running");
+        if self.banner().is_some_and(of_the_clock) {
+            self.banner = None;
+        }
+    }
+
+    /// The names that have no room in their rows, for a test.
+    pub fn names_cut(&self) -> Vec<String> {
+        let (Some(parts), Some(plan)) = (self.plan_parts(), &self.plan) else {
+            return Vec::new();
+        };
+        let rows = plan.options.iter().zip(&parts.rows);
+        let cut =
+            rows.filter(|(one, row)| row.h > 0 && !one.answers && self.name_is_cut(one, **row));
+        cut.map(|(one, _)| one.what.clone()).collect()
     }
 
     /// The same decision with other figures: what is in hand stays there.
@@ -459,9 +475,15 @@ impl Chrome {
                 });
                 continue;
             }
+            let whole = Rect {
+                x: panel.x + pad / 2,
+                y,
+                w: w - pad,
+                h: line,
+            };
             let lines = match asks {
                 true => self.lines_of_answer(one, w - pad).len() as i64,
-                false => 1,
+                false => self.lines_of_name(one, whole).len() as i64,
             };
             let row = Rect {
                 x: panel.x + pad / 2,
@@ -536,8 +558,7 @@ impl Chrome {
         } else {
             // What the row has no room for stands here in full.
             let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
-            let cut = !asks
-                && self.skin.width(&self.board, Face::Body, &one.what) > self.room_for_name(row);
+            let cut = !asks && self.name_is_cut(one, row);
             if cut && !one.full.is_empty() {
                 write(&one.full, MUTED, 2, &mut y);
             }
@@ -745,6 +766,21 @@ impl Chrome {
         ]
     }
 
+    /// An option's name in its row: on two lines where one has no room for it.
+    fn lines_of_name(&self, one: &PlanOption, row: Rect) -> Vec<String> {
+        let room = self.room_for_name(row);
+        let mut lines = self.skin.wrap(&self.board, Face::Body, &one.what, room);
+        lines.truncate(2);
+        lines
+    }
+
+    fn name_is_cut(&self, one: &PlanOption, row: Rect) -> bool {
+        let room = self.room_for_name(row);
+        let lines = self.skin.wrap(&self.board, Face::Body, &one.what, room);
+        let wide = |line: &String| self.skin.width(&self.board, Face::Body, line) > room;
+        lines.len() > 2 || lines.iter().any(wide)
+    }
+
     /// How wide an option's name can be in its row.
     fn room_for_name(&self, row: Rect) -> i64 {
         let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
@@ -771,7 +807,8 @@ impl Chrome {
         let asks = plan.is_some_and(|plan| plan.options.iter().any(|one| one.answers));
         let y = match asks {
             true => row.y + self.art(4.0),
-            false => row.y + (row.h - line) / 2,
+            // The figures stand beside the first line.
+            false => row.y + (row.h - line * self.lines_of_name(one, row).len() as i64) / 2,
         };
         let ends = self.figure_ends(row);
         let write = |frame: &mut Frame, words: &str, x: i64, ink: Rgb, end: i64| {
@@ -796,9 +833,13 @@ impl Chrome {
             }
             return;
         }
-        let room = self.room_for_name(row);
-        let what = (self.skin).cut_short(&self.board, Face::Body, &one.what, room);
-        write(frame, &what, x, ink, row.right());
+        for (nth, words) in self.lines_of_name(one, row).iter().enumerate() {
+            let words =
+                (self.skin).cut_short(&self.board, Face::Body, words, self.room_for_name(row));
+            let at = (x, y + nth as i64 * line);
+            self.skin
+                .write(frame, &self.board, Face::Body, &words, at, ink, row.right());
+        }
         for (nth, end) in ends.into_iter().enumerate() {
             let words = one.figures.as_ref().map_or("-", |all| all[nth].as_str());
             // While it is reckoned anew the forecast is open.

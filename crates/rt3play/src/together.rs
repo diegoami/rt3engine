@@ -338,6 +338,7 @@ impl Beside {
         if self.open.is_some() && !self.waits && host.session().orders().len() > self.orders {
             chrome.player_builds();
         }
+        host.leave_room(chrome.beside_the_plan());
         let hand = chrome.plan_in_hand();
         if self.apart && self.open.is_some() && hand != self.seen {
             host.look_over_planned(chrome.beside_the_plan(), hand);

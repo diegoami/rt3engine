@@ -144,6 +144,31 @@ pub(crate) fn badge(frame: &mut Frame, at: (f64, f64), colour: Rgb) {
     }
 }
 
+/// A tip on the rim of a [`badge`] that points in a direction, a vector of length 1.
+pub(crate) fn tip(frame: &mut Frame, at: (f64, f64), toward: (f64, f64), colour: Rgb) {
+    let across = (-toward.1, toward.0);
+    for step in 0..=36 {
+        let out = 9.0 + f64::from(step) * 0.5;
+        let wide = (27.0 - out) * 0.6;
+        for aside in -24..=24 {
+            let aside = f64::from(aside) * 0.5;
+            if aside.abs() <= wide {
+                let rim = aside.abs() > wide - 1.6;
+                let (x, y) = (
+                    at.0 + toward.0 * out + across.0 * aside,
+                    at.1 + toward.1 * out + across.1 * aside,
+                );
+                plot(
+                    frame,
+                    x.round() as i64,
+                    y.round() as i64,
+                    if rim { EDGE } else { colour },
+                );
+            }
+        }
+    }
+}
+
 /// A load that lies somewhere: a dark box, as wide as it is full.
 pub(crate) fn box_of(frame: &mut Frame, at: (f64, f64), full: f32) {
     let (x, y) = (at.0.round() as i64, at.1.round() as i64);

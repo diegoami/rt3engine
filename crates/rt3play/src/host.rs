@@ -374,6 +374,8 @@ pub struct SessionHost {
     bank: (Option<BankPage>, Option<Deal>),
     /// What the plan of the month would build, and which of it is in hand.
     planned: (Vec<planned::Planned>, Option<usize>),
+    /// The part of the picture that the plan leaves free.
+    planned_room: Option<[f64; 4]>,
     /// How the company is to be founded, while the window for it is open.
     drafted: Option<crate::railway::Draft>,
     /// Whether the window lists the companies.
@@ -758,6 +760,7 @@ impl SessionHost {
             overlooked: 0,
             bank: (None, None),
             planned: (Vec::new(), None),
+            planned_room: None,
             drafted: None,
             companies: false,
             borders,

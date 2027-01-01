@@ -34,6 +34,11 @@ impl SessionHost {
         self.planned = (all, in_hand);
     }
 
+    /// Tells which part of the picture the plan leaves free.
+    pub fn leave_room(&mut self, room: [f64; 4]) {
+        self.planned_room = Some(room);
+    }
+
     pub fn planned(&self) -> &[Planned] {
         &self.planned.0
     }
@@ -45,6 +50,7 @@ impl SessionHost {
             let lines = one.lines.iter().flatten().chain(&one.stations);
             lines.copied().chain(one.building).collect::<Vec<_>>()
         };
+        self.planned_room = Some([x, y, w, h]);
         let chosen = self.planned.0.iter().enumerate();
         let chosen = chosen.filter(|(nth, _)| only.is_none_or(|only| only == *nth));
         let all: Vec<WorldPoint> = chosen.flat_map(|(_, one)| of(one)).collect();
@@ -99,14 +105,21 @@ impl SessionHost {
     pub(super) fn draw_planned(&self, frame: &mut Frame) {
         let (all, in_hand) = &self.planned;
         let others = (0..all.len()).filter(|nth| Some(*nth) != *in_hand);
+        let mut taken = Vec::new();
         for nth in others.chain(*in_hand) {
             if let Some(one) = all.get(nth) {
-                self.draw_option(frame, nth, one, Some(nth) == *in_hand);
+                self.draw_option(frame, (nth, one), Some(nth) == *in_hand, &mut taken);
             }
         }
     }
 
-    fn draw_option(&self, frame: &mut Frame, nth: usize, one: &Planned, in_hand: bool) {
+    fn draw_option(
+        &self,
+        frame: &mut Frame,
+        (nth, one): (usize, &Planned),
+        in_hand: bool,
+        taken: &mut Vec<(f64, f64)>,
+    ) {
         let ink = if in_hand { IN_HAND } else { OTHER };
         for line in &one.lines {
             for ends in line.windows(2) {
@@ -143,9 +156,23 @@ impl SessionHost {
         let Some(at) = one.building.or(middle).and_then(|at| self.screen(at)) else {
             return;
         };
-        // A building and its coin are not covered.
-        let at = match one.building {
-            Some(_) => (at.0 - 26.0, at.1 - 22.0),
+        // One that lies outside the free part of the view stands at its edge, with a tip that
+        // points to it.
+        let at = match self.planned_room.and_then(|room| at_the_edge(room, at)) {
+            Some((mut edge, toward)) => {
+                // Several may lie that way: they stand under each other.
+                let near = |one: &(f64, f64), at: (f64, f64)| {
+                    (one.0 - at.0).abs() < 26.0 && (one.1 - at.1).abs() < 25.0
+                };
+                while taken.iter().any(|one| near(one, edge)) {
+                    edge.1 += 25.0;
+                }
+                taken.push(edge);
+                overlay::tip(frame, edge, toward, ink);
+                edge
+            }
+            // A building and its coin are not covered.
+            None if one.building.is_some() => (at.0 - 26.0, at.1 - 22.0),
             None => at,
         };
         overlay::badge(frame, at, ink);
@@ -161,4 +188,22 @@ impl SessionHost {
             i64::from(frame.width),
         );
     }
+}
+
+/// Where the way from the middle of a room to a point outside it leaves the room, and in which
+/// direction that is; `None` for a point within.
+fn at_the_edge([x, y, w, h]: [f64; 4], at: (f64, f64)) -> Option<((f64, f64), (f64, f64))> {
+    // What is just outside can be seen all the same.
+    const NEAR: f64 = 30.0;
+    let (middle, half) = ((x + w / 2.0, y + h / 2.0), (w / 2.0, h / 2.0));
+    let away = (at.0 - middle.0, at.1 - middle.1);
+    if away.0.abs() <= half.0 + NEAR && away.1.abs() <= half.1 + NEAR {
+        return None;
+    }
+    let part = (half.0 / away.0.abs().max(1e-6)).min(half.1 / away.1.abs().max(1e-6));
+    let long = away.0.hypot(away.1);
+    Some((
+        (middle.0 + away.0 * part, middle.1 + away.1 * part),
+        (away.0 / long, away.1 / long),
+    ))
 }

@@ -100,7 +100,9 @@ pub fn poll(
     chrome.tick(poll.t_ms);
     let in_menu = |control: &Control| matches!(control, Control::Menu(_));
     let by_menu = routed.clicks.iter().any(in_menu);
-    if (clock.paused(), clock.speed()) != was.0 && !by_menu {
+    // While the bot asks the clock stands, whatever its lamps say.
+    let asks = chrome.plan().is_some();
+    if (clock.paused(), clock.speed()) != was.0 && !by_menu && !asks {
         let words = if clock.paused() {
             "Paused"
         } else {
