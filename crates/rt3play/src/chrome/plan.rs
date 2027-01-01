@@ -27,6 +27,8 @@ pub struct PlanView {
     pub nth: usize,
     /// The money there is, which is the most that all of this month can cost.
     pub cash: String,
+    /// The first month in which it may come again after a No.
+    pub no_until: Option<String>,
     pub options: Vec<PlanOption>,
 }
 
@@ -269,6 +271,16 @@ impl Chrome {
     /// Says that the bot thinks, or that it has done so. Without a proposal a strip says it.
     pub fn bot_thinks(&mut self, thinks: bool) {
         self.plan_desk.thinks = thinks;
+    }
+
+    /// How long a No holds.
+    pub(super) fn plan_told(&self, what: PlanDo) -> Option<(String, String)> {
+        let until = self.plan.as_ref()?.no_until.as_ref()?;
+        (what == PlanDo::None).then(|| {
+            let words =
+                format!("The bot thinks on without them, and not again before {until}. (X)");
+            ("None of these".to_string(), words)
+        })
     }
 
     /// What to do next while the bot asks.

@@ -330,6 +330,8 @@ pub struct Pair {
     title: PathBuf,
     /// The views the player kept in it.
     views: PathBuf,
+    /// That the bot plays along in it, and what it has to know again.
+    beside: PathBuf,
     /// The checkpoint's name without its ending.
     pub name: String,
 }
@@ -342,6 +344,7 @@ impl Pair {
             note: dir.join(format!("{name}.note")),
             title: dir.join(format!("{name}.name")),
             views: dir.join(format!("{name}.views")),
+            beside: dir.join(format!("{name}.together")),
             name: name.to_string(),
         }
     }
@@ -371,6 +374,21 @@ impl Pair {
         let _ = fs::write(&self.views, text);
     }
 
+    /// What the bot beside the player knew when the game was closed; `None` where they play
+    /// alone, and empty where it begins.
+    pub fn beside(&self) -> Option<String> {
+        fs::read_to_string(&self.beside).ok()
+    }
+
+    /// Keeps it, or with `None` that the player plays alone. That it cannot be written is no
+    /// failure of the game: the bot begins anew then.
+    pub fn keep_beside(&self, text: Option<&str>) {
+        let _ = match text {
+            Some(text) => fs::write(&self.beside, text),
+            None => fs::remove_file(&self.beside),
+        };
+    }
+
     /// Takes a state away whose name was given to another.
     fn take_away(&self) {
         self.forget_its_sign();
@@ -379,6 +397,7 @@ impl Pair {
         let files = [
             &self.title,
             &self.views,
+            &self.beside,
             &self.note,
             &self.checkpoint,
             &self.log,
@@ -823,6 +842,11 @@ impl Shelf {
         }
         // What was half drawn is no order, and is let go of.
         host.cancel();
+        // Who was asked before is not any more: the bot decides alone.
+        chrome.play_together(false);
+        chrome.set_plan(None);
+        host.show_planned(Vec::new(), None);
+        pair.keep_beside(None);
         host.select_tool(Tool::Select);
         if let Err(why) = host.save() {
             return Err(refused(

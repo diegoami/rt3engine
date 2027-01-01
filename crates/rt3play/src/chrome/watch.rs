@@ -22,6 +22,8 @@ pub enum Viewing {
     Year,
     /// Goes on with the game oneself.
     TakeOver,
+    /// The same, with the bot beside one.
+    Together,
     /// Gives the view back, so that it goes along with what is built.
     Along,
 }
@@ -67,7 +69,7 @@ fn symbol(viewing: Viewing, paused: bool) -> Vec<[[f64; 2]; 4]> {
         Viewing::Pause => vec![bar(-0.4, 0.28), bar(0.12, 0.28)],
         Viewing::Next => vec![points(-0.5, 1.0), bar(0.3, 0.2)],
         Viewing::Year => vec![points(-0.9, 1.0), points(-0.1, 1.0), bar(0.7, 0.2)],
-        Viewing::TakeOver | Viewing::Along => Vec::new(),
+        Viewing::TakeOver | Viewing::Together | Viewing::Along => Vec::new(),
     }
 }
 

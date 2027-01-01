@@ -146,6 +146,7 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
         ask: "Where shall the first line go? You have $1,100K.".to_string(),
         nth: 1,
         cash: "$1,100K".to_string(),
+        no_until: Some("March 1830".to_string()),
         options,
     };
     let of_works = Planned {
@@ -185,6 +186,7 @@ fn question() -> PlanView {
             .to_string(),
         nth: 2,
         cash: "$640K".to_string(),
+        no_until: None,
         options,
     }
 }
@@ -302,6 +304,8 @@ fn choice(session: &Session, towns: [(&str, [f64; 2]); 2], yearly: f64) -> Optio
     let many = |most: usize| 2..=most;
     Some(Choice {
         kind: Kind::Own,
+        name: format!("{} - {}", ends[0].0, ends[1].0),
+        industry: None,
         words: format!("{} - {}", ends[0].0, ends[1].0),
         why: "The towns are near each other.".to_string(),
         price,
@@ -330,6 +334,7 @@ impl MadeUp {
         };
         let wait = Choice {
             kind: Kind::Wait,
+            name: "Wait".to_string(),
             words: "Wait".to_string(),
             why: "Keeps the money together.".to_string(),
             price: 0.0,
@@ -368,8 +373,11 @@ impl Partner for MadeUp {
         std::thread::sleep(self.thought);
         self.asked += 1;
         let asks = session.built_stations().is_empty();
+        let orders = MadeUp::own(session);
+        let did = orders.iter().map(|_| "A station has a name".to_string());
         Turn {
-            orders: MadeUp::own(session),
+            did: did.collect(),
+            orders,
             proposal: asks.then(|| Proposal {
                 id: Id {
                     month: session.month(),
@@ -377,6 +385,7 @@ impl Partner for MadeUp {
                     about: "first line".to_string(),
                 },
                 area: Area::Lines,
+                no_until: Some((1830, 3)),
                 title: "Where shall the first line go?".to_string(),
                 choices: self.choices.clone(),
             }),
@@ -407,6 +416,7 @@ impl Partner for MadeUp {
         };
         Ok(Turn {
             orders,
+            did: Vec::new(),
             proposal: None,
         })
     }
@@ -596,6 +606,8 @@ fn the_keys_answer_and_nothing_is_bought_by_accident() {
     assert_eq!(label, "Take all this month");
     both.poll(vec![HostKey::Plan(PlanKey::None)]);
     both.until("it is done", |both| both.window.chrome.plan().is_none());
+    let said = both.window.chrome.banner().expect("until when");
+    assert_eq!(said, "Not again before March 1830");
     assert_eq!(both.built(), 0);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
@@ -638,7 +650,7 @@ fn five_years_are_played_together_with_the_bot() {
         eprintln!("RT3_HOME unset; skipping five years together");
         return;
     };
-    let beside = Beside::of_the_bot(window.host.session()).expect("it can play along");
+    let beside = Beside::of_the_bot(window.host.session(), None).expect("it can play along");
     let mut both = Both {
         window,
         beside,
@@ -689,6 +701,32 @@ fn five_years_are_played_together_with_the_bot() {
             assert!(cut.is_empty(), "{size:?}: {cut:?}");
         }
         both.now += 100;
+        if asked == 4 {
+            // The game is closed while it asks, and comes back to the same question.
+            let known = (0..200).find_map(|_| {
+                both.poll(Vec::new());
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                both.beside.take_kept()
+            });
+            let known = known.expect("what it knows");
+            both.window.host.save().expect("kept");
+            let digest = both.window.host.session().state_digest();
+            drop(both);
+            let window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens again");
+            assert_eq!(window.host.session().state_digest(), digest);
+            let beside = Beside::of_the_bot(window.host.session(), Some(&known));
+            both = Both {
+                window,
+                beside: beside.expect("it plays on"),
+                now: 0,
+            };
+            both.window.chrome.set_options(options);
+            both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+            both.until("it asks again", Both::asks);
+            let again = both.window.chrome.plan().expect("asked");
+            assert_eq!(again.options, view.options);
+            assert_eq!(again.ask, view.ask);
+        }
         // Each third time another than the bot's.
         let count = view.options.len();
         let knobs = view.options.iter().position(|one| !one.knobs.is_empty());

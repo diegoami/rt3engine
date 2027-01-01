@@ -1800,6 +1800,7 @@ impl Chrome {
                 Control::Train(id) => self.train_told(id),
                 Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
+                Control::Plan(what) => self.plan_told(what),
                 Control::Works(works) => self.works_told(works),
                 Control::PickIndustry(index) => self.type_told(index),
                 _ => None,

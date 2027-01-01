@@ -12,7 +12,7 @@ Where *Let the bot play* stands in the bar: **I play | Together | Bot plays**, a
 | **Together** | The bot asks before the large things and does the small ones. You can build too | the same, and the panel when it asks |
 | **Bot plays** | It does everything, and you watch | the recorder's keys, as today |
 
-Below 1,000 pixels, or where the bar has no room, *Play together with the bot* and *Play alone* are in the menu (`Esc`). Where the bot cannot play the two buttons are not there. While the bot plays alone its bar has *Take over*, as before.
+Below 1,000 pixels, or where the bar has no room, *Play together with the bot* and *Play alone* are in the menu (`Esc`). Where the bot cannot play the two buttons are not there. While the bot plays alone its bar has *Together* and *Take over*.
 
 ## When it asks
 
@@ -76,4 +76,8 @@ Looked at in the processor's view and the graphics card's (drawn by llvmpipe) at
 
 What was learned from real proposals: a row names a line by its two towns and a purchase by what is bought, and the card says the rest where the row is too short; money that comes in has a plus; a yearly loss is red; choices that lie too far from each other for one view are looked at one by one, as they are taken in hand; news of the map lies over the panel and is read first.
 
-**Not there yet:** a game that is closed comes back without the bot beside it, and a *No* is forgotten then; from watching the bot one comes to playing together only by *Take over*.
+**Closed and opened again:** a game that is played together comes back with the bot beside it and to the same question, in mid-month too. What the bot knows stands beside the game in `<name>.together`; *I play* and *Bot plays* take the file away. What was changed on a card and not taken is forgotten. From watching the bot, *Together* stands beside *Take over*. Both were tried in the program.
+
+**None of these** says until when: *Not again before March 1832*.
+
+**Open:** whether a game of the campaign still counts when it is played together. It does now.

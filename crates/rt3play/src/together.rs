@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 use client_core::Tool;
-use engine::session::{Session, SessionOrder};
+use engine::session::{ScenarioDate, Session, SessionOrder};
 use rt3ctl::player;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn,
@@ -29,6 +29,10 @@ pub trait Partner {
     /// What a changed choice comes to. Decides nothing.
     fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused>;
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused>;
+    /// What it has to know again when the game is opened the next time, as text.
+    fn keep(&self) -> Option<String> {
+        None
+    }
 }
 
 impl Partner for Together {
@@ -43,17 +47,23 @@ impl Partner for Together {
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused> {
         Together::answer(self, session, id, answer)
     }
+
+    fn keep(&self) -> Option<String> {
+        Some(Together::keep(self).to_string())
+    }
 }
 
 enum Ask {
     GoOn(Box<Session>),
     Nudge(Id, usize, Vec<Nudge>),
     Answer(Box<Session>, Id, Answer),
+    Keep,
 }
 
 enum Told {
     Turn(Result<Turn, Refused>),
     Choice(usize, Box<Result<Choice, Refused>>),
+    Kept(Option<String>),
 }
 
 /// What is paid back in more years than these is no good business.
@@ -103,6 +113,11 @@ fn as_it_is(choice: &Choice) -> Vec<Nudge> {
         now.push(Nudge::Cars(train.cars));
         now.push(Nudge::Trains(train.trains));
         now.push(Nudge::Cargo(None));
+    }
+    // A second track is laid in an order of its own.
+    let second = |order: &SessionOrder| matches!(order, SessionOrder::DoubleTrack { .. });
+    if choice.orders.iter().any(second) {
+        now.push(Nudge::SecondTrack(true));
     }
     for order in &choice.orders {
         match order {
@@ -198,6 +213,8 @@ pub struct Beside {
     /// The choices lie too far from each other for one view, and the one that is looked at.
     apart: bool,
     seen: Option<usize>,
+    /// What it has to know again, to be written beside the game.
+    kept: Option<String>,
 }
 
 impl Beside {
@@ -213,6 +230,7 @@ impl Beside {
                     Ask::Nudge(id, nth, nudges) => {
                         Told::Choice(nth, Box::new(partner.nudge(&id, nth, &nudges)))
                     }
+                    Ask::Keep => Told::Kept(partner.keep()),
                     Ask::Answer(session, id, answer) => {
                         Told::Turn(partner.answer(&session, &id, answer))
                     }
@@ -235,18 +253,28 @@ impl Beside {
             drawn: None,
             apart: false,
             seen: None,
+            kept: None,
         }
     }
 
-    /// Has the bot play beside the player from where the game is, or says why it cannot.
-    pub fn of_the_bot(session: &Session) -> Result<Beside, &'static str> {
+    /// Has the bot play beside the player from where the game is, with what it knew when that
+    /// was closed, or says why it cannot.
+    pub fn of_the_bot(session: &Session, kept: Option<&str>) -> Result<Beside, &'static str> {
         if let Some(why) = player::why_not(session) {
             return Err(why);
         }
-        let session = session.clone();
+        let (session, kept) = (session.clone(), kept.map(str::to_string));
         Ok(Beside::with(move || {
-            Together::begin(&session).expect("it was asked whether it can")
+            // What another version wrote, or beside another game, is not read.
+            let known = kept.and_then(|text| text.parse().ok());
+            let again = known.and_then(|known| Together::again(&session, &known));
+            again.unwrap_or_else(|| Together::begin(&session).expect("it was asked whether it can"))
         }))
+    }
+
+    /// What it has to know again, once after each of its turns.
+    pub fn take_kept(&mut self) -> Option<String> {
+        self.kept.take()
     }
 
     /// Whether a change is being reckoned.
@@ -271,6 +299,7 @@ impl Beside {
     ) {
         chrome.play_together(true);
         match self.told.try_recv() {
+            Ok(Told::Kept(kept)) => self.kept = kept,
             Ok(Told::Turn(turn)) => self.take_turn(turn, chrome, host, now_ms),
             Ok(Told::Choice(nth, choice)) => self.take_choice(nth, *choice, chrome, host, now_ms),
             Err(TryRecvError::Empty) => {}
@@ -339,7 +368,6 @@ impl Beside {
         now_ms: u64,
     ) {
         self.waits = false;
-        let by_itself = self.open.is_none();
         self.open = None;
         let turn = match turn {
             Ok(turn) => turn,
@@ -349,7 +377,6 @@ impl Beside {
             }
             Err(_) => return self.look_again(host),
         };
-        let told = host.log().borrow().events().len();
         for order in turn.orders {
             if let Err(why) = host.obey(order) {
                 chrome.announce_news(&format!("The bot could not go on: {why}"), now_ms);
@@ -357,12 +384,9 @@ impl Beside {
             }
         }
         host.read_log();
-        if by_itself || self.takes_all {
-            let log = host.log();
-            let log = log.borrow();
-            let own = log.events().iter().skip(told);
-            self.did.extend(own.map(|event| event.words.clone()));
-        }
+        self.did.extend(turn.did);
+        // All of its orders are in the game now.
+        let _ = self.ask.send(Ask::Keep);
         self.orders = host.session().orders().len();
         let open = turn.proposal.map(|proposal| Open {
             proposal,
@@ -375,6 +399,8 @@ impl Beside {
         }
         if let (true, Some(open)) = (self.takes_all, &open) {
             let id = open.proposal.id.clone();
+            self.did
+                .extend(open.proposal.choices.first().map(|one| one.words.clone()));
             let session = Box::new(host.session().clone());
             return self.send(Ask::Answer(session, id, Answer::Take(0)));
         }
@@ -462,9 +488,16 @@ impl Beside {
                 [] => Answer::Take(nth),
                 changed => Answer::Changed(nth, changed.to_vec()),
             },
-            PlanDo::None => Answer::No,
+            PlanDo::None => {
+                if let Some(until) = until(&open.proposal) {
+                    chrome.announce(&format!("Not again before {until}"), now_ms);
+                }
+                Answer::No
+            }
             PlanDo::TakeAll => {
                 self.takes_all = true;
+                self.did
+                    .extend(open.proposal.choices.first().map(|one| one.words.clone()));
                 Answer::Take(0)
             }
             PlanDo::Less(row) | PlanDo::More(row) => {
@@ -560,7 +593,7 @@ impl Beside {
             let changed = open.changed.contains_key(&nth);
             let reckons = open.wanted.contains_key(&nth);
             Some(PlanOption {
-                what: short_words(now),
+                what: now.name.clone(),
                 full: now.words.clone(),
                 reckons,
                 figures: figures(now),
@@ -575,7 +608,14 @@ impl Beside {
                     let (name, cars) = (train.locomotive.clone(), cars_of(train));
                     (name, title, cars, train.trains)
                 }),
-                building: now.place.and_then(|at| host.works_named(at)),
+                building: {
+                    let bought = now.place.and_then(|at| host.works_named(at));
+                    let bought = bought.or_else(|| {
+                        let label = now.industry.as_ref()?;
+                        Some([label.replace(' ', ""), label.clone()])
+                    });
+                    bought.filter(|_| now.industry.is_some())
+                },
                 knobs: knobs.collect(),
             })
         });
@@ -598,22 +638,17 @@ impl Beside {
             },
             nth: self.nth,
             cash: money(session.player().cash),
+            no_until: until(&open.proposal),
             options: options.collect(),
         })
     }
 }
 
-/// The name of a choice that has room in a row: a line by its two towns.
-fn short_words(choice: &Choice) -> String {
-    let Some([(from, _), (to, _)]) = &choice.ends else {
-        // What is bought is known by what it costs.
-        let bought = choice.words.strip_prefix("Buy the ");
-        return bought.map_or(choice.words.clone(), |one| crate::host::capital(one.trim()));
-    };
-    match choice.words.starts_with("A line") {
-        true => format!("{from} - {to}"),
-        false => format!("Train {from} - {to}"),
-    }
+/// The first month in which a proposal may come again after a No.
+fn until(proposal: &Proposal) -> Option<String> {
+    let (year, month) = proposal.no_until?;
+    let (year, month) = (u32::try_from(year).ok()?, u8::try_from(month).ok()?);
+    Some(ScenarioDate { year, month }.to_string())
 }
 
 /// As many cars as the train has, of what it carries in turn.

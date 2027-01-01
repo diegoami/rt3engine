@@ -175,6 +175,8 @@ pub struct Watch {
     by_a_person: bool,
     /// The watcher wants to play it now.
     wants_it: bool,
+    /// And the bot is to stay beside them.
+    together: bool,
     orders: Vec<TimedOrder>,
     /// The orders that were tries, and what took them back: nothing is said of them.
     tries: BTreeSet<usize>,
@@ -425,6 +427,7 @@ impl Watch {
             _files: None,
             shown: None,
             wants_it: false,
+            together: false,
             orders: Vec::new(),
             tries: BTreeSet::new(),
             diary: Vec::new(),
@@ -503,6 +506,9 @@ pub fn poll(
                 clock.run(clock.speed(), poll.t_ms);
             }
             Control::Watch(Viewing::TakeOver) => watch.wants_it = true,
+            Control::Watch(Viewing::Together) => {
+                (watch.wants_it, watch.together) = (true, true);
+            }
             _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
             _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
         }
@@ -725,6 +731,11 @@ impl Watch {
     /// Whether the window has come up to the bot.
     fn waits(&self, host: &SessionHost) -> bool {
         self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known
+    }
+
+    /// Whether the bot is to play on beside who takes the game over.
+    pub fn stays_beside(&self) -> bool {
+        self.together
     }
 
     /// Whether the watcher asked to take the game over, once.

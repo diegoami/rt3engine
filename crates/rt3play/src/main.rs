@@ -1150,6 +1150,8 @@ fn watch_in(
     let mut edge = Edge::default();
     let mut sea = 0;
     screen.forget();
+    let can = player::why_not(game.host.session()).is_none();
+    game.chrome.tell_partner(can);
     while screen.is_open()
         && !game.chrome.quitting()
         && options.frames.is_none_or(|frames| shown < frames)
@@ -1175,6 +1177,9 @@ fn watch_in(
             match handed.unwrap_or_else(|| Err("There is no folder for saved games.".into())) {
                 Ok(pair) => {
                     println!("taken over as {} {}", pair.name, held(&game.host));
+                    if game.watch.stays_beside() {
+                        pair.keep_beside(Some(""));
+                    }
                     // The bot stops as the watching is let go of.
                     let Shown {
                         chrome,
@@ -1371,7 +1376,12 @@ fn play_in(
     let mut screenshot = options.screenshot.clone();
     let mut buffer = Pixels::default();
     chrome.tell_partner(player::why_not(host.session()).is_none());
-    let mut beside: Option<Beside> = None;
+    // The bot is beside the player again where it was as the game was closed.
+    let known = pair.and_then(Pair::beside);
+    let mut beside = known.and_then(|known| {
+        let kept = Some(known.as_str()).filter(|known| !known.is_empty());
+        Beside::of_the_bot(host.session(), kept).ok()
+    });
     let mut drawn = None;
     let mut sea = 0;
     let mut title = String::new();
@@ -1416,21 +1426,32 @@ fn play_in(
         match chrome.take_who() {
             Some(Who::Player) => {
                 beside = None;
+                if let Some(pair) = pair {
+                    pair.keep_beside(None);
+                }
                 chrome.play_together(false);
                 host.show_planned(Vec::new(), None);
                 chrome.announce("You play alone", poll.t_ms);
             }
-            Some(Who::Together) if beside.is_none() => match Beside::of_the_bot(host.session()) {
-                Ok(bot) => {
-                    beside = Some(bot);
-                    chrome.announce("The bot plays along", poll.t_ms);
+            Some(Who::Together) if beside.is_none() => {
+                match Beside::of_the_bot(host.session(), None) {
+                    Ok(bot) => {
+                        beside = Some(bot);
+                        if let Some(pair) = pair {
+                            pair.keep_beside(Some(""));
+                        }
+                        chrome.announce("The bot plays along", poll.t_ms);
+                    }
+                    Err(why) => chrome.announce_news(why, poll.t_ms),
                 }
-                Err(why) => chrome.announce_news(why, poll.t_ms),
-            },
+            }
             _ => {}
         }
         if let Some(beside) = &mut beside {
             beside.step(&mut chrome, &mut host, &mut session_clock, poll.t_ms);
+            if let Some((pair, known)) = pair.zip(beside.take_kept()) {
+                pair.keep_beside(Some(&known));
+            }
         }
         let ended = mark(&host, false);
         chrome.tell_campaign(campaign.map(|_| ended));

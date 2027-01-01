@@ -479,6 +479,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::Next) => "Next",
         Control::Watch(Viewing::Year) => "+1 year",
         Control::Watch(Viewing::TakeOver) => "Take over",
+        Control::Watch(Viewing::Together) => "Together",
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
         Control::Replace => "New locomotive",
@@ -963,6 +964,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Take over",
             "Go on with this game yourself, from here. A game that is only shown stays as it is.",
         ),
+        Control::Watch(Viewing::Together) => (
+            "Together",
+            "Go on with this game, and the bot asks you before the large things.",
+        ),
         Control::Watch(Viewing::Along) => (
             "Go along again",
             "The view goes to what is built, as before you moved it.",
@@ -1311,7 +1316,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             ),
         },
         Control::Plan(what) => match what {
-            PlanDo::Show(_) => ("Look at this one", "See it on the map, and what it is for."),
+            PlanDo::Show(_) => ("Look at this one", "On the map, and why. A year is after fuel, upkeep and an industry's costs, before interest."),
             PlanDo::Take => (
                 "Do it",
                 "The bot builds and buys it now, with your money. (Enter)",

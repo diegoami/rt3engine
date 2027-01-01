@@ -2055,6 +2055,7 @@ impl Chrome {
             Control::Panels,
             Control::Menu(MenuDo::Show(MenuPage::Main)),
             whose,
+            Control::Watch(Viewing::Together),
             Control::Who(Who::Together),
             Control::Who(Who::Player),
         ] {
@@ -2065,6 +2066,12 @@ impl Chrome {
             // What to do next has to have its room; `Esc` opens the menu all the same, which has
             // the bot's too.
             if matches!(control, Control::Menu(_)) && self.width < WIDE_ENOUGH {
+                continue;
+            }
+            // Who watches can go on with the bot beside them.
+            let beside = control == Control::Watch(Viewing::Together);
+            let own = self.watching.as_ref().is_some_and(|one| !one.film);
+            if beside && !(own && self.partner && self.width >= WIDE_ENOUGH) {
                 continue;
             }
             // A film has no buttons of its own.
@@ -2084,6 +2091,7 @@ impl Chrome {
                 | Control::Log
                 | Control::Panels
                 | Control::Who(_)
+                | Control::Watch(Viewing::Together)
                 | Control::Menu(_) => wide(label),
                 _ => h,
             };
