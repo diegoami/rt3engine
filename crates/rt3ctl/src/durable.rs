@@ -36,11 +36,28 @@ pub(crate) enum WriteFailure {
 pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
     let directory = parent_directory(path);
     let temporary = write_temporary(directory, path, bytes).map_err(WriteFailure::NotReplaced)?;
-    if let Err(error) = fs::rename(&temporary, path) {
+    if let Err(error) = rename_over(&temporary, path) {
         fs::remove_file(&temporary).ok();
         return Err(WriteFailure::NotReplaced(error));
     }
     sync_directory(directory).map_err(WriteFailure::NotDurable)
+}
+
+/// Renames a file over another. On Windows that is refused while anybody has the other open,
+/// as a virus scanner or the search index has for a moment after it was written: it is tried
+/// again for two seconds, as long as that is the reason.
+pub fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        // Access denied, a sharing and a locking violation.
+        let held = |error: &std::io::Error| matches!(error.raw_os_error(), Some(5 | 32 | 33));
+        match fs::rename(from, to) {
+            Err(error) if cfg!(windows) && held(&error) && std::time::Instant::now() < end => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            done => return done,
+        }
+    }
 }
 
 /// Creates `path` with `bytes` only if nothing exists there: the temporary
@@ -434,6 +451,42 @@ pub(crate) fn shell_quote(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file that another program has open for a moment, as a virus scanner does, is replaced
+    /// when it lets go; one that is held for good is left as it was, and that is said.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_for_a_moment_is_replaced_all_the_same() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::time::Duration;
+        let dir = std::env::temp_dir().join(format!("rt3ctl-held-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("checkpoint.json");
+        fs::write(&path, b"before").unwrap();
+        // Reading and writing are shared, and replacing is not.
+        let hold = || fs::OpenOptions::new().read(true).share_mode(3).open(&path);
+        let held = hold().unwrap();
+        assert!(fs::rename(&path, dir.join("other")).is_err(), "it is held");
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                drop(held);
+            });
+            replace_file(&path, b"after").unwrap();
+        });
+        assert_eq!(fs::read(&path).unwrap(), b"after");
+        let held = hold().unwrap();
+        let refused = replace_file(&path, b"later");
+        assert!(matches!(refused, Err(WriteFailure::NotReplaced(_))));
+        drop(held);
+        assert_eq!(fs::read(&path).unwrap(), b"after");
+        assert_eq!(
+            fs::read_dir(&dir).unwrap().count(),
+            1,
+            "nothing is left over"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// A lock let go can be taken at once while other threads start programs,
     /// which have its open file until they run.
