@@ -734,6 +734,17 @@ impl Chrome {
         entries
     }
 
+    /// How far a shortcut stands under the one before it: nearer where the list is long for the
+    /// window.
+    fn shortcut_step(&self) -> i64 {
+        let list = keys::list(self.watching.is_some()).len() as i64;
+        let line = self.skin.line(&self.board, Face::Body);
+        let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
+        let rest = title + self.art(10.0) + self.row_height() + self.art(20.0);
+        let room = (i64::from(self.height) - rest) / list.max(1);
+        (line + self.art(3.0)).min(room.max(line))
+    }
+
     /// The menu, in the middle of the window.
     pub fn menu_rect(&self) -> Option<Rect> {
         let page = self.menu.page?;
@@ -746,13 +757,12 @@ impl Chrome {
             MenuPage::Resign => (760.0, self.words_of(page).len() + 1),
             MenuPage::Bot => (BOT_WIDE, self.words_of(page).len() + 1),
         };
-        let step = self.skin.line(&self.board, Face::Body);
         let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
         let foot = self.art(20.0);
         let inner = match page {
             MenuPage::Shortcuts => {
                 let list = keys::list(self.watching.is_some()).len() as i64;
-                list * (step + self.art(3.0)) + self.art(10.0) + self.row_height()
+                list * self.shortcut_step() + self.art(10.0) + self.row_height()
             }
             _ => rows as i64 * (self.row_height() + self.art(8.0)),
         };
@@ -903,7 +913,7 @@ impl Chrome {
                 for [name, words] in keys::list(self.watching.is_some()) {
                     write(name, menu.x + pad, y, paint::NOTE);
                     write(words, does, y, paint::INK);
-                    y += step + self.art(3.0);
+                    y += self.shortcut_step();
                 }
             }
         }
