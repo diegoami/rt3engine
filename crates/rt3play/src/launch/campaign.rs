@@ -144,7 +144,7 @@ impl Record {
         // Whole or not at all: a file that is half written would take medals away.
         let whole = self.file.with_extension("new");
         fs::write(&whole, text)
-            .and_then(|()| fs::rename(&whole, &self.file))
+            .and_then(|()| rt3ctl::durable::rename_over(&whole, &self.file))
             .map_err(|error| format!("{RECORD} could not be written: {error}"))
     }
 

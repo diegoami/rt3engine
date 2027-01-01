@@ -42,7 +42,12 @@ The project's checks run on a Windows without a game and without a graphics card
 
 ```powershell
 $env:RT3_HOME = "C:\the folder of the game"
+$env:CARGO_BUILD_JOBS = "2"
 cargo test --workspace --no-fail-fast
 ```
 
-In round 2 of the review of `v0.12.0` four of these tests failed there and passed on Linux: they took for granted a card that is a program, a folder with nothing beside the game, and Linux' sines for a game from before `angles` (#768).
+With more jobs at once Windows can run out of memory while it compiles (*The paging file is too small*, os error 1455, and then errors inside the compiler itself): that is no fault of the code.
+
+**A folder that was cloned before 2026-12-31** may still have the kept games of the tests with Windows' line ends, for git changes no file that it takes for unchanged. Dozens of tests then say *CheckpointCorrupt*. `git ls-files --eol` shows such a file with `w/crlf` beside `attr/-text`; delete those files and run `git checkout -- .`, or clone anew.
+
+In round 2 of the review of `v0.12.0` four of these tests failed there and passed on Linux: they took for granted a card that is a program, a folder with nothing beside the game, and Linux' sines for a game from before `angles` (#768). On 2027-01-01 three more failed there with *Access is denied*: a kept game is written beside and put in the place of the old one, which Windows refuses while a virus scanner has that open. It is tried again for two seconds now.

@@ -226,7 +226,13 @@ fn a_run_without_the_option_prints_what_it_always_did() {
 /// (#757), and with nothing beside the game: the digests are of copies like that.
 fn by_its_profiles_name(listed: &str, home: &Path, profile: Profile) -> String {
     let folder = home.file_name().and_then(|name| name.to_str());
-    let listed = listed.replace(folder.expect("a name in UTF-8"), profile.id());
+    let folder = folder.expect("a name in UTF-8");
+    // One of the game's own files has the name that its folder has at a player's.
+    let own = "Launch Railroad Tycoon 3.lnk";
+    let parts = listed
+        .split(own)
+        .map(|part| part.replace(folder, profile.id()));
+    let listed = parts.collect::<Vec<_>>().join(own);
     // The copies have nothing beside the game, and a player's folder may (#768).
     let number = |word: &str| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit());
     let lines = listed.split('\n').map(|line| {
