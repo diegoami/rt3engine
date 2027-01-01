@@ -125,6 +125,10 @@ pub fn poll(
     if waits {
         due = 0;
     }
+    if chrome.plays_together() {
+        // The bot looks at each month on its first day.
+        due = due.min(host.left_of_the_month());
+    }
     if due > 0 {
         host.advance(due);
     }

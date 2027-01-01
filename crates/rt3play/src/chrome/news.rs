@@ -133,6 +133,7 @@ impl Chrome {
             || self.news_sheet().is_some()
             || self.novelty_rect().is_some()
             || self.founding.is_some()
+            || self.plan_holds_the_clock()
             || self.cargo.waits && self.ledger_rect().is_some()
     }
 

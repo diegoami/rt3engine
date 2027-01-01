@@ -2576,7 +2576,7 @@ impl SessionHost {
     }
 
     /// What a locomotive is called in the window.
-    fn engine_title(&self, name: &str) -> String {
+    pub(crate) fn engine_title(&self, name: &str) -> String {
         let models = self.session.market().map(|market| market.models.iter());
         let named = models.and_then(|mut models| models.find(|model| model.name == name));
         named.map_or_else(|| name.to_string(), |model| model.title.clone())
@@ -2911,6 +2911,31 @@ impl SessionHost {
                 Some(format!("{reason}. {remedy}").trim_end().to_string())
             }
         }
+    }
+
+    /// Gives the game an order that the bot decided, as one of the player's.
+    pub(crate) fn obey(&mut self, order: SessionOrder) -> Result<(), String> {
+        let done = self.flush().and_then(|()| self.apply(order));
+        self.core.adopt_session(&self.session);
+        self.applied = self.core.orders().len();
+        self.read_industries();
+        done.map_err(|error| match error {
+            ActionError::Refused(refusal) => words::refusal(&refusal).0,
+            ActionError::NotSaved(why) | ActionError::NotReopened(why) => why,
+        })
+    }
+
+    /// The model of the industry that stands there, and what it is called.
+    pub(crate) fn works_named(&self, at: WorldPoint) -> Option<[String; 2]> {
+        let all = self.session.industries().into_iter();
+        let near = all.min_by(|a, b| distance(a.at, at).total_cmp(&distance(b.at, at)))?;
+        (distance(near.at, at) < 50.0).then_some([near.kind, near.label])
+    }
+
+    /// How many ticks the month still has.
+    pub(crate) fn left_of_the_month(&self) -> u64 {
+        let month = u64::from(self.session.rules().ticks_per_month);
+        month - self.session.tick() % month
     }
 
     /// How far the player is with the scenario's objective, and what to do

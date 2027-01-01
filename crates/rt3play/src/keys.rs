@@ -26,6 +26,15 @@ pub enum Act {
     NextPiece,
 }
 
+/// What the keys of the plan of the month do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanKey {
+    None,
+    Change,
+    Myself,
+    GoOn,
+}
+
 /// Where a key does something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Where {
@@ -274,6 +283,17 @@ pub const ALL: &[Shortcut] = &[
             Play,
         )
     },
+    row(
+        &[
+            (Key::C, Host(HostKey::Plan(PlanKey::Change))),
+            (Key::O, Host(HostKey::Plan(PlanKey::Myself))),
+            (Key::X, Host(HostKey::Plan(PlanKey::None))),
+            (Key::J, Host(HostKey::Plan(PlanKey::GoOn))),
+        ],
+        "C  O  X  J",
+        "The bot asks: change it, I do it, none of these, go on",
+        Play,
+    ),
     row(
         &[(Key::B, Act::Buy)],
         "B",

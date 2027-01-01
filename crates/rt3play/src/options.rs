@@ -88,6 +88,8 @@ pub struct Options {
     pub new_recipes: bool,
     /// A train that sets a record of speed.
     pub records: bool,
+    /// The game goes on while the bot waits for an answer to its plan.
+    pub plan_waits: bool,
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -156,6 +158,7 @@ impl Default for Options {
             new_industry: true,
             new_recipes: true,
             records: true,
+            plan_waits: false,
             sounds: 100,
             speech: 100,
         }
@@ -192,6 +195,7 @@ impl Options {
                 "yearly-ledger" => options.yearly_ledger = value != "stays-shut",
                 "new-industry" => options.new_industry = value != "line",
                 "new-recipes" => options.new_recipes = value != "line",
+                "plan" => options.plan_waits = value == "waits",
                 "speed-record" => options.records = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
@@ -230,7 +234,7 @@ impl Options {
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\nplan {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -257,7 +261,8 @@ impl Options {
                 "opens"
             } else {
                 "stays-shut"
-            }
+            },
+            if self.plan_waits { "waits" } else { "stops" }
         )
     }
 }
@@ -321,6 +326,7 @@ mod tests {
             new_industry: false,
             new_recipes: false,
             records: false,
+            plan_waits: true,
             sounds: 0,
             speech: 30,
         };

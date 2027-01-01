@@ -73,6 +73,7 @@ pub enum MenuDo {
     NewIndustry,
     NewRecipes,
     Records,
+    PlanWaits,
     AnyLocomotive,
     Breakdowns,
     NoGrowth,
@@ -304,6 +305,9 @@ impl Chrome {
             MenuDo::NewIndustry => {
                 self.menu.options.new_industry = !self.menu.options.new_industry;
             }
+            MenuDo::PlanWaits => {
+                self.menu.options.plan_waits = !self.menu.options.plan_waits;
+            }
             MenuDo::Records => {
                 self.menu.options.records = !self.menu.options.records;
             }
@@ -381,6 +385,9 @@ impl Chrome {
                 Some(_) => Control::LeaveAsking,
                 None => Control::CloseBank,
             });
+        }
+        if self.plan_opens() {
+            return Some(Control::Plan(PlanDo::Fold));
         }
         let sheets = [
             (self.result_open(), Control::Continue),
@@ -548,6 +555,13 @@ impl Chrome {
                 set.new_recipes,
             ),
             line("A record of speed", MenuDo::Records, set.records),
+            (
+                "While the bot asks, the game".to_string(),
+                vec![(
+                    MenuDo::PlanWaits,
+                    if set.plan_waits { "Goes on" } else { "Stops" }.to_string(),
+                )],
+            ),
         ]
     }
 

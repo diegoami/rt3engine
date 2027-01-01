@@ -1336,6 +1336,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "The bot decides the rest of this month by itself.",
             ),
             PlanDo::GoOn => ("Go on", "The bot looks at the railway again and plays on. (J)"),
+            PlanDo::Did => (
+                "What the bot did by itself",
+                "Trains, water and the like. All of it stands in the log too.",
+            ),
             PlanDo::Fold => (
                 "Look at the map first",
                 "Nothing is decided: the clock waits, and the bot too.",

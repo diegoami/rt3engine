@@ -1,6 +1,6 @@
 # The plan of the month: how a player meets the bot (design, v1)
 
-2027-01-01, for stage 2 of [#776](https://github.com/diegoami/rt3engine/issues/776). **A design: nothing asks the bot yet.** The panel, its strip, the drawing on the map and the three buttons for who plays are drawn by the real window (`chrome/plan.rs`, `host/planned.rs`) from a proposal that a test makes up (`window_plan`). Its lines and their prices are the game's own, its earnings are invented. The pictures show the original's art, so they are not in Git.
+2027-01-01, for stage 2 of [#776](https://github.com/diegoami/rt3engine/issues/776). **The bot itself is not behind it yet.** The panel, the map and the way of an answer are there (`chrome/plan.rs`, `host/planned.rs`, `together.rs`), with the types that `rt3ctl::player::together` is going to have. Who proposes is made up by a test (`window_plan`). Its lines and their prices are the game's own, its earnings are invented. The pictures show the original's art, so they are not in Git.
 
 ## Who plays: three buttons in one place
 
@@ -36,6 +36,16 @@ At the right of the world, where the log opens; the log waits while it is there.
 
 **I do it myself** puts the right tool in hand with the towns set, and the panel gives way to *You build Birmingham - Nottingham. The bot waits.* with **Go on** and **Back to the plan**. On *Go on* the bot looks at the railway again. Whoever builds something else while the panel is open plays, and the same two buttons stand there.
 
+## While it thinks, and what it did by itself
+
+- It thinks on a thread of its own, and the window answers: *The bot thinks...* at the right, and *reckoning...* in the card while a change is worked out. The clock waits for it.
+- **What it did by itself this month** is one line at the foot of the panel, and alone at the right where nothing is asked: *By itself the bot did 2 things this month*, with **Show**. It lists the six newest; the log has all. It goes with the month.
+- **A question of the map** comes in the same panel: its text, the answers as rows, the bot's with its star, and for the one in hand what it does for the medal and why. *Answer so* in place of *Take it*, and no *None of these*.
+
+## The option
+
+*Options*, *Windows that open by themselves*, **While the bot asks, the game: Stops | Goes on.** It stops at first. Where it goes on, the plan comes as the small button, and one that the game has overtaken goes by itself as the new month is looked at.
+
 ## Keys
 
 | Key | ToTEngine | Here |
@@ -58,8 +68,7 @@ At the right of the world, where the log opens; the log waits while it is there.
 
 ## Open, to be decided
 
-1. Whether the clock really has to stop, or the panel may wait folded while the game goes on and the offer runs out with the month. The design stops, as the owner's text has it.
-2. Whether *I play* keeps the trains that the bot looked after: *Mine* and the division of work are stage 3.
-3. A forecast is the bot's: the head over the figures could say *it reckons*. Left out for want of room at 640 x 480; the help of the panel says it.
+1. Whether *I play* keeps the trains that the bot looked after: *Mine* and the division of work are stage 3.
+2. A forecast is the bot's: the head over the figures could say *it reckons*. Left out for want of room at 640 x 480; the help of the panel says it.
 
-Looked at in the processor's view at 640 x 480, 1366 x 768 and 2560 x 1440. Not tried: the graphics card's view, the keys, and the three buttons, which do nothing yet.
+Looked at in the processor's view at 640 x 480, 1366 x 768 and 2560 x 1440. By mouse and keys in `window_plan`: a line changed, refused a change, taken and built; folded, done by oneself, refused; and a plan that waits while two months pass. Not tried: the graphics card's view. **Not there yet:** the three buttons do nothing; a question of the map still opens its own window; a game that is closed comes back without the bot beside it.

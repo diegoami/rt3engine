@@ -59,6 +59,7 @@ pub mod skin;
 pub mod sounds;
 pub mod store;
 mod text;
+pub mod together;
 pub mod watch;
 pub mod window;
 pub mod wins;
@@ -125,6 +126,8 @@ pub enum HostKey {
     /// controls', not events.
     LookAgain(usize),
     KeepView(usize),
+    /// A key of the plan of the month: the controls', not an event.
+    Plan(crate::keys::PlanKey),
     /// Turns the Station tool's heading by this many steps (milestone 10,
     /// claim C5): the core's `turn_station`, not an event.
     TurnStation(i32),
@@ -721,6 +724,7 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         | HostKey::Industry
         | HostKey::Log
         | HostKey::Panels
+        | HostKey::Plan(_)
         | HostKey::FindTown
         | HostKey::Beside(_)
         | HostKey::LookAgain(_)

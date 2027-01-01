@@ -31,6 +31,10 @@ impl SessionHost {
         self.planned = (all, in_hand);
     }
 
+    pub fn planned(&self) -> &[Planned] {
+        &self.planned.0
+    }
+
     /// Moves the view so that all of them lie in this part of the world's picture, nearer or
     /// farther as that needs.
     pub fn look_over_planned(&mut self, [x, y, w, h]: [f64; 4]) {
@@ -112,12 +116,14 @@ impl SessionHost {
             }
         }
         // Its number stands in the middle of its line, or at its building.
-        let middle = one.lines.first().and_then(|line| line.get(line.len() / 2));
-        let Some(at) = one
-            .building
-            .or(middle.copied())
-            .and_then(|at| self.screen(at))
-        else {
+        let middle = one.lines.first().and_then(|line| {
+            let half = crate::shots::length(line) / 2.0;
+            let parts = 1..line.len();
+            let mut after = parts.filter(|end| crate::shots::length(&line[..=*end]) >= half);
+            let [from, to] = after.next().map(|end| [line[end - 1], line[end]])?;
+            Some([(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0])
+        });
+        let Some(at) = one.building.or(middle).and_then(|at| self.screen(at)) else {
             return;
         };
         // A building and its coin are not covered.

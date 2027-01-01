@@ -8,6 +8,8 @@
 use raster2d::{Frame, Rgb};
 
 use super::paint::{self, Look, INK, MUTED, NOTE, PAID, WOOD_EDGE};
+use crate::keys::PlanKey;
+
 use super::{Chrome, Control, Placed, Rect};
 use crate::skin::Face;
 
@@ -62,6 +64,8 @@ pub enum PlanDo {
     Myself,
     TakeAll,
     GoOn,
+    /// Opens the list of what the bot did by itself, and closes it.
+    Did,
     /// Makes the panel a strip, and the strip a panel.
     Fold,
 }
@@ -82,11 +86,16 @@ pub(super) struct PlanDesk {
     pub folded: bool,
     /// The bot thinks: nothing can be answered until it has done so.
     pub thinks: bool,
+    /// What it did by itself is listed.
+    pub lists: bool,
     /// The player builds this one themselves, and the bot waits.
     pub mine: bool,
     /// The player took an option in hand, so that Enter takes it.
     pub chosen: bool,
 }
+
+/// A line of words, its ink and where it stands.
+type Told = (String, Rgb, i64);
 
 /// Where everything of the panel stands.
 struct Parts {
@@ -97,7 +106,7 @@ struct Parts {
     rows: Vec<Rect>,
     card: Rect,
     /// The lines of the card's words.
-    words: Vec<(String, Rgb, i64)>,
+    words: Vec<Told>,
     picture: Option<Rect>,
     buttons: Vec<Placed>,
 }
@@ -111,10 +120,113 @@ impl Chrome {
         });
         self.plan_desk = PlanDesk {
             open: own.unwrap_or(0),
-            folded: self.plan_desk.folded,
+            // While the game goes on the panel does not stand in its way.
+            folded: self.options().plan_waits,
             ..PlanDesk::default()
         };
         self.plan = plan;
+        self.plan_answer = None;
+    }
+
+    /// The same decision with other figures: what is in hand stays there.
+    pub fn renew_plan(&mut self, plan: PlanView) {
+        self.plan = Some(plan);
+    }
+
+    /// Tells the window that the player and the bot play together.
+    pub fn play_together(&mut self, together: bool) {
+        self.together = together;
+    }
+
+    pub fn plays_together(&self) -> bool {
+        self.together
+    }
+
+    /// What the bot did by itself this month, the oldest first.
+    pub fn bot_did(&mut self, did: &[String]) {
+        if self.plan_did != did {
+            self.plan_did = did.to_vec();
+        }
+    }
+
+    /// What the player answered, once.
+    pub fn take_plan_answer(&mut self) -> Option<PlanDo> {
+        self.plan_answer.take()
+    }
+
+    /// What is asked now.
+    pub fn plan(&self) -> Option<&PlanView> {
+        self.plan.as_ref()
+    }
+
+    /// The option in hand, which an answer is about.
+    pub fn plan_in_hand(&self) -> Option<usize> {
+        self.plan.as_ref().map(|_| self.plan_desk.open)
+    }
+
+    /// The player builds: the panel gives way, and the bot waits.
+    pub fn player_builds(&mut self) {
+        self.plan_desk.mine = true;
+    }
+
+    /// Whether the clock stands for it.
+    pub(super) fn plan_holds_the_clock(&self) -> bool {
+        let asks = self.plan.is_some() && !self.options().plan_waits;
+        asks || self.plan_desk.thinks
+    }
+
+    /// Whether the player reads something first, so that the bot does not ask yet.
+    pub fn waits_for_the_player(&self) -> bool {
+        self.briefing
+            || self.news_sheet().is_some()
+            || self.novelty_rect().is_some()
+            || self.founding.is_some()
+            || self.result_open()
+    }
+
+    /// Whether the panel itself is open.
+    pub(super) fn plan_opens(&self) -> bool {
+        self.plan.is_some() && !self.plan_desk.folded && !self.plan_desk.mine && !self.bare()
+    }
+
+    pub(super) fn plan_has(&self, nth: usize) -> bool {
+        let plan = self.plan.as_ref().filter(|_| self.plan_opens());
+        plan.is_some_and(|plan| nth < plan.options.len())
+    }
+
+    /// What a key does in it.
+    pub(super) fn plan_key(&self, key: PlanKey) -> Option<PlanDo> {
+        let open = self.plan_opens();
+        let knobs = self.plan.as_ref().and_then(|plan| {
+            let one = plan.options.get(self.plan_desk.open)?;
+            Some(!one.knobs.is_empty())
+        });
+        match key {
+            PlanKey::GoOn => self.plan_desk.mine.then_some(PlanDo::GoOn),
+            PlanKey::None => open.then_some(PlanDo::None),
+            PlanKey::Myself => open.then_some(PlanDo::Myself),
+            PlanKey::Change => (open && knobs == Some(true)).then_some(PlanDo::Change),
+        }
+    }
+
+    /// What Enter does in it: it takes what the player has chosen. Before that it only frames
+    /// the button, for it may have been meant for something else as the panel opened.
+    pub(super) fn plan_enter(&self) -> Option<PlanDo> {
+        let open = self.plan_opens() && !self.drafts;
+        let does = match self.plan_desk.chosen {
+            true => PlanDo::Take,
+            false => PlanDo::Show(self.plan_desk.open),
+        };
+        open.then_some(does)
+    }
+
+    /// The part of the world's picture that the panel and the small map leave free.
+    pub fn beside_the_plan(&self) -> [f64; 4] {
+        let v = self.viewport;
+        let end = self.plan_rect().map_or(v.right(), |panel| panel.x);
+        let (wide, high) = (v.w as f64, v.h as f64);
+        let x = wide * 0.06;
+        [x, high * 0.08, (end - v.x) as f64 - 2.0 * x, high * 0.5]
     }
 
     /// The option in hand, for what is drawn on the map.
@@ -147,8 +259,17 @@ impl Chrome {
             }
             PlanDo::Change => desk.changing = !desk.changing,
             PlanDo::Fold => (desk.folded, desk.mine) = (!desk.folded && !desk.mine, false),
+            PlanDo::Did => desk.lists = !desk.lists,
+            _ if desk.thinks => return,
             PlanDo::Myself => desk.mine = true,
             _ => {}
+        }
+        let answers = !matches!(
+            what,
+            PlanDo::Show(_) | PlanDo::Change | PlanDo::Fold | PlanDo::Did
+        );
+        if answers {
+            self.plan_answer = Some(what);
         }
     }
 
@@ -162,7 +283,10 @@ impl Chrome {
             return None;
         }
         let Some(plan) = self.plan.as_ref() else {
-            return self.plan_desk.thinks.then(|| self.thinking());
+            return match self.plan_desk.thinks {
+                true => Some(self.thinking()),
+                false => self.did_alone(),
+            };
         };
         let v = self.viewport;
         let (pad, gap) = (self.art(14.0), self.art(8.0));
@@ -399,7 +523,10 @@ impl Chrome {
             x = placed.rect.right() + gap;
             buttons.push(placed);
         }
-        y += h + pad / 2;
+        y += h + gap / 2;
+        let (did, end) = self.did_lines(panel, y, &mut buttons);
+        words.extend(did);
+        y = end + pad / 4;
         Some(Parts {
             panel: Rect {
                 h: (y - panel.y).min(bottom - panel.y),
@@ -411,6 +538,76 @@ impl Chrome {
             card,
             words,
             picture,
+            buttons,
+        })
+    }
+
+    /// The line of what it did by itself, and with the list open each of it, from `y` down in
+    /// a panel. Where the next thing stands.
+    fn did_lines(&self, panel: Rect, y: i64, buttons: &mut Vec<Placed>) -> (Vec<Told>, i64) {
+        let (pad, line) = (self.art(14.0), self.skin.line(&self.board, Face::Body));
+        let many = self.plan_did.len();
+        if many == 0 {
+            return (Vec::new(), y);
+        }
+        let h = line + self.art(10.0);
+        let label = match self.plan_desk.lists {
+            true => "Hide",
+            false => "Show",
+        };
+        let w = self.brass_width(label, h);
+        buttons.push(Placed {
+            control: Control::Plan(PlanDo::Did),
+            rect: Rect {
+                x: panel.right() - pad - w,
+                y,
+                w,
+                h,
+            },
+            label: label.to_string(),
+        });
+        let things = if many == 1 { "thing" } else { "things" };
+        let words = format!("By itself the bot did {many} {things} this month");
+        let words = (self.skin).cut_short(&self.board, Face::Body, &words, panel.w - 3 * pad - w);
+        let mut lines = vec![(words.into_owned(), MUTED, y + (h - line) / 2)];
+        let mut y = y + h;
+        if self.plan_desk.lists {
+            // The newest that have room: the log has all.
+            let most = 6.min(many);
+            for words in &self.plan_did[many - most..] {
+                let room = panel.w - 3 * pad;
+                let words = self.skin.cut_short(&self.board, Face::Body, words, room);
+                lines.push((format!("- {words}"), INK, y));
+                y += line;
+            }
+        }
+        (lines, y)
+    }
+
+    /// The same where nothing is asked.
+    fn did_alone(&self) -> Option<Parts> {
+        if self.plan_did.is_empty() || self.log_open() {
+            return None;
+        }
+        let (v, pad) = (self.viewport, self.art(14.0));
+        let w = self.art(WIDE).min(v.w * 46 / 100);
+        let mut card = Rect {
+            x: v.right() - pad - w,
+            y: v.y + pad,
+            w,
+            h: 0,
+        };
+        let mut buttons = Vec::new();
+        let (words, end) = self.did_lines(card, card.y + pad / 4, &mut buttons);
+        card.h = end + pad / 4 - card.y;
+        Some(Parts {
+            panel: card,
+            ask: Vec::new(),
+            heads: 0,
+            rows: Vec::new(),
+            card,
+            words,
+            picture: None,
             buttons,
         })
     }
@@ -518,8 +715,18 @@ impl Chrome {
         };
         let Some(plan) = self.plan.as_ref() else {
             paint::shade(frame, parts.card);
-            for (words, ink, _) in &parts.words {
-                self.centred(frame, Face::Body, words, parts.card, *ink);
+            for (words, ink, y) in &parts.words {
+                let (x, end) = (parts.card.x + self.art(14.0), parts.card.right());
+                self.skin
+                    .write(frame, &self.board, Face::Body, words, (x, *y), *ink, end);
+            }
+            for placed in &parts.buttons {
+                let hovered = self.hover == Some(placed.control);
+                let look = Look {
+                    hovered,
+                    ..Look::default()
+                };
+                self.button(frame, placed, look);
             }
             return;
         };
@@ -625,7 +832,8 @@ impl Chrome {
             if let Control::Plan(what) = placed.control {
                 if plain(&what) {
                     let look = Look {
-                        active: what == PlanDo::Change && self.plan_desk.changing,
+                        active: what == PlanDo::Change && self.plan_desk.changing
+                            || what == PlanDo::Take && self.plan_desk.chosen,
                         hovered: self.hover == Some(placed.control),
                         pressed: false,
                     };

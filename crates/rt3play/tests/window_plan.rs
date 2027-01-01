@@ -9,6 +9,11 @@ use engine::session::{Session, SessionOrder, StationSize};
 use engine::track::distance;
 use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView};
 use rt3play::host::planned::Planned;
+use rt3play::keys::PlanKey;
+use rt3play::together::{
+    Answer, Area, Beside, Choice, Id, Kind, Nudge, Partner, Proposal, Refused, TrainOf, Turn,
+};
+use rt3play::HostKey;
 
 fn shot(window: &mut Window, name: &str) {
     if let Some(dir) = std::env::var_os("RT3_PLAN_SHOTS") {
@@ -20,13 +25,17 @@ fn shot(window: &mut Window, name: &str) {
 
 /// The line between two towns as the game would lay it, its stations, and what all costs.
 fn line(session: &Session, towns: [[f64; 2]; 2]) -> Option<(Planned, f64)> {
-    let mut copy = session.clone();
+    line_on(&mut session.clone(), towns)
+}
+
+/// The same, built on this game.
+fn line_on(copy: &mut Session, towns: [[f64; 2]; 2]) -> Option<(Planned, f64)> {
     let before = copy.player().cash;
     for town in towns {
         let sites = (-12..=12).flat_map(|x| (-12..=12).map(move |z| (x, z)));
         let sites = sites.map(|(x, z)| [town[0] + 46.0 * x as f64, town[1] + 46.0 * z as f64]);
         let sites = sites.filter(|at| copy.check_trackside_station(*at, 0.0).is_ok());
-        let sites = sites.filter(|at| has_a_way_out(&copy, *at));
+        let sites = sites.filter(|at| has_a_way_out(copy, *at));
         let at = sites.min_by(|a, b| distance(*a, town).total_cmp(&distance(*b, town)))?;
         let order = SessionOrder::BuildTracksideStation {
             at,
@@ -38,7 +47,7 @@ fn line(session: &Session, towns: [[f64; 2]; 2]) -> Option<(Planned, f64)> {
     let stations: Vec<[f64; 2]> = copy.built_stations().iter().map(|one| one.at).collect();
     let many = stations.len();
     let (laying, look) = (Default::default(), engine::session::Look::Cheapest);
-    let order = rt3ctl::session_cmd::route_order_by(&copy, many - 1, many, laying, look).ok()?;
+    let order = rt3ctl::session_cmd::route_order_by(copy, many - 1, many, laying, look).ok()?;
     let own = copy.network().paths().len();
     copy.apply(order).ok()?;
     let lines = copy.network().paths()[own..].to_vec();
@@ -254,5 +263,340 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
         assert!(cut.is_empty(), "{size:?}: {cut:?}");
     }
     drop(window);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A partner that is made up: it asks for the first line, and then does two small things by
+/// itself each month. Its lines are the game's, and its forecasts invented.
+struct MadeUp {
+    asked: usize,
+    choices: Vec<Choice>,
+    thought: std::time::Duration,
+}
+
+/// The orders that [`line`] gave, and what they come to.
+fn choice(session: &Session, towns: [(&str, [f64; 2]); 2], yearly: f64) -> Option<Choice> {
+    let mut copy = session.clone();
+    let before = copy.player().cash;
+    line_on(&mut copy, towns.map(|(_, at)| at))?;
+    let given = session.orders().len();
+    let orders = copy.orders()[given..].iter().map(|one| one.order.clone());
+    let price = before - copy.player().cash;
+    let train = TrainOf {
+        locomotive: "Planet Loco".to_string(),
+        cars: 4,
+        carries: vec!["Passengers".to_string(), "Mail".to_string()],
+        trains: 1,
+    };
+    let ends = towns.map(|(name, at)| (name.to_string(), at));
+    let many = |most: usize| 2..=most;
+    Some(Choice {
+        kind: Kind::Own,
+        words: format!("{} - {}", ends[0].0, ends[1].0),
+        why: "The towns are near each other.".to_string(),
+        price,
+        a_year: Some(yearly),
+        years_back: Some(price / yearly),
+        medal: None,
+        train: Some(train),
+        ends: Some(ends),
+        place: None,
+        orders: orders.collect(),
+        nudges: (many(8).map(Nudge::Cars))
+            .chain((1..=3).map(Nudge::Trains))
+            .collect(),
+    })
+}
+
+impl MadeUp {
+    fn of(session: &Session) -> MadeUp {
+        let places = session.places();
+        let hub = places.iter().find(|one| one.name == "Birmingham");
+        let hub = hub.expect("a town");
+        let to = |name: &str, yearly| {
+            let other = places.iter().find(|one| one.name == name).expect("a town");
+            let towns = [(hub.name.as_str(), hub.at), (name, other.at)];
+            choice(session, towns, yearly).expect("a line")
+        };
+        let wait = Choice {
+            kind: Kind::Wait,
+            words: "Wait".to_string(),
+            why: "Keeps the money together.".to_string(),
+            price: 0.0,
+            a_year: None,
+            years_back: None,
+            train: None,
+            ends: None,
+            orders: Vec::new(),
+            nudges: Vec::new(),
+            ..to("Northampton", 1.0)
+        };
+        MadeUp {
+            asked: 0,
+            choices: vec![
+                to("Northampton", 41_000.0),
+                to("Nottingham", 58_000.0),
+                wait,
+            ],
+            thought: std::time::Duration::from_millis(30),
+        }
+    }
+
+    fn own(session: &Session) -> Vec<SessionOrder> {
+        let stations = session.built_stations();
+        let names = stations.iter().take(2).enumerate();
+        let named = names.map(|(nth, station)| SessionOrder::NameStation {
+            station: station.id,
+            name: format!("Bot {} {nth}", session.month()),
+        });
+        named.collect()
+    }
+}
+
+impl Partner for MadeUp {
+    fn go_on(&mut self, session: &Session) -> Turn {
+        std::thread::sleep(self.thought);
+        self.asked += 1;
+        let asks = session.built_stations().is_empty();
+        Turn {
+            orders: MadeUp::own(session),
+            proposal: asks.then(|| Proposal {
+                id: Id {
+                    month: session.month(),
+                    place: 0,
+                    about: "first line".to_string(),
+                },
+                area: Area::Lines,
+                title: "Where shall the first line go?".to_string(),
+                choices: self.choices.clone(),
+            }),
+        }
+    }
+
+    fn nudge(&self, _: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+        let mut choice = self.choices.get(nth).ok_or(Refused::NoSuchChoice)?.clone();
+        for nudge in nudges {
+            let train = choice.train.as_mut().ok_or(Refused::NoSuchChoice)?;
+            match nudge {
+                Nudge::Cars(8) => return Err(Refused::CannotBe("No engine pulls eight.".into())),
+                Nudge::Cars(cars) => train.cars = *cars,
+                Nudge::Trains(trains) => train.trains = *trains,
+                _ => return Err(Refused::NoSuchChoice),
+            }
+        }
+        let train = choice.train.as_ref().expect("a train");
+        let share = (train.cars * train.trains) as f64 / 4.0;
+        choice.a_year = choice.a_year.map(|yearly| yearly * share.sqrt());
+        Ok(choice)
+    }
+
+    fn answer(&mut self, _: &Session, _: &Id, answer: Answer) -> Result<Turn, Refused> {
+        let orders = match answer {
+            Answer::Take(nth) | Answer::Changed(nth, _) => self.choices[nth].orders.clone(),
+            Answer::No => Vec::new(),
+        };
+        Ok(Turn {
+            orders,
+            proposal: None,
+        })
+    }
+}
+
+/// A window with the partner beside it, polled as the program polls it.
+struct Both {
+    window: Window,
+    beside: Beside,
+    now: u64,
+}
+
+impl Both {
+    fn poll(&mut self, keys: Vec<HostKey>) {
+        self.now += 40;
+        let poll = rt3play::Poll {
+            keys,
+            t_ms: self.now,
+            ..Default::default()
+        };
+        self.window.poll(&poll);
+        let Window {
+            chrome,
+            host,
+            clock,
+        } = &mut self.window;
+        self.beside.step(chrome, host, clock, self.now);
+    }
+
+    fn until(&mut self, what: &str, done: impl Fn(&Both) -> bool) {
+        for _ in 0..4_000 {
+            if done(self) {
+                return;
+            }
+            self.poll(Vec::new());
+            if self.window.chrome.news_sheet().is_some() {
+                self.window.read_on(self.now);
+            }
+            // While it thinks no time passes in the game.
+            while self.beside.thinks() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                self.poll(Vec::new());
+            }
+        }
+        panic!("never: {what}");
+    }
+
+    fn click(&mut self, control: Control) {
+        self.now += 40;
+        self.window.click_control(control, self.now);
+        self.poll(Vec::new());
+    }
+
+    fn built(&self) -> usize {
+        self.window.host.session().built_stations().len()
+    }
+
+    fn asks(&self) -> bool {
+        self.window.chrome.plan_in_hand().is_some() && !self.beside.thinks()
+    }
+}
+
+fn both(tag: &str) -> Option<(Both, std::path::PathBuf)> {
+    let name = format!("rt3play-together-{tag}-{}", std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping the game together");
+        return None;
+    };
+    let session = window.host.session().clone();
+    let beside = Beside::with(move || MadeUp::of(&session));
+    let now = 0;
+    let mut both = Both {
+        window,
+        beside,
+        now,
+    };
+    // It waits until the briefing is read.
+    both.poll(Vec::new());
+    assert!(!both.beside.thinks());
+    both.click(Control::Start);
+    both.now += 100;
+    both.window.read_on(both.now);
+    both.poll(Vec::new());
+    both.until("the bot asks", Both::asks);
+    Some((both, dir))
+}
+
+const TAKE: Control = Control::Plan(PlanDo::Take);
+
+#[test]
+fn a_line_is_changed_and_taken_and_the_game_goes_on() {
+    let Some((mut both, dir)) = both("taken") else {
+        return;
+    };
+    let view = |both: &Both| both.window.chrome.plan().expect("a plan").clone();
+    assert_eq!(view(&both).options.len(), 3);
+    // Its lines are drawn as they would be laid.
+    let drawn = both.window.host.planned();
+    assert!(drawn[0].lines[0].len() > 2, "{drawn:?}");
+    // The clock stands while it asks.
+    both.click(Control::Clock { paused: false });
+    for _ in 0..50 {
+        both.poll(Vec::new());
+    }
+    assert_eq!(both.window.host.session().tick(), 0);
+    // One car more: the figures follow, and say what they were.
+    both.click(Control::Plan(PlanDo::Show(1)));
+    let first = view(&both).options[1].figures.clone();
+    both.click(Control::Plan(PlanDo::Change));
+    both.click(Control::Plan(PlanDo::More(0)));
+    both.until("it is reckoned", Both::asks);
+    let one = view(&both).options[1].clone();
+    assert_eq!(one.knobs[0], ["Cars", "5"]);
+    assert_eq!(one.before, first);
+    assert_ne!(one.figures, first);
+    shot(&mut both.window, "wired-changed");
+    // What cannot be is said, and changes nothing.
+    for _ in 0..3 {
+        both.click(Control::Plan(PlanDo::More(0)));
+        both.until("it is reckoned", Both::asks);
+    }
+    assert_eq!(view(&both).options[1].knobs[0], ["Cars", "7"]);
+    let said = both.window.chrome.banner().expect("why not").to_string();
+    assert_eq!(said, "No engine pulls eight.");
+    both.click(TAKE);
+    both.until("the line is built", |both| both.built() == 2);
+    assert!(!both.window.host.session().network().paths().is_empty());
+    assert!(both.window.chrome.plan().is_none());
+    // The clock runs on, to the first of the next month and over it.
+    let month = |both: &Both| both.window.host.session().month();
+    both.until("a month passes", |both| month(both) == 2);
+    both.until("it did something", |both| {
+        both.window
+            .chrome
+            .rect_of(Control::Plan(PlanDo::Did))
+            .is_some()
+    });
+    both.click(Control::Plan(PlanDo::Did));
+    shot(&mut both.window, "wired-did");
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_keys_answer_and_nothing_is_bought_by_accident() {
+    let Some((mut both, dir)) = both("keys") else {
+        return;
+    };
+    // The first Enter may have been meant for something else.
+    both.poll(vec![HostKey::Enter]);
+    both.poll(Vec::new());
+    assert!(both.asks() && both.built() == 0);
+    // Esc folds the panel and decides nothing.
+    both.poll(vec![HostKey::Escape]);
+    assert!(both.window.chrome.rect_of(TAKE).is_none() && both.asks());
+    both.poll(vec![HostKey::Enter]);
+    both.poll(Vec::new());
+    assert!(
+        both.asks() && both.built() == 0,
+        "a folded panel takes no Enter"
+    );
+    both.click(Control::Plan(PlanDo::Fold));
+    both.poll(vec![HostKey::LookAgain(2)]);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(1));
+    // I do it myself: the tool is in hand, and the bot looks again when it is told to.
+    both.poll(vec![HostKey::Plan(PlanKey::Myself)]);
+    both.poll(Vec::new());
+    assert_eq!(both.window.host.core().tool(), client_core::Tool::Station);
+    shot(&mut both.window, "wired-mine");
+    both.poll(vec![HostKey::Plan(PlanKey::GoOn)]);
+    both.until("it asks again", Both::asks);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(0));
+    both.poll(vec![HostKey::Plan(PlanKey::None)]);
+    both.until("it is done", |both| both.window.chrome.plan().is_none());
+    assert_eq!(both.built(), 0);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_game_goes_on_beside_a_plan_where_that_is_wanted() {
+    let Some((mut both, dir)) = both("waits") else {
+        return;
+    };
+    let options = rt3play::options::Options {
+        plan_waits: true,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Clock { paused: false });
+    let month = |both: &Both| both.window.host.session().month();
+    both.until("a month passes", |both| month(both) == 2 && both.asks());
+    // What it asked a month ago went by itself, and the new one is a strip.
+    assert!(both.window.chrome.rect_of(TAKE).is_none());
+    shot(&mut both.window, "wired-waits");
+    both.click(Control::Plan(PlanDo::Fold));
+    both.click(TAKE);
+    both.until("the line is built", |both| both.built() == 2);
+    drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

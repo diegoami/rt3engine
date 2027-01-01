@@ -1456,6 +1456,7 @@ pub struct Shown {
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
     founding: Option<Draft>,
+    plan: (Option<PlanView>, plan::PlanDesk, usize),
     many: bool,
     tip: bool,
     watching: (Option<Watching>, bool),
@@ -1478,6 +1479,11 @@ pub struct Chrome {
     /// What the bot proposes to one who plays together with it.
     plan: Option<PlanView>,
     plan_desk: plan::PlanDesk,
+    /// What the bot did by itself this month.
+    plan_did: Vec<String>,
+    plan_answer: Option<PlanDo>,
+    /// The player plays together with the bot.
+    together: bool,
     overview: Option<Overview>,
     /// The borders of the map's territories.
     borders: Vec<[WorldPoint; 2]>,
@@ -1767,6 +1773,9 @@ impl Chrome {
             findable: Vec::new(),
             plan: None,
             plan_desk: Default::default(),
+            plan_did: Vec::new(),
+            plan_answer: None,
+            together: false,
             overview: None,
             borders: Vec::new(),
             briefing: false,
@@ -2045,7 +2054,8 @@ impl Chrome {
         ] {
             // The three stand in place of the one button for who plays together with the bot.
             let of_three = matches!(control, Control::Who(_));
-            if of_three != self.plan.is_some() && (of_three || control == whose) {
+            if of_three != (self.plan.is_some() || self.together) && (of_three || control == whose)
+            {
                 continue;
             }
             if of_three && self.width < WIDE_ENOUGH {
@@ -2706,6 +2716,7 @@ impl Chrome {
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
             founding: self.founding.clone(),
+            plan: (self.plan.clone(), self.plan_desk, self.plan_did.len()),
             many: self.many,
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
@@ -3943,6 +3954,17 @@ impl Chrome {
             let control = match *key {
                 crate::HostKey::FindTown if !covered => Control::Name(Named::Town),
                 crate::HostKey::Beside(by) if !covered => Control::Beside(by),
+                crate::HostKey::LookAgain(nth @ 1..) if free && self.plan_has(nth - 1) => {
+                    Control::Plan(PlanDo::Show(nth - 1))
+                }
+                crate::HostKey::Plan(key) if free => match self.plan_key(key) {
+                    Some(what) => Control::Plan(what),
+                    None => continue,
+                },
+                crate::HostKey::Enter if free => match self.plan_enter() {
+                    Some(what) => Control::Plan(what),
+                    None => continue,
+                },
                 crate::HostKey::LookAgain(nth) if free && !self.drafting() => {
                     Control::LookAgain(nth)
                 }
