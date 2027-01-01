@@ -136,6 +136,9 @@ impl Player {
 
     fn offer(&mut self, target: &Target) {
         let Target { company, price, .. } = *target;
+        // Said before the vote: what comes of it nobody knows who is asked whether to offer.
+        let words = format!("Offer ${price} a share for {}", target.name);
+        self.beside.offered = Some((words, target.sum));
         if !self.deal(Deal::OfferMerger { company, price }) {
             return;
         }

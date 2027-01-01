@@ -13,7 +13,7 @@ use engine::track::{distance, TERRAIN_CELL_UNITS};
 
 use serde_json::json;
 
-use super::Player;
+use super::{together, Player};
 use crate::goal::{Goal, What};
 
 /// The least part of its price an industry earned a year for the player to buy
@@ -23,7 +23,7 @@ const LEAST_YIELD: f64 = 0.12;
 /// put its money into.
 const ANY_YIELD: f64 = 0.08;
 /// The most industries bought or built in a month.
-const A_MONTH: usize = 3;
+pub(super) const A_MONTH: usize = 3;
 /// The most works built for one cargo of the goal.
 const MOST_WORKS: usize = 14;
 /// And of those that only draw it: nobody makes a mine or a farm.
@@ -40,15 +40,21 @@ impl Player {
     /// (`docs/evidence/income-of-a-line-v1.md`); works that need others' goods mostly lose, and
     /// are left alone here. `line` is the best line's return, `most` what may be spent.
     pub(super) fn buy_what_beats(&mut self, line: f64, goal: &Goal, left: f64, most: f64) -> bool {
+        let bounds = self.beside_a_line(line, left, most);
+        bounds.is_some_and(|bounds| self.buy_best(goal, left, bounds, |one| one.trade.unaided))
+    }
+
+    /// The least that an industry should yield to be bought before a line, and the most it may
+    /// cost; `None` where none is.
+    pub(super) fn beside_a_line(&self, line: f64, left: f64, most: f64) -> Option<(f64, f64)> {
         let bars = self
             .session
             .industry_rules()
             .is_none_or(|rules| rules.bars_buying);
         if bars || left < 3.0 || !self.session.trains_leave_at_once() {
-            return false;
+            return None;
         }
-        let least = f64::max(LEAST_YIELD, line * LATER);
-        self.buy_best(goal, left, (least, most), |one| one.trade.unaided)
+        Some((f64::max(LEAST_YIELD, line * LATER), most))
     }
 
     /// Buys the industry that earns the largest part of its price a year, of those that
@@ -57,30 +63,11 @@ impl Player {
         &mut self,
         goal: &Goal,
         left: f64,
-        (least, most): (f64, f64),
+        bounds: (f64, f64),
         fits: impl Fn(&IndustryView) -> bool,
     ) -> bool {
-        let cash = goal
-            .wants
-            .iter()
-            .any(|want| matches!(want.what, What::Cash(_)));
-        let open = |one: &IndustryView| {
-            let rights = self.session.rights();
-            rights.is_none_or(|rights| rights.lacking(one.at).is_none())
-        };
+        let mut fitting = self.industry_within(goal, left, bounds, fits);
         let yields = |one: &IndustryView| self.expected(one) / one.price.unwrap_or(1) as f64;
-        let all = self.session.industries().into_iter();
-        let mut fitting: Vec<IndustryView> = all
-            .filter(|one| one.price.is_some_and(|price| price as f64 <= most) && fits(one))
-            .filter(|one| {
-                let (earns, price) = (self.expected(one), one.price.unwrap_or(1) as f64);
-                // Cash that is asked for has to be there again: what it earns, and half of
-                // its price.
-                earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
-            })
-            .filter(open)
-            .filter(|one| !self.shuns.industry(one.at))
-            .collect();
         // Of two that bring the same it is the last.
         let best =
             (0..fitting.len()).max_by(|a, b| yields(&fitting[*a]).total_cmp(&yields(&fitting[*b])));
@@ -99,6 +86,7 @@ impl Player {
             .is_ok();
         if done {
             self.note(words);
+            self.beside.did = Some(together::Deed::Works(one.works));
             if self.trace {
                 self.decisions.push(json!({
                     "tick": self.session.tick(),
@@ -112,16 +100,56 @@ impl Player {
         done
     }
 
-    /// Puts money into industry that stands: the best yield first, while it can be
-    /// paid and pays back in time. `keep` dollars are kept for the goal. `idle` says
-    /// that no line wants the money.
-    pub(super) fn buy_industry(&mut self, goal: &Goal, left: f64, keep: f64, idle: bool) {
-        let Some(rules) = self.session.industry_rules() else {
-            return;
+    /// The industries it may buy that `fits` takes, which yield no less than the least and cost no
+    /// more than the most, and pay back in time.
+    pub(super) fn industry_within(
+        &self,
+        goal: &Goal,
+        left: f64,
+        (least, most): (f64, f64),
+        fits: impl Fn(&IndustryView) -> bool,
+    ) -> Vec<IndustryView> {
+        let cash = goal
+            .wants
+            .iter()
+            .any(|want| matches!(want.what, What::Cash(_)));
+        let open = |one: &IndustryView| {
+            let rights = self.session.rights();
+            rights.is_none_or(|rights| rights.lacking(one.at).is_none())
         };
+        let all = self.session.industries().into_iter();
+        all.filter(|one| one.price.is_some_and(|price| price as f64 <= most) && fits(one))
+            .filter(|one| {
+                let (earns, price) = (self.expected(one), one.price.unwrap_or(1) as f64);
+                // Cash that is asked for has to be there again: what it earns, and half of
+                // its price.
+                earns >= least * price && (!cash || earns * (left - 0.5) > 1.2 * price)
+            })
+            .filter(open)
+            .filter(|one| !self.shuns.industry(one.at) && !self.beside.refused.industry(one.at))
+            .collect()
+    }
+
+    /// Puts money into an industry that stands: the best yield, if it can be paid and pays back
+    /// in time. `keep` dollars are kept for the goal. `idle` says that no line wants the money.
+    pub(super) fn buy_industry(&mut self, goal: &Goal, left: f64, keep: f64, idle: bool) -> bool {
+        let bounds = self.for_industry(goal, left, keep, idle);
+        bounds.is_some_and(|bounds| self.buy_best(goal, left, bounds, |_| true))
+    }
+
+    /// The least that an industry should yield for that, and the most it may cost; `None` where
+    /// none is bought this month.
+    pub(super) fn for_industry(
+        &self,
+        goal: &Goal,
+        left: f64,
+        keep: f64,
+        idle: bool,
+    ) -> Option<(f64, f64)> {
+        let rules = self.session.industry_rules()?;
         // An industry's worth shows once a year.
         if rules.bars_buying || !self.month().is_multiple_of(3) || left < 1.5 {
-            return;
+            return None;
         }
         let wants = |test: fn(&What) -> bool| goal.wants.iter().find(|want| test(&want.what));
         let counted = wants(|what| matches!(what, What::IndustryProfit(_)));
@@ -133,20 +161,16 @@ impl Player {
         };
         // The railway earns first.
         if !idle && self.month() < 24 {
-            return;
+            return None;
         }
         let share = if idle || counted { 1.0 } else { 0.4 };
-        for _ in 0..A_MONTH {
-            let most = (self.spare() - keep) * share;
-            if !self.buy_best(goal, left, (least, most), |_| true) {
-                return;
-            }
-        }
+        let most = (self.spare() - keep) * share;
+        Some((least, most))
     }
 
     /// What an industry should earn in a year: the mean of its last two full years,
     /// the last one twice.
-    fn expected(&self, one: &IndustryView) -> f64 {
+    pub(super) fn expected(&self, one: &IndustryView) -> f64 {
         match self.year() - one.books.built {
             0 => 0.0,
             1 => one.books.profit(1),

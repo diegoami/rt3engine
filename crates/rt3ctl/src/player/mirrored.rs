@@ -56,7 +56,7 @@ impl Player {
     /// The month's work, once it knows how things stand.
     fn work(&mut self) {
         if self.session.outcome() == Outcome::Pending {
-            self.manage(false);
+            self.work_a_month(false);
         }
     }
 

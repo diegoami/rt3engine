@@ -134,6 +134,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `speed` | for the yearly record; the goal pane for a medal | the goal pane | shown |  |
 | `standing` | how each condition of a medal stands; that of the loss is read by `scripted` alone | the goal pane is made by the same code | shown |  |
 | `standing_of` | the points with countries and the losses that a map's events name (#754), for the goal in words; the player does not decide by them | the goal pane shows the points, and the briefing the losses | shown |  |
+| `state_digest` | beside a person (`player/together.rs`): whether its own copy still is the game that is played | nobody needs it: it tells nothing of the map and decides nothing | no sight |  |
 | `station_places` | which of its stations hang together | the map | shown |  |
 | `station_price` | what a station of a size costs | the pane that builds them | shown | the preview gives the cost |
 | `station_reach` | how many houses a station at a place would reach | the preview of a station counts them | shown | the preview shows the reach and the buildings in it |
@@ -175,6 +176,8 @@ house is gone, whether the draft of the line goes through, and what both cost
 (`lay_where_houses_go`). **No day passes on the copy**, so it cannot say what time brings; the bot
 stops if one did, and a test holds the date. It keeps the copy only where the line is laid, and
 then the game holds the same orders as if they had been given there.
+
+**Beside a person** ([together-v1.md](together-v1.md)) the bot does each step of its month on a copy before it proposes it, and what it proposes beside that too. No day passes there either, so nobody learns what comes: what a line costs and what its stations would show, a person finds out by building it and taking it back on the same day. **What a person cannot take back is not told:** how the vote on an offer for another company would end is left out, and a question that the map asks because of a step is shown only after the step was taken.
 
 ## Functions that are handed the whole game
 
