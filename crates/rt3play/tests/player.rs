@@ -243,13 +243,15 @@ fn a_medal_that_is_given_from_a_year_on_is_still_played_for_after_it() {
     // still comes to a medal on three of them (`docs/evidence/bot-houses-v1.md`). With version
     // 11 (`docs/evidence/bot-branch-v1.md`) those are seeds 8, 10 and 13. Seed 10, which stood
     // here with a silver in September 1929, has it in January 1928, on the first day that gives
-    // medals, and shows nothing of what is meant here any more; seed 8, with a silver in the
-    // fifth and last year that gives them, shows best that it plays on.
-    // Since a train can be famous (`trains` 11) it is a month sooner.
-    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 8, true).expect("a start");
-    let watched = bot(start, "Rhodes Unfinished", 8, &mut |_, _| true);
+    // medals, and shows nothing of what is meant here any more; seed 8 has a silver in the fifth
+    // and last year that gives them. With version 14 (`docs/evidence/bot-yield-v1.md`) seed 10
+    // alone of these comes to a medal, a gold in December 1927. Of the four starts of its trial
+    // three do, and seed 462, with a silver in the second year that gives them, shows it now.
+    // With famous trains (`trains` 11) beside it that silver comes in March and not in June.
+    let start = new_map_session(&home, "Rhodes Unfinished", 1_200, 462, true).expect("a start");
+    let watched = bot(start, "Rhodes Unfinished", 462, &mut |_, _| true);
     let (rhodes, _) = watched.expect("a play");
-    assert_eq!(rhodes.outcome().describe(), "silver in September 1932");
+    assert_eq!(rhodes.outcome().describe(), "silver in March 1929");
     // In its last five years it goes on buying and does not run down.
     let from = rhodes.tick() - 5 * 12 * 30;
     let orders = rhodes.orders().iter().filter(|one| one.at_tick >= from);

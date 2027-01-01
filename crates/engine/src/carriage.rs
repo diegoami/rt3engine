@@ -734,6 +734,9 @@ pub struct Carriage {
     /// What left each station and came to it, by the month, the game's first as the thirteenth:
     /// twelve were before it. A view, not in the digest.
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
+    /// The loads of each cargo that left a station and that came to it since the beginning, by the
+    /// station and the cargo. A view, in no digest.
+    hauls: BTreeMap<(usize, usize), [f64; 2]>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
     /// The version of the freight's own rules, from the start on.
@@ -755,6 +758,9 @@ pub(crate) struct Counts {
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
     miles: BTreeMap<i32, [f64; 2]>,
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
+    /// The loads of each cargo that left a station and that came to it since the beginning, by the
+    /// station and the cargo. A view, in no digest.
+    hauls: BTreeMap<(usize, usize), [f64; 2]>,
     abroad: Hauls,
     speeds: Option<Speeds>,
 }
@@ -780,6 +786,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
+            hauls: BTreeMap::new(),
             abroad: None,
             speeds: None,
             version: 1,
@@ -817,6 +824,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
+            hauls: BTreeMap::new(),
             abroad: self.abroad.as_ref().map(|abroad| Abroad {
                 map: Arc::clone(&abroad.map),
                 stations: BTreeMap::new(),
@@ -907,6 +915,7 @@ impl Carriage {
         std::mem::swap(&mut self.counts, &mut other.loads);
         std::mem::swap(&mut self.takings, &mut other.takings);
         std::mem::swap(&mut self.traffic, &mut other.traffic);
+        std::mem::swap(&mut self.hauls, &mut other.hauls);
         std::mem::swap(&mut self.miles, &mut other.miles);
         std::mem::swap(&mut self.speeds, &mut other.speeds);
         if let Some(abroad) = &mut self.abroad {
@@ -1277,6 +1286,15 @@ impl Carriage {
         lately.fold(Traffic::default(), |sum, (_, one)| sum.and(*one))
     }
 
+    /// The loads of each cargo that left a station and that came to it with the company's trains
+    /// since the game began. What left counts when it is paid, at the end of its way.
+    pub fn hauls(&self, station: usize) -> Vec<(String, [f64; 2])> {
+        let all = self.hauls.range((station, 0)..=(station, usize::MAX));
+        let names = &self.opening.freight.map().cargo;
+        all.map(|((_, cargo), loads)| (names[*cargo].name.clone(), *loads))
+            .collect()
+    }
+
     fn month_of(&self, tick: u64) -> u32 {
         (tick / u64::from(self.ticks_per_month.max(1))) as u32 + 12
     }
@@ -1636,6 +1654,8 @@ impl Carriage {
                 let months = self.traffic.entry(station).or_default();
                 let sum = months.entry(month).or_default();
                 *sum = sum.and(Traffic { out, into });
+                let hauls = self.hauls.entry((station, car.cargo)).or_default();
+                *hauls = [hauls[0] + out[0], hauls[1] + into[0]];
                 months.retain(|one, _| one + 12 > month);
             }
             self.counts[car.cargo].year += car.loads;
