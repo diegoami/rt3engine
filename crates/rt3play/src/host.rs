@@ -2919,9 +2919,21 @@ impl SessionHost {
         );
         if !lost && self.session.company_lost().is_some() {
             let Guide { served, joined, .. } = self.guide_to(train, running);
-            let next = match self.session.may_found() {
-                true => "You run no company any more, and can found another.",
-                false => "You run no company any more. The scenario goes on without one.",
+            let year = self.session.date().map_or(0, |date| date.year as i32);
+            let goal = self.goal();
+            let ends = goal.and_then(|goal| lost_without_a_company(&goal, year));
+            let next = match (self.session.may_found(), ends) {
+                (true, None) => "You run no company any more, and can found another.".to_string(),
+                (true, Some(when)) => format!(
+                    "You run no company any more, and can found another. Without one this map is \
+                     lost {when}."
+                ),
+                (false, None) => {
+                    "You run no company any more. The scenario goes on without one.".to_string()
+                }
+                (false, Some(when)) => {
+                    format!("You run no company any more. Without one this map is lost {when}.")
+                }
             };
             return Guide {
                 town: None,
@@ -2929,7 +2941,7 @@ impl SessionHost {
                 joined,
                 train,
                 running,
-                next: next.to_string(),
+                next,
                 meanwhile: Vec::new(),
             };
         }
@@ -4831,6 +4843,12 @@ impl SessionHost {
             bars: crate::words::bars(session.build_bars()),
             sows: session.seeded().is_some(),
             lost: goal.as_ref().filter(|_| pending).and_then(|goal| goal.lost),
+            losses: goal
+                .as_ref()
+                .filter(|_| pending)
+                .map_or(Vec::new(), |goal| {
+                    ways_to_lose(goal, session.goes_on_without_a_company())
+                }),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
@@ -5693,4 +5711,34 @@ fn in_reach(reach: &StationReach) -> String {
     };
     let others = count(reach.others, "other");
     format!("Reaches {}, {others}", count(reach.houses, "house"))
+}
+
+/// When a map is lost for one who runs no company, said in a year: some do not forgive it.
+fn lost_without_a_company(goal: &goal::Goal, year: i32) -> Option<String> {
+    let loss = (goal.losses.iter()).find(|loss| loss.words.ends_with(NO_COMPANY))?;
+    let (when, _) = loss.words.split_once(", ")?;
+    let begins = when.starts_with("as ");
+    Some(match loss.first.filter(|first| *first > year) {
+        Some(_) => when.to_string(),
+        None if begins => "as the next year begins".to_string(),
+        None => "as this month ends".to_string(),
+    })
+}
+
+/// What the losses of a map end with where it does not forgive that the player runs no company.
+const NO_COMPANY: &str = "if you run no company";
+
+/// The ways to lose that a player is told of, the earliest first. All of them are without a
+/// medal, which is won before. Where a game does not go on without a company, whoever loses
+/// theirs has lost every scenario, so the maps that say so ask nothing more.
+fn ways_to_lose(goal: &goal::Goal, goes_on: bool) -> Vec<String> {
+    let company = [NO_COMPANY, "if no company is left"];
+    let told = |loss: &&goal::Loss| goes_on || !company.iter().any(|one| loss.words.ends_with(one));
+    let mut losses: Vec<&goal::Loss> = goal.losses.iter().filter(told).collect();
+    losses.sort_by_key(|loss| loss.first);
+    let words = losses.iter().map(|loss| loss.words.as_str());
+    words
+        .map(|words| words.strip_suffix(", without a medal").unwrap_or(words))
+        .map(str::to_string)
+        .collect()
 }

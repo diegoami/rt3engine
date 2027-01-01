@@ -1144,6 +1144,9 @@ pub struct ChromeState {
     pub sows: bool,
     /// The year in which the scenario is lost by its date, without a medal till then.
     pub lost: Option<i32>,
+    /// The map's other ways to lose it, without a medal too, each as
+    /// `as 1890 ends, without ...` (#754).
+    pub losses: Vec<String>,
     /// The conditions of a scenario judged by its map's own rules, and whether
     /// each holds; empty for another.
     pub steps: Vec<(String, bool)>,
@@ -1208,6 +1211,7 @@ impl Default for ChromeState {
             objective: None,
             medals: Vec::new(),
             lost: None,
+            losses: Vec::new(),
             unjudged: None,
             bars: None,
             sows: false,

@@ -164,7 +164,8 @@ fn a_medal_says_all_that_it_asks() {
     let told = goal(&session).expect("a goal");
     let words = "no more than 5 years from 1967 on ending with a line missing";
     assert!(told.medals[0].contains(words), "{}", told.medals[0]);
-    assert!(told.steps.contains(&(format!("0 so far, {words}"), true)));
+    let step = "0 of 5 years with a line missing".to_string();
+    assert!(told.steps.contains(&(step, true)), "{:?}", told.steps);
     let told = goal(&begin("Mexico").expect("a game")).expect("a goal");
     assert!(told.medals[0].starts_with("Gold from 1895, industry profit $7,500K by 1890"));
     let told = goal(&begin("Southern Pacific").expect("a game")).expect("a goal");

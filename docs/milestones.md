@@ -667,7 +667,7 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 - **That a win here is a win in the original.** Two scenarios, *Crossing the Alps* and *Britain*, were won there by a script that followed the bot's plan, in a few starts. The bot itself has won no game there.
 - **That it plays like the original in every number.** What was measured, and what is *declared* instead, stands in `docs/evidence/`.
 - To go on without a company, and found another, after losing one: the original allows it, here the scenario is lost.
-- The goal of *Alternate USA* told in full: its loads count anew each year for a standing with nine countries, of which gold asks ten points; the window lists the loads as if once were enough. It is judged as the map has it.
+- For *Alternate USA*, what each of its nine countries gives a point for and takes one for: the window says how it is counted, that gold asks ten points with all nine, and how the player stands with each. *(Changed 2026-12-31, by the owner's decision: that its goal is not told in full stood here. It is told now, and so is what five more maps asked without a word, [goals-in-full-v1.md](evidence/goals-in-full-v1.md), #754.)*
 - *Go West!* with the whole economy: it keeps the rules of `v0.11.0`.
 - That a bot can win every scenario: it cannot play *Go West!* and *War Effort*, and has no medal yet on nine others.
 - That its pictures equal the original's.

@@ -132,7 +132,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `slopes_over` | `objective-1` and `scripted` alone: slopes and bends over every line between two towns that is not laid | the preview of track shows them for one line at a time, once it has something to start from | partly | the grade of track that is laid |
 | `speed` | for the yearly record; the goal pane for a medal | the goal pane | shown |  |
 | `standing` | how each condition of a medal stands; that of the loss is read by `scripted` alone | the goal pane is made by the same code | shown |  |
-| `standing_of` | the points with countries and the losses that a map's events name (#754), for the goal in words; the player does not decide by them | the goal pane shows the points; the losses not yet everywhere | shown |  |
+| `standing_of` | the points with countries and the losses that a map's events name (#754), for the goal in words; the player does not decide by them | the goal pane shows the points, and the briefing the losses | shown |  |
 | `station_places` | which of its stations hang together | the map | shown |  |
 | `station_price` | what a station of a size costs | the pane that builds them | shown | the preview gives the cost |
 | `station_reach` | how many houses a station at a place would reach | the preview of a station counts them | shown | the preview shows the reach and the buildings in it |

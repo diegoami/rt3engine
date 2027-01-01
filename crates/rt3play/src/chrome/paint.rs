@@ -2187,8 +2187,10 @@ impl Chrome {
         } else {
             "The clock is running."
         };
-        let lost = state.lost;
-        let lost = lost.map(|year| format!("Without a medal it is lost in {year}."));
+        let year = state.lost.map(|year| format!("in {year}"));
+        let lost: Vec<String> = year.into_iter().chain(state.losses.clone()).collect();
+        let lost =
+            (!lost.is_empty()).then(|| format!("Without a medal it is lost {}.", lost.join("; ")));
         let medals = state.medals.iter().cloned().chain(lost);
         let medals = medals.collect::<Vec<_>>().join("\n");
         let name = state.scenario.clone();

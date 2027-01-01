@@ -36,6 +36,10 @@ Silver has the same date and moment by the map's events; it was not tried apart.
 
 The scripted player has the loads as before (`goal_to_play`), so its games are the same.
 
-**Not told:** which events of *Alternate USA* move points beside the hauls, and that a point is lost for less than so many loads, but as data. Nothing of the maps for several players.
+## In the window
+
+The briefing says each way to lose, after the medals. In a game of `money` 5 or less, as in `v0.12.0`, **not the eight whose loss is to run no company or that none is left:** whoever loses their company has lost the scenario at once there, on every map. From `money` 6 on the scenario goes on ([without-a-company-v1.md](without-a-company-v1.md)), and these eight are said too. Who has lost their company on one of the six maps that ask for one is told when the scenario is lost by it.
+
+**Not told:** in the window, what a year gives and takes with each country of *Alternate USA*, and how often it came near on *Spanish Mainline*. The data has those; it does not have which events of *Alternate USA* move points beside the hauls. Nothing of the maps for several players.
 
 `crates/rt3ctl/tests/goal_in_full.rs` holds the words of all 41 maps, and a year of *Alternate USA* in which Louisiana is opened and gets nothing: one point less there, none elsewhere.

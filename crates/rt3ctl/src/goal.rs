@@ -337,7 +337,7 @@ pub(crate) fn goal_for(session: &Session, requested: Option<Medal>) -> Option<Go
                 let missed = Sum {
                     asked: words.clone(),
                     order: format!("Have {words}"),
-                    step: format!("{now} so far, {words}"),
+                    step: format!("{now} of {most} years with a line missing"),
                     done: one.holds == Some(true),
                     territory: None,
                     haul: None,

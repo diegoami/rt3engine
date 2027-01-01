@@ -1015,3 +1015,45 @@ fn a_seat_without_a_name_gets_one_from_the_maps_own_list() {
     }
     assert_eq!(founders("names-2"), Some(who));
 }
+
+/// Some maps do not forgive that the player runs no company (#754). Where it is looked at as a
+/// year begins, the scenario is lost at the turn of the year that took the company; where each
+/// month, the window says so for the month that is left.
+#[test]
+fn where_a_map_asks_for_a_company_the_window_says_when_it_is_lost() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the maps that ask for a company");
+        return;
+    };
+    let dismissed = |map: &str| {
+        let begun = rt3ctl::session_cmd::new_map_session(&home, map, 1_200, 7, true);
+        let mut session = begun.expect("a game");
+        while session.company_lost().is_none() {
+            session.step_ticks(1);
+            // The clock stands still before a question.
+            if let Some(event) = session.asked().map(|asked| asked.event.id) {
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                session.apply(answer).expect("answered");
+            }
+            assert!(
+                session.month() < 240,
+                "{map}: nobody dismisses who does nothing"
+            );
+        }
+        session
+    };
+    let pending = engine::session::Outcome::Pending;
+    let session = dismissed("California Island");
+    assert!(session.outcome().describe().starts_with("lost in January"));
+
+    let mut session = dismissed("Orient Express");
+    assert_eq!(session.outcome(), pending);
+    let next = opened(session.clone()).host.guide().next;
+    let words = "Without one this map is lost as this month ends.";
+    assert!(next.ends_with(words), "{next}");
+    let month = session.month();
+    while session.outcome() == pending {
+        session.step_ticks(1);
+        assert!(session.month() <= month + 1, "not lost");
+    }
+}
