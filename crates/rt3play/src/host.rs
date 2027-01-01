@@ -22,18 +22,23 @@
 //! log pair (`rt3ctl`'s `SessionStore`).
 
 mod aiming;
+mod alone;
 mod bank;
 mod cargo;
 mod cargomap;
+pub(crate) mod countries;
 pub(crate) use cargomap::colour as on_scale;
 mod book;
 mod bursts;
 mod clearing;
+mod exchange;
+mod founding;
 mod in_the_way;
 mod laying;
 mod motion;
 mod news;
 mod next;
+mod novelty;
 mod overlook;
 mod rivals;
 mod services;
@@ -42,6 +47,7 @@ mod standing;
 pub(crate) use standing::left_out;
 mod takedown;
 mod trains;
+mod views;
 mod works;
 
 use std::cell::RefCell;
@@ -74,7 +80,7 @@ use rt3_kit::profile::Profile;
 use rt3_kit::typed::plain_name;
 use rt3_kit::typed::Power;
 use rt3ctl::session_cmd::SessionStore;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::chrome::Named;
@@ -83,7 +89,9 @@ use crate::goal::{self, Goal};
 use crate::landmarks::Style;
 use crate::level;
 use crate::on_card::{self, Near, OnCard};
-pub(crate) use bank::{cents, count, done};
+pub(crate) use bank::{cents, count, done, shortened};
+pub(crate) use book::dollars;
+pub(crate) use exchange::MANY;
 
 use crate::railway::{
     BankPage, CargoSheet, EngineView, Larger, LedgerPage, Railway, RightsView, StationView,
@@ -363,6 +371,8 @@ pub struct SessionHost {
     /// The page of the company's or the player's money that is open, and the deal asked
     /// about.
     bank: (Option<BankPage>, Option<Deal>),
+    /// How the company is to be founded, while the window for it is open.
+    drafted: Option<crate::railway::Draft>,
     /// Whether the window lists the companies.
     companies: bool,
     /// The borders on the ground: the map's, which do not change.
@@ -389,7 +399,9 @@ pub struct SessionHost {
     /// down when that was told last.
     cars: Option<usize>,
     mishap: Option<Option<(u64, usize)>>,
-    sold: Option<(u32, BTreeSet<String>)>,
+    known: Option<novelty::Known>,
+    /// The views the player kept.
+    views: [Option<views::KeptView>; views::VIEWS],
     /// What the map said, in words.
     written: news::Written,
     /// Whether the choice of a train's cargo is open in the window.
@@ -742,6 +754,7 @@ impl SessionHost {
             overlook: None,
             overlooked: 0,
             bank: (None, None),
+            drafted: None,
             companies: false,
             borders,
             dealing: works::Dealing::default(),
@@ -754,7 +767,8 @@ impl SessionHost {
             engine: None,
             cars: None,
             mishap: None,
-            sold: None,
+            known: None,
+            views: [None; views::VIEWS],
             written: news::Written::default(),
             choosing: false,
             line: RefCell::default(),
@@ -805,7 +819,7 @@ impl SessionHost {
         self.leave_out(Vec::new(), None);
         self.news_read();
         // What came on sale and what broke down while one watched is no news now.
-        self.new_engines();
+        self.new_things();
         self.new_mishaps();
     }
 
@@ -1928,9 +1942,10 @@ impl SessionHost {
         if self.core.tool() != Tool::Track || self.taking_down() {
             return;
         }
-        let Some(goal) = self.goal() else {
+        if !self.plays_a_map() {
             return;
-        };
+        }
+        let pair = self.goal().map_or_else(Vec::new, |goal| goal.pair);
         self.route_notice = None;
         if self.core.track().draft().is_some() {
             self.route_notice =
@@ -1944,7 +1959,7 @@ impl SessionHost {
             return;
         }
         // A scenario that asks for goods or money names no towns to join.
-        if goal.pair.len() != 2 {
+        if pair.len() != 2 {
             self.route_notice = Some(match self.session.built_stations().len() {
                 0 | 1 => "Build two stations first, then Route joins them".to_string(),
                 _ => "Every station has its track".to_string(),
@@ -1952,7 +1967,7 @@ impl SessionHost {
             return;
         }
         let mut endpoints = [0; 2];
-        for (number, name) in endpoints.iter_mut().zip(&goal.pair) {
+        for (number, name) in endpoints.iter_mut().zip(&pair) {
             let Some(index) = self
                 .session
                 .built_stations()
@@ -2385,6 +2400,12 @@ impl SessionHost {
         })
     }
 
+    /// Sends a train at once to another of its stops, by its place among them.
+    pub fn send_to(&mut self, train: usize, stop: usize) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::HeadFor { train, stop })
+    }
+
     /// The button before a train of the list: the next priority for it, as in the original.
     pub fn next_priority(&mut self, train: usize) -> Result<(), ActionError> {
         let trains = self.session.trains();
@@ -2402,7 +2423,7 @@ impl SessionHost {
         let name = match what {
             Named::Train(train) => self.session.train_name(train),
             Named::Station(station) => self.session.station_name(station),
-            Named::State => None,
+            Named::State | Named::Town => None,
         };
         name.unwrap_or_default().to_string()
     }
@@ -2420,8 +2441,18 @@ impl SessionHost {
         self.apply(match what {
             Named::Train(train) => SessionOrder::NameTrain { train, name },
             Named::Station(station) => SessionOrder::NameStation { station, name },
-            Named::State => return Ok(()),
+            Named::State | Named::Town => return Ok(()),
         })
+    }
+
+    /// The towns of the map from A on, for the search. The second of each is for the kept games.
+    pub fn town_names(&self) -> Vec<(String, String)> {
+        let places = self.session.places().iter();
+        let mut all: Vec<_> = places
+            .map(|one| (one.name.clone(), String::new()))
+            .collect();
+        all.sort();
+        all
     }
 
     /// What a train is called: the name the player gave it, or its number.
@@ -2608,31 +2639,6 @@ impl SessionHost {
         let fresh = fresh.take_while(|one| Some((one.tick, one.train)) != known);
         let words: Vec<String> = fresh.map(words::mishap).collect();
         (!words.is_empty()).then(|| words.join(" "))
-    }
-
-    /// The locomotives that came on sale since this was asked last, in words for a
-    /// banner. The first time there is nothing new.
-    pub fn new_engines(&mut self) -> Option<String> {
-        let month = self.session.month();
-        if self.sold.as_ref().is_some_and(|(asked, _)| *asked == month) {
-            return None;
-        }
-        let offers = self.session.on_sale()?;
-        let costs = self.session.prices().is_some();
-        let known = self.sold.take();
-        let fresh: Vec<String> = offers
-            .iter()
-            .filter(|offer| {
-                let known = known.as_ref();
-                known.is_some_and(|(_, known)| !known.contains(&offer.name))
-            })
-            .map(|offer| match costs {
-                true => format!("{}, {}", offer.title, money(offer.price)),
-                false => offer.title.clone(),
-            })
-            .collect();
-        self.sold = Some((month, offers.into_iter().map(|offer| offer.name).collect()));
-        (!fresh.is_empty()).then(|| format!("New locomotive: {}", fresh.join("; ")))
     }
 
     /// What a train like the one the window is on is made of.
@@ -2917,6 +2923,36 @@ impl SessionHost {
             self.session.outcome(),
             engine::session::Outcome::Lost { .. }
         );
+        if !lost && self.session.company_lost().is_some() {
+            let Guide { served, joined, .. } = self.guide_to(train, running);
+            let ends = countries::lost_without_one(&self.session);
+            let next = match (self.session.may_found(), ends) {
+                (true, None) => {
+                    "You run no company any more, and can found another: click Company \
+                                 detail."
+                        .to_string()
+                }
+                (true, Some(when)) => format!(
+                    "You run no company any more, and can found another. Without one this map is \
+                     lost {when}."
+                ),
+                (false, None) => {
+                    "You run no company any more. Company detail says what you can do.".to_string()
+                }
+                (false, Some(when)) => {
+                    format!("You run no company any more. Without one this map is lost {when}.")
+                }
+            };
+            return Guide {
+                town: None,
+                served,
+                joined,
+                train,
+                running,
+                next,
+                meanwhile: Vec::new(),
+            };
+        }
         if let Some(idle) = idle.filter(|_| !lost) {
             // One is at work and another waits for its stops.
             let Guide { served, joined, .. } = self.guide_to(train, running);
@@ -3414,6 +3450,9 @@ impl SessionHost {
                     None => stops.len(),
                 }
                 .min(stops.len().saturating_sub(1));
+                // Which of them the train goes to, or goes to next from where it stands.
+                let bound = self.player_train().and_then(|id| session.bound_for(id));
+                let current = bound.unwrap_or(current);
                 // A train of several goes round its stops: the way back to the
                 // first is no stop of its own.
                 let ends = [stops.first(), stops.last()].map(|stop| stop.map(|s| s.station.slot));
@@ -3520,10 +3559,16 @@ impl SessionHost {
             money: session.has_money(),
             companies: self.company_rows(),
             bank: self.bank_view(),
+            exchange: self.open_market(),
+            founding: self.founding_view(),
+            may_found: self.may_found(),
+            emblem: session.emblem(),
             deal: self.deal_card(),
             rights: self.rights_for_sale(),
             wanted: self.wanted,
             cash: money(session.player().cash),
+            sandbox: session.sandbox(),
+            countries: self.countries(),
             industry: session.industry_rules().is_some(),
             siting: self.siting().is_some(),
             services: session.has_services(),
@@ -4482,6 +4527,9 @@ impl SessionHost {
                 Priority::Stopped => format!("stopped train {train}"),
                 _ => format!("gave train {train} a {} priority", priority.word()),
             },
+            SessionOrder::SetSandbox(_) => "changed the sandbox".to_string(),
+            SessionOrder::FoundCompany { .. } => "founded your company".to_string(),
+            SessionOrder::HeadFor { train, .. } => format!("sent train {train} to another stop"),
             SessionOrder::NameTrain { train, .. } => format!("named train {train}"),
             SessionOrder::NameStation { .. } => "named a station".to_string(),
             SessionOrder::TakeDownTrack { .. } => "took down track".to_string(),
@@ -4797,9 +4845,15 @@ impl SessionHost {
                 Some(date) => date.to_string(),
                 None => format!("tick {} month {}", session.tick(), session.month()),
             }),
-            // A sandbox has no use for money, and a save's is not decoded.
+            // A sandbox has no use for money, and a save's is not decoded. The original shows
+            // the time of day in its place.
             cash: Some(match (session.prices(), session.scenario_start()) {
+                (None, Some(_)) if session.sandbox().is_some() => self.time_of_day(),
                 (None, Some(_)) => "Sandbox".to_string(),
+                // Who has no company has their own money left.
+                _ if session.without_a_company().is_some() => {
+                    money(session.purse().map_or(0.0, |purse| purse.cash as f64))
+                }
                 _ => money(session.player().cash),
             }),
             costs: session.prices().is_some(),
@@ -4815,7 +4869,9 @@ impl SessionHost {
             losses: goal
                 .as_ref()
                 .filter(|_| pending)
-                .map_or(Vec::new(), ways_to_lose),
+                .map_or(Vec::new(), |goal| {
+                    ways_to_lose(goal, session.goes_on_without_a_company())
+                }),
             steps: goal.as_ref().map_or(Vec::new(), |goal| goal.steps.clone()),
             outcome: goal.as_ref().map(|_| session.outcome().describe()),
             outcome_title: goal.as_ref().and_then(|_| match session.outcome() {
@@ -5152,6 +5208,24 @@ impl SessionHost {
         Some(f64::from(strength) / 255.0 * gpu3d::daylight::STORM)
     }
 
+    /// The time of day that the light is of, in steps of ten minutes: `07:10`.
+    fn time_of_day(&self) -> String {
+        let hour = self.glow.hour(self.months_run().unwrap_or(0.0));
+        let tens = (hour * 6.0).round() as u32 % (24 * 6);
+        format!("{:02}:{}0", tens / 6, tens % 6)
+    }
+
+    /// Whether a scenario is played, or a sandbox on its map, which asks for nothing.
+    fn plays_a_map(&self) -> bool {
+        self.session.sandbox().is_some() || self.goal().is_some()
+    }
+
+    /// Changes the rules of a sandbox.
+    pub fn set_sandbox(&mut self, chosen: engine::session::Sandbox) -> Result<(), ActionError> {
+        self.flush()?;
+        self.apply(SessionOrder::SetSandbox(chosen))
+    }
+
     /// How many months the game has run, between two ticks too.
     fn months_run(&self) -> Option<f64> {
         let month = 28.0 * 1440.0;
@@ -5170,9 +5244,9 @@ impl SessionHost {
 
     /// Holds the light at noon, or lets it go by from dawn to night and on; and has nights
     /// so many percent brighter. A grade of weather, 0 clear to 8 storms, may be held too.
-    pub fn set_light(&mut self, noon: bool, brighter: u32, weather: Option<u32>) {
+    pub fn set_light(&mut self, hour: Option<u32>, brighter: u32, weather: Option<u32>) {
         let held = weather.map(f64::from);
-        self.glow.set(noon, f64::from(brighter) / 100.0, held);
+        self.glow.set(hour, f64::from(brighter) / 100.0, held);
     }
 
     /// The world as the graphics card draws it; `None` where it does not.
@@ -5521,7 +5595,8 @@ impl SessionHost {
         let mut taken = self.captions.clone();
         // Names would grow with the picture while the view flies.
         let flies = self.lens > 1.05 && !self.in_perspective();
-        if let Some(goal) = self.goal().filter(|_| !flies) {
+        if self.plays_a_map() && !flies {
+            let cities = self.goal().map_or_else(Vec::new, |goal| goal.cities);
             // Every town has its name, the objective's in large letters: a
             // line that has to earn starts between two near ones. From far
             // away the objective's come first and the others have what room
@@ -5529,7 +5604,7 @@ impl SessionHost {
             let detail = f64::from(view.px_per_cell()) * self.lens;
             let near = view.px_per_cell() >= NAMES_FROM;
             let some = view.px_per_cell() >= SOME_NAMES_FROM;
-            let of_goal = |place: &&Place| goal.cities.contains(&place.name);
+            let of_goal = |place: &&Place| cities.contains(&place.name);
             // Nor is one far to seek that pays who connects it.
             let offers: BTreeMap<&str, i64> = self
                 .session
@@ -5680,12 +5755,27 @@ fn in_reach(reach: &StationReach) -> String {
     format!("Reaches {}, {others}", count(reach.houses, "house"))
 }
 
+/// When a map is lost for one who runs no company, said in a year: some do not forgive it.
+fn lost_without_a_company(goal: &goal::Goal, year: i32) -> Option<String> {
+    let loss = (goal.losses.iter()).find(|loss| loss.words.ends_with(NO_COMPANY))?;
+    let (when, _) = loss.words.split_once(", ")?;
+    let begins = when.starts_with("as ");
+    Some(match loss.first.filter(|first| *first > year) {
+        Some(_) => when.to_string(),
+        None if begins => "as the next year begins".to_string(),
+        None => "as this month ends".to_string(),
+    })
+}
+
+/// What the losses of a map end with where it does not forgive that the player runs no company.
+const NO_COMPANY: &str = "if you run no company";
+
 /// The ways to lose that a player is told of, the earliest first. All of them are without a
-/// medal, which is won before. Whoever loses their company has lost every
-/// scenario here, so the maps that say so ask nothing more.
-fn ways_to_lose(goal: &goal::Goal) -> Vec<String> {
-    let company = ["if you run no company", "if no company is left"];
-    let told = |loss: &&goal::Loss| !company.iter().any(|one| loss.words.ends_with(one));
+/// medal, which is won before. Where a game does not go on without a company, whoever loses
+/// theirs has lost every scenario, so the maps that say so ask nothing more.
+fn ways_to_lose(goal: &goal::Goal, goes_on: bool) -> Vec<String> {
+    let company = [NO_COMPANY, "if no company is left"];
+    let told = |loss: &&goal::Loss| goes_on || !company.iter().any(|one| loss.words.ends_with(one));
     let mut losses: Vec<&goal::Loss> = goal.losses.iter().filter(told).collect();
     losses.sort_by_key(|loss| loss.first);
     let words = losses.iter().map(|loss| loss.words.as_str());

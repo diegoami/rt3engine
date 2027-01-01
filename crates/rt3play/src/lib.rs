@@ -46,6 +46,7 @@ mod level;
 mod live;
 pub mod log;
 pub mod news;
+pub mod novelty;
 pub mod on_card;
 pub mod options;
 pub mod originals;
@@ -116,6 +117,14 @@ pub enum HostKey {
     Log,
     /// Puts the panels away, or brings them back (`Tab`): the controls', not an event.
     Panels,
+    /// Asks for a town by its first letters (`F`), and goes to the next or the one before of
+    /// what the pane is about (`Page Down`, `Page Up`): the controls', not events.
+    FindTown,
+    Beside(i32),
+    /// Goes back to a view the player kept, by its figure, and keeps the one now: the
+    /// controls', not events.
+    LookAgain(usize),
+    KeepView(usize),
     /// Turns the Station tool's heading by this many steps (milestone 10,
     /// claim C5): the core's `turn_station`, not an event.
     TurnStation(i32),
@@ -712,6 +721,10 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         | HostKey::Industry
         | HostKey::Log
         | HostKey::Panels
+        | HostKey::FindTown
+        | HostKey::Beside(_)
+        | HostKey::LookAgain(_)
+        | HostKey::KeepView(_)
         | HostKey::TurnStation(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),

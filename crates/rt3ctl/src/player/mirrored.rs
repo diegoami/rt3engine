@@ -97,7 +97,9 @@ impl Player {
         let mut refused: Vec<(Shunned, u32)> = Vec::new();
         let mut count = [0usize; 2];
         let mut months = 0;
-        while !game.finished() && game.outcome() == Outcome::Pending {
+        let plays =
+            |game: &Session| game.outcome() == Outcome::Pending && game.company_lost().is_none();
+        while !game.finished() && plays(&game) {
             let known = game.orders().len();
             let shuns = refused.iter().filter(|(_, until)| *until > months);
             let shuns = Shuns(shuns.map(|(one, _)| one.clone()).collect());

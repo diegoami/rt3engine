@@ -59,6 +59,7 @@ mod destroy;
 mod double;
 mod ending;
 mod events;
+mod famous;
 mod fleet;
 mod haulage;
 mod industry;
@@ -70,6 +71,7 @@ mod progress;
 mod pull;
 mod quick;
 mod rivals;
+mod sandbox;
 mod seats;
 mod seeding;
 mod services;
@@ -89,19 +91,25 @@ pub use double::{
     build_bars_version, DoubleRefusal, Doubled, WireRefusal, Wired, BUILD_BARS_VERSION,
     TRACK_LIMIT_VERSION,
 };
+pub use ending::WithoutCompany;
 pub use events::{Asked, ChoiceRefusal, Said, Voice};
+pub use famous::Fame;
 pub use fleet::{
     CargoRefusal, LeastCars, Priority, TrainOperating, TrainStatus, Work, KEEPS_ITS_GOODS,
     TRAINS_VERSION, VEHICLE_SPACE,
 };
 pub use haulage::Haulage;
 pub use industry::{BuiltIndustry, IndustryView, Trade};
+pub use money::{FoundingRefusal, EMBLEMS};
 use names::Names;
 pub use names::{NameRefusal, LONGEST_NAME};
 pub use overview::{train_share, works_share, Overlook, Overlooked};
 pub use progress::{named, Before};
 pub use pull::{Mishap, Pace};
 pub use rivals::{ChairOutlook, CompanyNews, Outlook, RivalView, ShareDeals, Vote, Wealth};
+pub use sandbox::{
+    Sandbox, SandboxRefusal, SANDBOX_VERSION, SANDBOX_YEAR, SANDBOX_YEARS, YEAR_STEP,
+};
 pub use seats::Seat;
 pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
@@ -520,6 +528,8 @@ pub struct Session {
     rivals: Option<Box<rivals::Rivals>>,
     /// The level of difficulty: a boot input; `None` in a sandbox and in older games.
     level: Option<Level>,
+    /// What is chosen of a sandbox: a boot input, which an order changes.
+    sandbox: Option<sandbox::Chosen>,
     /// The company in whose place the session works just now, which is another's than the
     /// player's: its trains, track and books are then where the player's are else. Never
     /// outside a step.
@@ -1264,6 +1274,20 @@ pub enum SessionOrder {
     /// Says who goes first where a train meets another, or stops it where it is, in a game
     /// with several trains. It holds from the next tick on.
     SetPriority { train: usize, priority: Priority },
+    /// Chooses anew in a sandbox what is on sale, whether trains break down and whether towns
+    /// change by themselves.
+    SetSandbox(Sandbox),
+    /// Founds the player's company before anything else, in place of the one that is proposed:
+    /// what they put in and what the public does, its name or an empty one, and its emblem.
+    FoundCompany {
+        own: i64,
+        outside: i64,
+        name: String,
+        emblem: u8,
+    },
+    /// Sends a train at once to another of its stops, by its place among them. What it has
+    /// aboard loses by it ([`crate::carriage::Carriage::send_elsewhere`]).
+    HeadFor { train: usize, stop: usize },
     /// Gives a train of its own a name, or with an empty one its number back. No rule asks
     /// for it.
     NameTrain { train: usize, name: String },
@@ -1427,6 +1451,14 @@ impl SessionOrder {
             SessionOrder::SetPriority { train, priority } => {
                 format!("set-priority {train} {}", priority.word())
             }
+            SessionOrder::SetSandbox(chosen) => SessionOrder::sandbox_text(chosen),
+            SessionOrder::FoundCompany {
+                own,
+                outside,
+                name,
+                emblem,
+            } => format!("found-company {own} {outside} {emblem} {}", escape(name)),
+            SessionOrder::HeadFor { train, stop } => format!("head-for {train} {stop}"),
             SessionOrder::NameTrain { train, name } => {
                 format!("name-train {train} {}", escape(name))
             }
@@ -1659,6 +1691,12 @@ pub enum Refusal {
     Retire(RetireRefusal),
     /// `ReplaceLocomotive` was refused, for the named reason.
     Replace(ReplaceRefusal),
+    /// `SetSandbox` was refused, for the named reason.
+    Sandbox(SandboxRefusal),
+    /// `FoundCompany` was refused, for the named reason.
+    Founding(FoundingRefusal),
+    /// `HeadFor` was refused, for the named reason.
+    Head(HeadRefusal),
     /// `NameTrain` or `NameStation` was refused, for the named reason.
     Name(NameRefusal),
     /// Something was not taken down, for the named reason.
@@ -1695,6 +1733,9 @@ impl Refusal {
             Refusal::Station(reason) => reason.name(),
             Refusal::Retire(reason) => reason.name(),
             Refusal::Replace(reason) => reason.name(),
+            Refusal::Sandbox(reason) => reason.name(),
+            Refusal::Founding(reason) => reason.name(),
+            Refusal::Head(reason) => reason.name(),
             Refusal::Name(reason) => reason.name(),
             Refusal::TakeDown(reason) => reason.name(),
             Refusal::Double(reason) => reason.name(),
@@ -1776,6 +1817,40 @@ impl RetireRefusal {
             RetireRefusal::OneTrain => "OneTrain",
             RetireRefusal::UnknownTrain { .. } => "UnknownTrain",
             RetireRefusal::Barred => "RetiringBarred",
+        }
+    }
+}
+
+/// Why a `HeadFor` was refused, in the order the session checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeadRefusal {
+    /// The game has one train at a time.
+    OneTrain,
+    /// The company has no such train.
+    UnknownTrain { train: usize },
+    /// It has no stops, or no way to them.
+    NoStops,
+    /// It has only so many.
+    UnknownStop { stop: usize, count: usize },
+    /// It goes there already.
+    BoundForIt,
+    /// It stands there.
+    StandsThere,
+    /// No track leads there from where it is, or no wire hangs over it.
+    NoWay,
+}
+
+impl HeadRefusal {
+    /// The reason's name, as the message area shows it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            HeadRefusal::OneTrain => "OneTrain",
+            HeadRefusal::UnknownTrain { .. } => "UnknownTrain",
+            HeadRefusal::NoStops => "NoStops",
+            HeadRefusal::UnknownStop { .. } => "UnknownStop",
+            HeadRefusal::BoundForIt => "BoundForIt",
+            HeadRefusal::StandsThere => "StandsThere",
+            HeadRefusal::NoWay => "NoWay",
         }
     }
 }
@@ -2025,6 +2100,7 @@ impl Session {
             aside: Aside::default(),
             rivals: None,
             level: None,
+            sandbox: None,
             guest: None,
             grown: None,
             lost: None,
@@ -2133,6 +2209,7 @@ impl Session {
             aside: Aside::default(),
             rivals: None,
             level: None,
+            sandbox: None,
             guest: None,
             grown: None,
             lost: None,
@@ -2198,9 +2275,9 @@ impl Session {
         Some(self)
     }
 
-    /// The map's own rules, for a session judged by them.
+    /// The map's own rules, for a session judged by them. A sandbox is not.
     pub fn scenario_rules(&self) -> Option<&ScenarioRules> {
-        self.scenario.as_deref()
+        self.scenario.as_deref().filter(|_| self.looks_at_events())
     }
 
     /// The number of the game: the same one, with the same start and orders, is the same game.
@@ -2216,7 +2293,7 @@ impl Session {
     /// Whether the session can answer everything a verdict of its rules hangs
     /// on. A verdict that cannot be answered is never given.
     pub fn can_judge(&self, verdict: Verdict) -> bool {
-        self.scenario.as_ref().is_some_and(|scenario| {
+        self.scenario_rules().is_some_and(|scenario| {
             let known = |measure, cargo: Option<&[u8]>| {
                 let ever = Period::LifeToDate;
                 measure == Measure::Difficulty && self.level.is_some()
@@ -2270,7 +2347,8 @@ impl Session {
 
     /// How each condition of a verdict of the rules stands now.
     pub fn standing(&self, verdict: Verdict) -> Vec<Standing<'_>> {
-        let (Some(scenario), Some(start), Some(date)) = (&self.scenario, self.start, self.date())
+        let (Some(scenario), Some(start), Some(date)) =
+            (self.scenario_rules(), self.start, self.date())
         else {
             return Vec::new();
         };
@@ -2959,7 +3037,11 @@ impl Session {
     pub fn on_sale_with(&self, wire: bool) -> Option<Vec<Offer>> {
         let (trade, date) = (self.trade.as_ref()?, self.date()?);
         let when = (date.year, date.month);
-        let mut offers = trade.market.on_sale_to(wire, when, &trade.effects);
+        let whenever = self.sandbox().is_some_and(|chosen| chosen.any_locomotive);
+        let mut offers = match whenever {
+            true => trade.market.on_sale_whenever(wire, &trade.effects),
+            false => trade.market.on_sale_to(wire, when, &trade.effects),
+        };
         if self.has_events() {
             for offer in &mut offers {
                 offer.upkeep *= self.dearness_of("maintenance", &offer.name) * self.kept_at();
@@ -4265,10 +4347,12 @@ impl Session {
                 | SessionOrder::BuildTracksideStation { .. }
         );
         // The original's clock and player wait before a choice. Raising the horizon
-        // is no move of the game.
+        // is no move of the game, and a company is founded before the game asks.
         let waits = !matches!(
             order,
-            SessionOrder::AnswerChoice { .. } | SessionOrder::SetHorizon { .. }
+            SessionOrder::AnswerChoice { .. }
+                | SessionOrder::SetHorizon { .. }
+                | SessionOrder::FoundCompany { .. }
         );
         if let Some(asked) = self.asked().filter(|_| waits) {
             let event = asked.event.id;
@@ -4539,6 +4623,23 @@ impl Session {
             SessionOrder::SetPriority { train, priority } => {
                 self.has_train(train).map_err(Refusal::Retire)?;
                 self.set_priority(train, priority);
+            }
+            SessionOrder::SetSandbox(chosen) => {
+                self.set_sandbox(chosen).map_err(Refusal::Sandbox)?;
+            }
+            SessionOrder::FoundCompany {
+                own,
+                outside,
+                ref name,
+                emblem,
+            } => {
+                let (founding, name) = self
+                    .check_founding((own, outside), name, emblem)
+                    .map_err(Refusal::Founding)?;
+                self.found_company(founding, name, emblem);
+            }
+            SessionOrder::HeadFor { train, stop } => {
+                self.head_for(train, stop).map_err(Refusal::Head)?;
             }
             SessionOrder::NameTrain { train, ref name } => {
                 let name = self.check_train_name(train, name).map_err(Refusal::Name)?;
@@ -5221,6 +5322,7 @@ impl Session {
             if let Some(start) = &self.start {
                 writeln!(out, "scenario-start {}", start.year).unwrap();
             }
+            self.write_sandbox(true, &mut out);
             if let Some(calendar) = self.saved_calendar {
                 writeln!(out, "saved-calendar {}", calendar.minutes).unwrap();
             }
@@ -5513,6 +5615,7 @@ impl Session {
         if let Some(trade) = &self.trade {
             out.push_str(&trade.effects.canonical());
         }
+        self.write_sandbox(false, &mut out);
         self.write_events(&mut out);
         self.write_money(&mut out);
         self.aside.write(&mut out, "player");

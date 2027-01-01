@@ -62,6 +62,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `cities_connected` | how many towns are joined | the goal pane, *n of m towns joined* | shown |  |
 | `clone` | tries several bonds one after another on a copy of the game before a company is bought | the window quotes the next bond alone; a bond cannot be undone | partly |  |
 | `company_lost` | that the company is lost | the news | shown |  |
+| `company_lost_on` | the day it was lost, for the line that says how a play ended | the news | shown |  |
 | `cools_for` | how long no new offer can be made | the bank pane | shown |  |
 | `date` | the date | the clock | shown |  |
 | `deals_in_others` | whether shares of others are dealt in | the bank pane | shown |  |

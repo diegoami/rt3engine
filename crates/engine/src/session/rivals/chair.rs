@@ -8,8 +8,8 @@
 
 use super::*;
 use crate::freight::IndustryOwner;
-use crate::money::{Deal, MoneyRefusal, Quote};
-use rt3_kit::companies::{carries, Mood};
+use crate::money::{Deal, Loss, MoneyRefusal, Quote};
+use rt3_kit::companies::{carries, Finance, Founding, Mood, MONTH_MINUTES};
 
 /// This vote's own stream of random numbers.
 const DRAWS: u64 = 0x6368_6169_725f_3a00;
@@ -71,7 +71,7 @@ impl Session {
         if self.bars().unwrap_or_default().takeover {
             return Err(MoneyRefusal::Barred);
         }
-        if self.company_lost().is_some() {
+        if self.company_lost().is_some() && !self.goes_on_without_a_company() {
             return Err(MoneyRefusal::NoCompany);
         }
         let one = self.chair_outlook(company);
@@ -124,7 +124,10 @@ impl Session {
     /// What the public thinks of the player beside the chairman it has.
     fn mood_for_the_chair(&self, one: &Rival) -> Option<Mood> {
         let theirs = one.seat.money.as_deref()?.books().performance;
-        let own = self.money.as_deref()?.books().performance;
+        let own = match self.company_lost() {
+            None => self.money.as_deref()?.books().performance,
+            Some(_) => self.reputation(),
+        };
         Some(Mood::for_a_chair(theirs, own))
     }
 
@@ -196,6 +199,8 @@ impl Session {
     fn change_chairs(&mut self, index: usize) {
         // What the game began with is asked of the player's place, which another gets now.
         self.boot_input_digest();
+        let lost = self.lost.take();
+        let reputation = self.reputation();
         self.settle_what_is_made(index);
         self.settle_what_is_built();
         self.as_rival(index, Session::settle_what_is_built);
@@ -228,7 +233,9 @@ impl Session {
             // that has it says what it is called.
             let known = one.seat.standing.as_ref().and_then(|all| all.own.as_ref());
             let known = known.map(|own| own.name.as_str());
-            let name = known.filter(|name| !name.is_empty()).unwrap_or(FIRST);
+            let given = self.names.company.take().map(|(name, _)| name);
+            let given = given.as_deref().or(known).filter(|name| !name.is_empty());
+            let name = given.unwrap_or(FIRST);
             one.seat.company.name = name.to_string();
         }
         one.name.clone_from(&one.seat.company.name);
@@ -276,9 +283,18 @@ impl Session {
 
         // What the shareholders think of the player goes with them too.
         let books = theirs.books_mut();
-        let standing = books.standing_of_who_leaves(year);
-        books.new_chairman(0, 0, year);
+        let standing = match lost {
+            Some(_) => reputation,
+            None => {
+                let standing = books.standing_of_who_leaves(year);
+                books.new_chairman(0, 0, year);
+                standing
+            }
+        };
         own.books_mut().new_chairman(super::PLAYER, standing, year);
+        if let Some((date, Loss::WoundUp)) = lost {
+            one.ended = Some(date);
+        }
 
         rivals.chairs.own = Some(company);
         rivals.railways.retain(|one| one.company != company);
@@ -308,6 +324,49 @@ impl Session {
         self.take_trains(None);
         self.count_track();
         self.let_it_stand();
+    }
+
+    /// Founds another company for a player who has lost theirs, and gives them its chair.
+    pub(in crate::session) fn found_another(&mut self, founding: Founding) {
+        // As in `change_chairs`, before there are others in a game that began without.
+        self.boot_input_digest();
+        self.know_others();
+        let (Some(date), Some(rivals)) = (self.date(), self.rivals.as_ref()) else {
+            return;
+        };
+        let start = Arc::clone(&rivals.start);
+        let last = rivals.all.iter().map(|one| one.id).max().unwrap_or(0);
+        let id = last.max(start.map.player_company).max(rivals.own() as u32) + 1;
+        let minutes = (date.year as i32 * 12 + i32::from(date.month) - 1) * MONTH_MINUTES;
+        let mut books = Finance::founded(id, date.year as u16, minutes, &founding);
+        books.chairman = 0;
+        let newcomer = Newcomer {
+            id,
+            name: String::new(),
+            books,
+            chairman: None,
+            cash: 0,
+            own_shares: 0,
+            others_shares: 0,
+            leans: level::without_a_person(0.0),
+        };
+        let company = self.rival(&start, newcomer, date.year, Railway::default());
+        if let Some(purse) = self.money.as_mut().map(|money| money.purse_mut()) {
+            purse.cash -= founding.paid;
+        }
+        let Some(rivals) = &mut self.rivals else {
+            return;
+        };
+        rivals.stakes.add(super::PLAYER, id, founding.founders);
+        rivals.all.push(company);
+        let index = rivals.all.len() - 1;
+        self.change_chairs(index);
+        let day = self.day();
+        self.go_through([crate::session::events::Moment::Judge {
+            trigger: rt3_kit::events::scenario::Trigger::CompanyStarted,
+            date: Some(date),
+            day,
+        }]);
     }
 
     /// Hands both companies what their industries earned and made up to now.

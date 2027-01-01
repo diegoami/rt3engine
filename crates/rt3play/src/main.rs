@@ -835,7 +835,7 @@ fn settle(
     let [times, _, card] = drawing.shown(host);
     chrome.tell_menu(card, times, clock.1);
     let set = chrome.options();
-    host.set_light(set.noon, set.night, set.weather);
+    host.set_light(set.hour, set.night, set.weather);
     host.set_trees_aside(set.trees_aside);
     kept.keep(chrome.options());
 }
@@ -1106,6 +1106,7 @@ fn bot(options: Options, map: &str) -> Result<(), String> {
             map,
             level: Default::default(),
             computer_players: 0,
+            start_year: None,
             seed: options.seed.unwrap_or_else(any_seed),
         };
         println!("the bot plays {}, --seed {}", setup.map, setup.seed);
@@ -1321,6 +1322,8 @@ fn play_in(
         Some(pair) => pair.is_played_by_you(&host),
         None => chrome.tell_only_opened(),
     }
+    host.read_views(&pair.map(Pair::views).unwrap_or_default());
+    let mut views = host.views_text();
     // How a game of the campaign ended stands on its page, once.
     let campaign = pair.filter(|pair| pair.is_of_the_campaign());
     let mut marked = None;
@@ -1355,8 +1358,9 @@ fn play_in(
 
     let clock = Instant::now();
     let mut edge = Edge::default();
-    let mut session_clock =
-        SessionClock::new(options.tick_ms.unwrap_or(500), host.goal().is_some());
+    // The player says when a game begins, of a sandbox too, which has no goal.
+    let waits = host.goal().is_some() || host.session().sandbox().is_some();
+    let mut session_clock = SessionClock::new(options.tick_ms.unwrap_or(500), waits);
     let paused = session_clock.paused();
     session_clock.run(set.speed, 0);
     session_clock.set_paused(paused, 0);
@@ -1396,6 +1400,7 @@ fn play_in(
             (&poll.pointer, poll.t_ms),
             screen.is_active(),
         );
+        chrome.hold_many(screen.shifted());
         let (routed, state) = window::poll(
             &mut chrome,
             &mut host,
@@ -1424,6 +1429,10 @@ fn play_in(
         if now != noted {
             note(&host);
             noted = now;
+        }
+        if let Some(pair) = pair.filter(|_| host.views_text() != views) {
+            views = host.views_text();
+            pair.keep_views(&views);
         }
         // Draw when something that shows has changed: the view, the
         // projection, the session's tick, the trains between two ticks, the

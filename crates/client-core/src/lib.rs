@@ -361,6 +361,12 @@ impl ClientCore {
         &self.view
     }
 
+    /// Looks from somewhere else at once.
+    pub fn set_view(&mut self, view: ViewState) {
+        self.view = view;
+        self.view_changed();
+    }
+
     pub fn tool(&self) -> Tool {
         self.tool
     }

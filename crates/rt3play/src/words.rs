@@ -5,9 +5,9 @@ use engine::industry::IndustryRefusal;
 use engine::money::MoneyRefusal;
 use engine::schedule::Train;
 use engine::session::{
-    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, Mishap, NameRefusal,
-    Pace, Refusal, ReplaceRefusal, RetireRefusal, TakeDownRefusal, TrainStatus, UndoRefusal,
-    WireRefusal,
+    BuyRefusal, CargoRefusal, ChoiceRefusal, DispatchRefusal, DoubleRefusal, FoundingRefusal,
+    HeadRefusal, Mishap, NameRefusal, Pace, Refusal, ReplaceRefusal, RetireRefusal,
+    TakeDownRefusal, TrainStatus, UndoRefusal, WireRefusal,
 };
 use engine::territory::{AccessRefusal, NoRights};
 use engine::track::{Refusal as TrackRefusal, StationRefusal};
@@ -367,7 +367,7 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::Money(reason) => return deal(reason),
         Refusal::NoCompany => (
             "You have no company any more",
-            "The scenario is lost. Open an earlier save, or begin again.",
+            "Without one you cannot build or run trains.",
         ),
         Refusal::Choice(ChoiceRefusal::Open { .. }) => (
             "You are asked something",
@@ -377,6 +377,31 @@ pub(crate) fn refusal(refusal: &Refusal) -> Words {
         Refusal::TakeDown(reason) => return take_down(reason),
         Refusal::Double(reason) => return double(reason),
         Refusal::Retire(_) => ("There is no such train", ""),
+        Refusal::Sandbox(_) => ("This is no sandbox", ""),
+        Refusal::Founding(reason) => {
+            return said(match reason {
+                FoundingRefusal::TooLate => (
+                    "Your company is founded",
+                    "How is said before anything else in a game.",
+                ),
+                FoundingRefusal::NotOffered { .. } => ("Nobody offers that sum", ""),
+                FoundingRefusal::Name(_) => ("The name cannot be written", "Take another."),
+                FoundingRefusal::NameTaken => ("Another company has that name", "Take another."),
+                FoundingRefusal::NoSuchEmblem { .. } => ("There is no such emblem", ""),
+            })
+        }
+        Refusal::Head(reason) => {
+            return said(match reason {
+                HeadRefusal::OneTrain | HeadRefusal::UnknownTrain { .. } => {
+                    ("There is no such train", "")
+                }
+                HeadRefusal::NoStops => ("It has no stops yet", "Give it some first."),
+                HeadRefusal::UnknownStop { .. } => ("It has no such stop", ""),
+                HeadRefusal::BoundForIt => ("It goes there already", ""),
+                HeadRefusal::StandsThere => ("It stands there", ""),
+                HeadRefusal::NoWay => ("No way leads there from where it is", ""),
+            })
+        }
         Refusal::Name(reason) => {
             return said(match reason {
                 NameRefusal::OneTrain | NameRefusal::UnknownTrain { .. } => {

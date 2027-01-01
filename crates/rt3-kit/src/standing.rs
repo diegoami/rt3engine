@@ -30,11 +30,17 @@ const PACE_AT: usize = 0x18e;
 /// and each fare is a fifth more by it (`0x004679b6`).
 const TRAIN_NAME_AT: usize = 0x69;
 const FAMOUS_AT: usize = 0x1a1;
-/// Its priority, 0 for one that the player has stopped, and what it is doing. It is broken
-/// down or crashed with one of these numbers (`0x004a71d0`).
+/// Its mean speed since it came to a stop.
+const MEAN_AT: usize = 0x199;
+/// A company's record of speed.
+const RECORD_AT: usize = 0x347;
+/// Its priority, 0 for one that the player has stopped; what it is doing, and for how many
+/// minutes still.
 const PRIORITY_AT: usize = 0xd8;
 const DOING_AT: usize = 0xe8;
-const BROKEN_DOWN: [i32; 5] = [0x0b, 0x0c, 0x0d, 0x11, 0x12];
+const MINUTES_AT: usize = 0xec;
+/// For how long it stands once it has run out (`0x004b1b2b`).
+const STANDS: f64 = 23_040.0;
 /// A train's accounts of ten years, this one first: what it brought, its upkeep and its fuel
 /// (`0x004a7270`), and what the years before came to of each (`0x004a72b0`).
 const TRAIN_YEARS_AT: [usize; 3] = [0x109, 0x131, 0x159];
@@ -56,6 +62,7 @@ const CAR_CARGO_AT: usize = 0x38c;
 const CAR_LOADS_AT: usize = 0x398;
 const CAR_VALUE_AT: usize = 0x39c;
 const CAR_KEPT_AT: usize = 0x3a0;
+const CAR_COST_AT: usize = 0x3a4;
 
 /// Everything that stands on a map and belongs to somebody.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -76,6 +83,8 @@ pub struct Owner {
     pub name: String,
     /// False once it was wound up. What it built still stands.
     pub active: bool,
+    /// Its record of speed in miles an hour (`+0x347`).
+    pub record: f64,
 }
 
 /// A piece of track.
@@ -163,9 +172,21 @@ pub struct Train {
     /// Its name, if a speed record has made it famous. Every train has a name; that of others
     /// is a number.
     pub famous: Option<String>,
+    /// Its mean speed in miles an hour since it came to a stop.
+    pub mean: f64,
     /// 0 stopped by the player, 1 low, 2 normal, 3 high.
     pub priority: i32,
-    pub broken_down: bool,
+    pub breakdown: Option<Breakdown>,
+}
+
+/// A train that has broken down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Breakdown {
+    /// It will not run again.
+    pub crash: bool,
+    /// The minutes it has still to run out, and then to stand.
+    pub runs_out: f64,
+    pub stands: f64,
 }
 
 /// What a car holds (`docs/evidence/train-cargo-v1.md`).
@@ -178,6 +199,8 @@ pub struct Goods {
     pub value: f32,
     /// The part of that it still pays.
     pub kept: f32,
+    /// What it was worth where it was loaded.
+    pub cost: f32,
 }
 
 /// A stop of a train, and what it is told to take on there.
@@ -255,6 +278,23 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(used).into_owned()
 }
 
+/// Which of the numbers of `0x004a71d0` a train is at, from the breakdown on: it runs out
+/// (17, or 18 before a crash, `0x004ad922`, `0x004adb82`), stands (11, 12), and is gone (13).
+fn breakdown(doing: i32, left: f64) -> Option<Breakdown> {
+    let left = left.clamp(0.0, STANDS);
+    let (crash, runs_out, stands) = match doing {
+        17 | 18 => (doing == 18, left, STANDS),
+        11 | 12 => (doing == 12, 0.0, left),
+        13 => (true, 0.0, 0.0),
+        _ => return None,
+    };
+    Some(Breakdown {
+        crash,
+        runs_out,
+        stands,
+    })
+}
+
 /// The original leaves the mark of its text field in a name that was typed.
 fn famous(train: &[u8]) -> Option<String> {
     let marked = train.get(FAMOUS_AT).is_some_and(|mark| *mark != 0);
@@ -275,6 +315,7 @@ pub fn read(bytes: &[u8]) -> Option<Standing> {
                 id: finance.id,
                 name: companies::name(record).unwrap_or_default().to_string(),
                 active: finance.active,
+                record: view(&record.data, RECORD_AT),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -401,8 +442,9 @@ fn trains(bytes: &[u8]) -> Option<Vec<Train>> {
             before: TRAIN_BEFORE_AT.map(|at| view(data, at)),
             pace: view(data, PACE_AT),
             famous: famous(data),
+            mean: view(data, MEAN_AT),
             priority: word(data, PRIORITY_AT)?,
-            broken_down: BROKEN_DOWN.contains(&word(data, DOING_AT)?),
+            breakdown: breakdown(word(data, DOING_AT)?, view(data, MINUTES_AT)),
         });
     }
     Some(trains)
@@ -441,6 +483,7 @@ fn goods(cars: &crate::sparse::SparseBlobCollection, slot: usize) -> Option<Good
         loads: part(CAR_LOADS_AT)?,
         value: part(CAR_VALUE_AT)?,
         kept: part(CAR_KEPT_AT)?,
+        cost: part(CAR_COST_AT)?,
     };
     (goods.loads > 0.0).then_some(goods)
 }

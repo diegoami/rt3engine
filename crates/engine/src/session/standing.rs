@@ -61,6 +61,9 @@ impl Session {
         if !self.orders.is_empty() || self.tick != 0 || self.standing.is_some() {
             return None;
         }
+        if let Some(fleet) = &mut self.fleet {
+            fleet.has_record(standing.record);
+        }
         if standing.is_empty() {
             return Some(self);
         }
@@ -289,6 +292,7 @@ impl Session {
             for line in &own.lines {
                 fleet.ran_before(line, month);
             }
+            fleet.has_record(own.record);
         }
         let over = self
             .date()

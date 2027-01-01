@@ -35,7 +35,7 @@ use crate::company_cmd::{catalogue_consist, load_consist_catalogue};
 use crate::profile::{Choice, Source};
 use crate::session_cmd::{
     ImportedRules, BARS_SINCE, BOOKS_SINCE, CARS_SINCE, DENSITY_SINCE, ECONOMY_SINCE, EXTRAS_SINCE,
-    OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
+    HELD_SINCE, OBSTACLES_SINCE, SHARED_SINCE, UPGRADES_SINCE, WARNED_SINCE,
 };
 use crate::sim_cmd::file_label;
 
@@ -563,6 +563,9 @@ pub(crate) fn import_session(
     let mut railways = engine::standing::read(bytes, &rail_catalogue)
         .ok_or_else(|| fail("the saved railways do not read"))?;
     railways.choose_by_car(state >= CARS_SINCE);
+    if state < HELD_SINCE {
+        railways.forget_what_holds_trains();
+    }
     if state < EXTRAS_SINCE {
         let all = railways.own.iter_mut().chain(&mut railways.others);
         let trains = all.flat_map(|railway| &mut railway.trains);
@@ -877,6 +880,9 @@ pub(crate) struct MapGame {
     pub community: Option<u32>,
     /// On a level of difficulty, else as before there were any.
     pub level: Option<Level>,
+    /// In another year than the map proposes.
+    pub start_year: Option<u32>,
+    pub sandbox: Option<engine::session::Sandbox>,
 }
 
 /// Starts a session from a shipped map with no save (milestone 10, claim
@@ -920,6 +926,8 @@ pub(crate) fn start_map_session(
         opening,
         community,
         level,
+        start_year,
+        sandbox,
     }: MapGame,
 ) -> Result<Session, StartFailure> {
     let file = FsPath::new(name).with_extension("gmp");
@@ -989,6 +997,7 @@ pub(crate) fn start_map_session(
                     slots: of_freight >= engine::carriage::SLOTS_VERSION,
                     upgrades: map_upgrades,
                     first_loads,
+                    year: start_year,
                 },
             )
         })
@@ -1024,6 +1033,8 @@ pub(crate) fn start_map_session(
             // No map of the installation has such a stop.
             if let Some(railways) = &mut read {
                 railways.choose_by_car(false);
+                // Two trains of *Japan Trembles* are stopped on it.
+                railways.forget_what_holds_trains();
             }
             read.ok_or("the railways that stand on it do not read".to_string())
         })
@@ -1088,8 +1099,12 @@ pub(crate) fn start_map_session(
             };
             seats.into_iter().map(seat).collect()
         });
-    Session::from_map(world, map.start_year(), rules)
+    Session::from_map(world, start_year.unwrap_or(map.start_year()), rules)
         .and_then(|session| by_angles(session, angles))
+        .and_then(|session| match sandbox {
+            Some(chosen) => session.with_sandbox(chosen),
+            None => Some(session),
+        })
         .and_then(|session| match prices {
             Some(prices) => session.with_prices(prices),
             None => Some(session),

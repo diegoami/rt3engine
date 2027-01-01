@@ -193,7 +193,12 @@ fn one_that_cannot_be_paid_says_so_and_a_new_one_is_announced() {
     );
     window.click_control(Control::LeaveTrain, 1_300);
 
-    // Months go by without a word; June 1841 has one.
+    // Months go by without a word; June 1841 has one, in the corner where no window is
+    // wanted for it.
+    window.chrome.set_options(rt3play::options::Options {
+        new_engines: false,
+        ..window.chrome.options()
+    });
     let month = u64::from(window.host.session().rules().ticks_per_month);
     window.host.advance(month * 16);
     settle(&mut window, 9_000);

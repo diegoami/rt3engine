@@ -231,6 +231,21 @@ impl Chrome {
         ))
     }
 
+    /// The star before the name of a train that set a record, as the original has it. How much
+    /// room it takes.
+    pub(super) fn draw_star(&self, frame: &mut Frame, train: &TrainView, r: Rect) -> i64 {
+        const STAR: (&str, usize) = ("TrainDetail.imb", 142);
+        if !train.look.famous {
+            return 0;
+        }
+        let Some((w, h)) = self.skin.size(&self.board, STAR.0, STAR.1) else {
+            return 0;
+        };
+        let at = (r.x, r.y + (r.h - h) / 2);
+        self.skin.image(frame, &self.board, STAR, at, None);
+        w + self.art(6.0)
+    }
+
     /// The first line of a train's row.
     fn train_words(&self, train: &TrainView) -> String {
         let look = &train.look;
@@ -261,7 +276,13 @@ impl Chrome {
             w: columns[TRAIN].w - self.before(train) - self.art(8.0),
             h: line,
         };
-        self.cell(frame, first, (0, 1), &self.train_words(train), (INK, false));
+        let star = self.draw_star(frame, train, first);
+        let named = Rect {
+            x: first.x + star,
+            w: first.w - star,
+            ..first
+        };
+        self.cell(frame, named, (0, 1), &self.train_words(train), (INK, false));
         let vehicles = self.vehicles(train, r);
         if vehicles.is_empty() {
             // Without the installation's pictures the load is told in words.

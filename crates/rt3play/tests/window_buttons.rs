@@ -97,11 +97,14 @@ fn wander_through(
             "{size:?}: sheets on each other: {sheets:?}"
         );
         for (sheet, rect) in sheets {
-            // The ledger is a book, and has a cover of its own.
+            // The ledger is a book with a cover of its own, the papers are printed on theirs,
+            // and the stock market stands in place of the panes.
             let book = window.chrome.controls();
-            let book = book
-                .iter()
-                .any(|(control, _)| matches!(control, Control::TurnLedger(_)));
+            let book = book.iter().any(|(control, _)| {
+                matches!(control, Control::TurnLedger(_) | Control::Trade { .. })
+            });
+            let paper = window.chrome.open();
+            let book = book || paper.iter().any(|words| words.ends_with("newspaper"));
             // The file menu is a picture of its own in the original's art.
             let own = book || sheet == "file menu";
             if !own && seen.insert(sheet) {
@@ -141,6 +144,14 @@ fn every_word_has_room_in_the_originals_letters() {
         let kinds = wander_through(&mut window, 170, size, &mut framed);
         assert!(kinds > 60, "{size:?}: {kinds} kinds of control");
         drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // A sandbox has neither a goal nor money, and every button of its own.
+    for size in [(640, 480), (1920, 1080)] {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let window = Installed::open_sandbox(&dir, "Germany", size);
+        let kinds = wander_through(&mut window.expect("a sandbox"), 170, size, &mut framed);
+        assert!(kinds > 40, "{size:?}: {kinds} kinds of control");
         let _ = std::fs::remove_dir_all(&dir);
     }
     // The kinds of sheet whose frame was held against the installation's.
