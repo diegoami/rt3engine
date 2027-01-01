@@ -1,6 +1,8 @@
 //! Plays a game together with the bot (#776) from outside, through what the window has:
 //!
 //!   along MAP SEED first    takes every first choice: it has to be the bot's own game
+//!   along MAP SEED kept     the same, and at every question the game is closed and opened again:
+//!                           it has to come back to the same question
 //!   along MAP SEED person   takes, changes, refuses and waits as the numbers fall, and gives
 //!                           orders of its own in between
 //!
@@ -34,6 +36,7 @@ struct Told {
     kinds: BTreeMap<String, usize>,
     answers: BTreeMap<&'static str, usize>,
     nudges: BTreeMap<String, [usize; 2]>,
+    nudge_waits: Vec<f64>,
     months: usize,
     months_asked: usize,
 }
@@ -77,7 +80,9 @@ fn answer(bot: &Together, asked: &Proposal, dice: &mut Dice, told: &mut Told) ->
             }
             let word = format!("{:?}", nudges[0]);
             let word = word.split('(').next().unwrap_or_default().to_string();
+            let since = Instant::now();
             let can = bot.nudge(&asked.id, choice, &nudges);
+            told.nudge_waits.push(since.elapsed().as_secs_f64());
             told.nudges.entry(word).or_default()[usize::from(can.is_ok())] += 1;
             match can {
                 Ok(shown) => {
@@ -104,7 +109,7 @@ fn tell(asked: &Proposal, game: &Session, wait: f64) {
         eprintln!(
             "  {:?}: {} | {} | {} a year | back in {:.1?} | {} orders, {} nudges | {} | {} | {}",
             one.kind,
-            one.words,
+            format_args!("[{}] {}", one.name, one.words),
             sum(Some(one.price)),
             sum(one.a_year),
             one.years_back,
@@ -172,7 +177,7 @@ fn act(game: &mut Session, dice: &mut Dice) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [map, seed, how] = args.as_slice() else {
-        eprintln!("along MAP SEED first|person");
+        eprintln!("along MAP SEED first|kept|person");
         std::process::exit(2);
     };
     let root = std::env::var_os("RT3_HOME").expect("begin with . .cache/env.sh");
@@ -189,6 +194,11 @@ fn main() {
     loop {
         let since = Instant::now();
         let mut turn = bot.go_on(&game);
+        if tells {
+            turn.did
+                .iter()
+                .for_each(|one| eprintln!("by itself: {one}"));
+        }
         let mut wait = since.elapsed().as_secs_f64();
         give(&mut game, &turn);
         let mut asked_now = false;
@@ -198,6 +208,19 @@ fn main() {
                 tell(&asked, &game, wait);
             }
             told.waits.push(wait);
+            if how == "kept" {
+                let kept = serde_json::from_str(&bot.keep().to_string()).expect("just written");
+                bot = Together::again(&game, &kept).expect("its own memory");
+                let again = bot.go_on(&game);
+                assert!(again.orders.is_empty(), "{:?}", again.orders);
+                let again = again.proposal;
+                if again.as_ref() != Some(&asked) {
+                    panic!(
+                        "asked again on {:?}: {again:#?}\nand not {asked:#?}",
+                        game.date()
+                    );
+                }
+            }
             let area = format!("{:?}", asked.area);
             told.asked
                 .entry(area)
@@ -261,12 +284,13 @@ fn main() {
         .map(|byte| format!("{byte:02x}"))
         .concat();
     told.waits.sort_by(f64::total_cmp);
-    let at = |part: f64| {
-        let nth = (told.waits.len() as f64 * part) as usize;
-        told.waits
-            .get(nth.min(told.waits.len().saturating_sub(1)))
-            .copied()
+    told.nudge_waits.sort_by(f64::total_cmp);
+    let part_of = |all: &[f64], part: f64| {
+        let nth = (all.len() as f64 * part) as usize;
+        all.get(nth.min(all.len().saturating_sub(1))).copied()
     };
+    let at = |part: f64| part_of(&told.waits, part);
+    let nudge = |part: f64| part_of(&told.nudge_waits, part);
     let asked: BTreeMap<_, _> = (told.asked.iter())
         .map(|(area, all)| {
             let mean = all.iter().sum::<usize>() as f64 / all.len() as f64;
@@ -281,6 +305,7 @@ fn main() {
             "months_asked": told.months_asked, "asked": asked, "kinds": told.kinds,
             "answers": told.answers, "nudges": told.nudges, "own": own,
             "wait_median": at(0.5), "wait_nine_of_ten": at(0.9), "wait_longest": at(1.0),
+            "nudge_median": nudge(0.5), "nudge_nine_of_ten": nudge(0.9), "nudge_longest": nudge(1.0),
             "waits": told.waits.len(), "seconds": begun.elapsed().as_secs_f64(),
         })
     );

@@ -30,26 +30,26 @@ pub(crate) struct Past {
 }
 
 /// A number, so that it is read again to the last bit.
-fn exact(number: f64) -> Value {
+pub(super) fn exact(number: f64) -> Value {
     json!(format!("{number:?}"))
 }
 
-fn number(value: &Value) -> Option<f64> {
+pub(super) fn number(value: &Value) -> Option<f64> {
     value.as_str()?.parse().ok()
 }
 
-fn at(place: WorldPoint) -> Value {
+pub(super) fn at(place: WorldPoint) -> Value {
     json!(place.map(|part| format!("{part:?}")))
 }
 
-fn place(value: &Value) -> Option<WorldPoint> {
+pub(super) fn place(value: &Value) -> Option<WorldPoint> {
     let [x, z] = value.as_array()?.as_slice() else {
         return None;
     };
     Some([number(x)?, number(z)?])
 }
 
-fn whole(value: &Value) -> Option<usize> {
+pub(super) fn whole(value: &Value) -> Option<usize> {
     usize::try_from(value.as_u64()?).ok()
 }
 
@@ -60,7 +60,7 @@ fn pair(value: &Value) -> Option<[usize; 2]> {
     Some([whole(a)?, whole(b)?])
 }
 
-fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+pub(super) fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     value.as_array()?.iter().map(read).collect()
 }
 

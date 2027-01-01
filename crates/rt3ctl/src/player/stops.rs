@@ -17,6 +17,7 @@ use engine::session::{IndustryView, Session, SessionOrder, StationSize};
 use engine::track::{distance, nearest_on_segment, WorldPoint, TERRAIN_CELL_UNITS};
 use serde_json::{json, Value};
 
+use super::kept::{at, exact, list, number, place, whole};
 use super::{lots, together, Plan, Player, Town};
 
 /// *Declared*: so far from its track an industry may lie.
@@ -53,6 +54,69 @@ pub(super) struct Stop {
 }
 
 impl Stop {
+    /// As it was weighed, to be written down in the middle of a month.
+    pub(super) fn keep(&self) -> Value {
+        let SessionOrder::BuildStationOnTrack {
+            path,
+            at: by,
+            flipped,
+            ..
+        } = &self.order
+        else {
+            unreachable!("a stop stands on track");
+        };
+        let plan = &self.plan;
+        let sums = [plan.cost, plan.net, plan.gross, plan.loads, plan.price];
+        let own = [self.cost, self.net, self.lies, self.a_year, self.gain];
+        json!({
+            "path": path, "by": at(*by), "flipped": flipped,
+            "at": at(self.at), "works": self.works, "name": self.name, "owned": self.owned,
+            "ends": plan.ends, "joined": plan.joined, "engine": plan.engine, "cars": plan.cars,
+            "plan": sums.map(exact), "sums": own.map(exact),
+            "cargo": self.cargo, "out": self.out,
+        })
+    }
+
+    pub(super) fn again(kept: &Value) -> Option<Stop> {
+        let sums = |of: &Value| {
+            let all = list(of, number)?;
+            <[f64; 5]>::try_from(all).ok()
+        };
+        let [cost, net, gross, loads, price] = sums(&kept["plan"])?;
+        let plan = Plan {
+            ends: [whole(&kept["ends"][0])?, whole(&kept["ends"][1])?],
+            cost,
+            net,
+            gross,
+            loads,
+            joined: kept["joined"].as_bool()?,
+            engine: whole(&kept["engine"])?,
+            cars: whole(&kept["cars"])?,
+            price,
+        };
+        let [cost, net, lies, a_year, gain] = sums(&kept["sums"])?;
+        Some(Stop {
+            order: SessionOrder::BuildStationOnTrack {
+                path: whole(&kept["path"])?,
+                at: place(&kept["by"])?,
+                flipped: kept["flipped"].as_bool()?,
+                size: StationSize::Small,
+            },
+            at: place(&kept["at"])?,
+            works: whole(&kept["works"])?,
+            name: kept["name"].as_str()?.to_string(),
+            owned: kept["owned"].as_bool()?,
+            plan,
+            cost,
+            net,
+            cargo: kept["cargo"].as_str()?.to_string(),
+            out: kept["out"].as_bool()?,
+            lies,
+            a_year,
+            gain,
+        })
+    }
+
     fn rate(&self) -> f64 {
         self.net / self.cost
     }

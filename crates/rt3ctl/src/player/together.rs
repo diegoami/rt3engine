@@ -21,8 +21,10 @@ use super::stops::Stop;
 use super::{mirrored, Plan, Player, Style, SUSPENSION_YEAR};
 use crate::goal::{goal_to_play, What};
 
-/// So long what was refused is not proposed again, in months.
+/// So long what was refused is not proposed again, in months; and so long where a medal hangs on it
+/// or it is a loan, which another day may want: *declared*.
 const A_YEAR: u32 = 12;
+const A_QUARTER: u32 = 3;
 /// What brings more, or costs less, is another choice only from so much on: *declared*.
 const MORE: f64 = 1.15;
 const LESS: f64 = 0.7;
@@ -62,6 +64,23 @@ impl Area {
         Area::Goal,
         Area::MapQuestion,
     ];
+
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Area::Lines => "lines",
+            Area::Trains => "trains",
+            Area::Service => "service",
+            Area::Industry => "industry",
+            Area::Money => "money",
+            Area::Companies => "companies",
+            Area::Goal => "goal",
+            Area::MapQuestion => "map",
+        }
+    }
+
+    pub(super) fn of_word(word: &str) -> Option<Area> {
+        Area::ALL.into_iter().find(|one| one.word() == word)
+    }
 }
 
 /// Who decides in an area.
@@ -92,6 +111,9 @@ pub struct Proposal {
     pub title: String,
     /// The first is what the bot would do by itself.
     pub choices: Vec<Choice>,
+    /// The year and the month, 1 for January, from which on it may be proposed again after a No.
+    /// `None` where No is no answer: to a question of the map.
+    pub no_until: Option<(i32, u32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -124,12 +146,19 @@ pub struct TrainOf {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choice {
     pub kind: Kind,
+    /// A few words for a row of a list: *Lyon - Marseille*.
+    pub name: String,
     pub words: String,
     pub why: String,
     /// What it takes from the company's cash today.
     pub price: f64,
-    /// What it should bring in a year with all its costs taken off, by the bot's forecast.
+    /// What it should bring in a year, by the bot's forecast: **after** all that running it costs
+    /// (fuel, the upkeep of trains, track and stations, an industry's own costs), and **before**
+    /// interest, dividends and what the locomotive loses in worth. So it is on one scale for
+    /// every kind. For a line or a train it is the mean of ten years, for what lies there is
+    /// fetched once and prices come together; for an industry it is what it earned of late.
     pub a_year: Option<f64>,
+    /// The price by that.
     pub years_back: Option<f64>,
     /// What it does for the medal.
     pub medal: Option<String>,
@@ -137,6 +166,8 @@ pub struct Choice {
     /// The two places that a line or a train joins, and the place of anything else.
     pub ends: Option<[(String, WorldPoint); 2]>,
     pub place: Option<WorldPoint>,
+    /// What kind of industry it is about: *Steel Mill*.
+    pub industry: Option<String>,
     /// As they were given on a copy, without what was taken back again.
     pub orders: Vec<SessionOrder>,
     /// Every single change that can be asked for.
@@ -163,7 +194,7 @@ pub enum Nudge {
 pub enum Answer {
     Take(usize),
     Changed(usize, Vec<Nudge>),
-    /// None of these, and none of them again for a year.
+    /// None of these, and none of them again until [`Proposal::no_until`].
     No,
 }
 
@@ -182,6 +213,8 @@ pub enum Refused {
 pub struct Turn {
     /// For the game, in this order. What the bot built to look and took back is among them.
     pub orders: Vec<SessionOrder>,
+    /// What the bot did by itself, in the areas where nobody is asked: a line for each.
+    pub did: Vec<String>,
     /// `None`: the bot has nothing more to say this month, and the clock can run.
     pub proposal: Option<Proposal>,
 }
@@ -277,7 +310,7 @@ struct Tried {
 }
 
 /// What is asked now.
-struct Open {
+pub(super) struct Open {
     proposal: Proposal,
     /// For each choice what would be done; `None` for the first, and for waiting.
     deeds: Vec<Option<Deed>>,
@@ -291,27 +324,29 @@ struct Open {
 
 /// The bot beside a person. It belongs to the thread that made it.
 pub struct Together {
-    bot: Player,
-    month: Month,
+    pub(super) bot: Player,
+    pub(super) month: Month,
     /// What comes next this month; `None` when its work is done.
-    step: Option<Step>,
-    open: Option<Open>,
-    who: BTreeMap<Area, Who>,
+    pub(super) step: Option<Step>,
+    pub(super) open: Option<Open>,
+    pub(super) who: BTreeMap<Area, Who>,
     /// What was refused, and until which month; and steps that were.
-    no: Vec<(Shunned, u32)>,
-    no_steps: BTreeMap<Step, u32>,
+    pub(super) no: Vec<(Shunned, u32)>,
+    pub(super) no_steps: BTreeMap<Step, u32>,
     /// How many questions there were this month.
-    asked: u32,
+    pub(super) asked: u32,
     /// How many orders of the bot's session the game has.
-    given: usize,
+    pub(super) given: usize,
     /// The tick at which the month turns, and the year it is in until then.
-    turns_at: u64,
-    year: i32,
+    pub(super) turns_at: u64,
+    pub(super) year: i32,
     /// The railway is not the bot's alone.
-    handed: bool,
-    begun: bool,
+    pub(super) handed: bool,
+    pub(super) begun: bool,
     /// It read the accounts on the last day of this month.
-    learned: bool,
+    pub(super) learned: bool,
+    /// What it did without a word since it told last.
+    pub(super) did: Vec<String>,
 }
 
 impl Together {
@@ -331,10 +366,20 @@ impl Together {
         };
         let (given, turns_at) = (session.orders().len(), session.tick() + month);
         let bot = Player::in_use(session, Style::default());
-        let mut who: BTreeMap<Area, Who> = Area::ALL.map(|area| (area, Who::Ask)).into();
-        who.insert(Area::Service, Who::Bot);
         Ok(Together {
             year: bot.year(),
+            given,
+            turns_at,
+            handed,
+            ..Together::of(bot)
+        })
+    }
+
+    /// One with nothing known.
+    pub(super) fn of(bot: Player) -> Together {
+        let mut who: BTreeMap<Area, Who> = Area::ALL.map(|area| (area, Who::Ask)).into();
+        who.insert(Area::Service, Who::Bot);
+        Together {
             bot,
             month: Month::default(),
             step: Some(Step::Start),
@@ -343,11 +388,24 @@ impl Together {
             no: Vec::new(),
             no_steps: BTreeMap::new(),
             asked: 0,
-            given,
-            turns_at,
-            handed,
+            given: 0,
+            turns_at: 0,
+            year: 0,
+            handed: false,
             begun: false,
             learned: false,
+            did: Vec::new(),
+        }
+    }
+
+    /// How many questions are open: one, or the map's and the one that it came up in.
+    pub(super) fn open_questions(&self) -> u32 {
+        self.open.as_ref().map_or(0, |open| {
+            let waits = open
+                .then
+                .as_ref()
+                .is_some_and(|(step, _)| step.proposal.id.place > 0);
+            1 + u32::from(waits)
         })
     }
 
@@ -561,6 +619,7 @@ impl Together {
         self.given += orders.len();
         Turn {
             orders,
+            did: std::mem::take(&mut self.did),
             proposal: self.open.as_ref().map(|open| open.proposal.clone()),
         }
     }
@@ -603,6 +662,9 @@ impl Together {
         let event = own.bot.beside.asked.first().cloned();
         let event = event.filter(|_| self.who[&Area::MapQuestion] != Who::Bot);
         if own.orders.is_empty() || self.who[&area] == Who::Bot {
+            if !own.orders.is_empty() {
+                self.did.push(self.describe(step, &own).words);
+            }
             let Some(event) = event else {
                 self.take(own);
                 return;
@@ -617,6 +679,7 @@ impl Together {
                 area,
                 title: String::new(),
                 choices: vec![self.describe(step, &own)],
+                no_until: None,
             };
             let step = Open {
                 proposal,
@@ -673,6 +736,13 @@ impl Together {
         })
     }
 
+    /// The year and the month so many months from now.
+    fn in_months(&self, months: u32) -> Option<(i32, u32)> {
+        let date = self.bot.session.date()?;
+        let month = u32::from(date.month) - 1 + months;
+        Some((date.year as i32 + (month / 12) as i32, month % 12 + 1))
+    }
+
     fn id(&mut self, about: String) -> Id {
         self.asked += 1;
         Id {
@@ -706,6 +776,7 @@ impl Together {
             area,
             title: step.title().to_string(),
             choices,
+            no_until: self.in_months(no_for(step)),
         };
         self.open = Some(Open {
             proposal,
@@ -737,6 +808,7 @@ impl Together {
         } = asked;
         let choice = |(nth, text): (usize, &String)| Choice {
             kind: Kind::Answer(nth + 1),
+            name: text.clone(),
             words: text.clone(),
             ..wait()
         };
@@ -749,6 +821,7 @@ impl Together {
             area: Area::MapQuestion,
             title,
             choices,
+            no_until: None,
         };
         self.open = Some(Open {
             proposal,
@@ -837,11 +910,18 @@ impl Together {
 
     /// Writes down what is not wanted for a year: what was shown, or else the step.
     fn refuse(&mut self, step: Step, open: &Open) {
-        let until = self.bot.month() + A_YEAR;
-        let mut shown = open.deeds.iter().flatten().peekable();
-        if shown.peek().is_none() {
+        let until = self.bot.month() + no_for(step);
+        let mut shown: Vec<&Deed> = open.deeds.iter().flatten().collect();
+        let loan = open
+            .own
+            .as_ref()
+            .and_then(|own| own.bot.beside.did.as_ref());
+        if step == Step::Borrow {
+            // Without the loan the line that it was for is not wanted either.
+            shown.extend(loan);
+        }
+        if shown.is_empty() || step == Step::Borrow {
             self.no_steps.insert(step, until);
-            return;
         }
         for deed in shown {
             let what = match deed {
@@ -965,6 +1045,7 @@ impl Together {
         let price = before.cash() - after.cash();
         let mut choice = Choice {
             kind: Kind::Own,
+            name: step.title().to_string(),
             price,
             medal: self.medal(tried),
             orders: tried.orders.clone(),
@@ -1003,6 +1084,7 @@ impl Together {
                     false => "a line",
                 };
                 choice.words += &format!(", for {what} from {a} to {b}");
+                choice.name = format!("A loan for {a} - {b}");
             }
             return choice;
         };
@@ -1022,7 +1104,9 @@ impl Together {
                 };
                 choice.ends = ends(plan.ends);
                 choice.train = Some(after.train_of(plan, wish.cargo.as_deref(), trains));
-                plan.net * trains as f64
+                choice.name = format!("{} - {}", name(plan.ends[0]), name(plan.ends[1]));
+                // With all of its trains, each reckoned after the one before it.
+                plan.net
             }
             Deed::Stop(stop) => {
                 let (other, cargo) = (name(stop.plan.ends[0]), stop.cargo.to_lowercase());
@@ -1038,6 +1122,9 @@ impl Together {
                 };
                 choice.ends = ends(stop.plan.ends);
                 choice.place = Some(stop.at);
+                choice.name = begun_large(&stop.name);
+                let works = before.session.industry(stop.works);
+                choice.industry = works.map(|one| one.label);
                 let mut train = after.train_of(&stop.plan, None, 1);
                 train.carries.retain(|one| *one != stop.cargo);
                 train.carries.insert(0, stop.cargo.clone());
@@ -1053,6 +1140,8 @@ impl Together {
                 let label = one.label.to_lowercase();
                 choice.words = format!("Buy the {}", before.beside_a_town(&label, one.at));
                 choice.place = Some(one.at);
+                choice.name = begun_large(&before.beside_a_town(&label, one.at));
+                choice.industry = Some(one.label.clone());
                 before.expected(&one)
             }
         };
@@ -1099,6 +1188,14 @@ impl Together {
             };
             (more > 0).then(|| format!("{more} of the {asked} {what} that the medal asks for"))
         })
+    }
+}
+
+/// For how many months a No to a step holds.
+fn no_for(step: Step) -> u32 {
+    match step {
+        Step::Rights | Step::Offers | Step::Goal(_) | Step::Borrow => A_QUARTER,
+        _ => A_YEAR,
     }
 }
 
@@ -1152,6 +1249,10 @@ fn to_be_done(line: &str) -> String {
             return is.to_string() + rest;
         }
     }
+    begun_large(line)
+}
+
+fn begun_large(line: &str) -> String {
     let mut letters = line.chars();
     let first = letters.next().map(|one| one.to_uppercase().to_string());
     first.unwrap_or_default() + letters.as_str()
@@ -1160,6 +1261,7 @@ fn to_be_done(line: &str) -> String {
 fn wait() -> Choice {
     Choice {
         kind: Kind::Wait,
+        name: "Wait".to_string(),
         words: "Wait".to_string(),
         why: "Nothing of this now. The bot goes on with the rest, and may ask again next month."
             .to_string(),
@@ -1170,6 +1272,7 @@ fn wait() -> Choice {
         train: None,
         ends: None,
         place: None,
+        industry: None,
         orders: Vec::new(),
         nudges: Vec::new(),
     }
@@ -1440,5 +1543,135 @@ mod tests {
             _ => None,
         });
         assert_eq!(given.next_back(), Some(last));
+    }
+
+    /// A game that is closed in the middle of a month comes back to the same question, with who
+    /// decides and what was refused; and a memory of another version is not read.
+    #[test]
+    fn it_comes_back_to_the_same_question() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        game.bot.who(Area::Money, Who::Bot);
+        let asked = game.until(lays);
+        game.say(&asked, Answer::No);
+        let next = game.until(lays);
+        let kept = game.bot.keep();
+        let kept = serde_json::from_str(&kept.to_string()).unwrap();
+        let mut again = Together::again(&game.session, &kept).unwrap();
+        let turn = again.go_on(&game.session);
+        assert_eq!(
+            (turn.orders, turn.proposal),
+            (Vec::new(), Some(next.clone()))
+        );
+        assert_eq!(again.who, game.bot.who);
+        assert_eq!(
+            (&again.no, &again.no_steps),
+            (&game.bot.no, &game.bot.no_steps)
+        );
+        // And from there on both play the same.
+        let mut one = game.bot.answer(&game.session, &next.id, Answer::Take(0));
+        let mut two = again.answer(&game.session, &next.id, Answer::Take(0));
+        for _ in 0..20 {
+            assert_eq!(one, two);
+            let Ok(turn) = one else { break };
+            for order in turn.orders {
+                game.session.apply(order).unwrap();
+            }
+            let Some(asked) = turn.proposal else { break };
+            one = game.bot.answer(&game.session, &asked.id, Answer::Take(0));
+            two = again.answer(&game.session, &asked.id, Answer::Take(0));
+        }
+        let mut other: serde_json::Value = kept;
+        other["together"] = serde_json::json!(0);
+        assert!(Together::again(&game.session, &other).is_none());
+    }
+
+    /// A loan is asked for with what it is for. Without it the line is not laid either, for three
+    /// months, and then it may be asked again.
+    #[test]
+    fn a_no_to_a_loan_is_one_to_its_line() {
+        let Some(mut game) = begun("Texas Tea", 463) else {
+            return;
+        };
+        let asked = game.until(|one| one.area == Area::Money && one.title == "A loan");
+        let first = &asked.choices[0];
+        assert!(first.words.starts_with("Borrow $500K at ") && first.words.contains(", for a"));
+        assert!(first.price < 0.0, "it brings money: {}", first.price);
+        let line = game.bot.open.as_ref().unwrap().own.as_ref().unwrap();
+        let Some(Deed::Line(plan, _)) = line.bot.beside.did.clone() else {
+            panic!("a loan is for a line");
+        };
+        let names = plan.ends.map(|town| line.bot.towns[town].name.clone());
+        let (year, month) = asked.no_until.unwrap();
+        let mut next = game.say(&asked, Answer::No);
+        let date = |game: &Game| {
+            let date = game.session.date().unwrap();
+            (date.year as i32, u32::from(date.month))
+        };
+        while date(&game) < (year, month) {
+            while let Some(one) = next {
+                assert_ne!(one.title, "A loan");
+                let ends = one.choices.iter().filter_map(|one| one.ends.clone());
+                let mut ends = ends.map(|ends| ends.map(|(name, _)| name));
+                let same = |[a, b]: &[String; 2]| names.contains(a) && names.contains(b);
+                assert!(!ends.any(|ends| same(&ends)), "{one:?}");
+                next = game.say(&one, Answer::Take(0));
+            }
+            game.run_on();
+            if date(&game) < (year, month) {
+                next = game.go_on();
+            }
+        }
+    }
+
+    /// Where nobody is asked the bot says what it did.
+    #[test]
+    fn it_tells_what_it_did_by_itself() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        for area in Area::ALL {
+            game.bot.who(area, Who::Bot);
+        }
+        game.bot.who(Area::Money, Who::Me);
+        let mut told = Vec::new();
+        for _ in 0..24 {
+            let turn = game.bot.go_on(&game.session);
+            told.extend(turn.did.clone());
+            assert_eq!(game.give(turn), None);
+            game.run_on();
+        }
+        assert!(
+            told.iter().any(|one| one.starts_with("Buy the ")),
+            "{told:?}"
+        );
+        let money = |one: &engine::session::TimedOrder| matches!(one.order, SessionOrder::Deal(_));
+        assert!(
+            !game.session.orders().iter().any(money),
+            "that is the player's"
+        );
+    }
+
+    /// A second track is laid with the line, and shown as it is given.
+    #[test]
+    fn a_line_can_have_two_tracks() {
+        let Some(mut game) = begun("Russia", 461) else {
+            return;
+        };
+        let asked = game.until(lays);
+        let two = [Nudge::SecondTrack(true)];
+        assert!(asked.choices[0].nudges.contains(&two[0]));
+        let shown = game.bot.nudge(&asked.id, 0, &two);
+        match shown {
+            Ok(shown) => {
+                let doubles = |one: &SessionOrder| matches!(one, SessionOrder::DoubleTrack { .. });
+                assert!(shown.orders.iter().any(doubles));
+                assert!(shown.price > asked.choices[0].price);
+                assert!(shown.a_year < asked.choices[0].a_year, "its upkeep counts");
+            }
+            // The money that is there on the first day is not always enough.
+            Err(why) => panic!("{why:?}"),
+        }
     }
 }
