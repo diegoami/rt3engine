@@ -7,7 +7,7 @@ use engine::session::{Outcome, Session, SessionOrder};
 
 use super::shunned::{self, Shunned, Shuns};
 use super::{Player, Sight, Style, Year};
-use crate::goal::goal;
+use crate::goal::goal_to_play;
 use serde_json::Value;
 
 /// How long what was refused is left alone, in months.
@@ -138,7 +138,7 @@ impl Player {
                 Some(serde_json::from_str(&self.keep().to_string()).expect("it was just written"));
             // To the month's last day, for the next save.
             run_on(&mut game, month - 1);
-            if let Some(goal) = goal(&game) {
+            if let Some(goal) = goal_to_play(&game) {
                 steps = goal.steps;
             }
         }

@@ -8,7 +8,7 @@ use engine::session::{Priority, Session, SessionOrder};
 use engine::track::distance;
 
 use super::{Plan, Player, Service, SEA};
-use crate::goal::goal;
+use crate::goal::goal_to_play;
 
 /// Why the bot cannot go on with a game; `None` where it can.
 pub fn why_not(session: &Session) -> Option<&'static str> {
@@ -27,7 +27,7 @@ pub fn why_not(session: &Session) -> Option<&'static str> {
     if session.build_bars().trains && session.build_bars().track {
         return Some("Nothing can be built on this map, and the bot cannot play it.");
     }
-    if goal(session).is_none() {
+    if goal_to_play(session).is_none() {
         return Some("This map has no medal to win, and the bot would not know what to do.");
     }
     None
@@ -53,7 +53,7 @@ impl Player {
     /// names is to get one that serves it, where there is a site.
     pub(super) fn know_its_stations(&mut self) {
         const BESIDE: f64 = 1_000.0;
-        let goal = goal(&self.session).unwrap_or_default();
+        let goal = goal_to_play(&self.session).unwrap_or_default();
         let named = |town: usize| goal.cities.contains(&self.towns[town].name);
         let wants_own: Vec<bool> = (0..self.towns.len())
             .map(|town| named(town) && self.site(town).is_some())
