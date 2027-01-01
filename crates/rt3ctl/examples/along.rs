@@ -3,6 +3,9 @@
 //!   along MAP SEED first    takes every first choice: it has to be the bot's own game
 //!   along MAP SEED kept     the same, and at every question the game is closed and opened again:
 //!                           it has to come back to the same question
+//!   along MAP SEED dice     the same, and every question is asked again as if all dice that have
+//!                           not fallen yet fell otherwise: it has to be the same word for word,
+//!                           and so has what a change would make of it
 //!   along MAP SEED person   takes, changes, refuses and waits as the numbers fall, and gives
 //!                           orders of its own in between
 //!
@@ -177,7 +180,7 @@ fn act(game: &mut Session, dice: &mut Dice) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [map, seed, how] = args.as_slice() else {
-        eprintln!("along MAP SEED first|kept|person");
+        eprintln!("along MAP SEED first|kept|dice|person");
         std::process::exit(2);
     };
     let root = std::env::var_os("RT3_HOME").expect("begin with . .cache/env.sh");
@@ -229,6 +232,28 @@ fn main() {
             for one in &asked.choices {
                 let kind = format!("{:?}", one.kind);
                 *told.kinds.entry(kind).or_default() += 1;
+            }
+            if how == "dice" {
+                let kept = bot.keep();
+                // One change for each question, in turn.
+                let all = &asked.choices[0].nudges;
+                let one = all.get(told.waits.len() % all.len().max(1)).cloned();
+                let changed = |bot: &Together| {
+                    let one = one.as_slice();
+                    (!one.is_empty()).then(|| bot.nudge(&asked.id, 0, one))
+                };
+                let here = changed(&bot);
+                let (again, there) = engine::with_other_dice(seed ^ 0x5eed_4a11, || {
+                    let mut again = Together::again(&game, &kept).expect("its own memory");
+                    let turn = again.go_on(&game);
+                    (turn.proposal, changed(&again))
+                });
+                if again.as_ref() != Some(&asked) || here != there {
+                    panic!(
+                        "with other dice on {:?}: {again:#?}\nand not {asked:#?}\n{here:?}\n{there:?}",
+                        game.date()
+                    );
+                }
             }
             if person && dice.below(10) == 0 && game.asked().is_none() && act(&mut game, &mut dice)
             {

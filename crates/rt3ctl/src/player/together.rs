@@ -150,7 +150,8 @@ pub struct Choice {
     pub name: String,
     pub words: String,
     pub why: String,
-    /// What it takes from the company's cash today.
+    /// What it takes from the company's cash today; for an offer for another company what that costs
+    /// if it is taken.
     pub price: f64,
     /// What it should bring in a year, by the bot's forecast: **after** all that running it costs
     /// (fuel, the upkeep of trains, track and stations, an industry's own costs), and **before**
@@ -1057,7 +1058,16 @@ impl Together {
             let told = after.diary[before.diary.len().min(after.diary.len())..].iter();
             let told = told.filter_map(|line| Some(line.split_once(": ")?.1));
             let told = told.filter(|line| !line.starts_with("looked at "));
-            let told: Vec<String> = told.map(to_be_done).collect();
+            let mut told: Vec<String> = told.map(to_be_done).collect();
+            let gives_up = |one: &&SessionOrder| matches!(one, SessionOrder::RetireTrain { .. });
+            match tried.orders.iter().filter(gives_up).count() {
+                _ if step != Step::Move => {}
+                0 => {}
+                1 => told.push("Give up a train that costs more than it brings".to_string()),
+                more => told.push(format!(
+                    "Give up {more} trains that cost more than they bring"
+                )),
+            }
             choice.words = match told.len() {
                 0 => step.does(tried.orders.len()),
                 1..=3 => told.join(". "),
@@ -1076,6 +1086,29 @@ impl Together {
                 };
                 let end = choice.orders.iter().position(offers);
                 choice.orders.truncate(end.map_or(0, |end| end + 1));
+            }
+            // How far the price of a share goes up with each lot that is bought shows as they are
+            // bought: one is told, and that there may be more.
+            let buys = |one: &SessionOrder| {
+                matches!(
+                    one,
+                    SessionOrder::Deal(Deal::BuyShares(_) | Deal::BuySharesOf { .. })
+                )
+            };
+            if let Some(first) = choice.orders.iter().position(buys) {
+                let mut nth = 0;
+                choice.orders.retain(|one| {
+                    nth += 1;
+                    !buys(one) || nth == first + 1
+                });
+                let shares = match step {
+                    Step::Votes => "Buy its shares with your own money, as far as it reaches",
+                    _ => "Buy shares of your company with your own money, as far as it reaches",
+                };
+                choice.words = match told.is_empty() {
+                    true => shares.to_string(),
+                    false => format!("{}. {shares}", choice.words),
+                };
             }
             if let (Step::Borrow, Some(Deed::Line(plan, _))) = (step, &after.beside.did) {
                 let [a, b] = plan.ends.map(|town| &after.towns[town].name);
@@ -1145,6 +1178,22 @@ impl Together {
                 before.expected(&one)
             }
         };
+        if !matches!(deed, Deed::Works(_)) {
+            // What the map gives for a line as it is laid is no part of its price: nobody knows it
+            // before.
+            let trains = match deed {
+                Deed::Line(_, wish) => 1 + wish.more_trains,
+                _ => 1,
+            };
+            let plan = match deed {
+                Deed::Line(plan, _) => plan,
+                Deed::Stop(stop) => &stop.plan,
+                Deed::Works(_) => unreachable!("no works"),
+            };
+            let books = after.stands_for() - before.stands_for() + plan.price * trains as f64;
+            choice.price = price.max(books);
+        }
+        let price = choice.price;
         choice.a_year = Some(a_year);
         choice.years_back = (a_year > 0.0).then(|| price / a_year);
         let beside_lines = matches!((step, deed), (Step::Grow(_), Deed::Works(_)));
@@ -1673,5 +1722,53 @@ mod tests {
             // The money that is there on the first day is not always enough.
             Err(why) => panic!("{why:?}"),
         }
+    }
+
+    /// What is proposed does not depend on dice that have not fallen. They do fall later, and the vote
+    /// on an offer for a company falls on the copy: that one is not told.
+    #[test]
+    fn a_copy_tells_nothing_of_dice_that_have_not_fallen() {
+        use engine::with_other_dice;
+        let Some(mut game) = begun("Britain", 462) else {
+            return;
+        };
+        let mut offers = 0;
+        for _ in 0..30 {
+            let mut next = game.go_on();
+            while let Some(asked) = next {
+                let kept = game.bot.keep();
+                let mut votes = BTreeSet::new();
+                for other in 1..4 {
+                    let (again, vote) = with_other_dice(other, || {
+                        let mut again = Together::again(&game.session, &kept).unwrap();
+                        let again_asked = again.go_on(&game.session).proposal;
+                        let open = again.open.as_ref().unwrap();
+                        let own = open.own.as_ref().map(|own| own.bot.session.state_digest());
+                        (again_asked, own)
+                    });
+                    assert_eq!(again.as_ref(), Some(&asked));
+                    votes.insert(vote);
+                }
+                let first = &asked.choices[0];
+                if first.words.contains("Offer $") {
+                    for word in ["in vain", "Buy ", "bought "] {
+                        assert!(!first.words.contains(word), "{}", first.words);
+                    }
+                    // Here the dice did fall on the copy.
+                    assert!(votes.len() > 1);
+                    offers += 1;
+                }
+                next = game.say(&asked, Answer::Take(0));
+            }
+            // The check can fail: a month goes otherwise with other dice.
+            let run = |other| {
+                let mut session = game.session.clone();
+                with_other_dice(other, || session.step_ticks(30));
+                session.state_digest()
+            };
+            assert_ne!(run(0), run(1));
+            game.run_on();
+        }
+        assert!(offers > 0);
     }
 }
